@@ -121,7 +121,7 @@ async function session(answer: { mode: "solved" | "too_large" | "blocked" | "wit
   await waitFor(() => expect(current.model.modelHash).not.toBeNull());
   await waitFor(() => expect(opening).toHaveBeenCalled());
   opening.mockRestore();
-  const startAgent = () => act(async () => { await current.agent.start("r".repeat(48)); });
+  const startAgent = () => act(async () => { await current.agent.start("r".repeat(48), "observed-codex"); });
   const call = async (tool: string, extra: Json = {}) => {
     const requestRef = `invented-session:${++reference}`;
     calls.set(requestRef, { requestRef, threadId: "thread-1", turnId: "turn-1", callId: `call-${reference}`, tool,

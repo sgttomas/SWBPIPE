@@ -1,10 +1,12 @@
 """Pure D4 adapter tests. No real subprocess, listener, telemetry, credentials or capture."""
+from contextlib import nullcontext
 import io
 import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import jsonschema
 import pytest
 
 from tools import agent_supplier_capture as adapter
@@ -21,7 +23,7 @@ class FakeSupplier:
     def request(self, method, params, **kwargs):
         assert 0 < kwargs['timeout'] <= 30
         if method == 'thread/start':
-            assert len(params['dynamicTools']) == 7 and params['environments'] == []
+            assert params['dynamicTools'] == [witness.tool_namespace(adapter.declarations())] and params['environments'] == []
             return {'thread': {'id': 'thread'}}
         if method == 'turn/start':
             self.turn_index += 1
@@ -40,7 +42,7 @@ class FakeSupplier:
         if self.events:
             return self.events.pop(0)
         body = adapter.encoded({'model': adapter.MODEL, 'stream': True, 'instructions': adapter.instructions(),
-            'tools': [{'type': 'function', 'name': d['name'], 'parameters': d['inputSchema']} for d in adapter.declarations()],
+            'tools': offered_tools(),
             'input': self.history})
         self.capture.accept('/v1/responses', {'Content-Length': str(len(body))}, io.BytesIO(body))
         turn = f'turn{self.turn_index}'
@@ -55,22 +57,35 @@ class FakeSupplier:
         ident = f'call{len(self.capture.calls)}'
         self.history.append({'type': 'function_call', 'name': call['name'], 'arguments': json.dumps(call['arguments']), 'call_id': ident})
         return {'id': len(self.capture.calls), 'method': 'item/tool/call', 'params': {'threadId': 'thread',
-                'turnId': turn, 'callId': ident, 'tool': call['name'], 'arguments': call['arguments']}}
+                'turnId': turn, 'callId': ident, 'namespace': witness.NAMESPACE, 'tool': call['name'], 'arguments': call['arguments']}}
 
 
 def capture(tmp_path, clock=lambda: 0):
     return adapter.Capture(tmp_path, 285, clock)
 
 
+def offered_tools():
+    return [witness.tool_namespace([{'type': 'function', 'name': d['name'], 'description': d['description'],
+                                     'parameters': d['inputSchema']} for d in adapter.declarations()])]
+
+
 def first_request():
     return {'model': adapter.MODEL, 'stream': True,
-            'tools': [{'name': d['name']} for d in adapter.declarations()],
+            'tools': offered_tools(),
             'input': [{'type': 'message', 'role': 'user', 'content': adapter.TURNS[0]}]}
 
 
 def post(capture, request=None, **headers):
     body = adapter.encoded(request or first_request())
     return capture.accept('/v1/responses', {'Content-Length': str(len(body)), **headers}, io.BytesIO(body))
+
+
+def test_scripted_outcomes_are_admissible_by_the_current_host_catalog():
+    catalog = json.loads(adapter.CATALOG.read_text())
+    outputs = {tool['name']: witness.expand(tool['outputSchema'], catalog['definitions']) for tool in catalog['tools']}
+    outcomes = json.loads(adapter.OUTCOMES.read_text())['outcomes']
+    for name, outcome in zip(adapter.HOST_TOOLS, outcomes, strict=True):
+        jsonschema.Draft202012Validator(outputs[name]).validate(outcome)
 
 
 def test_exact_two_turn_six_call_eight_body_script_is_only_mock_serialization(tmp_path):
@@ -190,7 +205,7 @@ def test_capture_configuration_selects_production_recipe_except_no_auth_direct_s
     assert 'model_reasoning_effort = "low"' in text and 'env_key' not in text
     assert 'shell_tool = false' in text and 'memories = false' in text
     with pytest.raises(adapter.Refusal):
-        native.configuration(adapter.MODEL, 'unused', 'invented-key')
+        native.configuration('wrong model', 'unused')
 
 
 def test_product_and_inherited_capture_parse_helper_controls_without_changing_prior_fields():
@@ -208,11 +223,13 @@ def test_product_and_inherited_capture_parse_helper_controls_without_changing_pr
                             'requires_openai_auth': False, 'env_key': 'SWBPIPE_AGENT_RELAY_CAPABILITY'}},
         'analytics': {'enabled': False},
         'features': dict.fromkeys(('shell_tool','shell_snapshot','unified_exec','code_mode','code_mode_host',
-            'daemon_auto_start','apps','plugins','multi_agent','memories','browser_use','browser_use_external',
+            'daemon_auto_start','apps','plugins','memories','browser_use','browser_use_external',
             'computer_use','image_generation','view_image','skill_search'), False),
     }
     assert product['features'].pop('goals') is False
     assert product.pop('tools') == {'experimental_request_user_input': {'enabled': False}}
+    assert product.pop('agents') == {'enabled': False}
+    assert product.pop('skills') == {'include_instructions': False, 'bundled': {'enabled': False}}
     assert product == prior
     product = tomllib.loads(re.search(r'const CONFIG_BODY: &str = r#"(.*?)"#;',
                                      adapter.MACOS.read_text(), re.S).group(1))
@@ -241,8 +258,6 @@ def runner(tmp_path, monkeypatch, *, broken=False, cleanup_failure=False, timeou
     events = []
     binary = tmp_path / 'invented-codex'
     binary.touch()
-    real_digest = adapter.witness.digest
-    monkeypatch.setattr(adapter.witness, 'digest', lambda p: witness.BINARY_SHA256 if p == binary else real_digest(p))
     def private_runtime(**kwargs):
         runtime = tmp_path / 'mock-runtime'
         runtime.mkdir(mode=0o700)
@@ -250,8 +265,8 @@ def runner(tmp_path, monkeypatch, *, broken=False, cleanup_failure=False, timeou
     monkeypatch.setattr(adapter.tempfile, 'mkdtemp', private_runtime)
     monkeypatch.setattr(adapter, 'checkout_selection', Mock(side_effect=['a' * 40, adapter.Refusal('dirty')])
                         if checkout_changed else lambda: 'a' * 40)
-    def initialize(native, binary, root, endpoint, model, key):
-        assert key is None
+    def initialize(native, binary, root, endpoint, model):
+        native.supplier_sha256 = adapter.witness.digest(binary)
         (root / 'home').mkdir()
         (root / 'home/config.toml').write_text(native.configuration(model, endpoint))
         native.process = SimpleNamespace(returncode=None)
@@ -269,7 +284,7 @@ def runner(tmp_path, monkeypatch, *, broken=False, cleanup_failure=False, timeou
             def fail_after_one_body(deadline):
                 if len(fake.capture.bodies) == 1:
                     value = first_request()
-                    value['tools'][0]['name'] = 'invented-private-tool-label'
+                    value['tools'][0]['tools'][0]['name'] = 'invented-private-tool-label'
                     return post(fake.capture, value)
                 return original_receive(deadline)
             fake.receive = fail_after_one_body
@@ -344,12 +359,10 @@ def test_capture_stdIO_has_128k_incoming_and_outgoing_bounds_without_starting_re
         native.send({'text': 'x' * adapter.FRAME_BYTES})
 
 
-def test_inherited_configuration_still_has_the_historical_8192_and_optional_key_selection():
+def test_standalone_witness_uses_no_provider_key():
     native = witness.Native.__new__(witness.Native)
     plain = native.configuration('invented', 'http://127.0.0.1:9/v1')
-    keyed = native.configuration('invented', 'http://127.0.0.1:9/v1', 'invented')
     assert 'model_context_window = 8192' in plain and 'env_key' not in plain
-    assert keyed.replace('env_key = "SWBPIPE_OMLX_API_KEY"\n', '') == plain
 
 
 def test_partial_reader_construction_failure_still_owns_cleanup_with_minimal_environment(tmp_path, monkeypatch):
@@ -358,11 +371,20 @@ def test_partial_reader_construction_failure_still_owns_cleanup_with_minimal_env
     reader = Mock(ident=None)
     reader.start.side_effect = RuntimeError('injected reader startup failure')
     monkeypatch.setattr(witness.subprocess, 'Popen', popen)
+    monkeypatch.setattr(witness, 'selected_binary', lambda binary: nullcontext((Path('/.vol/123/456'), 'invented')))
     monkeypatch.setattr(witness.threading, 'Thread', Mock(return_value=reader))
     native = adapter.CaptureNative.__new__(adapter.CaptureNative)
     native.signal_group = Mock()
     with pytest.raises(RuntimeError):
         native.__init__(Path('/invented/pinned-codex'), tmp_path, 'http://127.0.0.1:4321/v1', adapter.MODEL)
+    import tomllib
+    config = tomllib.loads((tmp_path / 'home/config.toml').read_text())
+    entries = json.loads(Path(config['model_catalog_json']).read_text())['models']
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry['slug'] == entry['display_name'] == adapter.MODEL
+    assert entry['tool_mode'] == 'direct' and entry['shell_type'] == 'disabled'
+    assert entry['apply_patch_tool_type'] is None and entry['experimental_supported_tools'] == []
     env = popen.call_args.kwargs['env']
     assert set(env) == {'PATH', 'LANG', 'HOME', 'CODEX_HOME', 'TMPDIR',
                         'CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED'}
@@ -590,17 +612,21 @@ def test_global_information_is_ignored_but_foreign_thread_or_unsupported_request
     ('request_tools_vector_type', lambda v:v.pop('tools')),
     ('request_tools_vector_type', lambda v:v.update(tools=None)),
     ('request_tools_vector_type', lambda v:v.update(tools={})),
+    ('request_tools_namespace', lambda v:v['tools'][0].update(name='other')),
+    ('request_tools_descriptor', lambda v:v['tools'][0]['tools'][0].update(type='custom')),
+    ('request_tools_descriptor', lambda v:v['tools'][0]['tools'][0].update(description='other')),
+    ('request_additional_tools', lambda v:v['input'].append({'type':'additional_tools','tools':[{'name':'other'}]})),
     ('request_tools_count', lambda v:v.update(tools=[])),
     ('request_tools_count', lambda v:v['tools'].pop()),
     ('request_tools_count', lambda v:v['tools'].append({'name':'invented-unknown'})),
-    ('request_tools_member_type', lambda v:v['tools'].__setitem__(0, ['invented-member'])),
-    ('request_tools_name_type', lambda v:v['tools'][0].pop('name')),
-    ('request_tools_name_type', lambda v:v['tools'][0].update(name=None)),
-    ('request_tools_name_type', lambda v:v['tools'][0].update(name=['invented-name'])),
-    ('request_tools_name_type', lambda v:v['tools'][0].update(name={'invented':'private-value'})),
-    ('request_tools_name_duplicate', lambda v:v['tools'].__setitem__(1, dict(v['tools'][0]))),
-    ('request_tools_name_set', lambda v:v['tools'][0].update(name='invented-unknown')),
-    ('request_tools_name_set', lambda v:v['tools'][1].update(name='alias_'+v['tools'][0]['name'])),
+    ('request_tools_member_type', lambda v:v['tools'][0]['tools'].__setitem__(0, ['invented-member'])),
+    ('request_tools_name_type', lambda v:v['tools'][0]['tools'][0].pop('name')),
+    ('request_tools_name_type', lambda v:v['tools'][0]['tools'][0].update(name=None)),
+    ('request_tools_name_type', lambda v:v['tools'][0]['tools'][0].update(name=['invented-name'])),
+    ('request_tools_name_type', lambda v:v['tools'][0]['tools'][0].update(name={'invented':'private-value'})),
+    ('request_tools_name_duplicate', lambda v:v['tools'][0]['tools'].__setitem__(1, dict(v['tools'][0]['tools'][0]))),
+    ('request_tools_name_set', lambda v:v['tools'][0]['tools'][0].update(name='invented-unknown')),
+    ('request_tools_name_set', lambda v:v['tools'][0]['tools'][1].update(name='alias_'+v['tools'][0]['tools'][0]['name'])),
 ])
 def test_each_original_tools_refusal_has_a_fixed_specific_condition(tmp_path, condition, change):
     seen, value = capture(tmp_path), first_request()
@@ -633,7 +659,7 @@ def test_diagnostics_are_fixed_types_capped_counts_and_allowlisted_boolean_ids_o
 @pytest.mark.parametrize('name', ['invented-unknown-'+'x'*100000, '\ud800', 'private@invalid.example', {'private':'value'}, ['private']])
 def test_oversized_malformed_unknown_names_are_never_copied_to_diagnostics(tmp_path, name):
     seen, value = capture(tmp_path), first_request()
-    value['tools'][0]['name'] = name
+    value['tools'][0]['tools'][0]['name'] = name
     body = json.dumps(value, ensure_ascii=True).encode()
     with pytest.raises(adapter.Refusal):
         seen.accept('/v1/responses', {'Content-Length':str(len(body))}, io.BytesIO(body))
@@ -647,7 +673,7 @@ def test_oversized_malformed_unknown_names_are_never_copied_to_diagnostics(tmp_p
 @pytest.mark.parametrize('name', ['Bearer invented-sensitive-value', 'sk-'+'a'*100, {'api_key':'invented-sensitive-value'}])
 def test_secret_bearing_unknown_names_still_fail_existing_secret_guard_without_diagnostics(tmp_path, name):
     seen, value = capture(tmp_path), first_request()
-    value['tools'][0]['name'] = name
+    value['tools'][0]['tools'][0]['name'] = name
     with pytest.raises(adapter.Refusal, match='secret_'):
         post(seen, value)
     assert seen.tools_failure_summary() is None and not list(tmp_path.iterdir())

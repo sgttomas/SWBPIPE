@@ -75,20 +75,6 @@
         "tools/agent_catalog_resource.py"
       ]
     },
-    "agent-supplier-resource-offline": {
-      "cwd": ".",
-      "command": [
-        "python3",
-        "tools/agent_supplier_resource_test.py"
-      ]
-    },
-    "agent-supplier-bundle-offline": {
-      "cwd": ".",
-      "command": [
-        "python3",
-        "tools/agent_supplier_bundle_test.py"
-      ]
-    },
     "agent-live-session-offline": {
       "cwd": ".",
       "command": [
@@ -273,6 +259,7 @@
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/desktop/src-tauri/src/embedded_agent/live_runtime.rs",
         "apps/desktop/src-tauri/src/embedded_agent/macos.rs",
+        "apps/desktop/src-tauri/src/embedded_agent/relay_model.json",
         "apps/desktop/src-tauri/resources/agent-capability-catalog.json",
         "tools/agent_host_witness.py"
       ],
@@ -296,39 +283,6 @@
     },
     {
       "paths": [
-        "tools/agent_supplier_resource.py",
-        "tools/agent_supplier_resource_test.py",
-        "apps/desktop/src-tauri/resources/agent-supplier-pins.json",
-        "docs/THIRD_PARTY_NOTICES.md",
-        "docs/third-party/codex-0.160.0-LICENSE.txt",
-        "docs/third-party/codex-0.160.0-NOTICE.txt",
-        "tools/agent_supplier_bundle.py",
-        "tools/agent_supplier_bundle_test.py",
-        "tools/release/build_signed_app.py",
-        "tests/test_release_signed_build_script.py",
-        "docs/**",
-        "software-workflow.json"
-      ],
-      "checks": [
-        "agent-supplier-bundle-offline"
-      ]
-    },
-    {
-      "paths": [
-        "tools/agent_supplier_resource.py",
-        "tools/agent_supplier_resource_test.py",
-        "apps/desktop/src-tauri/resources/agent-supplier-pins.json",
-        "docs/THIRD_PARTY_NOTICES.md",
-        "docs/third-party/codex-0.160.0-LICENSE.txt",
-        "docs/third-party/codex-0.160.0-NOTICE.txt",
-        "software-workflow.json"
-      ],
-      "checks": [
-        "agent-supplier-resource-offline"
-      ]
-    },
-    {
-      "paths": [
         "apps/desktop/src-tauri/resources/agent-capability-catalog.json",
         "tools/agent_catalog_resource.py",
         "tools/agent_host_witness.py",
@@ -343,6 +297,7 @@
       "paths": [
         "tools/agent_host_witness.py",
         "tools/agent_host_witness_test.py",
+        "apps/desktop/src-tauri/src/embedded_agent/relay_model.json",
         "apps/desktop/src-tauri/resources/agent-capability-catalog.json"
       ],
       "checks": [

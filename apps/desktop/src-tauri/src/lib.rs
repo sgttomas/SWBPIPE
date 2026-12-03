@@ -7125,19 +7125,34 @@ async fn embedded_agent_host(
     {
         let action: embedded_agent::live_host::Action = args.decode("request")?;
         drop(args);
-        if matches!(action, embedded_agent::live_host::Action::Availability) {
-            let response = respond(Ok::<_, CommandError<String>>(json!({"available":embedded_agent::live_host::NATIVE_QUALIFIED,"reason":if embedded_agent::live_host::NATIVE_QUALIFIED {"qualified_mac_runtime"} else {"native_qualification_pending"}})));
-            drop(lease);
-            return response;
-        }
+        use embedded_agent::live_host::Action;
+        let action = if matches!(action, Action::ChooseInstallation) {
+            let dialog_app = app.clone();
+            let chosen = tauri::async_runtime::spawn_blocking(move || {
+                // In the launched test the native controller supplies the chooser's selection.
+                // A product build always opens the system dialog.
+                #[cfg(feature = "native-smoke")]
+                if let Some(path) = native_smoke::codex_chooser_fixture() {
+                    return Some(tauri_plugin_dialog::FilePath::Path(path));
+                }
+                dialog_app.dialog().file().blocking_pick_file()
+            }).await.map_err(|_| CommandError::Command("AGENT-CHOOSER-UNAVAILABLE".into()))?;
+            let Some(chosen) = chosen else {
+                let response = respond(Ok::<_, CommandError<String>>(json!({"status":"cancelled"})));
+                drop(lease);
+                return response;
+            };
+            let path = chosen.into_path().map_err(|_| CommandError::Command("AGENT-CHOOSER-UNAVAILABLE".into()))?;
+            Action::SetInstallation { path }
+        } else {
+            action
+        };
         let paths = embedded_agent::live_host::Paths {
             data: app.path().app_local_data_dir().map_err(|_| CommandError::Command("AGENT-DATA-UNAVAILABLE".into()))?,
-            resources: app.path().resource_dir().map_err(|_| CommandError::Command("AGENT-RESOURCE-UNAVAILABLE".into()))?,
         };
         let host = app.state::<embedded_agent::live_host::Host>();
         #[cfg(feature = "native-smoke")]
         let kind = {
-            use embedded_agent::live_host::Action;
             match &action {
                 Action::Register { .. } => "register",
                 Action::Basis { .. } => "basis",
@@ -7345,8 +7360,12 @@ pub fn run() {
         native_smoke::native_smoke_checkpoint,
         native_smoke::native_smoke_finish,
     )));
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "native-smoke")]
+    native_smoke::keep_hidden_page_running(&mut context);
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building SWBPIPE")
         .run(|app, event| {
             // A report view window's destruction, and the main window's, from

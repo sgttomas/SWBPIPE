@@ -1,5 +1,6 @@
-// DEL-07-07, PR 689 round one's B7 (Agent 0): the embedded agent's three provider writes the person presses, Save
-// provider, Clear provider and Retry credential cleanup, are the person's act, so a refusal of one after the fault says
+// DEL-07-07, PR 689 round one's B7 (Agent 0): the embedded agent's provider writes the person presses, Save provider,
+// Clear provider, Retry credential cleanup and Choose (the selected installation, kept with the provider settings), are the
+// person's act, so a refusal of one after the fault says
 // the closed notice again. Its poll and its status and settings reads stay the product's own. The native host is mocked
 // at the invoke boundary; no provider, credential or agent is started.
 import { afterEach, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ import { invokeWithIngress, subscribeWindowCannotWrite, type CannotWriteRefusal 
 const raw = (command: string) => ({ code: "INVALID_REQUEST", message: `INGRESS-RAW-BODY-REQUIRED: send \`${command}\`'s arguments as raw UTF-8 JSON bytes.` });
 afterEach(() => host.mockReset());
 
-it("the provider's three writes are told as the person's act; its snapshot and availability reads are not", async () => {
+it("the provider's writes the person presses are told as the person's act; its snapshot and availability reads are not", async () => {
   host.mockImplementation(async (command: string) => { throw raw(command); });
   const told: CannotWriteRefusal[] = [];
   subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
@@ -23,6 +24,13 @@ it("the provider's three writes are told as the person's act; its snapshot and a
   for (const kind of ["provider_save", "provider_clear", "provider_recover", "provider_snapshot"]) {
     await expect(session.provider({ kind })).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
   }
-  await expect(session.availability()).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
-  expect(told.slice(1).map((refusal) => refusal.background)).toEqual([false, false, false, true, true]);
+  await expect(session.chooseInstallation()).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
+  // Availability reaches the host only inside the Tauri shell; outside it the session answers unsupported itself.
+  Object.assign(window, { __TAURI_INTERNALS__: {} });
+  try {
+    await expect(session.availability()).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
+  } finally {
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  }
+  expect(told.slice(1).map((refusal) => refusal.background)).toEqual([false, false, false, true, false, true]);
 });

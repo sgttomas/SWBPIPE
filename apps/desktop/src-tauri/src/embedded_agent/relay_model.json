@@ -1,0 +1,16 @@
+{
+  "supported_reasoning_levels": [],
+  "shell_type": "disabled",
+  "visibility": "list",
+  "supported_in_api": true,
+  "priority": 0,
+  "support_verbosity": false,
+  "truncation_policy": {
+    "mode": "tokens",
+    "limit": 10000
+  },
+  "experimental_supported_tools": [],
+  "base_instructions": "Use the SWBPIPE tools supplied by the host.",
+  "tool_mode": "direct",
+  "apply_patch_tool_type": null
+}

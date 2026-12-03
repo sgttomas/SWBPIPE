@@ -14,8 +14,6 @@ signing identity names, team identifiers and certificate SHA-1 hashes. Only
 counts and exit codes are reported about the keychain. No identity, credential
 or certificate is read into the repository or written to it.
 
-One explicit supplier source is mandatory for execution. A private stock-resource
-overlay survives through the build and post-build bundle verification.
 Local packaging mechanics only; not a release act.
 """
 
@@ -26,14 +24,11 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "apps" / "desktop"
-sys.path.insert(0, str(ROOT / "tools"))
-import agent_supplier_bundle as supplier
 
 TARGET = "aarch64-apple-darwin"
 IDENTITY_KIND = "Developer ID Application"
@@ -99,23 +94,23 @@ def built_resources(env: dict[str, str]) -> Path:
     return target_dir / TARGET / "release/bundle/macos/SWBPIPE.app/Contents/Resources"
 
 
+def notice_matches(resources: Path) -> bool:
+    source = ROOT / "docs/THIRD_PARTY_NOTICES.md"
+    built = resources / source.name
+    if not built.is_file() or built.is_symlink() or built.stat().st_size != source.stat().st_size:
+        return False
+    return built.read_bytes() == source.read_bytes()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--execute", action="store_true", help="Run the signed build.")
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--supplier-archive", type=Path)
-    source.add_argument("--supplier-binary", type=Path)
-    source.add_argument("--supplier-download", action="store_true")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
-    print(f'build: (apps/desktop) APPLE_SIGNING_IDENTITY="{IDENTITY_KIND}" {" ".join(BUILD_COMMAND)} --config <private-resource-overlay>')
-    selected = args.supplier_archive is not None or args.supplier_binary is not None or args.supplier_download
+    print(f'build: (apps/desktop) APPLE_SIGNING_IDENTITY="{IDENTITY_KIND}" {" ".join(BUILD_COMMAND)}')
     if not args.execute:
-        print("dry run: pass --execute and one explicit supplier archive/binary/download choice to build and sign")
+        print("dry run: pass --execute to build and sign")
         return 0
-    if not selected:
-        print("signed build requires one explicit supplier source; no fallback exists", file=sys.stderr)
-        return 2
     count = keychain_identity_count()
     if count != 1:
         found = "unreadable" if count is None else str(count)
@@ -126,47 +121,33 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        with tempfile.TemporaryDirectory(prefix="swbpipe-supplier-") as temporary:
-            overlay = supplier.prepare(
-                Path(temporary).resolve() / "overlay", TARGET, archive=args.supplier_archive,
-                binary=args.supplier_binary, download=args.supplier_download,
-            )
-            env = build_environment(dict(os.environ))
-            process = subprocess.Popen(
-                (*BUILD_COMMAND, "--config", str(overlay)), cwd=DESKTOP, env=env,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
-            )
-            try:
-                assert process.stdout is not None
-                private_paths = [temporary, str(Path(temporary).resolve()), str(overlay)] + [
-                    str(path) for path in (args.supplier_archive, args.supplier_binary) if path is not None
-                ]
-                for line in process.stdout:
-                    for private in sorted(private_paths, key=len, reverse=True):
-                        line = line.replace(private, "<private-supplier-path>")
-                    try:
-                        sys.stdout.write(redact(line))
-                        sys.stdout.flush()
-                    except BaseException:
-                        # A downstream closure must not leave a verbose build
-                        # blocked on its full pipe while we wait. Discard the
-                        # rest without forwarding; retain staging until exit.
-                        while process.stdout.read(64 * 1024):
-                            pass
-                        raise
-            finally:
-                # Even output-forwarding failure must not remove resources from
-                # beneath the original build while it is still running.
-                result = process.wait()
-            if result != 0:
-                return result
-            supplier.verify(built_resources(env), TARGET)
+        env = build_environment(dict(os.environ))
+        process = subprocess.Popen(
+            BUILD_COMMAND, cwd=DESKTOP, env=env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
+        )
+        try:
+            assert process.stdout is not None
+            for line in process.stdout:
+                try:
+                    sys.stdout.write(redact(line))
+                    sys.stdout.flush()
+                except BaseException:
+                    # Keep a failed forwarder from blocking the child on a full pipe.
+                    while process.stdout.read(64 * 1024):
+                        pass
+                    raise
+        finally:
+            result = process.wait()
+        if result:
+            return result
+        if not notice_matches(built_resources(env)):
+            print("signed build is missing the original third-party notices", file=sys.stderr)
+            return 2
     except Exception:
-        # OS, acquisition and verification exceptions may contain private paths
-        # or signed URLs; report only a static failure, never a false success.
-        print("signed build failed to prepare, build or verify pinned supplier resources", file=sys.stderr)
+        print("signed build or notice verification failed", file=sys.stderr)
         return 2
-    print("signed build completed; bundled supplier and notice bytes verified")
+    print("signed build completed")
     return 0
 
 

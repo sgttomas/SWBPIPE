@@ -256,8 +256,8 @@ impl io::Write for Capped {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        catalog::{Catalog, Tool},
-        protocol::{Protocol, ThreadOptions},
+        catalog::Tool,
+        host_test_peer::Peer,
     };
     use super::*;
     use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
@@ -274,39 +274,18 @@ mod tests {
             generation: 1,
         }
     }
-    fn setup() -> (Bridge, Protocol, Arc<ScriptedHost>) {
+    fn setup() -> (Bridge, Peer, Arc<ScriptedHost>) {
         let host = ScriptedHost::normal();
         let registry = SolveJobRegistry::new(MemoryPool::new(host.clone())).expect("the registry is constructed");
         let dispatcher = Dispatcher::new(registry.clone(), TOKEN, "main", &basis(2), 16).unwrap();
         let mut b = Bridge::new(registry, dispatcher).unwrap();
-        let mut p = Protocol::new(Catalog::load().unwrap(), TOKEN.into(), 16).unwrap();
-        p.initialize("test", "1").unwrap();
-        p.handle_frame(json!({"id":1,"result":{"codexHome":"/invented","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}), &basis(2)).unwrap();
-        p.start_thread(ThreadOptions {
-            model: "fixture".into(),
-            provider: "fixture".into(),
-            cwd: "/invented".into(),
-            base_instructions: "invented".into(),
-        })
-        .unwrap();
-        for event in p.handle_frame(json!({"id":2,"result":{"thread":{"id":"thread-1"},"approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}}}), &basis(2)).unwrap().events { b.observe(&event).unwrap(); }
-        p.submit_text("invented".into()).unwrap();
-        for event in p
-            .handle_frame(
-                json!({"id":3,"result":{"turn":{"id":"turn-1","items":[],"status":"inProgress"}}}),
-                &basis(2),
-            )
-            .unwrap()
-            .events
-        {
-            b.observe(&event).unwrap();
-        }
+        let p = Peer::active(TOKEN, &basis(2), |e| b.observe(e).unwrap());
         (b, p, host)
     }
-    fn request(p: &mut Protocol, n: u64) -> Event {
-        p.handle_frame(json!({"id":100+n,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":format!("call-{n}"),"tool":Tool::Summary.name(),"arguments":{}}}), &basis(2)).unwrap().events.into_iter().find(|e| matches!(e, Event::ToolRequested { .. })).unwrap()
+    fn request(p: &mut Peer, n: u64) -> Event {
+        p.request(n, Tool::Summary, json!({}))
     }
-    fn offer(b: &mut Bridge, p: &mut Protocol, n: u64) -> String {
+    fn offer(b: &mut Bridge, p: &mut Peer, n: u64) -> String {
         b.offer(&request(p, n), &basis(2), History::Live)
             .unwrap()
             .request_ref
@@ -441,7 +420,7 @@ mod tests {
     fn terminal_turn_retires_unclaimed_work() {
         let (mut b, mut p, _) = setup();
         let reference = offer(&mut b, &mut p, 1);
-        for e in p.handle_frame(json!({"method":"turn/completed","params":{"thread":{"id":"thread-1"},"threadId":"thread-1","turn":{"id":"turn-1","status":"completed","items":[]}}}), &basis(2)).unwrap().events { b.observe(&e).unwrap(); }
+        p.end_turn(|e| b.observe(e).unwrap());
         assert_eq!(
             b.claim(origin(), &reference, &basis(2)).unwrap_err(),
             Refusal::Closed
@@ -497,8 +476,7 @@ mod tests {
             b.complete(origin(), &reference, &failure(), None, Evidence::Failure)
                 .unwrap();
             b.take_actual(origin(), &reference).unwrap();
-            p.complete(&reference, serde_json::from_slice(&failure()).unwrap())
-                .unwrap();
+            p.complete(&reference, serde_json::from_slice(&failure()).unwrap());
             assert_eq!(
                 b.claim(origin(), &reference, &basis(2)).unwrap_err(),
                 Refusal::Unknown

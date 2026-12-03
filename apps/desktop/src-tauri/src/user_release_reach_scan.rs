@@ -139,8 +139,10 @@
 //! - **Build configuration** (code review r6 at #1682, [`build_configuration`]).
 //!   The desktop shell's resolved graph (`cargo metadata --offline --locked
 //!   --filter-platform host-tuple`) holds each reporting package exactly
-//!   once, from the directory the scan read, and only crates.io and
-//!   repository paths; the headless runner declares `report_package` at that
+//!   once, from the directory the scan read. The single reviewed Git package
+//!   is the embedded engine; its entire dependency closure must come from
+//!   crates.io. Other packages use crates.io or repository paths.
+//!   The headless runner declares `report_package` at that
 //!   directory; no `.cargo/config(.toml)` is in the repository tree
 //!   ([`CARGO_CONFIGS`], empty); and no checked manifest names `patch` or
 //!   `replace`. Since code review r7, no in-repository package of the
@@ -731,10 +733,11 @@ pub(crate) const BUILD_SCRIPTS: [(&str, usize, &str); 1] =
 /// control's route rule (DEL-12-02): an ordinary library (not a proc-macro, no
 /// build script) whose only path dependency is `open_pipe_stress_export_decision`
 /// (itself depending on serde and serde_json only). It reaches no reporting crate.
-pub(crate) const SHELL_DEPENDENCIES: [&str; 41] = [
+pub(crate) const SHELL_DEPENDENCIES: [&str; 43] = [
     "dev proc-macro2",
     "dev syn",
     "normal bytes (cfg(target_os = \"macos\"))",
+    "normal chirality-engine-embedded",
     "normal core-foundation (cfg(target_os = \"macos\"))",
     "normal getrandom",
     "normal http (cfg(target_os = \"macos\"))",
@@ -770,6 +773,7 @@ pub(crate) const SHELL_DEPENDENCIES: [&str; 41] = [
     "normal socket2 (cfg(target_os = \"macos\"))",
     "normal tauri",
     "normal tauri-plugin-dialog",
+    "normal tokio (cfg(not(target_os = \"macos\")))",
     "normal tokio (cfg(target_os = \"macos\"))",
     "normal tokio-rustls (cfg(target_os = \"macos\"))",
     "normal url (cfg(target_os = \"macos\"))",
@@ -3358,6 +3362,9 @@ pub(crate) const CARGO_CONFIGS: [&str; 0] = [];
 /// The source of every registry package a consumer may resolve.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
+const EMBEDDED_CRATE: &str = "chirality-engine-embedded";
+const EMBEDDED_REV: &str = "9f2e3906628793b84bc79c06a1f4ad7e28ea328c";
+
 /// The build-configuration findings for the real tree (code review r6 at
 /// #1682): any Cargo configuration file in the repository tree
 /// ([`cargo_configs`]); a `[patch]` or `[replace]` in a consumer's or
@@ -3665,7 +3672,8 @@ fn canonical(path: &str) -> PathBuf {
 /// Cargo reads the configuration a build there reads: each name in
 /// `expected` resolves to exactly one package, whose canonical manifest is
 /// the expected one; the resolve's root is the consumer; and every package
-/// comes from crates.io or from a path under one of `roots`. A `paths`
+/// comes from crates.io, a path under one of `roots`, or the reviewed embedded
+/// engine Git pin (whose dependencies may only reach crates.io). A `paths`
 /// override, `[patch]`, `[replace]` or source override that moves a package
 /// is a finding, and so is metadata that cannot be read. Since code review
 /// r8, every package of the graph that depends on a reporting package must
@@ -3713,9 +3721,31 @@ pub(crate) fn resolved_identities(key: &str, consumer_dir: &Path, expected: &BTr
             _ => findings.push(format!("{key}: {name} resolves to {} packages, not exactly one", found.len())),
         }
     }
+    findings.extend(resolved_source_findings(key, packages, &metadata["resolve"], roots));
+    findings.extend(graph_dependent_findings(key, &metadata, expected, allowed));
+    findings
+}
+
+/// The desktop has one Git dependency. Bind both Cargo's requested revision
+/// and its locked commit, and check the graph actually built from that pin.
+/// A replacement of even a transitive registry package with a local package
+/// must not give the external engine a path to SWBPIPE or its release route.
+pub(crate) fn resolved_source_findings(key: &str, packages: &[serde_json::Value], resolve: &serde_json::Value, roots: &[PathBuf]) -> Vec<String> {
+    let pin = format!("git+https://github.com/sgttomas/chirality-engine.git?rev={EMBEDDED_REV}#{EMBEDDED_REV}");
+    let mut findings = Vec::new();
+    let mut engine_ids = Vec::new();
     for package in packages {
         let name = package["name"].as_str().unwrap_or("?");
-        match package["source"].as_str() {
+        let source = package["source"].as_str();
+        if name == EMBEDDED_CRATE {
+            if source == Some(pin.as_str()) {
+                engine_ids.push(package["id"].as_str().unwrap_or("?"));
+            } else {
+                findings.push(format!("{key}: {EMBEDDED_CRATE} does not resolve from the reviewed Git revision {EMBEDDED_REV}"));
+            }
+            continue;
+        }
+        match source {
             Some(CRATES_IO) => {}
             Some(other) => findings.push(format!("{key}: the package {name} comes from {other}, not crates.io or a path in the repository")),
             None => {
@@ -3726,8 +3756,40 @@ pub(crate) fn resolved_identities(key: &str, consumer_dir: &Path, expected: &BTr
             }
         }
     }
-    findings.extend(graph_dependent_findings(key, &metadata, expected, allowed));
+    let [engine] = engine_ids.as_slice() else {
+        findings.push(format!("{key}: expected exactly one reviewed {EMBEDDED_CRATE} in the resolved graph"));
+        return findings;
+    };
+    let nodes: BTreeMap<_, _> = resolve["nodes"].as_array().into_iter().flatten().filter_map(|node| node["id"].as_str().map(|id| (id, node))).collect();
+    let root = resolve["root"].as_str().and_then(|id| nodes.get(id));
+    if !root.is_some_and(|node| node_dependencies(node).contains(engine)) {
+        findings.push(format!("{key}: the reviewed {EMBEDDED_CRATE} is not a resolved direct dependency of the desktop"));
+    }
+
+    let registry_ids: BTreeSet<_> = packages.iter().filter(|p| p["source"].as_str() == Some(CRATES_IO)).filter_map(|p| p["id"].as_str()).collect();
+    let mut pending = vec![*engine];
+    let mut seen = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) { continue; }
+        let Some(node) = nodes.get(id) else {
+            findings.push(format!("{key}: cargo metadata lacks the node {id} in {EMBEDDED_CRATE}'s dependency closure"));
+            continue;
+        };
+        for dependency in node_dependencies(node) {
+            if registry_ids.contains(dependency) {
+                pending.push(dependency);
+            } else {
+                findings.push(format!("{key}: {EMBEDDED_CRATE} reaches the non-crates.io package {dependency} through {id}"));
+            }
+        }
+    }
     findings
+}
+
+fn node_dependencies(node: &serde_json::Value) -> BTreeSet<&str> {
+    let mut dependencies: BTreeSet<_> = node["dependencies"].as_array().into_iter().flatten().filter_map(|dependency| dependency.as_str()).collect();
+    dependencies.extend(node["deps"].as_array().into_iter().flatten().filter_map(|dependency| dependency["pkg"].as_str()));
+    dependencies
 }
 
 /// A consumer's declared reporting dependencies (code review r6 at #1682),
@@ -3982,9 +4044,7 @@ fn graph_dependent_findings(key: &str, metadata: &serde_json::Value, expected: &
     let mut findings = BTreeSet::new();
     for node in metadata["resolve"]["nodes"].as_array().into_iter().flatten() {
         let id = node["id"].as_str().unwrap_or("?");
-        let mut on: BTreeSet<&str> = node["dependencies"].as_array().into_iter().flatten().filter_map(|dependency| dependency.as_str()).collect();
-        on.extend(node["deps"].as_array().into_iter().flatten().filter_map(|dependency| dependency["pkg"].as_str()));
-        for dependency in on {
+        for dependency in node_dependencies(node) {
             let Some(reporting) = reporting.get(dependency) else { continue };
             let package = packages.get(id);
             let name = package.and_then(|package| package["name"].as_str()).unwrap_or(id).to_string();

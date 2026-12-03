@@ -74,6 +74,30 @@ code-compliance, target-validation, or security-certification claims.
 | Rule evaluator | User rule logic may be private and evaluator execution must not become arbitrary code execution. | Use sandboxed, deterministic, unit-aware evaluation; carry checksums, private/public markings, and source notices. |
 | Build and release supply chain | Dependencies, plugins, build tools, or release packages may be compromised or provenance-weak. | Require dependency/license/provenance review, reproducible build evidence where available, artifact integrity checks, and release gates. |
 
+### Embedded Codex executable, tool offer and provider channel
+
+The desktop starts the Codex executable the person selected in the native file chooser. The
+selection is stored with the provider settings. At Start the host binds the file it will run
+to the installation identity shown in the panel. A replaced executable requires a new
+observation. Matching a version and executable digest against this release's tool-offer
+record identifies a tested installation. An unchecked installation can run after the panel
+reports its status. The selection and digest do not establish who published arbitrary bytes.
+
+This integration runs Codex under SWBPIPE's private home, working directory, process and
+network controls. Its app-server transport is handled by the pinned embedded engine.
+The host admits bounded frames and calls, validates exact arguments against its catalog
+and dispatches each request with workspace and turn authority. The provider's model request
+passes through the host's relay, which checks its tool offer, including additional tools
+carried in the request input, before forwarding it. A refused offer ends the session.
+The host keeps the provider key behind the native credential store and relay. The model's
+response supplies neither a person's Apply nor authority to save, export, print or release.
+
+Closing or interrupting a session withdraws supplier call references. The host retains the
+actual outcome of work it already admitted; loss of a supplier reply cannot establish that
+an operation completed or that it can be repeated. The first release record is based on
+scripted operation. Supplier authenticity, an unchecked build's offer on a future request,
+and a person's live-model outcome are separate observations.
+
 ### Embedded agent sandbox: the libinfo later-binding residual
 
 The following is lines 3 to 20 of `execution/PKG-16/DEL-16-06/Work/agent-libinfo-elimination.md` at commit 0d2d37260, restored unchanged; the allow it concerns is the single `mach-lookup` of `com.apple.system.opendirectoryd.libinfo` in the embedded agent's sandbox profile, `apps/desktop/src-tauri/src/embedded_agent/sandbox.rs`. It is the record as written on its date. Its statements that the profile source is unwired, and its references to statements "below", describe that time; the host is wired now and the statements it points to are not restored. What stands is the residual: a directory binding (AD, LDAP or NIS) added later reopens the allow for review, and the allow is no guarantee that no brokered network access occurs.

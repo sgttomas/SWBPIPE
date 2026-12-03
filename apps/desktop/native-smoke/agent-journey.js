@@ -90,6 +90,12 @@
     }, timeouts.ui);
     report.availability = availability;
     if (availability !== "available") throw new Error(`agent unavailable: ${availability}`);
+    const chooser = await waitFor("Codex chooser", () => button(panel(), "Choose…"), timeouts.ui);
+    press(chooser, "Choose Codex installation");
+    report.installation = await waitFor("Codex installation", () => {
+      const lines = [...panel().querySelectorAll('p[role="status"]')].map((item) => item.textContent);
+      return lines.find((line) => line.startsWith("Codex ") && line.includes(plan.executable)) ?? null;
+    }, timeouts.ui);
     const details = panel().querySelector("details");
     if (details && !details.open) { details.open = true; details.dispatchEvent(new Event("toggle")); await settle(); }
     enter(byLabel("Agent endpoint"), "endpoint", plan.provider.endpoint);
@@ -218,14 +224,38 @@
     report.stopped = await waitFor("agent closed", () => (standing().startsWith("Closed") ? standing() : null), timeouts.ui);
   }
 
+  // The over-bound scenario: turn 1 is answered with a call over the argument bound, which
+  // ends the session. The panel's alert is the observation, reported with the panel's status;
+  // it stands in the window when this step ends, the moment for a picture of the panel.
+  async function overBoundTurn(plan, report, timeouts) {
+    await showOperationTab("agent");
+    enter(byLabel("Message to agent"), "message", plan.turns[0]);
+    await waitFor("over-bound turn: Send enabled", () => button(panel(), "Send") && !button(panel(), "Send").disabled, timeouts.ui);
+    press(button(panel(), "Send"), "Send");
+    const alert = await waitFor("over-bound turn: the ending's sentence",
+      () => panel()?.querySelector('p[role="alert"]')?.textContent || null, timeouts.turn);
+    report.stated_ending = { alert: bounded(alert, 400), standing: bounded(standing(), 200),
+      panel_status: statusLines().map((line) => bounded(line, 400)) };
+  }
+
   (async () => {
     const report = { driver: "agent-journey", steps: [] };
     const step = async (name, fn) => { await log(`agent-journey: ${name}`); await fn(); report.steps.push(name); };
     try {
       const plan = await call("native_smoke_plan");
       const timeouts = plan.timeoutsMs;
+      // The window is left where the system put it, and its page may report itself hidden.
+      // The controller launches this build with background throttling disabled
+      // (SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING), so the waits below still run.
+      report.page_visibility = document.visibilityState;
       await step("new blank", () => newBlank(report, timeouts));
       await step("provider and start", () => configureAndStart(plan, report, timeouts));
+      if (plan.scenario === "over-bound") {
+        await step("over-bound turn", () => overBoundTurn(plan, report, timeouts));
+        report.finished_at = new Date().toISOString();
+        await call("native_smoke_finish", { report });
+        return;
+      }
       await step("turn 1", async () => { report.turn1 = await turn("turn 1", plan.turns[0], timeouts); });
       await step("apply", () => applyAgentBatch(report, timeouts));
       await step("turn 2", async () => { report.turn2 = await turn("turn 2", plan.turns[1], timeouts); });

@@ -54,23 +54,10 @@
     },
     {
       "paths": [
-        "tools/agent_supplier_bundle.py",
-        "tools/agent_supplier_bundle_test.py",
         "tools/release/build_signed_app.py",
-        "tests/test_release_signed_build_script.py"
-      ],
-      "checks": [
-        "piping-python"
-      ]
-    },
-    {
-      "paths": [
-        "tools/agent_supplier_resource.py",
-        "tools/agent_supplier_resource_test.py",
-        "apps/desktop/src-tauri/resources/agent-supplier-pins.json",
+        "tests/test_release_signed_build_script.py",
         "docs/THIRD_PARTY_NOTICES.md",
-        "docs/third-party/codex-0.160.0-LICENSE.txt",
-        "docs/third-party/codex-0.160.0-NOTICE.txt"
+        "apps/desktop/src-tauri/tauri.conf.json"
       ],
       "checks": [
         "piping-python"
@@ -282,6 +269,7 @@
       "core/rules/rule_pack_document/Cargo.toml": "1675122e0a21560f7d8a1963267661ff75e7f97948cf177c7dbf6ed9f9d31bc6",
       "core/rules/rule_pack_lifecycle/Cargo.toml": "811d32918f3d13d8d2a9115ebb6ce9b0243078626bc426d8dbd97224eb2dbd56",
       "core/runner/headless/Cargo.toml": "1901f7276e4cc2ab69f0afd480a24fe266df151625e8f09f56c84d86e4099c8e",
+      "core/security/export_control/Cargo.toml": "5dd1988b038fb4af6c0223f4f7b688f4757e080068805102793a411cf6fdf3bb",
       "core/security/export_decision/Cargo.toml": "748087b9c0159a4ca7686c6881f6864949e7e897d7cbedcf2e665adfff7b8738",
       "core/serialization/canonical_json/Cargo.toml": "fb2259bdfcb6adebc877b46e4e1b3126fdf1b08c0b6441a5e4ba49ab75e670a0",
       "core/solver/curved_bend/Cargo.toml": "5d7cf1288eac698c209aa4fd7493fa669aa57494950e75374ac07248001502d8",
@@ -6915,6 +6903,21 @@
               "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
               "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
               "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_pf.json"
+            ]
+          }
+        ]
+      },
+      "core/security/export_control/tests/decisions_digest.rs": {
+        "sha256": "90559915dc96715bc916ed3d156dc2c5334b03c0b12bccb29e661416c64fa5e4",
+        "source_trees": [
+          "core/security/export_control/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "fixtures/redaction_export_controls/skeleton_decision_vectors.json",
+            "base": "project",
+            "files": [
+              "fixtures/redaction_export_controls/skeleton_decision_vectors.json"
             ]
           }
         ]

@@ -11,7 +11,6 @@
 use super::{catalog::Limits, framing};
 use crate::memory_pool::Lease;
 use crate::solve_jobs::SolveJobRegistry;
-use serde_json::Value;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use std::thread::{self, JoinHandle};
@@ -21,9 +20,9 @@ use std::thread::{self, JoinHandle};
 pub const QUEUE_CAPACITY: usize = 32;
 pub const STACK_BYTES: usize = 512 * 1024;
 // Both requested stacks, plus a deliberately separate 128 KiB allowance for
-// thread/Arc/Mutex/Condvar control allocations, queue slots, closure captures,
-// serializer scratch and allocator overhead. No serialized frame copy is made.
-// Reader buffers and each Value's backing are separately admitted. This is a
+// thread/Arc/Mutex/Condvar control allocations, queue slots, closure captures
+// and allocator overhead. No serialized frame copy is made.
+// Reader buffers and each frame's backing are separately admitted. This is a
 // portable reservation rule, not an RSS/OS-stack witness or retained-route price.
 pub const STARTUP_BYTES: u64 = (2 * STACK_BYTES + 128 * 1024) as u64;
 
@@ -36,8 +35,13 @@ pub enum Fault {
     FirstSpawn,
     SecondSpawn,
     Read,
+    /// A frame read whole and refused by a framing rule.
+    Frame,
+    /// A tool call whose arguments exceed the catalog's bound.
+    ArgumentBound,
     Write,
     SerializeOrCap,
+    ForbiddenMethod,
     ReadQueueFull,
     WriteQueueFull,
     Closed,
@@ -76,12 +80,10 @@ pub enum Completion {
     Panicked,
 }
 
-// Declaration order matters: destroy the Value before its backing reference.
-// The caller must retain enough admitted backing for ALL derived protocol
-// state/events/Values, including while another frame shares this Arc. A lease
-// reference is custody, not a fresh allocation budget for each clone.
+// Destroy the engine's exact wire string before its backing lease. If two
+// frames share a lease the coordinator must reserve room for both together.
 struct Outbound {
-    value: Value,
+    raw: String,
     _backing: Arc<Lease>,
 }
 
@@ -304,6 +306,21 @@ impl Pump {
 
     /// Drain one frame at a time, even after a fault. Keep its lease through
     /// interpretation and through all derived live values. Empty is not EOF.
+    /// Holds the pump's shared lock on another thread until released, as the write
+    /// worker can when it wakes at the reader's end.
+    #[cfg(test)]
+    pub(crate) fn hold_shared_lock_on_thread(&self) -> (std::sync::mpsc::SyncSender<()>, std::thread::JoinHandle<()>) {
+        let shared = Arc::clone(&self.custody.as_ref().unwrap().shared);
+        let (locked_tx, locked_rx) = std::sync::mpsc::sync_channel(1);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
+        let handle = std::thread::spawn(move || {
+            let _guard = shared.lock();
+            let _ = locked_tx.send(());
+            let _ = release_rx.recv();
+        });
+        locked_rx.recv().unwrap();
+        (release_tx, handle)
+    }
     pub fn try_receive(&self) -> Result<Option<framing::AdmittedFrame>, Fault> {
         Ok(self
             .custody
@@ -315,21 +332,25 @@ impl Pump {
             .pop())
     }
 
-    /// Moves one already-admitted Value; no cloning and no serialization buffer.
-    /// Cap includes newline. Backing adequacy is the coordinator's obligation.
-    /// Success means queued, not delivered or applied. A refusal consumes/drops
-    /// the unsent value; never retry an unknown outcome.
-    pub fn try_send(&self, value: Value, backing: Arc<Lease>) -> Result<(), Fault> {
-        let frame = Outbound {
-            value,
-            _backing: backing,
-        };
+    /// Queue one exact engine frame and retain its backing through the newline
+    /// and flush. Success means queued. Unknown delivery is never retried.
+    pub fn try_send_raw(&self, raw: String, backing: Arc<Lease>) -> Result<(), Fault> {
         let shared = &self.custody.as_ref().unwrap().shared;
-        if serde_json::to_writer(&mut ByteCap(0), &frame.value).is_err() {
-            let mut state = shared.lock();
-            shared.fail(&mut state, Fault::SerializeOrCap);
-            return Err(Fault::SerializeOrCap);
+        let refusal = if raw.len() >= framing::MAX_FRAME_BYTES
+            || raw.capacity() > framing::MAX_FRAME_BYTES
+            || raw.as_bytes().iter().any(|b| matches!(b, b'\r' | b'\n'))
+        {
+            Some(Fault::SerializeOrCap)
+        } else if !framing::writable(&raw) {
+            Some(Fault::ForbiddenMethod)
+        } else {
+            None
+        };
+        if let Some(fault) = refusal {
+            shared.fail(&mut shared.lock(), fault);
+            return Err(fault);
         }
+        let frame = Outbound { raw, _backing: backing };
         let mut state = shared.lock();
         if state.stop || state.writer_io.is_some() {
             return Err(Fault::Closed);
@@ -394,21 +415,6 @@ impl Drop for Pump {
     }
 }
 
-struct ByteCap(usize);
-impl Write for ByteCap {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0 = self
-            .0
-            .checked_add(bytes.len())
-            .filter(|n| *n < framing::MAX_FRAME_BYTES)
-            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 fn read_worker<R: Read>(mut reader: framing::Reader<R>, shared: Arc<Shared>) {
     let end = if !shared.start() {
         IoEnd::StartAborted
@@ -429,10 +435,16 @@ fn read_worker<R: Read>(mut reader: framing::Reader<R>, shared: Arc<Shared>) {
                     }
                 }
                 Ok(None) => break IoEnd::Eof,
-                Err(_) => {
+                Err(error) => {
+                    let fault = match error {
+                        framing::Error::Io => Fault::Read,
+                        framing::Error::Admission(_) => Fault::Admission,
+                        framing::Error::OverArgumentBound => Fault::ArgumentBound,
+                        framing::Error::Invalid(_) => Fault::Frame,
+                    };
                     let mut state = shared.lock();
-                    shared.fail(&mut state, Fault::Read);
-                    break IoEnd::Failed(Fault::Read);
+                    shared.fail(&mut state, fault);
+                    break IoEnd::Failed(fault);
                 }
             }
         }
@@ -457,8 +469,8 @@ fn write_worker<W: Write>(mut sink: W, shared: Arc<Shared>) {
                 }
                 state.writes.pop().unwrap()
             };
-            // Keep frame's backing through serialization, newline AND flush.
-            if serde_json::to_writer(&mut sink, &frame.value).is_err()
+            // The original backing stays with the bytes through newline and flush.
+            if sink.write_all(frame.raw.as_bytes()).is_err()
                 || sink.write_all(b"\n").is_err()
                 || sink.flush().is_err()
             {
@@ -679,7 +691,7 @@ mod tests {
         assert_eq!(harness.status().reader_completion, Completion::Joined);
         assert_eq!(harness.status().writer_completion, Completion::Joined);
         let frame = harness.pump.try_receive().unwrap().unwrap();
-        assert_eq!(frame.value["id"], 1);
+        assert_eq!(frame.raw, r#"{"id":1}"#);
         let bytes = frame.lease.bytes();
         assert_eq!(registry.pool().reserved_total(), STARTUP_BYTES + bytes);
         drop(harness);
@@ -768,12 +780,12 @@ mod tests {
         let lease = backing(&registry);
         harness
             .pump
-            .try_send(Value::Bool(true), lease.clone())
+            .try_send_raw(r#"{ "id":"r\u0031", "result":true }"#.into(), lease.clone())
             .unwrap();
         flushed.recv_timeout(Duration::from_secs(5)).unwrap();
         harness.finish();
         let output = capture.0.lock().unwrap();
-        assert_eq!(output.0, b"true\n");
+        assert_eq!(output.0, b"{ \"id\":\"r\\u0031\", \"result\":true }\n");
         assert_eq!(output.1, 1);
         assert_eq!(Arc::strong_count(&lease), 1);
         drop(output);
@@ -789,9 +801,9 @@ mod tests {
         let pump = Pump::start(io::empty(), capture.clone(), registry.clone(), limits()).unwrap();
         let mut harness = Harness::new(pump, None);
         let lease = backing(&registry);
-        let value = Value::String("x".repeat(framing::MAX_FRAME_BYTES));
+        let value = "x".repeat(framing::MAX_FRAME_BYTES);
         assert_eq!(
-            harness.pump.try_send(value, lease),
+            harness.pump.try_send_raw(value, lease),
             Err(Fault::SerializeOrCap)
         );
         harness.finish();
@@ -799,6 +811,32 @@ mod tests {
         assert!(capture.0.lock().unwrap().0.is_empty());
         drop(harness);
         assert_eq!(registry.pool().reserved_total(), 0);
+    }
+
+    #[test]
+    fn writable_gate_accepts_only_host_methods_or_replies_and_preserves_one_frame() {
+        for method in ["initialize", "initialized", "thread/start", "turn/start", "turn/interrupt"] {
+            assert!(framing::writable(&format!(r#"{{"method":"{method}"}}"#)));
+        }
+        assert!(framing::writable(r#"{"id":3,"error":{"code":-32601,"message":"unsupported"}}"#));
+        for (raw, expected) in [
+            (r#"{"method":"remoteControl/enable"}"#, Fault::ForbiddenMethod),
+            (r#"{"method":"remoteControl/pairing/start"}"#, Fault::ForbiddenMethod),
+            (r#"{"method":"remoteControl/status/changed"}"#, Fault::ForbiddenMethod),
+            (r#"{"method":"initialized","m\u0065thod":"remoteControl/enable"}"#, Fault::ForbiddenMethod),
+            (r#"{"method":null}"#, Fault::ForbiddenMethod),
+            (r#"{"method":7}"#, Fault::ForbiddenMethod),
+            ("{}\n{}", Fault::SerializeOrCap),
+        ] {
+            let registry = registry();
+            let capture = Capture::default();
+            let pump = Pump::start(io::empty(), capture.clone(), registry.clone(), limits()).unwrap();
+            let mut harness = Harness::new(pump, None);
+            assert_eq!(harness.pump.try_send_raw(raw.into(), backing(&registry)), Err(expected));
+            harness.finish();
+            assert_eq!(harness.status().fault, Some(expected));
+            assert!(capture.0.lock().unwrap().0.is_empty());
+        }
     }
 
     #[test]
@@ -815,14 +853,14 @@ mod tests {
         .unwrap();
         let mut harness = Harness::new(pump, Some(stall.clone()));
         let lease = backing(&registry);
-        harness.pump.try_send(Value::Null, lease.clone()).unwrap();
+        harness.pump.try_send_raw(r#"{"id":1,"result":null}"#.into(), lease.clone()).unwrap();
         stall.entered();
         for _ in 0..QUEUE_CAPACITY {
-            harness.pump.try_send(Value::Null, lease.clone()).unwrap();
+            harness.pump.try_send_raw(r#"{"id":1,"result":null}"#.into(), lease.clone()).unwrap();
         }
         assert_eq!(Arc::strong_count(&lease), QUEUE_CAPACITY + 2);
         assert_eq!(
-            harness.pump.try_send(Value::Null, lease.clone()),
+            harness.pump.try_send_raw(r#"{"id":1,"result":null}"#.into(), lease.clone()),
             Err(Fault::WriteQueueFull)
         );
         let status = harness.status();
@@ -911,7 +949,7 @@ mod tests {
         let mut harness = Harness::new(pump, None);
         harness
             .pump
-            .try_send(Value::Null, backing(&registry))
+            .try_send_raw(r#"{"id":1,"result":null}"#.into(), backing(&registry))
             .unwrap();
         harness.wait(|s| s.writer_io.is_some());
         harness.finish();

@@ -141,7 +141,7 @@ def test_live_admission_requires_health_before_reading_the_single_key(tmp_path, 
     monkeypatch.setattr(journey, "RETAINED", root / "retained")
     monkeypatch.setattr(journey, "read_key", lambda *args: pytest.fail("key must not be consumed"))
     monkeypatch.setattr(journey.fcntl, "flock", lambda *args: None)
-    monkeypatch.setattr(journey.sys, "argv", ["fixture", "--mode", "live", "--app", "unused",
+    monkeypatch.setattr(journey.sys, "argv", ["fixture", "--mode", "live", "--app", "unused", "--executable", "/invented/codex",
         "--process-probe", "unused", "--boundary-probe", "unused", "--endpoint", "unused", "--key-stdin",
         "--output", str(root / "run"), "--memory-heartbeat", str(root / "heartbeat.json"),
         "--cancel-file", str(root / "cancel"), "--release-grace", "0"])
@@ -214,11 +214,11 @@ def test_run_monitor_checks_at_admission_ready_exit_and_success_use_owned_cleanu
     root = private(tmp_path)
     bundle = root / "Copy.app" / "Contents"
     (bundle / "MacOS").mkdir(parents=True)
-    (bundle / "Resources" / "agent-supplier").mkdir(parents=True)
-    (bundle / "Resources" / "agent-supplier" / "codex").touch()
+    executable = root / "externally-installed-codex"
+    executable.touch(mode=0o700)
     run_root = root / "run"
     run_root.mkdir()
-    args = SimpleNamespace(mode="live", app=bundle / "MacOS" / "app", model="invented",
+    args = SimpleNamespace(mode="live", executable=executable, app=bundle / "MacOS" / "app", model="invented",
         context_window=32768, endpoint="unused", turn_timeout=1, deadline=10, release_grace=0,
         process_probe=root / "unused-probe", cancel_file=root / "cancel", memory_heartbeat=root / "heartbeat.json")
     app = FakeApp()
@@ -229,7 +229,7 @@ def test_run_monitor_checks_at_admission_ready_exit_and_success_use_owned_cleanu
     anchor = SimpleNamespace(pid=5432, kill=Mock(), wait=Mock(), stdin=io.BytesIO(), stdout=io.BytesIO())
     events, checks = [], []
     launch = Mock(return_value=app)
-    monkeypatch.setattr(journey, "sha256", lambda p: json.loads(journey.PIN.read_text())["codex"]["binarySha256"])
+    monkeypatch.setattr(journey, "sha256", lambda p: "f" * 64)
     monkeypatch.setattr(journey, "preflight", lambda *a: {"passed": True})
     monkeypatch.setattr(journey.subprocess, "Popen", launch)
     monkeypatch.setattr(journey, "Lines", lambda *a: lines)

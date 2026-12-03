@@ -87,9 +87,6 @@ code_paths:
 # The third-party notices the application carries (REQ-011), the engine repository's MIT notice
 # among them.
 - docs/THIRD_PARTY_NOTICES.md
-# The supplier bundling step, which served REQ-016. This scope no longer has that requirement; the
-# step and its test are listed while their files remain.
-- tools/agent_supplier_bundle.py
 # The public repository: the map from pre-migration commit identities to imported commits, and the
 # private-term scan of the repository candidate.
 - tools/repository_history.py
@@ -113,4 +110,3 @@ checks:
 - tests/test_release_packaging_script.py
 - tests/test_release_notarize_script.py
 - tests/test_release_signed_build_script.py
-- tools/agent_supplier_bundle_test.py
