@@ -108,6 +108,28 @@ fn a_reported_tool_outside_the_catalog_ends_the_session_and_says_so() {
 }
 
 #[test]
+fn a_turn_summary_is_checked_like_the_item_reports() {
+    let summary = |items: Value| {
+        json!({"method":"turn/completed","params":{"threadId":"thread-1",
+            "turn":{"id":"turn-1","items":items,"status":"completed"}}})
+    };
+    let ours = json!({"id":"c","type":"dynamicToolCall","namespace":"swbpipe","tool":Tool::Solve.name()});
+    let message = json!({"id":"m","type":"agentMessage","text":"done"});
+    for (items, expected) in [
+        (json!([message, ours]), None),
+        (json!([message, {"id":"c","type":"dynamicToolCall","namespace":"other","tool":"shell"}]), Some(Terminal::ForeignTool)),
+        (json!([{"id":"x","type":"commandExecution"}]), Some(Terminal::Protocol)),
+        (json!("not a list"), Some(Terminal::Protocol)),
+    ] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(summary(items.clone()));
+        let o = h.wait(|o| o.events.is_some() || o.terminal.is_some());
+        assert_eq!(o.terminal, expected, "{items}");
+    }
+}
+
+#[test]
 fn a_reported_catalog_tool_in_our_namespace_keeps_the_session() {
     for method in ["item/started", "item/completed"] {
         let mut h = Harness::new();

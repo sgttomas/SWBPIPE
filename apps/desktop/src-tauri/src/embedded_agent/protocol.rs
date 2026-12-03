@@ -130,6 +130,24 @@ impl HostPolicy {
         self.stop = Some(stop);
         Err(())
     }
+    /// One item of Codex's activity report: a message, reasoning, or a call to one of our tools.
+    fn reported_item(&mut self, item: &Value) -> Result<(), ()> {
+        match item.get("type").and_then(Value::as_str) {
+            Some("userMessage" | "agentMessage" | "reasoning") => Ok(()),
+            Some("dynamicToolCall") if reported_tool_is_ours(item) => Ok(()),
+            Some("dynamicToolCall") => self.refuse(Stop::ForeignTool),
+            _ => Err(()),
+        }
+    }
+    /// The items a turn notification carries, when it carries any, are the same report.
+    fn summary_items(&mut self, json: &str) -> Result<(), ()> {
+        let obj: Value = serde_json::from_str(json).map_err(|_| ())?;
+        match obj.pointer("/turn/items") {
+            None | Some(Value::Null) => Ok(()),
+            Some(Value::Array(items)) => items.iter().try_for_each(|item| self.reported_item(item)),
+            Some(_) => Err(()),
+        }
+    }
     pub fn can_start(&self) -> bool {
         self.thread.is_some() && self.turn.is_none() && self.calls.is_empty()
     }
@@ -218,6 +236,7 @@ impl HostPolicy {
                     if status.as_deref() != Some("inProgress") || (self.turn.is_none() && !starting) {
                         return Err(());
                     }
+                    self.summary_items(&json)?;
                     self.started(turn.ok_or(())?.0, false, events)?;
                 }
                 Method::TurnCompleted => {
@@ -228,6 +247,7 @@ impl HostPolicy {
                     let status = status
                         .filter(|s| matches!(s.as_str(), "completed" | "interrupted" | "failed"))
                         .ok_or(())?;
+                    self.summary_items(&json)?;
                     for c in &mut self.calls {
                         if c.call.turn.0 == id && !c.detached {
                             c.detached = true;
@@ -256,17 +276,10 @@ impl HostPolicy {
                     let item = item.ok_or(())?;
                     match method {
                         Method::ItemStarted | Method::ItemCompleted => {
-                            if !matches!(
-                                item.item_type.as_deref(),
-                                Some("userMessage" | "agentMessage" | "reasoning" | "dynamicToolCall")
-                            ) {
-                                return Err(());
-                            }
                             // Codex's own report of a tool call is checked against the catalog
                             // too, not only the calls it asks the host to run.
-                            if item.item_type.as_deref() == Some("dynamicToolCall") && !reported_tool_is_ours(&json) {
-                                return self.refuse(Stop::ForeignTool);
-                            }
+                            let reported: Value = serde_json::from_str(&json).map_err(|_| ())?;
+                            self.reported_item(reported.get("item").ok_or(())?)?;
                             if method == Method::ItemCompleted && item.item_type.as_deref() == Some("agentMessage") {
                                 events.push(Event::MessageFinal {
                                     item_id: item.id,
@@ -331,13 +344,10 @@ impl HostPolicy {
     }
 }
 /// A reported dynamic tool call names our namespace and a catalog tool, or it is foreign.
-fn reported_tool_is_ours(json: &str) -> bool {
-    let Ok(obj) = serde_json::from_str::<Value>(json) else {
-        return false;
-    };
-    obj.pointer("/item/namespace").and_then(Value::as_str) == Some(NAMESPACE)
-        && obj
-            .pointer("/item/tool")
+fn reported_tool_is_ours(item: &Value) -> bool {
+    item.get("namespace").and_then(Value::as_str) == Some(NAMESPACE)
+        && item
+            .get("tool")
             .and_then(Value::as_str)
             .is_some_and(|name| Tool::from_name(name).is_some())
 }
