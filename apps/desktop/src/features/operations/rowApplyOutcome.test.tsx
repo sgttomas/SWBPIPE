@@ -6,7 +6,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { EditorOperationIntent } from "../../types";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { OperationApplyPanel } from "./OperationApplyPanel";
 
 const intent = (n: number): EditorOperationIntent => ({
@@ -66,6 +66,14 @@ describe("a queued row's Apply, said on its row", () => {
     expect(screen.queryByTestId("operation-apply-outcome-editor-intent-1-code")?.textContent ?? null).toBe(code);
     expect(screen.queryByTestId("operation-apply-outcome-editor-intent-2")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("apply-intent-editor-intent-1"));
+  });
+
+  it("the row's region is brought into view by the smallest scroll, focus left on the row's Apply (Agent 0's ruling on the region in view)", async () => {
+    const watch = watchScrollIntoView();
+    try {
+      await press(refusedWith(finding("A", "a")));
+      expectBroughtIntoViewOnce(watch, "operation-apply-outcome-editor-intent-1", screen.getByTestId("apply-intent-editor-intent-1"));
+    } finally { watch.restore(); }
   });
 
   it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {

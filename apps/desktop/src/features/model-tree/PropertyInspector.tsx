@@ -1238,6 +1238,13 @@ export function PropertyInspector({
               ) : null}
               {unitRefusal ? <p role={unitRefusal.hardLock ? "alert" : "status"} data-testid="editor-intent-missing-project-unit" data-key={selectedField?.missingProjectUnit?.key}>{unitRefusal.text}</p> : null}
               <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer">
+                {/* The outcome of this task's Apply, inside the sticky footer directly above its buttons, so it is in view
+                    whenever Apply is and the field stays where it is (Agent 0's ruling on the region in view); its height
+                    is bounded with its own scroll (styles.css), so an opened Details cannot cover the task. */}
+                {applyOutcome ? (
+                  <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
+                    control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
+                ) : null}
                 <button
                   data-testid="queue-editor-intent"
                   disabled={multiSelection || !fieldChanged || Boolean(unitRefusal)}
@@ -1271,10 +1278,6 @@ export function PropertyInspector({
                   Apply
                 </button>
               </footer>
-              {applyOutcome ? (
-                <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
-                  control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
-              ) : null}
             </div>
             <details className="inspector-details">
               <summary>Operation details</summary>

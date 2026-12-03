@@ -52,3 +52,26 @@ export function expectWindowDetailsByKeyboard(testId: string, sentence = WINDOW_
     expect(details.textContent).toBe(`Details${sentence}`);
   }
 }
+
+/** jsdom has no layout and no `scrollIntoView`: a stand-in on Element's prototype that records, for each call, the
+ * element, its options and where focus was at that moment. `restore` puts the prototype back as it was. */
+export function watchScrollIntoView() {
+  const calls: { element: Element; options: unknown; focused: Element | null }[] = [];
+  const prototype = Element.prototype as { scrollIntoView?: unknown };
+  const had = Object.prototype.hasOwnProperty.call(prototype, "scrollIntoView");
+  const before = prototype.scrollIntoView;
+  prototype.scrollIntoView = function (this: Element, options?: unknown) { calls.push({ element: this, options, focused: document.activeElement }); };
+  return {
+    of: (element: Element) => calls.filter((call) => call.element === element),
+    restore: () => { if (had) prototype.scrollIntoView = before; else delete prototype.scrollIntoView; }
+  };
+}
+
+/** Agent 0's ruling on the region in view: after a press, the region is brought into view once, by the smallest scroll
+ * (block and inline nearest), after focus was placed on the pressed control, and focus is left there. */
+export function expectBroughtIntoViewOnce(watch: ReturnType<typeof watchScrollIntoView>, testId: string, control: Element) {
+  const calls = watch.of(screen.getByTestId(testId));
+  expect(calls.map((call) => call.options)).toEqual([{ block: "nearest", inline: "nearest" }]);
+  expect(calls[0].focused).toBe(control);
+  expect(document.activeElement).toBe(control);
+}

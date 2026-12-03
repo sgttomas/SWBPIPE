@@ -6,7 +6,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { ApplyOutcome } from "../applyOutcome";
 import { entityKey } from "../selectionState";
-import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../../test-support/applyOutcomes";
 import { EngineeringTable, type TableApplyResult } from "./EngineeringTable";
 import { nodeCoordinateColumns } from "./modelTableAdapter";
 import type { TableRow } from "./tableState";
@@ -74,6 +74,13 @@ describe("a table cell's Apply, said at the cell", () => {
     expect(input()).toHaveFocus();
     // The Review changes tab and its panels are nowhere in this: the outcome is said here.
     expect(screen.queryByTestId("operation-apply-message")).toBeNull();
+  });
+  it("the region is brought into view by the smallest scroll, focus left in the cell's editor (Agent 0's ruling on the region in view)", async () => {
+    const watch = watchScrollIntoView();
+    try {
+      await press(refusedWith(finding("A", "a")));
+      expectBroughtIntoViewOnce(watch, "table-apply-outcome", input());
+    } finally { watch.restore(); }
   });
   it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
     await press(WINDOW);

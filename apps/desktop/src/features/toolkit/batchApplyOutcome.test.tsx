@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { OperationBatchOutcome } from "../../services/operationBatchService";
 import type { ModelHashEvidence, PreviewModel } from "../../types";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, expectWindowDetailsByKeyboard, finding, WINDOW } from "../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { BatchReviewPanel, type QueuedBatch } from "./BatchReviewPanel";
 
 const hash = { value: "sha256:basis" } as ModelHashEvidence;
@@ -71,6 +71,14 @@ describe("Apply entire batch, said on its entry", () => {
     expect(screen.queryByTestId("batch-apply-outcome-a-code")?.textContent ?? null).toBe(code);
     expect(screen.queryByTestId("batch-apply-outcome-b")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("apply-batch-a"));
+  });
+
+  it("the entry's region is brought into view by the smallest scroll, focus left on its Apply (Agent 0's ruling on the region in view)", async () => {
+    const watch = watchScrollIntoView();
+    try {
+      await press({ kind: "refused", findings: [sif], step: { number: 1, label: "SIF user value" }, ranStep: false });
+      expectBroughtIntoViewOnce(watch, "batch-apply-outcome-a", screen.getByTestId("apply-batch-a"));
+    } finally { watch.restore(); }
   });
 
   it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {

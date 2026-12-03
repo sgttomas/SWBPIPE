@@ -4332,6 +4332,10 @@ body { min-width: 760px; min-height: 540px; }
   border: 1px solid var(--ui-info-border); border-radius: var(--radius-control); font-size: var(--type-size-body); max-width: 100%;
 }
 .apply-outcome[data-alert="true"] { background: var(--ui-error-surface); border-color: var(--ui-error-border); }
+/* At the property inspector the region sits inside the sticky Task footer, across its four columns above the buttons,
+   with a bounded height and its own scroll, so an opened Details never covers the task and the footer, at the smallest
+   window (1280 x 800), keeps its buttons in view (Agent 0's ruling on the region in view). */
+.task-action-footer > .apply-outcome { grid-column: 1 / -1; margin: 0; max-height: min(12rem, 30vh); overflow-y: auto; overscroll-behavior: contain; }
 .apply-outcome:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .apply-outcome-text { flex: 1 1 24ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
 .apply-outcome-code { color: var(--ui-muted); font-size: var(--type-size-caption); user-select: text; white-space: nowrap; }

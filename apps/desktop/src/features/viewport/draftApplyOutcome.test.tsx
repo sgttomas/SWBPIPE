@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { PipeViewport } from "./PipeViewport";
 import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "./routeDraft";
 
@@ -97,6 +97,14 @@ describe("the viewport's Add, said in the Route review", () => {
     expect(byId("viewport-create-node-x")).toHaveValue("1");
     expect(message()).toBeNull();
     expect(document.activeElement).toBe(byId("queue-explicit-node-intent"));
+  });
+
+  it.each(["Add", "Apply"] as const)("at %s, the Route review's region is brought into view by the smallest scroll, focus left on the pressed control (Agent 0's ruling on the region in view)", async (at) => {
+    const watch = watchScrollIntoView();
+    try {
+      if (at === "Add") await add(refusedWith(finding("A", "a"))); else await apply(refusedWith(finding("A", "a")));
+      expectBroughtIntoViewOnce(watch, "viewport-draft-outcome", byId(at === "Add" ? "queue-explicit-node-intent" : "apply-reviewed-draft"));
+    } finally { watch.restore(); }
   });
 
   it.each(["Add", "Apply"] as const)("the window's state at %s: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async (at) => {

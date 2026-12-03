@@ -20,6 +20,10 @@ export const shownOutcome = (said: Said, alert: boolean): ShownOutcome => ({ sai
  * to the body. While the request ran the control was disabled, and a disabled control loses focus to the body, so focus
  * is put back once: on the control as soon as it can take it, meanwhile on the region. A focus the person moved
  * elsewhere is left where it is. Close closes the region and returns focus to the control, or to `fallback`.
+ *
+ * Once focus is placed for a new outcome, the region is brought into view by the smallest scroll (block and inline
+ * nearest), focus untouched, once for each press and never on a re-render (Agent 0's ruling on the region in view): a
+ * region beneath a control at the bottom edge of its panel would otherwise land out of sight.
  */
 export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, label = "Outcome of Apply" }: {
   shown: ShownOutcome;
@@ -35,6 +39,7 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
   // The press whose focus is still to be placed.
   const placing = useRef<number | null>(null);
   const placed = useRef<number | null>(null);
+  const scrolled = useRef<number | null>(null);
   if (placed.current !== shown.seq && placing.current !== shown.seq) placing.current = shown.seq;
   useLayoutEffect(() => {
     if (placing.current !== shown.seq) return;
@@ -54,6 +59,11 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
       placing.current = null;
       placed.current = shown.seq;
     }
+  });
+  useLayoutEffect(() => {
+    if (scrolled.current === shown.seq || !region.current) return;
+    scrolled.current = shown.seq;
+    region.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
   const close = () => {
     const target = control();

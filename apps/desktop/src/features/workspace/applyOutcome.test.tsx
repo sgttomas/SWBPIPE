@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { watchScrollIntoView } from "../../test-support/applyOutcomes";
 import type { ApplyFinding, ApplyOutcome } from "./applyOutcome";
 import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "./ApplyOutcomeRegion";
 import { applyOutcomeSaid, type ApplyPlace } from "./outcomeWords";
@@ -140,6 +141,7 @@ function Harness({ initial, gone = false }: { initial: ShownOutcome; gone?: bool
     <button type="button" data-testid="other">Other</button>
     {gone ? null : <button type="button" ref={button} disabled={disabled} data-testid="pressed">Apply</button>}
     <button type="button" data-testid="enable" onClick={() => setDisabled(false)}>enable</button>
+    <button type="button" data-testid="again" onClick={() => setShown(shownOutcome(words(refused([sif]))!, true))}>again</button>
     {shown ? <ApplyOutcomeRegion shown={shown} control={() => button.current} onClose={() => setShown(null)} testId="region" /> : null}
   </div>;
 }
@@ -173,6 +175,24 @@ describe("the region: the band's form, its role, and focus never on the body", (
     render(<Harness initial={shownOutcome(words({ kind: "failed", failure: "x" })!, true)} />);
     expect(document.activeElement).toBe(other);
     other.remove();
+  });
+  it("brought into view by the smallest scroll once focus is placed, once for each press, never on a re-render (Agent 0's ruling on the region in view)", () => {
+    const watch = watchScrollIntoView();
+    try {
+      render(<Harness initial={shownOutcome(words(refused([sif]))!, true)} />);
+      const region = screen.getByTestId("region");
+      expect(watch.of(region).map((call) => call.options)).toEqual([{ block: "nearest", inline: "nearest" }]);
+      // Focus was placed first (here on the region, the control being disabled), and the scroll does not move it.
+      expect(watch.of(region)[0].focused).toBe(region);
+      expect(document.activeElement).toBe(region);
+      // A re-render without a new press: focus goes back to the control, and no second scroll.
+      act(() => { fireEvent.click(screen.getByTestId("enable")); });
+      expect(document.activeElement).toBe(screen.getByTestId("pressed"));
+      expect(watch.of(region)).toHaveLength(1);
+      // A new press's outcome: brought into view again.
+      act(() => { fireEvent.click(screen.getByTestId("again")); });
+      expect(watch.of(screen.getByTestId("region"))).toHaveLength(2);
+    } finally { watch.restore(); }
   });
   it("Close closes the region and returns focus to the pressed control", () => {
     render(<Harness initial={shownOutcome(words(refused([sif]))!, true)} />);

@@ -2,13 +2,16 @@
 // by its footer in Agent 0's words, the field by its label as the Property list shows it; the task and what was entered
 // are kept after any outcome that did not apply; an applied change closes the task with focus on a stable control and
 // no message; and focus is never left on the body. (3511/3512: before, a failure to run here said nothing anywhere.)
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBlankLocalModelDocument } from "../../services/projectService";
 import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { PropertyInspector } from "./PropertyInspector";
 
 afterEach(cleanup);
@@ -68,13 +71,36 @@ describe("the property inspector's Apply, said at its footer", () => {
     expect(screen.getByTestId("editor-intent-value")).toHaveValue("Renamed node");
     expect(screen.getByTestId("inspector-frozen-task-target")).toHaveTextContent("node: node:A");
     expect(document.activeElement).toBe(screen.getByTestId("apply-editor-intent-inline"));
-    // The region sits with the task's actions, before the validation preview below it.
-    expect(screen.getByTestId("task-action-footer").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The region sits inside the task's footer, with its actions (Agent 0's ruling on the region in view).
+    expect(screen.getByTestId("task-action-footer").contains(region)).toBe(true);
   });
 
   it("the engine's findings word for word behind Details, the path included", async () => {
     await press(refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero.", "Provide a positive value.")));
     expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.");
+  });
+
+  it("the region sits inside the sticky Task footer, directly above its buttons, bounded with its own scroll; the scroll call runs and focus stays on Apply (Agent 0's ruling on the region in view)", async () => {
+    const watch = watchScrollIntoView();
+    try {
+      await press(refusedWith(finding("A", "a")));
+      const footer = screen.getByTestId("task-action-footer");
+      const region = screen.getByTestId("inspector-apply-outcome");
+      const apply = screen.getByTestId("apply-editor-intent-inline");
+      expect(footer.firstElementChild).toBe(region);
+      expect(apply.parentElement).toBe(footer);
+      expect(region.compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expectBroughtIntoViewOnce(watch, "inspector-apply-outcome", apply);
+    } finally { watch.restore(); }
+    // jsdom has no layout: the footer's stickiness and the region's bound and own scroll are read from the stylesheet.
+    const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    const rule = (selector: string) => css.match(new RegExp(`^${selector.replace(/[.>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+    expect(rule(".task-action-footer")).toMatch(/position: sticky; bottom: 0;/);
+    const own = rule(".task-action-footer > .apply-outcome");
+    expect(own).toMatch(/grid-column: 1 \/ -1;/);
+    expect(own).toMatch(/overflow-y: auto;/);
+    // Bounded: at most 12rem (192 px) and at most 30vh, so at the smallest window (1280 x 800) at most 192 px.
+    expect(own).toMatch(/max-height: min\(12rem, 30vh\);/);
   });
 
   it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
