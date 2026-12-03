@@ -21,8 +21,7 @@
 use open_pipe_stress_product_physics::self_weight::{generate_self_weight_operations, SelfWeightGravity, SelfWeightRequest};
 use open_pipe_stress_product_physics::{
     run_linear_static_preview, run_linear_static_preview_value_with_mode,
-    run_linear_static_preview_value_with_retained_direct, LinearStaticPreviewRequest, PreviewModel, PreviewSolverMode,
-    RetainedByteLimit,
+    LinearStaticPreviewRequest, PreviewModel, PreviewSolverMode,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -40,7 +39,6 @@ const REFERENCE: &str = "reference:installed";
 const MOTION: &str = "W16-MOTION";
 const THERMAL: &str = "W16-THERMAL";
 const BOTH: &str = "W16-MOTION-THERMAL";
-const RETAINED_LIMIT: RetainedByteLimit = RetainedByteLimit::new(12_884_901_888);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Route {
@@ -616,21 +614,6 @@ fn the_exact_route_refuses_support_targeted_primitives() {
         assert_eq!(d[0]["affected_refs"], json!(["m", CASE, "support:d"]), "{name}");
         let out = run(&wire, PreviewSolverMode::SparseInteractive);
         assert!(!codes(&out).iter().any(|c| c.starts_with("IMPOSED_DISPLACEMENT_")), "{name}: PF codes on EX {:?}", codes(&out));
-    }
-}
-
-/// The retained sub-route declines a support target at D1.7 (its census reads
-/// the variant); the published result is the ordinary PF result, byte for byte.
-#[test]
-fn retained_admission_declines_and_the_ordinary_result_is_returned() {
-    let wire = pf_request(&inputs(), true, false);
-    for mode in MODES {
-        let ordinary = run_linear_static_preview_value_with_mode(wire.clone(), mode).unwrap();
-        let retained = run_linear_static_preview_value_with_retained_direct(wire.clone(), mode, RETAINED_LIMIT).unwrap();
-        assert!(retained.admission().is_some_and(|report| report.census_complete()));
-        assert!(retained.successor().is_none());
-        assert_eq!(serde_json::to_vec(retained.envelope()).unwrap(), serde_json::to_vec(&ordinary).unwrap());
-        assert_eq!(ordinary.status.mechanics, "MECHANICS_SOLVED");
     }
 }
 

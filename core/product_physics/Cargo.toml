@@ -4,8 +4,6 @@ version = "0.2.0"
 edition = "2021"
 description = "Product-preview physics adapter for OpenPipeStress"
 publish = false
-# U4 G5 (D-6 = (a)): records the compiler and target identity; never fails the build.
-build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
@@ -29,18 +27,9 @@ open_pipe_stress_stress_recovery = { path = "../loads/stress_recovery" }
 open_pipe_stress_units = { path = "../units" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-# U3 (decision 5): the accepted Rust reader validates the successor precommit.
 open_pipe_stress_result_export = { path = "../reporting/result_export" }
 
 [features]
-# W1 coverage repair census (DEL-04-08 Design `w1-coverage-repair.md` §3.2): the
-# kernel's opt-in census probe. No dev-dependency enables it; the guard test
-# `census_probe_is_off_in_the_ordinary_test_build` asserts it is off there.
-census-probe = ["open_pipe_stress_frame_kernel/census-probe"]
-# W1 coverage repair §1.4, option 2: the kernel's loaded-maximum capacity hook, for
-# the genuine-exhaustion control only. No dev-dependency enables it; the guard test
-# `loaded_maximum_hooks_are_off_in_the_ordinary_test_build` asserts it is off there.
-loaded-maximum-hooks = ["open_pipe_stress_frame_kernel/loaded-maximum-hooks"]
 # The nonlinear support law gate's reviewer entry (`support_law_probe::with_alteration`):
 # a document solve with the gate's judged rows altered. No dev-dependency enables it; the
 # guard test `support_law_probe_is_off_in_the_ordinary_test_build` asserts it is off there.

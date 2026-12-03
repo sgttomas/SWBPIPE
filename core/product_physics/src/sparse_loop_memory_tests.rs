@@ -344,7 +344,7 @@ fn prepare(actual_request: Value, solver_mode: PreviewSolverMode) -> Result<Prep
                 Some(index) => index,
                 None => {
                     let (basis_materials, _record) =
-                        materials_for_modulus_basis_observed(&model, &materials, load_case, &mut diagnostics, None)
+                        materials_for_modulus_basis_observed(&model, &materials, load_case, &mut diagnostics)
                             .ok_or_else(|| format!("basis refused: {}", blocking_codes(&diagnostics)))?;
                     let basis_built = build_model_for_basis(
                         &model, &basis_materials, None, consumed_bases.selected(&key), &mut diagnostics,

@@ -760,19 +760,6 @@ fn shared_pressure_v3_reader_corpus_is_current() {
     assert!(CORPUS == bytes, "the shared pressure-2 reader corpus is stale; regenerate it");
 }
 
-/// B7b (O-10, HELP_HUMAN's technical ruling of 2026-10-13; b7-plan "D2"): the
-/// ordinary pressure-2 table is a resident reviewed input, beside the
-/// pressure-source table and the pressure result schema; the deleted physics-1
-/// table is not. Before B7b this test asserted the opposite (RV130).
-#[test]
-fn the_pressure_1_table_is_a_reviewed_input() {
-    let identity = include_str!("../src/build_identity.rs");
-    assert!(!identity.contains("\"../../fixtures/results/semantic_contract_v0_3_physics_1.json\""));
-    assert!(identity.contains("\"../../schemas/results_pressure_3.v0.3.schema.json\""));
-    assert!(identity.contains("\"../../fixtures/results/semantic_contract_v0_3_pressure_3.json\""));
-    assert!(identity.contains("\"../../fixtures/results/semantic_contract_v0_3_pressure_source_1.json\""));
-}
-
 /// W-15 (DEL-03-05 Design `rigid-component-stiffness-scaling.md` §2.7): a
 /// rigid-family component, `kind` at `node`, mapping `pipe` with scale `s`.
 fn rigid(id: &str, kind: &str, node: &str, pipe: &str, s: f64) -> Value {

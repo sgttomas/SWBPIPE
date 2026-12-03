@@ -12,9 +12,9 @@ const REQUEST: &str = include_str!("../../../fixtures/product_preview/rf_skew_t_
 const DESKTOP_MODEL: &str =
     include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-/// The milestone's protected ordinary bytes, by value. The pin is private: it lives in
-/// `src/retained_wire_tests.rs` as `ORDINARY_SHA256` (a `#[cfg(test)]` module), and
-/// `copied_pin_matches_its_source` keeps this copy equal to it.
+/// The milestone's protected ordinary bytes, by value. This is the pin: its former private
+/// source, `src/retained_wire_tests.rs`, left the build with the retained-precision route (R-1),
+/// with the values unchanged.
 /// K-D5 (DEL-04-01 kd5-member-relative-bound.md §§3.2, 3.4, 6) re-pinned both
 /// modes: the milestone case stays Sensitive (K-D5's estimate), and against main
 /// the bytes differ only by the two linear limitation sentences, the current
@@ -48,15 +48,6 @@ fn sha(bytes: &[u8]) -> String {
 }
 fn desktop_model() -> Value {
     serde_json::from_str(DESKTOP_MODEL).unwrap()
-}
-
-#[test]
-fn copied_pin_matches_its_source() {
-    let source = include_str!("../src/retained_wire_tests.rs");
-    for (name, len, digest) in ORDINARY_SHA256 {
-        let row = format!("(\"{name}\", {len}, \"{digest}\")");
-        assert!(source.contains(&row), "{name}: retained_wire_tests.rs ORDINARY_SHA256 no longer holds {row}");
-    }
 }
 
 #[test]

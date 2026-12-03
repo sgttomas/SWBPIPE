@@ -30,8 +30,8 @@
 //! positive case.
 use open_pipe_stress_frame_kernel::exact_sum::ExactAccumulator;
 use open_pipe_stress_product_physics::{
-    run_linear_static_preview_value_with_mode, run_linear_static_preview_value_with_retained_direct,
-    run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode, RetainedByteLimit,
+    run_linear_static_preview_value_with_mode,
+    run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -53,7 +53,6 @@ const COMBINATION: &str = "combination:w16t";
 const TIMOSHENKO: &str = "timoshenko_annulus_energy_v1";
 const EULER_BERNOULLI: &str = "euler_bernoulli";
 const RETIRED: &str = "EXACT_EQUIVALENT_STATIC_PARTIAL_SPAN_TIMOSHENKO_UNSUPPORTED";
-const RETAINED_LIMIT: RetainedByteLimit = RetainedByteLimit::new(12_884_901_888);
 const BASES: [&str; 2] = ["nominal_section", "reduced_section"];
 
 // ------------------------------------------------------------------ references
@@ -822,20 +821,6 @@ fn n4_invalid_extents_stay_refused() {
     let mut null = interior_cantilever(wind(&[], &[("pipe:a-b".into(), 0.2, 0.7)]));
     null["model"]["load_cases"][0]["equivalent_static"]["wind"]["exposed_spans"][0]["start_fraction"]["value"] = json!(null);
     assert!(run_linear_static_preview_value_with_mode(null, PreviewSolverMode::DenseScrutiny).is_err());
-}
-
-/// N5: the retained sub-route keeps declining generation: the ordinary
-/// result is returned unchanged.
-#[test]
-fn n5_the_retained_sub_route_declines() {
-    let wire = reference_request(&case_ref("W16T-CANT-INTERIOR"));
-    for mode in MODES {
-        let ordinary = run_linear_static_preview_value_with_mode(wire.clone(), mode).unwrap();
-        let retained = run_linear_static_preview_value_with_retained_direct(wire.clone(), mode, RETAINED_LIMIT).unwrap();
-        assert!(retained.successor().is_none());
-        assert_eq!(serde_json::to_vec(retained.envelope()).unwrap(), serde_json::to_vec(&ordinary).unwrap());
-        assert_eq!(ordinary.status.mechanics, "MECHANICS_SOLVED");
-    }
 }
 
 /// N6: generated cases stay out of selected retained-source recovery. On a

@@ -185,26 +185,6 @@ use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod preview_physics;
 mod pf_timoshenko;
-mod retained_product;
-mod retained_receipt;
-mod retained_memory;
-// The private retained-precision serializer (reached only through the W1 transaction).
-mod retained_wire;
-pub use retained_memory::{
-    borrowed_request_census, borrowed_value_census, AllowanceStatus, BorrowedRequestFacts,
-    BorrowedValueFacts, CapacityFact, CensusStatus, HeadlessRootFacts, MissingAdmissionTerm,
-    ProfileStatus, RetainedAdmissionReport, RetainedCaller, RetainedHeadlessContext,
-};
-pub use retained_memory::{retained_profile, RetainedByteLimit, RetainedPricingError, RetainedProfileFacts};
-#[cfg(test)]
-mod retained_product_tests;
-#[cfg(test)]
-mod retained_wire_tests;
-#[cfg(test)]
-mod retained_facade_tests;
-// O4 M3-O4 (DEL-04-08 Design `o4-source-extension.md` §5): W1-E judged against the frozen references.
-#[cfg(test)]
-mod o4_m3_judging_tests;
 pub use pressure_runtime::{PressureContractInput, PressureRegionInput, PressureTerminalInput};
 pub use joint::authoring_findings as validate_joint_pressure_authoring;
 
@@ -2813,168 +2793,20 @@ pub fn run_linear_static_preview_value_with_mode(
     actual_request: serde_json::Value,
     solver_mode: PreviewSolverMode,
 ) -> Result<MechanicsEnvelope, String> {
-    // Shared/native compatibility never selects a retained caller profile.
-    run_linear_static_preview_value_dispatch(actual_request, solver_mode, None)
-        .map(|outcome| outcome.envelope)
-}
-
-/// Ordinary result plus non-wire admission facts. A production permit exists only for a D1 Direct call in the one registered (dev/test) build; any other build is Stale and keeps the ordinary route.
-pub struct RetainedPreviewOutput {
-    envelope: MechanicsEnvelope,
-    admission: Option<RetainedAdmissionReport>,
-    /// U3 (D-a): a permitted invocation's W1 result: the checked successor, or
-    /// the private cause of its fallback. `None` on every refused or shared call.
-    retained: Option<Result<RetainedSuccessor, W1Fallback>>,
-}
-/// R-1 (ROOT, NUM efde9ca2d1, Proposal A): the one publication of a retained entry.
-/// Without a permit it is always `Ordinary`, as in every Stale (unregistered) build.
-#[derive(Debug, Clone)]
-pub enum RetainedPublication {
-    /// The ordinary base, with R-2's unavailable notice when a permitted
-    /// invocation's W1 work ran and fell back.
-    Ordinary(MechanicsEnvelope),
-    /// The precommit-validated retained-precision successor document.
-    Successor(serde_json::Value),
-}
-/// U3 (D-a): the successor document (the envelope with `retained_precision`),
-/// staged, serialized and validated before the transfer moved it here.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RetainedSuccessor(serde_json::Value);
-impl RetainedSuccessor {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn value(&self) -> &serde_json::Value { &self.0 }
-}
-/// U3: why a permitted invocation published the untouched ordinary bytes.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum W1Fallback {
-    /// No W1 work: a model on no W1 route (a load state or 0.4.0; B3b-P's `w1_route`), or a
-    /// request outside W1's case domain (`w1_case_ids`); the ordinary route.
-    Domain,
-    /// The reserved-stack thread could not be spawned (STACK_PLAN §1).
-    StackReservation,
-    /// An exact-route composite source response (pressure-source-1) was
-    /// selected on the ordinary route: the composite is the publication and W1 does not start
-    /// (T-3 (c)). B4/D1 (b) retired the preview route's source blocks and with them W1's
-    /// coexistence rule (D-15) on route L, so this arbitration is route E's alone.
-    Coexistence,
-    /// G-B or G-C refused.
-    LateGate(retained_memory::PhaseRefusal),
-    CompleteGate(retained_memory::PhaseRefusal),
-    /// The prepared attempt refused at a stage (one-case: no successor, RR:8436).
-    Preparation,
-    Native,
-    Candidate,
-    /// The staging overlay's invariant did not hold (RV85 N6): the site.
-    Staging(retained_product::StagingFault),
-    /// The serializer refused typed.
-    Serializer(retained_wire::ReceiptFailure),
-    /// Precommit validation (decision 5): the accepted Rust reader's first failure.
-    Precommit { gate: &'static str, code: String },
-    /// T-4 (B0 DESIGN_v2 §1.2; decisions 1 and 21): no requested case is in A. Each is
-    /// `not_required` by its published verdict, or excluded by DN §4.3, so W1 does not
-    /// start: the exact ordinary bytes, no notice and no reservation. Distinct from
-    /// the receipt's `not_required` disposition.
-    NoTriggeredCase,
-    /// R-2: the notice's space could not be reserved, so W1 did not start.
-    NoticeReservation,
-    /// Fail-closed guard: the permitted observer no longer held its permit at G-C
-    /// (unreachable: `permitted_probe` moves the permit in and nothing takes it).
-    PermitUnbound,
-    /// B2-P (B2-C §2.6; REVISION_01 N-1, N-5): T-10b abandoned the whole successor: an
-    /// `OriginError` or `OriginRefusal` from a combination's custody, a `PreparedCaseSource`
-    /// refusal after a completed operand preparation, or a rebuild refusal. Never a capture
-    /// error; the notices of the cases in A are published, plain.
-    CombinationCustody,
-}
-impl RetainedPreviewOutput {
-    /// The ordinary base: the publication unless `successor()` is present.
-    pub fn envelope(&self) -> &MechanicsEnvelope { &self.envelope }
-    /// R-1: the successor document, present only when a permitted invocation's
-    /// W1 transfer completed. Always `None` without a permit.
-    #[doc = "R-1 (RV92 N-6, C-3): a borrowing view of the same successor that `into_publication()` publishes, not a second publication. A caller that publishes this successor does not also publish `envelope()`."] pub fn successor(&self) -> Option<&serde_json::Value> {
-        match &self.retained {
-            Some(Ok(successor)) => Some(&successor.0),
-            _ => None,
-        }
-    }
-    /// R-1: exactly one publication. The ordinary owner drops when a caller takes
-    /// the successor.
-    pub fn into_publication(self) -> RetainedPublication {
-        match self.retained {
-            Some(Ok(successor)) => RetainedPublication::Successor(successor.0),
-            _ => RetainedPublication::Ordinary(self.envelope),
-        }
-    }
-    /// U3: the permitted invocation's W1 result (see `retained`).
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn retained(&self) -> Option<&Result<RetainedSuccessor, W1Fallback>> { self.retained.as_ref() }
-    /// None means the existing pre-parse refusal returned before census entry.
-    pub fn admission(&self) -> Option<&RetainedAdmissionReport> { self.admission.as_ref() }
-    #[doc = "R-1 (RV92 N-6, C-1): the ordinary base and the admission report only. A successor that a permitted invocation produced is dropped here, never published; take it with `into_publication()`."] pub fn into_parts(self) -> (MechanicsEnvelope, Option<RetainedAdmissionReport>) {
-        (self.envelope, self.admission)
-    }
-}
-
-/// `limit` is the caller's immutable per-invocation byte limit; admission refuses a limit
-/// above the registered profile's qualified M and never rewrites it.
-pub fn run_linear_static_preview_value_with_retained_direct(
-    actual_request: serde_json::Value,
-    solver_mode: PreviewSolverMode,
-    limit: RetainedByteLimit,
-) -> Result<RetainedPreviewOutput, String> {
-    run_linear_static_preview_value_dispatch(actual_request, solver_mode, Some((retained_memory::Entry::Direct, limit)))
-}
-
-pub fn run_linear_static_preview_value_with_retained_headless(
-    actual_request: serde_json::Value,
-    solver_mode: PreviewSolverMode,
-    context: RetainedHeadlessContext<'_>,
-    limit: RetainedByteLimit,
-) -> Result<RetainedPreviewOutput, String> {
-    run_linear_static_preview_value_dispatch(actual_request, solver_mode, Some((retained_memory::Entry::Headless(context), limit)))
-}
-
-fn run_linear_static_preview_value_dispatch(
-    actual_request: serde_json::Value,
-    solver_mode: PreviewSolverMode,
-    retained_entry: Option<(retained_memory::Entry<'_>, RetainedByteLimit)>,
-) -> Result<RetainedPreviewOutput, String> {
     // Closed model records: an undeclared key refuses by name before any route.
     if let Some(refusal) = model_fields::unknown_field_refusal(&actual_request) {
         return Err(refusal);
     }
     let (request, capture) = source_receipt::CapturedInvocation::parse(actual_request, solver_mode)
         .map_err(|error| error.0)?;
-    // G-A (API.md §2): census, then admission, before any ProductCapture can be
-    // installed. A refusal is private evidence only; the once-only ordinary route
-    // below is unchanged. Only D1 Direct calls in the registered build get a permit.
-    let admission = match retained_entry.map(|(entry, limit)| retained_memory::admit(&capture, &request, entry, limit)) {
-        Some(Ok((permit, report))) => return permitted_dispatch(permit, report, request, capture, solver_mode),
-        Some(Err(report)) => Some(report),
-        None => None,
-    };
-    ordinary_dispatch(request, &capture, solver_mode, admission, None)
-}
-
-/// The unchanged ordinary route of every refused or shared call (and of a
-/// permitted call whose reserved-stack thread could not be spawned).
-fn ordinary_dispatch(
-    request: LinearStaticPreviewRequest,
-    capture: &source_receipt::CapturedInvocation,
-    solver_mode: PreviewSolverMode,
-    admission: Option<RetainedAdmissionReport>,
-    retained: Option<Result<RetainedSuccessor, W1Fallback>>,
-) -> Result<RetainedPreviewOutput, String> {
     // The composite profile pays for retained-source and physical evidence; it
     // never changes the numerical criterion.
     let mut budget = SourceRecoveryBudget::default();
-    #[cfg(test)]
-    retained_memory::tests::ordinary_dispatch_entered();
-    let result = run_linear_static_preview_captured(request, solver_mode, Some(capture), &mut budget);
+    let result = run_linear_static_preview_captured(request, solver_mode, Some(&capture), &mut budget);
     if source_finalization_failed(&result) {
         return Err("SOURCE_BLOCKS_FINALIZATION_FAILED".into());
     }
-    Ok(RetainedPreviewOutput { envelope: result, admission, retained })
+    Ok(result)
 }
 
 fn source_finalization_failed(envelope: &MechanicsEnvelope) -> bool {
@@ -3062,19 +2894,7 @@ fn run_linear_static_preview_captured_once(
     capture: Option<&source_receipt::CapturedInvocation>,
     source_budget: &mut SourceRecoveryBudget,
 ) -> MechanicsEnvelope {
-    run_linear_static_preview_observed(request, solver_mode, capture, source_budget, None)
-}
-
-fn run_linear_static_preview_observed(
-    request: LinearStaticPreviewRequest,
-    solver_mode: PreviewSolverMode,
-    capture: Option<&source_receipt::CapturedInvocation>,
-    source_budget: &mut SourceRecoveryBudget,
-    mut product: Option<&mut retained_product::ProductCapture>,
-) -> MechanicsEnvelope {
-    let envelope=run_linear_static_preview_observed_inner(request,solver_mode,capture,source_budget,product.as_deref_mut());
-    if let Some(observer)=product {observer.settle_ordinary_terminal();}
-    envelope
+    run_linear_static_preview_observed_inner(request, solver_mode, capture, source_budget)
 }
 
 fn run_linear_static_preview_observed_inner(
@@ -3082,12 +2902,7 @@ fn run_linear_static_preview_observed_inner(
     solver_mode: PreviewSolverMode,
     capture: Option<&source_receipt::CapturedInvocation>,
     source_budget: &mut SourceRecoveryBudget,
-    mut product: Option<&mut retained_product::ProductCapture>,
 ) -> MechanicsEnvelope {
-    #[cfg(test)] retained_tests_hooks::ordinary_run_entered(); if let Some(observer)=product.as_deref_mut(){observer.invocation(capture,solver_mode);}
-    // The D1 domain clauses never read the caller's limit L; only the bound does.
-    let early_domain=product.is_some() && capture.is_some_and(|captured|
-        retained_memory::assess(captured,&request,retained_memory::Entry::Direct,RetainedByteLimit::new(0)).law().domain.is_none());
     let model = request.model;
     let request_materials_supplied = !request.materials.is_empty();
     let materials = if request.materials.is_empty() {
@@ -3096,8 +2911,7 @@ fn run_linear_static_preview_observed_inner(
         request.materials
     };
     // DEL-04-06 REQ-013: every step before the first stiffness is `pre_formation`, which the on-demand model checks run too.
-    let (Formable { model, materials, resolved_cases, consumed_bases, built, boundary, test_contents }, mut diagnostics) = match pre_formation(model, materials, request_materials_supplied,
-        &mut |model, materials| if let Some(observer) = product.as_deref_mut() { observer.normalized(model, materials, request_materials_supplied); }) {
+    let (Formable { model, materials, resolved_cases, consumed_bases, built, boundary, test_contents }, mut diagnostics) = match pre_formation(model, materials, request_materials_supplied) {
         PreFormation::Formable(formable, diagnostics) => (formable, diagnostics),
         PreFormation::Blocked(model, diagnostics) => return blocked_envelope(model, diagnostics),
     };
@@ -3106,12 +2920,6 @@ fn run_linear_static_preview_observed_inner(
     // matrix is held across cases or bases. F1b (§4.7, ROOT Q2): on a linear
     // invocation K2a's range refusal is deferred to the basis's cases.
     let linear = built.nonlinear_supports.is_empty();
-    if early_domain {
-        if let Some(observer)=product.as_deref_mut() {
-            observer.capture_early_sources(&model,&built,&materials,&boundary.restrained_dofs,&boundary.springs,
-                capture.expect("early domain requires the original invocation"));
-        }
-    }
     let stiffness = match form_basis_stiffness(&built, &boundary.springs, linear) {
         Ok(stiffness) => stiffness,
         Err(error) => return solver_blocked(model, diagnostics, error),
@@ -3216,7 +3024,6 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 Some(resolved),
                 &mut diagnostics,
-                product.as_deref_mut(),
                 held_status::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
@@ -3247,7 +3054,6 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 None,
                 &mut diagnostics,
-                product.as_deref_mut(),
                 held_status::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
@@ -3265,7 +3071,7 @@ fn run_linear_static_preview_observed_inner(
             Some(index) => index,
             None => {
                 let Some((basis_materials, basis_record)) =
-                    materials_for_modulus_basis_observed(&model, &materials, load_case, &mut diagnostics, product.as_deref_mut())
+                    materials_for_modulus_basis_observed(&model, &materials, load_case, &mut diagnostics)
                 else {
                     return blocked_envelope(model, diagnostics);
                 };
@@ -3292,15 +3098,6 @@ fn run_linear_static_preview_observed_inner(
         };
         let (_, basis_materials, basis_built, basis_stiffness, basis_record) =
             &basis_solve_states[state_index];
-        // B7a (b) Widen domain (RV125 N-2): a selector case's early W1 capture at its basis state,
-        // with the basis-resolved materials and model, before its ordinary solve (a blocked
-        // basis has already returned the blocked envelope).
-        if early_domain {
-            if let (Some(observer), Some(captured)) = (product.as_deref_mut(), capture) {
-                observer.capture_basis_early_source(&model, basis_built, basis_materials, load_case,
-                    &boundary.restrained_dofs, &boundary.springs, captured);
-            }
-        }
         match solve_load_case_observed(
             &model,
             basis_built,
@@ -3315,7 +3112,6 @@ fn run_linear_static_preview_observed_inner(
             source_budget,
             None,
             &mut diagnostics,
-            product.as_deref_mut(),
             held_status::CaseRole::Own(Some(invocation)),
         ) {
             Ok(solve) => load_case_solves.push(solve),
@@ -3366,7 +3162,6 @@ fn run_linear_static_preview_observed_inner(
                     &mut SourceRecoveryBudget::default(),
                     resolved,
                     &mut local,
-                    None,
                     held_status::CaseRole::Held(request),
                 );
                 // A blocked held solve (by its own diagnostics, or its render's) records why.
@@ -3687,7 +3482,6 @@ fn run_linear_static_preview_observed_inner(
     // derived groups with their stated bounds; only on a document with a combination.
     let case_ids: Vec<&str> = model.load_cases.iter().map(|case| case.id.as_str()).collect();
     combination_certificate::publish(&model.combinations, &case_ids, &mut envelope, &certificate_operands);
-    if let Some(observer) = product.as_deref_mut() { observer.finish(&envelope); }
     envelope
 }
 
@@ -3695,8 +3489,7 @@ fn run_linear_static_preview_observed_inner(
 /// `run_linear_static_preview_observed_inner` runs and the on-demand model checks
 /// (`validation/model_checks.rs`) run without solving, so that the two cannot differ. It stops where
 /// the solve stops, `Blocked` with the model as it stands and every diagnostic so far; otherwise it is
-/// `Formable` with what the solve forms its stiffness from. `normalized` is the retained observer's
-/// hook after the base material pair; the checks pass one that does nothing.
+/// `Formable` with what the solve forms its stiffness from.
 pub(crate) enum PreFormation { Blocked(PreviewModel, Vec<Diagnostic>), Formable(Formable, Vec<Diagnostic>) }
 /// What the solve forms its first stiffness from, once `pre_formation` has not stopped.
 pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) materials: Vec<MaterialInput>, pub(crate) resolved_cases: Option<Vec<case_state::resolve::ResolvedCase>>,
@@ -3705,8 +3498,7 @@ pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) material
 
 /// Each stop is one line, and the function stands right after the solve, so that no line after it in
 /// this file moved when the steps left the solve.
-pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<MaterialInput>, request_materials_supplied: bool,
-    normalized: &mut dyn FnMut(&PreviewModel, &[MaterialInput])) -> PreFormation {
+pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<MaterialInput>, request_materials_supplied: bool) -> PreFormation {
     let mut diagnostics = Vec::new();
 
     // Model document 0.9.0 (DEL-02-01 Design `model-document-0.9.0.md` §1.5): the
@@ -3778,7 +3570,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
         pressure_material::resolve_base(&model, &mut materials, &mut diagnostics);
     }
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    normalized(&model, &materials);
     let resolved_cases = if load_state {
         let resolved = model
             .load_cases
@@ -3826,730 +3617,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     PreFormation::Formable(Formable { model, materials, resolved_cases, consumed_bases, built, boundary, test_contents }, diagnostics)
-}
-
-/// U3: a permitted retained invocation (API.md §3). Everything after G-A runs on
-/// one scoped thread with the permit's reserved stack (STACK_PLAN §1, D-3 = S1):
-/// the single observed ordinary run, G-B (inside the capture), G-C and every W1
-/// phase. A spawn failure runs the unchanged ordinary route on this thread.
-/// The permit is linear: it moves onto the reserved-stack thread and
-/// into the observer, and drops with the work, or unrun with it on a spawn failure.
-/// Only D1 Direct calls in the registered dev/test build reach it (M = 4,026,531,840 B, D-7).
-fn permitted_dispatch(
-    permit: retained_memory::CapturePermit,
-    report: RetainedAdmissionReport,
-    request: LinearStaticPreviewRequest,
-    capture: source_receipt::CapturedInvocation,
-    solver_mode: PreviewSolverMode,
-) -> Result<RetainedPreviewOutput, String> {
-    let bytes = permit.reserved_stack_bytes();
-    let mut slot = Some(request);
-    let (pending, captured) = (&mut slot, &capture);
-    let ran = on_reserved_stack(bytes, carry_test_hooks(move || {
-        pending.take().map(|request| permitted_run(permit, report, request, captured, solver_mode))
-    }));
-    #[cfg(test)]
-    retained_tests_hooks::reclaim_handed_back();
-    match (ran.flatten(), slot) {
-        (Some(result), _) => result,
-        (None, Some(request)) => ordinary_dispatch(request, &capture, solver_mode, Some(report), Some(Err(W1Fallback::StackReservation))),
-        (None, None) => Err("retained dispatch lost its request".into()),
-    }
-}
-
-/// STACK_PLAN §1: run `work` on one scoped thread with `bytes` of reserved stack,
-/// borrowing the caller's owners. `None` when the thread cannot be spawned (the
-/// work did not run). A panic is re-raised here with its original payload.
-fn on_reserved_stack<T: Send>(bytes: usize, work: impl FnOnce() -> T + Send) -> Option<T> {
-    std::thread::scope(|scope| {
-        match std::thread::Builder::new().stack_size(bytes).spawn_scoped(scope, work) {
-            Ok(handle) => Some(match handle.join() {
-                Ok(value) => value,
-                Err(payload) => std::panic::resume_unwind(payload),
-            }),
-            Err(_) => None,
-        }
-    })
-}
-
-/// Production: the work itself. Test builds: the caller thread's armed fault hooks
-/// (thread-local) move with the work onto the reserved-stack thread, so a committed
-/// fault test cannot pass vacuously there. Faults that did
-/// not fire there are handed back to the caller (RV85 U2): after the work, or as the
-/// unrun work drops on a spawn failure; the caller re-arms them with
-/// `reclaim_handed_back`.
-#[cfg(not(test))]
-fn carry_test_hooks<F>(work: F) -> F { work }
-#[cfg(test)]
-fn carry_test_hooks<T, F: FnOnce() -> T + Send>(work: F) -> impl FnOnce() -> T + Send {
-    let carried = retained_tests_hooks::Carried::take();
-    move || {
-        let caller = carried.install();
-        let value = work();
-        retained_tests_hooks::hand_back(caller);
-        value
-    }
-}
-
-/// The permitted run on the reserved-stack thread: the single observed ordinary
-/// run with capture installed, G-C, then the W1 phases.
-fn permitted_run(
-    permit: retained_memory::CapturePermit,
-    report: RetainedAdmissionReport,
-    request: LinearStaticPreviewRequest,
-    capture: &source_receipt::CapturedInvocation,
-    solver_mode: PreviewSolverMode,
-) -> Result<RetainedPreviewOutput, String> {
-    // B3b-P (B3-D P-1): the route, decided once from the admitted model's namespace branch.
-    // Defensively, a permit for a model on no W1 route (load states, 0.4.0) takes the unchanged
-    // ordinary route (with its SF-1 logic).
-    let Some(route) = w1_route(&request.model) else {
-        return ordinary_dispatch(request, capture, solver_mode, Some(report), Some(Err(W1Fallback::Domain)));
-    };
-    // B3b-P (P-2): the route's exact-block budget, as the ordinary route's.
-    let mut budget = w1_budget(route);
-    // B1 seam (PLAN_v2 §2.1; RV107 SF-4): T-3 (e)'s requested count, read before the
-    // request moves into the observed run. G-C carries it, and its attempt fact counts the
-    // requested cases (B1 SA, T-3 (e)).
-    let requested_cases = request.model.load_cases.len();
-    // The permit moves into the observer, which checks G-B with it.
-    let mut observer = retained_product::ProductCapture::permitted_probe_on(permit, route);
-    let ordinary = run_linear_static_preview_observed(request, solver_mode, Some(capture), &mut budget, Some(&mut observer));
-    // Pre-0.4 failure unification (Design `pre04-failure-unification.md` §2.2): a
-    // selected source that could not finalize, at any of S1-S4, republishes the
-    // invocation on the same budget with every case on its ordinary route, as the
-    // shared route does. The first run's envelope (reduced to its fail-closed form)
-    // and the observer, with its permit, observations, sources and parked cases,
-    // drop first; the request comes from the capture. W1 does not start: G-B and
-    // G-C observed the first run, and the ordinary bytes publish with no notice
-    // (REQ-003 (a), coexistence).
-    if let Some(cause) = budget.join_failure.clone() {
-        let fail_closed = fail_closed_form(ordinary);
-        drop(observer);
-        let envelope = match capture.requested() {
-            Ok(request) => {
-                drop(fail_closed);
-                republication(request, solver_mode, capture, &mut budget, cause)
-            }
-            // Unreachable: `parse` succeeded on the same custody bytes.
-            Err(_) => fail_closed,
-        };
-        if source_finalization_failed(&envelope) {
-            return Err("SOURCE_BLOCKS_FINALIZATION_FAILED".into());
-        }
-        return Ok(RetainedPreviewOutput { envelope, admission: Some(report), retained: Some(Err(W1Fallback::Coexistence)) });
-    }
-    if source_finalization_failed(&ordinary) {
-        return Err("SOURCE_BLOCKS_FINALIZATION_FAILED".into());
-    }
-    // RV85 N1 (I51 COMPOSITION §2): G-C follows only a settled ordinary run whose
-    // exact-block arbitration left W1 open and whose late capture G-B authorized;
-    // otherwise its true cause is recorded and G-C is never consulted.
-    let (envelope, retained) = if ordinary.source_block_recovery.is_some() {
-        (ordinary, Err(W1Fallback::Coexistence))
-    } else if let Some(refusal) = observer.late_refusal().cloned() {
-        (ordinary, Err(W1Fallback::LateGate(refusal)))
-    } else {
-        #[cfg(test)] retained_tests_hooks::at_complete_gate(&mut observer); // G-C, with the observer's own permit.
-        match observer.permit().map(|permit| permit.check_complete(&retained_memory::CompleteFacts { ordinary: &ordinary, capture: &observer, requested_cases })) {
-            Some(Ok(())) => retained_w1(observer, ordinary, capture),
-            Some(Err(refusal)) => (ordinary, Err(W1Fallback::CompleteGate(refusal))),
-            None => (ordinary, Err(W1Fallback::PermitUnbound)),
-        }
-    };
-    Ok(RetainedPreviewOutput { envelope, admission: Some(report), retained: Some(retained) })
-}
-
-/// B3b-P (B3-D P-1; I95's ruling 1): an admitted model's W1 route, decided once, from its D1.3
-/// namespace branch: L takes the preview route (preview-physics-2 base), E the exact route
-/// (pressure-2 base, `physics-retained-1`; B7b D4 (a)). `None` (no W1: `Domain`) for a model
-/// carrying the load/reference-state group and any model on no branch.
-fn w1_route(model: &PreviewModel) -> Option<retained_product::W1Route> {
-    use retained_memory::NamespaceBranch as B;
-    if case_state::is_load_state(model) {
-        return None;
-    }
-    match retained_memory::namespace_branch(model) {
-        Ok(B::Preview) => Some(retained_product::W1Route::Preview),
-        Ok(B::Exact) => Some(retained_product::W1Route::Exact),
-        Err(_) => None,
-    }
-}
-
-/// B3b-P (B3-D P-2; RR "I99's B3-W verified; …", ruling 2): W1's exact-block budget is the
-/// ordinary route's (`ordinary_dispatch`): `PHYSICS_SOURCE_WORK_LIMIT` per case. pressure-source-1
-/// then selects on the Direct entry exactly as on the ordinary route, so T-3 (c) publishes the
-/// exact ordinary bytes. Since B4/D1 (b) only the exact route attempts the method, so one
-/// budget serves both routes.
-fn w1_budget(_route: retained_product::W1Route) -> SourceRecoveryBudget {
-    SourceRecoveryBudget::default()
-}
-
-/// R-2 (ROOT, NUM efde9ca2d1, N1): the fixed product text of the base publication's
-/// unavailable notice. No receipt reference: the base publication carries none.
-pub(crate) const RETAINED_UNAVAILABLE_NOTICE: &str = "Retained-precision recovery is unavailable for this load case. Its published rows keep their ordinary values, standing and diagnostics.";
-/// C1:68: the reason a receipt-encoding fallback states, before its detail token.
-const RECEIPT_ENCODING_REASON: &str = " Reason: receipt_encoding; detail: ";
-/// The longest C1:68 detail token (`work_counter_inconsistent`).
-const RECEIPT_ENCODING_DETAIL_MAX: usize = 25;
-
-/// C1:68's receipt-encoding detail for a serializer refusal, from the accepted
-/// `ReceiptCheck::wire()` token: only the details C1:68 names (the work-counter
-/// tokens, and `publication_hash_range` "similarly"; D6 removed `saturation_not_excluded`). An association or untranslated
-/// refusal is not a receipt-encoding fallback and states no reason.
-fn receipt_encoding_detail(check: retained_wire::ReceiptCheck) -> Option<&'static str> {
-    match check.wire() {
-        token @ ("work_counter_range" | "work_counter_inconsistent" | "publication_hash_range") => Some(token),
-        _ => None,
-    }
-}
-
-/// R-2 (N1): one case's notice, whose space is reserved before any W1 work starts
-/// (COMP:66), so that rendering it after a fallback allocates nothing.
-struct ReservedNotice(Diagnostic);
-impl ReservedNotice {
-    /// The longest message and the diagnostic, for an id already checked against the base.
-    /// `None` (W1 does not start) if the message's reservation fails.
-    fn reserve(id: String, case_id: &str) -> Option<Self> {
-        let mut message = String::new();
-        message.try_reserve_exact(RETAINED_UNAVAILABLE_NOTICE.len() + RECEIPT_ENCODING_REASON.len() + RECEIPT_ENCODING_DETAIL_MAX + 1).ok()?;
-        message.push_str(RETAINED_UNAVAILABLE_NOTICE);
-        #[cfg(test)]
-        assert!(message.capacity() >= RETAINED_UNAVAILABLE_NOTICE.len() + RECEIPT_ENCODING_REASON.len() + RECEIPT_ENCODING_DETAIL_MAX + 1);
-        Some(Self(Diagnostic {
-            id,
-            code: retained_wire::UNAVAILABLE_CODE.to_owned(),
-            severity: "info".to_owned(),
-            message,
-            source: Some("core/product_physics".to_owned()),
-            affected_refs: vec![case_id.to_owned()],
-        }))
-    }
-}
-/// B1 SP (DESIGN_v2 T-5; R-2 per case): the notices of the cases in A, in request order,
-/// all reserved before any W1 work starts. At c = 1 this is R-2's one notice.
-struct ReservedNotices([Option<ReservedNotice>; retained_memory::caps::LOAD_CASES]);
-impl ReservedNotices {
-    /// One diagnostic slot per case in the ordinary owner, and each case's longest message.
-    /// `None` (W1 does not start) if any reservation fails, or any notice's id is already in
-    /// the base or is another case's notice id.
-    fn reserve(ordinary: &mut MechanicsEnvelope, case_ids: &[&str]) -> Option<Self> {
-        let mut ids: [String; retained_memory::caps::LOAD_CASES] = Default::default();
-        if case_ids.is_empty() || case_ids.len() > ids.len() {
-            return None;
-        }
-        for (k, case_id) in case_ids.iter().enumerate() {
-            let id = format!("diagnostic:retained-precision:{case_id}:unavailable");
-            if ordinary.diagnostics.iter().any(|d| d.id == id) || ids[..k].contains(&id) {
-                return None;
-            }
-            ids[k] = id;
-        }
-        ordinary.diagnostics.try_reserve_exact(case_ids.len()).ok()?;
-        let mut notices: [Option<ReservedNotice>; retained_memory::caps::LOAD_CASES] = std::array::from_fn(|_| None);
-        for ((slot, id), case_id) in notices.iter_mut().zip(ids).zip(case_ids) {
-            *slot = Some(ReservedNotice::reserve(id, case_id)?);
-        }
-        Some(Self(notices))
-    }
-    /// T-12: append the notices after the ordinary prefix, in request order, for a fallback
-    /// after W1 work ran. Within the reserved capacities: no allocation. C1:68's receipt-encoding
-    /// detail (a serializer refusal with one of its details) goes only on the notices of the
-    /// cases that were selected when the successor was abandoned: bit `k` of `selected` is the
-    /// `k`-th case in A (decision 6). Every other notice is plain.
-    fn publish(self, mut ordinary: MechanicsEnvelope, cause: W1Fallback, selected: u64) -> (MechanicsEnvelope, Result<RetainedSuccessor, W1Fallback>) {
-        // RV85 T1: rendering and appending allocate nothing (the capacities reserved
-        // before W1 are the capacities published).
-        #[cfg(test)]
-        let reserved = ordinary.diagnostics.capacity();
-        let detail = match &cause {
-            W1Fallback::Serializer(failure) => receipt_encoding_detail(failure.check),
-            _ => None,
-        };
-        for (k, ReservedNotice(mut notice)) in self.0.into_iter().flatten().enumerate() {
-            #[cfg(test)]
-            let message = notice.message.capacity();
-            let was_selected = u32::try_from(k).ok().and_then(|k| selected.checked_shr(k)).is_some_and(|bits| bits & 1 == 1);
-            if let Some(detail) = detail.filter(|_| was_selected) {
-                notice.message.push_str(RECEIPT_ENCODING_REASON);
-                notice.message.push_str(detail);
-                notice.message.push('.');
-            }
-            #[cfg(test)]
-            assert!(ordinary.diagnostics.len() < ordinary.diagnostics.capacity() && notice.message.capacity() == message,
-                "the notice's space was reserved before W1: rendering allocated nothing");
-            ordinary.diagnostics.push(notice);
-        }
-        #[cfg(test)]
-        assert_eq!(ordinary.diagnostics.capacity(), reserved, "appending the notices allocated nothing");
-        (ordinary, Err(cause))
-    }
-}
-
-/// B1 SP: requested cases (at most `caps::LOAD_CASES`), by request index and id, in request
-/// order, with no heap allocation.
-struct CaseSet<'a> {
-    requests: [usize; retained_memory::caps::LOAD_CASES],
-    ids: [&'a str; retained_memory::caps::LOAD_CASES],
-    len: usize,
-}
-impl<'a> CaseSet<'a> {
-    fn new() -> Self { Self { requests: [0; retained_memory::caps::LOAD_CASES], ids: [""; retained_memory::caps::LOAD_CASES], len: 0 } }
-    /// Append a case; `None` past `caps::LOAD_CASES`.
-    fn push(&mut self, request: usize, id: &'a str) -> Option<()> {
-        *self.requests.get_mut(self.len)? = request;
-        self.ids[self.len] = id;
-        self.len = self.len.checked_add(1)?;
-        Some(())
-    }
-    fn requests(&self) -> &[usize] { &self.requests[..self.len] }
-    fn ids(&self) -> &[&'a str] { &self.ids[..self.len] }
-    /// T-4's A: the cases whose trigger is `Attempted`, in request order.
-    fn attempted(&self, triggers: impl Iterator<Item = CaseTrigger>) -> Self {
-        let mut attempted = Self::new();
-        for ((&request, &id), trigger) in self.requests().iter().zip(self.ids()).zip(triggers) {
-            if trigger == CaseTrigger::Attempted {
-                attempted.push(request, id).expect("A is a subset of the requested cases");
-            }
-        }
-        attempted
-    }
-}
-
-/// B1 SP (PLAN_v2 §2.2; RV107 SF-2), widened by B2-P (B2-C §2.1 T-4, §9): the request's
-/// cases, in request order, when W1 may run: 1 ≤ c ≤ `caps::LOAD_CASES` (D1.4) and the
-/// combinations D1.4 admits (`w1_combinations_admitted`). `None` otherwise, where W1 never
-/// starts (`Domain`). With no combination this is B1's re-check, unchanged.
-fn w1_case_ids(capture: &source_receipt::CapturedInvocation) -> Option<CaseSet<'_>> {
-    let model = &capture.borrowed_raw()["model"];
-    let cases = model["load_cases"].as_array()?;
-    let combinations = model["combinations"].as_array().map_or(&[][..], Vec::as_slice);
-    if cases.is_empty() || cases.len() > retained_memory::caps::LOAD_CASES {
-        return None;
-    }
-    let mut set = CaseSet::new();
-    for (request, case) in cases.iter().enumerate() {
-        set.push(request, case["id"].as_str()?)?;
-    }
-    if combinations.iter().any(|combination| combination["id"].as_str().is_none()) {
-        return None;
-    }
-    let shapes = combinations.iter().map(|combination| (
-        combination["id"].as_str().unwrap_or_default(),
-        combination["terms"].as_array().map_or(0, Vec::len),
-        combination["operand_ids"].as_array().map_or(0, Vec::len),
-    ));
-    w1_combinations_admitted(set.ids().iter().copied(), shapes).then_some(set)
-}
-
-/// B2-P (B2-C §9; REVISION_01 S-1): D1.4's combination clauses as W1 reads them, the one
-/// predicate shared by T-4's domain re-check (`w1_case_ids`) and T-2's capture hooks. With
-/// z ≥ 1 combinations: z ≤ `caps::COMBINATIONS`; C_eq = c + z ≤ `caps::CASE_EQUIVALENTS`; each
-/// combination's terms (repeats counted) ≤ `caps::COMBINATION_TERMS` and range operand ids ≤
-/// `caps::RANGE_OPERANDS`; and no combination id equal to a load-case id (C-9). Each
-/// combination is `(id, terms, range operand ids)`. With no combination it holds: z = 0 is
-/// B1's domain, decided by the case clauses alone.
-pub(crate) fn w1_combinations_admitted<'a>(
-    case_ids: impl Iterator<Item = &'a str> + Clone,
-    combinations: impl ExactSizeIterator<Item = (&'a str, usize, usize)>,
-) -> bool {
-    use retained_memory::caps;
-    let z = combinations.len();
-    if z == 0 {
-        return true;
-    }
-    let c = case_ids.clone().count();
-    if z > caps::COMBINATIONS || c.checked_add(z).is_none_or(|equivalents| equivalents > caps::CASE_EQUIVALENTS) {
-        return false;
-    }
-    let mut combinations = combinations;
-    combinations.all(|(id, terms, operands)| {
-        terms <= caps::COMBINATION_TERMS && operands <= caps::RANGE_OPERANDS && !case_ids.clone().any(|case| case == id)
-    })
-}
-
-/// `w1_combinations_admitted` over a typed model (T-2's capture hooks).
-pub(crate) fn w1_model_combinations_admitted(model: &PreviewModel) -> bool {
-    w1_combinations_admitted(
-        model.load_cases.iter().map(|case| case.id.as_str()),
-        model.combinations.iter().map(|combination| (
-            combination.id.as_str(),
-            combination.terms.len(),
-            combination.operand_ids.as_ref().map_or(0, Vec::len),
-        )),
-    )
-}
-
-/// T-4 (B0 DESIGN_v2 §1.2; decisions 1 and 21): one requested case's W1 trigger class.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CaseTrigger {
-    /// Its published verdict is `checks_passed`: no product attempt and no notice.
-    NotRequired,
-    /// DN §4.3 (decision 21): an ordinary Mechanism, Asymmetric or InvalidInput failure
-    /// that W2 did not publish. No product attempt and no notice; it stays an ordinary
-    /// failed case.
-    Excluded,
-    /// In A: W1 attempts the case. Every other verdict, an absent quality entry, and a
-    /// case with no seed (RR "I81's B1-0 probe verified…", ruling 2).
-    Attempted,
-}
-
-/// T-4's classifier over the requested case ids, in request order (n cases; D1.4
-/// admits one until B1's SA). A case's published verdict is the one
-/// `numerical_quality.cases[]` entry whose `basis_ref.ref_id` is the case id, never an
-/// entry found by position (as `ordinary_value` binds it); its seed is the one seed
-/// whose `case` is the case id. An entry or a seed that is absent, or not unique, is
-/// absent: such a case is in A unless its verdict is `checks_passed`.
-///
-/// In a blocked document (DEL-04-07 *Blocked document*) a case whose retained
-/// evaluation was checks passed or sensitive is published not assessed, with that
-/// prior outcome in its inspection-only evaluation's closed token. For such a case
-/// the trigger reads the prior outcome in place of the published not assessed, so it
-/// classifies the case as a solved document's verdict would: checks passed is
-/// NotRequired, and sensitive is decided as any other verdict. A not-assessed case
-/// without a well-formed token is decided as not assessed.
-fn case_triggers<'a>(
-    quality: &'a NumericalQuality,
-    diagnostics: &'a [Diagnostic],
-    seeds: &'a [retained_product::OrdinarySeed],
-    case_ids: &'a [&'a str],
-) -> impl Iterator<Item = CaseTrigger> + 'a {
-    case_ids.iter().map(move |&case_id| {
-        let verdict = only_one(quality.cases.iter().filter(|entry| entry.basis_ref.ref_id == case_id)).map(|entry| match entry.solve_quality {
-            NumericalQualityStatus::NotAssessed => inspection_only_prior(diagnostics, case_id).unwrap_or(NumericalQualityStatus::NotAssessed),
-            published => published,
-        });
-        let seed = only_one(seeds.iter().filter(|seed| seed.case == case_id));
-        if verdict == Some(NumericalQualityStatus::ChecksPassed) {
-            CaseTrigger::NotRequired
-        } else if seed.is_some_and(dn_trigger_excluded) {
-            CaseTrigger::Excluded
-        } else {
-            CaseTrigger::Attempted
-        }
-    })
-}
-
-/// The prior outcome an inspection-only evaluation of `case_id` recorded: `ChecksPassed`
-/// or `Sensitive`, read from its closed token (`INSPECTION_ONLY_LEAD`, the prior code,
-/// `INSPECTION_ONLY_TAIL`). `None` when the case has no single integrity evaluation,
-/// when that evaluation is not inspection-only, or when its message does not begin
-/// with the closed token exactly.
-fn inspection_only_prior(diagnostics: &[Diagnostic], case_id: &str) -> Option<NumericalQualityStatus> {
-    let wanted_id = integrity_diagnostic_id(case_id);
-    let evaluation = only_one(diagnostics.iter().filter(|d| d.id == wanted_id))?;
-    if evaluation.code != INSPECTION_ONLY_CODE {
-        return None;
-    }
-    let rest = evaluation.message.strip_prefix(INSPECTION_ONLY_LEAD)?;
-    [
-        ("NUMERICAL_INTEGRITY_CHECKS_PASSED", NumericalQualityStatus::ChecksPassed),
-        ("NUMERICAL_INTEGRITY_SENSITIVE", NumericalQualityStatus::Sensitive),
-    ]
-    .into_iter()
-    .find_map(|(code, prior)| rest.strip_prefix(code)?.starts_with(INSPECTION_ONLY_TAIL).then_some(prior))
-}
-
-/// The one item, or `None` when there is none or more than one.
-fn only_one<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
-    match (items.next(), items.next()) {
-        (Some(item), None) => Some(item),
-        _ => None,
-    }
-}
-
-/// Decision 21 (DN §4.3): the trigger never fires for an ordinary attempt that failed
-/// as a Mechanism, Asymmetric or InvalidInput, unless W2 published the case.
-fn dn_trigger_excluded(seed: &retained_product::OrdinarySeed) -> bool {
-    matches!(&seed.initial, Some(retained_product::InitialSeed::StructuralFailure {
-        error: StructuralError::Mechanism { .. } | StructuralError::Asymmetric { .. } | StructuralError::InvalidInput(_), ..
-    })) && !matches!(seed.w2, retained_product::W2Seed::Published { .. })
-}
-
-/// U3: the W1 phases over the single actual ordinary run's capture: coexistence,
-/// G-B's outcome, the domain re-check and T-4's trigger (B1), the notices' reservation (T-5),
-/// custody (T-6), per-case preparation (T-7), native, proof (the frozen
-/// candidate), staging, serialization, precommit validation and the transfer. The
-/// ordinary envelope's bytes are never changed by W1: it returns on every fallback
-/// (D-b), with R-2's notice appended when W1 work ran, and beside the successor on
-/// success. No fallible step follows the transfer's first move.
-fn retained_w1(
-    observer: retained_product::ProductCapture,
-    mut ordinary: MechanicsEnvelope,
-    capture: &source_receipt::CapturedInvocation,
-) -> (MechanicsEnvelope, Result<RetainedSuccessor, W1Fallback>) {
-    if ordinary.source_block_recovery.is_some() {
-        return (ordinary, Err(W1Fallback::Coexistence));
-    }
-    if let Some(refusal) = observer.late_refusal() {
-        let refusal = refusal.clone();
-        return (ordinary, Err(W1Fallback::LateGate(refusal)));
-    }
-    // B1 SP, B2-P: the request's cases; outside D1.4 (c = 0, c > C, or a combination D1.4
-    // does not admit: z > 2, C_eq > 3, h > 3, a range over > 3 ids, a shared id) W1 never starts.
-    let Some(cases) = w1_case_ids(capture) else {
-        return (ordinary, Err(W1Fallback::Domain));
-    };
-    // T-4 (decisions 1 and 21): W1 attempts only the cases in A. With A empty, the exact
-    // ordinary bytes: no notice, and nothing reserved.
-    if !case_triggers(&ordinary.numerical_quality, &ordinary.diagnostics, &observer.ordinary, cases.ids()).any(|trigger| trigger == CaseTrigger::Attempted) {
-        return (ordinary, Err(W1Fallback::NoTriggeredCase));
-    }
-    let attempted = cases.attempted(case_triggers(&ordinary.numerical_quality, &ordinary.diagnostics, &observer.ordinary, cases.ids()));
-    // T-5 (R-2 per case): every case in A's notice is reserved before any W1 work starts.
-    let Some(notice) = ReservedNotices::reserve(&mut ordinary, attempted.ids()) else {
-        return (ordinary, Err(W1Fallback::NoticeReservation));
-    };
-    // T-6 to T-11, then T-12 on any abandonment.
-    match w1_transaction(observer, ordinary, capture, cases.ids().len(), attempted.requests()) {
-        // The transfer: moves only. The unused notices drop; the reserved slots are not
-        // bytes of the ordinary publication.
-        (ordinary, Ok(successor)) => {
-            drop(notice);
-            (ordinary, Ok(RetainedSuccessor(successor)))
-        }
-        (ordinary, Err((cause, selected))) => notice.publish(ordinary, cause, selected),
-    }
-}
-
-/// B1 SP (DESIGN_v2 T-6 to T-11): the transaction over the `requested` cases, with A's
-/// request indices `attempted`, in request order. Custody once (T-6); one product attempt per
-/// case in A (T-7); one `CaseBatchCall` over the prepared cases (T-8); one freeze per selected
-/// Run (T-9); with no case selected, T-10's fallback; otherwise staging, the serializer and
-/// precommit (T-11). It returns the untouched ordinary owner with the successor, or with the
-/// abandonment's cause and which cases in A were selected then (bit `k`: the `k`-th case in A).
-/// With no case selected the cause is the furthest stage any case reached: `Candidate` (T-9),
-/// `Native` (T-8, also a failure of the call itself) or `Preparation` (T-6, T-7). At c = 1
-/// these are the one-case transaction's causes and bytes.
-fn w1_transaction(
-    observer: retained_product::ProductCapture,
-    ordinary: MechanicsEnvelope,
-    capture: &source_receipt::CapturedInvocation,
-    requested: usize,
-    attempted: &[usize],
-) -> (MechanicsEnvelope, Result<serde_json::Value, (W1Fallback, u64)>) {
-    use retained_product::AttemptEnd;
-    // T-6, then T-7: invocation custody once; then one product attempt per case in A.
-    let mut prepared = match observer.prepare_cases(ordinary, requested, attempted) {
-        Ok(prepared) => prepared,
-        Err(failure) => return (failure.ordinary, Err((W1Fallback::Preparation, 0))),
-    };
-    // T-8: one CaseBatchCall over the prepared cases of A.
-    #[cfg(test)]
-    retained_tests_hooks::before_native(&mut prepared);
-    prepared.native();
-    // T-9: one freeze per selected Run.
-    prepared.freeze();
-    // T-10: a successor needs a selected case.
-    let reached = |stage: fn(&AttemptEnd) -> bool| prepared.attempts.iter().any(|attempt| stage(&attempt.end));
-    if !reached(|end| matches!(end, AttemptEnd::Frozen(_))) {
-        let cause = if reached(|end| matches!(end, AttemptEnd::Candidate(_))) {
-            W1Fallback::Candidate
-        } else if reached(|end| matches!(end, AttemptEnd::Native)) {
-            W1Fallback::Native
-        } else {
-            W1Fallback::Preparation
-        };
-        return (prepared.into_ordinary(), Err((cause, 0)));
-    }
-    let selected = prepared.selected_attempts();
-    // B2-P T-10a and T-10b (B2-C §2.3, §2.4): each combination's disposition, then for the
-    // retained ones their operand sources, operand preparations, Calls, Runs and freezes. Each
-    // combination's outcome is its own; a custody failure abandons the successor (§2.6).
-    prepared.dispositions();
-    if prepared.combine().is_err() {
-        return (prepared.into_ordinary(), Err((W1Fallback::CombinationCustody, selected)));
-    }
-    // T-11. Staging: the overlays apply to one copy; the ordinary owner stays intact. A
-    // broken overlay invariant falls back typed (RV85 N6).
-    #[cfg(test)]
-    retained_tests_hooks::before_staging(&mut prepared);
-    let staged = match prepared.staged_envelope() {
-        Ok(staged) => staged,
-        Err(fault) => return (prepared.into_ordinary(), Err((W1Fallback::Staging(fault), selected))),
-    };
-    let serialized = retained_wire::serialize_cases(&mut prepared, &staged, capture);
-    drop(staged);
-    #[cfg(test)]
-    let serialized = retained_tests_hooks::after_serialize(serialized);
-    #[cfg_attr(not(test), allow(unused_mut))]
-    let mut successor = match serialized {
-        Ok(successor) => successor,
-        Err(failure) => return (prepared.into_ordinary(), Err((W1Fallback::Serializer(failure), selected))),
-    };
-    #[cfg(test)]
-    retained_tests_hooks::before_precommit(&mut successor);
-    // Decision 5: precommit validation by the accepted Rust reader, against the
-    // actual invocation (only Ok/Err is used here; eligibility is not read).
-    #[cfg_attr(not(test), allow(unused_mut))]
-    let mut invocation = serde_json::json!({"request": capture.borrowed_raw(), "solver_mode": capture.mode().as_str()});
-    #[cfg(test)]
-    retained_tests_hooks::before_precommit_invocation(&mut invocation);
-    if let Err(error) = open_pipe_stress_result_export::retained_precision::validate(&successor, Some(&invocation)) {
-        return (prepared.into_ordinary(), Err((W1Fallback::Precommit { gate: error.gate, code: error.code }, selected)));
-    }
-    drop(invocation);
-    // The transfer moves only: no fallible step follows.
-    (prepared.into_ordinary(), Ok(successor))
-}
-
-/// Test-only fault seams for the W1 phases the private driver reaches (decision 7
-/// permits no test permit). The armed faults are thread-local; `carry_test_hooks`
-/// moves them onto the reserved-stack thread.
-#[cfg(test)]
-pub(crate) mod retained_tests_hooks {
-    use super::retained_wire::{ReceiptCheck, ReceiptFailure};
-    /// The faults armed on one thread, each consumed by its next stage.
-    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-    pub(crate) struct Armed {
-        corrupt: bool,
-        withdraw: bool,
-        rebind: bool,
-        serializer: Option<ReceiptCheck>,
-        staging: bool, late_gate: bool, complete_gate: bool, preparation: bool, candidate: Option<super::retained_receipt::TraceFault>,
-        /// B1 SP (decision 23; RV107 A1-N-6): the request index of the case whose preparation fails.
-        preparation_of_case: Option<usize>,
-        /// B3b-P (P-12): the exact route's material capture refuses (its Ĝ check sees Ĝ + 1 ulp).
-        exact_capture: bool,
-        /// B3b-P (P-12): the next frozen exact case's first section patch names an index past
-        /// its `pipe_sections`.
-        section_staging: bool,
-        /// B2-P hooks: the request index of the `not_required` case whose operand preparation
-        /// fails; the authored index of the combination whose Call refuses before any source; and
-        /// a fault in the next combination freeze (its observables stage).
-        operand_preparation_of_case: Option<usize>,
-        combination_call: Option<usize>,
-        combination_freeze: bool,
-        /// RV123 S-2: the request index of one case and the private driver's trace fault that
-        /// case alone takes: at its preparation (`SourceConstruction`) or its freeze (`Maxima`,
-        /// `ValuesCompletion`).
-        trace_fault_of_case: Option<(usize, super::retained_receipt::TraceFault)>,
-        /// B2-P: the serializer's meter-chain check reads the next pair of Calls as unchained.
-        meter_chain: bool,
-        /// RV123 (B2-P round 2) S-1: the request index of the case whose batch Run reads as
-        /// refused `ledger_unavailable`.
-        ledger_of_case: Option<usize>,
-        /// lib.rs's dense-scrutiny ceiling override (F1b), read by the ordinary run.
-        ceiling: Option<u128>,
-    }
-    thread_local! {
-        static ARMED: std::cell::Cell<Armed> = std::cell::Cell::new(Armed::default());
-    }
-    fn arm(f: impl FnOnce(&mut Armed)) { ARMED.with(|a| { let mut armed = a.get(); f(&mut armed); a.set(armed); }); }
-    fn consume<T>(f: impl FnOnce(&mut Armed) -> T) -> T { ARMED.with(|a| { let mut armed = a.get(); let value = f(&mut armed); a.set(armed); value }) }
-    /// Take this thread's armed faults (leaving none) and copy its ceiling override.
-    pub(crate) fn take_armed() -> Armed {
-        let mut armed = ARMED.with(|a| a.take());
-        // A setting, not a one-shot fault: copied, so the caller thread keeps it.
-        armed.ceiling = super::DENSE_SCRUTINY_CEILING_OVERRIDE.with(|c| c.get());
-        armed
-    }
-    pub(crate) fn install_armed(armed: Armed) {
-        super::DENSE_SCRUTINY_CEILING_OVERRIDE.with(|c| c.set(armed.ceiling));
-        ARMED.with(|a| a.set(Armed { ceiling: None, ..armed }));
-    }
-    /// RV85 U2: faults handed back across the hop, by the caller's thread.
-    static HANDED_BACK: std::sync::Mutex<Vec<(std::thread::ThreadId, Armed)>> = std::sync::Mutex::new(Vec::new());
-    fn record(caller: std::thread::ThreadId, armed: Armed) {
-        let faults = Armed { ceiling: None, ..armed };
-        if faults != Armed::default() {
-            HANDED_BACK.lock().unwrap().push((caller, faults));
-        }
-    }
-    /// The caller's faults in transit: installed on the worker, or handed back as
-    /// they drop unrun (a spawn failure drops the work on the caller's thread).
-    pub(crate) struct Carried { armed: Option<Armed>, caller: std::thread::ThreadId, tally: grant2::TallyCarry }
-    impl Carried {
-        pub(crate) fn take() -> Self { Self { armed: Some(take_armed()), caller: std::thread::current().id(), tally: grant2::TallyCarry::take() } }
-        /// On the worker: install the carried faults; returns the caller to hand back to.
-        pub(crate) fn install(mut self) -> std::thread::ThreadId {
-            install_armed(self.armed.take().unwrap_or_default()); self.tally.install();
-            self.caller
-        }
-    }
-    impl Drop for Carried {
-        fn drop(&mut self) {
-            if let Some(armed) = self.armed.take() {
-                record(self.caller, armed);
-            }
-        }
-    }
-    /// On the worker, after the work: this thread's unfired faults go back to the caller.
-    pub(crate) fn hand_back(caller: std::thread::ThreadId) {
-        record(caller, ARMED.with(|a| a.take())); grant2::TallyCarry::hand_back();
-    }
-    /// On the caller, after the hop: re-arm every fault handed back to this thread.
-    pub(crate) fn reclaim_handed_back() {
-        let me = std::thread::current().id();
-        let mut back = HANDED_BACK.lock().unwrap();
-        let mut mine = Vec::new();
-        back.retain(|(owner, armed)| if *owner == me { mine.push(*armed); false } else { true });
-        drop(back);
-        for faults in mine {
-            arm(|a| {
-                a.corrupt |= faults.corrupt;
-                a.withdraw |= faults.withdraw;
-                a.rebind |= faults.rebind;
-                a.serializer = a.serializer.or(faults.serializer);
-                a.staging |= faults.staging; grant2::merge(a, &faults);
-            });
-        }
-    }
-    /// The names of the faults armed on this thread (test assertions).
-    pub(crate) fn armed_names() -> Vec<&'static str> {
-        let a = armed();
-        [(a.corrupt, "precommit"), (a.withdraw, "native"), (a.rebind, "rebind"), (a.serializer.is_some(), "serializer"), (a.staging, "staging")]
-            .into_iter().chain(grant2::names(&a)).filter(|(on, _)| *on).map(|(_, name)| name).collect()
-    }
-    /// Disarm every fault on this thread (test cleanup).
-    pub(crate) fn disarm() { ARMED.with(|a| a.set(Armed { ceiling: None, ..Armed::default() })); }
-    /// Precommit binding fault: the next precommit validates against the other mode.
-    pub(crate) fn rebind_next_precommit_invocation() { arm(|a| a.rebind = true); }
-    pub(crate) fn before_precommit_invocation(invocation: &mut serde_json::Value) {
-        if consume(|a| std::mem::take(&mut a.rebind)) {
-            let other = if invocation["solver_mode"] == "dense_scrutiny" { "sparse_interactive" } else { "dense_scrutiny" };
-            invocation["solver_mode"] = serde_json::json!(other);
-        }
-    }
-    pub(crate) fn corrupt_next_precommit() { arm(|a| a.corrupt = true); }
-    /// Native-stage fault: the first prepared case's source is withdrawn before the call, so
-    /// the call itself fails before any Run (B1 SP T-8; D38's trigger).
-    pub(crate) fn withdraw_next_native_source() { arm(|a| a.withdraw = true); }
-    /// Serializer-stage fault: the next serialization refuses with this check.
-    pub(crate) fn fail_next_serializer(check: ReceiptCheck) { arm(|a| a.serializer = Some(check)); }
-    /// Staging fault: the next frozen overlay names a maxima patch past the evidence.
-    pub(crate) fn break_next_staging() { arm(|a| a.staging = true); }
-    pub(crate) fn before_staging(prepared: &mut super::retained_product::PreparedCases) {
-        if consume(|a| std::mem::take(&mut a.staging)) {
-            prepared.test_break_overlay();
-        }
-        if consume(|a| std::mem::take(&mut a.section_staging)) {
-            prepared.test_break_section_overlay();
-        }
-    }
-    /// Reached before the call; it fires only when a case was prepared (as before T-8, where
-    /// the one-case hook ran only after a successful preparation).
-    pub(crate) fn before_native(prepared: &mut super::retained_product::PreparedCases) {
-        let Some(request) = prepared.attempts.iter().find(|attempt| attempt.prepared).map(|attempt| attempt.request) else { return };
-        if consume(|a| std::mem::take(&mut a.withdraw)) {
-            prepared.capture.with_case(request, |capture| capture.source = None);
-        }
-    }
-    pub(crate) fn after_serialize(serialized: Result<serde_json::Value, ReceiptFailure>) -> Result<serde_json::Value, ReceiptFailure> {
-        match consume(|a| a.serializer.take()) {
-            Some(check) => Err(ReceiptFailure { check, field_path: "cases[].run.invocation_after" }),
-            None => serialized,
-        }
-    }
-    pub(crate) fn before_precommit(successor: &mut serde_json::Value) {
-        // RV107 A1-N-1: the serialized successor, as precommit receives it, for the test.
-        grant2::capture_successor(successor);
-        if consume(|a| std::mem::take(&mut a.corrupt)) {
-            successor["retained_precision"]["receipt_sha256"] = serde_json::json!("0".repeat(64));
-        }
-    }
-    /// The faults still armed on this thread (tests assert none is left behind).
-    pub(crate) fn armed() -> Armed { ARMED.with(|a| a.get()) } mod grant2; pub(crate) use grant2::*;
 }
 
 /// Resolved thermal+fit eigenstrain with each member's own E and the exact
@@ -5521,7 +4588,7 @@ fn solve_load_case(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     solve_load_case_observed(model, built, materials, stiffness, restrained_dofs, spring_entries,
-        load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics, None,
+        load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics,
         held_status::CaseRole::Own(None))
 }
 
@@ -5539,7 +4606,6 @@ fn solve_load_case_observed(
     source_budget: &mut SourceRecoveryBudget,
     load_state: Option<&case_state::resolve::ResolvedCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    product: Option<&mut retained_product::ProductCapture>,
     role: held_status::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     // A resolved case supplies the complete ordinary-source ledger: only its
@@ -5554,7 +4620,7 @@ fn solve_load_case_observed(
         diagnostics,
     );
     solve_prepared_load_case(model,built,materials,stiffness,restrained_dofs,spring_entries,load_case,
-        modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics,product,role)
+        modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics,role)
 }
 
 /// Private mechanics composition after the wrapper's unchanged profile
@@ -5576,7 +4642,6 @@ fn solve_prepared_load_case(
     load_state: Option<&case_state::resolve::ResolvedCase>,
     exact_pressure: Option<pressure_runtime::ExactPressureCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    mut product: Option<&mut retained_product::ProductCapture>,
     mut role: held_status::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     let before_build = diagnostics.len();
@@ -5742,10 +4807,6 @@ fn solve_prepared_load_case(
         None => imposed_motion::case_spring_ground(model, load_case, spring_entries, diagnostics),
     };
     certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground);
-    if let Some(observer) = product.as_deref_mut() {
-        observer.case_source(model, built, materials, load_case, restrained_dofs, spring_entries,
-            &load_application, &thermal_loads);
-    }
     let force = finish_case_ledger(ledger, built.nodes.len())?;
     // S11-G section 3.5: the load-row guard reads the ledger's formation
     // records once, before the solve; its finding gates retained-source
@@ -5758,10 +4819,6 @@ fn solve_prepared_load_case(
         |dof| integrity_dof_label(model, dof),
         &load_case.id,
     );
-    // I61 U1 (G-b): the typed finding; its disclosure, if any, is set at the report.
-    if let Some(observer) = product.as_deref_mut() {
-        observer.ordinary_finding(&load_case.id, load_row_finding.as_ref());
-    }
 
     // F1b: the basis's formed values (none when its range refusal was
     // deferred, ROOT Q2).
@@ -5907,10 +4964,6 @@ fn solve_prepared_load_case(
         // range refusal; nothing was formed to attempt.
         BasisStiffness::RangeDeferred(error) => Err(OrdinaryFailure::Formation(error.clone())),
     };
-    // I61 U1 (G-b; C2 §5): the initial failure, captured before W2 consumes it.
-    if let (Some(observer), Err(failure)) = (product.as_deref_mut(), &attempted_linear) {
-        observer.ordinary_initial_failure(&load_case.id, failure);
-    }
     let report_sensitive = matches!(&attempted_linear, Ok(solve) if solve.structural_report.quality == SolveQuality::Sensitive);
     let attempt_err = attempted_linear.is_err();
     let needs_source_recovery =
@@ -6092,10 +5145,6 @@ fn solve_prepared_load_case(
                     solver_mode,
                 ) {
                     Ok((solve, publication)) => {
-                        // I61 U1 (G-b): W2 published at b != 0.
-                        if let Some(observer) = product.as_deref_mut() {
-                            observer.ordinary_w2_published(&load_case.id, &trigger, publication.force_scale_exponent);
-                        }
                         w2_publication = Some(publication);
                         Some(solve)
                     }
@@ -6107,10 +5156,6 @@ fn solve_prepared_load_case(
                             &trigger,
                             model,
                         );
-                        // I61 U1 (G-b): W2's actual failure, before the early return.
-                        if let (Some(observer), Some(record)) = (product.as_deref_mut(), diagnostics.last()) {
-                            observer.ordinary_w2_failed(&load_case.id, &trigger, &refusal, &record.id);
-                        }
                         return Ok(LoadCaseSolve {
                 load_state_evidence: None,
                 pressure_evidence: Vec::new(),
@@ -6141,10 +5186,6 @@ fn solve_prepared_load_case(
                 // actual error alone.
                 (None, OrdinaryFailure::Structural(error)) => {
                     append_integrity_failure(diagnostics, &load_case.id, &error, model);
-                    // I61 U1 (G-b): the initial failure's own integrity diagnostic.
-                    if let (Some(observer), Some(record)) = (product.as_deref_mut(), diagnostics.last()) {
-                        observer.ordinary_failure_diagnostic(&load_case.id, &record.id);
-                    }
                     append_short_bend_refusal(diagnostics, &load_case.id, &error, built);
                     return Ok(LoadCaseSolve {
                 load_state_evidence: None,
@@ -6202,9 +5243,6 @@ fn solve_prepared_load_case(
         if selected_source.is_none() {
             append_linear_solver_mode_evidence(&mut results, &load_case.id, solver_mode, linear_solve);
         }
-    }
-    if let Some(observer) = product.as_deref_mut() {
-        observer.solver_observations(load_case, solver_mode, &results);
     }
     if let Some(recovery) = &selected_source {
         displacements.copy_from_slice(recovery.displacements());
@@ -6284,16 +5322,6 @@ fn solve_prepared_load_case(
                 linear.formation_check.as_ref(),
                 w2_publication.as_ref(),
             );
-            // I61 U1 (G-b): the published report; `demote` discloses the finding
-            // only on a Passed report, and K-D5's record is one line of it.
-            if let (Some(observer), Some(record)) = (product.as_deref_mut(), diagnostics.last()) {
-                observer.ordinary_report(
-                    &load_case.id,
-                    record,
-                    load_row_finding.is_some() && linear.structural_report.quality != SolveQuality::Sensitive,
-                    linear.formation_check.is_some(),
-                );
-            }
             if let Some(report) = &linear.load_fidelity {
                 append_load_contribution_absorbed(diagnostics, &load_case.id, report);
             }
@@ -7711,10 +6739,6 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 &finding,
             );
-            // I61 U1 (G-b): no wire member carries R-b''s finding.
-            if let (true, Some(observer)) = (demoted, product.as_deref_mut()) {
-                observer.ordinary_recovery_demoted(&load_case.id);
-            }
             // Section 3.3 condition 2: the unified predicate itself demotes.
             if demoted && pre_guard_passed && member_bound.is_some() && load_row_finding.is_none() {
                 if let Some(notice) = formation_guard::stress_free_notice(&recovery_records, &load_case.id) {
@@ -7860,10 +6884,6 @@ fn solve_prepared_load_case(
     } else { None };
     if let Some(record) = preview_record.as_mut() {
         record.directional_measures = std::mem::take(&mut directional_measures);
-    }
-    if let Some(observer) = product.as_deref_mut() {
-        observer.prepared_case_source(source_selected, model, built, materials, load_case,
-            restrained_dofs, spring_entries, &load_application, &thermal_loads);
     }
     // DEL-04-07: every published nonlinear support meets its own law and the node
     // balances, or nothing of the document is published (`support_law_gate`).
@@ -12518,11 +11538,11 @@ fn materials_for_modulus_basis(
     load_case: &PreviewLoadCase,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<(Vec<MaterialInput>, String)> {
-    materials_for_modulus_basis_observed(model, materials, load_case, diagnostics, None)
+    materials_for_modulus_basis_observed(model, materials, load_case, diagnostics)
 }
 fn materials_for_modulus_basis_observed(
     model: &PreviewModel, materials: &[MaterialInput], load_case: &PreviewLoadCase,
-    diagnostics: &mut Vec<Diagnostic>, mut product: Option<&mut retained_product::ProductCapture>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<(Vec<MaterialInput>, String)> {
     if pressure_runtime::is_exact(model) {
         return pressure_material::resolve_case(model, materials, load_case, diagnostics);
@@ -12541,7 +11561,6 @@ fn materials_for_modulus_basis_observed(
             resolved.push(material.clone());
             continue;
         }
-        let mut selected_ordinals = None;
         let (elastic_modulus, shear_modulus, thermal_expansion_coefficient, provenance) =
             if let Some(basis_ref) = load_case.modulus_basis_ref.as_deref() {
                 let Some(point) = material
@@ -12606,9 +11625,6 @@ fn materials_for_modulus_basis_observed(
                     blocked = true;
                     continue;
                 };
-                if product.is_some() {
-                    selected_ordinals = material.temperature_points.iter().position(|p| std::ptr::eq(p, point)).map(|i| (i, None));
-                }
                 (
                     elastic_modulus,
                     shear_modulus,
@@ -12740,11 +11756,6 @@ fn materials_for_modulus_basis_observed(
                     blocked = true;
                     continue;
                 }
-                if product.is_some() {
-                    let lo = material.temperature_points.iter().position(|p| std::ptr::eq(p, lower)).expect("selected lower");
-                    let hi = material.temperature_points.iter().position(|p| std::ptr::eq(p, upper)).expect("selected upper");
-                    selected_ordinals = Some((lo, Some(hi)));
-                }
                 let fraction = (solve_temperature - lower_temperature)
                     / (upper_temperature - lower_temperature);
                 let interpolated_e = lower_e.value + fraction * (upper_e.value - lower_e.value);
@@ -12833,10 +11844,6 @@ fn materials_for_modulus_basis_observed(
             blocked = true;
             continue;
         }
-        if let Some(observer) = product.as_deref_mut() {
-            observer.selection(load_case, materials, material, selected_ordinals,
-                elastic_modulus.value, shear_modulus.value, thermal_expansion_coefficient.as_ref().map(|a| a.value));
-        }
         provenance_records.push(provenance);
         resolved.push(MaterialInput {
             id: material.id.clone(),
@@ -12868,9 +11875,6 @@ fn materials_for_modulus_basis_observed(
                 provenance_records.join(" | ")
             )
         };
-        if let Some(observer) = product.as_deref_mut() {
-            observer.successful_basis_record(load_case, &basis_record);
-        }
         Some((resolved, basis_record))
     }
 }

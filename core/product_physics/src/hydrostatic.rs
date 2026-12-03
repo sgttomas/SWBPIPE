@@ -698,7 +698,7 @@ pub(crate) fn solve_held_case(
         match crate::modulus_basis_key(load_case, diagnostics) {
             None if crate::has_blocking(diagnostics) => return HeldOutcome::Blocked,
             None => (materials.to_vec(), None, consumed_bases.base.as_ref()),
-            Some(key) => match crate::materials_for_modulus_basis_observed(model, materials, load_case, diagnostics, None) {
+            Some(key) => match crate::materials_for_modulus_basis_observed(model, materials, load_case, diagnostics) {
                 Some((resolved_materials, record)) => (resolved_materials, Some(record), consumed_bases.selected(&key)),
                 None => return HeldOutcome::Blocked,
             },
@@ -730,7 +730,7 @@ pub(crate) fn solve_held_case(
     };
     match crate::solve_load_case_observed(
         &replaced, &built, &basis_materials, &stiffness, &boundary.restrained_dofs, &boundary.springs, load_case,
-        record.as_deref(), solver_mode, None, source_budget, resolved, diagnostics, None,
+        record.as_deref(), solver_mode, None, source_budget, resolved, diagnostics,
         crate::held_status::CaseRole::Own(Some(invocation)),
     ) {
         Ok(solve) => HeldOutcome::Solved(Box::new(solve)),

@@ -29,8 +29,7 @@
 //! family.
 use open_pipe_stress_product_physics::self_weight::{generate_self_weight_operations, SelfWeightGravity, SelfWeightRequest};
 use open_pipe_stress_product_physics::{
-    run_linear_static_preview_value_with_mode, PreviewModel, run_linear_static_preview_value_with_retained_direct, PreviewSolverMode,
-    RetainedByteLimit,
+    run_linear_static_preview_value_with_mode, PreviewModel, PreviewSolverMode,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -55,7 +54,6 @@ const SOURCE_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/pressure-s
 const EXACT_MASS_METHOD: &str = "source_od_nominal_wall_pressure_bore_areas/v1";
 const TIMOSHENKO: &str = "timoshenko_annulus_energy_v1";
 const EULER_BERNOULLI: &str = "euler_bernoulli";
-const RETAINED_LIMIT: RetainedByteLimit = RetainedByteLimit::new(12_884_901_888);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Route {
@@ -1728,20 +1726,6 @@ fn the_companion_binding_reforms_the_generated_sources_of_a_load_state_case() {
         forged["contract_evidence"]["load_reference_states"][index]["contributions"][at]["factor"] = json!(2.0);
         assert_eq!(physics_source::validate(&forged, None), Err("SOURCE_LOAD_REFERENCE_CONTRIBUTION_FACTOR".to_string()),
             "{mode:?}: a generated entry is at factor 1, so a forged factor is refused by its factor");
-    }
-}
-
-/// the retained sub-route keeps declining generation; the ordinary
-/// result is returned unchanged.
-#[test]
-fn the_retained_sub_route_declines_generation() {
-    let wire = reference_request(&case_ref("W16C-SEISMIC-EX-EB")).1;
-    for mode in MODES {
-        let ordinary = run_linear_static_preview_value_with_mode(wire.clone(), mode).unwrap();
-        let retained = run_linear_static_preview_value_with_retained_direct(wire.clone(), mode, RETAINED_LIMIT).unwrap();
-        assert!(retained.successor().is_none());
-        assert_eq!(serde_json::to_vec(retained.envelope()).unwrap(), serde_json::to_vec(&ordinary).unwrap());
-        assert_eq!(ordinary.status.mechanics, "MECHANICS_SOLVED");
     }
 }
 
