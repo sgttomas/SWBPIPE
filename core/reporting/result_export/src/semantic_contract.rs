@@ -141,6 +141,11 @@ pub const SOURCE_PRESSURE_2_RETIRED_TEXT: &str =
 pub const SOURCE_SPRING_PRELOAD_RETIRED: &str = "SOURCE_SPRING_PRELOAD_RETIRED";
 pub const SOURCE_SPRING_PRELOAD_RETIRED_TEXT: &str =
     "SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.";
+/// DEL-04-11 REQ-014: a result whose variable spring hangers' applied-load rows are not the model's (the
+/// model was edited after the solve, or the result is not the model's), read with that model, is refused in
+/// these words; the sentence claims neither cause.
+pub const MODEL_SPRING_PRELOAD_TEXT: &str =
+    "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD: The model's variable spring hangers differ from those this result was solved with. Solve the model again.";
 /// The warning every solve published for a spring's entered load before the preload law; no
 /// solve publishes it since (DEL-04-11 REQ-014, "Diagnostics").
 pub const RETIRED_SPRING_PRELOAD_WARNING: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";

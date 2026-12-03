@@ -130,6 +130,14 @@ const INTENSIFIED_KINDS: [&str; 3] = [
 fn fail(code: &str) -> String {
     format!("SOURCE_PHYSICS_COMBINATION_{code}")
 }
+/// A failure that carries its words: `text` is the code-colon-text form (the code is its leading token).
+fn require_with_text(ok: bool, text: &str) -> Check {
+    if ok {
+        Ok(())
+    } else {
+        Err(text.to_string())
+    }
+}
 fn require(ok: bool, code: &str) -> Check {
     if ok {
         Ok(())
@@ -1513,9 +1521,9 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
             .iter()
             .filter(|r| r["kind"] == crate::spring_preload::APPLIED_LOAD && r["basis_ref"]["ref_type"] == "load_case" && r["basis_ref"]["ref_id"] == id)
             .collect();
-        require(published.len() == springs.len(), "MODEL_SPRING_PRELOAD")?;
+        require_with_text(published.len() == springs.len(), crate::semantic_contract::MODEL_SPRING_PRELOAD_TEXT)?;
         for (row, spring) in published.iter().zip(springs) {
-            require(bit_equal(row, &spring_applied_load_row(spring, id, position)), "MODEL_SPRING_PRELOAD")?;
+            require_with_text(bit_equal(row, &spring_applied_load_row(spring, id, position)), crate::semantic_contract::MODEL_SPRING_PRELOAD_TEXT)?;
         }
     }
     Ok(())

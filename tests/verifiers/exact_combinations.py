@@ -131,6 +131,8 @@ BOUND = Fraction(1, 2 ** 46)
 SOURCE_SPRING_PRELOAD_RETIRED_TEXT = ("SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried "
                                       "their preload and is no longer read. Solve the model again.")
 RETIRED_SPRING_PRELOAD_WARNING = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD"
+MODEL_SPRING_PRELOAD_TEXT = ("SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD: The model's variable spring hangers differ from those "
+                             "this result was solved with. Solve the model again.")
 
 
 def _solved_before_preload(source: Mapping[str, Any]) -> bool:
@@ -1164,6 +1166,8 @@ def model_checks(source: Mapping[str, Any], model: Mapping[str, Any]) -> None:
         published = [r for r in results if isinstance(r, Mapping) and r.get("kind") == spring_preload.APPLIED_LOAD
                      and isinstance(r.get("basis_ref"), Mapping) and r["basis_ref"].get("ref_type") == "load_case"
                      and r["basis_ref"].get("ref_id") == cid]
-        _require(len(published) == len(springs), "MODEL_SPRING_PRELOAD")
+        if len(published) != len(springs):
+            raise ValueError(MODEL_SPRING_PRELOAD_TEXT)
         for row, spring in zip(published, springs):
-            _require(bit_equal(row, spring_applied_load_row(spring, cid, position)), "MODEL_SPRING_PRELOAD")
+            if not bit_equal(row, spring_applied_load_row(spring, cid, position)):
+                raise ValueError(MODEL_SPRING_PRELOAD_TEXT)

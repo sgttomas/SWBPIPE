@@ -437,6 +437,8 @@ def test_the_model_binding_binds_every_field_of_the_applied_load_rows():
 RETIRED_TEXT = ("SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is "
                 "no longer read. Solve the model again.")
 SPRING_ROW = "variable_spring_hanger_applied_load"
+BINDING_TEXT = ("SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD: The model's variable spring hangers differ from those this "
+                "result was solved with. Solve the model again.")
 
 
 def connector_case():
@@ -472,6 +474,25 @@ def test_a_result_stored_before_the_preload_law_is_refused_in_words_as_the_reade
 def test_the_retired_words_need_the_whole_marker_as_the_reader_does():
     source, model = connector_case()
     assert code(source, model) is None, "a fresh result with a variable spring is admitted"
-    assert code(without_spring_rows(source), model) == "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD"
+    assert rv.validate("pressure", without_spring_rows(source), model)["error"] == {
+        "code": "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD", "detail": BINDING_TEXT}
     assert code(with_retired_warning(source), model) is None, "the warning alone does not refuse"
     assert rv.validate("pressure", with_retired_warning(without_spring_rows(source)), model)["error"]["detail"] == RETIRED_TEXT
+
+
+def test_a_spring_that_differs_from_the_solved_one_is_refused_in_words_as_the_reader_refuses_it():
+    source, model = connector_case()
+    assert combinations.MODEL_SPRING_PRELOAD_TEXT == BINDING_TEXT
+    assert code(source, model) is None, "as solved"
+    edited = deepcopy(model)
+    for s in edited["supports"]:
+        if (s.get("hanger") or {}).get("hanger_type") == "variable_spring_hanger":
+            s["hanger"]["cold_load"]["value"] *= 2.0
+    assert rv.validate("pressure", source, edited)["error"] == {"code": "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD", "detail": BINDING_TEXT}
+    assert rv.standing(source, edited)["findings"] == [BINDING_TEXT]
+    changed = deepcopy(source)
+    for r in changed["results"]:
+        if r.get("kind") == SPRING_ROW:
+            r["value"] += 1.0
+    assert rv.validate("pressure", changed, model)["error"]["detail"] == BINDING_TEXT
+    assert rv.validate("pressure", without_spring_rows(source), model)["error"]["detail"] == BINDING_TEXT
