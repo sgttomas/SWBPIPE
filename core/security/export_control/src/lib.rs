@@ -24,8 +24,15 @@
 //!   stricter screening of every enclosing object.
 //! - [`classify_export_item`]: one item's decision (`classifyExportItem`).
 //! - [`enforce_local_first_route`]: route admission on route metadata alone, and the catalogue.
+//! - [`control_fixed_member`] and [`merge_members`]: a counted member's decisions taken once per
+//!   distinct entry shape and counted per entry, for the row-scale members of a report input
+//!   (result rows, row references, result diagnostics) placed natively, and the control of the
+//!   whole input from its skeleton's and its members'. Each control states what it was decided
+//!   for ([`DecidedFor`]); a merge refuses any member decided for another request, record mode or
+//!   rule revision than the skeleton's, by the field that differs.
 //! - [`control_held_document`]: the one-leaf rule for a held HTML or print document, bound to the
-//!   SHA-256 of the exact bytes given, under the context and intent the caller's wrapper owns.
+//!   SHA-256 of the exact bytes given, under the context and intent the caller's wrapper owns;
+//!   [`HeldDocumentControl::admits`] lets out only those bytes, only under that same request.
 //! - [`RouteRule`]: the rule behind `open_pipe_stress_export_decision::ContentRule`.
 //!
 //! # What a caller relies on
@@ -62,6 +69,7 @@ mod classify;
 mod engine;
 mod held;
 mod member_path;
+mod members;
 mod record;
 mod rule;
 pub mod vocab;
@@ -72,6 +80,7 @@ pub use admission::{
 };
 pub use held::{control_held_document, HeldDocumentControl, HeldDocumentError};
 pub use member_path::{MemberPath, MemberPathError, Segment};
+pub use members::{control_fixed_member, merge_members, signature, DecidedFor, MemberControl, MemberError, RecordMode};
 pub use open_pipe_stress_export_decision::{Content, ExportContext, FindingClass, ReasonCode, RouteRequest, RuleError};
 pub use record::{DecisionRecord, Finding, MemberCount, Records, Summary, Tally};
 pub use rule::{RouteRule, RULE_REVISION};
@@ -121,6 +130,10 @@ pub struct ControlledExport {
     pub reserved_name_count: u64,
     /// The counted member paths given that cannot be read unambiguously; each names no node.
     pub unparsed_members: Vec<String>,
+    /// What this control was decided for: the request, the records asked for and the rule's
+    /// revision. A decision applies only under the same ([`merge_members`],
+    /// [`HeldDocumentControl::admits`]).
+    pub decided_for: DecidedFor,
     /// The controlled payload, built only for a decoded value when asked, and only when the
     /// export is not blocked (`Some(Value::Null)` when the whole payload is omitted).
     pub payload: Option<Value>,
@@ -273,6 +286,7 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         reserved_name_paths: reserved,
         reserved_name_count: reserved_count,
         unparsed_members,
+        decided_for: DecidedFor::new(request, RecordMode::of(records, engine.tracker.members())),
         payload,
     };
     controlled.settle();
@@ -332,6 +346,15 @@ pub fn control_user_released_report_package_request(
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
         unparsed_members,
+        decided_for: DecidedFor::new(
+            &RouteRequest {
+                route_id: USER_RELEASE_ROUTE_ID,
+                export_context: ExportContext::UserReleasedReport,
+                explicit_local_private_intent: false,
+                require_lossless_materialization: true,
+            },
+            RecordMode::of(records, engine.tracker.members()),
+        ),
         payload,
     };
     controlled.settle();

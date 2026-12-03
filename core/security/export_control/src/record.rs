@@ -102,6 +102,12 @@ impl Tally {
         self.counts[action.index() * ReasonCode::ALL.len() + reason_index(reason)] += count;
     }
 
+    pub(crate) fn absorb(&mut self, other: &Tally) {
+        for (mine, theirs) in self.counts.iter_mut().zip(&other.counts) {
+            *mine += theirs;
+        }
+    }
+
     /// The number of decisions with `action` and `reason`.
     pub fn count(&self, action: Action, reason: ReasonCode) -> u64 {
         self.counts[action.index() * ReasonCode::ALL.len() + reason_index(reason)]

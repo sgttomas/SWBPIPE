@@ -25,6 +25,22 @@ pub struct HeldDocumentControl {
     pub controlled: ControlledExport,
 }
 
+impl HeldDocumentControl {
+    /// Whether these exact bytes (and no others) may leave under `request`: the decision was made
+    /// for that same request (its route, export context, local-private intent and lossless
+    /// setting, and this rule's revision), it admits the document unchanged, and `bytes` are the
+    /// bytes it was bound to. A decision made for one request admits nothing under another, so a
+    /// local-private decision with intent lets nothing out in a public context or without the
+    /// intent, and a decision on a route that is not lossless lets nothing out where the route is
+    /// (pull request 633, round three, reviewer F's finding 2).
+    pub fn admits(&self, request: &RouteRequest<'_>, bytes: &[u8]) -> bool {
+        self.controlled.decided_for.first_difference(&crate::DecidedFor::new(request, crate::RecordMode::All)).is_none()
+            && self.controlled.admits_content_unchanged()
+            && bytes.len() as u64 == self.byte_length
+            && Sha256Digest::from_bytes(Sha256::digest(bytes).into()) == self.text_sha256
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldDocumentError {
     /// The bytes are not UTF-8 text, so they are not a document the route controls.
@@ -82,6 +98,7 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
         unparsed_members: Vec::new(),
+        decided_for: crate::DecidedFor::new(request, crate::RecordMode::All),
         payload: None,
     };
     controlled.settle();
