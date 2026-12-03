@@ -271,9 +271,15 @@ impl Live {
     pub fn terminal(&self) -> Option<End> {
         self.end
     }
-    fn fail(&mut self, error: Error) {
+    /// Records `error` as the ending unless one is recorded, and stops. Returns the
+    /// ending's error as recorded: `stop` makes it a refused offer when the relay refused one.
+    fn fail(&mut self, error: Error) -> Error {
         self.end.get_or_insert(End::Failure(error));
         self.stop();
+        match self.end {
+            Some(End::Failure(recorded)) => recorded,
+            _ => error,
+        }
     }
     pub fn ready(&self) -> bool {
         self.stage == 3 && !self.stopped && self.exited.is_none()
@@ -294,15 +300,14 @@ impl Live {
         result
     }
     pub fn poll(&mut self) -> Result<Option<session_driver::EventBatch>, Error> {
+        // Nothing more is read once the relay has refused an offer; `stop` records it.
         if !self.stopped && self.relay.offer_refused() {
-            self.fail(Error::ToolOffer);
-            return Err(Error::ToolOffer);
+            return Err(self.fail(Error::ToolOffer));
         }
         if let Some(process) = &mut self.process {
             let scope = process.observe_scope();
             if scope.invalid.is_some() {
-                self.fail(Error::Observation);
-                return Err(Error::Observation);
+                return Err(self.fail(Error::Observation));
             }
             if scope.exit_observed && self.exited.is_none() {
                 self.exited = Some((std::time::Instant::now(), scope.exit_status_raw));
@@ -335,8 +340,7 @@ impl Live {
                 .ok_or(Error::Prepare)?
                 .to_owned();
             if let Err(reason) = self.process.as_ref().ok_or(Error::Prepare)?.recheck_selection() {
-                self.fail(Error::Resource(reason));
-                return Err(Error::Resource(reason));
+                return Err(self.fail(Error::Resource(reason)));
             }
             match self.driver.as_mut().unwrap().start_thread(&ThreadOptions {
                 model: self.model.clone(),
@@ -361,8 +365,7 @@ impl Live {
                     self.stop();
                     return Ok(None);
                 }
-                self.fail(Error::Transport);
-                return Err(Error::Transport);
+                return Err(self.fail(Error::Transport));
             }
         };
         if let Some(batch) = &observation.events {
@@ -375,7 +378,7 @@ impl Live {
             }
         }
         if let Some(terminal) = observation.terminal {
-            if !self.stopped && !self.eof_only && !self.offer_refused_now() {
+            if !self.stopped && !self.eof_only {
                 self.end = Some(End::on_driver_end(
                     terminal,
                     self.exited.map(|(_, status)| status),
@@ -390,9 +393,6 @@ impl Live {
     /// Records the supplier's exit as the ending once the session's own ending has
     /// had its grace to arrive, or at once when there is no session to read.
     fn settle_exit(&mut self, now: bool) {
-        if self.offer_refused_now() {
-            return;
-        }
         if let Some((at, status)) = self.exited {
             if !self.stopped && (now || at.elapsed() >= EXIT_GRACE) {
                 self.end = Some(End::SupplierExit(status));
@@ -400,44 +400,26 @@ impl Live {
             }
         }
     }
-    /// A refused offer is the ending wherever it lands, even after the poll's first check.
-    fn offer_refused_now(&mut self) -> bool {
-        if !self.stopped && self.relay.offer_refused() {
-            self.fail(Error::ToolOffer);
-            return true;
-        }
-        false
-    }
     /// Initialize or thread start was refused: the driver's own ending, when it has one,
     /// is the cause; a protocol failure only when it has none.
     fn refused_at_startup(&mut self) -> Result<Option<session_driver::EventBatch>, Error> {
-        if self.offer_refused_now() {
-            return Err(Error::ToolOffer);
-        }
         let terminal = self.driver.as_ref().and_then(SessionDriver::terminal);
         match terminal {
             Some(terminal) if !self.stopped => {
                 let end = End::on_driver_end(terminal, self.exited.map(|(_, status)| status), false);
                 self.end = Some(end);
                 self.stop();
-                Err(match end {
-                    End::Failure(error) => error,
+                Err(match self.end {
+                    Some(End::Failure(error)) => error,
                     _ => Error::Transport,
                 })
             }
-            _ => {
-                self.fail(Error::Protocol);
-                Err(Error::Protocol)
-            }
+            _ => Err(self.fail(Error::Protocol)),
         }
     }
-    /// Stops the session after the host decided to, keeping a stated cause rather than
-    /// replacing it with a requested stop: an offer the relay refused first, as in the poll
-    /// and at startup, then one the driver had already recorded.
+    /// Stops the session after the host decided to, keeping a stated cause the driver had
+    /// already recorded rather than replacing it with a requested stop.
     pub fn stop_keeping_cause(&mut self) {
-        if self.offer_refused_now() {
-            return;
-        }
         if !self.stopped {
             if let Some(terminal) = self.driver.as_ref().and_then(SessionDriver::terminal) {
                 if End::told(terminal) {
@@ -485,7 +467,13 @@ impl Live {
         if self.stopped {
             return;
         }
-        self.end.get_or_insert(End::Requested);
+        // Every ending passes through here. A refused offer is the ending wherever it
+        // lands, replacing whatever the caller recorded; a refusal after the stop changes nothing.
+        if self.relay.offer_refused() {
+            self.end = Some(End::Failure(Error::ToolOffer));
+        } else {
+            self.end.get_or_insert(End::Requested);
+        }
         self.stopped = true;
         if let Some(driver) = &mut self.driver {
             driver.stop();
@@ -740,5 +728,47 @@ mod tests {
         told.stop_keeping_cause();
         assert_eq!(told.terminal().and_then(End::failure), Some("supplier_tool_offer_mismatch"));
         join(&mut told);
+    }
+
+    /// Every ending passes through `stop`: after one real relay refusal, each path that
+    /// records an ending records the refused offer, whatever it would record otherwise.
+    #[test]
+    fn every_ending_after_a_refused_offer_is_the_offer_mismatch() {
+        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let remote = b"{\"method\":\"remoteControl/status/changed\",\"params\":{\"status\":\"errored\"}}\n".to_vec();
+        let told = |registry: &SolveJobRegistry| {
+            let mut live = live_over(registry, remote.clone(), 3, None);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while live.driver().unwrap().terminal().is_none() {
+                assert!(std::time::Instant::now() < deadline);
+                let _ = live.driver().unwrap().poll();
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            live
+        };
+        let exited = || Some((std::time::Instant::now() - EXIT_GRACE, Some(7 << 8)));
+        type Path = fn(&mut Live);
+        let paths: [(&str, Live, Path); 9] = [
+            ("a requested stop: the person's Close, app shutdown, the host's message limit", live_over(&registry, Vec::new(), 3, None), |live| live.stop()),
+            ("a transport failure", live_over(&registry, Vec::new(), 3, None), |live| { let _ = live.fail(Error::Transport); }),
+            ("an observation failure", live_over(&registry, Vec::new(), 3, None), |live| { let _ = live.fail(Error::Observation); }),
+            ("the supplier's exit, settled", live_over(&registry, Vec::new(), 3, exited()), |live| live.settle_exit(true)),
+            ("a startup refusal with the driver's stated cause", told(&registry), |live| { let _ = live.refused_at_startup(); }),
+            ("a startup refusal with no stated cause", live_over(&registry, Vec::new(), 0, None), |live| { let _ = live.refused_at_startup(); }),
+            ("the host's stop after a failed completion", live_over(&registry, Vec::new(), 3, None), |live| live.stop_keeping_cause()),
+            ("Send refused with the driver's stated cause", told(&registry), |live| { let _ = live.submit_text("hello"); }),
+            ("the driver's ending read in the poll", told(&registry), |live| { let _ = live.poll(); }),
+        ];
+        let mut missed = Vec::new();
+        for (path, mut live, end) in paths {
+            refuse_an_offer(&live);
+            end(&mut live);
+            if live.terminal().and_then(End::failure) != Some("supplier_tool_offer_mismatch") {
+                missed.push((path, live.terminal()));
+            }
+            join(&mut live);
+        }
+        assert!(missed.is_empty(), "endings that lost the refused offer: {missed:#?}");
     }
 }
