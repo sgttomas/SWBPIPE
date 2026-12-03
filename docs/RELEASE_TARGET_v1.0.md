@@ -173,9 +173,9 @@ results with".
 
     Items 1 to 9 are built before release. Item 10 is last and the release
     does not wait for it (LIM-065). One load case carries a wind that steps
-    with elevation today: the person enters each band's intensity as a
-    uniform line load on that band's members, beside the generated wind or
-    instead of it, and a band boundary needs a node. A sum of one case for each band is withheld in a model
+    with elevation today: the person applies each band's intensity once, as
+    a uniform line load on that band's members or, for one band only, as the
+    case's generated wind, and a band boundary needs a node. A sum of one case for each band is withheld in a model
     with a nonlinear or a constant-effort support (DEL-05-02 REQ-011), so the
     user guide is to describe the one-case form. What "One route" requires of EX and this list does not
     name (LIM-038, LIM-004) is built before release as "One route" says. The
@@ -229,7 +229,8 @@ results with".
     node, a cold spring tool, rod hangers with large rotation, structural
     steel, harmonic and time-history analysis, and the import of another
     program's neutral file other than CAEPIPE's model file (LIM-062; what
-    the CAEPIPE import refuses of these is LIM-064).
+    the CAEPIPE import refuses of these is LIM-064, which Agent 0 declares
+    when the round trip of exit criterion 6 is taken up).
   - *Entered by the person.* The owner: "For the materials properties and
     piping dimensions keep that as user-entered materials and keep
     user-entered k-factors and SIFs too. Those are all easy for users to refer
