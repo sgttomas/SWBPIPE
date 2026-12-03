@@ -4336,6 +4336,9 @@ body { min-width: 760px; min-height: 540px; }
    with a bounded height and its own scroll, so an opened Details never covers the task (Agent 0's ruling on the region
    in view). F1: the bound is also what the Inspector's pane leaves after its tabs and the buttons row, measured by
    PropertyInspector (--inspector-outcome-cap), so the footer never exceeds the pane and its buttons stay in view. */
+/* F2: in the compact grid (the tables drawer), beneath the rail at full width, bounded by what the drawer's table leaves
+   after its header, one row and its footer (--table-outcome-cap, measured by EngineeringTable), with its own scroll. */
+.engineering-table.compact-table > .apply-outcome { flex: 0 0 auto; margin: 0; max-height: min(12rem, 30vh, var(--table-outcome-cap, 12rem)); overflow-y: auto; overscroll-behavior: contain; }
 .task-action-footer > .apply-outcome { grid-column: 1 / -1; margin: 0; max-height: min(12rem, 30vh, var(--inspector-outcome-cap, 12rem)); overflow-y: auto; overscroll-behavior: contain; }
 .apply-outcome:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .apply-outcome-text { flex: 1 1 24ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }

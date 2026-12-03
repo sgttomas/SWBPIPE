@@ -9,7 +9,7 @@ import type { EntityKey } from "../selectionState";
 import { canSurfaceRevealNow } from "../surfaceReveal";
 import type { ApplyOutcome } from "../applyOutcome";
 import { notApplied } from "../applyOutcome";
-import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
 import { applyOutcomeSaid, CELL_CHANGED } from "../outcomeWords";
 import {
   adjacentCell, capturedCellIsCurrent, sameCell,
@@ -491,6 +491,16 @@ export function EngineeringTable(props: Props) {
     {edit?.error ? <p id={errorId} role="alert" className="engineering-table-message">{edit.error}</p> : null}
     {feedback ? <p role="status" className="engineering-table-message">{feedback}</p> : null}
   </>;
+  // F2 (Agent 0's ruling after the fourth launch): in the compact grid the region beneath the rail is bounded, with its own
+  // scroll, so that the header and the row being edited stay shown (the row list pins the active row); Details opens
+  // inside that bound. Its cap is what the drawer's table leaves after the header, one row and the footer. A drawer too
+  // short for them keeps main's "No space is available for table rows" state, with no new words.
+  useMeasuredCap(Boolean(outcome && props.compact && bounded), () => root.current, "--table-outcome-cap", () => {
+    const table = root.current;
+    if (!table || !table.querySelector(":scope > .apply-outcome")) return null;
+    const header = table.querySelector<HTMLElement>(".engineering-table-header-clip");
+    return table.clientHeight - (header?.offsetHeight ?? 0) - (footer.current?.offsetHeight ?? 0) - (density === "compact" ? 30 : 36);
+  }, () => root.current, [outcome?.seq]);
   // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
   // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
   const regionKeyDown = (event: KeyboardEvent<HTMLElement>) => {

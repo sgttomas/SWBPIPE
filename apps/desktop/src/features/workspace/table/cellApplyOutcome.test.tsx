@@ -1,9 +1,12 @@
 // DEL-07-11 REQ-002 (the silent Apply), at a table cell: every outcome its Apply can come to is said in the table's own
 // region (Agent 0's words, the field by its column's label), what the person typed stays in the cell after any outcome
 // that did not apply, the cell chooses P5 or C9 by its own check, and focus is never left on the body.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ApplyOutcome } from "../applyOutcome";
 import { entityKey } from "../selectionState";
 import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../../test-support/applyOutcomes";
@@ -22,7 +25,7 @@ function Harness({ compact = false }: { compact?: boolean }) {
     <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
     <button type="button" data-testid="elsewhere">elsewhere</button>
     <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
-    <EngineeringTable label="Node coordinates" compact={compact} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
+    <EngineeringTable label="Node coordinates" compact={compact} bounded={compact} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
       onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { applies += 1; complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
   </>;
 }
@@ -197,4 +200,26 @@ describe("a table cell's Apply, said at the cell", () => {
       expect([...screen.getByTestId("table-apply-outcome-details").querySelectorAll("p")].map((item) => item.textContent)).toEqual(details);
     });
   });
+
+  describe("F2 (Agent 0's ruling after the fourth launch): in the compact grid the region is bounded so the header and the edited row stay shown", () => {
+    // jsdom has no layout: the table's, the header's and the footer's heights are given; the row is 36 px (comfortable).
+    it("the cap is what the drawer's table leaves after the header, one row and the footer, and the rule takes it", async () => {
+      const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("engineering-table-header-clip")) return 32;
+        if (this.classList.contains("engineering-table-footer")) return 34;
+        return 0;
+      });
+      const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+        return (this as HTMLElement).dataset?.testid === "engineering-table" ? 230 : 0;
+      });
+      try {
+        await press(refusedWith(finding("A", "a", "Do b.")), undefined, true);
+        // 230 - 32 (header) - 34 (footer) - 36 (the edited row) = 128 px.
+        expect(screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap")).toBe("128px");
+      } finally { offset.mockRestore(); client.mockRestore(); }
+      const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../styles.css"), "utf8");
+      expect(css).toMatch(/^\.engineering-table\.compact-table > \.apply-outcome \{[^}]*max-height: min\(12rem, 30vh, var\(--table-outcome-cap, 12rem\)\);[^}]*overflow-y: auto;/m);
+    });
+  });
 });
+
