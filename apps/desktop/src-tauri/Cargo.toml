@@ -31,6 +31,13 @@ open_pipe_stress_audit_manifest = { path = "../../../core/reporting/audit_manife
 open_pipe_stress_result_export = { path = "../../../core/reporting/result_export" }
 # DEL-08-01 REQ-024: readability at the native binding and the re-derived standing record.
 open_pipe_stress_report_standing = { path = "../../../core/reporting/report_standing" }
+# DEL-12-02, report by handle: the export control's route rule in Rust (one
+# crate for the Rust control), which decides the members the render by handle
+# places natively and the held document's Save HTML and Print. Its own
+# dependencies (export_decision, serde, serde_json, sha2) are a path library
+# and packages already in this closure: Cargo.lock adds only the two path
+# packages and no registry version changes.
+open_pipe_stress_export_control = { path = "../../../core/security/export_control" }
 open_pipe_stress_rule_pack_document = { path = "../../../core/rules/rule_pack_document" }
 open_pipe_stress_rule_check_runner = { path = "../../../core/rules/rule_check_runner" }
 open_pipe_stress_units = { path = "../../../core/units" }

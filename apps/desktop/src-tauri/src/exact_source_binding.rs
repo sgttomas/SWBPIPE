@@ -151,6 +151,11 @@ pub(crate) struct BoundSource {
 /// its numerical standing, then bind the admission's result and model digests
 /// to them. The render, the package save and the user release admit the same
 /// set (DEL-08-01 REQ-024, "Package and user release").
+///
+/// The result text is the bytes step 2 bound to the job: the text the web view
+/// resubmitted (the render and the save today) or, for a report by handle, the
+/// held result's own bytes, which the host never sent (`report_render_exact::by_handle`).
+/// Either way step 2 has hashed it to the custody's digest first.
 pub(crate) fn read_delivered_source(
     admission: &Value,
     digests: &CustodyDigests,
@@ -161,6 +166,13 @@ pub(crate) fn read_delivered_source(
     guard_json(&source).map_err(|_| not_delivered("result"))?;
     let model: Value = serde_json::from_str(intake_text).map_err(|_| not_delivered("model"))?;
     guard_json(&model).map_err(|_| not_delivered("model"))?;
+    read_parsed_source(admission, digests, source, model)
+}
+
+/// Steps 4-5 on the parsed and guarded result and model (the second half of
+/// [`read_delivered_source`]): the native reading under the recorded mode,
+/// readable and solved, then the admission's result and model digests.
+pub(crate) fn read_parsed_source(admission: &Value, digests: &CustodyDigests, source: Value, model: Value) -> Result<BoundSource, ExactRefusal> {
     let invocation = json!({"request": {"model": model.clone(), "materials": []}, "solver_mode": digests.solver_mode.as_str()});
     let standing = reader_verdict::standing(&source, Some(&model), Some(&invocation));
     drop(invocation);

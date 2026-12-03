@@ -42,6 +42,8 @@ fn the_held_document_rule_is_the_typescripts_and_the_walkers() {
             // document and it is not blocked.
             let open = vector["payload"] == "input" && vector["blocked"] == false;
             assert_eq!(held.controlled.admits_content_unchanged(), open, "{where_}");
+            // And the held rule lets out exactly the bytes it was bound to, under its own request.
+            assert_eq!(held.admits(&request(RENDERED_REPORT_ROUTE_ID, *context, *intent, true), text.as_bytes()), open, "{where_}");
             assert_eq!(held.text_sha256.as_bytes()[..], Sha256::digest(text.as_bytes())[..], "{where_}");
             assert_eq!(held.byte_length, text.len() as u64, "{where_}");
         }
