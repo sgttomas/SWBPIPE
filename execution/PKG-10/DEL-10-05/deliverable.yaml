@@ -146,8 +146,8 @@ needs:
     reports them through the one required result.
   gating: false
 # The runner's crate, contract and artifact tests. Files inside the crate that belong to other
-# deliverables: src/reader_binding.rs and tests/reader_cli.rs, tests/retained_precision_admission.rs
-# (DEL-05-02, DEL-04-08, and DEL-04-09 for the modal reader); tests/size_hangers_cli.rs (DEL-04-11);
+# deliverables: src/reader_binding.rs and tests/reader_cli.rs (DEL-05-02, DEL-04-08, and DEL-04-09
+# for the modal reader); tests/size_hangers_cli.rs (DEL-04-11);
 # tests/modal_cli.rs (DEL-04-09); the exact-route, joint and
 # objective-connector tests (DEL-04-07, DEL-03-06); src/redaction_binding.rs is shared with
 # DEL-12-02, whose control it binds; the export-results handling and its package tests are shared

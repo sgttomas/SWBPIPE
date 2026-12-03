@@ -99,18 +99,11 @@ code_paths:
 # each listed by its owner; the retained and base-reader verifiers there are this deliverable's.
 # section_basis.rs and tests/verifiers/section_basis.py are listed here for the reader they sit in
 # and by DEL-05-03 for the section-basis rederivation they carry.
-- core/product_physics/src/retained_*.rs
-- core/product_physics/src/retained_tests_hooks/**
-- core/product_physics/src/build_identity.rs
-- core/product_physics/build.rs
 - core/product_physics/src/source_recovery.rs
 - core/product_physics/src/source_recovery/**
 - core/product_physics/src/source_receipt.rs
 - core/product_physics/src/source_receipt/**
-- core/product_physics/src/w1_*_tests.rs
 - core/product_physics/src/b7b_admission_tests.rs
-- core/product_physics/src/s4_retained_tests.rs
-- core/product_physics/tests/retained_*.rs
 - core/product_physics/tests/pressure_source_join.rs
 - core/product_physics/tests/pressure_source_join/**
 - core/reporting/result_export/src/retained_precision.rs
@@ -127,7 +120,6 @@ code_paths:
 - core/reporting/result_export/tests/support/retained_precision_corpus.rs
 - core/runner/headless/src/reader_binding.rs
 - core/runner/headless/tests/reader_cli.rs
-- core/runner/headless/tests/retained_precision_admission.rs
 - core/model_operations/operation_applier/src/retained_semantics_binding.rs
 - core/model_operations/operation_applier/tests/retained_precision_*.rs
 - core/analysis_runs/rust_reader.py
@@ -178,22 +170,10 @@ checks:
 - core/reporting/result_export/tests/base_reader_outcomes.rs
 - core/reporting/result_export/tests/corpus_storage.rs
 - core/runner/headless/tests/reader_cli.rs
-- core/runner/headless/tests/retained_precision_admission.rs
 - core/model_operations/operation_applier/tests/retained_precision_reader.rs
 - core/model_operations/operation_applier/tests/retained_precision_semantics.rs
-- core/product_physics/src/retained_facade_tests.rs
-- core/product_physics/src/retained_product_tests.rs
-- core/product_physics/src/retained_wire_tests.rs
-- core/product_physics/src/retained_memory_law_tests.rs
-- core/product_physics/src/retained_memory_witness_tests.rs
 - core/product_physics/src/b7b_admission_tests.rs
-- core/product_physics/src/s4_retained_tests.rs
-- core/product_physics/src/w1_domain_stage1_tests.rs
-- core/product_physics/src/w1_source_census_tests.rs
-- core/product_physics/src/w1_successor_census_tests.rs
 - core/product_physics/src/source_recovery/j7_rf_census.rs
-- core/product_physics/tests/retained_memory_challenge.rs
-- core/product_physics/tests/retained_precision_admission.rs
 - core/product_physics/tests/pressure_source_join.rs
 - core/solver/frame_kernel/tests/retained_k4
 - core/solver/frame_kernel/src/structural/exact_boundary/metered_tests.rs
@@ -211,7 +191,6 @@ checks:
 - tests/test_retained_precision_synthetic_bases.py
 - tests/test_declared_member_load_reader.py
 - core/product_physics/src/source_receipt/o4_source_tests.rs
-- core/product_physics/src/o4_m3_judging_tests.rs
 - tests/test_o4_source_verifier.py
 - tests/test_o4_text_only_envelope_diff.py
 - tests/test_rt_a3_reducer_text_only_envelope_diff.py

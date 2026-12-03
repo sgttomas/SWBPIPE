@@ -30,12 +30,6 @@ needs:
     the product's own entries for the same input. This is what those checks are built on, not a
     requirement on the product solve.
   gating: false
-- from: DEL-04-01
-  when: Observing the retained-precision lanes
-  condition: >-
-    The kernel's retained-precision lanes can be run on one case from outside the kernel and
-    report the work they did by stage.
-  gating: false
 - from: DEL-07-07
   when: Measuring exit criterion 9
   condition: >-
