@@ -1942,20 +1942,59 @@
       await sleep(1500);
       return `${notes.join("; ")}; the cell was ${was}; the table says: ${(seenText(materials) ?? "(not shown)").slice(0, 300)}; the Review changes tab ${visible(byTestId("operation-apply-summary")) ? "is in view" : "is not in view"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
     });
-    // File > Open Model Document… in this state (Agent 0: nothing is added for it; this records what is shown). The
-    // chooser returns the placed document; the unsaved-changes question is recorded, then answered Discard.
-    await journey.step("open-document-asked", "File > Open Model Document… with the window unable to write: what the window asks", async () => {
+    // PR 689 round one, B3's exception: a second File > Save Local Project after the save that met the fault. The first may
+    // have stored the project, so this one says "Save not confirmed" again, never "Not saved".
+    await journey.step("second-save", "File > Save Local Project again after the fault: what the toolbar and the band say", async () => {
+      await closeOverlays();
+      const before = text("toolbar-project-status");
+      await menu("file.save-local");
+      await sleep(500);
+      await waitFor("the second save's outcome beside the project's name", () => { const words = text("toolbar-project-status"); return words && !/…$/.test(words) ? words : null; }, T.save).catch(() => null);
+      await sleep(500);
+      return `before it the toolbar's status read: ${before ?? "(none)"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // Round one, B2: the Project page's line. This window is bound to the project it saved before the fault, so its line
+    // is the bound project's (the edit and the store's time stated apart); an unbound window whose save met the fault reads
+    // "Save not confirmed: this model may or may not have been saved as a project."
+    await journey.step("project-line", "File > Open Local Project…: the Project page's line about this project after the fault", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      const line = await waitFor("the Project page's line", () => { const item = byTestId("project-page-saved-line"); return visible(item) ? item : null; }, T.step).catch(() => null);
+      return `the line: ${seenText(line) ?? "(not shown)"}; the list: ${projectRow() ?? "(not shown)"}`;
+    });
+    // File > Open Model Document… in this state. The chooser returns the placed document; the unsaved-changes question is
+    // recorded (round one, B1: in this state it offers no save, its title is "This window can no longer save" and its
+    // third button keeps "… without saving"), then answered with its third button.
+    await journey.step("open-document-asked", "File > Open Model Document… with the window unable to write: what the window asks (no save on offer)", async () => {
       await closeOverlays();
       await call("native_smoke_choose", { path: plan.open.file });
       await menu("file.open-model");
       const asked = await waitFor("the question or the open", () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : (text("local-project-message") ?? "").startsWith("Opened model document") ? "opened" : null; }, T.step);
-      return asked === "opened" ? `no question: the document opened at once; the toolbar: ${toolbarSays()}; ${bandSays()}` : `the window asks: ${seenText(asked) ?? "(no text shown)"}`;
+      if (asked === "opened") return `no question: the document opened at once; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      const buttons = [...asked.querySelectorAll("button")].map((button) => seenText(button)).filter(Boolean);
+      return `the window asks: ${seenText(asked) ?? "(no text shown)"}; its buttons: ${buttons.join(" | ") || "(none)"}; a save offered: ${byTestId("unsaved-changes-save") ? "yes" : "no"}`;
     });
     await journey.step("open-document", "Discard chosen: the model document in place of the unsaved model, and what the band and the toolbar then say", async () => {
       const prompt = byTestId("unsaved-changes-prompt");
       if (visible(prompt)) await press("unsaved-changes-discard", { root: prompt });
       const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return /^(Opened model document|Model document)/.test(now) || now.includes("refused") ? now : null; }, T.step).catch(() => null);
       return `the Project page's line: ${shown ?? "(no outcome seen)"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // Round one, B3: a New Blank begun after the window knew it could no longer write wrote nothing, and says so in the
+    // certain form ("Not created: this window can no longer save or export the model, so this attempt wrote nothing.").
+    await journey.step("new-blank-dialog", "File > New Blank Project after the fault: the dialog", async () => {
+      await closeOverlays();
+      await menu("file.new-blank");
+      const asked = await waitFor("the dialog or the question", () => (visible(byTestId("project-units-dialog")) ? "dialog" : visible(byTestId("unsaved-changes-prompt")) ? "prompt" : null), T.ui);
+      if (asked === "prompt") { await press("unsaved-changes-discard", { root: byTestId("unsaved-changes-prompt") }); await waitFor("the New blank project dialog", () => visible(byTestId("project-units-dialog")), T.ui); }
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("new-blank-after", "Create pressed: what the toolbar and the band say of the blank begun after the fault", async () => {
+      const before = text("toolbar-project-status");
+      await press("project-units-create");
+      await waitFor("the create's outcome", () => { const words = text("toolbar-project-status"); return !byTestId("project-units-dialog") && words && words !== before && !/…$/.test(words) ? words : null; }, T.save).catch(() => null);
+      await sleep(500);
+      return `the toolbar: ${toolbarSays()}; ${bandSays()}`;
     });
   }
 

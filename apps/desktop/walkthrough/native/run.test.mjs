@@ -2009,4 +2009,10 @@ test("window-cannot-write is numbered 35, named alone, and runs the driver's jou
   assert.ok(SEPARATE_JOURNEYS.includes("window-cannot-write"));
   assert.ok(!DEFAULT_JOURNEYS.includes("window-cannot-write"));
   assert.match(driverText, /"window-cannot-write": windowCannotWrite \}/);
+  // PR 689 round one: the journey goes on, after the fault, to a second Save, the Project page's line, the unsaved-edits
+  // question with no save on offer, and a New Blank begun after the window knew; in that order.
+  const journey = driverText.slice(driverText.indexOf("async function windowCannotWrite("), driverText.indexOf("const JOURNEYS = {"));
+  const order = ["\"fault-save\"", "\"second-save\"", "\"project-line\"", "\"open-document-asked\"", "\"open-document\"", "\"new-blank-dialog\"", "\"new-blank-after\""].map((name) => journey.indexOf(`journey.step(${name}`));
+  assert.ok(order.every((at) => at > 0), JSON.stringify(order));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
