@@ -74,15 +74,16 @@ results with".
     LIM-004). DEL-04-03 REQ-010 still describes skewed records on the exact
     route as undecided, and the reference system's specification
     (`fixtures/reference_system/SPECIFICATION.md`) still states the declared
-    basis as following after v1.0; each is corrected by the change that builds
-    it, the specification with the fixture's own regeneration.
+    basis as following after v1.0; each is corrected when its capability is
+    built, the specification by its generator.
   - Until EX admits what an existing PF document uses, that document opens and
     solves as it does today. After that a PF document is no longer solved as
     such; what a person who opens one is offered is decided with the change
     that stops solving PF documents.
   - While PF results can still be made, exit criterion 4 and LIM-016 describe
-    their report coverage as written. Agent 0 reconciles both, in a pull
-    request of its own, when PF documents stop being solved.
+    their report coverage as written. Agent 0 reconciles exit criterion 4 and
+    withdraws LIM-016, LIM-034 and LIM-044, in a pull request of its own, when
+    PF documents stop being solved.
   - PRD §12.9 has modal analysis, which follows after v1.0, admit both routes.
     This Direction contradicts it for PF, and no v1.0 capability is narrowed
     by that. The owner directed on 2026-12-03 that the PRD be revised
@@ -125,9 +126,10 @@ results with".
   the user release already admit a result at any standing (DEL-08-01 REQ-024).
   For every other output, the scope that governs it still does until the
   change that opens the output lands and amends that scope with its review:
-  DEL-04-08 REQ-006 (c) for the desktop's exports, DEL-14-04 for comparisons,
-  DEL-07-05 REQ-016 and REQ-017 for the viewport, and DEL-06-03 AC-004 for
-  the rule check.
+  DEL-04-08 REQ-006 (c) for the desktop's exports and its admission of the
+  rule check, DEL-14-04 for comparisons, DEL-07-05 REQ-016 and REQ-017 for
+  the viewport, and DEL-06-03 (its Eligibility term and AC-004) for the rule
+  check.
 - **First use.** The owner, on 2026-12-03: "First use should be once the nine
   use cases and interface scoring pass." So the owner first uses the product
   when File > New Blank Project makes an EX model, the use cases of exit
@@ -136,10 +138,11 @@ results with".
   of the use cases (DEL-07-06 REQ-016) precede the request for the owner's
   verdict, not the first use. A hole the use cases do not reach may be closed
   after first use and before release, and the verdict is asked on the
-  release-bound revision. Where a change landed after first use alters a
-  desktop surface the use cases meet, the interface gate passes again on the
-  release-bound revision before the verdict is asked; where none does, the
-  first pass stands.
+  release-bound revision. This Direction does not change which revision the
+  interface gate is met on: DEL-07-06 AC-008 has it met at the revision a
+  person is asked to use, so the first pass serves the first use, and the
+  gate is met again at the release-bound revision before the verdict is asked
+  on it.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
@@ -328,7 +331,7 @@ alone justify relaxing it.
    release (Direction, "One route"), and the reference system's RS-EXP then
    declares it; until then RS-EXP is published as a plain subtraction
    (LIM-038). The held-status subtrahend (LIM-004) is shown on references of
-   its own, not by this fixture. Modal and response-spectrum analysis follow
+   its own, not by the reference system. Modal and response-spectrum analysis follow
    after v1.0 (Direction, "Seismic").
 
    *Owning deliverables:* DEL-04-07 (one route); DEL-03-03 to DEL-03-06 (components); DEL-04-03 and DEL-04-04 (supports); DEL-05-01 and DEL-05-02 (loads, cases, combinations); DEL-04-11 (hanger sizing).
