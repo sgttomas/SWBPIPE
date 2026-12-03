@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { useOptionalEditLineTitles } from "../workspace/WorkspaceSessionContext";
 import type { OperationBatch, OperationBatchOutcome } from "../../services/operationBatchService";
 import type { ModelHashEvidence, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 
@@ -84,6 +85,8 @@ type Props = {
 };
 
 export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, message, onClear, onValidate, onApply, onDismiss, onSelectRef }: Props) {
+  // DEL-07-07, round one's B5: the edit's own native sentence behind the line's short form, from the session.
+  const lineTitle = useOptionalEditLineTitles()?.batch ?? null;
   const retiredCount = batches.filter((entry) => entry.retired).length;
   return (
     <section className="panel" id="batch-review" tabIndex={-1} aria-label="Batch review">
@@ -99,7 +102,8 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
       >
         Clear pending changes and batches
       </button>
-      {message ? <p role="status" data-testid="batch-review-message">{message}</p> : null}
+      {message ? <p role="status" data-testid="batch-review-message"
+        title={lineTitle ? `${message} ${lineTitle}` : undefined} aria-description={lineTitle ?? undefined}>{message}</p> : null}
       {batches.map((entry) => {
         if (entry.retired) {
           return (

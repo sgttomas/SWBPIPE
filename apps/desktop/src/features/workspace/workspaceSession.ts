@@ -1297,6 +1297,14 @@ export function useWorkspaceSession() {
   }, [tellWindowCannotWrite]);
   /** DEL-07-07 (Agent 0's words): an edit refused because this window can no longer write takes the short form, and the
    * band's notice carries the rest; any other failure keeps its sentence. */
+  // Round one's B5: the edit's own native sentence, the title and accessible description of the line its short form is on.
+  const [editLineTitles, setEditLineTitles] = useState<{ operation: string | null; batch: string | null }>({ operation: null, batch: null });
+  const editFailureLine = (line: "operation" | "batch", failed: string, error: unknown) => {
+    const text = editFailureText(failed, error);
+    const title = text === EDIT_CANNOT_WRITE ? plainFailureText(error) ?? nativeFailureText(error) : null;
+    setEditLineTitles((current) => ({ ...current, [line]: title }));
+    return text;
+  };
   const editFailureText = (failed: string, error: unknown) => {
     const failure = nativeFailureText(error);
     return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
@@ -2974,7 +2982,7 @@ export function useWorkspaceSession() {
         setBatchMessage(`${appliedMessage} The viewport did not retire its box gesture: ${nativeFailureText(error)}`);
       }
     } catch (error) {
-      if (stillCurrent()) setBatchMessage(editFailureText("Batch request failed", error));
+      if (stillCurrent()) setBatchMessage(editFailureLine("batch", "Batch request failed", error));
     } finally {
       agentApplyingRef.current.delete(entry.key);
       if (operationRequest.current.sequence === request) {
@@ -3027,7 +3035,7 @@ export function useWorkspaceSession() {
       directDraftReviews.current.set(review.reviewId, review);
       return structuredClone(review);
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureText("Draft validation failed to run", error));
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft validation failed to run", error));
       return null;
     } finally {
       if (operationRequest.current.sequence === request) {
@@ -3204,7 +3212,7 @@ export function useWorkspaceSession() {
       if (viewportFailure) setOperationMessage(`${appliedMessage} ${viewportFailure}`);
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureText("Draft apply failed to run", error));
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -3228,7 +3236,7 @@ export function useWorkspaceSession() {
       if (!stillCurrent()) return;
       setOperationOutcomes((current) => ({ ...current, [intentKey(intent)]: outcome }));
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureText("Operation validation failed to run", error));
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Operation validation failed to run", error));
     } finally {
       if (operationRequest.current.sequence === request) {
         operationRequest.current.busy = false;
@@ -3360,7 +3368,7 @@ export function useWorkspaceSession() {
       }
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureText("Operation apply failed to run", error));
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Operation apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -7645,11 +7653,14 @@ export function useWorkspaceSession() {
       batchOutcomes,
       batchReceipts,
       batchMessage,
+      // Round one's B5: the native sentence behind the line's short form, only while the line is that short form.
+      batchMessageTitle: batchMessage === EDIT_CANNOT_WRITE ? editLineTitles.batch : null,
       requestEpoch,
       getPreparationEpoch,
       directDraftCommitToken,
       operationBusy,
       operationMessage,
+      operationMessageTitle: operationMessage === EDIT_CANNOT_WRITE ? editLineTitles.operation : null,
       historyFailure,
       operationEngineStatus,
       operationRequest,

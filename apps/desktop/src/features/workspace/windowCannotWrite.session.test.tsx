@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import { guardHarness } from "../../test-support/guardHarness";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
-import { AUTOSAVE_CANNOT_WRITE, CELL_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
 import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
 
 const g = guardHarness(invokeMock);
@@ -71,6 +71,13 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     expect(applied).toBe(false);
     expect(h.session.operations.operationMessage).toBe(EDIT_CANNOT_WRITE);
     expect(h.session.operations.operationMessage).not.toContain("INGRESS-RAW-BODY-REQUIRED");
+    // Round one's B5: the edit's own native sentence is the line's title and accessible description, though the notice's
+    // Details name the save that met the fault first.
+    const apply = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `apply_model_operation`'s arguments as raw UTF-8 JSON bytes.";
+    expect(h.session.operations.operationMessageTitle).toBe(apply);
+    const line = screen.getByTestId("operation-apply-message");
+    expect(line.getAttribute("title")).toBe(`${EDIT_CANNOT_WRITE} ${apply}`);
+    expect(line.getAttribute("aria-description")).toBe(apply);
     await waitFor(() => expect(noticeCode()?.textContent).toBe("INGRESS-RAW-BODY-REQUIRED"));
   }, 30_000);
 
@@ -194,7 +201,7 @@ describe("a window that can no longer write (DEL-07-07)", () => {
 
   it("a quantity cell shown after the fault is read-only and says what to do itself (Agent 0's words), not \"cannot be converted\"", async () => {
     const elastic = await materialsAfterFault(false);
-    await waitFor(() => expect(elastic.getAttribute("title")).toBe(CELL_CANNOT_WRITE));
+    await waitFor(() => expect(elastic.getAttribute("title")).toBe(EDIT_CANNOT_WRITE));
     expect(elastic.getAttribute("aria-readonly")).toBe("true");
   }, 30_000);
 
@@ -327,6 +334,24 @@ describe("round one: a write begun after the state stood, and what the window sa
     expect(screen.queryByTestId("unsaved-changes-save")).toBeNull();
     expect(within(screen.getByTestId("unsaved-changes-prompt")).getByRole("heading").textContent).toBe("This window can no longer save");
     expect(screen.getByTestId("unsaved-changes-discard").textContent).toBe("Quit without saving");
+  }, 30_000);
+
+  it("B5: a batch refused after the fault takes the edit's short form, its own native sentence in the line's title", async () => {
+    await g.render();
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(windowCannotWrite()).not.toBeNull());
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await act(async () => { await h.session.operations.handleQueueOperationBatch(g.plainBatch("batch:after-fault", 91)); });
+    const entry = h.session.operations.queuedBatches.at(-1)!;
+    await act(async () => { await h.session.operations.handleRunOperationBatch(entry, false); });
+    await waitFor(() => expect(h.session.operations.batchMessage).toBe(EDIT_CANNOT_WRITE));
+    const validate = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `validate_model_operation_batch`'s arguments as raw UTF-8 JSON bytes.";
+    expect(h.session.operations.batchMessageTitle).toBe(validate);
+    const line = screen.getByTestId("batch-review-message");
+    expect(line.getAttribute("title")).toBe(`${EDIT_CANNOT_WRITE} ${validate}`);
+    expect(line.getAttribute("aria-description")).toBe(validate);
   }, 30_000);
 });
 

@@ -218,16 +218,15 @@ export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_
 const RELOAD = "Reload the window or restart SWBPIPE.";
 export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD), failureCode(service) ?? RAW_BODY_REQUIRED, [service]);
 /** After that refusal, an edit refused (Validate or Apply, from the operation panel, a draft or an editor) and the
- * autosave line take a short form, and the notice carries the rest (Agent 0's words). The edit's stays true because the
- * person's own act there brings a closed notice back. The autosave's is "not confirmed": the autosave call that itself
- * met the fault may have been written before its reply was lost; the native sentence stays in the line's title. */
-export const EDIT_CANNOT_WRITE = "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.";
+ * autosave line take a short form (Agent 0's words). The edit's says what to do itself (round one's B5: the notice it
+ * once pointed to can be closed) and is one constant with a read-only quantity cell's; the edit's own native sentence is
+ * the line's title and accessible description, as the autosave line's is. The autosave's is "not confirmed": the
+ * autosave call that itself met the fault may have been written before its reply was lost. */
+export const EDIT_CANNOT_WRITE = join("This window can no longer check or apply a change to the model.", RELOAD);
 export const AUTOSAVE_CANNOT_WRITE = "Autosave not confirmed: this window can no longer save.";
-/** The two places only the product's own reads reach, where no act of the person's brings a closed notice back, so they
- * say what to do themselves (Agent 0's words, for INGRESS-RAW-BODY-REQUIRED only; any other conversion failure keeps
- * the table's own sentence): a read-only quantity cell's title, and a table's footer when its quantity sort could not be
- * made. */
-export const CELL_CANNOT_WRITE = join("This window can no longer check or apply a change to the model.", RELOAD);
+/** A table's footer when its quantity sort could not be made because the window can no longer write (Agent 0's words, for
+ * INGRESS-RAW-BODY-REQUIRED only; any other conversion failure keeps the table's own sentence). A read-only quantity
+ * cell's title is the edit's short form, `EDIT_CANNOT_WRITE`. */
 export const SORT_CANNOT_WRITE = join("Quantity sort unavailable in this window; showing input order.", RELOAD);
 const STAYED = "This window stayed on your model.";
 /** On the raw-body refusal the notice stands (DEL-07-07), so the command's statement says only its own outcome and its

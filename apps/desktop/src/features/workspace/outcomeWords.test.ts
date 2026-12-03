@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatAutosaveTime } from "../autosave/autosaveRecovery";
 import {
-  AFTER_DONE, AUTOSAVE_CANNOT_WRITE, CELL_CANNOT_WRITE, SORT_CANNOT_WRITE, BACKUP_LINE, DID_NOT, EDIT_CANNOT_WRITE, windowCannotWriteNotice, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
+  AFTER_DONE, AUTOSAVE_CANNOT_WRITE, SORT_CANNOT_WRITE, BACKUP_LINE, DID_NOT, EDIT_CANNOT_WRITE, windowCannotWriteNotice, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
@@ -297,11 +297,11 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     // Met first by a solve's start (round one, SF2): the same words, the start's own code.
     const solve = "INVALID_REQUEST: PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes.";
     expect(windowCannotWriteNotice(solve)).toMatchObject({ line: `${WINDOW_CANNOT_WRITE} Reload the window or restart SWBPIPE.`, code: "PREVIEW-SOLVE-RAW-BODY-REQUIRED", details: [solve] });
-    // The short forms after it (Agent 0's words): an edit refused, and the autosave line.
-    expect(EDIT_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.");
+    // The short forms after it (Agent 0's words): an edit refused, one constant with a read-only quantity cell's (round
+    // one's B5), and the autosave line.
+    expect(EDIT_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
     expect(AUTOSAVE_CANNOT_WRITE).toBe("Autosave not confirmed: this window can no longer save.");
-    // The two places only the product's own reads reach say what to do themselves (Agent 0, commit 16).
-    expect(CELL_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
+    // The sort's footer says what to do itself (Agent 0, commit 16).
     expect(SORT_CANNOT_WRITE).toBe("Quantity sort unavailable in this window; showing input order. Reload the window or restart SWBPIPE.");
   });
   it("B37s: a handoff after its save-first was not confirmed", () => {
