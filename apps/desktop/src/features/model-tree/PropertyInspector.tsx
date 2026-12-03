@@ -146,6 +146,11 @@ export function PropertyInspector({
   // and Close). Where the floor does not fit what the pane leaves it, it is taken from the form's scrolling area: while
   // the region is shown, the tabs scroll with the form (their height goes to the region) and Close sits at the end of
   // Details' row. Decided from the measured pane on every measure, never from the window's size.
+  //
+  // The relaunch at e94b243977: the web view holds a sticky box inside the pane's content box (its padding inset, top and
+  // bottom: the footer stood at the pane's bottom less 10 px at f545f2624b, and 9 px under the tabs at the fifth launch),
+  // and leaves one taller than that box where it lies. So the room is measured within the content box, both paddings
+  // taken off, and the footer is held at the pane's bottom wherever its floor fits.
   const taskFooterRef = useRef<HTMLElement>(null);
   const [outcomeTight, setOutcomeTight] = useState(false);
   useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
@@ -156,7 +161,8 @@ export function PropertyInspector({
     const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
     const tabsHeight = tabs?.getBoundingClientRect().height ?? 0;
     const footerChrome = footer.getBoundingClientRect().height - region.getBoundingClientRect().height;
-    const available = pane.clientHeight - (parseFloat(getComputedStyle(pane).paddingTop) || 0) - tabsHeight - footerChrome - 1;
+    const paneStyle = getComputedStyle(pane);
+    const available = pane.clientHeight - (parseFloat(paneStyle.paddingTop) || 0) - (parseFloat(paneStyle.paddingBottom) || 0) - tabsHeight - footerChrome - 1;
     const tight = outcomeFloor(region) > available;
     setOutcomeTight(tight);
     return tight ? Math.max(available + tabsHeight, outcomeFloor(region, true)) : available;
@@ -167,10 +173,19 @@ export function PropertyInspector({
   useLayoutEffect(() => {
     const footer = taskFooterRef.current;
     const pane = footer ? scrollParent(footer) : null;
-    const tabs = pane?.querySelector<HTMLElement>(".inspector-view-tabs");
-    if (!outcomeTight || !pane || !tabs) return;
-    const tabsHeight = tabs.getBoundingClientRect().height;
-    if (pane.scrollTop < tabsHeight) pane.scrollTop += Math.min(tabsHeight, tabsHeight - pane.scrollTop);
+    if (!pane || applyOutcome === null) return;
+    const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
+    if (outcomeTight && tabs) {
+      const tabsHeight = tabs.getBoundingClientRect().height;
+      if (pane.scrollTop < tabsHeight) pane.scrollTop += Math.min(tabsHeight, tabsHeight - pane.scrollTop);
+    }
+    // Apply is never left below the pane: where even the floor is taller than the pane's content box leaves (a pane too
+    // short to edit in, as at the smallest window), the footer is not held at the pane's bottom and lies where the form
+    // puts it; the form then scrolls just far enough to bring the buttons row inside the pane.
+    const apply = applyButtonRef.current;
+    if (!apply) return;
+    const below = apply.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).borderBottomWidth) || 0));
+    if (below > 0) pane.scrollTop += Math.ceil(below);
   }, [outcomeTight, applyOutcome?.seq]);
   // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
   const focusAfterApplied = useRef(false);

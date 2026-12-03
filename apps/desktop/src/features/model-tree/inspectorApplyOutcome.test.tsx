@@ -297,9 +297,9 @@ const at3619 = (pane: () => number, regionContent = () => 80) => {
   });
   return () => { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); };
 };
-async function pressInPane(outcome: ApplyOutcome, scrollTop = 5) {
+async function pressInPane(outcome: ApplyOutcome, scrollTop = 5, paddingBottom = "0px") {
   let finishHere!: (result: ApplyOutcome) => void;
-  const view = render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto", paddingTop: "10px" }}>
+  const view = render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto", paddingTop: "10px", paddingBottom }}>
     <PropertyInspector model={inventedModel()} selection={{ type: "node", id: "node:A" }} onQueueIntent={vi.fn()}
       onApplyIntent={() => new Promise<ApplyOutcome>((resolve) => { finishHere = resolve; })} /></div></DisplayUnitsProvider>);
   const pane = screen.getByTestId("inspector-pane");
@@ -387,6 +387,49 @@ describe("the floor (Agent 0's ruling after the stopped last launch, (a)): the I
     expect(css).toMatch(/^\.inspector-view-tabs\.scrolls-with-form \{ position: relative; \}/m);
     expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-close \{ grid-column: 2; grid-row: 2; \}/m);
     expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-text \{ grid-column: 1 \/ -1; \}/m);
+  });
+});
+
+describe("the relaunch at e94b243977: Apply is never left below the Inspector's pane", () => {
+  // The web view holds a sticky box inside the pane's content box and leaves one taller than that box where it lies: the
+  // record had the footer at 605-764 px in a pane at 574-744 px, 159 px tall where the content box was 150 px.
+  it("the room is measured within the pane's content box, both its paddings taken off", async () => {
+    let pane = 171;
+    const restore = at3619(() => pane);
+    try {
+      await pressInPane(refusedWith(finding("A", "a", "Do b.")), 5, "10px");
+      // 171 - 10 - 10 (both paddings) - 28 - 52 - 1 = 70 px, under the floor of 98 px: the tight form, capped at its
+      // floor of 98 px (both the room with the tabs' height, 98, and the tight floor, 80, considered).
+      expect(footer().dataset.outcomeTight).toBe("true");
+      expect(cap()).toBe("98px");
+      pane = 300;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(cap()).toBe(`${300 - 10 - 10 - 28 - 52 - 1}px`);
+    } finally { restore(); }
+  });
+  it("where the buttons row lies below the pane, the form scrolls just far enough to bring Apply inside it; where it is inside, nothing moves", async () => {
+    let applyBottom = 754;
+    // How far the pane has scrolled from the 40 px it starts at.
+    const scrolled = () => ((document.querySelector('[data-testid="inspector-pane"]') as HTMLElement | null)?.scrollTop ?? 40) - 40;
+    const sizes = at3619(() => 141);
+    // The pane at 574-744 px (as at e94b243977); Apply's bottom moves up as the pane scrolls.
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const id = (this as HTMLElement).dataset?.testid;
+      const box = id === "inspector-pane" ? { top: 574, bottom: 744 } : id === "apply-editor-intent-inline" ? { top: applyBottom - 27 - scrolled(), bottom: applyBottom - scrolled() }
+        : { top: 0, bottom: this.classList.contains("inspector-view-tabs") ? 28 : this.classList.contains("task-action-footer") ? 115 : this.classList.contains("apply-outcome") ? 63
+          : this.classList.contains("apply-outcome-text") ? 54 : this.tagName === "SUMMARY" ? 18 : this.classList.contains("apply-outcome-close") ? 26 : 0 };
+      return { x: 0, y: box.top, top: box.top, left: 0, right: 0, bottom: box.bottom, width: 0, height: box.bottom - box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      const shown = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 40);
+      // The tabs were already out of view (40 > 28): the form moved only to bring Apply's bottom (754) to the pane's (744).
+      expect(shown.scrollTop()).toBe(50);
+      cleanup();
+      applyBottom = 730;
+      const inside = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 40);
+      expect(inside.scrollTop()).toBe(40);
+    } finally { rect.mockRestore(); sizes(); }
   });
 });
 
