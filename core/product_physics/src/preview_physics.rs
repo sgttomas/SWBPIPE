@@ -305,9 +305,7 @@ fn support_dispositions(
             } else if let Some(disposition) = constant_effort.get(support.id.as_str()) {
                 match disposition {
                     Ok(application) => {
-                        let mut vector = [0.0; 6];
-                        vector[dof_index(application.dof)] = application.force_newtons;
-                        SupportDisposition::Attributed(vector)
+                        SupportDisposition::Attributed(application.vector())
                     }
                     Err(_) => SupportDisposition::Withheld(WITHHELD_CONSTANT_EFFORT),
                 }

@@ -11,8 +11,9 @@
 //! load, the cold load is not a finite positive force, no stiffness DOF can be
 //! read (`stiffness.dof`, else `hanger.stiffness.dof`, else its first
 //! restraint), that DOF is rotational, or its node is not a model node. A
-//! `direction` is not read: the producer refuses every directed record that
-//! is a variable spring hanger before any solve, so no solved model has one.
+//! record's `direction` (DEL-04-03 REQ-014) makes it directed: its cold load acts
+//! along the direction, and an exactly axis-aligned direction sets its DOF to that
+//! axis, as the producer's lowering does ([`record_direction`]).
 //!
 //! The published fact's name ([`COLD_LOAD_FACT`]) and the applied row's kind
 //! ([`APPLIED_LOAD`]) are stated here once for every reader.
@@ -36,6 +37,23 @@ pub(crate) struct SpringPreload<'a> {
     pub dof: &'static str,
     /// The cold load as `cold_load` reads it: `normalize` applied to the entered quantity.
     pub force: f64,
+    /// Whether the record carries a direction (its rows then take the directed texts).
+    pub directed: bool,
+}
+
+/// A record's direction as the producer reads it: `None` without a direction
+/// member (or with a null one); `Some(axis)` with one, `axis` the translation token
+/// of an exactly axis-aligned direction (the producer's lowering sets the record's
+/// DOF tokens to it), or `None` for a skewed one. A direction the producer refuses
+/// never reaches a solved document.
+pub(crate) fn record_direction(support: &Value) -> Option<Option<&'static str>> {
+    let direction = support.get("direction").filter(|d| !d.is_null())?;
+    let component = |key: &str| direction[key].as_f64().unwrap_or(0.0);
+    let nonzero: Vec<usize> = (0..3).filter(|&i| component(["x", "y", "z"][i]) != 0.0).collect();
+    Some(match nonzero[..] {
+        [axis] => Some(["UX", "UY", "UZ"][axis]),
+        _ => None,
+    })
 }
 
 fn translation(token: &str) -> Option<Option<&'static str>> {
@@ -77,8 +95,10 @@ pub(crate) fn decide<'a>(support: &'a Value, nodes: &HashSet<&str>, cold_load: i
         .filter(|t| translation(t).is_some())
         .or_else(|| support["restraints"][0].as_str().filter(|t| translation(t).is_some()))?;
     let dof = translation(token).flatten()?;
+    let direction = record_direction(support);
+    let dof = direction.flatten().unwrap_or(dof);
     let node = support["node"].as_str().filter(|n| nodes.contains(n))?;
-    Some(SpringPreload { id: support["id"].as_str()?, node, dof, force })
+    Some(SpringPreload { id: support["id"].as_str()?, node, dof, force, directed: direction.is_some() })
 }
 
 /// Every applying spring of `model`, in document order.
@@ -136,7 +156,10 @@ mod tests {
     #[test]
     fn the_restated_decision_applies_and_refuses_as_the_producer_does() {
         let m = model(hanger(json!({})));
-        assert_eq!(applying(&m, entered_value), vec![SpringPreload { id: "sh", node: "n", dof: "UZ", force: 500.0 }]);
+        assert_eq!(applying(&m, entered_value), vec![SpringPreload { id: "sh", node: "n", dof: "UZ", force: 500.0, directed: false }]);
+        // DEL-04-03 REQ-014: a direction makes the record directed; an axis-aligned one sets its DOF.
+        let directed = model(hanger(json!({"direction": {"x": 0, "y": -1, "z": 0}})));
+        assert_eq!(applying(&directed, entered_value), vec![SpringPreload { id: "sh", node: "n", dof: "UY", force: 500.0, directed: true }]);
         let refused = |patch: Value| applying(&model(hanger(patch)), entered_value).is_empty();
         assert!(refused(json!({"nonlinear": {"behavior": "one_way"}})));
         assert!(refused(json!({"hanger": {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UZ"}}})));

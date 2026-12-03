@@ -24,13 +24,19 @@ pub(crate) fn skew_supports(model: &PreviewModel) -> Vec<SkewSupport> {
         .supports
         .iter()
         .filter(|support| is_skewed_record(support))
+        // DEL-04-03 REQ-014: a constant-effort hanger is a force along n with no
+        // stiffness and no restraint; it never enters the basis as a stop.
+        .filter(|support| !is_constant_effort_support(support))
         .filter_map(|support| {
             let Some(document_members::DirectionInput::Vector(direction)) = support.direction else {
                 return None;
             };
             let node_index = model.nodes.iter().position(|node| node.id == support.node)?;
-            let (family, stiffness) = match support.family.as_deref() {
-                Some("spring") => (
+            // A variable spring hanger is the basis's spring along n; its cold load is a
+            // ledger force (`spring_preload`), added to its published force by the caller.
+            let spring = support.family.as_deref() == Some("spring") || is_variable_spring_hanger(support);
+            let (family, stiffness) = match spring {
+                true => (
                     SkewFamily::Spring,
                     support_stiffness_input(support).and_then(|input| {
                         SupportQuantity::positive(input.value.value, QuantityDimension::TranslationalStiffness).ok()

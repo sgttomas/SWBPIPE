@@ -107,7 +107,12 @@ pub(crate) fn is_holdable_family(support: &PreviewSupport) -> bool {
 /// states none, as the assembly does), a constant-effort support's single
 /// translational restraint.
 fn acted_dof(support: &PreviewSupport) -> Result<crate::FrameDof, String> {
-    if crate::document_members::is_skewed_record(support) {
+    // DEL-04-03 REQ-014: a skewed hanger's held replacement is a rigid stop along its
+    // direction (`held_model` keeps the direction, so the replacement takes the skew
+    // path as a line stop); its DOF token states only that it is translational. A
+    // skewed record of another family keeps the refusal.
+    let skewed = crate::document_members::is_skewed_record(support);
+    if skewed && support.hanger.is_none() {
         return Err("its line of action is skewed, so no global degree of freedom carries the replacement".into());
     }
     if crate::is_constant_effort_support(support) {
@@ -644,6 +649,11 @@ pub(crate) fn held_model(model: &PreviewModel, held: &[HeldSupport]) -> PreviewM
     let mut replaced = model.clone();
     for support in &mut replaced.supports {
         let Some(item) = held.iter().find(|item| item.support_id == support.id) else { continue };
+        // A skewed hanger's replacement is a rigid stop along its direction, which it
+        // keeps; an axis-aligned direction's sign has no meaning for a rigid restraint.
+        if !crate::document_members::is_skewed_record(support) {
+            support.direction = None;
+        }
         // No family is claimed for the replacement: it is the held support's
         // own rigid restraint, published under its own identity.
         support.family = None;

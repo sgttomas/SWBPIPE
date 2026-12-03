@@ -356,7 +356,18 @@ pub(super) fn support(
         if let Some(spring) = basis.springs().iter().find(|spring| spring.support_id == support.id) {
             let reaction = certify_skew_spring_reaction(spring, u, bound)?;
             rows[..3].copy_from_slice(&reaction.global);
-            return Ok((rows, Some(reaction.along)));
+            let mut along = reaction.along;
+            // DEL-04-03 REQ-014: a skewed spring hanger's cold load, F_cold n and F_cold
+            // along n, enters each row exactly once.
+            if let Some((cold, n)) = crate::spring_preload::applied(model, support).and_then(|p| p.direction.map(|n| (p.cold_load_newtons, n))) {
+                for c in 0..3 {
+                    if n[c] != 0.0 {
+                        rows[c] = rows[c].add_value(CertifiedValue::exact(cold * n[c])?)?;
+                    }
+                }
+                along = along.add_value(CertifiedValue::exact(cold)?)?;
+            }
+            return Ok((rows, Some(along)));
         }
     }
     // DEL-04-01 kd5-nonlinear-active-set.md §3.1: a nonlinear support's slot
@@ -385,8 +396,12 @@ pub(super) fn support(
     }
     if is_constant_effort_support(support) {
         if let Ok(application) = classify_constant_effort_consumption(model, support) {
-            rows[dof_index(application.dof)] =
-                CertifiedRow::ZERO.add_value(CertifiedValue::exact(application.force_newtons)?)?;
+            // DEL-04-03 REQ-014: a directed support's force by component, F n.
+            for (slot, value) in application.vector().into_iter().enumerate() {
+                if value != 0.0 || (application.direction.is_none() && slot == dof_index(application.dof)) {
+                    rows[slot] = CertifiedRow::ZERO.add_value(CertifiedValue::exact(value)?)?;
+                }
+            }
         }
         return Ok((rows, None));
     }
@@ -424,7 +439,9 @@ pub(super) fn support(
         // DEL-04-11 REQ-014: a spring that applies its cold load publishes
         // F_cold - k·(u + w + w₂ - g), the cold load entering exactly.
         rows[dof % 6] = match crate::spring_preload::applied(model, support) {
-            Some(preload) => row.add_value(CertifiedValue::exact(preload.cold_load_newtons)?)?,
+            Some(preload) if preload.direction.is_none() => row.add_value(CertifiedValue::exact(preload.cold_load_newtons)?)?,
+            // DEL-04-03 REQ-014: an axis-aligned directed hanger's cold load along its sign.
+            Some(preload) => row.add_value(CertifiedValue::exact(preload.cold_load_newtons * preload.along(dof % 6))?)?,
             None => row,
         };
     }

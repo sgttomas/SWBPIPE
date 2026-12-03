@@ -20,9 +20,13 @@
 //! no site here sees it there: neither its rate nor its cold load acts, and it
 //! publishes no applied force. Its review rows say so ([`review_sign_convention`]).
 //!
-//! A direction on a record that carries a hanger is refused before any solve
-//! (`document_members::supports_findings`), so the axis read here is always
-//! the record's own stiffness DOF or first restraint.
+//! A record that carries a hanger may carry a direction (DEL-04-03 REQ-014): n,
+//! its unit vector, is the direction in which the hanger pushes the pipe, and the
+//! cold load acts as F_cold n. An axis-aligned direction keeps its sign through the
+//! lowering (`document_members::lower_axis_aligned_directions`); a skewed one makes
+//! the spring the skew basis's spring along n (`skew::skew_supports`). With no
+//! direction, n is the positive axis of the record's stiffness DOF (or first
+//! restraint), and every site keeps its bytes.
 use super::*;
 
 /// One spring that applies its cold load.
@@ -31,11 +35,55 @@ pub(crate) struct Preload {
     pub node_index: usize,
     pub dof: FrameDof,
     pub cold_load_newtons: f64,
+    /// The unit vector of the record's direction, or `None` without one (n is then
+    /// the positive axis of `dof`).
+    pub direction: Option<[f64; 3]>,
 }
 
 impl Preload {
     pub(crate) fn global_dof(&self) -> usize {
         self.node_index * DOF_PER_NODE + dof_index(self.dof)
+    }
+
+    /// The cold load's ledger terms: one per nonzero component of F_cold n, by
+    /// global DOF (with no direction, the one term F_cold at the stiffness DOF).
+    pub(crate) fn terms(&self) -> Vec<(usize, f64)> {
+        direction_terms(self.node_index, self.global_dof(), self.cold_load_newtons, self.direction)
+    }
+
+    /// The component of n along a node's translation `slot` (0..2; 1 or 0 with no
+    /// direction).
+    pub(crate) fn along(&self, slot: usize) -> f64 {
+        direction_component(dof_index(self.dof), self.direction, slot)
+    }
+}
+
+/// The unit vector of the direction of a record that carries a hanger, after the
+/// lowering (a single-axis direction is kept for a hanger), or `None`.
+pub(crate) fn hanger_direction(support: &PreviewSupport) -> Option<[f64; 3]> {
+    if support.hanger.is_none() {
+        return None;
+    }
+    let Some(document_members::DirectionInput::Vector(d)) = support.direction else { return None };
+    let norm = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    (norm.is_finite() && norm > 0.0).then(|| [d[0] / norm, d[1] / norm, d[2] / norm])
+}
+
+/// A constant force F along n at a node as ledger terms: with no direction, the one
+/// term F at `axis_dof`; with one, a term per nonzero component.
+pub(crate) fn direction_terms(node_index: usize, axis_dof: usize, force: f64, direction: Option<[f64; 3]>) -> Vec<(usize, f64)> {
+    match direction {
+        None => vec![(axis_dof, force)],
+        Some(n) => (0..3).filter(|&c| n[c] != 0.0).map(|c| (node_index * DOF_PER_NODE + c, force * n[c])).collect(),
+    }
+}
+
+/// The component of n along translation `slot`: with no direction, 1 at the axis
+/// slot and 0 elsewhere.
+pub(crate) fn direction_component(axis_slot: usize, direction: Option<[f64; 3]>, slot: usize) -> f64 {
+    match direction {
+        None => f64::from(u8::from(slot == axis_slot)),
+        Some(n) => n.get(slot).copied().unwrap_or(0.0),
     }
 }
 
@@ -109,7 +157,7 @@ fn decide(model: &PreviewModel, support: &PreviewSupport) -> Result<Preload, Not
         return Err(NotApplied::RotationalDof(dof));
     }
     let node_index = node_index(model, &support.node).ok_or(NotApplied::UnknownNode)?;
-    Ok(Preload { node_index, dof, cold_load_newtons: cold.value })
+    Ok(Preload { node_index, dof, cold_load_newtons: cold.value, direction: hanger_direction(support) })
 }
 
 /// The one decision: every variable spring hanger of `model`, in document
@@ -148,17 +196,31 @@ pub(crate) fn fixed_load_source(model: &PreviewModel) -> bool {
 pub(crate) fn add_loads(ledger: &mut LoadLedger, model: &PreviewModel) {
     for (support, disposition) in dispositions(model) {
         if let Ok(preload) = disposition {
-            ledger.push(&support.id, preload.global_dof(), preload.cold_load_newtons);
+            for (dof, value) in preload.terms() {
+                ledger.push(&support.id, dof, value);
+            }
         }
     }
 }
 
-/// The spring's published action on its DOF: the cold load plus the spring
-/// term -k*(u - g) the caller formed, where the spring applies its cold load.
-pub(crate) fn with_cold_load(model: &PreviewModel, support: &PreviewSupport, spring_term: f64) -> f64 {
+/// The spring's published action on its DOF slot: the cold load's component there
+/// (F_cold n_slot; F_cold with no direction) plus the spring term -k*(u - g) the
+/// caller formed, where the spring applies its cold load.
+pub(crate) fn with_cold_load(model: &PreviewModel, support: &PreviewSupport, slot: usize, spring_term: f64) -> f64 {
     match applied(model, support) {
-        Some(preload) => preload.cold_load_newtons + spring_term,
+        Some(preload) if preload.direction.is_none() => preload.cold_load_newtons + spring_term,
+        Some(preload) => preload.cold_load_newtons * preload.along(slot) + spring_term,
         None => spring_term,
+    }
+}
+
+/// A skewed spring hanger's published force (`skew::attribute`'s spring reaction,
+/// -k n.(u - g) on the pipe, by global component and along n) with its cold load
+/// added: F_cold n and F_cold along n.
+pub(crate) fn with_skew_cold_load(model: &PreviewModel, support: &PreviewSupport, global: [f64; 3], along: f64) -> ([f64; 3], f64) {
+    match applied(model, support).and_then(|preload| preload.direction.map(|n| (preload.cold_load_newtons, n))) {
+        Some((cold, n)) => ([global[0] + cold * n[0], global[1] + cold * n[1], global[2] + cold * n[2]], along + cold),
+        None => (global, along),
     }
 }
 
@@ -175,6 +237,8 @@ pub(crate) const COLD_LOAD_FACT: &str = "applying_variable_spring_cold_load";
 pub(crate) const NOT_APPLIED: &str = "SPRING_HANGER_COLD_LOAD_NOT_APPLIED";
 pub(crate) const INSTALLED_DIFFERS: &str = "SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD";
 const APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along the positive axis of its translational stiffness DOF in this load case; the spring keeps its entered rate, and its published support force is this cold load minus the rate times the displacement relative to its base; no catalog or default value is supplied";
+/// A directed hanger's applied row (DEL-04-03 REQ-014): the direction is the record's.
+pub(crate) const DIRECTED_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along its record's direction, the direction in which it pushes the pipe, in this load case; the spring keeps its entered rate along that direction, and its published support force, along that direction, is this cold load minus the rate times the displacement along that direction relative to its base; no catalog or default value is supplied";
 
 fn text_or<'a>(value: Option<&'a str>, missing: &'a str) -> &'a str {
     value.filter(|value| !value.trim().is_empty()).unwrap_or(missing)
@@ -197,6 +261,7 @@ pub(crate) fn append_results(
                 let manufacturer = text_or(hanger.and_then(|h| h.manufacturer_reference.as_deref()), "manufacturer_reference_missing");
                 let review = text_or(hanger.and_then(|h| h.load_side_review_reference.as_deref()), "load_side_review_reference_missing");
                 let dof = dof_name(preload.dof);
+                let directed = preload.direction.is_some();
                 results.push(ResultItem {
                     component_body: None,
                     id: format!("result:spring-hanger:{suffix}:applied-load"),
@@ -209,9 +274,13 @@ pub(crate) fn append_results(
                     metadata: Some(ResultMetadata {
                         component: APPLIED_LOAD_KIND.to_string(),
                         coordinate_system: "global".to_string(),
-                        location: format!("{}:{dof} applied load", support.node),
-                        basis: format!("support_family=variable_spring_hanger;consumed_dof={dof};source={source};manufacturer={manufacturer};load_side_review={review};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049"),
-                        sign_convention: APPLIED_SIGN_CONVENTION.to_string(),
+                        location: if directed { format!("{}:direction applied load", support.node) } else { format!("{}:{dof} applied load", support.node) },
+                        basis: if directed {
+                            format!("support_family=variable_spring_hanger;consumed_direction=record_direction;source={source};manufacturer={manufacturer};load_side_review={review};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049")
+                        } else {
+                            format!("support_family=variable_spring_hanger;consumed_dof={dof};source={source};manufacturer={manufacturer};load_side_review={review};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049")
+                        },
+                        sign_convention: if directed { DIRECTED_APPLIED_SIGN_CONVENTION } else { APPLIED_SIGN_CONVENTION }.to_string(),
                     }),
                 });
             }
@@ -264,6 +333,9 @@ pub(crate) fn stiffness_sign_convention(model: &PreviewModel, support: &PreviewS
     let held = held_cases(model, support);
     if held_in_every_case(model, &held) {
         return "positive value is the user-entered variable spring hanger stiffness; every load case holds the support as a rigid restraint, so the solve assembles it in no load case; no catalog/default value is supplied".to_string();
+    }
+    if hanger_direction(support).is_some() {
+        return format!("positive value is the user-entered variable spring hanger stiffness, the spring rate the solve assembles along its record's direction{}; no catalog/default value is supplied", held_clause(&held));
     }
     format!("positive value is the user-entered variable spring hanger stiffness, the spring rate the solve assembles at its stiffness DOF{}; no catalog/default value is supplied", held_clause(&held))
 }
@@ -322,6 +394,7 @@ pub(crate) fn review_sign_convention(model: &PreviewModel, support: &PreviewSupp
     }
     let others = if held.is_empty() { "every load case" } else { "every other load case" };
     match decide(model, support) {
+        Ok(preload) if preload.direction.is_some() => format!("positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force on the pipe along its record's direction, the direction in which it pushes the pipe, in {others}{}", held_clause(&held)),
         Ok(_) => format!("positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force on the pipe along the positive axis of its stiffness DOF in {others}{}", held_clause(&held)),
         Err(reason) => format!("positive value is the user-entered variable spring hanger cold load, not applied in the solve because {}; the spring acts with its rate only{}", reason.reason(), held_clause(&held)),
     }

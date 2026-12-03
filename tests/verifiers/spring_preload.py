@@ -8,9 +8,9 @@ restate constant-effort consumption. A support whose ``support_hanger_type`` (th
 along the positive axis of its translational stiffness DOF in every solved case, unless (in this
 order) it carries a ``nonlinear`` member, it has no cold load, the cold load is not a finite positive
 force, no stiffness DOF can be read (``stiffness.dof``, else ``hanger.stiffness.dof``, else its first
-restraint), that DOF is rotational, or its node is not a model node. A ``direction`` is not read: the
-producer refuses every directed record that is a variable spring hanger before any solve, so no solved
-model has one.
+restraint), that DOF is rotational, or its node is not a model node. A record's ``direction`` (DEL-04-03
+REQ-014) makes it directed: its cold load acts along the direction, and an exactly axis-aligned direction
+sets its DOF to that axis, as the producer's lowering does (``record_direction``).
 
 The published fact's name (``COLD_LOAD_FACT``) and the applied row's kind (``APPLIED_LOAD``) are
 stated here once for every verifier. Standard-library imports only.
@@ -56,6 +56,17 @@ def _dof_token(value: Any) -> str | None:
     return value if isinstance(value, str) and (value in _TRANSLATION or value in _ROTATIONAL) else None
 
 
+def record_direction(support: Mapping[str, Any]) -> tuple[bool, str | None]:
+    """A record's direction as the producer reads it: (directed, axis), ``axis`` the translation token of an
+    exactly axis-aligned direction (the producer's lowering sets the record's DOF tokens to it), else None."""
+    direction = support.get("direction")
+    if not isinstance(direction, Mapping):
+        return False, None
+    nonzero = [i for i, key in enumerate("xyz")
+               if isinstance(direction.get(key), (int, float)) and not isinstance(direction.get(key), bool) and direction.get(key) != 0]
+    return True, ("UX", "UY", "UZ")[nonzero[0]] if len(nonzero) == 1 else None
+
+
 def entered_value(cold: Mapping[str, Any]) -> float | None:
     """A cold load read as its entered value (the preview verifiers' reading of ``constant_load``)."""
     value = cold.get("value")
@@ -88,7 +99,8 @@ def applying(model: Mapping[str, Any], cold_load: Callable[[Mapping[str, Any]], 
         node = support.get("node")
         if not isinstance(node, str) or node not in nodes or not isinstance(support.get("id"), str):
             continue
-        out.append({"id": support["id"], "node": node, "dof": _TRANSLATION[token], "force": force})
+        directed, axis = record_direction(support)
+        out.append({"id": support["id"], "node": node, "dof": axis or _TRANSLATION[token], "force": force, "directed": directed})
     return out
 
 

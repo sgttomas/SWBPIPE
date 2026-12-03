@@ -678,6 +678,8 @@ fn modulus_key(operand: &Value) -> Result<Option<String>, String> {
 /// The producer's applied-load sign convention
 /// (PP `CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION`), re-derived whole.
 const APPLIED_LOAD_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along the positive axis of the single declared translational restraint DOF in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
+/// A directed support's (PP `CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+const DIRECTED_APPLIED_LOAD_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along its record's direction, the direction in which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
 
 /// One consuming constant-effort support as the producer resolves it: its id,
 /// its model node, the normalized name of its one translational DOF (the
@@ -692,6 +694,8 @@ struct ConstantEffortSupport<'a> {
     source: &'a str,
     manufacturer: &'a str,
     load_side_review: &'a str,
+    /// Whether the record carries a direction (DEL-04-03 REQ-014).
+    directed: bool,
 }
 
 impl ConstantEffortSupport<'_> {
@@ -713,12 +717,19 @@ impl ConstantEffortSupport<'_> {
             "metadata": {
                 "component": APPLIED_LOAD,
                 "coordinate_system": "global",
-                "location": format!("{}:{} applied load", self.node, self.dof),
-                "basis": format!(
-                    "support_family=constant_effort_support;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
-                    self.dof, self.source, self.manufacturer, self.load_side_review
-                ),
-                "sign_convention": APPLIED_LOAD_SIGN_CONVENTION,
+                "location": if self.directed { format!("{}:direction applied load", self.node) } else { format!("{}:{} applied load", self.node, self.dof) },
+                "basis": if self.directed {
+                    format!(
+                        "support_family=constant_effort_support;consumed_direction=record_direction;source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
+                        self.source, self.manufacturer, self.load_side_review
+                    )
+                } else {
+                    format!(
+                        "support_family=constant_effort_support;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
+                        self.dof, self.source, self.manufacturer, self.load_side_review
+                    )
+                },
+                "sign_convention": if self.directed { DIRECTED_APPLIED_LOAD_SIGN_CONVENTION } else { APPLIED_LOAD_SIGN_CONVENTION },
             },
         })
     }
@@ -755,6 +766,9 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
             }
             let force = crate::physics_source::normalized_quantity(load, Dimension::Force).ok().filter(|f| f.is_finite() && *f > 0.0)?;
             let mut translational = Vec::new();
+            // DEL-04-03 REQ-014: an exactly axis-aligned direction sets the record's DOF
+            // tokens to its axis, as the producer's lowering does.
+            let direction = crate::spring_preload::record_direction(support);
             for dof in items(&support["restraints"]) {
                 match dof.as_str()? {
                     "UX" | "Ux" | "ux" => translational.push("UX"),
@@ -765,6 +779,7 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
                 }
             }
             let [dof] = translational[..] else { return None };
+            let dof = direction.flatten().unwrap_or(dof);
             let id = support["id"].as_str()?;
             let node = support["node"].as_str().filter(|n| nodes.contains(n))?;
             Some(ConstantEffortSupport {
@@ -775,6 +790,7 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
                 source: reference(support, "source_reference", "source_reference_missing")?,
                 manufacturer: reference(support, "manufacturer_reference", "manufacturer_reference_missing")?,
                 load_side_review: reference(support, "load_side_review_reference", "load_side_review_reference_missing")?,
+                directed: direction.is_some(),
             })
         })
         .collect()
@@ -1501,6 +1517,8 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
 /// The producer's applied-load sign convention for a variable spring
 /// (PP `spring_preload::APPLIED_SIGN_CONVENTION`), re-derived whole.
 const SPRING_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along the positive axis of its translational stiffness DOF in this load case; the spring keeps its entered rate, and its published support force is this cold load minus the rate times the displacement relative to its base; no catalog or default value is supplied";
+/// A directed spring's (PP `spring_preload::DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+const SPRING_DIRECTED_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along its record's direction, the direction in which it pushes the pipe, in this load case; the spring keeps its entered rate along that direction, and its published support force, along that direction, is this cold load minus the rate times the displacement along that direction relative to its base; no catalog or default value is supplied";
 
 /// An applying spring with its hanger references as its applied-load row states them.
 struct SpringRow<'a> {
@@ -1555,12 +1573,19 @@ fn spring_applied_load_row(spring: &SpringRow<'_>, case: &str, position: usize) 
         "metadata": {
             "component": crate::spring_preload::APPLIED_LOAD,
             "coordinate_system": "global",
-            "location": format!("{}:{} applied load", p.node, p.dof),
-            "basis": format!(
-                "support_family=variable_spring_hanger;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049",
-                p.dof, spring.source, spring.manufacturer, spring.load_side_review
-            ),
-            "sign_convention": SPRING_APPLIED_SIGN_CONVENTION,
+            "location": if p.directed { format!("{}:direction applied load", p.node) } else { format!("{}:{} applied load", p.node, p.dof) },
+            "basis": if p.directed {
+                format!(
+                    "support_family=variable_spring_hanger;consumed_direction=record_direction;source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049",
+                    spring.source, spring.manufacturer, spring.load_side_review
+                )
+            } else {
+                format!(
+                    "support_family=variable_spring_hanger;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049",
+                    p.dof, spring.source, spring.manufacturer, spring.load_side_review
+                )
+            },
+            "sign_convention": if p.directed { SPRING_DIRECTED_APPLIED_SIGN_CONVENTION } else { SPRING_APPLIED_SIGN_CONVENTION },
         },
     })
 }

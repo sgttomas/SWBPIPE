@@ -459,6 +459,11 @@ APPLIED_LOAD_SIGN_CONVENTION = (
     "positive value is the user-entered constant support force applied along the positive axis of the single declared "
     "translational restraint DOF in every solved load case; the ideal constant-effort element contributes zero stiffness "
     "and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied")
+# A directed support's (PP `CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+DIRECTED_APPLIED_LOAD_SIGN_CONVENTION = (
+    "positive value is the user-entered constant support force applied along its record's direction, the direction in "
+    "which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness "
+    "and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied")
 _ACTING_DOF = {"UX": "UX", "Ux": "UX", "ux": "UX", "UY": "UY", "Uy": "UY", "uy": "UY", "UZ": "UZ", "Uz": "UZ", "uz": "UZ"}
 
 
@@ -505,8 +510,11 @@ def consuming_constant_effort(model: Mapping[str, Any]) -> list[dict[str, Any]]:
                       for field in ("source_reference", "manufacturer_reference", "load_side_review_reference")]
         if any(r is None for r in references):
             continue
-        consuming.append({"id": support["id"], "node": node, "dof": acting[0], "force": force, "source": references[0],
-                          "manufacturer": references[1], "load_side_review": references[2]})
+        # DEL-04-03 REQ-014: an exactly axis-aligned direction sets the record's DOF to its axis, as the
+        # producer's lowering does; a direction makes the record directed.
+        directed, axis = spring_preload.record_direction(support)
+        consuming.append({"id": support["id"], "node": node, "dof": axis or acting[0], "force": force, "source": references[0],
+                          "manufacturer": references[1], "load_side_review": references[2], "directed": directed})
     return consuming
 
 
@@ -525,11 +533,14 @@ def applied_load_row(support: Mapping[str, Any], case: str, position: int) -> di
         "metadata": {
             "component": APPLIED_LOAD,
             "coordinate_system": "global",
-            "location": f"{support['node']}:{support['dof']} applied load",
-            "basis": (f"support_family=constant_effort_support;consumed_dof={support['dof']};source={support['source']};"
-                      f"manufacturer={support['manufacturer']};load_side_review={support['load_side_review']};"
+            "location": (f"{support['node']}:direction applied load" if support["directed"]
+                         else f"{support['node']}:{support['dof']} applied load"),
+            "basis": ((f"support_family=constant_effort_support;consumed_direction=record_direction;source={support['source']};"
+                       if support["directed"] else
+                       f"support_family=constant_effort_support;consumed_dof={support['dof']};source={support['source']};")
+                      + f"manufacturer={support['manufacturer']};load_side_review={support['load_side_review']};"
                       "mechanics_consumption=assembled_solve;dec_ref=DEC-049"),
-            "sign_convention": APPLIED_LOAD_SIGN_CONVENTION,
+            "sign_convention": DIRECTED_APPLIED_LOAD_SIGN_CONVENTION if support["directed"] else APPLIED_LOAD_SIGN_CONVENTION,
         },
     }
 
@@ -541,6 +552,12 @@ SPRING_APPLIED_SIGN_CONVENTION = (
     "along the positive axis of its translational stiffness DOF in this load case; the spring keeps its entered rate, and its "
     "published support force is this cold load minus the rate times the displacement relative to its base; no catalog "
     "or default value is supplied")
+# A directed spring's (PP `spring_preload::DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+SPRING_DIRECTED_APPLIED_SIGN_CONVENTION = (
+    "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe "
+    "along its record's direction, the direction in which it pushes the pipe, in this load case; the spring keeps its "
+    "entered rate along that direction, and its published support force, along that direction, is this cold load minus "
+    "the rate times the displacement along that direction relative to its base; no catalog or default value is supplied")
 
 
 def _normalized_force(cold: Mapping[str, Any]) -> float | None:
@@ -579,11 +596,14 @@ def spring_applied_load_row(spring: Mapping[str, Any], case: str, position: int)
         "metadata": {
             "component": spring_preload.APPLIED_LOAD,
             "coordinate_system": "global",
-            "location": f"{spring['node']}:{spring['dof']} applied load",
-            "basis": (f"support_family=variable_spring_hanger;consumed_dof={spring['dof']};source={spring['source']};"
-                      f"manufacturer={spring['manufacturer']};load_side_review={spring['load_side_review']};"
+            "location": (f"{spring['node']}:direction applied load" if spring["directed"]
+                         else f"{spring['node']}:{spring['dof']} applied load"),
+            "basis": ((f"support_family=variable_spring_hanger;consumed_direction=record_direction;source={spring['source']};"
+                       if spring["directed"] else
+                       f"support_family=variable_spring_hanger;consumed_dof={spring['dof']};source={spring['source']};")
+                      + f"manufacturer={spring['manufacturer']};load_side_review={spring['load_side_review']};"
                       "mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049"),
-            "sign_convention": SPRING_APPLIED_SIGN_CONVENTION,
+            "sign_convention": SPRING_DIRECTED_APPLIED_SIGN_CONVENTION if spring["directed"] else SPRING_APPLIED_SIGN_CONVENTION,
         },
     }
 

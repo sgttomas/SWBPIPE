@@ -6617,7 +6617,7 @@ fn solve_prepared_load_case(
                 // DEC-049: use the same normalized consumption as the case's load ledger.
                 // The ideal device has no restraint, spring or nonlinear reaction entry.
                 if let Ok(application) = classify_constant_effort_consumption(model, support) {
-                    vector[dof_index(application.dof)] = application.force_newtons;
+                    vector = application.vector();
                 }
             } else {
             if let Some(linear) = built
@@ -6646,7 +6646,7 @@ fn solve_prepared_load_case(
                     let ground = spring_ground[spring_index];
                     // DEL-04-11 REQ-014: an applying variable spring hanger
                     // publishes F_cold - k·(u - g).
-                    vector[global % DOF_PER_NODE] = spring_preload::with_cold_load(model, support, match &w2_publication {
+                    vector[global % DOF_PER_NODE] = spring_preload::with_cold_load(model, support, global % DOF_PER_NODE, match &w2_publication {
                         Some(publication) => publication.spring_actions[spring_index].value,
                         None if ground == 0.0 => -spring.stiffness.value * displacements[global],
                         None => -spring.stiffness.value * (displacements[global] - ground),
@@ -6667,7 +6667,11 @@ fn solve_prepared_load_case(
                     vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
                 }
             }
-            } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { vector = [attributed.global[0], attributed.global[1], attributed.global[2], 0.0, 0.0, 0.0]; }
+            } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
+                // DEL-04-03 REQ-014: a skewed spring hanger's cold load joins its published force.
+                let (global, _) = spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along);
+                vector = [global[0], global[1], global[2], 0.0, 0.0, 0.0];
+            }
             if let Some(action) = source_action.filter(|_| !pressure_runtime::is_exact(model)) {
                 for (component, name) in ["Fx", "Fy", "Fz", "Mx", "My", "Mz"].iter().enumerate() {
                     results.push(ResultItem { component_body: None,
@@ -6701,7 +6705,7 @@ fn solve_prepared_load_case(
             require_finite_mechanics(vector)?;
             if let Some(record) = preview_record.as_mut() {
                 record.support_vectors.push((support.id.clone(), vector));
-                if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or(attributed.along))); } if let Some(rows) = &certified_support {
+                if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or_else(|| spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1))); } if let Some(rows) = &certified_support {
                     let force_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified force norm",value:f64::NAN })?.published;
                     let moment_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[3..]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified moment norm",value:f64::NAN })?.published;
                     record.certified_support_norms.push((support.id.clone(),[force_norm,moment_norm]));
@@ -15350,7 +15354,12 @@ fn append_spring_hanger_user_input_results(
                     &format!(
                         "support_family=constant_effort_support;field={field};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption={mechanics_consumption};dec_ref=DEC-049"
                     ),
-                    "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along the positive axis of that DOF, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row",
+                    if spring_preload::hanger_direction(support).is_some() {
+                        // DEL-04-03 REQ-014: a directed record's force acts along its direction.
+                        "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along its record's direction, the direction in which it pushes the pipe, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row"
+                    } else {
+                        "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along the positive axis of that DOF, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row"
+                    },
                 );
                 appended += 1;
             }
@@ -15458,6 +15467,8 @@ fn positive_finite(value: f64) -> bool {
 /// result rows and in the hand-calc witness
 /// `validation/hand_calcs/mechanics/constant_effort_support_applied_load.md`.
 const CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along the positive axis of the single declared translational restraint DOF in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
+/// A directed constant-effort support's applied row (DEL-04-03 REQ-014).
+pub(crate) const CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along its record's direction, the direction in which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
 
 /// One consuming constant-effort support resolved against the preview model
 /// (DEC-049 assembled-solve consumption; ideal constant-effort element).
@@ -15466,6 +15477,35 @@ struct ConstantEffortApplication {
     node_index: usize,
     dof: FrameDof,
     force_newtons: f64,
+    /// The unit vector of the record's direction (DEL-04-03 REQ-014), or `None`: the
+    /// force then acts along the positive axis of `dof`.
+    direction: Option<[f64; 3]>,
+}
+
+impl ConstantEffortApplication {
+    /// The force on the pipe by global component (F n; F at `dof` with no direction).
+    fn vector(&self) -> [f64; 6] {
+        let mut vector = [0.0; 6];
+        match self.direction {
+            None => vector[dof_index(self.dof)] = self.force_newtons,
+            Some(n) => (0..3).filter(|&c| n[c] != 0.0).for_each(|c| vector[c] = self.force_newtons * n[c]),
+        }
+        vector
+    }
+
+    /// The ledger's terms: one with no direction, one per nonzero component with one.
+    fn terms(&self) -> Vec<(usize, f64)> {
+        spring_preload::direction_terms(self.node_index, self.node_index * DOF_PER_NODE + dof_index(self.dof), self.force_newtons, self.direction)
+    }
+
+    /// The node's displacement along the force's line (its DOF's with no direction).
+    fn displacement_along(&self, displacements: &[f64]) -> f64 {
+        let base = self.node_index * DOF_PER_NODE;
+        match self.direction {
+            None => displacements[base + dof_index(self.dof)],
+            Some(n) => (0..3).map(|c| n[c] * displacements[base + c]).sum(),
+        }
+    }
 }
 
 /// Why a constant-effort support stays review-only (data-driven opt-in:
@@ -15547,6 +15587,7 @@ fn classify_constant_effort_consumption(
                 node_index,
                 dof: *dof,
                 force_newtons: constant_load.value,
+                direction: spring_preload::hanger_direction(support),
             })
         }
         many => Err(ConstantEffortNonConsumption::MultipleTranslationalRestraintDofs(many.len())),
@@ -15614,12 +15655,11 @@ fn append_constant_effort_consumption_diagnostics(
 fn add_constant_effort_support_loads(ledger: &mut LoadLedger, model: &PreviewModel) {
     for (support, disposition) in constant_effort_solve_dispositions(model) {
         if let Ok(application) = disposition {
-            // One term per application (S11 section 4.2).
-            ledger.push(
-                &support.id,
-                application.node_index * DOF_PER_NODE + dof_index(application.dof),
-                application.force_newtons,
-            );
+            // One term per application (S11 section 4.2), per component when the
+            // record carries a direction (DEL-04-03 REQ-014).
+            for (dof, value) in application.terms() {
+                ledger.push(&support.id, dof, value);
+            }
         }
     }
 }
@@ -15661,6 +15701,7 @@ fn append_constant_effort_support_results(
             .unwrap_or("load_side_review_reference_missing");
         let suffix = stable_suffix(&support.id);
         let acting_dof = dof_name(application.dof);
+        let directed = application.direction.is_some();
         results.push(ResultItem { component_body: None,
             id: format!("result:constant-effort-support:{suffix}:applied-load"),
             kind: "constant_effort_support_applied_load".to_string(),
@@ -15672,16 +15713,19 @@ fn append_constant_effort_support_results(
             metadata: Some(ResultMetadata {
                 component: "constant_effort_support_applied_load".to_string(),
                 coordinate_system: "global".to_string(),
-                location: format!("{}:{acting_dof} applied load", support.node),
-                basis: format!(
-                    "support_family=constant_effort_support;consumed_dof={acting_dof};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049"
-                ),
-                sign_convention: CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION.to_string(),
+                location: if directed { format!("{}:direction applied load", support.node) } else { format!("{}:{acting_dof} applied load", support.node) },
+                basis: if directed {
+                    format!("support_family=constant_effort_support;consumed_direction=record_direction;source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049")
+                } else {
+                    format!(
+                        "support_family=constant_effort_support;consumed_dof={acting_dof};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049"
+                    )
+                },
+                sign_convention: if directed { CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION } else { CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION }.to_string(),
             }),
         });
 
-        let computed =
-            displacements[application.node_index * DOF_PER_NODE + dof_index(application.dof)];
+        let computed = application.displacement_along(displacements);
         for (field_suffix, field_label, quantity) in [
             (
                 "movement-limit",
