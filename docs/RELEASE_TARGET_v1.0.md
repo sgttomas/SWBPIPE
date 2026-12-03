@@ -86,10 +86,11 @@ results with".
     their report coverage as written. Agent 0 reconciles exit criterion 4 and
     withdraws LIM-016, LIM-034 and LIM-044, in a pull request of its own, when
     PF documents stop being solved.
-  - PRD §12.9 has modal analysis, which follows after v1.0, admit both routes.
-    This Direction contradicts it for PF, and no v1.0 capability is narrowed
-    by that. The owner directed on 2026-12-03 that the PRD be revised
-    accordingly.
+  - PRD §12.9 had modal analysis, which follows after v1.0, admit both routes.
+    It was amended on 2026-12-03, on the owner's direction ("Revise the PRD
+    accordingly."), to admit EX as the one route. DEL-04-09 and DEL-04-10
+    still admit both; their scopes are corrected when that work is taken up
+    after v1.0.
 
   PF and EX share the ordinary static assembly and the nonlinear loop, and
   each has paths of its own. On racks solved both ways without pressure, EX
@@ -114,8 +115,9 @@ results with".
   judges one by one. Every standing refusal stays listed in
   `docs/RELEASE_LIMITATIONS_v1.0.md` as that document provides; a hole is
   recorded there as declared not acceptable by Agent 0 until the change that
-  closes it withdraws the entry. Agent 0 brings to the owner for review the
-  engineering features deferred earlier that parity may call for.
+  closes it withdraws the entry. Agent 0 brought to the owner for review the
+  engineering features deferred earlier that parity may call for;
+  "Engineering features", below, states what was decided.
 - **Outputs.** The owner, on 2026-12-03, of the product's outputs: "it ought
   to be able to report even when things resolve with errors or limitations."
   As direction before release, each report, export and comparison of a solved
@@ -145,12 +147,111 @@ results with".
   person is asked to use, so the first pass serves the first use, and the
   gate is met again at the release-bound revision before the verdict is asked
   on it.
+- **Engineering features.** On 2026-12-03 the owner reviewed with Agent 0 the
+  engineering features deferred earlier. None of what follows is built at
+  this record unless it says so.
+  - *One queue.* Agent 0 proposed ordering what follows the first use as one
+    queue, by how often a feature is used, in place of settling it item by
+    item, and the owner agreed ('I agree with your approach "instead of
+    arguing item by item".'). Agent 0 keeps the order and may change it as
+    sizes and dependencies become known. The engine's part of it, in order:
+    1. a skewed support on EX (LIM-057), with a skewed support beside a
+       nonlinear support and the skewed guide;
+    2. a snubber left out of every static case, with each result saying so
+       (LIM-036; DEL-04-10 REQ-005);
+    3. friction limited as a resultant in the plane of a rest (LIM-049);
+    4. a load case's use of an operating condition, the contents density it
+       gives among what the case takes (LIM-046);
+    5. a reducer whose neighbour in a pressure region is an elbow or a tee
+       (LIM-058);
+    6. hanger sizing where the hanger's attachment moves (LIM-061);
+    7. lining, refractory and coating weight (LIM-007);
+    8. a snubber acting in the load cases the person marks (PRD §12.4;
+       SCA-016);
+    9. hanger sizing for an inclined hanger (LIM-063);
+    10. wind pressure that varies with elevation.
+
+    Items 1 to 9 are built before release. Item 10 is last and the release
+    does not wait for it (LIM-065). One load case carries a wind that steps
+    with elevation today: the person applies each band's intensity once, as
+    a uniform line load on that band's members or, for one band only, as the
+    case's generated wind, and a band boundary needs a node. A sum of one case for each band is withheld in a model
+    with a nonlinear or a constant-effort support (DEL-05-02 REQ-011), so the
+    user guide is to describe the one-case form. What "One route" requires of EX and this list does not
+    name (LIM-038, LIM-004) is built before release as "One route" says. The
+    confirmation of supports that share a degree of freedom (LIM-048) follows
+    the confirmation of coupled friction. Until the change that builds an
+    item lands, the scope that governs it stands as written, and that change
+    revises the scope with its review.
+  - *Snubbers.* The owner: "Snubber in static seismic would indeed behave
+    rigidly (that's a conservative approximation) so why not include it if
+    that's how it's typically modelled?" PRD §7 item 15, §12.4 and the snubber
+    clause of §12.9 were amended for it on 2026-12-03 (SCA-016). The engine does not infer that a case is
+    seismic: each load case carries the person's mark that snubbers act in it,
+    set only by the person's own Apply and never by adding a load. In a
+    marked case a snubber holds at the position the piping has in that case
+    without its occasional loads; seismic input, wind and loads of the
+    occasional category are occasional by their kind, and each boundary
+    motion of a marked case carries the person's own statement of whether it
+    is, with no default. These are Agent 0's design decisions, recorded in
+    SCA-016 and not in the PRD. DEL-04-10 REQ-005, REQ-007 and AC-003 and
+    DEL-04-07 CLM-001 state today that every static solve leaves a snubber
+    out; they govern item 2, and the change that builds item 8 revises them
+    with its review. The frozen reference
+    `validation/references/snubber_static` is not revised. Its comparisons,
+    that a static result equals the model without the snubber, stay the
+    evidence for a case that is not marked; its disclosure wording
+    ("dynamic-only restraint, not active in static cases") belongs to item 2;
+    and item 8 adds an independent reference for marked cases and verifies
+    the per-case statement for a marked and an unmarked case. Whether the reference system's snubber then
+    enters its fixture, and exit criterion 1 with it, is decided with that
+    design.
+  - *Full vacuum.* The owner asked for external pressure so that a line can be
+    analysed at full vacuum, and allowed a vacuum-only scope if the other
+    uses of external pressure do not come with it ("If not we can be more
+    limited in external pressure for vacuum only"). Agent 0 judged that they
+    do not, and that what EX has is sufficient for the vacuum load case: a pressure
+    is a signed internal differential, a negative one solves as a load, and
+    every EX result states "A negative differential is admitted, but
+    external-pressure stability and collapse are not assessed." Agent 0
+    decided that nothing is built for it. A change of the pressure outside the pipe as a basis of its
+    own (a jacketed, submerged or buried line) is not built for v1.0, and the
+    product makes no collapse or buckling check, which is a code check.
+  - *Not built for v1.0, by the owner's decision.* Mitre bends ("it can come
+    later, the uses of it are sufficiently rare"; PRD §7 item 18), so a
+    pressure region still cannot run through a corner that is not a realized
+    bend, and a realized bend's end off tangent stays refused; two regions
+    that end at the corner are admitted (LIM-059). A one-way support or a gap
+    along an inclined direction (LIM-060). Hinge and gimbal hardware ("Don't
+    change the PRD."; PRD §7 item 19): the hardware stays recorded as a
+    reference, with no mechanics (LIM-062). Agent 0
+    places after v1.0, and told the owner so: a support connected to another
+    node, a cold spring tool, rod hangers with large rotation, structural
+    steel, harmonic and time-history analysis, and the import of another
+    program's neutral file other than CAEPIPE's model file (LIM-062; what
+    the CAEPIPE import refuses of these is LIM-064, which Agent 0 declares
+    when the round trip of exit criterion 6 is taken up).
+  - *Entered by the person.* The owner: "For the materials properties and
+    piping dimensions keep that as user-entered materials and keep
+    user-entered k-factors and SIFs too. Those are all easy for users to refer
+    to their own private materials and enter through a suitable UI." For an
+    engineering model the person supplies pipe dimensions, material
+    properties, flexibility factors and SIFs. A proposal to compute a default
+    flexibility factor is withdrawn. The owner, of the
+    desktop: 'We should have a "setup" that can be bypassed but prompts the
+    user to provide the missing information for k, SIF, dimensions, material
+    properties, (and anything else the user is expected to provide, like maybe
+    hangar or expansion joint design in some cases?).' The desktop lane
+    designs it from the engine's own account of what a solve refuses without
+    and what it solves without. Where a solve runs without a value the person
+    did not enter, the result is to say so before release.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
   user-entered spectra, modal and directional combination, a missing-mass
-  correction and snubbers as a dynamic-only restraint (DEL-04-09, DEL-04-10;
-  scope changes SCA-013 and SCA-014), follow after v1.0. The work already done
+  correction and snubbers in the dynamic basis (DEL-04-09, DEL-04-10;
+  scope changes SCA-013 and SCA-014), follow after v1.0. A snubber in static
+  load cases is v1.0's ("Engineering features"; SCA-016). The work already done
   on them stays in the repository and is not withdrawn. Agent 0 decided this on
   2026-11-20 under the grant in `AGENTS.md` and the owner's instruction:
   "Static seismic is enough for v1.0 but response spectrum will follow later
