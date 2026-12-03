@@ -24,7 +24,7 @@ export function scrollParent(element: HTMLElement): HTMLElement | null {
  * measured when `active` turns on and on each change of `deps`, and again whenever `observe()` is resized or the window is.
  */
 export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, property: string, available: () => number | null,
-  observe: () => Element | null, deps: DependencyList) {
+  observe: () => Element | null, deps: DependencyList, settled?: () => void) {
   useLayoutEffect(() => {
     const target = host();
     if (!active || !target) return;
@@ -33,6 +33,8 @@ export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, 
       if (value === null) target.style.removeProperty(property);
       // Rounded up (round two, should-fix 1): a floor that is not a whole number of pixels is never clipped by rounding.
       else target.style.setProperty(property, `${Math.max(0, Math.ceil(value))}px`);
+      // After every measure, the cap applied (round two, should-fix 3 and the second reader's 8a: a resize too).
+      settled?.();
     };
     measure();
     const watched = observe();

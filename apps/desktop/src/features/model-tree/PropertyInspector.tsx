@@ -182,7 +182,18 @@ export function PropertyInspector({
     setOutcomeTight(tight);
     // Until the tight form is drawn its floor is unread: the room with the tabs' height, measured again once it is drawn.
     return tight ? Math.max(available + tabsHeight, drawnTight ? floor : 0) : available;
-  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq, outcomeTight]);
+  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq, outcomeTight], () => {
+    // Apply is never left below the pane (commit 47), and only where the floor is not held (round two, should-fix 3):
+    // in the tight form, where even the floor may be taller than the pane's content box leaves (a pane too short to edit
+    // in, as at the smallest window), the footer is not held at the pane's bottom and lies where the form puts it; the
+    // form then scrolls just far enough to bring the buttons row inside the pane. After every measure, a resize included.
+    const footer = taskFooterRef.current;
+    const pane = footer ? scrollParent(footer) : null;
+    const apply = applyButtonRef.current;
+    if (!footer || !pane || !apply || footer.dataset.outcomeTight !== "true") return;
+    const below = apply.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).borderBottomWidth) || 0));
+    if (below > 0) pane.scrollTop += Math.ceil(below);
+  });
   useEffect(() => { if (applyOutcome === null || !taskActive) setOutcomeTight(false); }, [applyOutcome, taskActive]);
   // On opening the region in that state, the form scrolls by at most the tabs' own height, so the tabs leave the
   // pane's top and nothing lies over the first line; closing it moves nothing.
@@ -195,13 +206,6 @@ export function PropertyInspector({
       const tabsHeight = tabs.getBoundingClientRect().height;
       if (pane.scrollTop < tabsHeight) pane.scrollTop += Math.min(tabsHeight, tabsHeight - pane.scrollTop);
     }
-    // Apply is never left below the pane: where even the floor is taller than the pane's content box leaves (a pane too
-    // short to edit in, as at the smallest window), the footer is not held at the pane's bottom and lies where the form
-    // puts it; the form then scrolls just far enough to bring the buttons row inside the pane.
-    const apply = applyButtonRef.current;
-    if (!apply) return;
-    const below = apply.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).borderBottomWidth) || 0));
-    if (below > 0) pane.scrollTop += Math.ceil(below);
   }, [outcomeTight, applyOutcome?.seq]);
   // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
   const focusAfterApplied = useRef(false);

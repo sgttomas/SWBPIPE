@@ -507,6 +507,8 @@ describe("Agent 0's condition on 47's reveal: it never scrolls the edited field'
   // Each element's place is given in the form's own coordinates and drawn at the pane's top (574 px) less its scroll, so
   // the stand-in moves as a scrolled pane does: the field's label at 300-316, its control 318-340, the footer 345-445
   // with Apply at 410-437. From the label's top to Apply's bottom is 137 px, which the 170 px pane can hold.
+  // Round two, should-fix 3: the tight form, so the reveal may run. The region (352-400 in the footer) draws 105 px of
+  // content in the normal form, more than the 170 px pane leaves (170 - 10 - 28 tabs - 52 - 1 = 79).
   const placed: Record<string, [number, number]> = { "editor-intent-value": [318, 340], "apply-editor-intent-inline": [410, 437] };
   const layout = () => {
     const pane = () => document.querySelector<HTMLElement>('[data-testid="inspector-pane"]');
@@ -514,7 +516,8 @@ describe("Agent 0's condition on 47's reveal: it never scrolls the edited field'
       const id = (this as HTMLElement).dataset?.testid;
       const value = document.querySelector('[data-testid="editor-intent-value"]');
       const at: [number, number] | null = id === "inspector-pane" ? null : id && placed[id] ? placed[id]
-        : this.tagName === "LABEL" && value && this.contains(value) ? [300, 340] : this.classList.contains("task-action-footer") ? [345, 445] : null;
+        : this.tagName === "LABEL" && value && this.contains(value) ? [300, 340] : this.classList.contains("task-action-footer") ? [345, 445]
+          : this.classList.contains("apply-outcome") ? [352, 400] : this.classList.contains("inspector-view-tabs") ? [0, 28] : null;
       const scroll = pane()?.scrollTop ?? 0;
       const [top, bottom] = id === "inspector-pane" ? [574, 744] : at ? [574 + at[0] - scroll, 574 + at[1] - scroll] : [0, 0];
       return { x: 0, y: top, top, left: 0, right: 0, bottom, width: 0, height: bottom - top, toJSON: () => ({}) } as DOMRect;
@@ -522,13 +525,17 @@ describe("Agent 0's condition on 47's reveal: it never scrolls the edited field'
     const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
       return (this as HTMLElement).dataset?.testid === "inspector-pane" ? 170 : 0;
     });
-    return () => { rect.mockRestore(); client.mockRestore(); };
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("apply-outcome") ? 105 : 0;
+    });
+    return () => { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); };
   };
   it("scrolled so Apply lies below the pane, the reveal moves the form only by Apply's overshoot, and the label and control stay in view", async () => {
     const restore = layout();
     try {
       // At 220 px the pane shows the form's 220-390: the field is in view, Apply (to 437) is 47 px below it.
       const { pane, scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 220);
+      expect(footer().dataset.outcomeTight).toBe("true");
       expect(scrollTop()).toBe(220 + 47);
       const label = screen.getByTestId("editor-intent-value").closest("label")!;
       const inView = (element: Element) => { const box = element.getBoundingClientRect(); const frame = pane.getBoundingClientRect(); return box.top >= frame.top && box.bottom <= frame.bottom; };
@@ -669,5 +676,53 @@ describe("round two, A2 (Agent 0's words): the Property changed while an Apply w
     fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
     await act(async () => finish({ kind: "failed", failure: "Error: invented failure" } as ApplyOutcome));
     expect(line()).toBe("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
+  });
+});
+
+describe("round two, should-fix 3 and the second reader's 8a: the reveal runs only where the floor is not held, after every measure", () => {
+  // A pane at 574 px; its height, Apply's place in the form and the region's normal content are given; each element is
+  // drawn from its place in the form less the pane's scroll.
+  function geometry(sizes: { pane: number; applyBottom: number; normal: number }) {
+    const pane = () => document.querySelector<HTMLElement>('[data-testid="inspector-pane"]');
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const id = (this as HTMLElement).dataset?.testid;
+      const scroll = pane()?.scrollTop ?? 0;
+      const [top, bottom] = id === "inspector-pane" ? [574, 574 + sizes.pane]
+        : id === "apply-editor-intent-inline" ? [574 + sizes.applyBottom - 27 - scroll, 574 + sizes.applyBottom - scroll]
+          : this.classList.contains("inspector-view-tabs") ? [0, 28] : this.classList.contains("task-action-footer") ? [0, 52 + 60]
+            : this.classList.contains("apply-outcome") ? [0, 60] : [0, 0];
+      return { x: 0, y: top, top, left: 0, right: 0, bottom, width: 0, height: bottom - top, toJSON: () => ({}) } as DOMRect;
+    });
+    const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? sizes.pane : 0;
+    });
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("apply-outcome") ? (this.closest('[data-outcome-tight="true"]') ? sizes.normal - 20 : sizes.normal) : 0;
+    });
+    return () => { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); };
+  }
+  it("where the normal form's floor fits, Apply lying below the pane does not scroll the form (Astra's case: 44 px below)", async () => {
+    // A 365 px pane leaves 365 - 10 - 28 - 52 - 1 = 274 px for a 124 px floor: the floor is held, so nothing scrolls.
+    const restore = geometry({ pane: 365, applyBottom: 40 + 365 + 44, normal: 124 });
+    try {
+      const { scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 40);
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(scrollTop()).toBe(40);
+    } finally { restore(); }
+  });
+  it("a resize that shrinks an already-tight pane reveals Apply again (the second reader's 8a)", async () => {
+    const sizes = { pane: 192, applyBottom: 40 + 185, normal: 124 };
+    const restore = geometry(sizes);
+    try {
+      const { scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 40);
+      expect(footer().dataset.outcomeTight).toBe("true");
+      // Apply at 185 px into a 192 px pane: inside, so nothing moved.
+      expect(scrollTop()).toBe(40);
+      sizes.pane = 149;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(footer().dataset.outcomeTight).toBe("true");
+      // Apply's bottom is 36 px below the shrunk pane: the form scrolls by just that.
+      expect(scrollTop()).toBe(40 + 36);
+    } finally { restore(); }
   });
 });
