@@ -1114,6 +1114,35 @@ mod input_tests {
     }
 }
 
+/// `SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING=1` (set by `tools/agent_journey_fixture.py`): a launched
+/// window left behind others reports its page hidden, and WebKit throttles and then stops a hidden
+/// page's timers, so a driver's waits stall. With the variable set, this build's windows are made
+/// with background throttling disabled (macOS 14+); without it every launch is as before.
+pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
+    if keeps_hidden_page_running(std::env::var_os("SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING").as_deref()) {
+        for window in &mut context.config_mut().app.windows {
+            window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        }
+    }
+}
+
+fn keeps_hidden_page_running(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| value == "1")
+}
+
+#[cfg(test)]
+mod hidden_page_tests {
+    #[test]
+    fn only_the_exact_value_one_keeps_a_hidden_page_running() {
+        use std::ffi::OsStr;
+        assert!(super::keeps_hidden_page_running(Some(OsStr::new("1"))));
+        for value in ["", "0", "true", "1 "] {
+            assert!(!super::keeps_hidden_page_running(Some(OsStr::new(value))));
+        }
+        assert!(!super::keeps_hidden_page_running(None));
+    }
+}
+
 /// Manage the smoke state and start the driver after the first completed page load.
 pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.manage(SmokeState::default()).on_page_load(|webview, payload| {

@@ -7360,8 +7360,12 @@ pub fn run() {
         native_smoke::native_smoke_checkpoint,
         native_smoke::native_smoke_finish,
     )));
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "native-smoke")]
+    native_smoke::keep_hidden_page_running(&mut context);
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building SWBPIPE")
         .run(|app, event| {
             // A report view window's destruction, and the main window's, from
