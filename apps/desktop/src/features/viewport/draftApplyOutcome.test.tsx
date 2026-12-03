@@ -34,6 +34,7 @@ function Harness() {
   const [model, setModel] = useState(demo);
   const [token, setToken] = useState<string | null>(null);
   return <DisplayUnitsProvider initialPreference="SI">
+    <button type="button" data-testid="swap-model" onClick={() => setModel(demo())}>swap</button>
     <PipeViewport model={model} modelCommitToken={token} selection={{ type: "node", id: "node:N-110" }} onSelect={vi.fn()} onQueueIntent={vi.fn()}
       onAddDraft={(submission, generation) => { lastSubmission = submission; lastGeneration = generation; return new Promise<AddDraftResult>((resolve) => { finishAdd = resolve; }); }}
       onApplyDraft={(pressed) => new Promise<ApplyOutcome>((resolve) => { finishApply = (outcome) => {
@@ -161,5 +162,28 @@ describe("the viewport's Apply, said in the Route review", () => {
     await apply({ ...APPLIED, warnings: [finding("OP-WARN", "Check the elevation.", "", "warning")] } as ApplyOutcome);
     expect(line()).toBe("Applied, with 1 warning from the engine.");
     expect(byId("viewport-draft-outcome-details")).toHaveTextContent("OP-WARN (warning): Check the elevation.");
+  });
+});
+
+describe("round one, B3 and should-fix 1", () => {
+  it("B3: the viewport's Apply overtaken by the model with no change this view saw: V7 said in place, the review goes, focus on the Route review", async () => {
+    await apply({ kind: "overtaken", by: "model" });
+    expect(message()).toBe("The model changed. Add again to review the current draft.");
+    expect(byId("apply-reviewed-draft")).toBeDisabled();
+    expect(screen.queryByTestId("viewport-draft-outcome")).toBeNull();
+    expect(document.activeElement).toBe(byId("viewport-draft-review"));
+  });
+  it("B3: a hash not computed at Apply is failed: the review kept, Apply offered again, focus on Apply", async () => {
+    await apply({ kind: "failed", failure: "The model's hash could not be computed." });
+    expect(line()).toBe("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
+    expect(byId("apply-reviewed-draft")).not.toBeDisabled();
+    expect(document.activeElement).toBe(byId("apply-reviewed-draft"));
+  });
+  it("should-fix 1: an outcome is not left beside V7 once the model changes", async () => {
+    await add(refusedWith(finding("OP-X", "Bad.", "Fix.")));
+    expect(line()).toBe("Not added: the engine refused node N-900. Fix.");
+    fireEvent.click(byId("swap-model"));
+    expect(message()).toBe("The model changed. Add again to review the current draft.");
+    expect(screen.queryByTestId("viewport-draft-outcome")).toBeNull();
   });
 });

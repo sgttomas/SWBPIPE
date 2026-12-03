@@ -562,6 +562,15 @@ export function PipeViewport({
   // region says it applied). `ownCommitLanded` carries that to the selection's effect in the same commit.
   const applyingReview = useRef<string | null>(null);
   const ownCommitLanded = useRef(false);
+  // Round one, B3: after V7 is said in place for a review its Apply could not use, focus goes to the Route review where
+  // the pressed Apply can no longer take it, never to the body.
+  const focusReviewAfterRender = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusReviewAfterRender.current) return;
+    focusReviewAfterRender.current = false;
+    const active = document.activeElement as HTMLButtonElement | null;
+    if (active === null || active === document.body || active.disabled) draftReviewSection.current?.focus();
+  });
   const draftReviewGate = useRef(new DraftReviewGate());
   const pendingAppliedRoute = useRef<AppliedRouteContinuation | null>(null);
   const [componentDraft, setComponentDraft] = useState<ComponentDraft>(() =>
@@ -1174,6 +1183,8 @@ export function PipeViewport({
     } else {
       pendingAppliedRoute.current = null;
       invalidateDraftReview("The model changed. Add again to review the current draft.");
+      // Round one, should-fix 1: an earlier outcome is not left beside V7 once the model changed or a project opened.
+      setDraftOutcome(null);
     }
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
@@ -2047,6 +2058,13 @@ export function PipeViewport({
       }
       // A change of the model or the selection by something else said V7 or V8 and ended this review.
       if (!draftReviewGate.current.isCurrent(generation)) return;
+      if (outcome.kind === "overtaken" && outcome.by === "model") {
+        // B3: the model under the review no longer matches it (its hash), and this view has not said V7 for it: V7 is
+        // said here, in place; the review cannot be applied, so it goes; focus goes to the Route review.
+        invalidateDraftReview("The model changed. Add again to review the current draft.");
+        focusReviewAfterRender.current = true;
+        return;
+      }
       if (outcome.kind === "overtaken") {
         // A Clear (neither changed): the review is no longer registered and cannot be applied, so it goes; the control
         // that ran is named, and the person adds again (Agent 0's third ruling).

@@ -53,6 +53,9 @@ export function OperationApplyPanel({
   const panel = useRef<HTMLElement>(null);
   const applyButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusAfterLeave = useRef<string | null>(null);
+  // The queue as last rendered: whether a row has really left is read from it, never assumed from an outcome (B4).
+  const latestQueued = useRef(queuedIntents);
+  latestQueued.current = queuedIntents;
   useLayoutEffect(() => {
     const key = focusAfterLeave.current;
     if (key === null || queuedIntents.some((intent) => intentKey(intent) === key)) return;
@@ -69,8 +72,12 @@ export function OperationApplyPanel({
     let outcome: ApplyOutcome;
     try { outcome = await onApply(intent); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
     const said = applyOutcomeSaid(outcome, { at: "change", label });
-    // A Clear empties the queue: the row is gone and nothing is added (as for a cleared batch); focus goes to the panel.
-    if (outcome.kind === "overtaken" && outcome.by === "cleared") { focusAfterLeave.current = key; return; }
+    // A Clear empties the queue: a row that has left adds nothing (as for a cleared batch), and focus goes to the panel.
+    // A row still listed says it on the row (round one, B4); focus goes to the panel once it leaves.
+    if (outcome.kind === "overtaken" && outcome.by === "cleared") {
+      focusAfterLeave.current = key;
+      if (!latestQueued.current.some((queued) => intentKey(queued) === key)) return;
+    }
     if (!notApplied(outcome) && outcome.kind === "applied") {
       if (said && outcome.warnings.length > 0 && outcome.receipt) {
         setLedgerOutcome({ receipt: outcome.receipt, shown: shownOutcome(said, false) });

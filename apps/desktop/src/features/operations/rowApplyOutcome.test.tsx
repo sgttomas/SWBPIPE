@@ -105,3 +105,16 @@ describe("a queued row's Apply, said on its row", () => {
     expect(document.activeElement).toBe(screen.getByTestId("operation-apply-panel"));
   });
 });
+
+describe("round one, B4: the row's early return only when the row has really left", () => {
+  it("a Clear's outcome while the row is still listed is said on the row, never silent", async () => {
+    render(<Harness leaveOnApply={false} />);
+    fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
+    await act(async () => finish({ kind: "overtaken", by: "cleared", control: "operations" }));
+    expect(screen.getByTestId("operation-apply-outcome-editor-intent-1-line").textContent).toBe("Not applied: pending operations were cleared while this was being applied. Apply again.");
+  });
+  it("overtaken by the model is said on the row", async () => {
+    await press({ kind: "overtaken", by: "model" });
+    expect(screen.getByTestId("operation-apply-outcome-editor-intent-1-line").textContent).toBe("Not applied: the model changed while this change was being checked. Apply again.");
+  });
+});

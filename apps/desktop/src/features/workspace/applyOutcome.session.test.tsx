@@ -6,6 +6,7 @@
 // The session runs the actual wasm engine on an invented inline model.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as hashService from "../../services/hashService";
 import * as operationService from "../../services/operationService";
 import * as previewService from "../../services/previewService";
 import { reconnectModel } from "../../test-support/reconnectModel";
@@ -150,5 +151,87 @@ describe("the viewport's Add and Apply return their outcomes to the Route review
     expect(added).toMatchObject({ kind: "refused", step: null });
     const refused = added as unknown as Extract<ApplyOutcome, { kind: "refused" }>;
     expect(refused.findings.map((item) => item.code)).toContain("OP-CONNECT-PIPE-ORIENTATION-DEGENERATE");
+  });
+});
+
+describe("round one, B3 and B4: cleared only where a Clear ran; a hash not computed is a failure to run; nothing published", () => {
+  const hashOnCall = (n: number, value: "null" | "other") => {
+    const real = hashService.computeModelHash;
+    let calls = 0;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      calls += 1;
+      if (calls !== n) return real(model);
+      if (value === "null") return null;
+      const hash = await real(model);
+      return hash ? { ...hash, value: "sha256:another" } : null;
+    });
+  };
+  it("the direct Apply: the model's hash after the engine not computed is failed, another hash is overtaken by the model, never cleared", async () => {
+    const result = await session();
+    hashOnCall(2, "null");
+    expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1))).toEqual({ kind: "failed", failure: "The model's hash could not be computed." });
+    vi.restoreAllMocks();
+    hashOnCall(2, "other");
+    expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 2))).toEqual({ kind: "overtaken", by: "model" });
+    // Nothing was published either time.
+    expect(result.current.model.model!.nodes[2].position.y).toBe(2);
+    expect(result.current.operations.appliedOperations).toHaveLength(0);
+  });
+
+  const reviewed = async (result: Session) => {
+    const route: RouteDraft = {
+      startNodeId: "node:A", endMode: "existing", existingEndNodeId: "node:C",
+      newEnd: { id: "node:E", label: "E", x: "6", y: "0", z: "0", coordinateUnit: "m", provenance: "invented" },
+      pipe: { id: "pipe:S", label: "S", materialId: "material:steel", outsideDiameter: "0.1", wallThickness: "0.005", lengthUnit: "m", yReferenceX: "0", yReferenceY: "0", yReferenceZ: "1", provenance: "invented" }
+    };
+    const built = buildRouteSubmission(result.current.model.model!, [], route, 1, "length=passed");
+    if (!built.ok) throw new Error("expected a route");
+    let added!: Awaited<ReturnType<typeof result.current.operations.handleAddDraftReview>>;
+    await act(async () => { added = await result.current.operations.handleAddDraftReview(built.submission, 1); });
+    if (added.kind !== "reviewed") throw new Error("expected a review");
+    return added.review;
+  };
+  it("the viewport's Apply: the basis hash not computed is failed, as at Add, and nothing is published", async () => {
+    const result = await session();
+    const review = await reviewed(result);
+    const before = result.current.model.model;
+    hashOnCall(1, "null");
+    let outcome!: ApplyOutcome;
+    await act(async () => { outcome = await result.current.operations.handleApplyDraftReview(review); });
+    expect(outcome).toEqual({ kind: "failed", failure: "The model's hash could not be computed." });
+    expect(result.current.model.model).toBe(before);
+  });
+  it("the viewport's Apply: a selection changed while it ran is not said as a Clear", async () => {
+    const result = await session();
+    const review = await reviewed(result);
+    let release!: () => void;
+    const real = operationService.applyModelOperation;
+    vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return real(...args);
+    });
+    let outcome!: ApplyOutcome;
+    let running!: Promise<void>;
+    act(() => { running = result.current.operations.handleApplyDraftReview(review).then((value) => { outcome = value; }); });
+    await waitFor(() => expect(release).toBeDefined());
+    act(() => result.current.selection.handleSelectEntity({ type: "node", id: "node:C" }));
+    await act(async () => { release(); await running; });
+    expect(outcome).toEqual({ kind: "overtaken", by: "model" });
+  });
+  it("a real Clear while the direct Apply runs is still said as that Clear", async () => {
+    const result = await session();
+    let release!: () => void;
+    const real = operationService.applyModelOperation;
+    vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return real(...args);
+    });
+    let outcome!: ApplyOutcome;
+    let running!: Promise<void>;
+    act(() => { running = result.current.operations.handleApplyIntent(coordinateIntent(result.current.model.model!, "1.5", 1)).then((value) => { outcome = value; }); });
+    await waitFor(() => expect(release).toBeDefined());
+    act(() => result.current.operations.handleClearReviewQueue("operations"));
+    await act(async () => { release(); await running; });
+    expect(outcome).toEqual({ kind: "overtaken", by: "cleared", control: "operations" });
   });
 });

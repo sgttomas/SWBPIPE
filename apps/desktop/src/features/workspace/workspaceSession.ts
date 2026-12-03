@@ -2677,7 +2677,12 @@ export function useWorkspaceSession() {
 
   // The control that last cleared pending changes: an Apply it overtook names it (Agent 0's third ruling).
   const lastClear = useRef<ClearControl>("changes-and-batches");
+  // Round one, B4: how many Clears have run. An Apply takes it at its press, and says "cleared" only where it moved: a
+  // request can stop being current for other reasons (a model publication moves the request at once, and the model's
+  // revision only after it), and those are not a Clear.
+  const clearCount = useRef(0);
   function handleClearReviewQueue(control: ClearControl = "changes-and-batches") {
+    clearCount.current += 1;
     // A control's own handler may be passed an event: anything but the ledger's control is Batch review's.
     lastClear.current = control === "operations" ? "operations" : "changes-and-batches";
     requestEpochRef.current += 1;
@@ -2867,11 +2872,15 @@ export function useWorkspaceSession() {
     const registration = batchRegistrations.current.get(String(requested?.key));
     // Read from the registry, never from rendered state: a Clear withdraws every registration and moves the queue's
     // epoch; a model publication deletes a stale one and retires its entry; the rename keeps it live on a new basis.
+    const clearsAtPress = clearCount.current;
     const overtaken = (key: string): ApplyOutcome => {
       const live = batchRegistrations.current.get(key);
       if (live && live.epoch === batchQueueEpoch.current) return { kind: "overtaken", by: "renamed" };
-      const cleared = registration ? registration.epoch !== batchQueueEpoch.current : !queuedBatchesLive.current.some((candidate) => candidate.key === key && candidate.retired);
-      return cleared ? { kind: "overtaken", by: "cleared", control: lastClear.current } : { kind: "overtaken", by: "retired" };
+      const withdrawn = registration ? registration.epoch !== batchQueueEpoch.current : !queuedBatchesLive.current.some((candidate) => candidate.key === key && candidate.retired);
+      if (!withdrawn) return { kind: "overtaken", by: "retired" };
+      // B4: withdrawn by a Clear only where one ran since the press; otherwise by a project's open or creation, a change
+      // of the model.
+      return clearCount.current !== clearsAtPress ? { kind: "overtaken", by: "cleared", control: lastClear.current } : { kind: "overtaken", by: "model" };
     };
     const registered = () => batchRegistrations.current.get(registration!.entry.key) === registration && registration!.epoch === batchQueueEpoch.current;
     if (!registration || !registered()) {
@@ -3066,7 +3075,9 @@ export function useWorkspaceSession() {
       modelRevision.current === revision &&
       requestEpochRef.current === epoch;
     setOperationBusy(true);
-    const overtakenAdd = (): ApplyOutcome => ({ kind: "overtaken", by: "cleared", control: lastClear.current });
+    // B4: a Clear only where one ran since the press; otherwise the model or the draft's context changed.
+    const clearsAtPress = clearCount.current;
+    const overtakenAdd = (): ApplyOutcome => clearCount.current !== clearsAtPress ? { kind: "overtaken", by: "cleared", control: lastClear.current } : { kind: "overtaken", by: "model" };
     try {
       const basisHash = await computeModelHash(basisModel);
       if (!stillCurrent()) return overtakenAdd();
@@ -3076,7 +3087,9 @@ export function useWorkspaceSession() {
         : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash, { act: true });
       if (!stillCurrent() || !currentModel.current) return overtakenAdd();
       const currentHash = await computeModelHash(currentModel.current);
-      if (!stillCurrent() || currentHash?.value !== basisHash.value) return overtakenAdd();
+      if (!stillCurrent()) return overtakenAdd();
+      if (!currentHash) return { kind: "failed", failure: "The model's hash could not be computed." };
+      if (currentHash.value !== basisHash.value) return { kind: "overtaken", by: "model" };
       if (!validationMatchesSubmission(frozenSubmission, outcome)) {
         // The engine refused the draft (a blocking finding), or returned a validation that does not match it.
         const findings = findingsOf(outcome.diagnostics);
@@ -3112,11 +3125,13 @@ export function useWorkspaceSession() {
   // DEL-07-11 REQ-002: the viewport's Apply, its outcome returned to the Route review.
   async function handleApplyDraftReview(review: FrozenDraftReview): Promise<ApplyOutcome> {
     if (!model || operationRequest.current.busy) return { kind: "busy" };
-    // Overtaken: a change of the model (the viewport's V7 says it), or a Clear, named by its control (Agent 0).
-    const overtakenApply = (): ApplyOutcome => modelRevision.current !== revisionAtPress
-      ? { kind: "overtaken", by: "model" }
-      : { kind: "overtaken", by: "cleared", control: lastClear.current };
+    // Overtaken: by a Clear, named by its control (Agent 0), only where one ran since the press (B4); otherwise by a
+    // change of the model (the viewport says V7).
+    const clearsAtPress = clearCount.current;
     const revisionAtPress = modelRevision.current;
+    const overtakenApply = (): ApplyOutcome => modelRevision.current === revisionAtPress && clearCount.current !== clearsAtPress
+      ? { kind: "overtaken", by: "cleared", control: lastClear.current }
+      : { kind: "overtaken", by: "model" };
     const registered = directDraftReviews.current.get(review.reviewId);
     if (
       !registered ||
@@ -3158,13 +3173,16 @@ export function useWorkspaceSession() {
     try {
       const currentHash = await computeModelHash(basisModel);
       if (!stillCurrent()) return overtakenApply();
-      if (currentHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
+      // B3: a hash not computed is a failure to run, as at Add; nothing has been published.
+      if (!currentHash) return { kind: "failed", failure: "The model's hash could not be computed." };
+      if (currentHash.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
       if (frozenSubmission.kind === "batch") {
         const outcome = await applyOperationBatch(basisModel, frozenSubmission.batch, registered.basisHash);
         if (!stillCurrent() || !currentModel.current) return overtakenApply();
         const afterWaitHash = await computeModelHash(currentModel.current);
         if (!stillCurrent()) return overtakenApply();
-        if (afterWaitHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
+        if (!afterWaitHash) return { kind: "failed", failure: "The model's hash could not be computed." };
+        if (afterWaitHash.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
         if (!applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)) return notPublished(outcome);
         const [appliedHash, batchHash] = await Promise.all([
           computeModelHash(outcome.applied_model!),
@@ -3233,7 +3251,8 @@ export function useWorkspaceSession() {
       if (!stillCurrent() || !currentModel.current) return overtakenApply();
       const afterWaitHash = await computeModelHash(currentModel.current);
       if (!stillCurrent()) return overtakenApply();
-      if (afterWaitHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
+      if (!afterWaitHash) return { kind: "failed", failure: "The model's hash could not be computed." };
+      if (afterWaitHash.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
       if (!applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)) return notPublished(outcome);
       const appliedHash = await computeModelHash(outcome.applied_model!);
       if (!stillCurrent()) return overtakenApply();
@@ -3339,10 +3358,12 @@ export function useWorkspaceSession() {
     operationRequest.current.busy = true;
     const stillCurrent = () => operationRequest.current.sequence === request && modelRevision.current === revision;
     const resultsHeld = result !== null;
-    // Overtaken: by a change of the model, or by a Clear (the model unchanged; the control that ran is named).
-    const overtakenNow = (): ApplyOutcome => modelRevision.current !== revision
-      ? { kind: "overtaken", by: "model" }
-      : { kind: "overtaken", by: "cleared", control: lastClear.current };
+    // Overtaken: by a Clear (the model unchanged; the control that ran is named) only where one ran since the press
+    // (B4); otherwise by a change of the model.
+    const clearsAtPress = clearCount.current;
+    const overtakenNow = (): ApplyOutcome => modelRevision.current === revision && clearCount.current !== clearsAtPress
+      ? { kind: "overtaken", by: "cleared", control: lastClear.current }
+      : { kind: "overtaken", by: "model" };
     // The Review panel keeps a line only about a change it lists (Agent 0): a queued row's own Apply. The Inspector's
     // and a cell's are said at their control alone.
     const listed = editorIntents.some((queued) => intentKey(queued) === intentKey(intent));
@@ -3361,7 +3382,10 @@ export function useWorkspaceSession() {
       const currentHash = await computeModelHash(currentModel.current);
       // The hash computation is asynchronous too; generation must still match
       // after it resolves before any outcome, receipt or checkpoint is published.
-      if (!stillCurrent() || currentHash?.value !== initialHash.value) return overtakenNow();
+      if (!stillCurrent()) return overtakenNow();
+      // B4: a hash not computed is a failure to run (nothing has been published); another hash, the model changed.
+      if (!currentHash) return { kind: "failed", failure: "The model's hash could not be computed." };
+      if (currentHash.value !== initialHash.value) return { kind: "overtaken", by: "model" };
       // An outcome that did not apply is shown at once. An applied outcome is
       // published only with its model, below, so a failed preparation keeps
       // the earlier outcome.
