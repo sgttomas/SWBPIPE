@@ -262,3 +262,27 @@ describe("round one, should-fix 3: a batch's findings each keep the step that na
   });
 });
 
+describe("round one's second reader: SF1 and SF2", () => {
+  it("SF1: a Clear between the viewport's Add and its Apply is said as that Clear, the model unchanged", async () => {
+    const result = await session();
+    const model = result.current.model.model!;
+    act(() => result.current.operations.handleQueueEditorIntent(coordinateIntent(model, "1.5", 1)));
+    const route: RouteDraft = {
+      startNodeId: "node:A", endMode: "existing", existingEndNodeId: "node:C",
+      newEnd: { id: "node:E", label: "E", x: "6", y: "0", z: "0", coordinateUnit: "m", provenance: "invented" },
+      pipe: { id: "pipe:S", label: "S", materialId: "material:steel", outsideDiameter: "0.1", wallThickness: "0.005", lengthUnit: "m", yReferenceX: "0", yReferenceY: "0", yReferenceZ: "1", provenance: "invented" }
+    };
+    const built = buildRouteSubmission(model, [], route, 1, "length=passed");
+    if (!built.ok) throw new Error("expected a route");
+    let added!: Awaited<ReturnType<typeof result.current.operations.handleAddDraftReview>>;
+    await act(async () => { added = await result.current.operations.handleAddDraftReview(built.submission, 1); });
+    if (added.kind !== "reviewed") throw new Error("expected a review");
+    const review = added.review;
+    act(() => result.current.operations.handleClearReviewQueue("operations"));
+    let outcome!: ApplyOutcome;
+    await act(async () => { outcome = await result.current.operations.handleApplyDraftReview(review); });
+    expect(result.current.model.model).toBe(model);
+    expect(outcome).toEqual({ kind: "overtaken", by: "cleared", control: "operations" });
+  });
+});
+

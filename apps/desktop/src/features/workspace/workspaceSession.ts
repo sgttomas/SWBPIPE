@@ -2683,6 +2683,9 @@ export function useWorkspaceSession() {
   // request can stop being current for other reasons (a model publication moves the request at once, and the model's
   // revision only after it), and those are not a Clear.
   const clearCount = useRef(0);
+  // Round one's second reader, SF1: the count when a viewport review was made (at its Add), so a Clear between its Add and
+  // its Apply is said as that Clear.
+  const reviewClears = useRef(new Map<string, number>());
   function handleClearReviewQueue(control: ClearControl = "changes-and-batches") {
     clearCount.current += 1;
     // A control's own handler may be passed an event: anything but the ledger's control is Batch review's.
@@ -3113,6 +3116,8 @@ export function useWorkspaceSession() {
       };
       directDraftReviews.current.clear();
       directDraftReviews.current.set(review.reviewId, review);
+      reviewClears.current.clear();
+      reviewClears.current.set(review.reviewId, clearsAtPress);
       return { kind: "reviewed", review: structuredClone(review) };
     } catch (error) {
       return stillCurrent() ? failedOutcome(error) : overtakenAdd();
@@ -3127,11 +3132,11 @@ export function useWorkspaceSession() {
   // DEL-07-11 REQ-002: the viewport's Apply, its outcome returned to the Route review.
   async function handleApplyDraftReview(review: FrozenDraftReview): Promise<ApplyOutcome> {
     if (!model || operationRequest.current.busy) return { kind: "busy" };
-    // Overtaken: by a Clear, named by its control (Agent 0), only where one ran since the press (B4); otherwise by a
-    // change of the model (the viewport says V7).
-    const clearsAtPress = clearCount.current;
+    // Overtaken: by a Clear, named by its control (Agent 0), only where one ran since the review was made at Add (B4; round
+    // one's second reader, SF1); otherwise by a change of the model (the viewport says V7).
+    const clearsAtReview = reviewClears.current.get(review.reviewId) ?? clearCount.current;
     const revisionAtPress = modelRevision.current;
-    const overtakenApply = (): ApplyOutcome => modelRevision.current === revisionAtPress && clearCount.current !== clearsAtPress
+    const overtakenApply = (): ApplyOutcome => modelRevision.current === revisionAtPress && clearCount.current !== clearsAtReview
       ? { kind: "overtaken", by: "cleared", control: lastClear.current }
       : { kind: "overtaken", by: "model" };
     const registered = directDraftReviews.current.get(review.reviewId);

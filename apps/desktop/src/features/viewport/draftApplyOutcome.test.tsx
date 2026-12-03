@@ -13,6 +13,7 @@ import type { OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
+import { chooseCompactOption, chooseVirtualTarget } from "../../test-support/workspaceTestControls";
 import { PipeViewport } from "./PipeViewport";
 import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "./routeDraft";
 
@@ -187,3 +188,46 @@ describe("round one, B3 and should-fix 1", () => {
     expect(screen.queryByTestId("viewport-draft-outcome")).toBeNull();
   });
 });
+
+describe("round one's second reader: B4' and SF1 at the viewport's Add", () => {
+  // The Add's reply is held, as a person's Add waits on the engine, while the selection or the model changes.
+  const held = () => { let resolve!: (result: AddDraftResult) => void; const promise = new Promise<AddDraftResult>((r) => { resolve = r; }); return { promise, resolve }; };
+  const view = (model: PreviewModel, selection: { type: "node"; id: string }, onAddDraft: () => Promise<AddDraftResult>, tool: "node" | "pipe") =>
+    <DisplayUnitsProvider initialPreference="SI"><PipeViewport model={model} armedCreationTool={tool} selection={selection} onSelect={vi.fn()} onQueueIntent={vi.fn()}
+      onAddDraft={onAddDraft} onApplyDraft={async () => refusedWith(finding("A", "a"))} /></DisplayUnitsProvider>;
+  it("B4': a selection change during Add leaves the form usable once the Add returns", async () => {
+    const model = demo(), reply = held();
+    const shown = render(view(model, { type: "node", id: model.nodes[0].id }, () => reply.promise, "node"));
+    fillNode();
+    fireEvent.click(byId("queue-explicit-node-intent"));
+    shown.rerender(view(model, { type: "node", id: model.nodes[1].id }, () => reply.promise, "node"));
+    await act(async () => reply.resolve({ kind: "overtaken", by: "model" }));
+    expect(message()).toBe("The affected selection changed. Add again to review the current draft.");
+    expect(byId("queue-explicit-node-intent")).not.toBeDisabled();
+    expect(byId("viewport-create-node-id")).toHaveValue("N-900");
+  });
+  it("B4': a publication to the same project during Add keeps the pipe entered (P-900 and its label); V7 is said", async () => {
+    const model = demo(), reply = held(), selection = { type: "node" as const, id: model.nodes[0].id };
+    const shown = render(view(model, selection, () => reply.promise, "pipe"));
+    chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+    chooseVirtualTarget("viewport-create-pipe-to", model.nodes[1].id);
+    chooseVirtualTarget("viewport-create-pipe-material", model.materials![0].id);
+    for (const [key, value] of Object.entries({ id: "P-900", label: "Example pipe", od: "0.168", wall: "0.007", "yref-x": "0", "yref-y": "0", "yref-z": "1", provenance: "invented" })) {
+      fireEvent.change(byId(`viewport-create-pipe-${key}`), { target: { value } });
+    }
+    if (byId("viewport-create-pipe-length-unit").getAttribute("data-value") !== "m") chooseCompactOption(byId("viewport-create-pipe-length-unit"), "m");
+    fireEvent.click(byId("queue-explicit-pipe-intent"));
+    const changed = structuredClone(model);
+    changed.nodes[changed.nodes.length - 1].label = "An unrelated edit";
+    shown.rerender(view(changed, selection, () => reply.promise, "pipe"));
+    await act(async () => reply.resolve({ kind: "overtaken", by: "model" }));
+    expect(message()).toBe("The model changed. Add again to review the current draft.");
+    expect(byId("viewport-create-pipe-id")).toHaveValue("P-900");
+    expect(byId("viewport-create-pipe-label")).toHaveValue("Example pipe");
+  });
+  it("SF1: Add says its overtaking by the returned cause: the model, V7; a Clear, V2", async () => {
+    await add({ kind: "overtaken", by: "model" });
+    expect(message()).toBe("The model changed. Add again to review the current draft.");
+  });
+});
+

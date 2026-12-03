@@ -572,6 +572,8 @@ export function PipeViewport({
     if (active === null || active === document.body || active.disabled) draftReviewSection.current?.focus();
   });
   const draftReviewGate = useRef(new DraftReviewGate());
+  // B4' (round one's second reader; Agent 0): the Add that holds the busy state releases it, whatever overtook it.
+  const draftBusyOwner = useRef<number | null>(null);
   const pendingAppliedRoute = useRef<AppliedRouteContinuation | null>(null);
   const [componentDraft, setComponentDraft] = useState<ComponentDraft>(() =>
     defaultComponentDraft(model, selection, queuedIntents)
@@ -643,6 +645,9 @@ export function PipeViewport({
     () => modelIndex ?? modelIndexFor(model, 0, 0),
     [model, modelIndex]
   );
+  // B4': drafts are reset only when the model is replaced (a project's or a document's session), never on a
+  // publication to the same project.
+  const draftSessionGeneration = useRef(activeModelIndex.sessionGeneration);
   const renderTransformResolution = useMemo(() => {
     try {
       return { transform: createRenderTransform(activeModelIndex.geometryBounds), issue: null as string | null };
@@ -1185,6 +1190,10 @@ export function PipeViewport({
       invalidateDraftReview("The model changed. Add again to review the current draft.");
       // Round one, should-fix 1: an earlier outcome is not left beside V7 once the model changed or a project opened.
       setDraftOutcome(null);
+      // B4': a publication to the same project keeps what was entered; only a replaced model resets the drafts.
+      const replaced = draftSessionGeneration.current !== activeModelIndex.sessionGeneration;
+      draftSessionGeneration.current = activeModelIndex.sessionGeneration;
+      if (!replaced) return;
     }
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
@@ -2002,6 +2011,7 @@ export function PipeViewport({
     setDraftReview(null);
     setDraftOutcome(null);
     setDraftReviewMessage("Validating the frozen draft and generating its diff…");
+    draftBusyOwner.current = generation;
     setDraftReviewBusy(true);
     try {
       let result: AddDraftResult;
@@ -2013,16 +2023,17 @@ export function PipeViewport({
         setDraftReviewMessage("Validation passed. Review the exact operations and diff, then Apply.");
         return;
       }
-      // Overtaken with neither the model nor the selection changed (a Clear): V2, at Add only (Agent 0's second and
-      // third rulings). A change of either is said by its own effect (V7, V8), which ends this request.
+      // Overtaken, said by its returned cause (round one's second reader, SF1): a Clear, V2, at Add only (Agent 0's second
+      // and third rulings); the model, V7, where this view has not said it (its own effect ends this request otherwise).
       if (result.kind === "overtaken") {
-        setDraftReviewMessage("The draft was not validated. Review the current inputs and Add again.");
+        setDraftReviewMessage(result.by === "cleared" ? "The draft was not validated. Review the current inputs and Add again." : "The model changed. Add again to review the current draft.");
         return;
       }
       // What the person entered stays in the form after any outcome at Add (Agent 0).
       sayDraftOutcome(result, { at: "add", what: submissionWhat(submission) }, control);
     } finally {
-      if (draftReviewGate.current.isCurrent(generation)) setDraftReviewBusy(false);
+      // B4': released by the Add that took it, even where a selection or the model overtook it meanwhile.
+      if (draftBusyOwner.current === generation) { draftBusyOwner.current = null; setDraftReviewBusy(false); }
     }
   }
 
