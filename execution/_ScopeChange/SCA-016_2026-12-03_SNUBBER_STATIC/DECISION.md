@@ -34,7 +34,7 @@ this phase"):
 |---|---|---|
 | `docs/PRD.md` §7 item 15 | Snubbers only as dynamic-only restraints in response-spectrum analysis | Adds restraints that act only in the static load cases the person marks |
 | `docs/PRD.md` §12.4 | No snubber requirement | Adds the static requirement for v1.0 |
-| `docs/PRD.md` §7 item 15 and §12.9 | "dynamic-only restraints" | "in the dynamic basis", since a snubber now also acts in marked static cases |
+| `docs/PRD.md` §7 item 15 and §12.9 | "dynamic-only restraints" | "in the dynamic basis", since the amended requirement calls for a snubber to act in marked static cases |
 | `docs/PRD.md` header and §2 | Amendments through 2026-11-20 | Adds 2026-12-03 and names SCA-016 |
 | `docs/RELEASE_TARGET_v1.0.md` Direction | Snubbers follow after v1.0 with response spectrum | "Seismic" and "Engineering features" state the static part as v1.0's |
 | `docs/RELEASE_LIMITATIONS_v1.0.md` LIM-036 | Declared acceptable | Declared not acceptable |
@@ -53,13 +53,15 @@ case it holds as D-2 states.
 - a snubber as the source of a friction normal.
 
 **Left to the design that builds it:** which deliverable owns the static law and the
-decomposition revision that places it, including amending DEC-069 in place; the stored form of the mark; which of a case's
-loads count as occasional and how the person is shown them; how a marked case with
+decomposition revision that places it, including amending DEC-069 in place; the stored form of the mark; how the
+classification in D-2 is stored and shown to the person; how a marked case with
 nonlinear supports is solved; the revision of DEL-04-10 REQ-005, REQ-007 and AC-003
 and of DEL-04-07 CLM-001, which state today that every static solve leaves a snubber
 out; an independent reference for marked cases, beside the frozen reference
-`validation/references/snubber_static`, which is kept as it is and stays the evidence
-for a case that is not marked; and whether the reference system's snubber enters its
+`validation/references/snubber_static`, which is kept as it is: its comparisons stay
+the evidence for a case that is not marked, its disclosure wording belongs to the
+first step, and the change that builds the mark verifies the per-case statement for
+a marked and an unmarked case; and whether the reference system's snubber enters its
 fixture and exit criterion 1.
 
 **Unchanged:** every other scope item, Deliverable mapping, dependency meaning and

@@ -148,16 +148,15 @@ results with".
   gate is met again at the release-bound revision before the verdict is asked
   on it.
 - **Engineering features.** On 2026-12-03 the owner reviewed with Agent 0 the
-  engineering features deferred earlier, and what a comparison with the
-  public manuals of CAESAR II and CAEPIPE showed to be missing. None of what
-  follows is built at this record unless it says so.
-  - *One queue.* The owner agreed to order what follows the first use as one
+  engineering features deferred earlier. None of what follows is built at
+  this record unless it says so.
+  - *One queue.* Agent 0 proposed ordering what follows the first use as one
     queue, by how often a feature is used, in place of settling it item by
-    item ('I agree with your approach "instead of arguing item by item".').
-    Agent 0 keeps the order and may change it as sizes and dependencies become
-    known. The engine's part of it, in order:
-    1. a skewed support on EX, with a skewed support beside a nonlinear
-       support and the skewed guide (LIM-057);
+    item, and the owner agreed ('I agree with your approach "instead of
+    arguing item by item".'). Agent 0 keeps the order and may change it as
+    sizes and dependencies become known. The engine's part of it, in order:
+    1. a skewed support on EX (LIM-057), with a skewed support beside a
+       nonlinear support and the skewed guide;
     2. a snubber left out of every static case, with each result saying so
        (LIM-036; DEL-04-10 REQ-005);
     3. friction limited as a resultant in the plane of a rest (LIM-049);
@@ -199,9 +198,12 @@ results with".
     DEL-04-07 CLM-001 state today that every static solve leaves a snubber
     out; they govern item 2, and the change that builds item 8 revises them
     with its review. The frozen reference
-    `validation/references/snubber_static` is not revised: it stays the
-    evidence for a case that is not marked, and item 8 adds an independent
-    reference for marked cases. Whether the reference system's snubber then
+    `validation/references/snubber_static` is not revised. Its comparisons,
+    that a static result equals the model without the snubber, stay the
+    evidence for a case that is not marked; its disclosure wording
+    ("dynamic-only restraint, not active in static cases") belongs to item 2;
+    and item 8 adds an independent reference for marked cases and verifies
+    the per-case statement for a marked and an unmarked case. Whether the reference system's snubber then
     enters its fixture, and exit criterion 1 with it, is decided with that
     design.
   - *Full vacuum.* The owner asked for external pressure so that a line can be
@@ -221,11 +223,13 @@ results with".
     bend, and a realized bend's end off tangent stays refused; two regions
     that end at the corner are admitted (LIM-059). A one-way support or a gap
     along an inclined direction (LIM-060). Hinge and gimbal hardware ("Don't
-    change the PRD."; PRD §7 item 19, and §12.3 as LIM-062 states). Agent 0
+    change the PRD."; PRD §7 item 19): the hardware stays recorded as a
+    reference, with no mechanics (LIM-062). Agent 0
     places after v1.0, and told the owner so: a support connected to another
     node, a cold spring tool, rod hangers with large rotation, structural
     steel, harmonic and time-history analysis, and the import of another
-    program's neutral file other than CAEPIPE's model file (LIM-062).
+    program's neutral file other than CAEPIPE's model file (LIM-062; what
+    the CAEPIPE import refuses of these is LIM-064).
   - *Entered by the person.* The owner: "For the materials properties and
     piping dimensions keep that as user-entered materials and keep
     user-entered k-factors and SIFs too. Those are all easy for users to refer
