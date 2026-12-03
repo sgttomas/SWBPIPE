@@ -1,6 +1,594 @@
 {
   "cases": [
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-150",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:N-140",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    0,
+                    0,
+                    -1
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:N-130",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:N-140",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "untied"
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "kind": "unpressurized"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented demo C-150 four rates, explicitly authored as an uncoupled isotropic 6x6 (T4-I12); not a migration"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 0.5
+                  },
+                  "upper_triangle": [
+                    800000,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    225000,
+                    0,
+                    0,
+                    0,
+                    0,
+                    225000,
+                    0,
+                    0,
+                    0,
+                    620000,
+                    0,
+                    0,
+                    480000,
+                    0,
+                    480000
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:P-130",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:L-100",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "weight",
+                  "dimension": "force_per_length",
+                  "direction": "global_z",
+                  "id": "load:L-100-Z",
+                  "magnitude": {
+                    "unit": "N/m",
+                    "value": -190.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "pipe": "pipe:P-120",
+                    "type": "element"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_y",
+                  "id": "load:L-100-Y",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 350.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "thermal",
+                  "dimension": "temperature_interval",
+                  "direction": "global_z",
+                  "id": "load:L-100-T",
+                  "magnitude": {
+                    "unit": "degC",
+                    "value": 12.5
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "pipe": "pipe:P-120",
+                    "type": "element"
+                  }
+                }
+              ],
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "load:L-200",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "weight",
+                  "dimension": "force_per_length",
+                  "direction": "global_z",
+                  "id": "load:L-200-Z",
+                  "magnitude": {
+                    "unit": "N/m",
+                    "value": -95.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "pipe": "pipe:P-120",
+                    "type": "element"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_y",
+                  "id": "load:L-200-Y",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 125.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "load:L-300",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_x",
+                  "id": "load:L-300-X",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 200.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "moment",
+                  "direction": "rotation_y",
+                  "id": "load:L-300-MY",
+                  "magnitude": {
+                    "unit": "N*m",
+                    "value": -80.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "moment",
+                  "direction": "rotation_z",
+                  "id": "load:L-300-MZ",
+                  "magnitude": {
+                    "unit": "N*m",
+                    "value": 150.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "T4-I12 coverage case added to the re-authored demo (not in the original demo): exercises the connector's z-lateral, y-bending and torsion coordinates"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-carbon-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "node:N-100",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-110",
+              "position": {
+                "x": 3.2,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-120",
+              "position": {
+                "x": 3.2,
+                "y": 2.4,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-130",
+              "position": {
+                "x": 7.6,
+                "y": 2.4,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-140",
+              "position": {
+                "x": 7.6,
+                "y": 2.4,
+                "z": 2.2
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:N-100",
+              "id": "pipe:P-100",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-110",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-110",
+              "id": "pipe:P-110",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-120",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-120",
+              "id": "pipe:P-120",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-130",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-130",
+              "id": "pipe:P-130",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-140",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-loop-01-v3-connector",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:S-100",
+              "node": "node:N-100",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            },
+            {
+              "family": "guide",
+              "id": "support:S-120",
+              "node": "node:N-120",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UZ"
+              ]
+            },
+            {
+              "family": "guide",
+              "id": "support:S-130",
+              "node": "node:N-130",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UY"
+              ]
+            },
+            {
+              "family": "variable_spring_hanger",
+              "hanger": {
+                "cold_load": {
+                  "unit": "N",
+                  "value": 430
+                },
+                "hanger_type": "variable_spring_hanger",
+                "hot_load": {
+                  "unit": "N",
+                  "value": 390
+                },
+                "installed_load": {
+                  "unit": "N",
+                  "value": 460
+                },
+                "load_side_review_reference": "invented_review_only_hot_cold_load_metadata",
+                "manufacturer_reference": "invented_user_entered_variable_hanger_reference_no_catalog",
+                "mechanics_consumption": "linear_spring_primitive_user_stiffness",
+                "source_reference": "invented_user_entered_spring_hanger_values_no_catalog",
+                "stiffness": {
+                  "dof": "UZ",
+                  "value": {
+                    "unit": "N/m",
+                    "value": 42000
+                  }
+                },
+                "travel_range": {
+                  "unit": "m",
+                  "value": 0.045
+                }
+              },
+              "id": "support:SH-140",
+              "node": "node:N-140",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": []
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -24923,6 +25511,922 @@
       "solver_mode": "sparse_interactive"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-150",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:N-140",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    0,
+                    0,
+                    -1
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:N-130",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:N-140",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "untied"
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "kind": "unpressurized"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented demo C-150 four rates, explicitly authored as an uncoupled isotropic 6x6 (T4-I12); not a migration"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 0.5
+                  },
+                  "upper_triangle": [
+                    800000,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    225000,
+                    0,
+                    0,
+                    0,
+                    0,
+                    225000,
+                    0,
+                    0,
+                    0,
+                    620000,
+                    0,
+                    0,
+                    480000,
+                    0,
+                    480000
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:P-130",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "analysis_state": {
+                "contract": "openpipestress.load_reference_state/1.0.0",
+                "element_states": [
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-100",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-110",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-120",
+                    "thermal_state": {
+                      "coefficient": {
+                        "unit": "1/degC",
+                        "value": 0.000012
+                      },
+                      "coefficient_meaning": "engineering_interval",
+                      "kind": "constant_alpha_interval",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                      "temperature_change": {
+                        "unit": "degC",
+                        "value": 12.5
+                      }
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-130",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  }
+                ],
+                "history": {
+                  "kind": "independent_equilibrium"
+                },
+                "load_sources": [
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-100-Z"
+                  },
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-100-Y"
+                  }
+                ],
+                "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                "reference_configuration_ref": "reference:installed",
+                "support_states": [
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-100"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-120"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-130"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:SH-140"
+                  }
+                ]
+              },
+              "id": "load:L-100",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "weight",
+                  "dimension": "force_per_length",
+                  "direction": "global_z",
+                  "id": "load:L-100-Z",
+                  "magnitude": {
+                    "unit": "N/m",
+                    "value": -190.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "pipe": "pipe:P-120",
+                    "type": "element"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_y",
+                  "id": "load:L-100-Y",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 350.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "analysis_state": {
+                "contract": "openpipestress.load_reference_state/1.0.0",
+                "element_states": [
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-100",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-110",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-120",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-130",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  }
+                ],
+                "history": {
+                  "kind": "independent_equilibrium"
+                },
+                "load_sources": [
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-200-Z"
+                  },
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-200-Y"
+                  }
+                ],
+                "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                "reference_configuration_ref": "reference:installed",
+                "support_states": [
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-100"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-120"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-130"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:SH-140"
+                  }
+                ]
+              },
+              "id": "load:L-200",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "weight",
+                  "dimension": "force_per_length",
+                  "direction": "global_z",
+                  "id": "load:L-200-Z",
+                  "magnitude": {
+                    "unit": "N/m",
+                    "value": -95.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "pipe": "pipe:P-120",
+                    "type": "element"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_y",
+                  "id": "load:L-200-Y",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 125.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "analysis_state": {
+                "contract": "openpipestress.load_reference_state/1.0.0",
+                "element_states": [
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-100",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-110",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-120",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  },
+                  {
+                    "material_selection": {
+                      "applicability_reference": "invented analytical basis declared applicable (T4-I12)",
+                      "kind": "explicit_base_properties",
+                      "material_ref": "material:invented-carbon-steel"
+                    },
+                    "pipe_ref": "pipe:P-130",
+                    "thermal_state": {
+                      "kind": "unchanged_reference",
+                      "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                    }
+                  }
+                ],
+                "history": {
+                  "kind": "independent_equilibrium"
+                },
+                "load_sources": [
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-300-X"
+                  },
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-300-MY"
+                  },
+                  {
+                    "factor": 1.0,
+                    "source_ref": "load:L-300-MZ"
+                  }
+                ],
+                "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                "reference_configuration_ref": "reference:installed",
+                "support_states": [
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-100"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-120"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:S-130"
+                  },
+                  {
+                    "participation": {
+                      "kind": "active_model_device"
+                    },
+                    "support_ref": "support:SH-140"
+                  }
+                ]
+              },
+              "id": "load:L-300",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "occasional",
+                  "dimension": "force",
+                  "direction": "global_x",
+                  "id": "load:L-300-X",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 200.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "moment",
+                  "direction": "rotation_y",
+                  "id": "load:L-300-MY",
+                  "magnitude": {
+                    "unit": "N*m",
+                    "value": -80.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "occasional",
+                  "dimension": "moment",
+                  "direction": "rotation_z",
+                  "id": "load:L-300-MZ",
+                  "magnitude": {
+                    "unit": "N*m",
+                    "value": 150.0
+                  },
+                  "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:N-140",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "T4-I12 coverage case added to the re-authored demo (not in the original demo): exercises the connector's z-lateral, y-bending and torsion coordinates"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-carbon-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "nodes": [
+            {
+              "id": "node:N-100",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-110",
+              "position": {
+                "x": 3.2,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-120",
+              "position": {
+                "x": 3.2,
+                "y": 2.4,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-130",
+              "position": {
+                "x": 7.6,
+                "y": 2.4,
+                "z": 0.0
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:N-140",
+              "position": {
+                "x": 7.6,
+                "y": 2.4,
+                "z": 2.2
+              },
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:N-100",
+              "id": "pipe:P-100",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-110",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-110",
+              "id": "pipe:P-110",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-120",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-120",
+              "id": "pipe:P-120",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-130",
+              "y_reference": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              }
+            },
+            {
+              "from": "node:N-130",
+              "id": "pipe:P-130",
+              "material": "material:invented-carbon-steel",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.168
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.007
+                }
+              },
+              "to": "node:N-140",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-loop-01-v3-connector",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "reference_configurations": [
+            {
+              "geometry_ref": {
+                "kind": "authored_model_geometry"
+              },
+              "id": "reference:installed",
+              "label": "Installed reference",
+              "member_references": [
+                {
+                  "basis": {
+                    "kind": "direct_strain_reference"
+                  },
+                  "fit": {
+                    "kind": "none"
+                  },
+                  "pipe_ref": "pipe:P-100",
+                  "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                },
+                {
+                  "basis": {
+                    "kind": "direct_strain_reference"
+                  },
+                  "fit": {
+                    "kind": "none"
+                  },
+                  "pipe_ref": "pipe:P-110",
+                  "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                },
+                {
+                  "basis": {
+                    "kind": "direct_strain_reference"
+                  },
+                  "fit": {
+                    "kind": "none"
+                  },
+                  "pipe_ref": "pipe:P-120",
+                  "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                },
+                {
+                  "basis": {
+                    "kind": "direct_strain_reference"
+                  },
+                  "fit": {
+                    "kind": "none"
+                  },
+                  "pipe_ref": "pipe:P-130",
+                  "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+                }
+              ],
+              "provenance": "T4-I12 round 01; invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:S-100",
+              "node": "node:N-100",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            },
+            {
+              "family": "guide",
+              "id": "support:S-120",
+              "node": "node:N-120",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UZ"
+              ]
+            },
+            {
+              "family": "guide",
+              "id": "support:S-130",
+              "node": "node:N-130",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UY"
+              ]
+            },
+            {
+              "family": "variable_spring_hanger",
+              "hanger": {
+                "cold_load": {
+                  "unit": "N",
+                  "value": 430
+                },
+                "hanger_type": "variable_spring_hanger",
+                "hot_load": {
+                  "unit": "N",
+                  "value": 390
+                },
+                "installed_load": {
+                  "unit": "N",
+                  "value": 460
+                },
+                "load_side_review_reference": "invented_review_only_hot_cold_load_metadata",
+                "manufacturer_reference": "invented_user_entered_variable_hanger_reference_no_catalog",
+                "mechanics_consumption": "linear_spring_primitive_user_stiffness",
+                "source_reference": "invented_user_entered_spring_hanger_values_no_catalog",
+                "stiffness": {
+                  "dof": "UZ",
+                  "value": {
+                    "unit": "N/m",
+                    "value": 42000
+                  }
+                },
+                "travel_range": {
+                  "unit": "m",
+                  "value": 0.045
+                }
+              },
+              "id": "support:SH-140",
+              "node": "node:N-140",
+              "provenance": "invented T4-I12 re-authoring of the invented demo; not library, catalog, manufacturer or code-rule data",
+              "restraints": []
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -50474,6 +51978,453 @@
       "solver_mode": "dense_scrutiny"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-J",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:C",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    0.0,
+                    1.0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:B",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:C",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "explicit_axial_rods_v1",
+                  "rods": [
+                    {
+                      "id": "rod:yp",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": -0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": 0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": 0.0
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 10000000.0
+                      }
+                    }
+                  ]
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "effective_area": {
+                    "unit": "m^2",
+                    "value": 0.004
+                  },
+                  "kind": "constant_effective_area_reference_v1",
+                  "pressure_basis": "internal_differential_zero_external_v1",
+                  "source_reference": "invented T4-U5a effective area (JR J3); not manufacturer data"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0.0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented T4-U5a uncoupled 6x6 (JR J3 axial rate)"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 1
+                  },
+                  "upper_triangle": [
+                    200000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    600.0,
+                    0.0,
+                    0.0,
+                    900.0,
+                    0.0,
+                    900.0
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:J",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:U5A",
+              "pressure_regions": [
+                {
+                  "id": "region:U5A",
+                  "member_connector_ids": [
+                    "component:C-J"
+                  ],
+                  "member_pipe_ids": [
+                    "pipe:L",
+                    "pipe:R"
+                  ],
+                  "pressure": {
+                    "unit": "Pa",
+                    "value": 200000.0
+                  },
+                  "pressure_basis": "internal_differential_zero_external_v1",
+                  "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "terminals": [
+                    {
+                      "closure_transfer": "transfers_to_wall",
+                      "node_ref": "node:A",
+                      "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+                    },
+                    {
+                      "closure_transfer": "transfers_to_wall",
+                      "node_ref": "node:D",
+                      "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+                    }
+                  ]
+                }
+              ],
+              "primitive_loads": [],
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "model_settings": {
+            "pressure_elongation": {
+              "operating_load_cases": [
+                "load:U5A"
+              ]
+            }
+          },
+          "nodes": [
+            {
+              "id": "node:A",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:B",
+              "position": {
+                "x": 2.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:C",
+              "position": {
+                "x": 2.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:D",
+              "position": {
+                "x": 4.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:A",
+              "id": "pipe:L",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:B",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:B",
+              "id": "pipe:J",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:C",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:C",
+              "id": "pipe:R",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:D",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-t4-u5b-as-f",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:A",
+              "node": "node:A",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -58464,6 +60415,483 @@
       "solver_mode": "sparse_interactive"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-J",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:C",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    0.0,
+                    1.0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:B",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:C",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "explicit_axial_rods_v1",
+                  "rods": [
+                    {
+                      "id": "rod:yp",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": -0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": 0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": 0.0
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 10000000.0
+                      }
+                    },
+                    {
+                      "id": "rod:ym",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": -0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": -0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": 0.05
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": -0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": 0.0
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 10000000.0
+                      }
+                    }
+                  ]
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "kind": "unpressurized"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0.0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented T4-U5a uncoupled 6x6 (JR J3 axial rate)"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 1
+                  },
+                  "upper_triangle": [
+                    200000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    600.0,
+                    0.0,
+                    0.0,
+                    900.0,
+                    0.0,
+                    900.0
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:J",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:U5A",
+              "pressure_regions": [],
+              "primitive_loads": [
+                {
+                  "category": "concentrated_force",
+                  "dimension": "force",
+                  "direction": "global_x",
+                  "id": "load:mech-D:global_x",
+                  "magnitude": {
+                    "unit": "N",
+                    "value": 1010.0
+                  },
+                  "provenance": "invented T4-U5b reference fixture (analytical control); not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:D",
+                    "type": "node"
+                  }
+                },
+                {
+                  "category": "concentrated_moment",
+                  "dimension": "moment",
+                  "direction": "rotation_z",
+                  "id": "load:mech-D:rotation_z",
+                  "magnitude": {
+                    "unit": "N*m",
+                    "value": 100.0
+                  },
+                  "provenance": "invented T4-U5b reference fixture (analytical control); not library, catalog, manufacturer or code-rule data",
+                  "target": {
+                    "node": "node:D",
+                    "type": "node"
+                  }
+                }
+              ],
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "node:A",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:B",
+              "position": {
+                "x": 2.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:C",
+              "position": {
+                "x": 2.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:D",
+              "position": {
+                "x": 4.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:A",
+              "id": "pipe:L",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:B",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:B",
+              "id": "pipe:J",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:C",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:C",
+              "id": "pipe:R",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:D",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-t4-u5b-mo-f",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:A",
+              "node": "node:A",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -64318,6 +66746,411 @@
       "solver_mode": "dense_scrutiny"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-J",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:C",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    0.0,
+                    1.0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:B",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:C",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "explicit_axial_rods_v1",
+                  "rods": [
+                    {
+                      "id": "rod:yp",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": 1.0
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.0
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": 1e-17
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 1.0
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": -1.0
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 1.0
+                      }
+                    }
+                  ]
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "kind": "unpressurized"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0.0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented T4-U5a uncoupled 6x6 (JR J3 axial rate)"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 1
+                  },
+                  "upper_triangle": [
+                    200000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    600.0,
+                    0.0,
+                    0.0,
+                    900.0,
+                    0.0,
+                    900.0
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:J",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:U5A",
+              "pressure_regions": [],
+              "primitive_loads": [],
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "node:A",
+              "position": {
+                "x": -2.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:B",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:C",
+              "position": {
+                "x": 1.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:D",
+              "position": {
+                "x": 3.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:A",
+              "id": "pipe:L",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:B",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:B",
+              "id": "pipe:J",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:C",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:C",
+              "id": "pipe:R",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:D",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-t4-u5b-mo-f",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:A",
+              "node": "node:A",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -70095,6 +72928,418 @@
       "solver_mode": "sparse_interactive"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-J",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:C",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    -0.6,
+                    0.0,
+                    0.8
+                  ],
+                  [
+                    0.64,
+                    -0.6,
+                    0.48
+                  ],
+                  [
+                    0.48,
+                    0.8,
+                    0.36
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:B",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:C",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "explicit_axial_rods_v1",
+                  "rods": [
+                    {
+                      "id": "rod:yp",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": 0.30000000000000104
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.1
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": 0.0
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 0.4
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": 0.0
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": -0.0001
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 10000000.0
+                      }
+                    }
+                  ]
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "kind": "unpressurized"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0.0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented T4-U5a uncoupled 6x6 (JR J3 axial rate)"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 1
+                  },
+                  "upper_triangle": [
+                    200000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    600.0,
+                    0.0,
+                    0.0,
+                    900.0,
+                    0.0,
+                    900.0
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:J",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:U5A",
+              "pressure_regions": [],
+              "primitive_loads": [],
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "model_settings": {
+            "pressure_elongation": {
+              "operating_load_cases": [
+                "load:U5A"
+              ]
+            }
+          },
+          "nodes": [
+            {
+              "id": "node:A",
+              "position": {
+                "x": 10.0,
+                "y": 20.0,
+                "z": 5.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:B",
+              "position": {
+                "x": 8.8,
+                "y": 21.28,
+                "z": 5.96
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:C",
+              "position": {
+                "x": 8.62,
+                "y": 21.472,
+                "z": 6.104
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:D",
+              "position": {
+                "x": 7.42,
+                "y": 22.752,
+                "z": 7.064
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:A",
+              "id": "pipe:L",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:B",
+              "y_reference": {
+                "x": 0.0,
+                "y": -0.6,
+                "z": 0.8
+              }
+            },
+            {
+              "from": "node:B",
+              "id": "pipe:J",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:C",
+              "y_reference": {
+                "x": 0.0,
+                "y": -0.6,
+                "z": 0.8
+              }
+            },
+            {
+              "from": "node:C",
+              "id": "pipe:R",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:D",
+              "y_reference": {
+                "x": 0.0,
+                "y": -0.6,
+                "z": 0.8
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-t4-u5b-as-f-r",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:A",
+              "node": "node:A",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
@@ -75872,6 +79117,453 @@
       "solver_mode": "dense_scrutiny"
     },
     {
+      "document": {
+        "materials": [],
+        "model": {
+          "analysis_status": {
+            "mechanics": "ready_for_preview_diagnostics",
+            "professional_acceptance": "not_provided",
+            "rule_check": "not_performed_user_rule_inputs_missing"
+          },
+          "combinations": [],
+          "components": [
+            {
+              "id": "component:C-J",
+              "kind": "expansion_joint",
+              "label": "Invented expansion joint (objective connector)",
+              "node": "node:C",
+              "objective_connector": {
+                "calibration": {
+                  "includes_pressure_dependent_tangent": false,
+                  "installed_geometry": "authored model geometry",
+                  "kind": "constant_structural_elasticity_v1"
+                },
+                "connector_axes_global": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
+                  [
+                    0.0,
+                    0.0,
+                    1.0
+                  ]
+                ],
+                "end_i": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:B",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "end_j": {
+                  "initial_node_axes_global": [
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ]
+                  ],
+                  "node_ref": "node:C",
+                  "offset_local": {
+                    "unit": "m",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "hardware": {
+                  "kind": "explicit_axial_rods_v1",
+                  "rods": [
+                    {
+                      "id": "rod:yp",
+                      "law": "bilateral_linear",
+                      "offset_i": {
+                        "x": {
+                          "unit": "m",
+                          "value": 12.5
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 3.25
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": -1.5
+                        }
+                      },
+                      "offset_j": {
+                        "x": {
+                          "unit": "m",
+                          "value": -12.15
+                        },
+                        "y": {
+                          "unit": "m",
+                          "value": 3.2500001
+                        },
+                        "z": {
+                          "unit": "m",
+                          "value": -1.4999
+                        }
+                      },
+                      "reference_extension": {
+                        "unit": "m",
+                        "value": 0.0
+                      },
+                      "source_reference": "invented T4-U5b tie rod (analytical control); not manufacturer data",
+                      "stiffness": {
+                        "unit": "N/m",
+                        "value": 10000000.0
+                      }
+                    }
+                  ]
+                },
+                "installed_reference_temperature": {
+                  "unit": "degC",
+                  "value": 20
+                },
+                "motion_basis": "symmetric_midpoint_small_rotation_v1",
+                "pressure_model": {
+                  "effective_area": {
+                    "unit": "m^2",
+                    "value": 0.004
+                  },
+                  "kind": "constant_effective_area_reference_v1",
+                  "pressure_basis": "internal_differential_zero_external_v1",
+                  "source_reference": "invented T4-U5a effective area (JR J3); not manufacturer data"
+                },
+                "provenance": {
+                  "basis_transform_reference": "none",
+                  "measurement_restraints": "invented",
+                  "source_reference": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "validity_statement": "invented analytical control; no applicability claim"
+                },
+                "q_ref": {
+                  "rotation": {
+                    "unit": "rad",
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "translation": {
+                    "unit": "m",
+                    "x": 0.0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "reference_state": "stress_free",
+                "stiffness": {
+                  "coefficient_unit": "N*m",
+                  "coordinate_order": [
+                    "tx",
+                    "ty",
+                    "tz",
+                    "rx",
+                    "ry",
+                    "rz"
+                  ],
+                  "provenance": {
+                    "basis_transform_reference": "none (authored directly in the midpoint basis)",
+                    "measurement_restraints": "invented; symmetric midpoint basis declared by the author",
+                    "source_reference": "invented T4-U5a uncoupled 6x6 (JR J3 axial rate)"
+                  },
+                  "representation": "scaled_work_coefficients_v1",
+                  "rotation_scale": {
+                    "unit": "rad",
+                    "value": 1
+                  },
+                  "translation_scale": {
+                    "unit": "m",
+                    "value": 1
+                  },
+                  "upper_triangle": [
+                    200000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    80000.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    600.0,
+                    0.0,
+                    0.0,
+                    900.0,
+                    0.0,
+                    900.0
+                  ],
+                  "version": "1.0.0"
+                },
+                "temperature_applicability": "fixed_installed_parameters_v1",
+                "topology": {
+                  "span_ref": "pipe:J",
+                  "type": "replaces_span"
+                },
+                "version": "1.0.0"
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "document_kind": "openpipestress.product_preview.model",
+          "load_cases": [
+            {
+              "id": "load:U5A",
+              "pressure_regions": [
+                {
+                  "id": "region:U5A",
+                  "member_connector_ids": [
+                    "component:C-J"
+                  ],
+                  "member_pipe_ids": [
+                    "pipe:L",
+                    "pipe:R"
+                  ],
+                  "pressure": {
+                    "unit": "Pa",
+                    "value": 200000.0
+                  },
+                  "pressure_basis": "internal_differential_zero_external_v1",
+                  "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+                  "terminals": [
+                    {
+                      "closure_transfer": "transfers_to_wall",
+                      "node_ref": "node:A",
+                      "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+                    },
+                    {
+                      "closure_transfer": "transfers_to_wall",
+                      "node_ref": "node:D",
+                      "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+                    }
+                  ]
+                }
+              ],
+              "primitive_loads": [],
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "materials": [
+            {
+              "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+              "elastic_modulus": {
+                "unit": "Pa",
+                "value": 200000000000.0
+              },
+              "id": "material:invented-steel",
+              "poisson_ratio": {
+                "unit": "1",
+                "value": 0.3
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "thermal_expansion_coefficient": {
+                "unit": "1/degC",
+                "value": 0.000012
+              }
+            }
+          ],
+          "model_settings": {
+            "pressure_elongation": {
+              "operating_load_cases": [
+                "load:U5A"
+              ]
+            }
+          },
+          "nodes": [
+            {
+              "id": "node:A",
+              "position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:B",
+              "position": {
+                "x": 2.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:C",
+              "position": {
+                "x": 2.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            },
+            {
+              "id": "node:D",
+              "position": {
+                "x": 4.3,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data"
+            }
+          ],
+          "pipe_segments": [
+            {
+              "from": "node:A",
+              "id": "pipe:L",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:B",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:B",
+              "id": "pipe:J",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:C",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            },
+            {
+              "from": "node:C",
+              "id": "pipe:R",
+              "material": "material:invented-steel",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "section": {
+                "corrosion_allowance": {
+                  "unit": "m",
+                  "value": 0.0
+                },
+                "outside_diameter": {
+                  "unit": "m",
+                  "value": 0.06
+                },
+                "wall_thickness": {
+                  "unit": "m",
+                  "value": 0.005
+                }
+              },
+              "to": "node:D",
+              "y_reference": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "pressure_contract": {
+            "mode": "exact_pressure_v3",
+            "shear_model": "euler_bernoulli",
+            "version": "3.0.0"
+          },
+          "project": {
+            "id": "project:invented-t4-u5b-as-f",
+            "units": {
+              "angle": "rad",
+              "force": "N",
+              "length": "m",
+              "pressure": "Pa",
+              "stress": "Pa",
+              "temperature": "degC"
+            }
+          },
+          "schema_version": "0.9.0",
+          "supports": [
+            {
+              "family": "anchor",
+              "id": "support:A",
+              "node": "node:A",
+              "provenance": "invented T4-U5a reference fixture (JR J3 values); not library, catalog, manufacturer or code-rule data",
+              "restraints": [
+                "UX",
+                "UY",
+                "UZ",
+                "RX",
+                "RY",
+                "RZ"
+              ]
+            }
+          ]
+        }
+      },
       "document_schema_version": "0.9.0",
       "envelope": {
         "accepted_model_state_mutated": false,
