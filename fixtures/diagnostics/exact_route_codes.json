@@ -20043,8 +20043,11 @@
     "absent_capability",
     "input_error"
    ],
-   "named_by": "unnamed",
-   "named_by_coverage": null,
+   "named_by": "LIM-060",
+   "named_by_coverage": {
+    "coverage": "partial",
+    "reason": "LIM-060 names the code for a support with a nonlinear member (a one-way rest, a gap, a lift-off support or a friction support) whose record gives a direction. It does not name the other records the same code refuses: a guide or anchor that carries no hanger, a snubber without exactly one translational restraint, or a record acting on more than one DOF."
+   },
    "named_by_statement": null
   },
   {
@@ -20125,8 +20128,11 @@
    "reason": "A skewed support on a document with a pressure contract is refused (S-K5 removes it): skew restraints are not built on the exact route.",
    "unsure": false,
    "candidates": null,
-   "named_by": "unnamed",
-   "named_by_coverage": null,
+   "named_by": "LIM-057",
+   "named_by_coverage": {
+    "coverage": "whole",
+    "reason": "LIM-057 names the code for every record that reaches it: a line stop, translational spring or hanger whose record gives an inclined direction, on a document with a pressure contract (a skewed snubber is under the snubber's refusal). LIM-054 also names it for an inclined hanger."
+   },
    "named_by_statement": null
   },
   {
@@ -20233,8 +20239,11 @@
    "reason": "A skewed support in a model with any nonlinear support is refused (S-K4 removes it).",
    "unsure": false,
    "candidates": null,
-   "named_by": "unnamed",
-   "named_by_coverage": null,
+   "named_by": "LIM-054",
+   "named_by_coverage": {
+    "coverage": "partial",
+    "reason": "LIM-054 names the code for an inclined hanger in a model with a nonlinear support. It does not name the same refusal of an inclined line stop or translational spring in such a model."
+   },
    "named_by_statement": null
   },
   {
