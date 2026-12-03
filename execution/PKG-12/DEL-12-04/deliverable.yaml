@@ -44,8 +44,8 @@ needs:
 - from: DEL-16-06
   condition: >-
     The model-provider key the person enters goes only to the operating system's keychain, and a
-    locked keychain or a missing key gives an explicit unavailable state with no file used in its
-    place.
+    locked keychain or a missing key makes the relayed session that needs that key explicitly
+    unavailable, with no file used in its place.
   when: Examining AC-004 for the model-provider credential
   gating: true
 - from: DEL-00-06
