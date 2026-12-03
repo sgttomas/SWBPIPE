@@ -303,19 +303,20 @@ it("round three, R1 (Gemini's path B, Astra's 7.125 m): the same value typed on 
   expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("7.125");
 });
-it("round three, R1 (Gemini's path C): applied with a warning after the property moved: the comma form, the task open", async () => {
+it("round three, R1 (Gemini's path C): applied with a warning after the property moved and the same value was typed: the comma form, the task open", async () => {
   // The engine's own applied reply, with one invented warning added to its diagnostics: a pipe's task, where the engine
-  // warns of an incomplete insulation mass, waits on a pipe snapshot jsdom does not prepare.
+  // warns of an incomplete insulation mass, waits on a pipe snapshot jsdom does not prepare. The value typed on the next
+  // property equals the pressed one, so the entry alone cannot tell the press from what is now shown.
   const warning = { id: "OP-R3-WARN", source: "engine", code: "OP-R3-WARN", severity: "warning", message: "Invented warning for the test.", remediation: "", affected_refs: [] };
   const held = await pendingTask(`tree-row-node-${encodeURIComponent("node:N-100")}`, "position.x", "7.25",
     ((reply: { diagnostics: unknown[] }) => ({ ...reply, diagnostics: [...reply.diagnostics, warning] })) as never);
-  choose("label");
-  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "Renamed while pending" } });
+  choose("position.y");
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "7.25" } });
   await held.release();
   expect(within(inspector()).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Applied: the change to X position, with 1 warning from the engine\.$/);
   expect(within(inspector()).getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-R3-WARN (warning): Invented warning for the test.");
   expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
-  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("Renamed while pending");
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("7.25");
 });
 
 it("round three, R4 (Astra): unticking Continue keeps the automatic start automatic; an Undo withdraws it, never leaving the deleted node's id in From", async () => {
