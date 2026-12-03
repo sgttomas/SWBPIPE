@@ -304,7 +304,12 @@ test("journey 36's last relaunch: each picture says whether the first line, Clos
   assert.match(block, /const atClose = close \? `with focus on Close: \$\{keptSays\(region, apply\)\}`/);
   assert.match(block, /tableKeptSays = \(table\) => \{[\s\S]*?button\[data-table-action="apply"\][\s\S]*?\{ row, owns \}\);/);
   // A manual popover has no light dismiss: the step after each picture closes one left open by Escape and says so.
-  assert.equal([...block.matchAll(/const before = await closeFindings\(\);/g)].length, 3);
+  // The steps after each picture that may leave a popover open: the compact grid, the Inspector, the cell, and (round
+  // two, G1) the compact Node fields.
+  assert.equal([...block.matchAll(/const before = await closeFindings\(\);/g)].length, 4);
+  // Round two, G1: the compact Node fields table (the drawer's grid, no persistent editor), its Details opened, the
+  // edited row kept.
+  assert.match(block, /journey\.step\("cell-window-compact"[\s\S]*?await chooseFamily\("nodes"\);[\s\S]*?kept: \$\{tableKeptSays\(nodes\)\}`;/);
   assert.match(block, /pop\.dispatchEvent\(new KeyboardEvent\("keydown", \{ key: "Escape"/);
 });
 
@@ -315,7 +320,8 @@ test("journey 36 chooses the grid's family as the grid shows it: the Family list
   // pressing a hidden tab there.
   assert.match(block, /const chooseFamily = async \(family\) => \{\n(?:\s*\/\/[^\n]*\n)*\s+const list = byTestId\("entity-grid-family"\);/);
   assert.doesNotMatch(block, /press\(["`]entity-grid-type-(sections|\$\{family\})["`]\)[^\n]*\n\s+(?:return control|const sections)/);
-  assert.equal([...block.matchAll(/await chooseFamily\(/g)].length, 2);
+  // gridTable's, the compact sections grid's and (round two, G1) the compact Node fields grid's.
+  assert.equal([...block.matchAll(/await chooseFamily\(/g)].length, 3);
 });
 
 test("journey 36 records F1's and F2's bounds: the buttons row, the region's first line, the header and the edited row, each in view and uncovered", () => {

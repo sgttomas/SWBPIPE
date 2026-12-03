@@ -2518,6 +2518,27 @@
       const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.001");
       return `${before}the cell was ${was}; ${regionSays(nodes.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
     });
+    // Round two, G1 (Agent 0): the compact Node fields table (the Model view's tables drawer, its grid) has no persistent
+    // editor. An X changed and its Apply pressed in the same window, then its region's Details opened (the findings'
+    // popover where the room is short): the edited row must be in view and uncovered, read from the live layout.
+    await journey.step("cell-window-compact", "Model view with its tables drawer open (the compact grid), Node fields: the first node's X changed and its Apply pressed in the same window, then the table's Details opened: the edited row kept", async () => {
+      const before = await closeFindings();
+      const open = byTestId("engineering-table")?.querySelector("input");
+      if (open) { open.focus(); open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })); await settle(); }
+      await modelStage({ tree: false });
+      const modelView = byTestId("view-switch-model");
+      if (modelView && modelView.getAttribute("aria-pressed") !== "true") await press("view-switch-model");
+      const drawer = byTestId("toggle-tree");
+      if (visible(drawer) && drawer.getAttribute("aria-expanded") !== "true") await press("toggle-tree");
+      await press("layout-mode-grid");
+      await chooseFamily("nodes");
+      const nodes = await control("engineering-table", { timeoutMs: T.ui });
+      const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.002");
+      const region = nodes.querySelector('[data-testid="table-apply-outcome"]');
+      const said = regionSays(region);
+      const details = region ? await openDetails(region, "the Node fields table's") : "no region";
+      return `${before}the grid is ${nodes.classList.contains("compact-table") ? "compact" : "NOT compact"}, ${nodes.querySelector("[data-editor-anchor]") ? "with" : "without"} a persistent editor; the cell was ${was}; ${said}; its Details: ${details}; the value still in the cell's editor: ${input}; the window ${window.innerWidth} x ${window.innerHeight}; kept: ${tableKeptSays(nodes)}`;
+    });
   }
 
   const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "silent-apply": silentApply, "window-cannot-write": windowCannotWrite };
