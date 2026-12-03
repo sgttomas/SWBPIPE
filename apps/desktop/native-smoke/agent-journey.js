@@ -244,6 +244,12 @@
     try {
       const plan = await call("native_smoke_plan");
       const timeouts = plan.timeoutsMs;
+      // A window left where the system put it reports its page hidden, and WebKit then
+      // stops the page's timers, so every wait below would stall. The window is shown
+      // with its own API (`native_smoke_show_window`), as the walkthrough's --show-window does.
+      report.window = await call("native_smoke_show_window");
+      report.window.page_visibility = await waitFor("page visible",
+        () => (document.visibilityState === "visible" ? "visible" : null), timeouts.ui);
       await step("new blank", () => newBlank(report, timeouts));
       await step("provider and start", () => configureAndStart(plan, report, timeouts));
       if (plan.scenario === "over-bound") {

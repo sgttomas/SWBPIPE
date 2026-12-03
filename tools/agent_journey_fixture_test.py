@@ -392,7 +392,9 @@ def test_the_key_is_one_bounded_newline_terminated_printable_line():
 
 def test_the_driver_calls_no_command_that_could_apply():
     driver = fixture.DRIVER.read_text()
-    assert set(re.findall(r'call\("([a-z_]+)"', driver)) == {"native_smoke_log", "native_smoke_menu", "native_smoke_plan", "native_smoke_finish"}
+    # native_smoke_show_window only shows and focuses the window, so its page is not hidden.
+    assert set(re.findall(r'call\("([a-z_]+)"', driver)) == {"native_smoke_log", "native_smoke_menu", "native_smoke_plan",
+                                                             "native_smoke_show_window", "native_smoke_finish"}
     assert "invoke(" not in driver.replace("ipc.invoke(command", "")
 
 
