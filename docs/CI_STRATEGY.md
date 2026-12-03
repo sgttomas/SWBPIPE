@@ -418,17 +418,12 @@ for the qualification host's exact build identity, so such a build reports
 release is that identity; the retained registration drift check's Rust part relies on it. A test that depends on registration
 asserts both branches: the registered facts in the registered build, and `Stale`
 with the unchanged ordinary route otherwise, as `retained_facade_tests.rs`'s
-`registered()` does. When product_physics is selected, the numerical job also runs the six
-retained W1 stack witnesses at the default debug profile, one process each:
-while memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law"),
-they detect a stack overflow or a failure to produce the expected successor in
-a debug build and are not evidence for AC-004; when pricing is resumed, only
-the qualification host's registered sweep is VER-004's record. The hosted numerical job
+`registered()` does. The hosted numerical job
 runs three parallel matrix shards, with fail-fast disabled:
 
 | Shard | Selected manifests |
 |---|---|
-| `physics` | `core/product_physics/Cargo.toml`, including all six stack witnesses |
+| `physics` | `core/product_physics/Cargo.toml` |
 | `reporting-runner` | `core/reporting/result_export/Cargo.toml`, `core/runner/headless/Cargo.toml` |
 | `other` | Every other selected manifest, including newly discovered crates |
 

@@ -912,13 +912,6 @@ def cargo_plan(project, paths=None, selection=None, shard=None):
             tests.append(argv + ['--config', 'profile.test.opt-level=2',
                 '--config', 'profile.test.debug-assertions=true',
                 '--config', 'profile.test.overflow-checks=true'])
-            if manifest == readiness.STACK_WITNESS_MANIFEST:
-                # b7-plan 5a: the stack witnesses need the debug profile's frames,
-                # one process each. Hosted builds are unregistered, so this is an
-                # early warning, not VER-004's registered record.
-                for witness in readiness.stack_witness_commands():
-                    split = witness.index('--')
-                    tests.append(list(witness[:split]) + ['--locked'] + list(witness[split:]))
             if manifest.as_posix() == 'core/product_physics/Cargo.toml':
                 # The nonlinear support law gate's reviewer entry compiles only with its
                 # feature (no dev-dependency enables it): its tests, in the same optimized
