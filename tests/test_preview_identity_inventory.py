@@ -84,16 +84,6 @@ LITERAL_SITES = {
         {"id", "table", "profile", "lim0"}, EB_ONLY,
         "the Euler-Bernoulli identity's own constants and its table test; pf_timoshenko.rs derives the Timoshenko "
         "identity from them (its own id, profile and limitation 0) and selects between the two", None, None),
-    "core/product_physics/src/build_identity.rs": (
-        {"table"}, EB_ONLY,
-        "the retained profile's reviewed inputs, the reader statics route L parses. Route L declines a Timoshenko "
-        "document at D1, and the readers parse the Timoshenko table only for a source of that identity, but its "
-        "OnceLock cache (semantic_contract::preview_physics_timoshenko_contract) then stays resident for the "
-        "process, through later route-L Euler-Bernoulli invocations too. So it is a process-lifetime static owner, "
-        "not yet registered: at #1663's D3 turn the table joins REVIEWED_INPUTS and its cache is priced (design "
-        "§6). Adding it before then would make the registered retained profile Stale", None, None),
-    "core/product_physics/src/retained_memory.rs": (
-        {"table", "hash"}, EB_ONLY, "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them)", None, None),
     "tools/validation/qualification_gate.py": (
         {"id", "table", "hash"}, EB_ONLY, "the qualification gate's closed dispatch over committed Euler-Bernoulli witness carriers", None, None),
     "core/reporting/result_export/src/recorded_tables.rs": (

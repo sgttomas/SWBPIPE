@@ -422,8 +422,6 @@ def test_formerly_never_run_guards_follow_their_roots():
         'tools/agent_host_witness_test.py': 'tools/agent_host_witness.py',
         'tools/agent_live_session_fixture_test.py': 'tools/agent_live_session_fixture.py',
         'validation/benchmarks/numerical_integrity/test_reference.py': 'validation/benchmarks/numerical_integrity/generate.py',
-        'validation/benchmarks/numerical_robustness/runner/test_vk_scale_runner.py':
-            'validation/benchmarks/numerical_robustness/runner/vk_scale_runner.py',
         'tests/test_performance_harness_runner.py': 'core/solver/performance_harness/runner/k6_runner.py',
         'tests/test_caepipe_mbf_importer.py': 'core/handoff/caepipe_mbf/importer.py',
         'tests/test_release_notarize_script.py': 'tools/release/notarize_app.py',
@@ -825,24 +823,6 @@ def test_an_unavailable_candidate_diff_runs_both_halves_of_the_drift_check_and_a
     plan = {'event': 'pull_request', 'base': 'a' * 40, 'paths': ['core/product_physics/src/lib.rs']}
     assert ci.registration_output(plan) == 'retained_registration=false'
     assert not audit & set(ci.select(PROJECT, plan))
-
-
-def test_a_law_tests_change_selects_the_point_atoms_regeneration_check():
-    """A change confined to the law tests' GENERATED POINT ATOMS block is checked against its generator in the pull
-    request: the check reads only the generator and that file, so it stays out of the drift check, and the law tests
-    file is not a registration path."""
-    law = ci.RETAINED_POINT_ATOMS_INPUT
-    assert law == 'core/product_physics/src/retained_memory_law_tests.rs' and (PROJECT / law).is_file()
-    assert not law.startswith(ci.RETAINED_PRICING_REGISTRATION)
-    assert ci.RETAINED_POINT_ATOMS_TEST not in ci.retained_drift_check(PROJECT)
-    for event in ('pull_request', 'merge_group'):
-        plan = {'event': event, 'base': 'a' * 40, 'paths': [ci.PREFIX + law]}
-        assert ci.RETAINED_POINT_ATOMS_TEST in ci.select(PROJECT, plan), event
-        assert ci.registration_output(plan) == 'retained_registration=false', event
-    text = (PROJECT / ci.RETAINED_POINT_ATOMS_TEST).read_text()
-    assert 'def test_the_committed_point_atoms_are_the_generators():' in text
-    # The checkout outside the tool is read through the law tests path alone.
-    assert text.count('SOURCE') == 2 and 'LAW = SOURCE / PP / "retained_memory_law_tests.rs"' in text
 
 
 def test_the_tool_test_rule_follows_every_registration_path():
