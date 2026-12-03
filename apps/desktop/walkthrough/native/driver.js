@@ -2070,12 +2070,30 @@
     const pressInView = async (id, block) => reach(await control(id, { timeoutMs: T.ui }), id, block);
     // What an open Details reveals, read from the page (its text apart from the Details button's own label), and how much
     // of it is in view: what is drawn can be scrolled within the region or lie below the panel's visible part.
+    // How much of `element`'s height is drawn: its box cut by the window and by every ancestor that clips overflow.
+    const visibleHeight = (element) => {
+      const box = element.getBoundingClientRect();
+      let top = Math.max(box.top, 0), bottom = Math.min(box.bottom, window.innerHeight);
+      for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom);
+      }
+      return { shown: Math.max(0, bottom - top), total: box.height };
+    };
     const revealedSays = (details) => {
       const parts = [...details.children].filter((child) => child.tagName !== "SUMMARY");
       const text = parts.map((child) => (child.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
       if (!text) return "(nothing revealed)";
-      const shown = parts.every(wholeInView) ? "all of it in view" : parts.some(wholeInView) ? "only part of it in view" : "none of it in view";
-      return `"${text}" (${shown})`;
+      // Partly in view is said as partly, with how much: a paragraph cut by the region's cap, the pane or the window.
+      const heights = parts.map(visibleHeight);
+      const shown = heights.reduce((sum, item) => sum + item.shown, 0), total = heights.reduce((sum, item) => sum + item.total, 0);
+      const line = parseFloat(getComputedStyle(parts[0]).lineHeight) || parseFloat(getComputedStyle(parts[0]).fontSize) * 1.3 || 16;
+      const view = total > 0 && shown >= total - 0.5 ? "all of it in view"
+        : shown <= 0.5 ? "none of it in view"
+          : `partly in view: ${Math.round(shown)} of ${Math.round(total)} px, about ${Math.floor(shown / line)} of ${Math.round(total / line)} lines`;
+      return `"${text}" (${view})`;
     };
     const openDetails = async (region, name) => {
       const details = region?.querySelector("details");
@@ -2145,12 +2163,23 @@
       acting(option, `${testId} ${value}`).click();
       await settle();
     };
+    // The grid's family, as the grid shows it: its tabs, or in the compact grid (the Model view's tables drawer, where the
+    // tabs are hidden) its Family list.
+    const chooseFamily = async (family) => {
+      const list = byTestId("entity-grid-family");
+      if (visible(list)) {
+        const select = acting(list, "Grid family");
+        if (select.value !== family) { setValue(select, family); await settle(); }
+        return;
+      }
+      await press(`entity-grid-type-${family}`);
+    };
     const gridTable = async (family, tableId) => {
       await modelStage({ tree: false });
       const table = byTestId("view-switch-table");
       if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
       await press("layout-mode-grid");
-      await press(`entity-grid-type-${family}`);
+      await chooseFamily(family);
       return control(tableId, { timeoutMs: T.ui });
     };
     const cellApply = async (tableEl, cellMatch, value) => {
@@ -2325,7 +2354,7 @@
       const drawer = byTestId("toggle-tree");
       if (visible(drawer) && drawer.getAttribute("aria-expanded") !== "true") await press("toggle-tree");
       await press("layout-mode-grid");
-      await press("entity-grid-type-sections");
+      await chooseFamily("sections");
       const sections = await control("section-engineering-table", { timeoutMs: T.ui });
       const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
       const region = sections.querySelector('[data-testid="table-apply-outcome"]');

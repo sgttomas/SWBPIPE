@@ -281,6 +281,19 @@ test("journey 36's reader reads what an open Details reveals, not the Details bu
   assert.match(block, /const revealedSays = \(details\) => \{\n\s+const parts = \[\.\.\.details\.children\]\.filter\(\(child\) => child\.tagName !== "SUMMARY"\);/);
   assert.match(block, /const openDetails = async[\s\S]*?return revealedSays\(details\);/);
   assert.doesNotMatch(block, /seenText\((details|region\.querySelector\("details"\))\)/);
+  // Partly in view is said as partly, with how much (the third launch read a cut paragraph as none of it in view).
+  assert.match(block, /`partly in view: \$\{Math\.round\(shown\)\} of \$\{Math\.round\(total\)\} px, about/);
+  assert.match(block, /const visibleHeight = \(element\) => \{/);
+});
+
+test("journey 36 chooses the grid's family as the grid shows it: the Family list in the compact grid, else its tab", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The compact grid hides its family tabs and shows a Family list (entity-grid-family); the launch at 62c45b9e37 stopped
+  // pressing a hidden tab there.
+  assert.match(block, /const chooseFamily = async \(family\) => \{\n(?:\s*\/\/[^\n]*\n)*\s+const list = byTestId\("entity-grid-family"\);/);
+  assert.doesNotMatch(block, /press\(["`]entity-grid-type-(sections|\$\{family\})["`]\)[^\n]*\n\s+(?:return control|const sections)/);
+  assert.equal([...block.matchAll(/await chooseFamily\(/g)].length, 2);
 });
 
 test("the driver acts only through what a person can reach: every click goes through control() or acting()", () => {
