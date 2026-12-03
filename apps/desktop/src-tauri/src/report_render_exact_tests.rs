@@ -645,7 +645,11 @@ const ROWS: [Row; 4] = [
     (
         "check_render_route_admitted",
         "report_render_exact.rs",
-        &[("report_render_exact.rs", "render_calculation_report_args_in", Arg::Admitted)],
+        &[
+            ("report_render_exact.rs", "render_calculation_report_args_in", Arg::Admitted),
+            // Report by handle (not yet registered): its skeleton's step 0, under the production set.
+            ("report_render_exact/by_handle.rs", "check_skeleton", Arg::Production),
+        ],
     ),
     (
         "render_calculation_report_value",

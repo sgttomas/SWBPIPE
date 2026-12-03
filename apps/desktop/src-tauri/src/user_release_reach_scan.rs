@@ -716,7 +716,11 @@ pub(crate) const BUILD_SCRIPTS: [(&str, usize, &str); 1] =
 /// library (not a proc-macro, no build script) whose only path dependencies
 /// are result_export and numerical_vocabulary. It cannot name the renderer,
 /// the PDF emitter or the package writer, because it does not depend on them.
-pub(crate) const SHELL_DEPENDENCIES: [&str; 40] = [
+/// Report by handle adds `open_pipe_stress_export_control`, the export
+/// control's route rule (DEL-12-02): an ordinary library (not a proc-macro, no
+/// build script) whose only path dependency is `open_pipe_stress_export_decision`
+/// (itself depending on serde and serde_json only). It reaches no reporting crate.
+pub(crate) const SHELL_DEPENDENCIES: [&str; 41] = [
     "dev proc-macro2",
     "dev syn",
     "normal bytes (cfg(target_os = \"macos\"))",
@@ -731,6 +735,7 @@ pub(crate) const SHELL_DEPENDENCIES: [&str; 40] = [
     "normal open_pipe_stress_audit_manifest",
     "normal open_pipe_stress_caepipe_mbf",
     "normal open_pipe_stress_canonical_json",
+    "normal open_pipe_stress_export_control",
     "normal open_pipe_stress_hanger_sizing",
     "normal open_pipe_stress_library_import_document",
     "normal open_pipe_stress_operation_applier",
