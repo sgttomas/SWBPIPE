@@ -1,7 +1,7 @@
 {
   "format": "swbpipe-d4-scripted-outcomes/1",
   "standing": "synthetic_replay_not_current_solve",
-  "basis": "Shapes and numerical rows from verified W9-A stub14; opaque identities replaced with invented values. Numerical expectations remain the maintained W9-A references.",
+  "basis": "Numerical rows from verified W9-A stub14; opaque identities replaced with invented values. Envelopes follow the current host catalog; row metadata absent from the capture is null. Numerical expectations remain the maintained W9-A references.",
   "outcomes": [
     {
       "basis": {
@@ -63,6 +63,10 @@
           "create/RulePackRef/add_rule_pack_ref",
           "delete/RulePackRef/remove_rule_pack_ref"
         ],
+        "combinations": {
+          "count": 0,
+          "ids": []
+        },
         "componentsAwaitingUserModifiers": {
           "count": 0,
           "ids": []
@@ -73,6 +77,10 @@
           "pendingCalls": 16,
           "proposalOperations": 16,
           "resultBytes": 65536
+        },
+        "loadCases": {
+          "count": 0,
+          "ids": []
         },
         "objectCounts": {
           "combinations": 0,
@@ -185,6 +193,10 @@
           "create/RulePackRef/add_rule_pack_ref",
           "delete/RulePackRef/remove_rule_pack_ref"
         ],
+        "combinations": {
+          "count": 0,
+          "ids": []
+        },
         "componentsAwaitingUserModifiers": {
           "count": 0,
           "ids": []
@@ -195,6 +207,12 @@
           "pendingCalls": 16,
           "proposalOperations": 16,
           "resultBytes": 65536
+        },
+        "loadCases": {
+          "count": 1,
+          "ids": [
+            "case:w9"
+          ]
         },
         "objectCounts": {
           "combinations": 0,
@@ -306,6 +324,8 @@
         "workspaceHandle": "222222222222222222222222222222222222222222222222"
       },
       "data": {
+        "diagnostics": [],
+        "diagnosticsNotListed": 0,
         "evaluatedModelHash": {
           "algorithm": "sha256",
           "canonicalization": "rfc8785_jcs",
@@ -314,6 +334,7 @@
           "payload_scope": "model_payload",
           "value": "4444444444444444444444444444444444444444444444444444444444444444"
         },
+        "failure": null,
         "health": "MECHANICS_SOLVED",
         "runHandle": "555555555555555555555555555555555555555555555555",
         "runId": "run:preview-linear-static-001",
@@ -366,7 +387,12 @@
             "kind": "global_nodal_displacement_x",
             "reason": null,
             "unit": "mm",
-            "value": 4.771112073942932
+            "value": 4.771112073942932,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           },
           {
             "availability": "available",
@@ -376,7 +402,12 @@
             "kind": "global_nodal_displacement_y",
             "reason": null,
             "unit": "mm",
-            "value": -3.586865438767269
+            "value": -3.586865438767269,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           },
           {
             "availability": "available",
@@ -386,7 +417,12 @@
             "kind": "global_nodal_displacement_z",
             "reason": null,
             "unit": "mm",
-            "value": 0
+            "value": 0,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           },
           {
             "availability": "available",
@@ -396,7 +432,12 @@
             "kind": "global_nodal_rotation_x",
             "reason": null,
             "unit": "rad",
-            "value": 0
+            "value": 0,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           },
           {
             "availability": "available",
@@ -406,7 +447,12 @@
             "kind": "global_nodal_rotation_y",
             "reason": null,
             "unit": "rad",
-            "value": 0
+            "value": 0,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           },
           {
             "availability": "available",
@@ -416,7 +462,12 @@
             "kind": "global_nodal_rotation_z",
             "reason": null,
             "unit": "rad",
-            "value": 0.0007867143613246695
+            "value": 0.0007867143613246695,
+            "case": null,
+            "component": null,
+            "coordinateSystem": null,
+            "location": null,
+            "signConvention": null
           }
         ]
       },

@@ -16,6 +16,7 @@ pub enum Failure {
     Admission,
     Startup,
     InvalidRequest,
+    ToolOffer,
     Authentication,
     Upstream,
     Limit,
@@ -132,6 +133,7 @@ pub struct RequestHead {
     pub method: http::Method,
     pub target: Url,
     pub body_len: usize,
+    pub responses: bool,
 }
 /// This parses only the bounded header region. The caller admits and caps it
 /// before parsing. Nothing untrusted is forwarded as a routing/auth header.
@@ -240,6 +242,7 @@ pub fn request_head(
         method,
         target,
         body_len,
+        responses: request.path == Some("/v1/responses"),
     })
 }
 fn safe_path(path: &str) -> bool {

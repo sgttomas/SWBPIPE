@@ -17,7 +17,9 @@
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "descriptorConvention": "MCP 2026-07-28 stateless; expand catalog-local schema references before publishing descriptors; not a complete MCP wire server",
   "projection": {
-    "supplier": "0.160.0",
+    "supplier": "0.171.0",
+    "namespace": "swbpipe",
+    "namespaceDescription": "SWBPIPE tools.",
     "declarationFields": [
       "type",
       "name",

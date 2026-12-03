@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The embedded agent's W9-A journey in the real app window (RT-E1 D4).
 
-DEL-16-06: launch a native-smoke build of the
-app (a private copy whose bundle holds the pinned stock supplier) with
+DEL-16-06: launch a private native-smoke build of the app with the selected
+external Codex executable and
 `apps/desktop/native-smoke/agent-journey.js` on stdin. The driver works the
 window as a person would and clicks Batch review's own Apply as a
 qualification stand-in for the person; this controller judges what it saw.
@@ -50,9 +50,19 @@ from tools import agent_journey_memory_monitor as memory_monitor  # noqa: E402
 PROJECT = Path(__file__).resolve().parents[1]
 FIXTURE = PROJECT / "fixtures" / "model_operations" / "agent_w9a_journey.json"
 REFERENCES = PROJECT / "validation" / "references" / "w9_benchmarks" / "references.json"
-PIN = PROJECT / "fixtures" / "embedded_agent" / "agent-witness-pin.json"
 DRIVER = PROJECT / "apps" / "desktop" / "native-smoke" / "agent-journey.js"
 STEPS = ["new blank", "provider and start", "turn 1", "apply", "turn 2", "observe", "stop"]
+# Opt-in (`--scenario over-bound`, stub mode only): the stub answers turn 1 with a catalog call over the
+# argument bound, and the window must show the ending's sentence. The W9-A run is unchanged without it.
+OVER_BOUND_STEPS = ["new blank", "provider and start", "over-bound turn"]
+OVER_BOUND_SENTENCE = ("Agent stopped: Codex sent a request larger than SWBPIPE accepts. "
+                       "Ask for the change in smaller parts. supplier_request_too_large")
+CATALOG = PROJECT / "apps" / "desktop" / "src-tauri" / "resources" / "agent-capability-catalog.json"
+
+
+def argument_bound():
+    """The catalog's argument bound, which the host enforces on every tool call."""
+    return json.loads(CATALOG.read_text())["limits"]["argumentBytes"]
 TURNS = [
     "Build the W9-A L-frame from the blank model as one batch for my review: shear deformation in "
     "straight members not included (Euler-Bernoulli), material W9 steel "
@@ -122,21 +132,31 @@ class Script:
     """Replays W9-A from the actual tool outcomes; every call it makes is derived
     from what the product returned, and anything unexpected ends the turn."""
 
-    def __init__(self, turns):
+    def __init__(self, turns, scenario="w9a"):
         fixture = json.loads(FIXTURE.read_text())
         self.operations = fixture["routes"]["PF"]["operations"]
         self.turns = turns
+        self.scenario = scenario
         self.captured = []
         self.failures = []
 
     @staticmethod
-    def tool_name(tools, suffix):
-        names = [t.get("name") for t in tools or [] if isinstance(t, dict)]
-        matches = [n for n in names if isinstance(n, str) and n.endswith(suffix)]
-        return matches[0] if len(matches) == 1 else None
+    def tool_name(tools, name):
+        if not isinstance(tools, list) or len(tools) != 1:
+            return None
+        namespace = tools[0]
+        if not isinstance(namespace, dict) or namespace.get("type") != "namespace" or namespace.get("name") != "swbpipe":
+            return None
+        functions = namespace.get("tools")
+        if not isinstance(functions, list):
+            return None
+        names = [f.get("name") for f in functions if isinstance(f, dict) and f.get("type") == "function"]
+        return name if names.count(name) == 1 else None
 
     def next_item(self, request):
         items = request.get("input") or []
+        if any(item.get("type") == "additional_tools" for item in items):
+            return self.fail("unexpected additional tools")
         users = [i for i, item in enumerate(items) if item.get("type", "message") == "message" and item.get("role") == "user"]
         if not users:
             return self.fail("no user message")
@@ -165,6 +185,11 @@ class Script:
         return {"type": "function_call", "name": name, "arguments": arguments}
 
     def turn_one(self, outputs, name):
+        if self.scenario == "over-bound":
+            # A catalog tool, its arguments padded past the bound: the host refuses it and ends the session.
+            if outputs:
+                return self.fail("a call over the argument bound was answered")
+            return self.call(name("swbpipe_read_model_summary"), {"note": "x" * (argument_bound() + 1024)})
         if not outputs:
             return self.call(name("swbpipe_read_model_summary"), {})
         summary = outputs[0]
@@ -222,7 +247,7 @@ def sse(item, sequence):
     response_id = f"resp_stub_{sequence}"
     if item["type"] == "function_call":
         done = {"type": "function_call", "id": f"fc_stub_{sequence}", "call_id": f"call_stub_{sequence}",
-                "name": item["name"], "arguments": json.dumps(item["arguments"]), "status": "completed"}
+                "namespace": "swbpipe", "name": item["name"], "arguments": json.dumps(item["arguments"]), "status": "completed"}
         added = {**done, "arguments": "", "status": "in_progress"}
         middle = []
     else:
@@ -243,8 +268,8 @@ def sse(item, sequence):
 class StubProvider:
     """127.0.0.1 only; answers POST /v1/responses from the Script and 404 otherwise."""
 
-    def __init__(self, turns):
-        self.script = Script(turns)
+    def __init__(self, turns, scenario="w9a"):
+        self.script = Script(turns, scenario)
         self.requests = []
         stub = self
 
@@ -337,6 +362,18 @@ class StubProvider:
 def entered_value(text):
     match = re.fullmatch(r"Entered: (\S+) (\S+)", (text or "").strip())
     return (float(match.group(1)), match.group(2)) if match else None
+
+
+def judge_over_bound(report):
+    """Named failures for the over-bound scenario: the window showed the ending's sentence."""
+    failures = []
+    if report.get("error"):
+        failures.append(f"driver: {report['error']}")
+    if report.get("steps") != OVER_BOUND_STEPS:
+        failures.append(f"steps {report.get('steps')}")
+    if (report.get("stated_ending") or {}).get("alert") != OVER_BOUND_SENTENCE:
+        failures.append(f"stated ending {report.get('stated_ending')!r}")
+    return failures
 
 
 def judge(report, reference, operations, captured=None):
@@ -543,12 +580,9 @@ def preflight(args, root):
 def run(args, key, root):
     result = {"passed": False, "mode": args.mode, "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "appSha256": sha256(args.app), "cleanup": "unknown"}
-    supplier = args.app.parents[1] / "Resources" / "agent-supplier"
-    pin = json.loads(PIN.read_text())["codex"]["binarySha256"]
-    found = [p for p in supplier.glob("codex*") if p.is_file()]
-    result["supplierPin"] = {"expected": pin, "observed": [sha256(p) for p in found]}
-    if len(found) != 1 or sha256(found[0]) != pin:
-        raise Refusal("supplier_not_pinned")
+    if not args.executable.is_absolute() or not args.executable.is_file() or not os.access(args.executable, os.X_OK):
+        raise Refusal("invalid_supplier_selection")
+    result["supplierSha256"] = sha256(args.executable)
     result["preflight"] = preflight(args, root)
     if not result["preflight"]["passed"]:
         raise Refusal("preflight")
@@ -556,21 +590,27 @@ def run(args, key, root):
     home.mkdir(mode=0o700)
     reference = w9a_reference()
     operations = json.loads(FIXTURE.read_text())["routes"]["PF"]["operations"]
-    stub = StubProvider(TURNS) if args.mode == "stub" else None
+    if args.scenario != "w9a" and args.mode != "stub":
+        raise Refusal("scenario_needs_stub")
+    stub = StubProvider(TURNS, args.scenario) if args.mode == "stub" else None
     app = anchor = observer = lines = None
     sdk = None
     try:
         check_memory_monitor(args)
         if stub:
             stub.__enter__()
-        plan = {"provider": {"endpoint": stub.endpoint if stub else args.endpoint, "model": args.model,
+        plan = {"executable": str(args.executable), "provider": {"endpoint": stub.endpoint if stub else args.endpoint, "model": args.model,
                              "contextWindow": args.context_window},
                 "turns": TURNS, "resultProbe": "node:c",
                 "treeTypes": sorted(TREE_TYPES.values()),
                 "timeoutsMs": {"ui": 60000, "start": 60000, "turn": args.turn_timeout * 1000}}
+        if args.scenario != "w9a":
+            plan["scenario"] = args.scenario
         env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "SWBPIPE_NATIVE_SMOKE_DRIVER": "-",
                "SWBPIPE_NATIVE_SMOKE_PLAN": json.dumps(plan), "SWBPIPE_NATIVE_SMOKE_REPORT": str(report_path),
-               "SWBPIPE_NATIVE_SMOKE_AGENT_GATE": str(gate), "SWBPIPE_NATIVE_SMOKE_AGENT_GATE_MODE": "handshake"}
+               "SWBPIPE_NATIVE_SMOKE_AGENT_GATE": str(gate), "SWBPIPE_NATIVE_SMOKE_AGENT_GATE_MODE": "handshake",
+               # The window is left where the system put it; its page must keep running when hidden.
+               "SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING": "1"}
         if key is not None:
             env["SWBPIPE_NATIVE_SMOKE_PROVIDER_KEY"] = "stdin"
         app = subprocess.Popen([str(args.app)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -642,7 +682,8 @@ def run(args, key, root):
         result["cleanup"] = "qualified_native_owned_group"
         report = json.loads(report_path.read_text())
         result["report"] = report
-        failures = judge(report, reference, operations, stub.script.captured if stub else None)
+        failures = (judge_over_bound(report) if args.scenario == "over-bound"
+                    else judge(report, reference, operations, stub.script.captured if stub else None))
         if stub:
             result["stub"] = {"requests": stub.requests, "captured": stub.script.captured, "failures": stub.script.failures}
             failures += [f"stub: {why}" for why in stub.script.failures]
@@ -773,9 +814,13 @@ def read_key(stream):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--app", type=Path, required=True, help="the native-smoke executable inside a private bundle copy")
+    parser.add_argument("--executable", type=Path, required=True, help="absolute path to the selected external Codex executable")
     parser.add_argument("--process-probe", type=Path, required=True)
     parser.add_argument("--boundary-probe", type=Path, required=True)
     parser.add_argument("--mode", choices=["stub", "live"], required=True)
+    parser.add_argument("--scenario", choices=["w9a", "over-bound"], default="w9a",
+                        help="stub mode: over-bound answers turn 1 with a call over the argument bound and "
+                             "judges the ending the window shows")
     parser.add_argument("--endpoint", help="live mode: the provider endpoint")
     parser.add_argument("--model", default="stub-model")
     parser.add_argument("--context-window", type=int, default=32768)

@@ -116,7 +116,7 @@ async function harness(doc: PreviewModel) {
  });
  const session = new EmbeddedAgentSession(owner, invoke);
  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
- await session.start('revision');
+ await session.start('revision','observed-codex');
  let n = 0;
  /** One proposal through the session: its tool outcome. */
  const propose = async (operations: AnyRecord[]) => {

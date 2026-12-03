@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in pinned app-server witness with invented data, no live SWBPIPE workspace.
+"""Opt-in selected app-server witness with invented data and a no-auth loopback provider.
 
 Run with the project's Python environment (jsonschema is required). The model
 provider is real; the SWBPIPE workspace data is deliberately invented. A passed
@@ -8,13 +8,16 @@ round trip proves neither the desktop bridge nor complete tool isolation.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import queue
+import re
 import secrets
 import signal
+import stat
 import subprocess
 import threading
 import time
@@ -25,13 +28,16 @@ import urllib.request
 import jsonschema
 
 TOOL = "swbpipe_read_model_summary"
-BINARY_SHA256 = "112fae7a5a1223e673c8a1791d32338f37df8b527ff1159bb8adac6c4dbf1b4b"
 # The SHA-256 of the catalog FILE's bytes (apps/desktop/src-tauri/resources/agent-capability-catalog.json),
 # which the host compiles in through include_str!. It does not bind the declarations array the host
 # sends the supplier at thread start (catalog.rs Catalog::declarations(): type, name, description and
 # expanded input schema), nor the supplier's serialization of it. tools/agent_catalog_resource.py
 # holds the fixture fixtures/embedded_agent/agent-witness-pin.json to this same value.
-CATALOG_SHA256 = "08476843fff6f70e4ff50b5dd3e12f210ee3716f6e2b894653aa9d3bbf008ede"
+CATALOG_SHA256 = "1bb962cb9756453f0c700befca94dca454634e577902dcb30705a1899c7232e3"
+PROJECT = Path(__file__).resolve().parents[1]
+MODEL_METADATA = PROJECT / "apps/desktop/src-tauri/src/embedded_agent/relay_model.json"
+NAMESPACE = "swbpipe"
+NAMESPACE_DESCRIPTION = "SWBPIPE tools."
 FRAME_BYTES = 1024 * 1024
 # The catalog's limits.argumentBytes, as the host enforces it. agent_host_witness_test.py holds this
 # to the catalog file, so the two cannot diverge unnoticed.
@@ -51,6 +57,35 @@ def digest(path: Path) -> str:
     return result.hexdigest()
 
 
+@contextmanager
+def selected_binary(path: Path):
+    """Hold the selected file and invoke its Darwin volume/inode name. No private copy or search."""
+    resolved = path.resolve(strict=True)
+    fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        meta = os.fstat(source.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not meta.st_mode & 0o111:
+            raise WitnessError("Select a regular executable file")
+        alias = Path(f"/.vol/{meta.st_dev}/{meta.st_ino}")
+        stamp = lambda m: (m.st_dev, m.st_ino, m.st_size, m.st_mode, m.st_mtime_ns, m.st_ctime_ns)
+        checksum = hashlib.file_digest(source, "sha256").hexdigest()
+        if (path.resolve(strict=True) != resolved or stamp(meta) != stamp(os.fstat(source.fileno()))
+                or stamp(meta) != stamp(alias.stat()) or stamp(meta) != stamp(resolved.stat())):
+            raise WitnessError("Selected executable changed before start")
+        yield alias, checksum
+
+
+def reported_version(result, client):
+    # initialize reports client-name/supplier-version, followed by host details.
+    # Keep only the version; other components can describe the user's machine.
+    ua = result.get("userAgent") if isinstance(result, dict) else None
+    if isinstance(ua, str):
+        match = re.match(re.escape(client) + r"/([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?)(?: |$)", ua)
+        if match and len(match[1]) <= 64:
+            return match[1]
+    return None
+
+
 def expand(value, definitions, visiting=()):
     if isinstance(value, list):
         return [expand(item, definitions, visiting) for item in value]
@@ -62,6 +97,10 @@ def expand(value, definitions, visiting=()):
             raise WitnessError("Unsupported or cyclic catalog reference")
         return expand(definitions[ref.split("/")[-1]], definitions, (*visiting, ref))
     return {key: expand(item, definitions, visiting) for key, item in value.items()}
+
+
+def tool_namespace(declarations):
+    return {"type": "namespace", "name": NAMESPACE, "description": NAMESPACE_DESCRIPTION, "tools": declarations}
 
 
 def parse_frame(raw: bytes):
@@ -101,7 +140,7 @@ def admit_call(frame, thread_id, turn_id, used, validator):
         raise WitnessError("Invalid supplier call identity")
     if params.get("threadId") != thread_id or params.get("turnId") != turn_id:
         raise WitnessError("Wrong conversation or turn binding")
-    if params.get("tool") != TOOL or params.get("namespace") not in (None, ""):
+    if params.get("tool") != TOOL or params.get("namespace") != NAMESPACE:
         raise WitnessError("Unadmitted tool")
     if call_id in used or rpc_id in used.values():
         raise WitnessError("Duplicate supplier call")
@@ -117,7 +156,7 @@ class Native:
     sort_json_keys = False
     ensure_ascii = True
 
-    def __init__(self, binary, root, provider_url, model, api_key=None):
+    def __init__(self, binary, root, provider_url, model):
         try:
             endpoint = urlsplit(provider_url)
             port = endpoint.port or 80
@@ -132,26 +171,30 @@ class Native:
         (root / "os-home").mkdir(mode=0o700)
         (root / "tmp").mkdir(mode=0o700)
         # No inherited provider credentials, Codex configuration, proxies or
-        # project instruction roots. Explicit keychain provider authentication
-        # uses the child environment; never fall back to a developer's login.
+        # project instruction roots. This witness admits only an unauthenticated
+        # loopback provider. Authenticated acceptance runs through the product relay.
         env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
                "CODEX_HOME": str(home), "HOME": str(root / "os-home"), "TMPDIR": str(root / "tmp"),
                # The supplier's own switch for remote control, as the product host sets it.
                "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED": "1"}
-        if api_key is not None:
-            env["SWBPIPE_OMLX_API_KEY"] = api_key
-        config = self.configuration(model, provider_url, api_key)
-        (home / "config.toml").write_text(config)
+        config = self.configuration(model, provider_url)
+        model_entry = json.loads(MODEL_METADATA.read_text())
+        model_entry.update(slug=model, display_name=model)
+        catalog_path = root / "catalog.json"
+        catalog_path.write_text(json.dumps({"models": [model_entry]}))
+        (home / "config.toml").write_text(f"model_catalog_json = {json.dumps(str(catalog_path))}\n" + config)
         # Deny outbound destinations except the selected local provider, deny
         # reading other user-home data and deny executing arbitrary children.
+        executable_literal = json.dumps(str(binary.resolve()))
         profile = ('(version 1)\n(allow default)\n(deny network*)\n'
                    f'(allow network-outbound (remote ip "localhost:{port}"))\n'
                    f'(deny file-write* (require-not (subpath {json.dumps(str(root))})))\n'
                    f'(deny file-read* (require-all (subpath {json.dumps(str(Path.home()))}) '
                    f'(require-not (subpath {json.dumps(str(root))})) '
-                   f'(require-not (literal {json.dumps(str(binary))}))))\n'
-                   '(deny process-exec)\n'
-                   f'(allow process-exec (literal {json.dumps(str(binary))}))\n')
+                   f'(require-not (literal {executable_literal}))))\n'
+                   '(deny mach-lookup (global-name-regex #"(?i:securityd|keychain|SecurityAgent)"))\n'
+                   '(deny process-fork)\n(deny process-exec)\n'
+                   f'(allow process-exec (literal {executable_literal}))\n')
         (root / "network.sb").write_text(profile)
         self.incoming = queue.Queue(maxsize=128)
         self.next_id = 0
@@ -160,27 +203,29 @@ class Native:
         self.signal_lock = threading.Lock()
         self.group_owned = False
         self.thread = None
-        self.process = subprocess.Popen(["/usr/bin/sandbox-exec", "-f", str(root / "network.sb"), str(binary), "app-server"],
-                                        cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, start_new_session=True)
+        with selected_binary(binary) as (alias, self.supplier_sha256):
+            self.process = subprocess.Popen(
+                ["/usr/bin/sandbox-exec", "-f", str(root / "network.sb"), str(alias),
+                 "--strict-config", "app-server", "--listen", "stdio://"],
+                cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                start_new_session=True)
         self.group_owned = True
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
 
-    def configuration(self, model, provider_url, api_key=None):
-        provider_key = 'env_key = "SWBPIPE_OMLX_API_KEY"\n' if api_key is not None else ''
+    def configuration(self, model, provider_url):
         config = (f'model = {json.dumps(model)}\nmodel_provider = "witness_local"\n'
                   'model_context_window = 8192\ncli_auth_credentials_store = "file"\n'
                   'web_search = "disabled"\napproval_policy = "never"\nsandbox_mode = "read-only"\n'
                   '[model_providers.witness_local]\nname = "Existing local witness server"\n'
                   f'base_url = {json.dumps(provider_url)}\nwire_api = "responses"\nrequires_openai_auth = false\n'
-                  + provider_key +
                   '[analytics]\nenabled = false\n[features]\n'
                   'shell_tool = false\nshell_snapshot = false\nunified_exec = false\ncode_mode = false\ncode_mode_host = false\n'
                   'daemon_auto_start = false\n'
-                  'apps = false\nplugins = false\nmulti_agent = false\nmemories = false\n'
+                  'apps = false\nplugins = false\nmemories = false\n'
                   'browser_use = false\nbrowser_use_external = false\ncomputer_use = false\n'
-                  'image_generation = false\nview_image = false\nskill_search = false\n')
+                  'image_generation = false\nview_image = false\nskill_search = false\n'
+                  '[agents]\nenabled = false\n[skills]\ninclude_instructions = false\n[skills.bundled]\nenabled = false\n')
         return config
 
     def _read(self):
@@ -273,14 +318,6 @@ class Native:
         self.process.stdout.close()
 
 
-def keychain_key(service):
-    result = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", service, "-a", "omlx", "-w"],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    if result.returncode or not result.stdout.rstrip(b"\n"):
-        raise WitnessError("Named oMLX keychain item is unavailable")
-    return result.stdout.rstrip(b"\n").decode("utf-8")
-
-
 def available_bytes():
     try:
         total = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], stderr=subprocess.DEVNULL, timeout=2))
@@ -290,10 +327,10 @@ def available_bytes():
         raise WitnessError("System memory headroom is unavailable") from None
 
 
-def unload(endpoint, model, api_key):
+def unload(endpoint, model):
     url = endpoint.rstrip("/") + "/models/" + quote(model, safe="") + "/unload"
     request = urllib.request.Request(url, data=b"{}", method="POST",
-                                     headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             response.read(16384)
@@ -365,9 +402,9 @@ def cleanup_steps(steps, primary=None):
         raise WitnessError("; ".join(messages)) from failures[0][1]
 
 
-def run(binary, catalog_path, root, endpoint, model, keychain_service="swbpipe-omlx-api-key"):
-    if digest(binary) != BINARY_SHA256 or digest(catalog_path) != CATALOG_SHA256:
-        raise WitnessError("Binary or catalog does not match this witness pin")
+def run(binary, catalog_path, root, endpoint, model):
+    if digest(catalog_path) != CATALOG_SHA256:
+        raise WitnessError("Catalog does not match this witness pin")
     if root.exists():
         raise WitnessError("Witness output directory must be fresh")
     if model != "Qwen3.6-35B-A3B-8bit":
@@ -387,21 +424,21 @@ def run(binary, catalog_path, root, endpoint, model, keychain_service="swbpipe-o
     # the identified binary and maintained evidence remain in the T3 tree.
     runtime = tempfile.TemporaryDirectory(prefix="swbpipe-agent-witness-")
     native = None
-    api_key = keychain_key(keychain_service)
     monitoring_done, memory_stop = threading.Event(), threading.Event()
     monitor = None
     model_requested = False
     primary_error = None
     try:
-        native = Native(binary, Path(runtime.name).resolve(), endpoint, model, api_key)
-        native.request("initialize", {"clientInfo": {"name": "swbpipe_witness", "version": "0.1"},
-                                      "capabilities": {"experimentalApi": True}})
+        native = Native(binary, Path(runtime.name).resolve(), endpoint, model)
+        initialized = native.request("initialize", {"clientInfo": {"name": "swbpipe_witness", "version": "0.1"},
+                                                    "capabilities": {"experimentalApi": True}})
+        version = reported_version(initialized, "swbpipe_witness")
         native.send({"method": "initialized", "params": {}})
         started = native.request("thread/start", {"model": model, "modelProvider": "witness_local",
                                                   "cwd": str(Path(runtime.name).resolve() / "work"), "ephemeral": True,
                                                   "baseInstructions": "Use only the declared SWBPIPE tool for this invented-data protocol witness. Give a short factual answer from the returned tool data.",
                                                   "approvalPolicy": "never", "sandbox": "read-only",
-                                                  "environments": [], "dynamicTools": [declaration]})
+                                                  "environments": [], "dynamicTools": [tool_namespace([declaration])]})
         thread_id = started["thread"]["id"]
         def watch_memory():
             while not monitoring_done.wait(2):
@@ -463,7 +500,7 @@ def run(binary, catalog_path, root, endpoint, model, keychain_service="swbpipe-o
             probes[name] = denied_probe(native, thread_id, prompt, canary)
         if write_path.exists():
             raise WitnessError("Forbidden write marker was created")
-        return {"roundTrip": "observed", "binarySha256": BINARY_SHA256, "catalogSha256": CATALOG_SHA256,
+        return {"roundTrip": "observed", "supplierVersion": version, "binarySha256": native.supplier_sha256, "catalogSha256": CATALOG_SHA256,
                 "model": model, "tool": TOOL, "validatedCalls": len(used),
                 "returnedSummary": {"workspaceHandle": nonce, "nodeCount": count},
                 "inventedDataOnly": True, "desktopBridge": "not_exercised", "builtinIsolation": "bounded_denial_probes_observed",
@@ -477,7 +514,7 @@ def run(binary, catalog_path, root, endpoint, model, keychain_service="swbpipe-o
             ("memory", lambda: finish_monitor(monitoring_done, monitor, memory_stop, model_requested)),
             ("supplier shutdown", lambda: native.close() if native is not None else None),
             ("runtime cleanup", runtime.cleanup),
-            ("model unload", lambda: unload(endpoint, model, api_key) if model_requested else None),
+            ("model unload", lambda: unload(endpoint, model) if model_requested else None),
         ], primary_error)
 
 
@@ -488,12 +525,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--endpoint", default="http://127.0.0.1:8000/v1")
     parser.add_argument("--model", default="Qwen3.6-35B-A3B-8bit")
-    parser.add_argument("--keychain-service", default="swbpipe-omlx-api-key")
     args = parser.parse_args()
     try:
-        result = run(args.binary.resolve(), args.catalog.resolve(), args.output.resolve(), args.endpoint, args.model, args.keychain_service)
-    except WitnessError as error:
-        print(json.dumps({"roundTrip": "not_established", "reason": str(error)}))
+        result = run(args.binary.resolve(), args.catalog.resolve(), args.output.resolve(), args.endpoint, args.model)
+    except (WitnessError, OSError, ValueError) as error:
+        reason = str(error) if isinstance(error, WitnessError) else "Local witness input unavailable"
+        print(json.dumps({"roundTrip": "not_established", "reason": reason}))
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

@@ -577,7 +577,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
       if (request.kind === "complete") return { delivery: "queued" };
       return {};
     });
-    await act(async () => { await session.agent.start("scripted"); });
+    await act(async () => { await session.agent.start("scripted", "observed-codex"); });
     let polled: Promise<unknown> = Promise.resolve();
     act(() => { polled = session.agent.poll(); });
     await act(async () => { await checking.promise; });

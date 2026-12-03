@@ -22,6 +22,8 @@ pub(crate) mod http_relay;
 #[cfg(target_os = "macos")]
 pub(crate) mod supplier;
 #[cfg(target_os = "macos")]
+mod installation;
+#[cfg(target_os = "macos")]
 pub(crate) mod provider_store;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
@@ -38,3 +40,6 @@ mod live_runtime;
 
 #[cfg(all(target_os = "macos", feature = "native-smoke"))]
 pub(crate) mod session_fixture;
+
+#[cfg(test)]
+mod host_test_peer;

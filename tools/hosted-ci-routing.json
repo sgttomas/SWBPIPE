@@ -54,23 +54,10 @@
     },
     {
       "paths": [
-        "tools/agent_supplier_bundle.py",
-        "tools/agent_supplier_bundle_test.py",
         "tools/release/build_signed_app.py",
-        "tests/test_release_signed_build_script.py"
-      ],
-      "checks": [
-        "piping-python"
-      ]
-    },
-    {
-      "paths": [
-        "tools/agent_supplier_resource.py",
-        "tools/agent_supplier_resource_test.py",
-        "apps/desktop/src-tauri/resources/agent-supplier-pins.json",
+        "tests/test_release_signed_build_script.py",
         "docs/THIRD_PARTY_NOTICES.md",
-        "docs/third-party/codex-0.160.0-LICENSE.txt",
-        "docs/third-party/codex-0.160.0-NOTICE.txt"
+        "apps/desktop/src-tauri/tauri.conf.json"
       ],
       "checks": [
         "piping-python"

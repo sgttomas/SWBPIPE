@@ -26,7 +26,10 @@ const PROVIDER_SQL_V1:&str="CREATE TABLE provider(singleton INTEGER PRIMARY KEY 
 /// so the stored DDL is SQLite's own rewrite of version 1, byte for byte.
 const ADD_CONTEXT_WINDOW_SQL:&str="ALTER TABLE provider ADD COLUMN context_window INTEGER CHECK(context_window IS NULL OR context_window BETWEEN 8192 AND 131072)";
 const PROVIDER_SQL:&str="CREATE TABLE provider(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision TEXT NOT NULL,endpoint TEXT NOT NULL,model TEXT NOT NULL,account TEXT REFERENCES credentials(account), context_window INTEGER CHECK(context_window IS NULL OR context_window BETWEEN 8192 AND 131072))";
-const SCHEMA_VERSION: i64 = 2;
+// The executable is an installation setting. It can be selected before the
+// person configures a provider, and clearing a provider preserves that choice.
+const INSTALLATION_SQL: &str = "CREATE TABLE installation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),executable TEXT NOT NULL)";
+const SCHEMA_VERSION: i64 = 3;
 /// Person-entered context window bounds, in tokens: a selected policy bound,
 /// chosen with the relay's 2 MiB request cap (`relay_policy::REQUEST_BYTES`) in
 /// view. Tokens do not bound serialized bytes, so that byte cap still applies
@@ -44,6 +47,7 @@ pub enum Error {
     Corrupt,
     Busy,
     Stale,
+    InstallationChanged,
     NotConfigured,
     NewCredentialRequired,
     RecoveryRequired,
@@ -243,49 +247,35 @@ impl<K: Keychain> Store<K> {
         )
         .map_err(sql)?;
         db.busy_timeout(std::time::Duration::ZERO).map_err(sql)?;
-        let mut migrate = false;
-        if !created {
-            let app: i64 = db
-                .pragma_query_value(None, "application_id", |r| r.get(0))
-                .map_err(sql)?;
-            let version: i64 = db
-                .pragma_query_value(None, "user_version", |r| r.get(0))
-                .map_err(sql)?;
-            if app != APP_ID {
-                return Err(Error::Corrupt);
-            }
+        let previous = if created {
+            0
+        } else {
+            let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(sql)?;
             match version {
-                1 => {
-                    validate_schema_at(&db, 1, PROVIDER_SQL_V1)?;
-                    migrate = true;
-                }
+                1 => validate_schema_at(&db, 1, PROVIDER_SQL_V1)?,
+                2 => validate_schema_at(&db, 2, PROVIDER_SQL)?,
                 SCHEMA_VERSION => validate_schema(&db)?,
                 _ => return Err(Error::Corrupt),
             }
-        }
+            version
+        };
         db.execute_batch("PRAGMA trusted_schema=OFF;PRAGMA foreign_keys=ON;PRAGMA journal_mode=DELETE;PRAGMA synchronous=FULL;PRAGMA cache_size=-256;PRAGMA max_page_count=256;").map_err(sql)?;
-        if created {
-            let tx = db
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(sql)?;
-            tx.execute_batch(&format!(
-                "{CREDENTIALS_SQL};{PROVIDER_SQL_V1};{ADD_CONTEXT_WINDOW_SQL};PRAGMA user_version={SCHEMA_VERSION};"
-            ))
-            .map_err(sql)?;
-            tx.pragma_update(None, "application_id", APP_ID)
-                .map_err(sql)?;
-            tx.commit().map_err(sql)?;
-        } else if migrate {
-            // Version 1 to 2: the existing row keeps every value and gains a
-            // NULL window, which Start refuses until the person enters one.
-            let tx = db
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(sql)?;
-            validate_schema_at(&tx, 1, PROVIDER_SQL_V1)?;
-            tx.execute_batch(&format!(
-                "{ADD_CONTEXT_WINDOW_SQL};PRAGMA user_version={SCHEMA_VERSION};"
-            ))
-            .map_err(sql)?;
+        if previous < SCHEMA_VERSION {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql)?;
+            match previous {
+                0 => {
+                    tx.execute_batch(&format!("{CREDENTIALS_SQL};{PROVIDER_SQL_V1};")).map_err(sql)?;
+                    tx.pragma_update(None, "application_id", APP_ID).map_err(sql)?;
+                }
+                1 => validate_schema_at(&tx, 1, PROVIDER_SQL_V1)?,
+                2 => validate_schema_at(&tx, 2, PROVIDER_SQL)?,
+                _ => return Err(Error::Corrupt),
+            }
+            if previous < 2 {
+                tx.execute_batch(ADD_CONTEXT_WINDOW_SQL).map_err(sql)?;
+            }
+            tx.execute_batch(INSTALLATION_SQL).map_err(sql)?;
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(sql)?;
             tx.commit().map_err(sql)?;
         }
         validate_schema(&db)?;
@@ -311,6 +301,23 @@ impl<K: Keychain> Store<K> {
         let _lease = self.admission()?;
         let _gate = gate(&self.directory)?;
         snapshot(&self.db)
+    }
+    pub fn installation(&self) -> Result<Option<PathBuf>, Error> {
+        let _lease = self.admission()?;
+        let _gate = gate(&self.directory)?;
+        validate_schema(&self.db)?;
+        selected_executable(&self.db)
+    }
+    /// Preserve the path the person picked (including a symlink used by updates).
+    /// Executability and compatibility are determined anew by the supplier probe.
+    pub fn set_installation(&mut self, path: &Path) -> Result<(), Error> {
+        let _lease = self.admission()?;
+        let _gate = gate(&self.directory)?;
+        let path = installation_path(path).ok_or(Error::InvalidInput)?;
+        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql)?;
+        validate_schema(&tx)?;
+        tx.execute("INSERT INTO installation(singleton, executable) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET executable=excluded.executable", [path]).map_err(sql)?;
+        tx.commit().map_err(sql)
     }
     pub fn save(
         &mut self,
@@ -480,7 +487,14 @@ impl<K: Keychain> Store<K> {
         tx.commit().map_err(sql)?;
         Ok(committed)
     }
+    #[cfg(test)]
     pub fn load(&mut self, expected: &str) -> Result<LoadedProvider, Error> {
+        self.load_at(expected, None)
+    }
+    pub fn load_for_installation(&mut self, expected: &str, path: &Path) -> Result<LoadedProvider, Error> {
+        self.load_at(expected, Some(path))
+    }
+    fn load_at(&mut self, expected: &str, installation: Option<&Path>) -> Result<LoadedProvider, Error> {
         let _lease = self.admission()?;
         let _gate = gate(&self.directory)?;
         if !identifier(expected) {
@@ -491,6 +505,11 @@ impl<K: Keychain> Store<K> {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(sql)?;
         validate_schema(&tx)?;
+        if let Some(path) = installation {
+            if selected_executable(&tx)?.as_deref() != Some(path) {
+                return Err(Error::InstallationChanged);
+            }
+        }
         let current = stored(&tx)?.ok_or(Error::NotConfigured)?;
         matches_revision(Some(&current), Some(expected))?;
         // Settings saved before the field existed carry no window; nothing is
@@ -638,7 +657,8 @@ fn validate_schema_at(db: &Connection, schema_version: i64, provider_sql: &str) 
     let count: i64 = db
         .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
         .map_err(sql)?;
-    if count != 3 {
+    let expected_count = if schema_version >= 3 { 4 } else { 3 };
+    if count != expected_count {
         return Err(Error::Corrupt);
     }
     let temporary: i64 = db
@@ -647,7 +667,7 @@ fn validate_schema_at(db: &Connection, schema_version: i64, provider_sql: &str) 
     if temporary != 0 {
         return Err(Error::Corrupt);
     }
-    let expected = [
+    let mut expected = vec![
         (
             "index",
             "sqlite_autoindex_credentials_1",
@@ -655,8 +675,11 @@ fn validate_schema_at(db: &Connection, schema_version: i64, provider_sql: &str) 
             None,
         ),
         ("table", "credentials", "credentials", Some(CREDENTIALS_SQL)),
-        ("table", "provider", "provider", Some(provider_sql)),
     ];
+    if schema_version >= 3 {
+        expected.push(("table", "installation", "installation", Some(INSTALLATION_SQL)));
+    }
+    expected.push(("table", "provider", "provider", Some(provider_sql)));
     let mut statement = db
         .prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name")
         .map_err(sql)?;
@@ -684,6 +707,24 @@ fn validate_schema_at(db: &Connection, schema_version: i64, provider_sql: &str) 
     }
     Ok(())
 }
+fn installation_path(path: &Path) -> Option<&str> {
+    let text = path.to_str()?;
+    (path.is_absolute() && text.len() <= 4096 && !text.chars().any(char::is_control)).then_some(text)
+}
+
+fn selected_executable(db: &Connection) -> Result<Option<PathBuf>, Error> {
+    let mut stmt = db.prepare("SELECT singleton,executable FROM installation").map_err(sql)?;
+    let mut rows = stmt.query([]).map_err(sql)?;
+    let Some(row) = rows.next().map_err(sql)? else { return Ok(None) };
+    let id: i64 = row.get(0).map_err(sql)?;
+    let text: String = row.get(1).map_err(sql)?;
+    let path = PathBuf::from(text);
+    if id != 1 || installation_path(&path).is_none() || rows.next().map_err(sql)?.is_some() {
+        return Err(Error::Corrupt);
+    }
+    Ok(Some(path))
+}
+
 fn stored(db: &Connection) -> Result<Option<Stored>, Error> {
     let count: i64 = db
         .query_row("SELECT count(*) FROM provider", [], |r| r.get(0))
@@ -1496,6 +1537,29 @@ mod tests {
         let r = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
         assert!(matches!(Store::open(&f.0, k, r), Err(Error::Corrupt)));
     }
+    #[test]
+    fn a_version_two_provider_keeps_its_metadata_and_starts_with_no_selected_executable() {
+        let (f, mut store, keys) = setup();
+        let saved = store.save(None, "https://provider.example/v1", "model", 32768, key()).unwrap();
+        store.db.execute_batch("DROP TABLE installation;PRAGMA user_version=2;").unwrap();
+        let registry = store.registry.clone();
+        drop(store);
+        let mut migrated = Store::open(&f.0, keys.clone(), registry.clone()).unwrap();
+        assert_eq!(migrated.snapshot().unwrap(), saved);
+        assert_eq!(migrated.installation().unwrap(), None);
+        let path = f.0.join("an explicitly chosen link");
+        assert_eq!(migrated.set_installation(Path::new("codex")), Err(Error::InvalidInput));
+        migrated.set_installation(&path).unwrap();
+        drop(migrated);
+        let mut reopened = Store::open(&f.0, keys.clone(), registry).unwrap();
+        assert_eq!(reopened.installation().unwrap().as_deref(), Some(path.as_path()));
+        assert_eq!(reopened.load_for_installation(revision(&saved), &f.0.join("another")).unwrap_err(), Error::InstallationChanged);
+        assert_eq!(keys.0.lock().unwrap().loads, 0);
+        assert_eq!(reopened.load_for_installation(revision(&saved), &path).unwrap().model, "model");
+        reopened.clear(revision(&saved)).unwrap();
+        assert_eq!(reopened.installation().unwrap(), Some(path));
+    }
+
     /// A version 1 store, written as the previous build wrote it.
     fn version_one(f: &Fixture, row: Option<(&str, &str)>) {
         let path = f.0.join(DB_NAME);
@@ -1515,7 +1579,7 @@ mod tests {
         s.db.query_row("SELECT sql FROM sqlite_schema WHERE name='provider'", [], |r| r.get(0)).unwrap()
     }
     #[test]
-    fn fresh_and_migrated_stores_hold_the_same_version_two_schema() {
+    fn fresh_and_migrated_stores_hold_the_current_schema() {
         let (_f, fresh, _k) = setup();
         assert_eq!(ddl(&fresh), PROVIDER_SQL);
         let f = Fixture::new();
@@ -1566,7 +1630,7 @@ mod tests {
             .unwrap()
             .provider
             .unwrap();
-        s.db.execute_batch("ALTER TABLE provider DROP COLUMN context_window;PRAGMA user_version=1;").unwrap();
+        s.db.execute_batch("DROP TABLE installation;ALTER TABLE provider DROP COLUMN context_window;PRAGMA user_version=1;").unwrap();
         assert_eq!(ddl(&s), PROVIDER_SQL_V1);
         drop(s);
         let r = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");

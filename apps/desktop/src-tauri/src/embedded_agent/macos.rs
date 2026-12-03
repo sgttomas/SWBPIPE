@@ -1,5 +1,5 @@
 //! Explicit-start macOS supplier custody. No initializer, worker reuse or threads.
-//! Selected ARM pin/profile has bounded native EOF/app-death qualification.
+//! Qualification is specific to the supplier bytes, launch profile and architecture.
 //! Unknown scope standing retains the marker and refuses restart.
 use super::{http_relay::Endpoint, loopback::Loopback, process_scope, provider_store, sandbox, supplier};
 use crate::memory_pool::{Lease, LeasePurpose};
@@ -15,12 +15,9 @@ use std::time::{Duration, Instant};
 pub(crate) const STARTUP_BYTES: u64 = supplier::STARTUP_BYTES;
 const CAPABILITY_ENV: &str = "SWBPIPE_AGENT_RELAY_CAPABILITY";
 /// The supplier's own switch for its remote control transport, by which
-/// another device could drive the runtime. 0.160.0 starts remote control
-/// "disabled ephemeral" only when this is exactly "1" (and removes it from its
-/// own environment); its `remote_control` feature key is Removed and ignored,
-/// so no configuration line can do this. The name is internal to the supplier:
-/// recheck it on every supplier version. The host also ends the session on any
-/// reported status other than "disabled".
+/// another device could drive the runtime. This supplier-internal name is
+/// rechecked on every pin change. The host independently requires an actual
+/// disabled status before the first turn and ends on any other status.
 const REMOTE_CONTROL_DISABLED_ENV: &str = "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED";
 const CONFIG_BODY: &str = r#"model_provider = "swbpipe_relay"
 model_reasoning_effort = "low"
@@ -45,7 +42,6 @@ code_mode_host = false
 daemon_auto_start = false
 apps = false
 plugins = false
-multi_agent = false
 memories = false
 browser_use = false
 browser_use_external = false
@@ -55,21 +51,27 @@ view_image = false
 skill_search = false
 [tools.experimental_request_user_input]
 enabled = false
+[agents]
+enabled = false
+[skills]
+include_instructions = false
+[skills.bundled]
+enabled = false
 "#;
 
 /// JSON string escaping is a subset of TOML basic-string escaping for the
 /// accepted, control-free model identifier. No raw model text is interpolated.
 /// The supplier's fixed arguments. An explicit `--remote-control` would
 /// override the disabling variable, so nothing else is ever passed.
-const SUPPLIER_ARGS: [&str; 3] = ["app-server", "--listen", "stdio://"];
+const SUPPLIER_ARGS: [&str; 4] = ["--strict-config", "app-server", "--listen", "stdio://"];
 /// The supplier's whole command line, working directory and environment.
-fn supplier_command(root: &Path, capability: &str) -> Command {
+fn supplier_command(root: &Path, selected_executable: &Path, capability: &str) -> Command {
     let mut command = Command::new("/usr/bin/sandbox-exec");
     contain_environment(&mut command, root, capability);
     command
         .arg("-f")
         .arg(root.join("sandbox.sb"))
-        .arg(root.join("codex"))
+        .arg(selected_executable)
         .args(SUPPLIER_ARGS)
         .current_dir(root.join("work"));
     command
@@ -128,8 +130,7 @@ pub(crate) enum Error {
 // The provider credential never enters this module. The child receives only
 // the per-start loopback capability held by the private relay scope.
 pub(crate) struct LaunchConfig {
-    /// Trusted native app resource-directory resolution, never webview input.
-    pub resource_dir: PathBuf,
+    pub selected: supplier::SelectedSupplier,
     pub state_dir: PathBuf,
     pub model: String,
     /// The person's entered window from the loaded provider revision.
@@ -143,6 +144,7 @@ struct Runtime {
     scope: String,
     // Retain both loopback endpoints through original supplier-group cleanup.
     relay: Endpoint,
+    selected: supplier::SelectedSupplier,
     _lease: Arc<Lease>,
 }
 pub(crate) struct Prepared {
@@ -235,7 +237,7 @@ impl Runtime {
     }
 }
 pub(crate) fn prepare(config: LaunchConfig, lease: Lease) -> Result<Prepared, Error> {
-    // Before random/path/profile/config/copy/hash allocations.
+    // Reserve the launch state before allocating the private runtime and configuration.
     if lease.bytes() < STARTUP_BYTES || lease.purpose() != LeasePurpose::Ingress {
         return Err(Error::StartupReservation);
     }
@@ -244,8 +246,11 @@ pub(crate) fn prepare(config: LaunchConfig, lease: Lease) -> Result<Prepared, Er
     }
     let supplier_config = supplier_config(&config.model, config.context_window, config.relay.scope())?;
     let lease = Arc::new(lease);
-    let source = supplier::BundledSupplier::open(&config.resource_dir, lease.clone())
-        .map_err(Error::Supplier)?;
+    let selected = config.selected;
+    selected.recheck().map_err(Error::Supplier)?;
+    if selected.identity().standing == supplier::Standing::KnownBad {
+        return Err(Error::Supplier(supplier::Error::KnownBad));
+    }
     let scope = random_scope()?;
     let marker = claim_marker(&config.state_dir, &scope)?;
     // Fixed OS temp avoids inherited TMPDIR and the real home entirely.
@@ -259,6 +264,7 @@ pub(crate) fn prepare(config: LaunchConfig, lease: Lease) -> Result<Prepared, Er
         marker,
         scope,
         relay: config.relay,
+        selected,
         _lease: lease,
     };
     let result = (|| {
@@ -274,10 +280,19 @@ pub(crate) fn prepare(config: LaunchConfig, lease: Lease) -> Result<Prepared, Er
         ] {
             private_dir(&path)?;
         }
-        source
-            .copy_to(&root.join("codex"))
-            .map_err(Error::Supplier)?;
-        readonly_file(&root.join("config.toml"), supplier_config.as_bytes())?;
+        // The model's native metadata selects built-in tools independently of
+        // thread/start's dynamicTools. Give this relay model its own direct-only
+        // entry, even when its name also occurs in Codex's built-in catalog.
+        let mut model: serde_json::Value =
+            serde_json::from_str(include_str!("relay_model.json")).map_err(prepare_error)?;
+        model["slug"] = serde_json::json!(config.model);
+        model["display_name"] = serde_json::json!(config.model);
+        let models = serde_json::to_vec(&serde_json::json!({"models": [model]})).map_err(prepare_error)?;
+        let catalog_path = root.join("catalog.json");
+        readonly_file(&catalog_path, &models)?;
+        let catalog_path = serde_json::to_string(&catalog_path).map_err(prepare_error)?;
+        let config_text = format!("model_catalog_json = {catalog_path}\n{supplier_config}");
+        readonly_file(&root.join("config.toml"), config_text.as_bytes())?;
         symlink(
             root.join("config.toml"),
             root.join("home/codex/config.toml"),
@@ -287,7 +302,7 @@ pub(crate) fn prepare(config: LaunchConfig, lease: Lease) -> Result<Prepared, Er
             root,
             &root.join("home"),
             &root.join("work"),
-            &root.join("codex"),
+            runtime.selected.executable(),
             runtime.relay.scope(),
         )
         .map_err(|_| Error::InvalidPath)?;
@@ -326,8 +341,12 @@ impl Prepared {
             return Err(Error::Spawn);
         }
         let root = &runtime.root;
+        runtime.selected.recheck().map_err(Error::Supplier)?;
+        // Use the Darwin volume/inode pathname of the held installed file.
+        // A package manager replacing its symlink cannot redirect this exec.
+        let launch_path = runtime.selected.launch_path().map_err(Error::Supplier)?;
         let result = {
-            let mut command = supplier_command(root, runtime.relay.scope().capability());
+            let mut command = supplier_command(root, &launch_path, runtime.relay.scope().capability());
             command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -341,12 +360,19 @@ impl Prepared {
         };
         let child = result.map_err(|_| Error::Spawn)?;
         let observer = process_scope::Observer::new(&child);
-        Ok(Launched {
+        let mut launched = Launched {
             runtime: self.runtime.take(),
             child: Some(child),
             observer,
             outcome: None,
-        })
+        };
+        if let Err(error) = launched.recheck_selection() {
+            return match launched.close() {
+                CleanupOutcome::GroupStopped => Err(error),
+                CleanupOutcome::Unknown => Err(Error::StaleScope),
+            };
+        }
+        Ok(launched)
     }
 }
 impl Drop for Prepared {
@@ -461,6 +487,9 @@ fn stop_owned_group(child: &mut Child) -> bool {
     }
 }
 impl Launched {
+    pub(crate) fn recheck_selection(&self) -> Result<(), Error> {
+        self.runtime.as_ref().ok_or(Error::Spawn)?.selected.recheck().map_err(Error::Supplier)
+    }
     pub(crate) fn work_dir(&self) -> Option<PathBuf> {
         self.runtime.as_ref().map(|r| r.root.join("work"))
     }
@@ -618,7 +647,9 @@ mod tests {
     #[test]
     fn supplier_command_has_exactly_the_fixed_arguments_and_environment() {
         let root = Path::new("/private/invented-root");
-        let command = supplier_command(root, "invented-capability");
+        let record: serde_json::Value = serde_json::from_str(include_str!("../../resources/agent-runtime-checks/codex.json")).unwrap();
+        assert_eq!(record["controls"]["swbpipe-codex-embedded-private-stdio-v1"]["arguments"], serde_json::json!(SUPPLIER_ARGS));
+        let command = supplier_command(root, Path::new("/.vol/123/456"), "invented-capability");
         assert_eq!(command.get_program(), "/usr/bin/sandbox-exec");
         let args: Vec<&str> = command.get_args().map(|a| a.to_str().unwrap()).collect();
         assert_eq!(
@@ -626,7 +657,8 @@ mod tests {
             [
                 "-f",
                 "/private/invented-root/sandbox.sb",
-                "/private/invented-root/codex",
+                "/.vol/123/456",
+                "--strict-config",
                 "app-server",
                 "--listen",
                 "stdio://"
@@ -654,13 +686,17 @@ mod tests {
         let endpoint = relay.endpoint().unwrap();
         let capability = endpoint.scope().capability().to_owned();
         let lease = registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap();
+        let backing = Arc::new(lease);
+        let selected = supplier::SelectedSupplier::for_launch_test(Path::new("/bin/echo"), backing.clone()).unwrap();
+        let expected_path = selected.launch_path().unwrap();
         let prepared = Prepared {
             runtime: Some(Runtime {
                 root: root.join("runtime"),
                 marker: root.join("never-created.scope"),
                 scope: "invented-scope".into(),
                 relay: endpoint,
-                _lease: Arc::new(lease),
+                selected,
+                _lease: backing,
             }),
         };
         let runtime_root = root.join("runtime");
@@ -692,7 +728,8 @@ mod tests {
             [
                 "-f".to_owned(),
                 format!("{r}/sandbox.sb"),
-                format!("{r}/codex"),
+                expected_path.to_str().unwrap().to_owned(),
+                "--strict-config".to_owned(),
                 "app-server".to_owned(),
                 "--listen".to_owned(),
                 "stdio://".to_owned(),
@@ -718,6 +755,30 @@ mod tests {
         assert_eq!(envs, expected);
         stop_relay(&mut relay);
         let _ = fs::remove_dir_all(root);
+    }
+    #[test]
+    fn replaced_installation_link_is_refused_before_spawn() {
+        let root = fixture();
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let mut relay = ready_relay(&registry);
+        let path = root.join("selected");
+        symlink("/bin/echo", &path).unwrap();
+        let lease = Arc::new(registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap());
+        let selected = supplier::SelectedSupplier::for_launch_test(&path, lease.clone()).unwrap();
+        let scope_dir = root.join("runtime");
+        private_dir(&scope_dir).unwrap();
+        let prepared = Prepared { runtime: Some(Runtime {
+            root: scope_dir.clone(), marker: claim_marker(&root, "fixture").unwrap(),
+            scope: "fixture".into(), relay: relay.endpoint().unwrap(), selected, _lease: lease,
+        }) };
+        fs::remove_file(&path).unwrap();
+        symlink("/bin/false", &path).unwrap();
+        let result = prepared.spawn_with(false, |_| panic!("a replaced selection must not be spawned"));
+        assert!(matches!(result, Err(Error::Supplier(supplier::Error::Changed))));
+        assert!(!scope_dir.exists());
+        assert!(!root.join("embedded-agent.scope").exists());
+        stop_relay(&mut relay);
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn contained_child_inherits_nothing_from_the_application_environment() {
@@ -749,6 +810,11 @@ mod tests {
         expected.sort();
         assert_eq!(seen, expected);
     }
+    fn test_supplier(registry: &SolveJobRegistry) -> supplier::SelectedSupplier {
+        supplier::SelectedSupplier::for_launch_test(Path::new("/bin/echo"),
+            Arc::new(registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap())).unwrap()
+    }
+
     #[test]
     fn invalid_configuration_is_refused_before_runtime_or_marker_creation() {
         let state = fixture();
@@ -757,7 +823,7 @@ mod tests {
         let lease = registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap();
         let result = prepare(
             LaunchConfig {
-                resource_dir: state.join("never-opened"),
+                selected: test_supplier(&registry),
                 state_dir: state.clone(),
                 model: "bad\nmodel".into(),
                 context_window: 32768,
@@ -780,7 +846,7 @@ mod tests {
         let lease = registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap();
         let result = prepare(
             LaunchConfig {
-                resource_dir: state.join("never-opened"),
+                selected: test_supplier(&registry),
                 state_dir: state.clone(),
                 model: "invented-model".into(),
                 context_window: 32768,
@@ -801,14 +867,19 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn missing_bundled_supplier_is_refused_before_marker_creation() {
+    fn stale_selected_supplier_is_refused_before_marker_creation() {
         let state = fixture();
         let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
         let mut relay = ready_relay(&registry);
         let lease = registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap();
+        let path = state.join("chosen");
+        symlink("/bin/echo", &path).unwrap();
+        let selected = supplier::SelectedSupplier::for_launch_test(&path,
+            Arc::new(registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap())).unwrap();
+        fs::remove_file(path).unwrap();
         let result = prepare(
             LaunchConfig {
-                resource_dir: state.join("missing-resources"),
+                selected,
                 state_dir: state.clone(),
                 model: "invented-model".into(),
                 context_window: 32768,
@@ -818,7 +889,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(Error::Supplier(supplier::Error::UnavailableResource))
+            Err(Error::Supplier(supplier::Error::Changed))
         ));
         assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
         stop_relay(&mut relay);
@@ -834,17 +905,17 @@ mod tests {
         assert_ne!(CleanupOutcome::Unknown, CleanupOutcome::GroupStopped);
     }
     #[test]
-    #[ignore = "manager-owned pinned supplier/profile probe"]
-    fn pinned_supplier_initializes_under_the_profile() {
-        let resources =
-            std::env::var_os("SWBPIPE_CODEX_RESOURCES").expect("selected app resource directory");
+    #[ignore = "selected installed supplier/profile probe"]
+    fn selected_supplier_initializes_under_the_profile() {
+        let executable = PathBuf::from(std::env::var_os("SWBPIPE_CODEX_EXECUTABLE").expect("selected Codex executable"));
         let state = fixture();
         let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
         let lease = registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap();
         let mut relay = ready_relay(&registry);
         let prepared = prepare(
             LaunchConfig {
-                resource_dir: resources.into(),
+                selected: supplier::SelectedSupplier::open(&executable,
+                    Arc::new(registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap())).unwrap(),
                 state_dir: state.clone(),
                 model: "invented-native-probe-model".into(),
                 context_window: 32768,
@@ -884,8 +955,9 @@ mod tests {
             "isolated no-credential supplier did not initialize"
         );
         let frame = frame.unwrap();
-        assert_eq!(frame.value["id"], 1);
-        assert!(frame.value["result"].is_object());
+        let value: serde_json::Value = serde_json::from_str(&frame.raw).unwrap();
+        assert_eq!(value["id"], 1);
+        assert!(value["result"].is_object());
         stop_relay(&mut relay);
         fs::remove_dir_all(state).unwrap();
     }

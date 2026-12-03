@@ -9,6 +9,9 @@
 use serde_json::{json, Map, Number, Value};
 use std::collections::{HashMap, HashSet};
 
+pub const NAMESPACE: &str = "swbpipe";
+pub const NAMESPACE_DESCRIPTION: &str = "SWBPIPE tools.";
+
 // The one runtime catalog (DEL-16-06 governs its requirements); the registered
 // check tools/agent_catalog_resource.py binds its bytes to the host-witness pin.
 const SOURCE: &str = include_str!("../../resources/agent-capability-catalog.json");
@@ -218,7 +221,7 @@ impl Catalog {
         self.tools[tool.name()].effect
     }
 
-    /// Standalone stock app-server declarations; outputs remain internal.
+    /// Function declarations inside the host namespace; outputs remain internal.
     pub fn declarations(&self) -> Vec<Value> {
         Tool::ALL.into_iter().map(|tool| {
             let d = &self.tools[tool.name()];
@@ -1102,7 +1105,7 @@ mod tests {
         let catalog = Catalog::load().unwrap();
         let params = json!({"model":"m".repeat(256), "modelProvider":"p".repeat(256), "cwd":"c".repeat(1024),
             "baseInstructions":"b".repeat(super::super::protocol::MAX_CONTROL_BYTES), "ephemeral":true,
-            "sandbox":"read-only", "approvalPolicy":"never", "environments":[], "dynamicTools":catalog.declarations()});
+            "sandbox":"read-only", "approvalPolicy":"never", "environments":[], "dynamicTools":[{"type":"namespace","name":NAMESPACE,"description":NAMESPACE_DESCRIPTION,"tools":catalog.declarations()}]});
         let frame = json!({"jsonrpc":"2.0", "id":u64::MAX, "method":"thread/start", "params":params});
         let bytes = serde_json::to_vec(&frame).unwrap().len();
         assert!(bytes < super::super::framing::MAX_FRAME_BYTES, "{bytes}");

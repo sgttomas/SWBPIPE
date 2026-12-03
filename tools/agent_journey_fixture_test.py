@@ -13,9 +13,9 @@ from tools import agent_journey_fixture as fixture  # noqa: E402
 
 BASIS = {"workspaceHandle": "w" * 48, "applicationGeneration": 1, "modelRevision": 1,
          "modelHash": {"value": "a" * 64}, "stateId": None, "runId": None}
-TOOLS = [{"type": "function", "name": name} for name in (
+TOOLS = [{"type": "namespace", "name": "swbpipe", "tools": [{"type": "function", "name": name} for name in (
     "swbpipe_read_model_summary", "swbpipe_read_nodes", "swbpipe_read_records", "swbpipe_propose_operations",
-    "swbpipe_observe_proposal", "swbpipe_solve", "swbpipe_read_results")]
+    "swbpipe_observe_proposal", "swbpipe_solve", "swbpipe_read_results")]}]
 
 
 def user(text):
@@ -373,7 +373,7 @@ def test_retained_custody_latches_the_host(tmp_path, monkeypatch):
     fixture.retain(FakeApp(), tmp_path / "run")
     record = json.loads(latch.read_text())
     assert set(record) == {"appPid", "output", "at"}
-    monkeypatch.setattr(sys, "argv", ["agent_journey_fixture.py", "--app", "x", "--process-probe", "x", "--boundary-probe", "x",
+    monkeypatch.setattr(sys, "argv", ["agent_journey_fixture.py", "--app", "x", "--executable", "/invented/codex", "--process-probe", "x", "--boundary-probe", "x",
                                       "--mode", "stub", "--output", str(tmp_path / "next")])
     # Checked under the host lock, before any key is read or run state created.
     assert fixture.main() == 2 and not (tmp_path / "next").exists()
@@ -394,3 +394,24 @@ def test_the_driver_calls_no_command_that_could_apply():
     driver = fixture.DRIVER.read_text()
     assert set(re.findall(r'call\("([a-z_]+)"', driver)) == {"native_smoke_log", "native_smoke_menu", "native_smoke_plan", "native_smoke_finish"}
     assert "invoke(" not in driver.replace("ipc.invoke(command", "")
+
+
+def test_the_over_bound_scenario_answers_turn_one_with_a_catalog_call_over_the_bound():
+    script = fixture.Script(fixture.TURNS, "over-bound")
+    first = ask(script, [user(fixture.TURNS[0])])
+    assert (first["type"], first["name"]) == ("function_call", "swbpipe_read_model_summary")
+    # The host measures the arguments' raw JSON; it must exceed the catalog's bound.
+    assert len(json.dumps(first["arguments"])) > fixture.argument_bound() == 28672
+    # A call over the bound must never be answered; if it were, the turn ends here.
+    after = ask(script, [user(fixture.TURNS[0]), output({"status": "ok", "basis": BASIS})])
+    assert after["type"] == "message" and script.failures == ["a call over the argument bound was answered"]
+    # Without the option, turn 1 is the W9-A summary read, as before.
+    assert ask(fixture.Script(fixture.TURNS), [user(fixture.TURNS[0])])["arguments"] == {}
+
+
+def test_the_over_bound_judge_wants_the_steps_and_the_exact_sentence():
+    seen = {"steps": fixture.OVER_BOUND_STEPS, "stated_ending": {"alert": fixture.OVER_BOUND_SENTENCE}}
+    assert fixture.judge_over_bound(seen) == []
+    assert fixture.judge_over_bound({**seen, "stated_ending": {"alert": "The agent protocol session ended with an error."}})
+    assert fixture.judge_over_bound({**seen, "steps": fixture.OVER_BOUND_STEPS[:2]})
+    assert fixture.judge_over_bound({**seen, "error": "over-bound turn: timed out"})
