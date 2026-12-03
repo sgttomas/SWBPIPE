@@ -863,8 +863,8 @@ when it is an empty list:
 Each named case must be a load case of the model, not a combination, without a test
 condition, and named in one role only. A candidate must meet the candidate rules of the
 [theory note](../theory/hanger_sizing.md#candidates). In short, it must act on one
-translational DOF, have no skew direction and no other support on its node and DOF,
-and must not be referenced by another model object. On a load/reference-state document
+translational DOF, its record must carry no direction, it must have no other support on its
+node and DOF, and it must not be referenced by another model object. On a load/reference-state document
 it must also be active and unmoved in every named case.
 
 **The headless runner.** Build `openpipestress-runner` as the

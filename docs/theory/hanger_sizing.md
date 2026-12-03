@@ -84,7 +84,7 @@ A candidate is a support of the model that:
   declares (its top-level stiffness or else its hanger's, as the solver takes it). A
   single restraint whose stiffness declares another DOF acts on two, and is refused
   (`HANGER_SIZING_CANDIDATE_DOF_UNSUPPORTED`);
-- has no skew direction;
+- has a record that carries no direction;
 - is not nonlinear, a snubber or an anchor;
 - shares its node and DOF with no other support. "Shares" counts every DOF another
   support acts on: its rigid restraints, its nonlinear DOF, and its stiffness DOF,
@@ -388,7 +388,7 @@ full ordinary publication, which the sizing then discards.
 
 - **The installed position** is the drawn geometry. Settled-position and
   erection-offset settings are not offered.
-- **Candidates** have a single translational DOF, with no skew direction.
+- **Candidates** have a single translational DOF, and their records carry no direction.
 - **The weight case's own support state** forms W.
 - **The exact pressure route** is sized as the pressure-free route is. Sizing adds no
   pressure mechanics: every pressure effect in a sized value is the derived solves' own.
