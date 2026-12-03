@@ -529,7 +529,8 @@ export function EngineeringTable(props: Props) {
   // B2: beneath the footer at full width, also in the compact grid, never inside its 28 px status rail.
   const outcomeRegion = outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
     control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)}
-    onKeyDown={regionKeyDown} keepFocusOnPointer /> : null;
+    onKeyDown={regionKeyDown} keepFocusOnPointer capProperty={bounded ? "--table-outcome-cap" : undefined}
+    avoid={() => [root.current?.querySelector("[data-editor-anchor]")?.closest('[role="row"]') ?? null, root.current?.querySelector('button[data-table-action="apply"]') ?? null]} /> : null;
   return <div className={`engineering-table${bounded ? " bounded" : ""}${props.compact ? " compact-table" : ""}`} ref={root} data-table-owner={ownerId}
     onFocusCapture={(event) => {
       const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-column-index]");

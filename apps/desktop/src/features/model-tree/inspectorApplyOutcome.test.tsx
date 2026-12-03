@@ -11,7 +11,7 @@ import { buildBlankLocalModelDocument } from "../../services/projectService";
 import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectFindingsInPopover, expectPopoverByKeyboard, expectPopoverClosedToDetails, expectWindowDetailsByKeyboard, finding, refusedWith, stubPopoverApi, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { entityKey } from "../workspace/selectionState";
 import { PropertyInspector } from "./PropertyInspector";
 
@@ -341,7 +341,7 @@ describe("the floor (Agent 0's ruling after the stopped last launch, (a)): the I
       }
       expect(region.compareDocumentPosition(screen.getByTestId("apply-editor-intent-inline")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(region.nextElementSibling).toBe(screen.getByTestId("queue-editor-intent"));
-      expect([...region.children].map((child) => child.className)).toEqual(["apply-outcome-text", "apply-outcome-details", "apply-outcome-close"]);
+      expect([...region.children].filter((child) => !child.hasAttribute("popover")).map((child) => child.className)).toEqual(["apply-outcome-text", "apply-outcome-details", "apply-outcome-close"]);
       // Focus moving into Details or Close scrolls neither the form nor the region (what is drawn is the relaunch's).
       act(() => screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!.focus());
       act(() => screen.getByTestId("inspector-apply-outcome-close").focus());
@@ -387,5 +387,106 @@ describe("the floor (Agent 0's ruling after the stopped last launch, (a)): the I
     expect(css).toMatch(/^\.inspector-view-tabs\.scrolls-with-form \{ position: relative; \}/m);
     expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-close \{ grid-column: 2; grid-row: 2; \}/m);
     expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-text \{ grid-column: 1 \/ -1; \}/m);
+  });
+});
+
+describe("the findings' popover at the Inspector (Agent 0's ruling after the stopped last launch, (b))", () => {
+  const several = refusedWith(finding("A", "a", "Do b."), finding("B", "b"), finding("C", "c"));
+  it("with too little room under the cap, Details opens the findings in a popover anchored to the region; Escape returns to Details", async () => {
+    const api = stubPopoverApi();
+    const restore = at3619(() => 141);
+    try {
+      await pressInPane(several);
+      // The cap is 80 px and the region's content 80 px: no room, under three lines of findings.
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!);
+      expectFindingsInPopover("inspector-apply-outcome");
+      expect(api.shown).toEqual([screen.getByTestId("inspector-apply-outcome-popover")]);
+      fireEvent.keyDown(screen.getByTestId("inspector-apply-outcome-popover"), { key: "Escape" });
+      expectPopoverClosedToDetails("inspector-apply-outcome");
+      expect(api.hidden).toContain(screen.getByTestId("inspector-apply-outcome-popover"));
+      expect(screen.getByTestId("editor-intent-value")).toHaveValue("Renamed node");
+    } finally { restore(); api.restore(); }
+  });
+  it("the keyboard: Tab to Details, Enter opens, Escape returns", async () => {
+    const api = stubPopoverApi();
+    const restore = at3619(() => 141);
+    try {
+      await pressInPane(several);
+      expectPopoverByKeyboard("inspector-apply-outcome");
+    } finally { restore(); api.restore(); }
+  });
+  it("the popover's Close and Details pressed again each close it and return to Details", async () => {
+    const api = stubPopoverApi();
+    const restore = at3619(() => 141);
+    try {
+      await pressInPane(several);
+      const summary = () => screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!;
+      fireEvent.click(summary());
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-popover-close"));
+      expectPopoverClosedToDetails("inspector-apply-outcome");
+      fireEvent.click(summary());
+      expectFindingsInPopover("inspector-apply-outcome");
+      act(() => summary().focus());
+      fireEvent.click(summary());
+      expectPopoverClosedToDetails("inspector-apply-outcome");
+    } finally { restore(); api.restore(); }
+  });
+  it("the region closing closes it: by the region's Close (focus to Apply, as Close does), and by the next press's outcome", async () => {
+    const api = stubPopoverApi();
+    const restore = at3619(() => 141);
+    try {
+      const { again } = await pressInPane(several);
+      const summary = () => screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!;
+      fireEvent.click(summary());
+      const popover = screen.getByTestId("inspector-apply-outcome-popover");
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
+      expect(screen.queryByTestId("inspector-apply-outcome-popover")).toBeNull();
+      expect(api.hidden).toContain(popover);
+      expect(document.activeElement).toBe(screen.getByTestId("apply-editor-intent-inline"));
+      await again(several);
+      fireEvent.click(summary());
+      expectFindingsInPopover("inspector-apply-outcome");
+      await again(refusedWith(finding("D", "d"), finding("E", "e")));
+      expect(screen.getByTestId("inspector-apply-outcome-popover").dataset.open).toBeUndefined();
+      expect(screen.getByTestId("inspector-apply-outcome-popover").querySelector("p")).toBeNull();
+    } finally { restore(); api.restore(); }
+  });
+  it("the threshold: inline where the room holds all the findings or at least three of their lines; the popover otherwise", async () => {
+    const api = stubPopoverApi();
+    // The cap is the least of 12rem (192 px), 30vh and the measured 209 px: 192 px.
+    const ceiling = Math.min(12 * 16, 0.3 * window.innerHeight, 300 - 10 - 28 - 52 - 1);
+    let content = ceiling - 20;
+    const restore = at3619(() => 300, () => content);
+    try {
+      // 20 px of room: one finding of 16 px fits whole, inline.
+      await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      const details = () => screen.getByTestId("inspector-apply-outcome-details") as HTMLDetailsElement;
+      fireEvent.click(details().querySelector("summary")!);
+      expect(details().open).toBe(true);
+      expect(screen.getByTestId("inspector-apply-outcome-popover").dataset.open).toBeUndefined();
+      cleanup();
+      // 20 px of room, three findings (48 px), under three lines (3 x 15.6 px): the popover.
+      await pressInPane(several);
+      fireEvent.click(details().querySelector("summary")!);
+      expectFindingsInPopover("inspector-apply-outcome");
+      cleanup();
+      // 50 px of room holds three lines: inline.
+      content = ceiling - 50;
+      await pressInPane(several);
+      fireEvent.click(details().querySelector("summary")!);
+      expect(details().open).toBe(true);
+      expect(api.shown).toHaveLength(1);
+    } finally { restore(); api.restore(); }
+  });
+  it("where the popover API is absent, Details opens the findings inline with its own scroll; it never opens nothing", async () => {
+    const restore = at3619(() => 141);
+    try {
+      await pressInPane(several);
+      const details = screen.getByTestId("inspector-apply-outcome-details") as HTMLDetailsElement;
+      fireEvent.click(details.querySelector("summary")!);
+      expect(details.open).toBe(true);
+      expect([...details.querySelectorAll(":scope > p")].map((item) => item.textContent)).toHaveLength(3);
+      expect(screen.getByTestId("inspector-apply-outcome-popover").dataset.open).toBeUndefined();
+    } finally { restore(); }
   });
 });

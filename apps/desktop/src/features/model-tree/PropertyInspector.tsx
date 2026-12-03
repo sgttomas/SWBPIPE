@@ -1288,7 +1288,8 @@ export function PropertyInspector({
                     is bounded with its own scroll (styles.css), so an opened Details cannot cover the task. */}
                 {applyOutcome ? (
                   <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
-                    control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
+                    control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)}
+                    capProperty="--inspector-outcome-cap" avoid={() => Array.from(taskFooterRef.current?.querySelectorAll(":scope > button") ?? [])} />
                 ) : null}
                 <button
                   data-testid="queue-editor-intent"

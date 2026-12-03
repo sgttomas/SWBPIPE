@@ -9,7 +9,8 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ApplyOutcome } from "../applyOutcome";
 import { entityKey } from "../selectionState";
-import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../../test-support/applyOutcomes";
+import { APPLIED, expectBroughtIntoViewOnce, expectFindingsInPopover, expectPopoverByKeyboard, expectPopoverClosedToDetails, expectWindowDetailsByKeyboard, finding, refusedWith, stubPopoverApi, watchScrollIntoView, WINDOW } from "../../../test-support/applyOutcomes";
+import { placeOutcomePopover } from "../ApplyOutcomeRegion";
 import { EngineeringTable, type TableApplyResult } from "./EngineeringTable";
 import { nodeCoordinateColumns } from "./modelTableAdapter";
 import type { TableRow } from "./tableState";
@@ -304,6 +305,7 @@ const tableSizes = (table: () => number, regionContent = () => 95) => {
 };
 const tableCap = () => screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap");
 const twoFindings = refusedWith(finding("A", "a", "Do b."), finding("B", "b"));
+const summary = () => screen.getByTestId("table-apply-outcome-details").querySelector("summary")!;
 
 describe("the floor at a bounded table (Agent 0's ruling after the stopped last launch, (a))", () => {
   it("the region is never capped below its first line, Details and Close", async () => {
@@ -320,5 +322,116 @@ describe("the floor at a bounded table (Agent 0's ruling after the stopped last 
       await press(twoFindings, undefined, true);
       expect(tableCap()).toBe(`${200 - 29 - 32 - 36 - 1}px`);
     } finally { restore(); }
+  });
+});
+
+describe("the findings' popover at a bounded table (Agent 0's ruling after the stopped last launch, (b))", () => {
+  it("the compact grid: with too little room, Details opens the popover; Escape returns to Details and leaves the edit open", async () => {
+    const api = stubPopoverApi();
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      // A cap of 102 px around 95 px of content: 7 px of room, under the two findings (32 px) and three lines.
+      fireEvent.click(summary());
+      expectFindingsInPopover("table-apply-outcome");
+      fireEvent.keyDown(screen.getByTestId("table-apply-outcome-popover"), { key: "Escape" });
+      expectPopoverClosedToDetails("table-apply-outcome");
+      // Escape there is the popover's, not the cell's Cancel.
+      expect(input()).toHaveValue("42");
+    } finally { restore(); api.restore(); }
+  });
+  it("the compact grid's keyboard: Tab to Details, Enter opens, Escape returns, the edit still open", async () => {
+    const api = stubPopoverApi();
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      expectPopoverByKeyboard("table-apply-outcome");
+      expect(input()).toHaveValue("42");
+    } finally { restore(); api.restore(); }
+  });
+  it("the edit ending closes it: the table's Cancel ends the edit, and the region and its popover go with it", async () => {
+    const api = stubPopoverApi();
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      fireEvent.click(summary());
+      const popover = screen.getByTestId("table-apply-outcome-popover");
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("textbox", { name: "n:0 X [m]" })).toBeNull();
+      expect(screen.queryByTestId("table-apply-outcome-popover")).toBeNull();
+      expect(api.hidden).toContain(popover);
+    } finally { restore(); api.restore(); }
+  });
+  it("the region's Close closes it, as Close closes the region", async () => {
+    const api = stubPopoverApi();
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      fireEvent.click(summary());
+      const popover = screen.getByTestId("table-apply-outcome-popover");
+      fireEvent.click(screen.getByTestId("table-apply-outcome-close"));
+      expect(screen.queryByTestId("table-apply-outcome-popover")).toBeNull();
+      expect(api.hidden).toContain(popover);
+      expect(input()).toHaveValue("42");
+    } finally { restore(); api.restore(); }
+  });
+  it("the Table view's bounded table: the popover where the room is short, inline Details where it holds the findings", async () => {
+    const api = stubPopoverApi();
+    let content = 95;
+    const restore = tableSizes(() => 200, () => content);
+    try {
+      await press(twoFindings, undefined, false, true);
+      expect(screen.getByTestId("engineering-table").classList.contains("compact-table")).toBe(false);
+      fireEvent.click(summary());
+      expectFindingsInPopover("table-apply-outcome");
+      cleanupHarness();
+      // 102 - 62 = 40 px of room holds both findings (32 px): inline.
+      content = 62;
+      await press(twoFindings, undefined, false, true);
+      fireEvent.click(summary());
+      expect((screen.getByTestId("table-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+      expect(screen.getByTestId("table-apply-outcome-popover").dataset.open).toBeUndefined();
+    } finally { restore(); api.restore(); }
+  });
+  it("where the popover API is absent, the compact grid's Details opens inline with its own scroll; it never opens nothing", async () => {
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      fireEvent.click(summary());
+      expect((screen.getByTestId("table-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+    } finally { restore(); }
+  });
+  it("an unbounded table has no cap and no popover", async () => {
+    const api = stubPopoverApi();
+    try {
+      await press(twoFindings);
+      expect(screen.queryByTestId("table-apply-outcome-popover")).toBeNull();
+      fireEvent.click(summary());
+      expect((screen.getByTestId("table-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+    } finally { api.restore(); }
+  });
+});
+
+describe("where the popover is placed (Agent 0's ruling: above the region where that clears Apply and the edited row, otherwise below)", () => {
+  const view = { width: 1280, height: 768 };
+  const size = { width: 480, height: 100 };
+  it("3618's compact grid: the edited row and the rail's Apply lie directly above the region, so it goes above them", () => {
+    const region = { top: 645, bottom: 744, left: 56, right: 896 };
+    const row = { top: 576, bottom: 612, left: 56, right: 896 };
+    const apply = { top: 614, bottom: 641, left: 800, right: 850 };
+    expect(placeOutcomePopover(region, size, [row, apply], view)).toEqual({ top: 576 - 6 - 100, left: 56 });
+  });
+  it("3619's Inspector: Apply lies below the region, so it goes directly above it", () => {
+    const region = { top: 607, bottom: 690, left: 908, right: 1226 };
+    const apply = { top: 698, bottom: 725, left: 1150, right: 1226 };
+    // Aligned to the region's left edge it would run past the window's side (908 + 480 > 1272): moved in to 792.
+    expect(placeOutcomePopover(region, size, [apply], view)).toEqual({ top: 607 - 6 - 100, left: 1280 - 8 - 480 });
+  });
+  it("where above does not fit the window, below; where nothing clears, the place that covers least, inside the window", () => {
+    expect(placeOutcomePopover({ top: 40, bottom: 80, left: 100, right: 500 }, size, [], view)).toEqual({ top: 86, left: 100 });
+    const everywhere = { top: 0, bottom: 768, left: 0, right: 1280 };
+    const placed = placeOutcomePopover({ top: 300, bottom: 340, left: 100, right: 500 }, size, [everywhere], view);
+    expect(placed.top).toBeGreaterThanOrEqual(8);
+    expect(placed.left + size.width).toBeLessThanOrEqual(1280 - 8);
   });
 });

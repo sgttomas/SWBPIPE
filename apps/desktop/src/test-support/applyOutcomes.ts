@@ -84,3 +84,65 @@ export function expectBroughtIntoViewOnce(watch: ReturnType<typeof watchScrollIn
   expect(calls[0].focused).toBe(control);
   expect(document.activeElement).toBe(control);
 }
+
+/** jsdom has no popover API (the product's web view has it; the table's Info uses it): a stand-in for `showPopover` and
+ * `hidePopover` on HTMLElement's prototype that records each call. `restore` takes it away, so a case without it sees the
+ * API absent, as the product's typeof guard does. */
+export function stubPopoverApi() {
+  const prototype = HTMLElement.prototype as { showPopover?: unknown; hidePopover?: unknown };
+  const shown: Element[] = [];
+  const hidden: Element[] = [];
+  const open = new Set<Element>();
+  prototype.showPopover = function (this: Element) { shown.push(this); open.add(this); };
+  prototype.hidePopover = function (this: Element) { hidden.push(this); open.delete(this); };
+  // jsdom's selector engine does not know :popover-open (the table's Info asks it once the API is there).
+  const matches = Element.prototype.matches;
+  Element.prototype.matches = function (this: Element, selectors: string) { return selectors === ":popover-open" ? open.has(this) : matches.call(this, selectors); };
+  return { shown, hidden, restore: () => { delete prototype.showPopover; delete prototype.hidePopover; Element.prototype.matches = matches; } };
+}
+
+/** Agent 0's ruling after the stopped last launch, (b): the findings open in the region's popover with the same words as
+ * its Details, focus in the popover, Details marked expanded and itself left closed. */
+export function expectFindingsInPopover(testId: string) {
+  const details = screen.getByTestId(`${testId}-details`) as HTMLDetailsElement;
+  const summary = details.querySelector("summary")!;
+  const popover = screen.getByTestId(`${testId}-popover`);
+  expect(popover.dataset.open).toBe("true");
+  expect(popover.getAttribute("popover")).toBe("manual");
+  expect([...popover.querySelectorAll(":scope > p")].map((item) => item.textContent))
+    .toEqual([...details.querySelectorAll(":scope > p")].map((item) => item.textContent));
+  expect(document.activeElement).toBe(popover);
+  expect(details.open).toBe(false);
+  expect(summary.getAttribute("aria-expanded")).toBe("true");
+  expect(summary.getAttribute("aria-controls")).toBe(popover.id);
+}
+
+/** The popover closed and focus returned to Details. */
+export function expectPopoverClosedToDetails(testId: string) {
+  const popover = screen.getByTestId(`${testId}-popover`);
+  expect(popover.dataset.open).toBeUndefined();
+  expect(popover.querySelector("p")).toBeNull();
+  const summary = screen.getByTestId(`${testId}-details`).querySelector("summary")!;
+  expect(summary.hasAttribute("aria-expanded")).toBe(false);
+  expect(document.activeElement).toBe(summary);
+}
+
+/** The keyboard's way (Agent 0's ruling): Tab to Details (its place in the document's sequential order, as
+ * expectWindowDetailsByKeyboard reads it), Enter opens the popover (the key reaches the summary with its default not
+ * prevented; the opening is the click a browser's summary makes of it), Escape returns to Details. */
+export function expectPopoverByKeyboard(testId: string) {
+  const summary = screen.getByTestId(`${testId}-details`).querySelector("summary")!;
+  const sequential = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")]
+    .filter((element) => element.getAttribute("tabindex") !== "-1" && !(element as HTMLButtonElement).disabled && !element.closest("[hidden], [inert]"));
+  expect(sequential).toContain(summary);
+  act(() => summary.focus());
+  const down = createEvent.keyDown(summary, { key: "Enter" });
+  fireEvent(summary, down);
+  expect(down.defaultPrevented).toBe(false);
+  fireEvent.click(summary);
+  expectFindingsInPopover(testId);
+  const escape = createEvent.keyDown(screen.getByTestId(`${testId}-popover`), { key: "Escape" });
+  fireEvent(screen.getByTestId(`${testId}-popover`), escape);
+  expect(escape.defaultPrevented).toBe(true);
+  expectPopoverClosedToDetails(testId);
+}
