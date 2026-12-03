@@ -188,6 +188,8 @@ export function NativeResultsPanel({
   runIdentityKey?: string | null;
 }) {
   const displayResolver = useDisplayQuantityResolver();
+  // A held group's Export CSV converts for the person's press (DEL-07-07, round one): the person's act.
+  const exportResolver = useDisplayQuantityResolver({ act: true });
   const custody = nativeCustody(result);
   // RT-A4 §10.4: the native row semantics are read under the handle's held table; read under any
   // other table they are refused, as `recordedReaderRowSemantics` refuses a binding it does not read.
@@ -311,7 +313,7 @@ export function NativeResultsPanel({
             health: rowHealthCell(stated, kindFilter?.standings[item.id]), standing: rowStandingCell(stated, kindFilter?.standings[item.id]),
             componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
             entity: item.entity_ref, caseLabel: rowCaseLabel(item), location: item.metadata?.location ?? "summary", frame: frameLabel(resultFrame(item)), quantity,
-            display: await displayResolver.resolve(quantity)
+            display: await exportResolver.resolve(quantity)
           });
         }
         yield rows;
@@ -324,8 +326,8 @@ export function NativeResultsPanel({
       softwareVersion: CSV_SOFTWARE_VERSION,
       caseOrFilter: `group: ${title}; ${filters}`,
       caseQualifier: activeCase !== ALL_CASES ? activeCase : undefined,
-      preference: displayResolver.preference,
-      convertRaw: displayResolver.convertRaw
+      preference: exportResolver.preference,
+      convertRaw: exportResolver.convertRaw
     });
     return { fileName: streamed.fileName, jobId: custody.jobId, chunks: streamed.chunks };
   };
