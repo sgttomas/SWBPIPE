@@ -2489,6 +2489,42 @@
           }
         ]
       },
+      "core/reporting/result_export/tests/spring_preload_retired.rs": {
+        "sha256": "58f285eb9bb9d4291f38a90d1b16b72450ac795a2587aaf0002cdfc3049fea58",
+        "source_trees": [
+          "core/reporting/result_export/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "fixtures/product_preview/invented_demo_model.json",
+            "base": "project",
+            "files": [
+              "fixtures/product_preview/invented_demo_model.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",
+            "base": "project",
+            "files": [
+              "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/pressure_v3_connector_reader_corpus.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/pressure_v3_connector_reader_corpus.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json"
+            ]
+          }
+        ]
+      },
       "core/reporting/result_export/tests/retained_precision_carriers.rs": {
         "sha256": "00139f647d7661b1b777fb2e244458b5f5f96ecf32b10d7f194a2ff9e54c6cea",
         "source_trees": [

@@ -133,6 +133,17 @@ pub const SOURCE_PRESSURE_2_RETIRED: &str = "SOURCE_PRESSURE_2_RETIRED";
 /// result predates the pressure-elongation setting and must be re-solved.
 pub const SOURCE_PRESSURE_2_RETIRED_TEXT: &str =
     "SOURCE_PRESSURE_2_RETIRED: pressure-2 results predate the pressure elongation setting and are no longer read; re-solve the model";
+/// DEL-04-11 REQ-014 (PR #688): an exact-route result solved before a variable spring hanger
+/// carried its cold load as preload. Read with its model, it is refused by name in these words
+/// (`exact_combination_evidence::model_checks`), only where the marker holds: the model has an
+/// applying variable spring, the result publishes no spring applied-load row, and it carries the
+/// warning the preload law retired ([`RETIRED_SPRING_PRELOAD_WARNING`]).
+pub const SOURCE_SPRING_PRELOAD_RETIRED: &str = "SOURCE_SPRING_PRELOAD_RETIRED";
+pub const SOURCE_SPRING_PRELOAD_RETIRED_TEXT: &str =
+    "SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.";
+/// The warning every solve published for a spring's entered load before the preload law; no
+/// solve publishes it since (DEL-04-11 REQ-014, "Diagnostics").
+pub const RETIRED_SPRING_PRELOAD_WARNING: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
 pub const RETIRED_PREVIEW_PHYSICS_1_ID: &str = "openpipestress.result_semantics/0.3.0/preview-physics-1";
 pub const SOURCE_PREVIEW_PHYSICS_1_RETIRED: &str = "SOURCE_PREVIEW_PHYSICS_1_RETIRED";
 pub const PREVIEW_PHYSICS_ID: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";

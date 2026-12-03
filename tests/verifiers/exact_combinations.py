@@ -128,6 +128,18 @@ UNITS = {"mm", "rad", "N", "N*m", "MPa", "Pa", "m"}
 BOUND = Fraction(1, 2 ** 46)
 
 
+SOURCE_SPRING_PRELOAD_RETIRED_TEXT = ("SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried "
+                                      "their preload and is no longer read. Solve the model again.")
+RETIRED_SPRING_PRELOAD_WARNING = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD"
+
+
+def _solved_before_preload(source: Mapping[str, Any]) -> bool:
+    """No spring applied-load row, and the retired warning among the diagnostics (Rust `solved_before_preload`)."""
+    no_rows = not any(isinstance(r, Mapping) and r.get("kind") == spring_preload.APPLIED_LOAD for r in _items(source.get("results")))
+    retired = any(isinstance(d, Mapping) and d.get("code") == RETIRED_SPRING_PRELOAD_WARNING for d in _items(source.get("diagnostics")))
+    return no_rows and retired
+
+
 def _fail(code: str) -> ValueError:
     return ValueError(f"SOURCE_PHYSICS_COMBINATION_{code}")
 
@@ -1138,6 +1150,11 @@ def model_checks(source: Mapping[str, Any], model: Mapping[str, Any]) -> None:
     # case that holds springs applies no held spring's cold load, so, as for constant effort, its set excludes the
     # springs it holds (the same held set).
     applying = applying_springs(model)
+    # A result solved before the preload law (PR #688) is refused in words that tell the person to solve again, only
+    # where the marker holds (Rust `solved_before_preload`): the model has an applying spring, the result publishes no
+    # spring applied-load row, and it carries the warning that law retired. Any other disagreement keeps the bare code.
+    if applying and _solved_before_preload(source):
+        raise ValueError(SOURCE_SPRING_PRELOAD_RETIRED_TEXT)
     for position, case in enumerate(_items((source.get("contract_evidence") or {}).get("exact_cases"))):
         cid = case.get("load_case_id") if isinstance(case, Mapping) else None
         _require(isinstance(cid, str), "MODEL_SPRING_PRELOAD")

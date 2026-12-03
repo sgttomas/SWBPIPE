@@ -1498,6 +1498,13 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
     // test case that holds springs applies no held spring's cold load, so, as for
     // constant effort, its set excludes the springs it holds (the same held set).
     let applying = applying_springs(model)?;
+    // A result solved before the preload law (PR #688) is refused in words that tell the person to
+    // solve again, only where the marker holds: the model has an applying spring, the result
+    // publishes no spring applied-load row at all, and it carries the warning that law retired.
+    // A fresh result never carries that warning, so any other disagreement keeps MODEL_SPRING_PRELOAD.
+    if !applying.is_empty() && solved_before_preload(source) {
+        return Err(crate::semantic_contract::SOURCE_SPRING_PRELOAD_RETIRED_TEXT.into());
+    }
     for (position, case) in items(&source["contract_evidence"]["exact_cases"]).iter().enumerate() {
         let id = case["load_case_id"].as_str().ok_or_else(|| fail("MODEL_SPRING_PRELOAD"))?;
         let held = cases.iter().find(|c| c["id"] == id).map(|c| crate::reader_verdict::held_supports(model, c)).unwrap_or_default();
@@ -1512,6 +1519,14 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
         }
     }
     Ok(())
+}
+
+/// The marker of a result solved before the preload law: no spring applied-load row, and the
+/// retired warning among its diagnostics.
+fn solved_before_preload(source: &Value) -> bool {
+    let no_rows = !items(&source["results"]).iter().any(|r| r["kind"] == crate::spring_preload::APPLIED_LOAD);
+    let retired = items(&source["diagnostics"]).iter().any(|d| d["code"] == crate::semantic_contract::RETIRED_SPRING_PRELOAD_WARNING);
+    no_rows && retired
 }
 
 /// The producer's applied-load sign convention for a variable spring

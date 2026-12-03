@@ -164,6 +164,9 @@ code_paths:
 - validation/references/kd5_nonlinear_preload/**
 - validation/references/t4_i12_preload/**
 - validation/references/w16_nonlinear_motion_preload/**
+# A result recorded before the preload law, and the reader's refusal of it (REQ-014, Diagnostics).
+- fixtures/results/recorded_pre_688/**
+- core/reporting/result_export/tests/spring_preload_retired.rs
 - apps/desktop/src/features/results/HangerSizing*
 - apps/desktop/src/features/results/hangerSizingResult.ts
 - apps/desktop/src/features/results/hangerSizingView.ts
@@ -180,6 +183,7 @@ checks:
 - core/analysis/hanger_sizing/tests/*.rs
 - tests/test_hanger_sizing_*.py
 - core/runner/headless/tests/size_hangers_cli.rs
+- core/reporting/result_export/tests/spring_preload_retired.rs
 - apps/desktop/src/features/results/HangerSizingPanel.test.tsx
 - apps/desktop/src/features/results/hangerSizing*.test.ts
 - apps/desktop/src-tauri/src/hanger_sizing_job_tests.rs
