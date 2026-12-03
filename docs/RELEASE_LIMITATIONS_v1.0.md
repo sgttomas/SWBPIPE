@@ -19,7 +19,10 @@ detail stays in the pull request and the tests that established it.
 Declaring a refusal acceptable is a limitation
 decision: it does not demonstrate the refused capability, and it does not
 make an unmet criterion met." This is the single list. The lane responsible for the governing
-deliverable drafts the entry and names that deliverable. Agent 0 declares whether the refusal is acceptable, under the
+deliverable drafts the entry and names that deliverable. A lane drafts a newly found refusal as `not yet declared`.
+Where Agent 0 judges that the release target's Direction ("No holes") requires the refused case to be built, Agent 0 does not declare the refusal acceptable: it marks
+the entry `declared not acceptable by Agent 0` with the PR that records that declaration, and the change that builds the refused case withdraws the entry. An
+entry listed before 2026-12-03 stands as written until Agent 0 has examined it against that Direction. Agent 0 declares whether the refusal is acceptable, under the
 grant in `AGENTS.md` ("Posture for this phase"), and the entry's status
 records the declaration. Acceptance, issuance and release remain the owner's
 acts (F-PIP-3, release target "Reserved to the owner"). The release notes'
@@ -165,15 +168,15 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 ### LIM-004 — The held-status subtrahend on the exact route
 
 - **Id:** LIM-004
-- **Exit criteria:** 1 (expansion; its declared basis on the exact route follows after v1.0, LIM-038).
+- **Exit criteria:** 1 (expansion; its declared basis on the exact route is built before release, LIM-038).
 - **Requirement affected:** DEL-05-02/REQ-013, a Should: on request the sustained operand of the operating minus sustained difference is solved again with every nonlinear support held in the state the operating case ended in.
-- **Code:** today `LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED`, which refuses every declared difference basis on the exact route and this request with it. When the declared basis is admitted on the exact route, this request keeps a named refusal of its own and the code is recorded here.
+- **Code:** today `LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED`, which refuses every declared difference basis on the exact route and this request with it. If the declared basis is admitted on the exact route before the held-status subtrahend is, this request keeps a named refusal of its own until the held-status solve is built there, and that code is recorded here.
 - **What is refused:** a subtraction declaring `difference_basis: operating_minus_sustained` that sets `subtrahend_support_state` to `minuend_final`, in a model with a pressure contract. (Without the declared basis that member is refused as misplaced on either route, `LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_MISPLACED`.)
 - **What it means in practice for a user:** the pressure-free route offers the held-status subtrahend today, so a user whose model has pressure cannot obtain something a model without pressure can. Their operating minus sustained difference is formed from two cases each solved to its own support states.
-- **Why:** it is not built for v1.0. The held solve on the exact route would be a further engine change, and the capability is a Should.
+- **Why:** the held-status solve on the exact route is not built yet; it is a further engine change. Agent 0 declared the refusal acceptable in PR #363, the capability being a Should, and reversed that on 2026-12-03 with the owner's decision to retire the pressure-free route, which offers it today (PR #694).
 - **What the user does instead:** use a plain subtraction, with neither `difference_basis` nor `subtrahend_support_state`. Each operand is then solved to its own support states, and each case's own result publishes them. On the exact route today the subtraction's record gives each operand's load case, modulus selection and numerical standing; it does not yet set the operands' support states side by side or say where they differ, which DEL-05-02/REQ-014 and AC-005 require, so the user compares the two cases' published states. The same disclosure is missing from exact-route envelopes; comparing cases manually does not meet AC-005.
-- **Basis:** DEL-05-02 [scope](../execution/PKG-05/DEL-05-02/ScopeOfWork.md), "Withheld in v1.0", with DEL-04-07/REQ-012 for the held-status solve; made standing by PR #244.
-- **Status:** declared acceptable by Agent 0 (PR #363).
+- **Basis:** DEL-05-02 [scope](../execution/PKG-05/DEL-05-02/ScopeOfWork.md), "Withheld in v1.0", whose sentence on it now says it is required on the exact route before release, with DEL-04-07/REQ-012 for the held-status solve; made standing by PR #244.
+- **Status:** declared not acceptable by Agent 0 (PR #694): the exact route admits the held-status subtrahend, with the declared difference basis, before release (release target, Direction, "One route"). It was declared acceptable in PR #363.
 
 ### LIM-005 — A shareable report for a model that uses the user's library records
 
@@ -699,15 +702,15 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 ### LIM-038 — A declared difference basis is refused on the exact route
 
 - **Id:** LIM-038
-- **Exit criteria:** 1 (expansion). Until PR #475 the criterion read "expansion with its basis"; Agent 0 revised it in that pull request to "expansion as the operating minus sustained difference", with the declared basis on the exact route after v1.0. Listing this refusal, or declaring it acceptable, does not make DEL-05-02 AC-012 met.
+- **Exit criteria:** 1 (expansion). Until PR #475 the criterion read "expansion with its basis"; Agent 0 revised it in that pull request to "expansion as the operating minus sustained difference", with the declared basis on the exact route after v1.0. PR #694 reversed that deferral: the declared basis is built on the exact route before release (release target, Direction, "One route"). Listing this refusal does not make DEL-05-02 AC-012 met.
 - **Requirement affected:** DEL-05-02/REQ-012, that on both routes a subtraction declared `operating_minus_sustained` is published only when the subtrahend's primitive loads are contained in the minuend's (G-1) and the two cases have the same modulus basis (G-2); AC-003 on the exact route; and AC-012, that the reference system's operating-minus-sustained difference with its declared basis is published on the exact route in the desktop, which is unmet. No PRD section states a declared difference basis; PRD §12.6 and FR-SOL-009, combination and range cases from solved cases, are not narrowed.
 - **Code:** `LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED`, blocking (`core/product_physics/src/document_members.rs`, `interim_exact_combination_refusals`).
 - **What is refused:** on a model with a pressure contract, every combination that declares a `difference_basis`. The finding names the combination.
 - **What it means in practice for a user:** the user gets the expansion difference, operating minus sustained, as a plain result-state subtraction with no declared basis, as the reference system's RS-EXP is solved today (`fixtures/reference_system/SPECIFICATION.md`, "solved as a subtraction, with no `difference_basis`"). The product does not check, for that subtraction, that the sustained case's loads are contained in the operating case's or that the two cases share a modulus basis; the user's engineer checks that the two cases form the intended expansion pair. The pressure-free route admits the declared basis. LIM-004's held-status subtrahend is refused with it.
-- **Why:** the declared-difference gate on the exact route (issue #451) is not built and its design is not final. Agent 0 decided on 2026-11-20 that it follows after v1.0.
+- **Why:** the declared-difference gate on the exact route (issue #451) is not built and its design is not final. Agent 0 decided on 2026-11-20 that it follows after v1.0, and reversed that on 2026-12-03 with the owner's decision to retire the pressure-free route (PR #694).
 - **What the user does instead:** a plain subtraction, with neither `difference_basis` nor `subtrahend_support_state`, of two cases the user's engineer has checked.
 - **Basis:** DEL-05-02 [scope](../execution/PKG-05/DEL-05-02/ScopeOfWork.md), REQ-012, AC-003, AC-012 and "Withheld in v1.0"; issue #451, with its draft observer #444; LIM-004. The refusal was standing before this entry; this entry is added by PR #475.
-- **Status:** declared acceptable by Agent 0 (PR #475). The declaration is a limitation decision: the declared basis is not demonstrated on the exact route, and DEL-05-02 AC-012 stays unmet.
+- **Status:** declared not acceptable by Agent 0 (PR #694): built on the exact route before release. It was declared acceptable in PR #475. The declared basis is not demonstrated on the exact route, and DEL-05-02 AC-012 stays unmet until it is.
 
 ### LIM-039 — Review panels and the Audit and Boundaries drawer are not mounted in the desktop
 
@@ -773,15 +776,15 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 ### LIM-046 — A load case that uses an operating condition is refused on the exact route
 
 - **Id:** LIM-046
-- **Exit criteria:** 1, through the release target's one-route clause ("EX is extended and PF gets no pressure. Nothing necessary is omitted by this provided EX admits every family PF has"), which is not met for this family.
+- **Exit criteria:** 1, through the release target's Direction ("One route": before release EX admits what PF has that one route should have, operating-condition use among them), which is not met for this family.
 - **Requirement affected:** DEL-05-01/REQ-013, operating-condition resolution. What the exact route refuses and the pressure-free route admits is a case taking its temperature, added weight or wind exposure from the condition set its pipes carry. A pressure use is refused on both routes, by different codes (on the pressure-free route `LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT`). On the exact route only a hydrostatic test case's contents selection (DEL-05-01/REQ-014) is resolved.
 - **Code:** `LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`, blocking (`core/product_physics/src/operating_conditions.rs`). In the desktop, the load manager's Conditions control on a document with a pressure contract offers a case marked as a hydrostatic test its test contents and says, case by case, why every other use is not available, with this code behind Details.
 - **What is refused:** on a model with a pressure contract, a load case whose condition use selects anything but a hydrostatic test case's contents density: a temperature, a pressure, wind exposure or added weight from the operating-condition set. The case is not solved; the message says the exact route resolves only a hydrostatic test case's `contents_density`.
 - **What it means in practice for a user:** on the exact route a user cannot state a line's operating temperature, added weight or wind exposure once in a condition set and have each case use it, as the pressure-free route allows (user guide §6.1). A condition set on the exact route serves the hydrostatic test's contents.
 - **Why:** the exact route's resolution of condition use is not built; only the hydrostatic test's contents selection was brought into the exact solve.
-- **What the user does instead:** state each case's temperature in its element states and its pressure in its pressure regions, as the reference system does (`fixtures/reference_system/SPECIFICATION.md` §8).
+- **What the user does instead:** state each case's temperature in its element states and its pressure in its pressure regions, as the reference system does (`fixtures/reference_system/SPECIFICATION.md` §8); enter an added weight as member weight loads in the case; and name the wind-exposed pipes in the wind case.
 - **Basis:** DEL-05-01 [scope](../execution/PKG-05/DEL-05-01/ScopeOfWork.md), REQ-013 and REQ-014; `core/product_physics/src/operating_conditions.rs`. The refusal was standing before this entry; the entry is added by PR #627.
-- **Status:** not yet declared.
+- **Status:** declared not acceptable by Agent 0 (PR #694): before release the exact route admits what the pressure-free route admits here, a case taking its temperature, added weight or wind exposure from its condition set. A pressure taken from a condition set is refused on both routes and is not part of this declaration.
 
 ### LIM-047 — With pressure elongation off, a run beside a separately supported terminal or an expansion joint is strained by the pressure thrust
 
@@ -878,3 +881,11 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Why:** the owner's decision that a harness's own reporting is left to the person's settings in it.
 - **Instead:** set the reporting in the harness's own settings; SWBPIPE works in full with no agent started.
 - **Status:** declared acceptable by Agent 0 (PR #690), on the owner's decision that a harness's own reporting is left to the person's settings in it; the amendment of PRD §20.5 and §20.3 is the owner's. It is not yet true of the product as built: at this pull request SWBPIPE runs one bundled Codex, whose launch configuration switches Codex's analytics off and whose sandbox denies it direct outbound connections other than to SWBPIPE's relay. It becomes true harness by harness, with the change whose installation and start paths leave that harness's reporting to the person's settings; from the first such change the release notes name the harness and session kinds it applies to and say what their panel shows.
+
+### LIM-057 — A support along a skewed direction is refused on the exact route
+
+- **Affects:** DEL-04-03 REQ-010 and DEL-04-07; exit criterion 1, through the release target's Direction ("One route": before release EX admits what PF has that one route should have, a skewed support among them).
+- **What a user meets:** On a model with a pressure contract, an otherwise valid line stop or translational spring whose record gives an inclined direction is refused by name and the model is not solved (`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`). The pressure-free route admits such a record only in a linear model that meets the skew-restraint checks of DEL-04-03 REQ-010.
+- **Why:** The exact route's solve does not yet carry the reduction the pressure-free route uses for a skewed restraint.
+- **Instead:** Place the support along a global axis only where that represents the actual restraint; a model on the exact route has no other skew-support input.
+- **Status:** declared not acceptable by Agent 0 (PR #694): built on the exact route before release. The refusal was standing before this entry.

@@ -529,7 +529,15 @@ remove worktrees with `git worktree remove` so Git's records stay consistent.
 
 ## Hard boundaries
 
-Keep credentials and private/proprietary engineering inputs out of Git. Preserve
+Keep credentials out of Git, and private or proprietary engineering inputs out
+of this repository. Non-public source material that the owner designates as a
+reference may be kept in the private Root repository (`sgttomas/chirality`)
+where the material's rights and Root's storage rules permit, never here. The
+private CAEPIPE evaluation stays out of Git altogether
+(`docs/IP_AND_DATA_BOUNDARY.md` §6.2), and a user's private input files are
+stored in paths the user controls (§6; §6.1 governs their handling at run
+time). None of that material enters this repository; what is committed here
+stays within `docs/IP_AND_DATA_BOUNDARY.md` §2 to §4. Preserve
 the local IP/data and professional boundaries. No supplier acquisition, sign-in,
 keychain use, signing or live qualification follows from a repository migration.
 
