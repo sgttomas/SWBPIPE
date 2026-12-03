@@ -120,7 +120,7 @@ describe("P5, busy and P6", () => {
   });
   it("the window's state: the ruled short form, no code element, nothing behind it", () => {
     const said = words({ kind: "window", failure: "Error: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: the body must be raw" })!;
-    expect(said.line).toBe("This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.");
+    expect(said.line).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
     expect(said.code).toBeNull();
     expect(said.details).toEqual([]);
   });

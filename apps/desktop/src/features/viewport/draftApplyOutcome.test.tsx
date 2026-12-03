@@ -86,7 +86,7 @@ describe("the viewport's Add, said in the Route review", () => {
     ["refused, several", refusedWith(finding("A", "a"), finding("B", "b")), "Not added: the engine refused the draft for 2 reasons.", null],
     ["failed to run", { kind: "failed", failure: "Error: x" } as ApplyOutcome, "Not added: SWBPIPE could not check this draft. Add again.", null],
     ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
-      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+      "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: an alert in the review, what was entered kept, focus back on Add", async (_name, outcome, expected, code) => {
     await add(outcome);

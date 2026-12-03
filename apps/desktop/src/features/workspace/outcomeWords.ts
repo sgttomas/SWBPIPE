@@ -611,7 +611,8 @@ export const ANOTHER_RUNNING = "Another operation is running. Apply again when i
  * check (Agent 0's second ruling, 4). */
 export const CELL_CHANGED = "This cell or project changed after editing began. Cancel and edit the current value.";
 
-/** P6's short form (Agent 0): the ruled one, no code element (the notice carries it), nothing behind it. */
+/** P6's short form (Agent 0): the ruled one, `EDIT_CANNOT_WRITE` (it says what to do itself, as PR 689 merged it), no
+ * code element (the band's notice carries the code), nothing behind it. */
 const windowSaid = () => said(EDIT_CANNOT_WRITE, null, []);
 
 /** The region's words for one outcome at one place; null where the place says nothing (the viewport's overtaken, which

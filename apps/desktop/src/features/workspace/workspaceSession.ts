@@ -1316,7 +1316,7 @@ export function useWorkspaceSession() {
     return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
   };
   /** DEL-07-11 REQ-002 (the silent Apply): an Apply that failed to run, returned to the control that was pressed: the
-   * window's state where the failure is the raw-body refusal (the band's notice carries the rest), else the failure's
+   * window's state where the failure is the raw-body refusal (said by the ruled short form), else the failure's
    * own text. */
   const failedOutcome = (error: unknown): ApplyOutcome => {
     const failure = nativeFailureText(error);

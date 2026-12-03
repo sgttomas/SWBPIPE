@@ -61,7 +61,7 @@ describe("a table cell's Apply, said at the cell", () => {
     ["failed to run", { kind: "failed", failure: "Error: NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool" } as ApplyOutcome,
       "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", "NATIVE-MEMORY-POOL-REFUSED"],
     ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
-      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+      "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: an alert, what was typed kept, focus back in the cell's editor", async (_name, outcome, expected, code) => {
     await press(outcome);

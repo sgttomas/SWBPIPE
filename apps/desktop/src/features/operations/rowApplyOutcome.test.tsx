@@ -53,7 +53,7 @@ describe("a queued row's Apply, said on its row", () => {
     ["failed to run", { kind: "failed", failure: "Error: INVALID_REQUEST: SOME-CODE: x" } as ApplyOutcome, "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", "SOME-CODE"],
     ["overtaken", { kind: "overtaken", by: "model" } as ApplyOutcome, "Not applied: the model changed while this change was being checked. Apply again.", null],
     ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
-      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+      "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null],
     ["R9, not queued", { kind: "routed", changeKind: "reconnect_pipe_run", queued: false } as ApplyOutcome,
       "Reconnect is applied through batch review; it was not queued there, and Batch review says why.", null]

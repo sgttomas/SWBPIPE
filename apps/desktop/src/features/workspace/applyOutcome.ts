@@ -45,7 +45,8 @@ export type ApplyOutcome =
   | Readonly<{ kind: "overtaken"; by: "cleared"; control: ClearControl }>
   /** Another operation was running when it was pressed (a race: the controls are disabled while one runs). */
   | Readonly<{ kind: "busy" }>
-  /** The window can no longer check or apply a change (INGRESS-RAW-BODY-REQUIRED); the band's notice carries the rest. */
+  /** The window can no longer check or apply a change (INGRESS-RAW-BODY-REQUIRED): the ruled short form, which
+   * says what to do itself; the band's notice carries the code. */
   | Readonly<{ kind: "window"; failure: string }>
   /** R9: a preview-gated change sent from a queued row's Apply to batch review; `queued` false when batch review refused it. */
   | Readonly<{ kind: "routed"; changeKind: string; queued: boolean }>

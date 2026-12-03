@@ -60,7 +60,7 @@ describe("Apply entire batch, said on its entry", () => {
     ["overtaken by Save as New's rename", { kind: "overtaken", by: "renamed" } as ApplyOutcome,
       "Not applied: the project changed while this batch was being applied. Apply it again.", null],
     ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
-      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+      "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: on the pressed entry, as an alert, focus back on its Apply", async (_name, outcome, expected, code) => {
     await press(outcome);
