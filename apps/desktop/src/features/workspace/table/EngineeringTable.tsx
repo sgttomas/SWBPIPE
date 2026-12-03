@@ -491,15 +491,25 @@ export function EngineeringTable(props: Props) {
     {edit?.error ? <p id={errorId} role="alert" className="engineering-table-message">{edit.error}</p> : null}
     {feedback ? <p role="status" className="engineering-table-message">{feedback}</p> : null}
   </>;
-  // F2 (Agent 0's ruling after the fourth launch): in the compact grid the region beneath the rail is bounded, with its own
-  // scroll, so that the header and the row being edited stay shown (the row list pins the active row); Details opens
-  // inside that bound. Its cap is what the drawer's table leaves after the header, one row and the footer. A drawer too
-  // short for them keeps main's "No space is available for table rows" state, with no new words.
-  useMeasuredCap(Boolean(outcome && props.compact && bounded), () => root.current, "--table-outcome-cap", () => {
+  // F2 and the Table view (Agent 0's rulings after the fourth and fifth launches): in a bounded table (the compact grid's
+  // drawer, the Table view) the region beneath the footer is bounded so that the header and the row being edited stay
+  // shown (the row list pins the active row); Details opens and scrolls inside that bound (styles.css: the first line does
+  // not scroll). Its cap is what the table leaves after the header, one row, and everything else in its column that takes
+  // height (the footer, a message), less 1 px for heights that are not whole pixels. A table too short for them keeps
+  // main's "No space is available for table rows" state, with no new words.
+  useMeasuredCap(Boolean(outcome && bounded), () => root.current, "--table-outcome-cap", () => {
     const table = root.current;
-    if (!table || !table.querySelector(":scope > .apply-outcome")) return null;
+    const region = table?.querySelector<HTMLElement>(":scope > .apply-outcome");
+    if (!table || !region) return null;
     const header = table.querySelector<HTMLElement>(".engineering-table-header-clip");
-    return table.clientHeight - (header?.offsetHeight ?? 0) - (footer.current?.offsetHeight ?? 0) - (density === "compact" ? 30 : 36);
+    let others = 0;
+    for (const child of Array.from(table.children) as HTMLElement[]) {
+      if (child === region || child.getAttribute("role") === "grid" || child.hasAttribute("popover")) continue;
+      const style = getComputedStyle(child);
+      if (style.display === "none" || style.position === "absolute" || style.position === "fixed") continue;
+      others += child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    }
+    return table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1;
   }, () => root.current, [outcome?.seq]);
   // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
   // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.

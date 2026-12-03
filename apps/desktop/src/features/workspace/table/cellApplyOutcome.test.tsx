@@ -19,21 +19,21 @@ const rows = (x = "0"): TableRow[] => [0, 1].map((i) => ({ key: entityKey({ type
 
 let complete!: (result: TableApplyResult) => void;
 let applies = 0;
-function Harness({ compact = false }: { compact?: boolean }) {
+function Harness({ compact = false, bounded = compact }: { compact?: boolean; bounded?: boolean }) {
   const [model, setModel] = useState(rows());
   return <>
     <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
     <button type="button" data-testid="elsewhere">elsewhere</button>
     <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
-    <EngineeringTable label="Node coordinates" compact={compact} bounded={compact} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
+    <EngineeringTable label="Node coordinates" compact={compact} bounded={bounded} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
       onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { applies += 1; complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
   </>;
 }
 const cell = () => screen.getByTestId("table-cell-n:0-x");
 const input = () => screen.getByRole("textbox", { name: "n:0 X [m]" });
-async function press(outcome: ApplyOutcome, during?: () => void, compact = false) {
+async function press(outcome: ApplyOutcome, during?: () => void, compact = false, bounded = compact) {
   applies = 0;
-  render(<Harness compact={compact} />);
+  render(<Harness compact={compact} bounded={bounded} />);
   fireEvent.doubleClick(cell());
   fireEvent.change(input(), { target: { value: "42" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -201,24 +201,44 @@ describe("a table cell's Apply, said at the cell", () => {
     });
   });
 
-  describe("F2 (Agent 0's ruling after the fourth launch): in the compact grid the region is bounded so the header and the edited row stay shown", () => {
-    // jsdom has no layout: the table's, the header's and the footer's heights are given; the row is 36 px (comfortable).
-    it("the cap is what the drawer's table leaves after the header, one row and the footer, and the rule takes it", async () => {
-      const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-        if (this.classList.contains("engineering-table-header-clip")) return 32;
-        if (this.classList.contains("engineering-table-footer")) return 34;
-        return 0;
+  describe("F2 and the Table view (Agent 0's rulings after the fourth and fifth launches): a bounded table's region is capped so the header and the edited row stay shown", () => {
+    // jsdom has no layout: the table's, the header's, the footer's and a message's heights are given; a row is 36 px.
+    const sizes = () => {
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const height = this.classList.contains("engineering-table-header-clip") ? 32 : this.classList.contains("engineering-table-footer") ? 34
+          : this.classList.contains("engineering-table-message") ? 22 : 0;
+        return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
       });
       const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
         return (this as HTMLElement).dataset?.testid === "engineering-table" ? 230 : 0;
       });
+      return () => { rect.mockRestore(); client.mockRestore(); };
+    };
+    it("the compact grid: what the drawer's table leaves after the header, one row and the footer", async () => {
+      const restore = sizes();
       try {
         await press(refusedWith(finding("A", "a", "Do b.")), undefined, true);
-        // 230 - 32 (header) - 34 (footer) - 36 (the edited row) = 128 px.
-        expect(screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap")).toBe("128px");
-      } finally { offset.mockRestore(); client.mockRestore(); }
+        // 230 - 32 (header) - 34 (footer) - 36 (the edited row) - 1 = 127 px.
+        expect(screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap")).toBe("127px");
+      } finally { restore(); }
+    });
+    it("the Table view's bounded table, not compact: the same cap, less anything else in its column", async () => {
+      const restore = sizes();
+      try {
+        await press(refusedWith(finding("A", "a", "Do b.")), undefined, false, true);
+        const table = screen.getByTestId("engineering-table");
+        expect(table.classList.contains("compact-table")).toBe(false);
+        const messages = table.querySelectorAll(":scope > .engineering-table-message").length;
+        expect(table.style.getPropertyValue("--table-outcome-cap")).toBe(`${230 - 32 - 34 - 36 - 1 - 22 * messages}px`);
+      } finally { restore(); }
+    });
+    it("an unbounded table takes no measured cap", async () => {
+      await press(refusedWith(finding("A", "a", "Do b.")));
+      expect(screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap")).toBe("");
+    });
+    it("the stylesheet takes the cap for every bounded table", () => {
       const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../styles.css"), "utf8");
-      expect(css).toMatch(/^\.engineering-table\.compact-table > \.apply-outcome \{[^}]*max-height: min\(12rem, 30vh, var\(--table-outcome-cap, 12rem\)\);[^}]*overflow-y: auto;/m);
+      expect(css).toMatch(/^\.engineering-table\.bounded > \.apply-outcome \{[^}]*max-height: min\(12rem, 30vh, var\(--table-outcome-cap, 12rem\)\);/m);
     });
   });
 });
