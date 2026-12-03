@@ -2179,6 +2179,9 @@ export function PipeViewport({
   }
 
   function updatePipeDraft(field: keyof PipeDraft, value: string) {
+    // Round two, A3: a start the person chooses is theirs, the same node chosen again included; a later publication
+    // withdraws only a start the Apply armed.
+    if (field === "from") continuedFrom.current = null;
     if (field === "from" || field === "to") clearPointerPlacement();
     invalidateDraftReview();
     setPipeDraft((current) => ({ ...current, [field]: value }));
@@ -2221,6 +2224,7 @@ export function PipeViewport({
     if (pipeEndpointPickMode && target.kind === "node") {
       invalidateDraftReview();
       const mode = pipeEndpointPickMode;
+      if (mode === "from") continuedFrom.current = null;
       setPipeDraft((current) => nextPipeDraftWithEndpoint(current, mode, target.ref.id));
       setPipeEndpointPickMode(mode === "from" ? "to" : null);
     }
@@ -2474,6 +2478,7 @@ export function PipeViewport({
       }
       if (armedCreationTool === "pipe" && pipeEndpointPickMode && picked.type === "node") {
         invalidateDraftReview();
+        if (pipeEndpointPickMode === "from") continuedFrom.current = null;
         setPipeDraft((current) => nextPipeDraftWithEndpoint(current, pipeEndpointPickMode, picked.id));
         setPipeEndpointPickMode(pipeEndpointPickMode === "from" ? "to" : null);
       }

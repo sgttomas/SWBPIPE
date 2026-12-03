@@ -231,3 +231,64 @@ describe("round one's second reader: B4' and SF1 at the viewport's Add", () => {
   });
 });
 
+
+describe("round two, A3 (Agent 0): a later publication withdraws only the start the Apply armed, never one the person chose", () => {
+  const held = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+  const reviewOf = (submission: DraftSubmission, generation: number): AddDraftResult => ({ kind: "reviewed", review: {
+    reviewId: "r2-continued", generation, basisRevision: 1, basisEpoch: 1, basisHash: { value: "sha256:x" } as never, submission,
+    outcome: { mode: "validate_only", diff_preview: [], diagnostics: [] } as unknown as OperationOutcome } });
+  const from = () => byId("viewport-create-pipe-from").querySelector(".virtual-target-picker-current");
+  async function continuedRoute(chooseAgain: boolean) {
+    const model = demo(), selection = { type: "node" as const, id: model.nodes[0].id };
+    const applied = held<ApplyOutcome>(), secondAdd = held<AddDraftResult>();
+    const onAdd = vi.fn((submission: DraftSubmission, generation: number) => Promise.resolve(reviewOf(submission, generation)));
+    onAdd.mockImplementationOnce((submission, generation) => Promise.resolve(reviewOf(submission, generation))).mockImplementationOnce(() => secondAdd.promise);
+    const view = (shown: PreviewModel, token: string | null) => <DisplayUnitsProvider initialPreference="SI"><PipeViewport model={shown} modelCommitToken={token}
+      armedCreationTool="pipe" selection={selection} onSelect={vi.fn()} onQueueIntent={vi.fn()} onAddDraft={onAdd} onApplyDraft={() => applied.promise} /></DisplayUnitsProvider>;
+    const screenNow = render(view(model, null));
+    chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+    chooseVirtualTarget("viewport-create-pipe-to", model.nodes[1].id);
+    chooseVirtualTarget("viewport-create-pipe-material", model.materials![0].id);
+    for (const [key, value] of Object.entries({ id: "P-901", label: "First", od: "0.168", wall: "0.007", "yref-x": "0", "yref-y": "0", "yref-z": "1", provenance: "invented" })) {
+      fireEvent.change(byId(`viewport-create-pipe-${key}`), { target: { value } });
+    }
+    if (byId("viewport-create-pipe-length-unit").getAttribute("data-value") !== "m") chooseCompactOption(byId("viewport-create-pipe-length-unit"), "m");
+    fireEvent.click(byId("continue-pipe-after-queue"));
+    await act(async () => { fireEvent.click(byId("queue-explicit-pipe-intent")); });
+    fireEvent.click(byId("apply-reviewed-draft"));
+    // The view's own publication (its review's token) arms the continuation from the route's end.
+    const own = structuredClone(model);
+    own.nodes[0].label = "own publication";
+    screenNow.rerender(view(own, "r2-continued"));
+    await act(async () => applied.resolve(APPLIED));
+    expect(from()).toHaveTextContent(model.nodes[1].id);
+    if (chooseAgain) {
+      // The person chooses another start, then the same node again: a choice of their own.
+      chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+      chooseVirtualTarget("viewport-create-pipe-from", model.nodes[1].id);
+    }
+    fireEvent.click(screen.getByRole("radio", { name: "Existing node" }));
+    chooseVirtualTarget("viewport-create-pipe-to", model.nodes[0].id);
+    fireEvent.change(byId("viewport-create-pipe-id"), { target: { value: "P-SECOND" } });
+    fireEvent.change(byId("viewport-create-pipe-label"), { target: { value: "Second" } });
+    fireEvent.click(byId("queue-explicit-pipe-intent"));
+    // A later publication, not this view's (another place's change, or an Undo), while the second Add is held.
+    const later = structuredClone(own);
+    later.nodes[0].label = "a later publication";
+    screenNow.rerender(view(later, null));
+    await act(async () => secondAdd.resolve({ kind: "overtaken", by: "model" }));
+    return model;
+  }
+  it("a start chosen again by the person, the same node, stays through a held second Add that a later publication overtook", async () => {
+    const model = await continuedRoute(true);
+    expect(from()).toHaveTextContent(model.nodes[1].id);
+    expect(byId("viewport-create-pipe-id")).toHaveValue("P-SECOND");
+    expect(byId("viewport-create-pipe-label")).toHaveValue("Second");
+  });
+  it("a start the Apply armed and the person left is still withdrawn (commit 42)", async () => {
+    await continuedRoute(false);
+    expect(from()).toHaveTextContent("No target selected");
+    expect(byId("continue-pipe-after-queue")).not.toBeChecked();
+    expect(byId("viewport-create-pipe-id")).toHaveValue("P-SECOND");
+  });
+});

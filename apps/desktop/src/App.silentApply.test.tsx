@@ -10,7 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as operationService from "./services/operationService";
-import { changeFormControl } from "./test-support/workspaceTestControls";
+import { changeFormControl, chooseCompactOption, chooseVirtualTarget } from "./test-support/workspaceTestControls";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -118,4 +118,33 @@ it("round two, A2: the real engine's refusal of SIF 0 is said by the Inspector's
   // On returning to the SIF user value, its field holds the model's value, not the 0 pressed.
   changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: "modifiers.sif_user_value.value" } });
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue(sif);
+});
+
+it("round two, A3: an Undo after a continued route keeps a start the person chose again, the same node, and what they typed", async () => {
+  const model = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  fireEvent.click(screen.getByTestId("command-pipe"));
+  chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+  chooseVirtualTarget("viewport-create-pipe-to", model.nodes[1].id);
+  chooseVirtualTarget("viewport-create-pipe-material", model.materials[0].id);
+  for (const [key, value] of Object.entries({ id: "pipe:R2-reselection", label: "R2 pipe", od: "0.168", wall: "0.007", "yref-x": "0", "yref-y": "0", "yref-z": "1", provenance: "R2" })) {
+    fireEvent.change(screen.getByTestId(`viewport-create-pipe-${key}`), { target: { value } });
+  }
+  if (screen.getByTestId("viewport-create-pipe-length-unit").getAttribute("data-value") !== "m") chooseCompactOption(screen.getByTestId("viewport-create-pipe-length-unit"), "m");
+  fireEvent.click(screen.getByTestId("continue-pipe-after-queue"));
+  fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
+  await waitFor(() => expect(screen.getByTestId("apply-reviewed-draft")).toBeEnabled());
+  fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
+  const from = () => screen.getByTestId("viewport-create-pipe-from").querySelector(".virtual-target-picker-current");
+  await waitFor(() => expect(from()).toHaveTextContent(model.nodes[1].id));
+  chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+  chooseVirtualTarget("viewport-create-pipe-from", model.nodes[1].id);
+  fireEvent.change(screen.getByTestId("viewport-create-pipe-id"), { target: { value: "P-explicit" } });
+  fireEvent.click(screen.getByTestId("rail-stage-model"));
+  fireEvent.click(screen.getByTestId("workspace-review"));
+  fireEvent.click(screen.getByTestId("undo-session-model-edit"));
+  await waitFor(() => expect(screen.getByTestId("session-history-chip")).toHaveTextContent("0 undo / 1 redo"));
+  expect(from()).toHaveTextContent(model.nodes[1].id);
+  expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("P-explicit");
 });
