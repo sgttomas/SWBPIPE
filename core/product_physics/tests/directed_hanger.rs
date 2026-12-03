@@ -26,7 +26,7 @@
 //! A mismatch is the product's to fix; the reference is never altered and the tolerance
 //! never loosened.
 
-use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
+use open_pipe_stress_product_physics::{result_export::reader_verdict, run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -305,5 +305,110 @@ fn the_control_without_a_direction_solves_as_the_preload_reference_states() {
             assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:#?}", envelope["diagnostics"]);
             compare_block(&envelope, &case["expected"], &what);
         }
+    }
+}
+
+/// Case `id`'s document with its hanger's authored direction replaced by `direction`.
+fn with_direction(case: &Value, direction: Value, route: Route) -> Value {
+    let mut document = case_document(case, route);
+    let h3 = document["model"]["supports"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "H-3").unwrap();
+    h3["direction"] = direction;
+    document
+}
+
+/// The authored direction of `case` times `scale`, component by component.
+fn scaled_direction(case: &Value, scale: f64) -> Value {
+    let a = &case["hanger"]["authored_direction"];
+    json!({"x": a["x"].as_f64().unwrap() * scale, "y": a["y"].as_f64().unwrap() * scale, "z": a["z"].as_f64().unwrap() * scale})
+}
+
+/// The rows of `scaled` are the rows of `unit`: the same ids, kinds, entities, bases and
+/// metadata in the same order, and each value equal at the comparison's tolerance.
+fn same_rows(unit: &Value, scaled: &Value, what: &str) {
+    let (u, s) = (unit["results"].as_array().unwrap(), scaled["results"].as_array().unwrap());
+    assert_eq!(u.len(), s.len(), "{what}: row count");
+    for (a, b) in u.iter().zip(s) {
+        for key in ["id", "kind", "entity_ref", "unit", "basis_ref", "metadata"] {
+            assert_eq!(a[key], b[key], "{what}: {} {key}", a["id"]);
+        }
+        if let (Some(x), Some(y)) = (a["value"].as_f64(), b["value"].as_f64()) {
+            assert_close(y, x, &format!("{what}: {}", a["id"]));
+        }
+    }
+}
+
+/// DEL-04-03 REQ-014: n does not depend on the scale of the authored direction. D-A's
+/// (a) inclined spring hanger, (b) axis-aligned spring hanger pushing along -Z and (c)
+/// inclined constant-effort hanger, authored at 1e-200 times the reference's direction
+/// (where squaring the components underflows), give the rows of the reference's own
+/// direction, in both modes, and agree with the reference; (b) also on the exact route.
+/// The load acts along the line the stiffness is built along: (a)'s along-direction row
+/// and N3's displacements, which follow both, are the reference's. (b) is also authored
+/// as {0, 0, -5e-324}, a subnormal axis-aligned direction, which is exactly -Z.
+#[test]
+fn a_direction_at_any_scale_solves_as_its_unit_direction() {
+    let reference = directed();
+    for (id, routes) in [("DA-INCLINED", &[Route::PressureFree][..]), ("DA-DOWN", &ROUTES[..]), ("DA-CE", &[Route::PressureFree][..])] {
+        let case = case(&reference, id);
+        let mut directions = vec![("x1e-200", scaled_direction(&case, 1e-200))];
+        if id == "DA-DOWN" {
+            directions.push(("subnormal", json!({"x": 0.0, "y": 0.0, "z": -5e-324})));
+        }
+        for &route in routes {
+            for mode in MODES {
+                let unit = solved(&case_document(&case, route), mode, &format!("{id} unit {route:?} {mode:?}"));
+                for (label, direction) in &directions {
+                    let what = format!("{id} {label} {route:?} {mode:?}");
+                    let envelope = solved(&with_direction(&case, direction.clone(), route), mode, &what);
+                    compare(&envelope, &case, &what);
+                    same_rows(&unit, &envelope, &what);
+                }
+            }
+        }
+    }
+}
+
+/// DEL-04-03 REQ-014: a hanger's direction that is present but unusable is refused by name
+/// with no rows, and never solved as if it had none: zero (`SUPPORT_DIRECTION_ZERO`), not
+/// three finite numbers (`SUPPORT_DIRECTION_INVALID`; a JSON number cannot be non-finite,
+/// so a non-number component stands for it), or with a subnormal canonical component
+/// (`SUPPORT_DIRECTION_RANGE_UNSUPPORTED`; only an inclined direction can have one, as an
+/// axis-aligned direction's canonical component is its axis). On each hanger of D-A, in
+/// an axis-aligned and an inclined form where the form exists.
+#[test]
+fn an_unusable_hanger_direction_is_refused_by_name() {
+    let reference = directed();
+    for id in ["DA-INCLINED", "DA-DOWN", "DA-CE"] {
+        let case = case(&reference, id);
+        for (label, direction, code) in [
+            ("zero", json!({"x": 0.0, "y": 0.0, "z": 0.0}), "SUPPORT_DIRECTION_ZERO"),
+            ("axis-aligned, not a number", json!({"x": 0.0, "y": 0.0, "z": "-1"}), "SUPPORT_DIRECTION_INVALID"),
+            ("inclined, not a number", json!({"x": "1", "y": 0.0, "z": 1.0}), "SUPPORT_DIRECTION_INVALID"),
+            ("inclined, subnormal canonical component", json!({"x": 5e-324, "y": 0.0, "z": 1.0}), "SUPPORT_DIRECTION_RANGE_UNSUPPORTED"),
+        ] {
+            refused_by(&with_direction(&case, direction, Route::PressureFree), code, &format!("{id} {label}"));
+        }
+    }
+}
+
+/// On the exact route, a directed constant-effort support (DA-CE's force pushing along
+/// -Z, an axis-aligned direction the exact route builds) publishes its applied-load row
+/// with the directed sign convention, word for word, and the exact reader accepts the
+/// document with its model. Both modes.
+#[test]
+fn a_directed_constant_effort_row_on_the_exact_route_states_its_direction() {
+    const DIRECTED_SIGN: &str = "positive value is the user-entered constant support force applied along its record's direction, the direction in which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
+    let reference = directed();
+    let case = case(&reference, "DA-CE");
+    let document = with_direction(&case, json!({"x": 0.0, "y": 0.0, "z": -1.0}), Route::Exact);
+    for mode in MODES {
+        let what = format!("DA-CE along -Z, exact {mode:?}");
+        let envelope = solved(&document, mode, &what);
+        let applied = rows(&envelope, "constant_effort_support_applied_load", "H-3", None);
+        assert_eq!(applied.len(), 1, "{what}: one applied row");
+        assert_eq!(applied[0]["metadata"]["sign_convention"], DIRECTED_SIGN, "{what}");
+        assert_eq!(applied[0]["metadata"]["location"], "N3:direction applied load", "{what}");
+        let verdict = reader_verdict::validate("pressure", &envelope, Some(&document["model"]), None);
+        assert_eq!(verdict["ok"], true, "{what}: {verdict:#}");
     }
 }

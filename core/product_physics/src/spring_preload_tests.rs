@@ -180,3 +180,48 @@ pub(crate) fn c_oper_alt_withheld_and_its_unit_twin(
     assert!(!unit.diagnostics.iter().any(|item| item.code == CODE), "factor sum 1 is admitted: {:?}", unit.diagnostics);
     (withheld, unit)
 }
+
+/// DEL-04-03 REQ-014: n, the line along which a hanger pushes the pipe, does not depend on
+/// the scale of its authored direction, because it is taken from the canonical power-of-two
+/// scaling the skew basis builds the stiffness from (`restraint_basis::SkewDirection`): bit
+/// for bit at a power-of-two scale, and to the rounding of the scaled components (a few ulps)
+/// at any other, where plain squaring under- or overflows at 1e-200 and 1e200. The scales
+/// 1e200 and 2^1000 cannot reach a solve through a document (the entry refuses an integral
+/// float beyond 2^53), so they are shown here on the routine; 1e-200 is shown through the
+/// entry in `tests/directed_hanger.rs`.
+/// A direction with no usable n has none: the record rules and the skew admission refuse
+/// it by name before any site reads it.
+#[test]
+fn a_hanger_direction_has_one_unit_vector_at_every_scale() {
+    let bits = |n: [f64; 3]| n.map(f64::to_bits);
+    for unit in [[1.0, 0.0, 1.0], [3.0, 0.0, 4.0], [0.0, 0.0, -1.0], [-2.0, 3.0, 6.0], [0.0, 1.0, 0.0]] {
+        let n = super::unit_direction(unit).expect("a usable direction");
+        for scale in [2f64.powi(-1000), 2f64.powi(1000), 2f64.powi(-530) * 2f64.powi(-530), 0.5] {
+            let scaled = unit.map(|c| c * scale);
+            assert_eq!(bits(super::unit_direction(scaled).expect("a usable direction")), bits(n), "{unit:?} x {scale:e}");
+        }
+        for scale in [1e-200, 1e200, 1e-300, 1e300, 0.1, 7.0] {
+            let scaled = unit.map(|c| c * scale);
+            let m = super::unit_direction(scaled).expect("a usable direction");
+            for c in 0..3 {
+                assert!((m[c] - n[c]).abs() <= 4.0 * f64::EPSILON, "{unit:?} x {scale:e}: component {c} {} vs {}", m[c], n[c]);
+            }
+        }
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        assert!((length - 1.0).abs() <= 4.0 * f64::EPSILON, "{unit:?}: |n| = {length}");
+        for c in 0..3 {
+            assert_eq!(n[c].signum() == unit[c].signum() || unit[c] == 0.0, true, "{unit:?} sign of component {c}");
+        }
+    }
+    // An axis-aligned direction is exactly its axis with its sign, however small.
+    assert_eq!(super::unit_direction([0.0, 0.0, -5e-324]), Some([0.0, 0.0, -1.0]));
+    assert_eq!(super::unit_direction([0.0, 1e-300, 0.0]), Some([0.0, 1.0, 0.0]));
+    // The reference's own values: (1, 0, 1)/sqrt(2) and (3, 0, 4)/5, correctly rounded.
+    assert_eq!(super::unit_direction([1.0, 0.0, 1.0]), Some([1.0 / 2f64.sqrt(), 0.0, 1.0 / 2f64.sqrt()]));
+    assert_eq!(super::unit_direction([3.0, 0.0, 4.0]), Some([0.6, 0.0, 0.8]));
+    // No n: zero, not finite, a subnormal canonical component.
+    assert_eq!(super::unit_direction([0.0, 0.0, 0.0]), None);
+    assert_eq!(super::unit_direction([f64::NAN, 0.0, 1.0]), None);
+    assert_eq!(super::unit_direction([f64::INFINITY, 0.0, 1.0]), None);
+    assert_eq!(super::unit_direction([5e-324, 0.0, 1.0]), None);
+}
