@@ -54,7 +54,9 @@
 //! neither and render as before.
 
 /// The render, facts and member counts by handle (report by handle, plan PR-4):
-/// declared here, not in `lib.rs`; no command of it is registered yet.
+/// declared here, not in `lib.rs`; no command of it is registered yet, so
+/// outside the tests nothing calls it until the render wiring registers it.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod by_handle;
 
 use crate::command_ingress::{text_parse_bytes, Args, ArgsDecoding, CommandError, REPORT_PACKAGE_WORKING_MEMORY_FACTOR};

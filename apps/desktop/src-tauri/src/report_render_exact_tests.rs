@@ -635,7 +635,7 @@ fn a_non_exact_input_renders_as_before() {
     assert_eq!(measured.allocations, 0, "{measured:?}");
 }
 
-const ROWS: [Row; 4] = [
+const ROWS: [Row; 5] = [
     ("render_calculation_report_args", "lib.rs", &[("lib.rs", "render_calculation_report", Arg::None)]),
     (
         "render_calculation_report_args_in",
@@ -655,6 +655,12 @@ const ROWS: [Row; 4] = [
         "render_calculation_report_value",
         "lib.rs",
         &[("report_render_exact.rs", "render_calculation_report_args_in", Arg::None)],
+    ),
+    // Report by handle: its renderer call's one caller (round one of PR 695, finding B3).
+    (
+        "render_placed",
+        "report_render_exact/by_handle.rs",
+        &[("report_render_exact/by_handle.rs", "render_calculation_report_by_handle_in", Arg::None)],
     ),
 ];
 
@@ -737,6 +743,12 @@ fn check_skeleton(input: &Value) -> Result<(), String> {
     report_render_exact::check_render_route_admitted(input, report_render_exact::PRODUCTION)?;
     Ok(())
 }
+pub(crate) fn render_calculation_report_by_handle_in(input: Value) -> R {
+    render_placed(input)
+}
+fn render_placed(input: Value) -> R {
+    Ok(input)
+}
 "),
         ),
         (
@@ -790,6 +802,11 @@ fn the_render_scanner_finds_each_break_of_the_graph() {
             "the by-handle root without its import",
             edit("report_render_exact/by_handle.rs", "use crate::report_render_exact;\n", ""),
             "report_render_exact/by_handle.rs: does not import crate::report_render_exact",
+        ),
+        (
+            "a second caller of the by-handle render",
+            edit("report_render_exact/by_handle.rs", "fn render_placed(input: Value) -> R {", "pub(crate) fn other(input: Value) -> R {\n    render_placed(input)\n}\nfn render_placed(input: Value) -> R {"),
+            "other calls render_placed outside the forwarding graph",
         ),
         (
             "a test-only widened set",

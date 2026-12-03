@@ -31,7 +31,7 @@ use crate::command_ingress::test_support::admit_json;
 use crate::exact_source_binding::{CUSTODY_RELEASED, SECTIONS_MISMATCH, SOURCE_NOT_DELIVERED};
 use crate::memory_pool::test_host::ScriptedHost;
 use crate::report_render_exact::{RENDER_EXACT_CONTEXT_NOT_LOCAL_PRIVATE, RENDER_ROUTE_NOT_ADMITTED};
-use crate::rendered_report_routes::{HeldRoute, RenderCustody, CONTEXT_MISMATCH, EVIDENCE_REFUSED, INTENT_REQUIRED, LOCAL_PRIVATE, PUBLIC_REPORT, UNBOUND};
+use crate::rendered_report_routes::{HeldRoute, HeldRouteRequest, CONTEXT_MISMATCH, EVIDENCE_REFUSED, INTENT_REQUIRED, LOCAL_PRIVATE, PUBLIC_REPORT, UNBOUND};
 use crate::solve_jobs::test_support::{delivered_in_custody, held_natively};
 use open_pipe_stress_operation_applier::canonical_json;
 use open_pipe_stress_report_package::bindings::expected_report_diagnostics;
@@ -139,7 +139,7 @@ fn skeleton_of(input: &Value, source: &Value) -> Value {
 fn web_view_control(skeleton: &Value, context: &str, intent: bool) -> SkeletonControl {
     let export_context = if context == LOCAL_PRIVATE { ExportContext::LocalPrivate } else { ExportContext::PublicReport };
     let request = RouteRequest { route_id: "DREP-IPC-003", export_context, explicit_local_private_intent: intent, require_lossless_materialization: true };
-    let controlled = control_route(Content::Value(skeleton), &request, Records::Blocking(0), false).unwrap();
+    let controlled = control_route(Content::Value(skeleton), &request, Records::All, false).unwrap();
     SkeletonControl {
         route_id: "DREP-IPC-003".into(),
         export_context: context.into(),
@@ -151,6 +151,8 @@ fn web_view_control(skeleton: &Value, context: &str, intent: bool) -> SkeletonCo
         omitted_count: controlled.summary.omitted_count,
         warning_count: controlled.summary.warning_count,
         blocking_count: controlled.summary.blocking_count,
+        rule_revision: RULE_REVISION.into(),
+        decisions_sha256: controlled.decisions_sha256().unwrap(),
     }
 }
 
@@ -163,38 +165,64 @@ fn today(w: &Witness, input: Option<&Value>) -> (Result<Value, CommandError>, St
     (crate::render_calculation_report_args(&mut decoded, &registry, &mut lease), job)
 }
 
-/// The render by handle of `w` over a job holding the same bytes natively:
-/// `adjust` changes the skeleton (bound to the job) before it is sent.
+/// A job holding `w`'s bytes natively, and a render custody of its own with a
+/// registered source; each request it sends takes the next ordinal.
 struct ByHandle {
     registry: SolveJobRegistry,
     _gate: Arc<crate::solve_worker::test_support::Gate>,
     job: String,
+    custody: RenderCustody,
+    mark: SourceMark,
+    ordinal: std::cell::Cell<u64>,
 }
 
 fn held(w: &Witness) -> ByHandle {
     let (registry, gate, job) = held_natively(ScriptedHost::normal(), w.intake.as_bytes(), Some(&w.mode), &w.result);
-    ByHandle { registry, _gate: gate, job }
+    let custody = RenderCustody::new();
+    let mark = custody.activate();
+    ByHandle { registry, _gate: gate, job, custody, mark, ordinal: std::cell::Cell::new(0) }
+}
+
+fn control_json(control: &SkeletonControl) -> Value {
+    json!({
+        "route_id": control.route_id, "export_context": control.export_context,
+        "explicit_local_private_intent": control.explicit_local_private_intent, "blocked": control.blocked,
+        "decision_count": control.decision_count, "finding_count": control.finding_count, "redacted_count": control.redacted_count,
+        "omitted_count": control.omitted_count, "warning_count": control.warning_count, "blocking_count": control.blocking_count,
+        "rule_revision": control.rule_revision, "decisions_sha256": control.decisions_sha256
+    })
 }
 
 fn by_handle_args(w: &Witness, live: &ByHandle, skeleton: &Value, control: &SkeletonControl) -> Value {
+    live.ordinal.set(live.ordinal.get() + 1);
     json!({
         "jobId": live.job,
         "input": skeleton,
         "exactIntakeText": w.intake,
         "inputManifestText": w.manifest,
-        "skeletonControl": {
-            "route_id": control.route_id, "export_context": control.export_context,
-            "explicit_local_private_intent": control.explicit_local_private_intent, "blocked": control.blocked,
-            "decision_count": control.decision_count, "finding_count": control.finding_count, "redacted_count": control.redacted_count,
-            "omitted_count": control.omitted_count, "warning_count": control.warning_count, "blocking_count": control.blocking_count
-        }
+        "skeletonControl": control_json(control),
+        "source": {"incarnation": live.mark.incarnation, "sequence": live.mark.sequence},
+        "request": live.ordinal.get()
     })
 }
 
-fn render_by_handle(live: &ByHandle, args: &Value) -> Result<Rendered, String> {
+fn command_text(error: CommandError) -> String {
+    match error {
+        CommandError::Command(message) => message,
+        other => format!("{other:?}"),
+    }
+}
+
+/// The render by handle through its entry, on the job's own custody.
+fn render_by_handle(live: &ByHandle, args: &Value) -> Result<Value, String> {
     let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, args).unwrap();
-    let placed = place_args(&mut decoded, &live.registry, &mut lease).map_err(|error| format!("{error:?}"))?;
-    render_placed(placed)
+    render_calculation_report_by_handle_in(&mut decoded, &live.registry, &mut lease, &live.custody).map_err(command_text)
+}
+
+/// The member counts by handle through its entry.
+fn counts_by_handle(live: &ByHandle, args: &Value) -> Result<Value, String> {
+    let (mut decoded, mut lease) = admit_json(&live.registry, "report_member_counts_by_handle", ArgsDecoding::Moved, args).unwrap();
+    report_member_counts_by_handle_in(&mut decoded, &live.registry, &mut lease, &live.custody).map_err(command_text)
 }
 
 fn genuine_skeleton(w: &Witness, live: &ByHandle) -> Value {
@@ -202,41 +230,58 @@ fn genuine_skeleton(w: &Witness, live: &ByHandle) -> Value {
     skeleton_of(&bound(&w.input, w.section, &live.job), &source)
 }
 
-/// The decisive comparison on one witness.
+fn held_request(live: &ByHandle, sha256_hex: &str, context: &str, intent: bool) -> HeldRouteRequest {
+    HeldRouteRequest { sha256_hex: sha256_hex.into(), export_context: context.into(), explicit_local_private_intent: intent, source: live.mark }
+}
+
+/// The held render's print view, through the held Print entry.
+fn held_print(live: &ByHandle, sha256_hex: &str, context: &str, intent: bool) -> Result<Vec<u8>, String> {
+    let pool = crate::rendered_report_routes::test_pool();
+    let mut lease = pool.acquire_interactive(1).unwrap();
+    crate::rendered_report_print::print_held_document_in(&live.custody, &held_request(live, sha256_hex, context, intent), &mut lease)
+        .map(|document| document.print_html.clone())
+        .map_err(|error| error.code)
+}
+
+/// The decisive comparison on one witness: the render by handle's held
+/// document (what Save writes) and the print view the held Print entry
+/// derives, against today's reply.
 fn compare(w: &Witness) -> String {
     let (today, _) = today(w, None);
     let today = today.unwrap_or_else(|error| panic!("{}: today's render refuses: {error:?}", w.name));
     let live = held(w);
     let skeleton = genuine_skeleton(w, &live);
     let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
-    let rendered = render_by_handle(&live, &by_handle_args(w, &live, &skeleton, &control)).unwrap_or_else(|error| panic!("{}: by handle refuses: {error}", w.name));
+    let reply = render_by_handle(&live, &by_handle_args(w, &live, &skeleton, &control)).unwrap_or_else(|error| panic!("{}: by handle refuses: {error}", w.name));
     let name = &w.name;
-    assert_eq!(rendered.outcome.sha256_hex, today["sha256_hex"].as_str().unwrap(), "{name}: sha256_hex");
-    assert_eq!(rendered.outcome.html, today["html"].as_str().unwrap(), "{name}: HTML bytes");
-    assert_eq!(rendered.derived_print_html, today["derived_print_html"].as_str().unwrap(), "{name}: print HTML");
-    assert_eq!(rendered.reply["sha256_hex"], today["sha256_hex"], "{name}");
+    let sha = reply["sha256_hex"].as_str().unwrap().to_string();
+    let document = live.custody.held_document().expect("the render by handle holds its document");
+    let print = held_print(&live, &sha, LOCAL_PRIVATE, true).unwrap_or_else(|code| panic!("{name}: the held print refuses {code}"));
+    assert_eq!(sha, today["sha256_hex"].as_str().unwrap(), "{name}: sha256_hex");
+    assert_eq!(document.html(), today["html"].as_str().unwrap(), "{name}: HTML bytes");
+    assert_eq!(print, today["derived_print_html"].as_str().unwrap().as_bytes(), "{name}: print HTML");
     // Every member of today's reply but the two documents is the reply by handle's.
     for (key, value) in today.as_object().unwrap() {
         if key == "html" || key == "derived_print_html" {
             continue;
         }
-        assert_eq!(&rendered.reply[key.as_str()], value, "{name}: {key}");
+        assert_eq!(&reply[key.as_str()], value, "{name}: {key}");
     }
     // The reply by handle carries no document.
-    let reply = serde_json::to_string(&rendered.reply).unwrap();
-    assert!(rendered.reply.get("html").is_none() && rendered.reply.get("derived_print_html").is_none(), "{name}");
-    assert!(!reply.contains("<!DOCTYPE") && !reply.contains("<html"), "{name}: the reply carries no document");
-    assert_eq!(rendered.reply["byte_count"], json!(rendered.outcome.html.len()), "{name}");
-    assert_eq!(rendered.reply["routes"], json!({"save": true, "print": true, "view": true}), "{name}: a local-private render's routes are open");
-    assert_eq!(rendered.reply["member_control"]["blocked"], json!(false), "{name}");
+    let text = serde_json::to_string(&reply).unwrap();
+    assert!(reply.get("html").is_none() && reply.get("derived_print_html").is_none(), "{name}");
+    assert!(!text.contains("<!DOCTYPE") && !text.contains("<html"), "{name}: the reply carries no document");
+    assert_eq!(reply["byte_count"], json!(document.html().len()), "{name}");
+    assert_eq!(reply["print_byte_count"], json!(print.len()), "{name}");
+    assert_eq!(reply["routes"], json!({"save": true, "print": true, "view": true}), "{name}: a local-private render's routes are open");
+    assert_eq!(reply["member_control"]["blocked"], json!(false), "{name}");
     format!(
-        "{name}: sha256 {} equal; HTML {} bytes equal; print {} bytes equal; export_blocked {} and {} blocking reasons equal; {} rows placed",
-        rendered.outcome.sha256_hex,
-        rendered.outcome.html.len(),
-        rendered.derived_print_html.len(),
-        rendered.outcome.export_blocked,
-        rendered.outcome.blocking_reasons.len(),
-        rendered.reply["holds"]["result_rows"]
+        "{name}: sha256 {sha} equal; HTML {} bytes equal; print {} bytes equal; export_blocked {} and {} blocking reasons equal; {} rows placed",
+        document.html().len(),
+        print.len(),
+        reply["export_blocked"],
+        reply["blocking_reasons"].as_array().map_or(0, Vec::len),
+        reply["holds"]["result_rows"]
     )
 }
 
@@ -288,7 +333,7 @@ fn an_euler_bernoulli_input_is_refused_by_handle_by_name() {
 /// The refusal message of a render by handle, or a panic.
 fn by_handle_refusal(live: &ByHandle, args: &Value) -> String {
     match render_by_handle(live, args) {
-        Ok(rendered) => panic!("rendered (blocked {})", rendered.outcome.export_blocked),
+        Ok(reply) => panic!("rendered (blocked {})", reply["export_blocked"]),
         Err(message) => message,
     }
 }
@@ -296,7 +341,7 @@ fn by_handle_refusal(live: &ByHandle, args: &Value) -> String {
 fn today_refusal(w: &Witness, input: &Value) -> String {
     match today(w, Some(input)).0 {
         Ok(rendered) => panic!("today's render rendered (blocked {})", rendered["export_blocked"]),
-        Err(error) => format!("{error:?}"),
+        Err(error) => command_text(error),
     }
 }
 
@@ -307,7 +352,7 @@ fn the_same_faults_are_refused_alike() {
     let cases: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
         ("a retained identity at step 0", Box::new(|input: &mut Value| input["exact_route"]["semantic_contract_id"] = json!(PHYSICS_RETAINED_ID))),
         ("the public context on the exact route", Box::new(|input: &mut Value| input["report_context"]["export_context"] = json!(PUBLIC_REPORT))),
-        ("an altered standing record", Box::new(|input: &mut Value| input["numerical_standing"]["state"] = json!("invented"))),
+        ("an altered standing record", Box::new(|input: &mut Value| input["numerical_standing"]["standing_findings"] = json!([]))),
         ("an altered headline", Box::new(|input: &mut Value| input["exact_route"]["headlines"] = json!([]))),
         ("an altered limitation", Box::new(|input: &mut Value| input["report_sections"]["limitations"].as_array_mut().unwrap().pop().map(drop).unwrap_or(()))),
     ];
@@ -342,7 +387,7 @@ fn custody_released_and_another_model_are_refused_alike() {
     registry.dispose_result(&job).unwrap();
     let args = json!({"input": bound(&w.input, w.section, &job), "exactResultText": w.result, "exactIntakeText": w.intake, "inputManifestText": w.manifest});
     let (mut decoded, mut lease) = admit_json(&registry, "render_calculation_report", ArgsDecoding::Moved, &args).unwrap();
-    let today = format!("{:?}", crate::render_calculation_report_args(&mut decoded, &registry, &mut lease).unwrap_err());
+    let today = command_text(crate::render_calculation_report_args(&mut decoded, &registry, &mut lease).unwrap_err());
     assert_eq!(refusal, today);
     // Another intake text than the job was sent.
     let live = held(w);
@@ -365,7 +410,9 @@ fn the_handle_must_be_a_held_result_named_by_the_admission() {
     assert!(by_handle_refusal(&live, &args).contains(BY_HANDLE_HANDLE_MISMATCH));
     // A result in the web view's custody (delivered and taken) is not held.
     let (registry, gate, job) = delivered_in_custody(ScriptedHost::normal(), w.intake.as_bytes(), Some(&w.mode), &w.result);
-    let delivered = ByHandle { registry, _gate: gate, job };
+    let custody = RenderCustody::new();
+    let mark = custody.activate();
+    let delivered = ByHandle { registry, _gate: gate, job, custody, mark, ordinal: std::cell::Cell::new(0) };
     let skeleton = genuine_skeleton(w, &delivered);
     let refusal = by_handle_refusal(&delivered, &by_handle_args(w, &delivered, &skeleton, &control));
     assert!(refusal.contains(BY_HANDLE_RESULT_NOT_HELD), "{refusal}");
@@ -520,4 +567,300 @@ fn the_held_decision_is_the_panels_on_the_same_bytes() {
         assert_eq!(crate::rendered_report_routes::held_route_decision(HeldRoute::Print, context, intent, HTML.as_bytes()), print, "{context} {intent}");
     }
     assert!(!crate::rendered_report_routes::held_route_decision(HeldRoute::Save, "shared_model", false, HTML.as_bytes()));
+}
+
+// --- Round one of PR 695: the readers' attacks as regressions ---
+
+const PROVENANCE_MEMBERS: [&str; 8] = [
+    "source_name", "source_location", "source_license", "contributor", "contributor_certification", "redistribution_status",
+    "review_status", "privacy_classification",
+];
+const DISPOSITIONS: [(&str, &str); 3] = [("review_status", "quarantined"), ("review_status", "rejected"), ("redistribution_status", "protected_suspected")];
+
+/// The provenance records a by-handle skeleton carries (as `object_form_tests` lists them for
+/// the whole input, less those inside the members the host places).
+const SKELETON_PATHS: [&str; 7] = [
+    "/calculation_report/provenance",
+    "/calculation_report/model_input_summary/provenance",
+    "/calculation_report/load_case_summary/0/provenance",
+    "/calculation_report/audit_manifest_refs/0/provenance",
+    "/calculation_report/report_section_refs/0/provenance",
+    "/report_sections/provenance_notes/0",
+    "/report_sections/limitations/0/provenance",
+];
+
+fn positional_record(report: &mut Value, pointer: &str, member: &str, value: &str) -> bool {
+    let Some(record) = report.pointer_mut(pointer) else { return false };
+    record[member] = json!(value);
+    *record = Value::Array(PROVENANCE_MEMBERS.iter().map(|name| record.get(*name).cloned().unwrap_or(Value::Null)).collect());
+    true
+}
+
+/// B1 (both readers; Gemini's 1A and 1B): a provenance record in positional form, with each
+/// disposition the save's screen blocks, at every depth a skeleton holds, is refused by the
+/// render by handle as today's render refuses it, by the same message, before anything is
+/// rendered; and so is a positional composition (Gemini's 1C).
+#[test]
+fn b1_a_positional_struct_in_the_skeleton_is_refused_as_today() {
+    let w = &exact_witnesses()[0];
+    let source: Value = serde_json::from_str(&w.result).unwrap();
+    let mut compared = 0;
+    for (member, value) in DISPOSITIONS {
+        for pointer in SKELETON_PATHS {
+            let mut input = w.input.clone();
+            if !positional_record(&mut input, pointer, member, value) {
+                continue;
+            }
+            let label = format!("{pointer} {member}={value}");
+            let today = today_refusal(w, &input);
+            assert!(today.starts_with(&format!("{RENDER_INPUT_POSITIONAL}: ")), "{label}: {today}");
+            let live = held(w);
+            let skeleton = skeleton_of(&bound(&input, w.section, &live.job), &source);
+            let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+            let args = by_handle_args(w, &live, &skeleton, &control);
+            assert_eq!(by_handle_refusal(&live, &args), today, "{label}");
+            let args = by_handle_args(w, &live, &skeleton, &control);
+            assert_eq!(counts_by_handle(&live, &args).unwrap_err(), today, "{label}: the counts too");
+            assert!(!today.contains(value), "{label}");
+            compared += 1;
+        }
+    }
+    assert!(compared >= 3 * 5, "{compared}");
+    // 1C: a composition in positional form.
+    let mut input = w.input.clone();
+    input["report_composition"] = json!(["1.0.0", [{"section_id": "input_geometry", "cases": "all", "view": {"kind": "all"}}]]);
+    let today = today_refusal(w, &input);
+    assert!(today.starts_with(&format!("{RENDER_INPUT_POSITIONAL}: ")), "{today}");
+    let live = held(w);
+    let skeleton = skeleton_of(&bound(&input, w.section, &live.job), &source);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    assert_eq!(by_handle_refusal(&live, &by_handle_args(w, &live, &skeleton, &control)), today);
+}
+
+/// B1: placement writes only objects, and the per-entry check states it. A placed entry with a
+/// struct in positional form, or one that is not an entry of its list, is found at its path;
+/// every witness's completed input passes both the per-entry check and the whole-input check.
+#[test]
+fn b1_placement_writes_only_objects_and_the_check_finds_any_other() {
+    let w = &exact_witnesses()[0];
+    let live = held(w);
+    let skeleton = genuine_skeleton(w, &live);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let args = by_handle_args(w, &live, &skeleton, &control);
+    let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, &args).unwrap();
+    let placed = place_args(&mut decoded, &live.registry, &mut lease).unwrap();
+    assert_eq!(check_placed_object_form(&placed.input), Ok(()));
+    assert_eq!(open_pipe_stress_report_renderer::object_form::report_positional_struct_path(&placed.input), None, "the completed input, whole");
+    let mut refs = placed.input["calculation_report"]["result_export_refs"].as_array().unwrap().clone();
+    positional_record(&mut refs[1], "/provenance", "review_status", "quarantined");
+    assert_eq!(
+        placed_entries_positional_path(PlacedMember::ResultExportRefs, &refs).as_deref(),
+        Some("calculation_report.result_export_refs[1].provenance")
+    );
+    let rows = vec![placed.input["result_rows"][0].clone(), json!(["not", "a", "row"])];
+    assert_eq!(placed_entries_positional_path(PlacedMember::ResultRows, &rows).as_deref(), Some("result_rows[1]"));
+    let mut input = placed.input.clone();
+    input["report_sections"]["diagnostics"][0] = json!([1, 2, 3]);
+    assert!(check_placed_object_form(&input).unwrap_err().starts_with(RENDER_INPUT_POSITIONAL));
+}
+
+/// B2 (both readers): a render by handle leaves only on the native evidence of its held
+/// document, and a render whose document the web view holds only on the web view's evidence,
+/// in both directions, through the Save and the Print entries themselves.
+#[test]
+fn b2_each_render_leaves_only_by_its_own_admission_through_the_save_and_print_entries() {
+    use crate::rendered_report_routes::{save_held_in, save_in, RouteEvidence, RouteRequest as WebViewRequest, ROUTE_ID};
+    let evidence = |context: &str, intent: bool| RouteEvidence { route_id: ROUTE_ID.into(), export_context: context.into(), explicit_local_private_intent: intent, blocked: false, blocking_count: 0 };
+    let web_view = |sha: &str, mark: SourceMark| WebViewRequest {
+        sha256_hex: sha.into(),
+        export_context: LOCAL_PRIVATE.into(),
+        explicit_local_private_intent: true,
+        evidence: evidence(LOCAL_PRIVATE, true),
+        source: mark,
+    };
+    let held_request = |sha: &str, mark: SourceMark| HeldRouteRequest { sha256_hex: sha.into(), export_context: LOCAL_PRIVATE.into(), explicit_local_private_intent: true, source: mark };
+    let print = |custody: &RenderCustody, request: Result<WebViewRequest, HeldRouteRequest>| {
+        let pool = crate::rendered_report_routes::test_pool();
+        let mut lease = pool.acquire_interactive(1).unwrap();
+        let printed = match request {
+            Ok(request) => crate::rendered_report_print::print_document_in(custody, &request, &mut lease).map(drop),
+            Err(request) => crate::rendered_report_print::print_held_document_in(custody, &request, &mut lease).map(drop),
+        };
+        printed.map_err(|error| error.code)
+    };
+    let cancelled = |_: &str| None;
+    let no_write = |_: &std::path::Path, _: &[u8], _: crate::rendered_report_routes::PublicationGate<'_>| -> Result<_, _> { panic!("nothing is written here") };
+    // A render by handle: the web view's evidence is refused at both entries, honest or not.
+    let (custody, mark, sha) = custody_with(LOCAL_PRIVATE, Some(true));
+    assert_eq!(save_in(&custody, web_view(&sha, mark), cancelled, no_write).unwrap_err().code, EVIDENCE_REFUSED);
+    assert_eq!(print(&custody, Ok(web_view(&sha, mark))).unwrap_err(), EVIDENCE_REFUSED);
+    assert_eq!(save_held_in(&custody, held_request(&sha, mark), cancelled, no_write).unwrap().outcome, "cancelled", "admitted, then cancelled at the chooser");
+    assert_eq!(print(&custody, Err(held_request(&sha, mark))), Ok(()));
+    // Gemini's 3A and 3B: a public held render's Save, and a local-private one without the
+    // selection, are refused whatever evidence a request carries.
+    let (custody, mark, sha) = custody_with(PUBLIC_REPORT, Some(false));
+    let forged = WebViewRequest { export_context: PUBLIC_REPORT.into(), explicit_local_private_intent: false, evidence: evidence(PUBLIC_REPORT, false), ..web_view(&sha, mark) };
+    assert_eq!(save_in(&custody, forged, cancelled, no_write).unwrap_err().code, EVIDENCE_REFUSED);
+    let (custody, mark, sha) = custody_with(LOCAL_PRIVATE, Some(false));
+    assert_eq!(save_in(&custody, web_view(&sha, mark), cancelled, no_write).unwrap_err().code, EVIDENCE_REFUSED);
+    // A render whose document the web view holds: the held entries refuse it.
+    let (custody, mark, sha) = custody_with(LOCAL_PRIVATE, None);
+    assert_eq!(save_held_in(&custody, held_request(&sha, mark), cancelled, no_write).unwrap_err().code, EVIDENCE_REFUSED);
+    assert_eq!(print(&custody, Err(held_request(&sha, mark))).unwrap_err(), EVIDENCE_REFUSED);
+    assert_eq!(save_in(&custody, web_view(&sha, mark), cancelled, no_write).unwrap().outcome, "cancelled");
+    assert_eq!(print(&custody, Ok(web_view(&sha, mark))), Ok(()));
+}
+
+/// B3 (Gemini's 2A): the render of a placed input refuses a user-released input itself, and an
+/// input whose recorded context is not its control's, whatever reached it.
+#[test]
+fn b3_the_render_of_a_placed_input_refuses_a_user_release_and_another_context_itself() {
+    let vectors = read_json("fixtures/reports/invented/user_release_derivation_vectors.json");
+    let released = vectors["vectors"][0]["expected"]["report"].clone();
+    assert_eq!(released["report_context"]["export_context"], json!("user_released_report"));
+    let request = RouteRequest { route_id: "DREP-IPC-003", export_context: ExportContext::LocalPrivate, explicit_local_private_intent: true, require_lossless_materialization: true };
+    let custody = RenderCustody::new();
+    let mark = custody.activate();
+    let pool = crate::rendered_report_routes::test_pool();
+    let placed = Placed { input: released.clone(), skeleton: released.clone(), request, control: web_view_control(&released, LOCAL_PRIVATE, true) };
+    let ticket = custody.begin_render(RenderRequest { source: mark, ordinal: 1 }).unwrap();
+    let refused = render_placed(placed, &custody, &pool, ticket).unwrap_err();
+    assert!(refused.starts_with(crate::RENDER_USER_RELEASE_PACKAGE_ONLY), "{refused}");
+    assert!(!custody.has_record());
+    // Another context than the control's.
+    let w = &exact_witnesses()[0];
+    let mut public = w.input.clone();
+    public["report_context"]["export_context"] = json!(PUBLIC_REPORT);
+    let placed = Placed { input: public.clone(), skeleton: public, request, control: web_view_control(&w.input, LOCAL_PRIVATE, true) };
+    let ticket = custody.begin_render(RenderRequest { source: mark, ordinal: 2 }).unwrap();
+    assert!(render_placed(placed, &custody, &pool, ticket).unwrap_err().starts_with(BY_HANDLE_CONTROL_MISMATCH));
+    assert!(!custody.has_record());
+}
+
+/// B4 (Astra): two skeletons with the same totals and the classifications swapped between two
+/// paths are told apart by the decisions digest; a control from one does not admit the other.
+/// A digest or a rule revision that is not this host's is refused by name.
+#[test]
+fn b4_a_skeleton_decided_otherwise_at_any_path_is_refused_by_its_decisions_digest() {
+    let public = json!({"value": 1, "privacy_classification": "public_metadata", "redistribution_status": "public_permissive"});
+    let local = json!({"value": 2, "privacy_classification": "private_project_data", "redistribution_status": "private_only"});
+    let (first, second) = (json!({"first": public, "second": local}), json!({"first": local, "second": public}));
+    let request = RouteRequest { route_id: "DREP-IPC-003", export_context: ExportContext::LocalPrivate, explicit_local_private_intent: true, require_lossless_materialization: true };
+    let theirs = web_view_control(&second, LOCAL_PRIVATE, true);
+    let mut same_totals = web_view_control(&first, LOCAL_PRIVATE, true);
+    same_totals.decisions_sha256 = theirs.decisions_sha256.clone();
+    assert_eq!(same_totals, theirs, "the totals alone are the same");
+    let placed = Placed { input: first.clone(), skeleton: first, request, control: theirs };
+    assert!(check_skeleton_control(&placed).unwrap_err().starts_with(BY_HANDLE_DECISIONS_MISMATCH));
+    // Through the entry: a digest or a revision the host does not reproduce.
+    let w = &exact_witnesses()[0];
+    let live = held(w);
+    let skeleton = genuine_skeleton(w, &live);
+    let genuine = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let mut digest = genuine.clone();
+    digest.decisions_sha256 = PLACEHOLDER.into();
+    let mut revision = genuine.clone();
+    revision.rule_revision = "swbpipe-export-control/route-rule/0".into();
+    for (what, control) in [("digest", digest), ("revision", revision)] {
+        let refusal = by_handle_refusal(&live, &by_handle_args(w, &live, &skeleton, &control));
+        assert!(refusal.starts_with(BY_HANDLE_DECISIONS_MISMATCH), "{what}: {refusal}");
+    }
+}
+
+/// Should fix (Gemini's 2C): a member that is not a list is refused and nothing is written back;
+/// a member that is absent is not created.
+#[test]
+fn a_member_that_is_not_a_list_is_refused_not_written_back() {
+    let request = RouteRequest { route_id: "DREP-IPC-003", export_context: ExportContext::LocalPrivate, explicit_local_private_intent: true, require_lossless_materialization: true };
+    let mut input = json!({
+        "report_context": {"export_context": "local_private"},
+        "result_rows": {"secret_material_present": true, "value_text": "invented-sample"},
+        "calculation_report": {"result_export_refs": []},
+        "report_sections": {"diagnostics": []}
+    });
+    let before = input.clone();
+    let refusal = control_placed(&mut input, &request).unwrap_err();
+    assert!(refusal.starts_with(BY_HANDLE_WITHHELD) && refusal.contains("result_rows") && !refusal.contains("invented-sample"), "{refusal}");
+    assert_eq!(input, before);
+    let mut absent = json!({"report_context": {}, "calculation_report": {"result_export_refs": []}, "report_sections": {"diagnostics": []}});
+    let before = absent.clone();
+    assert!(control_placed(&mut absent, &request).is_err());
+    assert_eq!(absent, before, "no member is created");
+}
+
+/// The member counts by handle through their entry: the genuine skeleton's counts, unblocked.
+#[test]
+fn the_member_counts_entry_counts_the_placed_members() {
+    let w = &exact_witnesses()[0];
+    let live = held(w);
+    let skeleton = genuine_skeleton(w, &live);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let counts = counts_by_handle(&live, &by_handle_args(w, &live, &skeleton, &control)).unwrap();
+    assert_eq!(counts["blocked"], json!(false));
+    let members: Vec<&str> = counts["members"].as_array().unwrap().iter().map(|member| member["member"].as_str().unwrap()).collect();
+    assert_eq!(members, MEMBERS);
+    let rows = w.input["result_rows"].as_array().unwrap().len() as u64;
+    assert_eq!(counts["members"][0]["entries"], json!(rows));
+    assert!(!counts.to_string().contains("<html"));
+}
+
+/// The source ticket (DEL-08-01 REQ-022): both by-handle commands take the source and the
+/// request and check them natively as the render command does. A registered source change
+/// retires a render by handle with its Save and its Print; a render or a count prepared for an
+/// older source is refused, and so is a render whose ordinal a later one has passed.
+#[test]
+fn a_registered_source_change_retires_a_render_by_handle_and_its_routes() {
+    use crate::rendered_report_routes::{save_held_in, SOURCE_RETIRED};
+    let w = &exact_witnesses()[0];
+    let live = held(w);
+    let skeleton = genuine_skeleton(w, &live);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let reply = render_by_handle(&live, &by_handle_args(w, &live, &skeleton, &control)).unwrap();
+    let sha = reply["sha256_hex"].as_str().unwrap().to_string();
+    assert!(live.custody.admit_held(HeldRoute::Save, &sha, LOCAL_PRIVATE, true, live.mark).is_ok());
+    // The workspace registers a change: the render, its Save and its Print are retired.
+    let next = SourceMark { incarnation: live.mark.incarnation, sequence: live.mark.sequence + 1 };
+    let (_, retired) = live.custody.advance(next).unwrap();
+    assert!(retired, "the render by handle is retired");
+    assert!(!live.custody.has_record());
+    let cancelled = |_: &str| None;
+    let no_write = |_: &std::path::Path, _: &[u8], _: crate::rendered_report_routes::PublicationGate<'_>| -> Result<_, _> { panic!("nothing is written") };
+    assert_eq!(save_held_in(&live.custody, held_request(&live, &sha, LOCAL_PRIVATE, true), cancelled, no_write).unwrap_err().code, SOURCE_RETIRED);
+    assert_eq!(held_print(&live, &sha, LOCAL_PRIVATE, true).unwrap_err(), SOURCE_RETIRED);
+    // A render or a count prepared for the old source is refused at entry.
+    let stale = by_handle_args(w, &live, &skeleton, &control);
+    assert!(by_handle_refusal(&live, &stale).starts_with(SOURCE_RETIRED));
+    assert!(counts_by_handle(&live, &stale).unwrap_err().starts_with(SOURCE_RETIRED));
+    // An ordinal at or below one already entered is refused as superseded.
+    let mut current = by_handle_args(w, &live, &skeleton, &control);
+    current["source"] = json!({"incarnation": next.incarnation, "sequence": next.sequence});
+    current["request"] = json!(1);
+    assert!(by_handle_refusal(&live, &current).starts_with(crate::rendered_report_routes::RENDER_SUPERSEDED));
+    // A count on the registered source is answered (it checks its source at entry and again
+    // before it answers).
+    let mut later = by_handle_args(w, &live, &skeleton, &control);
+    later["source"] = json!({"incarnation": next.incarnation, "sequence": next.sequence});
+    assert!(counts_by_handle(&live, &later).is_ok());
+    // And the render on the current source renders again.
+    let reply = render_by_handle(&live, &later).unwrap();
+    assert_eq!(reply["sha256_hex"], json!(sha));
+}
+
+/// A stated difference (round one of PR 695): a skeleton that does not decode as a renderer input
+/// once its rows and references are present is refused by its decode error before the binding,
+/// where today's render, holding the whole input, runs the binding first and decodes last. Both
+/// refuse; the render by handle refuses earlier, with the renderer's value-free decode message.
+#[test]
+fn an_undecodable_skeleton_is_refused_before_the_binding() {
+    let w = &exact_witnesses()[0];
+    let mut input = w.input.clone();
+    input["numerical_standing"]["invented_member"] = json!("invented");
+    let today = today_refusal(w, &input);
+    assert!(today.starts_with(crate::exact_source_binding::SECTIONS_MISMATCH), "{today}");
+    let source: Value = serde_json::from_str(&w.result).unwrap();
+    let live = held(w);
+    let skeleton = skeleton_of(&bound(&input, w.section, &live.job), &source);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let refusal = by_handle_refusal(&live, &by_handle_args(w, &live, &skeleton, &control));
+    assert!(refusal.starts_with("RENDER-INPUT-INVALID") && refusal.contains("numerical_standing") && !refusal.contains("invented"), "{refusal}");
 }

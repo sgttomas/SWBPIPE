@@ -383,8 +383,10 @@ pub(crate) const ROWS: [Row; 12] = [
             ("src-tauri/src/lib.rs", "render_calculation_report_value"),
             // Report by handle (not yet registered): the render of an input whose members the
             // host placed. Like `render_calculation_report_value`, it refuses a user-released
-            // input (`refuse_user_release_render`, in `by_handle::check_skeleton`) before it
-            // renders, so a user-released document still leaves only through route 010.
+            // input itself (`refuse_user_release_render`, its first statement) before it
+            // renders, so a user-released document still leaves only through route 010; it is
+            // private to its module and its one caller is closed in `report_render_exact_tests`'
+            // graph.
             ("src-tauri/src/report_render_exact/by_handle.rs", "render_placed"),
         ],
     ),

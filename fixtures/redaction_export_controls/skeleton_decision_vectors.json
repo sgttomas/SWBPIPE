@@ -1,0 +1,394 @@
+{
+  "description": "DEL-12-02, report by handle (PR 695, Agent 0's ruling 4): the decisions digest the render by handle compares between the web view's control of the skeleton and the native control. Written by core/security/export_control/tests/decisions_digest.rs (OPENPIPESTRESS_WRITE_SKELETON_DECISION_VECTORS=1); stale fails. Route DREP-IPC-003, lossless; settings [export_context, wrapper local-private intent]. Definition: each decision's line is the JSON text, without whitespace, of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present] (the line the parity vectors' decisions_sha256 uses); the lines are sorted by UTF-16 code units; the digested text is the rule revision followed, for each sorted line, by a line feed and the line, with no trailing line feed; decisions_sha256 is the SHA-256 of its UTF-8 bytes in lowercase hexadecimal. An entry has an inline payload, or a file and a JSON pointer naming a committed report input taken whole. Every value is invented.",
+  "entries": [
+    {
+      "name": "swapped_classification_first",
+      "payload": {
+        "first": {
+          "privacy_classification": "public_metadata",
+          "redistribution_status": "public_permissive",
+          "value": 1
+        },
+        "second": {
+          "privacy_classification": "private_project_data",
+          "redistribution_status": "private_only",
+          "value": 2
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[\"$.__route_key__first\",\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[\"$.__route_key__second\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "eef4f815cbae4ad9b0175daa0f79f2a7ff6dce9d51fcddf9b638862b7c06c012",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[\"$.__route_key__first\",\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[\"$.__route_key__second\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "f06f39f38f3bbb2e654fcabbb54c7bb10da37d3ebf064df5e1435d93baf4da42",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "swapped_classification_second",
+      "payload": {
+        "first": {
+          "privacy_classification": "private_project_data",
+          "redistribution_status": "private_only",
+          "value": 2
+        },
+        "second": {
+          "privacy_classification": "public_metadata",
+          "redistribution_status": "public_permissive",
+          "value": 1
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[\"$.__route_key__first\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[\"$.__route_key__second\",\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "71f864f093c10376f7445447401960206aa142d826698005c79064be638ca8c8",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[\"$.__route_key__first\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[\"$.__route_key__second\",\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "c5b8378764aa351c650cf5d0df01b8d4e37d58560d363356a9b2d8f72cc6bc16",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "empty_object",
+      "payload": {},
+      "settings": [
+        {
+          "decision_count": 0,
+          "decision_lines": [],
+          "decisions_sha256": "67f6af536761dcfb03662b977ccebbe014315db6089a54c6899a9f01f4796a5e",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 0,
+          "decision_lines": [],
+          "decisions_sha256": "67f6af536761dcfb03662b977ccebbe014315db6089a54c6899a9f01f4796a5e",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "report_fragment",
+      "payload": {
+        "report_context": {
+          "export_context": "local_private",
+          "result_coordinate_systems": [
+            "global"
+          ]
+        },
+        "report_sections": {
+          "diagnostics": [
+            {
+              "code": "INVENTED_CODE",
+              "message": "invented message",
+              "severity": "info"
+            }
+          ]
+        },
+        "report_title": "Invented report"
+      },
+      "settings": [
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[\"$.__route_key__report_context.__route_key__export_context\",\"export_context\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[\"$.__route_key__report_context.__route_key__result_coordinate_systems[0]\",\"result_coordinate_systems\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__code\",\"code\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__message\",\"message\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__severity\",\"severity\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_title\",\"report_title\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "7ff16c9cc4b7c11ce3e7596b8f7ed7aea42b3ba84d26395a97108a21d70b0d21",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[\"$.__route_key__report_context.__route_key__export_context\",\"export_context\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[\"$.__route_key__report_context.__route_key__result_coordinate_systems[0]\",\"result_coordinate_systems\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__code\",\"code\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__message\",\"message\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_sections.__route_key__diagnostics[0].__route_key__severity\",\"severity\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__report_title\",\"report_title\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "a13338d99cfbb5cef8b8528d3a39d0d3c6d5057118ea1bd4230921f734c52dbf",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "blocking_statement",
+      "payload": {
+        "label": "invented",
+        "review_status": "quarantined"
+      },
+      "settings": [
+        {
+          "decision_count": 3,
+          "decision_lines": [
+            "[\"$\",\"unknown\",\"unknown\",\"unknown\",\"quarantined\",\"local_private\",\"block_export\",\"PROTECTED_CONTENT_BLOCKED\",true]",
+            "[\"$.__route_key__label\",\"label\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__review_status\",\"review_status\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "29d443ca6f66c099c53f01decbdd9b6815bb3cd8024318955a9b272f7d9f1035",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 3,
+          "decision_lines": [
+            "[\"$\",\"unknown\",\"unknown\",\"unknown\",\"quarantined\",\"public_report\",\"block_export\",\"PROTECTED_CONTENT_BLOCKED\",true]",
+            "[\"$.__route_key__label\",\"label\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__review_status\",\"review_status\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "9df8141ede79a9213e9d3efbdc0170259fc264c0a9c556a18e278aba25fb5cbf",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "redacted_value",
+      "payload": {
+        "privacy_classification": "private_project_data",
+        "redistribution_status": "private_only",
+        "value": "invented-sample"
+      },
+      "settings": [
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[\"$\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "b47b5d5a1b77d0b7586d72730c6712068e944ba311e73836519fc34f43468d0c",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[\"$\",\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "145430fa092253ad0f82643c38d1c0e2042ae2da9e309bb1784506af2405be98",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "ordering_and_escapes",
+      "payload": {
+        "a\nb": "c",
+        "a b": "d",
+        "q\"uote": "e",
+        "tab\tkey": "f",
+        "": "a",
+        "😀": "b"
+      },
+      "settings": [
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[\"$.__route_key__a b\",\"a b\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__a\\nb\",\"a\\nb\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__q\\\"uote\",\"q\\\"uote\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__tab\\tkey\",\"tab\\tkey\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__😀\",\"😀\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__\",\"\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "7575a1a7c56945f4c463d692e8b284256deeabfde469952cb2b1a75d4dfe9bf6",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[\"$.__route_key__a b\",\"a b\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__a\\nb\",\"a\\nb\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__q\\\"uote\",\"q\\\"uote\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__tab\\tkey\",\"tab\\tkey\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__😀\",\"😀\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__\",\"\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "e44b4f837a4b76156d359c6bd2bd216e72ae037a0a2efd100a33fb11b8edfb78",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "intent_member",
+      "payload": {
+        "explicit_local_private_intent": "explicit",
+        "local_private_intent": true,
+        "value": "x"
+      },
+      "settings": [
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[\"$.__route_key__value\",\"value\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "44c6d1f1e36b1cd9b6fd339affcbb875dba3b5a46fe71da2b79e5c5d2adec4a8",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[\"$.__route_key__value\",\"value\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "a9aea1912c354e5359a0c6eb3304e55979e28d5e1ffb5686e018e302597cf16b",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "lists_and_nulls",
+      "payload": {
+        "note": null,
+        "rows": [
+          {
+            "row_id": "r1",
+            "value_text": "1"
+          },
+          null,
+          [
+            1,
+            "TBD"
+          ],
+          "TBD"
+        ]
+      },
+      "settings": [
+        {
+          "decision_count": 7,
+          "decision_lines": [
+            "[\"$.__route_key__note\",\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[0].__route_key__row_id\",\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[0].__route_key__value_text\",\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[\"$.__route_key__rows[1]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[2][0]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[2][1]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[3]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "fe314762a367cae39606bd815006e14a53b1eb3d14503663c2c5754944b0d830",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 7,
+          "decision_lines": [
+            "[\"$.__route_key__note\",\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[0].__route_key__row_id\",\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[0].__route_key__value_text\",\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[\"$.__route_key__rows[1]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[2][0]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[2][1]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[\"$.__route_key__rows[3]\",\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "af39ffbcbe206b40bf649fc31a7b6c49b1df48921e725751c0e7f22bda5592ef",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json",
+      "name": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json",
+      "pointer": "/input",
+      "settings": [
+        {
+          "decision_count": 23069,
+          "decision_lines": null,
+          "decisions_sha256": "a5c31eb67a85b71d137666c8a7143747609dc1f65ab2cfccb992dc13f0475a6e",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 23069,
+          "decision_lines": null,
+          "decisions_sha256": "245b40aa2eca136c303a7d0bf57fc964cd024950696825e0d3a52bca8432477d",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json",
+      "name": "fixtures/reports/invented/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json",
+      "pointer": "/input",
+      "settings": [
+        {
+          "decision_count": 3387,
+          "decision_lines": null,
+          "decisions_sha256": "990aee38495e7a76b2fb9440c60659a117b219b3f202bb6d571df42254a980f3",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 3387,
+          "decision_lines": null,
+          "decisions_sha256": "5a328ed7b457c2ad1fa30ce8c777fa9c5f0cb906dec350d57c836223a812c439",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/calculation_report_fixture.json",
+      "name": "fixtures/reports/invented/calculation_report_fixture.json",
+      "pointer": "",
+      "settings": [
+        {
+          "decision_count": 270,
+          "decision_lines": null,
+          "decisions_sha256": "7d277acc4ce29a34a3d988829b09fbe83c88af6d9eeff4f290a4fb5a465c5091",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 270,
+          "decision_lines": null,
+          "decisions_sha256": "d2d76f00e297c5bfa824193b665f152c884ac0045745eea382ed10afb510aa09",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    }
+  ],
+  "require_lossless_materialization": true,
+  "route_id": "DREP-IPC-003",
+  "rule_revision": "swbpipe-export-control/route-rule/1"
+}

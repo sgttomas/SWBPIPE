@@ -116,7 +116,11 @@ impl RecordMode {
 }
 
 /// What a control was decided for: the request, the records asked for and the rule's revision.
-/// A decision is applied only under the same ([`merge_members`]).
+/// A decision is applied only under the same ([`merge_members`]). It does not carry the
+/// wrapper's user-release intent: that intent is stated only on route
+/// `DREP-PACKAGE-USER-RELEASE-010` (`ControlledExport::explicit_user_release_intent`), and no
+/// control of that route merges or admits anything here (`merge_members` refuses the route and
+/// its context; `HeldDocumentControl` is never made on it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecidedFor {
     pub route_id: String,
@@ -390,7 +394,7 @@ pub fn control_fixed_member(
     let entry_path = format!("{path}[0]");
     let entry_raw = format!("{raw}[0]");
     for (offset, entry) in entries.iter().enumerate() {
-        let index = first_index + offset;
+        let index = first_index.checked_add(offset).ok_or_else(|| MemberError::PositionNotPlain { at: format!("{raw}[{first_index}+{offset}]") })?;
         let key = signature(entry);
         let shape = match shapes.get(&key) {
             Some(shape) => *shape,
@@ -526,7 +530,12 @@ pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) ->
         if let Some(field) = skeleton.decided_for.first_difference(&member.decided_for) {
             return Err(MemberError::RequestMismatch { member: member.member.clone(), field });
         }
-        let (start, end) = (member.first_index as u64, member.first_index as u64 + member.entries);
+        let start = member.first_index as u64;
+        let end = start.checked_add(member.entries).ok_or_else(|| MemberError::EntriesDecidedTwice { member: member.member.clone() })?;
+        // An empty chunk decides no entry, so it overlaps nothing.
+        if start == end {
+            continue;
+        }
         if ranges.iter().any(|(name, from, to)| *name == member.member && start < *to && *from < end) {
             return Err(MemberError::EntriesDecidedTwice { member: member.member.clone() });
         }

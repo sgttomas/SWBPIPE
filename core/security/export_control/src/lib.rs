@@ -151,6 +151,44 @@ impl ControlledExport {
         self.records.iter().filter_map(DecisionRecord::finding).collect()
     }
 
+    /// The digest of this control's decisions under its rule's revision, which two sides that
+    /// decide the same content compare to find any difference in what was decided at any path
+    /// (report by handle: the web view's control of the skeleton against this crate's; Agent 0's
+    /// decision 1). `None` unless every decision kept its record (`Records::All`).
+    ///
+    /// The definition, which the TypeScript side reproduces exactly:
+    ///
+    /// 1. Each decision is written as its decision line ([`DecisionRecord::digest_line`]): the
+    ///    JSON text, with no whitespace, of the array `[path, field_class,
+    ///    privacy_classification, redistribution_status, review_status, export_context, action,
+    ///    reason_code, source_metadata_present]` (eight strings and a boolean; the path as the
+    ///    route projector writes it, its key prefix included; strings escaped as
+    ///    `JSON.stringify` escapes them). This is the line the parity vectors' `decisions_sha256`
+    ///    already uses.
+    /// 2. The lines are sorted by UTF-16 code units (JavaScript's default string order).
+    /// 3. The text digested is the rule's revision ([`RULE_REVISION`], for example
+    ///    `swbpipe-export-control/route-rule/1`) followed, for each sorted line, by one line feed
+    ///    (U+000A) and the line; no trailing line feed. With no decision it is the revision alone.
+    /// 4. The digest is the SHA-256 of that text's UTF-8 bytes, written as 64 lowercase
+    ///    hexadecimal digits.
+    ///
+    /// So two controls that decide one path with another class, labels or reason, or decide
+    /// another set of paths, or were made under another rule revision, have different digests.
+    pub fn decisions_sha256(&self) -> Option<String> {
+        if self.decided_for.record_mode != RecordMode::All {
+            return None;
+        }
+        let mut lines: Vec<String> = self.records.iter().map(DecisionRecord::digest_line).collect();
+        lines.sort_by(|a, b| vocab::utf16_cmp(a, b));
+        let mut text = String::from(self.decided_for.rule_revision);
+        for line in lines {
+            text.push('\n');
+            text.push_str(&line);
+        }
+        use sha2::Digest as _;
+        Some(sha2::Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
     /// The kept records that block.
     pub fn blocking_records(&self) -> impl Iterator<Item = &DecisionRecord> {
         self.records.iter().filter(|record| record.action == Action::BlockExport)

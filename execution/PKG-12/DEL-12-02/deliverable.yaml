@@ -138,4 +138,5 @@ checks:
 - core/security/export_control/tests/fixed_members.rs
 - core/security/export_control/tests/fixed_members_binding.rs
 - core/security/export_control/tests/fixed_members_differential.rs
+- core/security/export_control/tests/decisions_digest.rs
 - apps/desktop/src-tauri/src/report_render_exact/by_handle/tests.rs

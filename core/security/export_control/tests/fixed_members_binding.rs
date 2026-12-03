@@ -179,3 +179,31 @@ fn held_bytes_leave_only_as_the_bytes_decided_and_only_on_their_route() {
         assert!(!held.admits(&request(other, ExportContext::LocalPrivate, true, true), text), "{other}");
     }
 }
+
+#[test]
+fn an_empty_chunk_decides_no_entry_and_merges() {
+    // Astra's case (round one of PR 695): a two-entry chunk and an empty chunk at index one.
+    let skeleton = json!({"rows": []});
+    let base = request("DREP-IPC-003", ExportContext::LocalPrivate, true, true);
+    let chunk = |rows: &[Value], index| control_fixed_member(&skeleton, &["rows"], rows, index, &base, Records::Counted(&ROWS)).unwrap();
+    let bare = || control_route(Content::Value(&skeleton), &base, Records::Counted(&ROWS), false).unwrap();
+    let together = merge_members(bare(), vec![chunk(&[json!(1), json!(2)], 0), chunk(&[], 1)]).expect("an empty chunk overlaps nothing");
+    let alone = merge_members(bare(), vec![chunk(&[json!(1), json!(2)], 0)]).unwrap();
+    assert_eq!((together.tally, together.member_counts), (alone.tally, alone.member_counts));
+}
+
+#[test]
+fn indices_that_would_overflow_are_refused() {
+    let skeleton = json!({"rows": []});
+    let base = request("DREP-IPC-003", ExportContext::LocalPrivate, true, true);
+    assert!(matches!(
+        control_fixed_member(&skeleton, &["rows"], &[json!(1), json!(2)], usize::MAX, &base, Records::Counted(&ROWS)),
+        Err(MemberError::PositionNotPlain { .. })
+    ));
+    // A member control stating a range past the end of the integers is refused at the merge.
+    let mut member = control_fixed_member(&skeleton, &["rows"], &[json!(1)], 0, &base, Records::Counted(&ROWS)).unwrap();
+    member.first_index = usize::MAX;
+    member.entries = u64::MAX;
+    let bare = control_route(Content::Value(&skeleton), &base, Records::Counted(&ROWS), false).unwrap();
+    assert!(matches!(merge_members(bare, vec![member]), Err(MemberError::EntriesDecidedTwice { .. })));
+}
