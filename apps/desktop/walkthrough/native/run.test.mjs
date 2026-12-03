@@ -263,6 +263,26 @@ test("native surfaces: the menu bar's reading recorded but not as the menu bar d
   assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /The native menu bar, as the app built it/);
 });
 
+test("a value is set only in a field, a list or a text area, and journey 36 chooses the End mode by its radio and the length unit by its option", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  // setValue names an element that takes no value (the launch at 1263ba3384 stopped on the browser's setter error).
+  assert.match(driver, /function setValue\(target, value\) \{\n\s+\/\/[^\n]*\n\s+if \(!\(target instanceof HTMLInputElement \|\| target instanceof HTMLSelectElement \|\| target instanceof HTMLTextAreaElement\)\)/);
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The End mode is a fieldset of radios and the length unit a compact select: neither is given a value.
+  assert.doesNotMatch(block, /setValue\((mode|unit)\b/);
+  assert.match(block, /input\[type="radio"\]\[value="existing"\]/);
+  assert.match(block, /\[role="option"\]\[data-value="m"\]/);
+});
+
+test("journey 36's reader reads what an open Details reveals, not the Details button's label", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The revealed text is every child but the summary, read from the page; whether it is in view is said apart from it.
+  assert.match(block, /const revealedSays = \(details\) => \{\n\s+const parts = \[\.\.\.details\.children\]\.filter\(\(child\) => child\.tagName !== "SUMMARY"\);/);
+  assert.match(block, /const openDetails = async[\s\S]*?return revealedSays\(details\);/);
+  assert.doesNotMatch(block, /seenText\((details|region\.querySelector\("details"\))\)/);
+});
+
 test("the driver acts only through what a person can reach: every click goes through control() or acting()", () => {
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
   // control() and acting() refuse a control that is not shown or lies in a closed section, and record it on the step.

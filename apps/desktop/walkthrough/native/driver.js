@@ -162,6 +162,10 @@
     await waitFor(`the ${section} section`, () => sectionShown(section), T.ui);
   }
   function setValue(target, value) {
+    // A value is entered only in a field, a list or a text area; anything else is named, never the browser's setter error.
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) {
+      throw new Error(`a value is entered only in a field, a list or a text area, not in ${target?.tagName?.toLowerCase() ?? "nothing"}${target?.getAttribute?.("data-testid") ? ` (${target.getAttribute("data-testid")})` : ""}`);
+    }
     const prototype = target instanceof HTMLSelectElement ? HTMLSelectElement.prototype : target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(target, value);
     target.dispatchEvent(new Event(target instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
@@ -2025,7 +2029,7 @@
       if (!region) return "no region at the control";
       const live = region.querySelector('[role="alert"], [role="status"]');
       const details = region.querySelector("details");
-      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `read: ${seenText(details) ?? "(not shown)"}` : "are closed"}` : "; no Details"}${regionInView(region)}`;
+      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `reveal: ${revealedSays(details)}` : "are closed"}` : "; no Details"}${regionInView(region)}`;
     };
     // Whether the whole of `element` lies inside the window and inside every ancestor that clips overflow.
     const wholeInView = (element) => {
@@ -2064,11 +2068,20 @@
       await settle();
     };
     const pressInView = async (id, block) => reach(await control(id, { timeoutMs: T.ui }), id, block);
+    // What an open Details reveals, read from the page (its text apart from the Details button's own label), and how much
+    // of it is in view: what is drawn can be scrolled within the region or lie below the panel's visible part.
+    const revealedSays = (details) => {
+      const parts = [...details.children].filter((child) => child.tagName !== "SUMMARY");
+      const text = parts.map((child) => (child.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+      if (!text) return "(nothing revealed)";
+      const shown = parts.every(wholeInView) ? "all of it in view" : parts.some(wholeInView) ? "only part of it in view" : "none of it in view";
+      return `"${text}" (${shown})`;
+    };
     const openDetails = async (region, name) => {
       const details = region?.querySelector("details");
       if (!details) return "no Details";
       if (!details.open) await reach(details.querySelector("summary"), `${name} Details`);
-      return seenText(details) ?? "(not shown)";
+      return revealedSays(details);
     };
     // The Model stage with the Tables strip on its "Model" tab: an earlier step may have left the strip on "Review
     // changes" (journey 35's cell-after learned this), and a grid step leaves the Model tab's layout on Grid.
@@ -2238,16 +2251,23 @@
       await press("rail-stage-model");
       await press("command-pipe");
       await chooseTarget("viewport-create-pipe-from", "node:N-100");
-      const mode = byTestId("viewport-route-end-mode");
-      if (mode && mode.value !== "existing") setValue(mode, "existing");
+      // End mode is a fieldset of two radios, not a list: "Existing node" is chosen by its own radio, as a person does.
+      const existing = byTestId("viewport-route-end-mode")?.querySelector('input[type="radio"][value="existing"]');
+      if (!existing) throw new Error("the viewport's End mode shows no Existing node");
+      if (!existing.checked) await reach(existing, "End mode: Existing node");
       await chooseTarget("viewport-create-pipe-to", "node:N-120");
       setValue(await control("viewport-create-pipe-id"), "P-900");
       setValue(await control("viewport-create-pipe-label"), "Walkthrough pipe");
       await chooseTarget("viewport-create-pipe-material", "material:invented-carbon-steel");
       setValue(await control("viewport-create-pipe-od"), "0.168");
       setValue(await control("viewport-create-pipe-wall"), "0.007");
-      const unit = byTestId("viewport-create-pipe-length-unit");
-      if (unit && unit.value !== "m") setValue(unit, "m");
+      // The length unit is a compact select (a button that opens a list): opened, then its "m" option chosen.
+      const unit = await control("viewport-create-pipe-length-unit", { timeoutMs: T.ui });
+      if (unit.getAttribute("data-value") !== "m") {
+        await reach(unit, "viewport-create-pipe-length-unit");
+        const option = await waitFor("the length unit m", () => { const list = unit.getAttribute("aria-controls"); return list ? document.getElementById(list)?.querySelector('[role="option"][data-value="m"]') ?? null : null; }, T.ui);
+        await reach(option, "Length unit: m");
+      }
       setValue(await control("viewport-create-pipe-yref-x"), "4");
       setValue(await control("viewport-create-pipe-yref-y"), "3");
       setValue(await control("viewport-create-pipe-yref-z"), "0");
@@ -2291,7 +2311,8 @@
         if (!summary.parentElement.open) { acting(summary, "the table's Details").click(); await settle(); }
       }
       const editorNow = byTestId("section-engineering-table")?.querySelector("input");
-      return `${reached}; the Details: ${seenText(region.querySelector("details")) ?? "(not shown)"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}`;
+      const opened = region.querySelector("details");
+      return `${reached}; the Details: ${opened?.open ? revealedSays(opened) : "closed"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}`;
     });
     // Round one, B2: the compact grid (the Model view's tables drawer), where the region is beneath the footer's 28 px
     // rail at full width. The Table view's edit is first cancelled by its own Escape, as a person leaves it.
