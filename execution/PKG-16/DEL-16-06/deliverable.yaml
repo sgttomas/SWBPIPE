@@ -127,13 +127,13 @@ needs:
   when: Running the embedded agent on Codex
   condition: >-
     The harness's own launch controls start it with its own shell, file, patch and web tools
-    switched off and with the tools the host offers.
+    switched off and with the tools the host offers and no other tool.
   gating: true
 - from: external:claude-code
   when: Running the embedded agent on Claude Code
   condition: >-
     The harness's own launch controls start it with its own shell, file, patch and web tools
-    switched off and with the tools the host offers.
+    switched off and with the tools the host offers and no other tool.
   gating: true
 - from: external:antigravity
   when: Running the embedded agent on Antigravity
@@ -141,6 +141,13 @@ needs:
     The harness's own launch controls start a fresh session with its own shell, file, patch and web
     tools switched off and with the tools the host offers, beside which it offers only
     list_resources, read_resource and manage_task.
+  gating: true
+- from: external:owner
+  when: Examining AC-005 (a)
+  condition: >-
+    The owner arranges, for qualification only, an account or a provider for each harness: an
+    account of the owner's own for each own-account session, and a provider for Codex's relayed
+    session.
   gating: true
 - from: external:codex
   when: Offering a managed installation of Codex (REQ-013)
@@ -279,9 +286,10 @@ code_paths:
 # The desktop's routing adapters to the engine.
 - apps/desktop/src/services/operationService.ts
 - apps/desktop/src/services/operationBatchService.ts
-# The embedded agent: host, catalog, panel and session executors. The supplier pins, the licence
-# and notice payloads and the supplier tools below served the bundled supplier, which this scope no
-# longer has; they are listed while their files remain.
+# The embedded agent: host, catalog, panel and session executors. The supplier pins, the Codex
+# licence and notice payloads and the supplier tools below served the bundled supplier, which this
+# scope no longer has; they are listed while their files remain. docs/THIRD_PARTY_NOTICES.md stays
+# for the notices the application carries, the engine repository's MIT notice among them.
 - apps/desktop/src-tauri/src/embedded_agent/**
 - apps/desktop/src-tauri/resources/agent-capability-catalog.json
 - apps/desktop/src-tauri/resources/agent-supplier-pins.json

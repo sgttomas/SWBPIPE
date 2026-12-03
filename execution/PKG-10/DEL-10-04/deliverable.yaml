@@ -84,6 +84,9 @@ code_paths:
 - docs/BUILD_AND_RELEASE.md
 - docs/RELEASE_NOTES_TEMPLATE.md
 - docs/RELEASE_NOTES_v0.1.0_DRAFT.md
+# The third-party notices the application carries (REQ-011), the engine repository's MIT notice
+# among them.
+- docs/THIRD_PARTY_NOTICES.md
 # The supplier bundling step, which served REQ-016. This scope no longer has that requirement; the
 # step and its test are listed while their files remain.
 - tools/agent_supplier_bundle.py
