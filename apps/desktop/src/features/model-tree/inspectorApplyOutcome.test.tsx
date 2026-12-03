@@ -99,7 +99,7 @@ describe("the property inspector's Apply, said at its footer", () => {
     expect(rule(".task-action-footer")).toMatch(/position: sticky; bottom: 0;/);
     const own = rule(".task-action-footer > .apply-outcome");
     expect(own).toMatch(/grid-column: 1 \/ -1;/);
-    expect(own).toMatch(/overflow-y: auto;/);
+    // Its own scroll is now Details' (the one construction, below); the region clips.
     // Bounded: at most 12rem (192 px), at most 30vh, and at most what the Inspector's pane leaves (F1, measured below).
     expect(own).toMatch(/max-height: min\(12rem, 30vh, var\(--inspector-outcome-cap, 12rem\)\);/);
   });
@@ -195,23 +195,25 @@ describe("round one: the Inspector's applied outcomes kept, and its Close never 
   });
 });
 
-describe("F1 (Agent 0's ruling after the fourth launch): the footer region's cap comes from the Inspector's pane", () => {
-  // jsdom has no layout: the pane's, the tabs', the footer's and the region's heights are given, as a launch measures
-  // them (3620: a 191 px pane under the Create pipe pane). What only a launch shows is the drawn result.
-  it("the cap is what the pane leaves after its tabs and the buttons row; in a pane too short, the buttons win", async () => {
-    let pane = 191;
-    const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains("inspector-view-tabs")) return 34;
-      if (this.classList.contains("task-action-footer")) return 210;
-      if (this.classList.contains("apply-outcome")) return 164;
-      return 0;
+describe("F1 (Agent 0's rulings after the fourth and fifth launches): the footer region's cap comes from the Inspector's pane", () => {
+  // jsdom has no layout: the heights are given as the fifth launch measured them (3620: a 171 px pane with 10 px of top
+  // padding, tabs 36 px, the footer 135 px around an 83 px region). What only a launch shows is the drawn result.
+  const sizes = (pane: () => number) => {
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const height = this.classList.contains("inspector-view-tabs") ? 36 : this.classList.contains("task-action-footer") ? 135 : this.classList.contains("apply-outcome") ? 83 : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
     });
     const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
-      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? pane : 0;
+      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? pane() : 0;
     });
+    return () => { rect.mockRestore(); client.mockRestore(); };
+  };
+  it("the cap is what the pane leaves after its top padding, its tabs and the footer's padding, gap and buttons; in a pane too short, the buttons win", async () => {
+    let pane = 171;
+    const restore = sizes(() => pane);
     try {
       let finishHere!: (outcome: ApplyOutcome) => void;
-      render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto" }}>
+      render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto", paddingTop: "10px" }}>
         <PropertyInspector model={inventedModel()} selection={{ type: "node", id: "node:A" }} onQueueIntent={vi.fn()}
           onApplyIntent={() => new Promise<ApplyOutcome>((resolve) => { finishHere = resolve; })} /></div></DisplayUnitsProvider>);
       fireEvent.click(screen.getByRole("tab", { name: "Task" }));
@@ -220,16 +222,37 @@ describe("F1 (Agent 0's ruling after the fourth launch): the footer region's cap
       fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
       await act(async () => finishHere(refusedWith(finding("A", "a", "Do b."))));
       const footer = screen.getByTestId("task-action-footer");
-      // 191 - 34 (tabs) - (210 - 164) (the buttons row with its padding and gap) = 111 px.
-      expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("111px");
-      // A pane too short for the tabs, a line and the buttons: the buttons win, the region keeps nothing.
+      // 171 - 10 (the pane's top padding) - 36 (tabs) - (135 - 83) (the footer's padding, gap and buttons) - 1 = 72 px:
+      // the footer (72 + 52 = 124 px) then starts at the tabs' end and ends at the pane's (3620: 641 and 766).
+      expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("72px");
       pane = 60;
       act(() => { window.dispatchEvent(new Event("resize")); });
       expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("0px");
-      // Gone with the region.
       fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
       expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("");
-    } finally { offset.mockRestore(); client.mockRestore(); }
+    } finally { restore(); }
+  });
+});
+
+describe("one construction wherever the region has a cap (Agent 0's ruling after the fifth launch): the first line never scrolls", () => {
+  it("in the DOM the first line is outside Details, and the stylesheet scrolls only Details, its button pinned, the region itself clipped", async () => {
+    await press(refusedWith(finding("A", "a", "Do b.")));
+    const region = screen.getByTestId("inspector-apply-outcome");
+    const details = screen.getByTestId("inspector-apply-outcome-details");
+    const line = region.querySelector(".apply-outcome-text")!;
+    expect(details.contains(line)).toBe(false);
+    expect(line.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    for (const capped of [".task-action-footer > .apply-outcome", ".engineering-table.bounded > .apply-outcome"]) {
+      // Every rule whose selector list names this selector exactly, their declarations joined.
+      const rule = (tail: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .filter((match) => match[1].split(",").map((selector) => selector.replace(/\/\*[\s\S]*?\*\//g, "").trim()).includes(capped + tail))
+        .map((match) => match[2]).join(" ");
+      expect(rule("")).toMatch(/flex-direction: column;[^}]*overflow: hidden;/);
+      expect(rule(" > .apply-outcome-text")).toMatch(/flex: 0 0 auto;/);
+      expect(rule(" > .apply-outcome-details")).toMatch(/min-height: 0; overflow-y: auto;/);
+      expect(rule(" > .apply-outcome-details > summary")).toMatch(/position: sticky; top: 0;/);
+    }
   });
 });
 

@@ -135,10 +135,12 @@ export function PropertyInspector({
   const applyButtonRef = useRef<HTMLButtonElement>(null);
   const startTaskButtonRef = useRef<HTMLButtonElement>(null);
   const taskPanelRef = useRef<HTMLElement>(null);
-  // F1 (Agent 0's ruling after the fourth launch): the footer region's cap is taken from the Inspector's pane, not the
-  // window: what the pane leaves after its sticky Properties/Task tabs and the footer's buttons row. So the buttons row
-  // with Apply is never displaced, the footer never exceeds the pane, and the region's first line is never under the
-  // tabs; in a pane too short for all of it, the buttons win and the region keeps what is left, scrolling.
+  // F1 (Agent 0's rulings after the fourth and fifth launches): the footer region's cap is taken from the Inspector's
+  // pane, not the window: what the pane's scrollport leaves after its own top padding and the Properties/Task tabs (where
+  // they sit unscrolled), and the footer's own padding, gap and buttons row (the footer's height less the region's),
+  // less 1 px for heights that are not whole pixels. So the buttons row with Apply is never displaced, the footer neither
+  // starts under the tabs nor runs past the pane, and in a pane too short for all of it the buttons win and the region
+  // keeps what is left (styles.css: its first line does not scroll; Details does).
   const taskFooterRef = useRef<HTMLElement>(null);
   useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
     const footer = taskFooterRef.current;
@@ -146,7 +148,8 @@ export function PropertyInspector({
     const pane = footer ? scrollParent(footer) : null;
     if (!footer || !region || !pane) return null;
     const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
-    return pane.clientHeight - (tabs?.offsetHeight ?? 0) - (footer.offsetHeight - region.offsetHeight);
+    const footerChrome = footer.getBoundingClientRect().height - region.getBoundingClientRect().height;
+    return pane.clientHeight - (parseFloat(getComputedStyle(pane).paddingTop) || 0) - (tabs?.getBoundingClientRect().height ?? 0) - footerChrome - 1;
   }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq]);
   // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
   const focusAfterApplied = useRef(false);
