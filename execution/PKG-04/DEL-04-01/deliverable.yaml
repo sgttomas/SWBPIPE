@@ -87,6 +87,13 @@ code_paths:
 - validation/references/kd5_member_bound/**
 - validation/references/kd5_nonlinear/**
 - validation/references/kd5_nonlinear_preload/**
+# Candidate references for the confirmations REQ-016 names but does not yet build: a gap's state
+# (kd5_gap), a friction normal from a one-way or lift-off source (friction_lift_off_normal and
+# rt_a3_friction_pressure, beside DEL-04-04's friction_one_way_normal). Each was refuted independently
+# (REFUTATION.md beside it); the product does not yet read them.
+- validation/references/kd5_gap/**
+- validation/references/friction_lift_off_normal/**
+- validation/references/rt_a3_friction_pressure/**
 - validation/references/m3_judge/**
 - validation/references/t4_i6/**
 - validation/references/t4_i9/**
