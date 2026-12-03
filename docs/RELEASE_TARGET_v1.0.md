@@ -58,29 +58,35 @@ results with".
   2026-12-03, asked whether the pressure-free route should be retired from
   what a person can create: "Yes, retire it." It replaces "EX is extended and
   PF gets no pressure", under which PF stayed the route of a new blank model.
-  In order:
+  What this requires:
   - Today File > New Blank Project makes a PF model unless the person chooses
     the one set up for internal pressure. Before the owner's first use it
     makes an EX model and asks nothing about pressure; a case without pressure
-    states an empty region list. How the section and material values EX
-    requires reach the document is decided with that change, under DEL-02-01
-    REQ-015 and `docs/CONTRACT.md` OPS-K-DATA-2: no engineering value is
-    supplied silently.
-  - Nothing new is built on PF. A refusal that exists only on PF (LIM-034,
-    LIM-044) is settled by PF's retirement, not by building on PF.
-  - Before release EX admits what PF has that one route should have: a skewed
-    support, operating-condition use (LIM-046), and the declared difference
-    basis with its held-status subtrahend (LIM-038, LIM-004). DEL-04-03
-    REQ-010 and DEL-05-02 still describe these as undecided or deferred; each
-    is corrected by the change that builds it.
+    states an empty list of pressure regions. How the section and material
+    values EX requires reach the document is decided with that change, under
+    DEL-02-01 REQ-015 and `docs/CONTRACT.md` OPS-K-DATA-2: no engineering
+    value is supplied silently.
+  - Nothing new is built on PF. A refusal that exists only on PF (LIM-016,
+    LIM-034, LIM-044) is settled by PF's retirement, not by building on PF.
+  - Before release EX admits what PF has that one route should have, including
+    a skewed support (LIM-057), operating-condition use (LIM-046), and the
+    declared difference basis with its held-status subtrahend (LIM-038,
+    LIM-004). DEL-04-03 REQ-010 still describes skewed records on the exact
+    route as undecided, and the reference system's specification
+    (`fixtures/reference_system/SPECIFICATION.md`) still states the declared
+    basis as following after v1.0; each is corrected by the change that builds
+    it, the specification with the fixture's own regeneration.
   - Until EX admits what an existing PF document uses, that document opens and
     solves as it does today. After that a PF document is no longer solved as
-    such; what a person who opens one is offered is decided with that change.
-  - Exit criterion 4 and LIM-016 still say "either route". They are corrected
-    with the change that makes the blank model an EX model.
+    such; what a person who opens one is offered is decided with the change
+    that stops solving PF documents.
+  - While PF results can still be made, exit criterion 4 and LIM-016 describe
+    their report coverage as written. Agent 0 reconciles both, in a pull
+    request of its own, when PF documents stop being solved.
   - PRD §12.9 has modal analysis, which follows after v1.0, admit both routes.
-    This Direction contradicts it for PF. No v1.0 capability is narrowed by
-    that, and the amendment is the owner's.
+    This Direction contradicts it for PF, and no v1.0 capability is narrowed
+    by that. The owner directed on 2026-12-03 that the PRD be revised
+    accordingly.
 
   PF and EX share the ordinary static assembly and the nonlinear loop, and
   each has paths of its own. On racks solved both ways without pressure, EX
@@ -99,22 +105,29 @@ results with".
   the refusal is a deliberate boundary (what the embedded agent may author,
   what leaves the machine in a released package), where the case is not well
   posed, or where exit criterion 9 governs: no node count is required, and
-  refactoring for scale is deferred. Every standing refusal stays listed in
+  refactoring for scale is deferred. Those four are not the only cases; a
+  fixed resource limit of the host, a solver's failure to converge on a
+  narrow class and a limit of binary64 range are among the others Agent 0
+  judges one by one. Every standing refusal stays listed in
   `docs/RELEASE_LIMITATIONS_v1.0.md` as that document provides; a hole is
-  recorded there as declared not acceptable until the change that builds it
-  withdraws the entry. Agent 0 brings to the owner for review the engineering
-  features deferred earlier that parity may call for.
+  recorded there as declared not acceptable by Agent 0 until the change that
+  closes it withdraws the entry. Agent 0 brings to the owner for review the
+  engineering features deferred earlier that parity may call for.
 - **Outputs.** The owner, on 2026-12-03, of the product's outputs: "it ought
   to be able to report even when things resolve with errors or limitations."
   As direction before release, each report, export and comparison of a solved
   result the product reads states that result's numerical standing, with exit
   criterion 18's statement that the bound is not verified, and does not refuse
-  on standing alone. A refusal of an unreadable or unsolved result, and the
-  gates of source binding, custody, export context and redaction, are
-  untouched. Until the change that opens an output lands, the scope that
-  governs that output still does, DEL-04-08 REQ-006 (c), DEL-08-01 REQ-024 and
-  DEL-14-04 among them. Whether a rule check gives an outcome for a result
-  that is not numerically eligible (DEL-06-03 AC-004) is not decided here.
+  on standing alone; Agent 0 has ruled the same for the viewport's result
+  overlays and for the rule check. A refusal of an unreadable or unsolved
+  result, and the gates of source binding, custody, export context and
+  redaction, are untouched. On EX the rendered report, the report package and
+  the user release already admit a result at any standing (DEL-08-01 REQ-024).
+  For every other output, the scope that governs it still does until the
+  change that opens the output lands and amends that scope with its review:
+  DEL-04-08 REQ-006 (c) for the desktop's exports, DEL-14-04 for comparisons,
+  DEL-07-05 REQ-016 and REQ-017 for the viewport, and DEL-06-03 AC-004 for
+  the rule check.
 - **First use.** The owner, on 2026-12-03: "First use should be once the nine
   use cases and interface scoring pass." So the owner first uses the product
   when File > New Blank Project makes an EX model, the use cases of exit
@@ -123,7 +136,10 @@ results with".
   of the use cases (DEL-07-06 REQ-016) precede the request for the owner's
   verdict, not the first use. A hole the use cases do not reach may be closed
   after first use and before release, and the verdict is asked on the
-  release-bound revision.
+  release-bound revision. Where a change landed after first use alters a
+  desktop surface the use cases meet, the interface gate passes again on the
+  release-bound revision before the verdict is asked; where none does, the
+  first pass stands.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
@@ -309,8 +325,11 @@ alone justify relaxing it.
    sustained difference, hydrotest, wind, three-axis static seismic with SRSS
    and absolute-sum combination, seismic anchor movement and hanger sizing.
    The declared basis of the expansion difference on EX is built before
-   release (Direction, "One route"; LIM-038 and LIM-004 until then). Modal and
-   response-spectrum analysis follow after v1.0 (Direction, "Seismic").
+   release (Direction, "One route"), and the reference system's RS-EXP then
+   declares it; until then RS-EXP is published as a plain subtraction
+   (LIM-038). The held-status subtrahend (LIM-004) is shown on references of
+   its own, not by this fixture. Modal and response-spectrum analysis follow
+   after v1.0 (Direction, "Seismic").
 
    *Owning deliverables:* DEL-04-07 (one route); DEL-03-03 to DEL-03-06 (components); DEL-04-03 and DEL-04-04 (supports); DEL-05-01 and DEL-05-02 (loads, cases, combinations); DEL-04-11 (hanger sizing).
 2. **Benchmarks.** Each analysis in criterion 1 passes closed-form or
@@ -401,8 +420,9 @@ alone justify relaxing it.
      neither gives any use case less than 3 on any criterion that applies to
      it, with no applicable criterion left unscored (DEL-07-06 REQ-017 and
      AC-008).
-   - The owner then uses the desktop and answers yes or no on whether it is
-     ready. The criterion is met on yes.
+   - The owner then uses the desktop (Direction, "First use"), and, when asked
+     for the verdict on the release-bound revision, answers yes or no on
+     whether it is ready. The criterion is met on yes.
 
    *Owning deliverables:* DEL-07-06.
 9. **Performance.** On the 16 GiB base machine, DEL-04-05 measures the time
@@ -505,7 +525,9 @@ alone justify relaxing it.
     confirmation rests on the solver's own error estimate; where the
     confirmation did not run or did not establish a state, that is said with
     its named reason. Readers and consumers preserve these outcomes and apply
-    their existing standing and admission rules; admission asserts no bound.
+    the standing and admission rules their scopes state (Direction, "Outputs",
+    says where numerical standing alone stops being a ground for refusal);
+    admission asserts no bound.
     That the bound is not verified is carried as a field in every verdict and
     file output a consumer reads. A verdict here is a statement of a result's or
     a case's numerical standing. An admission, which answers only whether a
