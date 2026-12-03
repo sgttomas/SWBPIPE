@@ -951,7 +951,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 
 ### LIM-063 — A hanger whose record carries a direction is not sized
 
-- **Affects:** DEL-04-11 REQ-002 and REQ-009, and DEL-04-03 REQ-010; exit criterion 1, through the release target's Direction ("Engineering features", item 9).
+- **Affects:** DEL-04-11 REQ-002 and REQ-009; exit criterion 1, through the release target's Direction ("Engineering features", item 9).
 - **What a user meets:** A variable spring hanger or a constant-effort support whose record gives a direction is solved, pushing the pipe along that direction, within the reach LIM-054 states. Hanger sizing refuses a candidate whose record carries a direction, whether inclined or along one global axis (`HANGER_SIZING_CANDIDATE_SKEW_UNSUPPORTED`).
 - **Why:** The sizing method states a candidate's load and travel along the positive axis of one global degree of freedom, with no direction (DEL-04-11 REQ-002).
 - **Instead:** A hanger that pushes along the positive axis of its degree of freedom is sized with no direction; for one that pushes along a negative axis or is inclined, the user enters its rate and cold load from their own selection and solves it with its direction, until item 9 is built.
