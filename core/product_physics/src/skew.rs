@@ -49,6 +49,16 @@ pub(crate) fn skew_supports(model: &PreviewModel) -> Vec<SkewSupport> {
         .collect()
 }
 
+/// Whether the model has a skewed record at a model node: the records main's basis held
+/// (`skew_supports` before a constant-effort hanger left it, DEL-04-03 REQ-014), so that
+/// force scaling refuses a model with one (§2.2 item 10,
+/// `SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`) whether the record is a basis stop or
+/// spring or an inclined constant-effort hanger, a force along n outside the basis. A
+/// skewed record at an unknown node is not one, as it was not in main's basis.
+pub(crate) fn has_skewed_record(model: &PreviewModel) -> bool {
+    model.supports.iter().any(|support| is_skewed_record(support) && model.nodes.iter().any(|node| node.id == support.node))
+}
+
 /// The model's basis (§3.2) beside `prepare_boundary`, or `None` without a skewed record.
 /// Boundary preparation is per node, ascending, the first that applies of §2.2 items 6
 /// (a node with no element), 7 and 8; every node is reported.

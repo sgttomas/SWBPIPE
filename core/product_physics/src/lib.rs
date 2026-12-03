@@ -6083,7 +6083,7 @@ fn solve_prepared_load_case(
             // evaluated through K2b's orchestrator, then published or refused
             // per case. Every other failure is main's.
             let trigger = ordinary_range_trigger(&failure)
-                .filter(|_| built.nonlinear_supports.is_empty()); if trigger.is_some() && built.skew.is_some() { diagnostics.push(skew::force_scaled_refusal(&load_case.id, "ordinary range trigger")); return Ok(skew::blocked_case(&load_case.id)); }
+                .filter(|_| built.nonlinear_supports.is_empty()); if trigger.is_some() && skew::has_skewed_record(model) { diagnostics.push(skew::force_scaled_refusal(&load_case.id, "ordinary range trigger")); return Ok(skew::blocked_case(&load_case.id)); }
             match (trigger, failure) {
                 (Some(trigger), _) => match force_scaling_attempt(
                     model,

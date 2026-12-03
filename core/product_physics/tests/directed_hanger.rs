@@ -213,6 +213,85 @@ fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
     refused_by(&scaled, "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "inclined, force scaled");
 }
 
+/// An inclined constant-effort hanger (DA-CE, along (3, 0, 4)/5) is a skewed record and is
+/// refused where every skewed restraint is, by the same codes as an inclined spring hanger.
+#[test]
+fn an_inclined_constant_effort_hanger_is_refused_where_every_skewed_restraint_is() {
+    let reference = directed();
+    let inclined = case(&reference, "DA-CE");
+    refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined constant effort, exact route");
+    let mut nonlinear = case_document(&inclined, Route::PressureFree);
+    nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
+        "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
+    refused_by(&nonlinear, "SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED", "inclined constant effort, nonlinear model");
+    // A force of 1e-307 N, with no other load: the ordinary formation leaves the binary64 range.
+    let mut scaled = case_document(&inclined, Route::PressureFree);
+    scaled["model"]["load_cases"][0]["primitive_loads"] = json!([]);
+    let h3 = scaled["model"]["supports"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "H-3").unwrap();
+    h3["hanger"]["constant_load"] = q(1.0e-307, "N");
+    refused_by(&scaled, "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "inclined constant effort, force scaled");
+}
+
+/// A two-node cantilever whose one case's only load is 1e-307 N at its tip B, so that the
+/// ordinary formation leaves the binary64 range and force scaling is reached, with one
+/// record `extra` beside the anchor at A.
+fn tiny_model(extra: Value) -> Value {
+    json!({"model": {"schema_version": MODEL_SCHEMA_VERSION, "document_kind": "openpipestress.product_preview.model",
+        "project": {"id": "invented:skew-force-scaled", "units": {"length": "m", "force": "N", "angle": "rad",
+            "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+        "analysis_status": {"mechanics": "ready_for_preview_diagnostics",
+            "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+        "nodes": [{"id": "A", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROV},
+                  {"id": "B", "position": {"x": 4.0, "y": 0.0, "z": 0.0}, "provenance": PROV}],
+        "pipe_segments": [{"id": "pipe:AB", "from": "A", "to": "B",
+            "section": {"outside_diameter": q(0.206, "m"), "wall_thickness": q(0.011, "m")},
+            "material": "material:p", "y_reference": {"x": 0.0, "y": 0.0, "z": 1.0}, "provenance": PROV}],
+        "supports": [
+            {"id": "anchor_A", "node": "A", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": PROV},
+            extra],
+        "components": [],
+        "materials": [{"id": "material:p", "elastic_modulus": q(171_798_691_840.0, "Pa"),
+            "shear_modulus": q(68_719_476_736.0, "Pa"), "provenance": PROV}],
+        "load_cases": [{"id": "case:tiny", "primitive_loads": [{"id": "load:y", "category": "concentrated_force",
+            "target": {"type": "node", "node": "B"}, "direction": "global_y", "magnitude": q(-1.0e-307, "N"),
+            "dimension": "force", "provenance": PROV}], "provenance": PROV}],
+        "combinations": []}, "materials": []})
+}
+
+/// A constant-effort hanger record with a skewed direction at `node`, on `family`.
+fn skewed_constant_effort(node: &str, family: &str) -> Value {
+    json!({"id": "ce", "node": node, "family": family, "restraints": ["UZ"], "direction": {"x": 1.0, "y": 0.0, "z": 1.0},
+        "hanger": {"hanger_type": "constant_effort_support", "constant_load": q(500.0, "N"), "travel_range": q(0.05, "m"),
+            "source_reference": "invented"}, "provenance": PROV})
+}
+
+/// The control: a skewed line_stop with no hanger, under force scaling, keeps its code and
+/// its rows (none) from before the gate moved to the record (the parent deada86023): it is
+/// in the basis, and the record gate holds for it as the basis gate did.
+#[test]
+fn a_skewed_line_stop_under_force_scaling_keeps_its_refusal() {
+    let stop = json!({"id": "stop_B", "node": "B", "family": "line_stop", "restraints": ["UY"],
+        "direction": {"x": 3.0, "y": 4.0, "z": 0.0}, "provenance": PROV});
+    refused_by(&tiny_model(stop), "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "skewed line_stop, force scaled");
+}
+
+/// The gate is main's basis membership (a skewed record at a model node), so a record a
+/// user could enter on main keeps main's code: a skewed constant-effort hanger on the
+/// line_stop family at a model node takes the skew code (it was a basis stop on main);
+/// at an unknown node it was never in the basis and keeps the integrity code (a defect
+/// left for later: its unknown node is not refused); on the spring family it is a family
+/// conflict, before any solve.
+#[test]
+fn force_scaling_refuses_a_skewed_record_at_a_model_node_as_main_did() {
+    refused_by(&tiny_model(skewed_constant_effort("B", "line_stop")), "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "line_stop, known node");
+    refused_by(&tiny_model(skewed_constant_effort("NOWHERE", "line_stop")), "NUMERICAL_INTEGRITY_UNRESOLVED", "line_stop, unknown node");
+    for mode in MODES {
+        let envelope = solve(&tiny_model(skewed_constant_effort("NOWHERE", "line_stop")), mode);
+        assert!(!envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED"), "{mode:?}");
+    }
+    refused_by(&tiny_model(skewed_constant_effort("NOWHERE", "spring")), "SUPPORT_FAMILY_HANGER_CONFLICT", "spring, unknown node");
+}
+
 /// The control: P-A's hanger with no direction solves as the preload reference states,
 /// on both routes and modes, byte for byte as before the direction was admitted.
 #[test]
