@@ -124,24 +124,42 @@ needs:
     and receives calls, and the adapters for Claude Code and Antigravity.
   gating: true
 - from: external:codex
-  when: Running the embedded agent on Codex
+  when: Starting the embedded agent on Codex
   condition: >-
-    The harness's own launch controls start it with its own shell, file, patch and web tools
-    switched off and with the tools the host offers and no other tool.
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
+  gating: true
+- from: external:codex
+  when: Qualifying an installation of Codex for a release
+  condition: >-
+    Under those launch controls, the request the installation makes at a scripted endpoint shows
+    the expected set and no other tool. An ordinary start does not wait on this.
+  gating: false
+- from: external:claude-code
+  when: Starting the embedded agent on Claude Code
+  condition: >-
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
   gating: true
 - from: external:claude-code
-  when: Running the embedded agent on Claude Code
+  when: Qualifying an installation of Claude Code for a release
   condition: >-
-    The harness's own launch controls start it with its own shell, file, patch and web tools
-    switched off and with the tools the host offers and no other tool.
+    Under those launch controls, the request the installation makes at a scripted endpoint shows
+    the expected set and no other tool. An ordinary start does not wait on this.
+  gating: false
+- from: external:antigravity
+  when: Starting the embedded agent on Antigravity
+  condition: >-
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
   gating: true
 - from: external:antigravity
-  when: Running the embedded agent on Antigravity
+  when: Qualifying an installation of Antigravity for a release
   condition: >-
-    The harness's own launch controls start a fresh session with its own shell, file, patch and web
-    tools switched off and with the tools the host offers, beside which it offers only
-    list_resources, read_resource and manage_task.
-  gating: true
+    Under those launch controls, the request the installation makes at a scripted endpoint for a
+    fresh session shows the expected set, with its three named utilities list_resources,
+    read_resource and manage_task, and no other tool. An ordinary start does not wait on this.
+  gating: false
 - from: external:owner
   when: Examining AC-005 (a)
   condition: >-

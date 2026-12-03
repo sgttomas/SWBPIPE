@@ -861,3 +861,12 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Why:** A moved ground belongs to one support on its degree of freedom, and the joint law of the supports that share one is stated for a common ground.
 - **Instead:** For gaps, enter each gap's ground movement g in its clearance instead, c + g for a gap that closes on positive displacement and c − g for one that closes on negative, each while it is zero or more (a clearance of zero is a stop at the ground), in a document whose cases all take that movement; for a one-way, lift-off or friction support that shares the degree of freedom no equivalent entry has been shown in v1.0.
 - **Status:** declared acceptable by Agent 0 (PR #646). Recorded by PR #646; the refusal was standing before it.
+
+### LIM-056 — A harness the embedded agent runs on may report its use to its supplier
+
+- **Kind:** omission outside the exit criteria.
+- **Affects:** DEL-16-06 and DEL-12-03; no exit criterion. Conflicting PRD section: §20.5 and §20.3, as they would read if applied to a harness SWBPIPE starts.
+- **What a user meets:** the embedded agent runs on Codex, Claude Code or Antigravity, each the person's own installation under the person's own profile. Each may report its use to its supplier as its own settings allow, which can include its use inside SWBPIPE; SWBPIPE does not switch that reporting on or off, and the panel says so. SWBPIPE's own telemetry is off by default.
+- **Why:** the owner's decision that a harness's own reporting is left to the person's settings in it.
+- **Instead:** set the reporting in the harness's own settings; SWBPIPE works in full with no agent started.
+- **Status:** decided by the owner (PR #690), who amends the PRD; not yet true of the product as built, which at this pull request runs one bundled Codex that can reach only SWBPIPE's relay, and true from the first change that runs a harness without that restriction.
