@@ -1,0 +1,2537 @@
+{
+ "schema": "swbpipe.validation_reference.rt_a3_friction_pressure.v1",
+ "status": "candidate frozen references, derived by their author; not yet independently refuted",
+ "independence": "Standard-library Python; reads, imports and runs no product code, output, fixture or schema. Two formulations (force method by generic unit-load integration; planar direct stiffness with a hand closed-form arc) agree exactly.",
+ "governing_text": [
+  "execution/PKG-04/DEL-04-04/ScopeOfWork.md (state law, friction law, friction normal source, admissibility confirmation)",
+  "execution/PKG-04/DEL-04-01/ScopeOfWork.md REQ-016"
+ ],
+ "model": {
+  "base": "rt_a3_nonlinear O-1, unchanged, with a friction shoe added at S",
+  "nodes (x, z) in m": {
+   "A": [
+    "0",
+    "0"
+   ],
+   "B1": [
+    "0",
+    "1"
+   ],
+   "B2": [
+    "3/10",
+    "13/10"
+   ],
+   "S": [
+    "13/10",
+    "13/10"
+   ],
+   "C": [
+    "9/5",
+    "13/10"
+   ]
+  },
+  "members": [
+   "A->B1 riser (straight)",
+   "B1->B2 realized 90-degree bend, center (0.3, 1), R = 0.3 m, k = 2",
+   "B2->S run (straight)",
+   "S->C run to the cap (straight)"
+  ],
+  "anchor": "A, all DOF",
+  "supports": [
+   {
+    "id": "rest S",
+    "node": "S",
+    "dof": "UZ",
+    "kind": "one_way",
+    "bears": "on a positive reaction (s = +1)"
+   },
+   {
+    "id": "shoe S",
+    "node": "S",
+    "dof": "UX",
+    "kind": "friction",
+    "mu": "3/10",
+    "normal source": "rest S"
+   }
+  ],
+  "pressure": "one region over every member, transfers_to_wall at A and at C",
+  "section": {
+   "D": "1/5 m",
+   "t": "1/100 m",
+   "A_n": "(19*pi)/(10000) m^2",
+   "I": "(3439*pi)/(400000000) m^4",
+   "A_i": "(81*pi)/(10000) m^2",
+   "corrosion allowance and mill tolerance": "0"
+  },
+  "material": {
+   "E": "200000000000 Pa",
+   "nu": "3/10"
+  },
+  "shear model": "euler_bernoulli (straights); realized arcs Euler-Bernoulli with k on bending only",
+  "flexibility at S (Fx, Fz, My) of the line rooted at A": [
+   [
+    {
+     "exact": "(196029*pi + 2975320)/(8253600000000*pi)",
+     "value": 1.3849747632067898e-07,
+     "unit": "m/N"
+    },
+    {
+     "exact": "(-72000*pi - 709057)/(1375600000000*pi)",
+     "value": -2.164145485372347e-07,
+     "unit": "m/N"
+    },
+    {
+     "exact": "(9*pi + 62)/(171950000*pi)",
+     "value": 1.6711377111599315e-07,
+     "unit": "1/N"
+    }
+   ],
+   [
+    {
+     "exact": "(-72000*pi - 709057)/(1375600000000*pi)",
+     "value": -2.164145485372347e-07,
+     "unit": "m/N"
+    },
+    {
+     "exact": "(1506429*pi + 11461720)/(8253600000000*pi)",
+     "value": 6.245526544381212e-07,
+     "unit": "m/N"
+    },
+    {
+     "exact": "(-15*pi - 99)/(85975000*pi)",
+     "value": -5.410023696678718e-07,
+     "unit": "1/N"
+    }
+   ],
+   [
+    {
+     "exact": "(9*pi + 62)/(171950000*pi)",
+     "value": 1.6711377111599315e-07,
+     "unit": "1/N"
+    },
+    {
+     "exact": "(-15*pi - 99)/(85975000*pi)",
+     "value": -5.410023696678718e-07,
+     "unit": "1/N"
+    },
+    {
+     "exact": "(3*pi + 20)/(17195000*pi)",
+     "value": 5.447047236798961e-07,
+     "unit": "1/(N*m)"
+    }
+   ]
+  ]
+ },
+ "conventions": {
+  "reaction": "support-on-pipe force at the DOF, global axes; the anchor's follows from global balance, the pressure loads being self-equilibrated",
+  "one-way": "s = +1; active: u = 0 and s*R > 0; inactive: R = 0 and s*u > 0",
+  "friction": "N = s*R of the rest while it is active, else 0; stick: u = 0 and mu*N - |T| > 0; slide d with sign beta: T = -d*mu*beta*R_rest, beta*R_rest > 0, d*u > 0; inactive: rest released and T = 0",
+  "established": "every deciding quantity strictly on its state's side; a zero margin is weak and not established",
+  "rotation": "RY positive turns Z toward X"
+ },
+ "O-1 values reproduced": {
+  "f_SS": {
+   "exact": "(1506429*pi + 11461720)/(8253600000000*pi)",
+   "value": 6.245526544381212e-07,
+   "unit": "m/N"
+  },
+  "O1-LIFT u_Z(S) (no shoe)": {
+   "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+   "value": 4.8386839819345774e-05,
+   "unit": "m"
+  },
+  "O1-VAC rest reaction (no shoe)": {
+   "exact": "(91484640*pi)/(1506429*pi + 11461720)",
+   "value": 17.747439623465695,
+   "unit": "N"
+  }
+ },
+ "thresholds": {
+  "O1-VAC stick interval in Px (rest active)": {
+   "from": {
+    "exact": "(160099977138192*pi^2 + 1239357366670176*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": 205.2576956288867,
+    "unit": "N"
+   },
+   "to": {
+    "exact": "(194572981322928*pi^2 + 1636199181905184*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": 264.76679807812707,
+    "unit": "N"
+   }
+  },
+  "O1-VAC stick state at Px = 0: T and N": {
+   "T": {
+    "exact": "(177336479230560*pi^2 + 1437778274287680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": 235.01224685350687,
+    "unit": "N"
+   },
+   "N": {
+    "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": 99.18183741540064,
+    "unit": "N"
+   }
+  },
+  "O1-VAC stick state: dT/dPx and dN/dPx": {
+   "dT/dPx": {
+    "exact": "-1",
+    "value": -1.0,
+    "unit": "1"
+   },
+   "dN/dPx": {
+    "exact": "0",
+    "value": 0.0,
+    "unit": "1"
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "F2B-VAC-STICK",
+   "set": "F-2b",
+   "description": "O1-VAC (p = -1 MPa, W = 0) with a +X lateral load at S of 240 N, inside the stick interval: the vacuum holds S on the rest, the lateral load nearly balances the line's axial contraction at S, and the shoe sticks.",
+   "inputs": {
+    "p": {
+     "exact": "-1000000",
+     "value": -1000000.0,
+     "unit": "Pa"
+    },
+    "eps_p": {
+     "exact": "-81/9500000",
+     "value": -8.526315789473685e-06,
+     "unit": "1"
+    },
+    "Px at S": {
+     "exact": "240",
+     "value": 240.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "mu": "3/10"
+   },
+   "primitive_loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "240",
+     "value": 240.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "rest S": "active",
+    "shoe S": "stick"
+   },
+   "derived-normal sign beta": null,
+   "assertion": "asserted",
+   "standing": "established on the exact values: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+     "value": 99.18183741540064,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+     "value": 99.18183741540064,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "stick margin mu*N - |T|",
+     "required": "> 0",
+     "exact": "(168489836417088*pi^2 + 903434456906784*pi - 3840686135384640)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+     "value": 24.766798078127074,
+     "unit": "N"
+    }
+   ],
+   "normal N": {
+    "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": 99.18183741540064,
+    "unit": "N"
+   },
+   "tangential T": {
+    "exact": "(151253334324720*pi^2 + 705013549289280*pi - 3840686135384640)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+    "value": -4.9877531464931195,
+    "unit": "N"
+   },
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B1": {
+     "UX": {
+      "exact": "(13361015772*pi + 73208342376)/(51622890959475*pi^2 + 1450263518226000*pi + 7601357976282100)",
+      "value": 9.093177368379792e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-8803061405721*pi^2 - 245871719512596*pi - 1279696495057524)/(1032457819189500000*pi^2 + 29005270364520000000*pi + 152027159525642000000)",
+      "value": -8.443235370054749e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(18557368596*pi + 80220631608)/(51622890959475*pi^2 + 1450263518226000*pi + 7601357976282100)",
+      "value": 1.093553361165183e-05,
+      "unit": "rad"
+     }
+    },
+    "B2": {
+     "UX": {
+      "exact": "(8803061405721*pi^2 + 242874682706196*pi + 1260287113835124)/(1032457819189500000*pi^2 + 29005270364520000000*pi + 152027159525642000000)",
+      "value": 8.329455995927008e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-8813666862*pi^2 - 436859980128*pi - 2126530543176)/(1290572273986875*pi^2 + 36256587955650000*pi + 190033949407052500)",
+      "value": -1.1323773958989338e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-8813666862*pi^2 - 304597072728*pi - 603963725976)/(1290572273986875*pi^2 + 36256587955650000*pi + 190033949407052500)",
+      "value": -5.203669397741803e-06,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-8813666862*pi^2 - 502991433828*pi - 2887813951776)/(1290572273986875*pi^2 + 36256587955650000*pi + 190033949407052500)",
+      "value": -1.4383826239613106e-05,
+      "unit": "rad"
+     }
+    },
+    "C": {
+     "UX": {
+      "exact": "(-81)/(19000000)",
+      "value": -4.2631578947368425e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(4406833431*pi^2 + 251495716914*pi + 1443906975888)/(1290572273986875*pi^2 + 36256587955650000*pi + 190033949407052500)",
+      "value": 7.191913119806553e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-8813666862*pi^2 - 502991433828*pi - 2887813951776)/(1290572273986875*pi^2 + 36256587955650000*pi + 190033949407052500)",
+      "value": -1.4383826239613106e-05,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "(-177336479230560*pi^2 - 1437778274287680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+      "value": -235.01224685350687,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "(-57455006974560*pi^2 - 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+      "value": -99.18183741540064,
+      "unit": "N"
+     },
+     "MY": {
+      "exact": "(-155845913932800*pi^2 - 1009287823564800*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+      "value": -176.5795322695381,
+      "unit": "N*m"
+     }
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+     "value": 99.18183741540064,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "(151253334324720*pi^2 + 705013549289280*pi - 3840686135384640)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+     "value": -4.9877531464931195,
+     "unit": "N"
+    }
+   },
+   "pressure-free part": {
+    "u_free(S) = eps_p (x_S, z_S)": [
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     },
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     }
+    ]
+   },
+   "enumeration": [
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-406593*pi - 2127171)/(17195000000*pi)",
+       "value": -6.302370217525212e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-661314537*pi - 7612834086)/(18622755000000*pi + 282655400000000)",
+       "value": -2.8404269206591794e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-406593*pi - 2127171)/(17195000000*pi)",
+       "value": -6.302370217525212e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-406593*pi - 2127171)/(17195000000*pi)",
+       "value": -6.302370217525212e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-406593*pi - 2127171)/(17195000000*pi)",
+       "value": -6.302370217525212e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-406593*pi - 2127171)/(17195000000*pi)",
+       "value": -6.302370217525212e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(195164640*pi + 1021042080)/(1506429*pi + 11461720)",
+       "value": 100.91015021295745,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "(195164640*pi + 1021042080)/(1506429*pi + 11461720)",
+       "value": 100.91015021295745,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "(168489836417088*pi^2 + 903434456906784*pi - 3840686135384640)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 24.766798078127074,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(8180145*pi + 63690113)",
+       "value": 91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(8180145*pi + 63690113)",
+       "value": 91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(8180145*pi + 63690113)",
+       "value": 91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-1755102462678*pi^2 - 9410775592779*pi + 40007147243590)/(140657593275000000*pi^2 + 1095151493035000000*pi)",
+       "value": -1.4247655264403392e-06,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(6884145*pi + 50927087)",
+       "value": 112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(6884145*pi + 50927087)",
+       "value": 112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-975823200*pi - 5105210400)/(6884145*pi + 50927087)",
+       "value": -112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-1396008669087*pi^2 - 5277006684081*pi + 40007147243590)/(118372873275000000*pi^2 + 875691260965000000*pi)",
+       "value": 2.4623642122660265e-06,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(6884145*pi + 50927087)",
+       "value": 112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(6884145*pi + 50927087)",
+       "value": 112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(6884145*pi + 50927087)",
+       "value": 112.6170769335295,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(1396008669087*pi^2 + 5277006684081*pi - 40007147243590)/(118372873275000000*pi^2 + 875691260965000000*pi)",
+       "value": -2.4623642122660265e-06,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(8180145*pi + 63690113)",
+       "value": 91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(975823200*pi + 5105210400)/(8180145*pi + 63690113)",
+       "value": 91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-975823200*pi - 5105210400)/(8180145*pi + 63690113)",
+       "value": -91.40798088778195,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(1755102462678*pi^2 + 9410775592779*pi - 40007147243590)/(140657593275000000*pi^2 + 1095151493035000000*pi)",
+       "value": 1.4247655264403392e-06,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "F2B-VAC-SLIDE",
+   "set": "F-2b",
+   "description": "O1-VAC with a +X lateral load at S of 512 N, beyond the stick interval: the shoe slides +X on the rest's normal.",
+   "inputs": {
+    "p": {
+     "exact": "-1000000",
+     "value": -1000000.0,
+     "unit": "Pa"
+    },
+    "eps_p": {
+     "exact": "-81/9500000",
+     "value": -8.526315789473685e-06,
+     "unit": "1"
+    },
+    "Px at S": {
+     "exact": "512",
+     "value": 512.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "mu": "3/10"
+   },
+   "primitive_loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "512",
+     "value": 512.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "rest S": "active",
+    "shoe S": "slide+"
+   },
+   "derived-normal sign beta": "b+",
+   "assertion": "asserted",
+   "standing": "established on the exact values: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+     "value": 176.78393335616772,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+     "value": 176.78393335616772,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "derived-normal sign beta*R_source (beta = +1)",
+     "required": "> 0",
+     "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+     "value": 176.78393335616772,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "slip d*u (d = +1)",
+     "required": "> 0",
+     "exact": "(-8683058678571*pi^2 - 4560485535954*pi + 512091484717952)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+     "value": 1.4222643636798525e-05,
+     "unit": "m"
+    }
+   ],
+   "normal N": {
+    "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+    "value": 176.78393335616772,
+    "unit": "N"
+   },
+   "tangential T": {
+    "exact": "(-469002960*pi - 3267334656)/(8180145*pi + 63690113)",
+    "value": -53.03518000685032,
+    "unit": "N"
+   },
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B1": {
+     "UX": {
+      "exact": "(586091529*pi + 5327057344)/(10549319495625*pi^2 + 82136361977625*pi)",
+      "value": 1.9793421288105663e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-662591745*pi^2 - 5119815573*pi + 272277888)/(77711377500000*pi^2 + 605056073500000*pi)",
+      "value": -8.378231384984935e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(235759716*pi + 2328788096)/(3516439831875*pi^2 + 27378787325875*pi)",
+      "value": 2.542642388721419e-05,
+      "unit": "rad"
+     }
+    },
+    "B2": {
+     "UX": {
+      "exact": "(-1487312327871*pi^2 + 50455387973106*pi + 504125130849152)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+      "value": 2.2364504058865937e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-167840181*pi^2 - 1444366638*pi - 1946476032)/(17582199159375*pi^2 + 136893936629375*pi)",
+      "value": -1.3486879111910258e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-167840181*pi^2 - 792973638*pi + 2591488768)/(17582199159375*pi^2 + 136893936629375*pi)",
+      "value": -2.5782673631994723e-06,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "(-8683058678571*pi^2 - 4560485535954*pi + 512091484717952)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+      "value": 1.4222643636798525e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-167840181*pi^2 - 1770063138*pi - 4215458432)/(17582199159375*pi^2 + 136893936629375*pi)",
+      "value": -1.894118498626565e-05,
+      "unit": "rad"
+     }
+    },
+    "C": {
+     "UX": {
+      "exact": "(-12280931853921*pi^2 - 32573307936744*pi + 512091484717952)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+      "value": 9.959485742061683e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(167840181*pi^2 + 1770063138*pi + 4215458432)/(35164398318750*pi^2 + 273787873258750*pi)",
+      "value": 9.470592493132824e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-167840181*pi^2 - 1770063138*pi - 4215458432)/(17582199159375*pi^2 + 136893936629375*pi)",
+      "value": -1.894118498626565e-05,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "(-3719231280*pi - 29342003200)/(8180145*pi + 63690113)",
+      "value": -458.96481999314966,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "(-1563343200*pi - 10891115520)/(8180145*pi + 63690113)",
+      "value": -176.78393335616772,
+      "unit": "N"
+     },
+     "MY": {
+      "exact": "(-2802654504*pi - 23986153984)/(8180145*pi + 63690113)",
+      "value": -366.83515262807657,
+      "unit": "N*m"
+     }
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+     "value": 176.78393335616772,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "(-469002960*pi - 3267334656)/(8180145*pi + 63690113)",
+     "value": -53.03518000685032,
+     "unit": "N"
+    }
+   },
+   "pressure-free part": {
+    "u_free(S) = eps_p (x_S, z_S)": [
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     },
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     }
+    ]
+   },
+   "enumeration": [
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-3256965*pi - 22689824)/(85975000000*pi)",
+       "value": -0.00012188845937737996,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-661314537*pi - 7612834086)/(18622755000000*pi + 282655400000000)",
+       "value": -2.8404269206591794e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-3256965*pi - 22689824)/(85975000000*pi)",
+       "value": -0.00012188845937737996,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-3256965*pi - 22689824)/(85975000000*pi)",
+       "value": -0.00012188845937737996,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-3256965*pi - 22689824)/(85975000000*pi)",
+       "value": -0.00012188845937737996,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-3256965*pi - 22689824)/(85975000000*pi)",
+       "value": -0.00012188845937737996,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(312668640*pi + 2178223104)/(1506429*pi + 11461720)",
+       "value": 195.16122221438144,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "(312668640*pi + 2178223104)/(1506429*pi + 11461720)",
+       "value": 195.16122221438144,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "(138928938857136*pi^2 + 72967768575264*pi - 8193463755487232)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": -247.23320192187293,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+       "value": 176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+       "value": 176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+       "value": 176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-8683058678571*pi^2 - 4560485535954*pi + 512091484717952)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+       "value": 1.4222643636798525e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(6884145*pi + 50927087)",
+       "value": 217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(6884145*pi + 50927087)",
+       "value": 217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-1563343200*pi - 10891115520)/(6884145*pi + 50927087)",
+       "value": -217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-6528495917025*pi^2 + 20242127916234*pi + 512091484717952)/(710237239650000000*pi^2 + 5254147565790000000*pi)",
+       "value": 2.17403907525331e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(6884145*pi + 50927087)",
+       "value": 217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(6884145*pi + 50927087)",
+       "value": 217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(6884145*pi + 50927087)",
+       "value": 217.80253354272062,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(6528495917025*pi^2 - 20242127916234*pi - 512091484717952)/(710237239650000000*pi^2 + 5254147565790000000*pi)",
+       "value": -2.17403907525331e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+       "value": 176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(1563343200*pi + 10891115520)/(8180145*pi + 63690113)",
+       "value": 176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-1563343200*pi - 10891115520)/(8180145*pi + 63690113)",
+       "value": -176.78393335616772,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(8683058678571*pi^2 + 4560485535954*pi - 512091484717952)/(843945559650000000*pi^2 + 6570908958210000000*pi)",
+       "value": -1.4222643636798525e-05,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "F2B-LIFT",
+   "set": "F-2b",
+   "description": "O1-LIFT (p = 10 MPa, W = 100 N): pressure growth through the riser and bend lifts S off the rest; the shoe's normal is 0 and it is inactive.",
+   "inputs": {
+    "p": {
+     "exact": "10000000",
+     "value": 10000000.0,
+     "unit": "Pa"
+    },
+    "eps_p": {
+     "exact": "81/950000",
+     "value": 8.526315789473684e-05,
+     "unit": "1"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "-100",
+     "value": -100.0,
+     "unit": "N"
+    },
+    "mu": "3/10"
+   },
+   "primitive_loads": [
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-100",
+     "value": -100.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "rest S": "inactive",
+    "shoe S": "inactive"
+   },
+   "derived-normal sign beta": null,
+   "assertion": "asserted",
+   "standing": "established on the exact values: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "rest S",
+     "quantity": "separation s*u",
+     "required": "> 0",
+     "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+     "value": 4.8386839819345774e-05,
+     "unit": "m"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N (source released)",
+     "required": "= 0",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   ],
+   "normal N": {
+    "exact": "0",
+    "value": 0.0,
+    "unit": "N"
+   },
+   "tangential T": {
+    "exact": "0",
+    "value": 0.0,
+    "unit": "N"
+   },
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B1": {
+     "UX": {
+      "exact": "(13)/(343900*pi)",
+      "value": 1.2032650539079031e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(324*pi - 1)/(3800000*pi)",
+      "value": 8.51793921352148e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(13)/(171950*pi)",
+      "value": 2.4065301078158062e-05,
+      "unit": "rad"
+     }
+    },
+    "B2": {
+     "UX": {
+      "exact": "(423864*pi + 709057)/(13756000000*pi)",
+      "value": 4.7220402222144526e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(605469*pi - 183848)/(5502400000*pi)",
+      "value": 9.940178177611268e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(15*pi + 74)/(859750*pi)",
+      "value": 4.4844351936726384e-05,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "(1596744*pi + 709057)/(13756000000*pi)",
+      "value": 0.00013248356011688137,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+      "value": 4.8386839819345774e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(15*pi + 99)/(859750*pi)",
+      "value": 5.4100236966787176e-05,
+      "unit": "rad"
+     }
+    },
+    "C": {
+     "UX": {
+      "exact": "(2183184*pi + 709057)/(13756000000*pi)",
+      "value": 0.00017511513906424977,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(1384407*pi - 3242744)/(16507200000*pi)",
+      "value": 2.1336721335952186e-05,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(15*pi + 99)/(859750*pi)",
+      "value": 5.4100236966787176e-05,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "100",
+      "value": 100.0,
+      "unit": "N"
+     },
+     "MY": {
+      "exact": "-130",
+      "value": -130.0,
+      "unit": "N*m"
+     }
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   },
+   "pressure-free part": {
+    "u_free(S) = eps_p (x_S, z_S)": [
+     {
+      "exact": "(1053)/(9500000)",
+      "value": 0.0001108421052631579,
+      "unit": "m"
+     },
+     {
+      "exact": "(1053)/(9500000)",
+      "value": 0.0001108421052631579,
+      "unit": "m"
+     }
+    ]
+   },
+   "enumeration": [
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+       "value": 4.8386839819345774e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(5636820927015*pi^2 + 63087116185008*pi - 16002858897436)/(16179449544000000*pi^2 + 245571011520000000*pi)",
+       "value": 0.0002554041127183435,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+       "value": 4.8386839819345774e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+       "value": 4.8386839819345774e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+       "value": 4.8386839819345774e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(1528407*pi - 2292344)/(16507200000*pi)",
+       "value": 4.8386839819345774e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-764203500*pi + 1146172000)/(1506429*pi + 11461720)",
+       "value": -77.47439623465694,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "(-764203500*pi + 1146172000)/(1506429*pi + 11461720)",
+       "value": -77.47439623465694,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-563682092701500*pi^2 - 6308711618500800*pi + 1600285889743600)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": -891.8183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(-563682092701500*pi^2 - 6308711618500800*pi + 1600285889743600)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": -891.8183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "(-1942469420116050*pi^2 - 16270396228427040*pi + 480085766923080)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": -2617.6679807812707,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(8180145*pi + 63690113)",
+       "value": -70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(8180145*pi + 63690113)",
+       "value": -70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(8180145*pi + 63690113)",
+       "value": -70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(64748980670535*pi^2 + 542346540947568*pi - 16002858897436)/(450104298480000000*pi^2 + 3504484777712000000*pi)",
+       "value": 0.00015058721304703614,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(6884145*pi + 50927087)",
+       "value": -86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(6884145*pi + 50927087)",
+       "value": -86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(3821017500*pi - 5730860000)/(6884145*pi + 50927087)",
+       "value": 86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(53475338816505*pi^2 + 416172308577552*pi + 16002858897436)/(378793194480000000*pi^2 + 2802212035088000000*pi)",
+       "value": 0.0001476028449834022,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(6884145*pi + 50927087)",
+       "value": -86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(6884145*pi + 50927087)",
+       "value": -86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(6884145*pi + 50927087)",
+       "value": -86.46246212818318,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(-53475338816505*pi^2 - 416172308577552*pi - 16002858897436)/(378793194480000000*pi^2 + 2802212035088000000*pi)",
+       "value": -0.0001476028449834022,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(8180145*pi + 63690113)",
+       "value": -70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(-3821017500*pi + 5730860000)/(8180145*pi + 63690113)",
+       "value": -70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(3821017500*pi - 5730860000)/(8180145*pi + 63690113)",
+       "value": 70.17904656136986,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(-64748980670535*pi^2 - 542346540947568*pi + 16002858897436)/(450104298480000000*pi^2 + 3504484777712000000*pi)",
+       "value": -0.00015058721304703614,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "F2B-VAC-SLIDE-NEG",
+   "set": "F-2b",
+   "description": "O1-VAC with no lateral load (added beyond the brief's three): the vacuum's axial contraction alone drives S toward the anchor, and the shoe slides -X on the normal the vacuum makes.",
+   "inputs": {
+    "p": {
+     "exact": "-1000000",
+     "value": -1000000.0,
+     "unit": "Pa"
+    },
+    "eps_p": {
+     "exact": "-81/9500000",
+     "value": -8.526315789473685e-06,
+     "unit": "1"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "mu": "3/10"
+   },
+   "primitive_loads": [],
+   "states": {
+    "rest S": "active",
+    "shoe S": "slide-"
+   },
+   "derived-normal sign beta": "b+",
+   "assertion": "asserted",
+   "standing": "established on the exact values: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+     "value": 19.80637992541969,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+     "value": 19.80637992541969,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "derived-normal sign beta*R_source (beta = +1)",
+     "required": "> 0",
+     "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+     "value": 19.80637992541969,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "slip d*u (d = -1)",
+     "required": "> 0",
+     "exact": "(18427713759*pi + 142651630602)/(1307987550000000*pi + 9676146530000000)",
+     "value": 1.4547659205616685e-05,
+     "unit": "m"
+    }
+   ],
+   "normal N": {
+    "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+    "value": 19.80637992541969,
+    "unit": "N"
+   },
+   "tangential T": {
+    "exact": "(137226960*pi)/(6884145*pi + 50927087)",
+    "value": 5.941913977625907,
+    "unit": "N"
+   },
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B1": {
+     "UX": {
+      "exact": "(-319059)/(16349844375*pi + 120951831625)",
+      "value": -1.851588312059026e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-557615745*pi - 4113658467)/(65399377500000*pi + 483807326500000)",
+      "value": -8.509724824895333e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-669708)/(16349844375*pi + 120951831625)",
+      "value": -3.886502199569441e-06,
+      "unit": "rad"
+     }
+    },
+    "B2": {
+     "UX": {
+      "exact": "(-7275398859*pi - 60218363142)/(1307987550000000*pi + 9676146530000000)",
+      "value": -6.026320705516506e-06,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(-862407*pi - 5140746)/(81749221875*pi + 604759158125)",
+      "value": -9.111237570241692e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-862407*pi - 4087746)/(81749221875*pi + 604759158125)",
+      "value": -7.889067067232434e-06,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "(-18427713759*pi - 142651630602)/(1307987550000000*pi + 9676146530000000)",
+      "value": -1.4547659205616685e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-862407*pi - 5667246)/(81749221875*pi + 604759158125)",
+      "value": -9.722322821746322e-06,
+      "unit": "rad"
+     }
+    },
+    "C": {
+     "UX": {
+      "exact": "(-24003871209*pi - 183902571072)/(1307987550000000*pi + 9676146530000000)",
+      "value": -1.8810817100353525e-05,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "(862407*pi + 5667246)/(163498443750*pi + 1209518316250)",
+      "value": 4.861161410873161e-06,
+      "unit": "m"
+     },
+     "RY": {
+      "exact": "(-862407*pi - 5667246)/(81749221875*pi + 604759158125)",
+      "value": -9.722322821746322e-06,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "(-137226960*pi)/(6884145*pi + 50927087)",
+      "value": -5.941913977625907,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "(-457423200*pi)/(6884145*pi + 50927087)",
+      "value": -19.80637992541969,
+      "unit": "N"
+     },
+     "MY": {
+      "exact": "(416255112*pi)/(6884145*pi + 50927087)",
+      "value": 18.02380573213192,
+      "unit": "N*m"
+     }
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+     "value": 19.80637992541969,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "(137226960*pi)/(6884145*pi + 50927087)",
+     "value": 5.941913977625907,
+     "unit": "N"
+    }
+   },
+   "pressure-free part": {
+    "u_free(S) = eps_p (x_S, z_S)": [
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     },
+     {
+      "exact": "(-1053)/(95000000)",
+      "value": -1.1084210526315789e-05,
+      "unit": "m"
+     }
+    ]
+   },
+   "enumeration": [
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-1053)/(95000000)",
+       "value": -1.1084210526315789e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-661314537*pi - 7612834086)/(18622755000000*pi + 282655400000000)",
+       "value": -2.8404269206591794e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-1053)/(95000000)",
+       "value": -1.1084210526315789e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-1053)/(95000000)",
+       "value": -1.1084210526315789e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-1053)/(95000000)",
+       "value": -1.1084210526315789e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "inactive",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "(-1053)/(95000000)",
+       "value": -1.1084210526315789e-05,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(91484640*pi)/(1506429*pi + 11461720)",
+       "value": 17.747439623465695,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "(91484640*pi)/(1506429*pi + 11461720)",
+       "value": 17.747439623465695,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(57455006974560*pi^2 + 661403025391680*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": 99.18183741540064,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "(-160099977138192*pi^2 - 1239357366670176*pi)/(108679770441*pi^2 + 3053186354160*pi + 16002858897436)",
+       "value": -205.2576956288867,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(8180145*pi + 63690113)",
+       "value": 16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(8180145*pi + 63690113)",
+       "value": 16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(8180145*pi + 63690113)",
+       "value": 16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-22395600981*pi - 188328635118)/(1554227550000000*pi + 12101121470000000)",
+       "value": -1.5231303023415807e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide+/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+       "value": 19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+       "value": 19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-457423200*pi)/(6884145*pi + 50927087)",
+       "value": -19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "(-18427713759*pi - 142651630602)/(1307987550000000*pi + 9676146530000000)",
+       "value": -1.4547659205616685e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b+"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+       "value": 19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+       "value": 19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = +1)",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(6884145*pi + 50927087)",
+       "value": 19.80637992541969,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(18427713759*pi + 142651630602)/(1307987550000000*pi + 9676146530000000)",
+       "value": 1.4547659205616685e-05,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "rest S": "active",
+      "shoe S": "slide-/b-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(8180145*pi + 63690113)",
+       "value": 16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "(457423200*pi)/(8180145*pi + 63690113)",
+       "value": 16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "derived-normal sign beta*R_source (beta = -1)",
+       "required": "> 0",
+       "exact": "(-457423200*pi)/(8180145*pi + 63690113)",
+       "value": -16.0762581215592,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "(22395600981*pi + 188328635118)/(1554227550000000*pi + 12101121470000000)",
+       "value": 1.5231303023415807e-05,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "checks": {
+  "count": 326,
+  "all pass": true
+ }
+}
