@@ -1,0 +1,425 @@
+{
+  "schema": "swbpipe.hanger_sizing_reference.preload_directed/1",
+  "basis": "Independent reference for the directed hanger (DEL-04-03 REQ-014; DEL-04-11 REQ-014), the law as the owner's reversal requires it: a hanger record may carry a direction, and n, its unit vector, is the direction in which the hanger pushes the pipe. A variable spring hanger is a spring of rate k along n plus its cold load F_cold as a constant force F_cold n on the pipe at its node, in every load case; it carries Fs = F_cold - k n.(u - g n), where u is the node's displacement from the drawn geometry and g the displacement of the spring's base along n (zero here), and Fs is its published force, acting on the pipe along n (its global components Fs n). A constant-effort hanger is its force F n with no stiffness. With no direction, n is the positive axis of the hanger's stiffness DOF (preload.json). Straight horizontal Euler-Bernoulli beams along +X in the X-Z plane with axial deformation, shear neglected, small displacements, one circular tube section: d = D - 2t, A = pi (D^2 - d^2)/4, I = pi (D^4 - d^4)/64. Z is vertical, positive up; SI units (m, N, Pa, N/m). Every load is a stored nodal force; no self-weight is generated. Every published support force is the force the support exerts on the pipe, by global component. Arithmetic is exact in Q(sqrt 2); values containing E A or E I contain pi, and every value is computed at rational lower and upper bounds of pi (Machin's formula) and of sqrt 2 (120 digits) and emitted rounded to the nearest binary64, which agrees at every bound. Each closed form agrees exactly with a stiffness solve written in the generator. Every value is invented. See README.md for the derivations. In an expected block, a null or an absent member means that this reference supplies no expectation for that quantity; a product comparison must not assert that the product publishes nothing there.",
+  "model": {
+    "id": "D-A",
+    "description": "One 8 m span. Nodes N1..N5 at x = 0, 2, 4, 6, 8 m; members M1..M4; S-1 (N1) and S-5 (N5) rigid UZ; G-1 (N1: UX, UY, RX) and G-5 (N5: UY) restrain the out-of-plane and axial motion, UX at N1 only. The hanger is at N3 (x = 4). Closed forms: the bending flexibility of the simply supported span, f(x, a) = b x (L^2 - b^2 - x^2) / (6 E I L) with b = L - a and x <= a (symmetric); the axial flexibility from the restraint at N1, a(x, a) = min(x, a) / (E A); the hanger's equation along n, Fs (1 + k (n_x^2 a(4, 4) + n_z^2 f(4, 4))) = F_cold - k (n_x u_x0 + n_z u_z0) + k g, with (u_x0, u_z0) the node's motion under the loads alone; every node then from the flexibilities with the hanger's force Fs n added; S-1 and S-5 by moments, G-1's X force by the X sum.",
+    "section": {
+      "outside_diameter_m": 0.25,
+      "wall_thickness_m": 0.01,
+      "elastic_modulus_pa": 200000000000.0,
+      "poisson_ratio": 0.3
+    },
+    "nodes": {
+      "N1": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "N2": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "N3": [
+        4.0,
+        0.0,
+        0.0
+      ],
+      "N4": [
+        6.0,
+        0.0,
+        0.0
+      ],
+      "N5": [
+        8.0,
+        0.0,
+        0.0
+      ]
+    },
+    "members": [
+      {
+        "id": "M1",
+        "end_nodes": [
+          "N1",
+          "N2"
+        ]
+      },
+      {
+        "id": "M2",
+        "end_nodes": [
+          "N2",
+          "N3"
+        ]
+      },
+      {
+        "id": "M3",
+        "end_nodes": [
+          "N3",
+          "N4"
+        ]
+      },
+      {
+        "id": "M4",
+        "end_nodes": [
+          "N4",
+          "N5"
+        ]
+      }
+    ],
+    "supports": [
+      {
+        "id": "S-1",
+        "node": "N1",
+        "kind": "rigid",
+        "dofs": [
+          "UZ"
+        ]
+      },
+      {
+        "id": "S-5",
+        "node": "N5",
+        "kind": "rigid",
+        "dofs": [
+          "UZ"
+        ]
+      },
+      {
+        "id": "G-1",
+        "node": "N1",
+        "kind": "rigid",
+        "dofs": [
+          "UX",
+          "UY",
+          "RX"
+        ]
+      },
+      {
+        "id": "G-5",
+        "node": "N5",
+        "kind": "rigid",
+        "dofs": [
+          "UY"
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "DA-INCLINED",
+      "description": "(a) A variable spring hanger at N3 along n = (1, 0, 1)/sqrt(2): it pushes the pipe up and toward +X. Weight: F-A -5000 N at N2 and F-B -7000 N at N4, both along Z. Its cold load acts along n; X is restrained at N1 only, so its X component is carried axially by M1 and M2.",
+      "hanger": {
+        "id": "H-3",
+        "node": "N3",
+        "kind": "variable_spring_hanger",
+        "authored_direction": {
+          "x": 1,
+          "y": 0,
+          "z": 1
+        },
+        "unit_direction": [
+          0.7071067811865476,
+          0.0,
+          0.7071067811865476
+        ],
+        "stiffness_n_per_m": 150000.0,
+        "cold_load_n": 6000.0
+      },
+      "loads": [
+        {
+          "id": "F-A",
+          "node": "N2",
+          "direction": "+Z",
+          "value_n": -5000.0
+        },
+        {
+          "id": "F-B",
+          "node": "N4",
+          "direction": "+Z",
+          "value_n": -7000.0
+        }
+      ],
+      "expected": {
+        "u_nodes_m": {
+          "N1": {
+            "ux": 0.0,
+            "uz": 0.0
+          },
+          "N2": {
+            "ux": 5.990021600344883e-06,
+            "uz": -0.0027166324429743565
+          },
+          "N3": {
+            "ux": 1.1980043200689766e-05,
+            "uz": -0.0036617026826374004
+          },
+          "N4": {
+            "ux": 1.1980043200689766e-05,
+            "uz": -0.002961816256711149
+          },
+          "N5": {
+            "ux": 1.1980043200689766e-05,
+            "uz": 0.0
+          }
+        },
+        "hanger_force_along_n_n": 6387.111544169365,
+        "hanger_force_components_n": {
+          "Fx": 4516.369885077039,
+          "Fy": 0.0,
+          "Fz": 4516.369885077039
+        },
+        "applied_force_along_n_n": 6000.0,
+        "n_dot_u_m": -0.002580743627795763,
+        "across_n_dot_u_m": 0.0025976859673679936,
+        "support_force_n": {
+          "S-1": {
+            "Fz": 3241.8150574614806
+          },
+          "S-5": {
+            "Fz": 4241.815057461481
+          },
+          "G-1": {
+            "Fx": -4516.369885077039
+          }
+        }
+      }
+    },
+    {
+      "id": "DA-DOWN",
+      "description": "(b) A variable spring hanger at N3 whose record's direction is {0, 0, -1}: it pushes the pipe along -Z. Uplift: F-A +5000 N at N2 and F-B +7000 N at N4 along Z. Its cold load acts along -Z, and its published force is F_cold - k n.u with n.u = -u_z.",
+      "hanger": {
+        "id": "H-3",
+        "node": "N3",
+        "kind": "variable_spring_hanger",
+        "authored_direction": {
+          "x": 0,
+          "y": 0,
+          "z": -1
+        },
+        "unit_direction": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "stiffness_n_per_m": 150000.0,
+        "cold_load_n": 6000.0
+      },
+      "loads": [
+        {
+          "id": "F-A",
+          "node": "N2",
+          "direction": "+Z",
+          "value_n": 5000.0
+        },
+        {
+          "id": "F-B",
+          "node": "N4",
+          "direction": "+Z",
+          "value_n": 7000.0
+        }
+      ],
+      "expected": {
+        "u_nodes_m": {
+          "N1": {
+            "ux": 0.0,
+            "uz": 0.0
+          },
+          "N2": {
+            "ux": 0.0,
+            "uz": 0.0015217305838224253
+          },
+          "N3": {
+            "ux": 0.0,
+            "uz": 0.0019236636147800458
+          },
+          "N4": {
+            "ux": 0.0,
+            "uz": 0.0017669143975592176
+          },
+          "N5": {
+            "ux": 0.0,
+            "uz": 0.0
+          }
+        },
+        "hanger_force_along_n_n": 6288.549542217007,
+        "hanger_force_components_n": {
+          "Fx": 0.0,
+          "Fy": 0.0,
+          "Fz": -6288.549542217007
+        },
+        "applied_force_along_n_n": 6000.0,
+        "n_dot_u_m": -0.0019236636147800458,
+        "across_n_dot_u_m": 0.0,
+        "support_force_n": {
+          "S-1": {
+            "Fz": -2355.7252288914965
+          },
+          "S-5": {
+            "Fz": -3355.7252288914965
+          },
+          "G-1": {
+            "Fx": 0.0
+          }
+        }
+      }
+    },
+    {
+      "id": "DA-CE",
+      "description": "(c) A constant-effort hanger at N3 along n = (3, 0, 4)/5, of force 6000 N and no stiffness. Weight: F-A -5000 N at N2 and F-B -7000 N at N4.",
+      "hanger": {
+        "id": "H-3",
+        "node": "N3",
+        "kind": "constant_effort_support",
+        "authored_direction": {
+          "x": 3,
+          "y": 0,
+          "z": 4
+        },
+        "unit_direction": [
+          0.6,
+          0.0,
+          0.8
+        ],
+        "stiffness_n_per_m": null,
+        "constant_load_n": 6000.0
+      },
+      "loads": [
+        {
+          "id": "F-A",
+          "node": "N2",
+          "direction": "+Z",
+          "value_n": -5000.0
+        },
+        {
+          "id": "F-B",
+          "node": "N4",
+          "direction": "+Z",
+          "value_n": -7000.0
+        }
+      ],
+      "expected": {
+        "u_nodes_m": {
+          "N1": {
+            "ux": 0.0,
+            "uz": 0.0
+          },
+          "N2": {
+            "ux": 4.77464829275686e-06,
+            "uz": -0.0025253932814889614
+          },
+          "N3": {
+            "ux": 9.54929658551372e-06,
+            "uz": -0.0033835366295677347
+          },
+          "N4": {
+            "ux": 9.54929658551372e-06,
+            "uz": -0.0027705770952257537
+          },
+          "N5": {
+            "ux": 9.54929658551372e-06,
+            "uz": 0.0
+          }
+        },
+        "hanger_force_along_n_n": 6000.0,
+        "hanger_force_components_n": {
+          "Fx": 3600.0,
+          "Fy": 0.0,
+          "Fz": 4800.0
+        },
+        "applied_force_along_n_n": 6000.0,
+        "n_dot_u_m": -0.0027010997257028795,
+        "across_n_dot_u_m": 0.0020377614150090518,
+        "support_force_n": {
+          "S-1": {
+            "Fz": 3100.0
+          },
+          "S-5": {
+            "Fz": 4100.0
+          },
+          "G-1": {
+            "Fx": -3600.0
+          }
+        }
+      }
+    },
+    {
+      "id": "DA-ACROSS",
+      "description": "(d) The hanger of (a) with no other load but Q = 20000 N at N3 along m = (1, 0, -1)/sqrt(2), across n: F-QX +10000 sqrt(2) N along X and F-QZ -10000 sqrt(2) N along Z. The node moves across n (m.u is not zero); only n.u loads the spring.",
+      "hanger": {
+        "id": "H-3",
+        "node": "N3",
+        "kind": "variable_spring_hanger",
+        "authored_direction": {
+          "x": 1,
+          "y": 0,
+          "z": 1
+        },
+        "unit_direction": [
+          0.7071067811865476,
+          0.0,
+          0.7071067811865476
+        ],
+        "stiffness_n_per_m": 150000.0,
+        "cold_load_n": 6000.0
+      },
+      "loads": [
+        {
+          "id": "F-QX",
+          "node": "N3",
+          "direction": "+X",
+          "value_n": 14142.13562373095
+        },
+        {
+          "id": "F-QZ",
+          "node": "N3",
+          "direction": "+Z",
+          "value_n": -14142.13562373095
+        }
+      ],
+      "expected": {
+        "u_nodes_m": {
+          "N1": {
+            "ux": 0.0,
+            "uz": 0.0
+          },
+          "N2": {
+            "ux": 2.5278464178979234e-05,
+            "uz": -0.006219843894622856
+          },
+          "N3": {
+            "ux": 5.055692835795847e-05,
+            "uz": -0.009047045664905972
+          },
+          "N4": {
+            "ux": 5.055692835795847e-05,
+            "uz": -0.006219843894622856
+          },
+          "N5": {
+            "ux": 5.055692835795847e-05,
+            "uz": 0.0
+          }
+        },
+        "hanger_force_along_n_n": 6954.221728872224,
+        "hanger_force_components_n": {
+          "Fx": 4917.377342360386,
+          "Fy": 0.0,
+          "Fz": 4917.377342360386
+        },
+        "applied_force_along_n_n": 6000.0,
+        "n_dot_u_m": -0.006361478192481496,
+        "across_n_dot_u_m": 0.006432976486237246,
+        "support_force_n": {
+          "S-1": {
+            "Fz": 4612.379140685282
+          },
+          "S-5": {
+            "Fz": 4612.379140685282
+          },
+          "G-1": {
+            "Fx": -19059.512966091337
+          }
+        }
+      }
+    }
+  ]
+}
