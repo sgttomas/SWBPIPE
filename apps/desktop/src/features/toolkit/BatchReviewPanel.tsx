@@ -99,7 +99,9 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
   const [entryOutcomes, setEntryOutcomes] = useState<Readonly<Record<string, ShownOutcome>>>({});
   // An applied batch's warnings stay above its receipt, by its batch id, until dismissed or another entry's Apply entire
   // batch (Agent 0's item 5).
-  const [receiptOutcome, setReceiptOutcome] = useState<Readonly<{ batchId: string; shown: ShownOutcome }> | null>(null);
+  // Round three, R3: the outcome is kept with its own receipt, the one its press added (at the index the receipts list
+  // had at the press; the session runs one apply at a time), never with a later receipt sharing its batch id.
+  const [receiptOutcome, setReceiptOutcome] = useState<Readonly<{ batchId: string; index: number; shown: ShownOutcome }> | null>(null);
   const panel = useRef<HTMLElement>(null);
   const controls = useRef(new Map<string, HTMLButtonElement>());
   // An entry whose outcome has no region: focus goes to its Apply once it can take it, its Dismiss when it was retired,
@@ -123,12 +125,13 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
   async function applyEntry(entry: QueuedBatch) {
     setEntryOutcomes(({ [entry.key]: _earlier, ...rest }) => rest);
     setReceiptOutcome(null);
+    const receiptAt = receipts.length;
     let outcome: ApplyOutcome;
     try { outcome = await onApply(entry); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
     // Kept above the receipt where the engine's warnings or info findings rode on it (Agent 0's item 5; round one, B2).
     if (outcome.kind === "applied" && (outcome.warnings.length > 0 || (outcome.info?.length ?? 0) > 0)) {
       const warned = applyOutcomeSaid(outcome, { at: "batch" });
-      if (warned) { setReceiptOutcome({ batchId: entry.batch.batch_id, shown: shownOutcome(warned, false) }); return; }
+      if (warned) { setReceiptOutcome({ batchId: entry.batch.batch_id, index: receiptAt, shown: shownOutcome(warned, false) }); return; }
     }
     const said = outcome.kind === "applied" ? null : applyOutcomeSaid(outcome, { at: "batch" });
     if (said) setEntryOutcomes((current) => ({ ...current, [entry.key]: shownOutcome(said, notApplied(outcome)) }));
@@ -190,7 +193,7 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
       })}
       {receipts.map((receipt, index) => (
         <Fragment key={`${index}:${receipt.batch.batch_id}`}>
-        {receiptOutcome?.batchId === receipt.batch.batch_id && index === receipts.map((item) => item.batch.batch_id).lastIndexOf(receipt.batch.batch_id) ? (
+        {receiptOutcome?.batchId === receipt.batch.batch_id && index === receiptOutcome.index ? (
           <ApplyOutcomeRegion shown={receiptOutcome.shown} testId="batch-receipt-outcome" label={`Outcome of Apply entire batch for ${receipt.batch.batch_id}`}
             control={() => null} fallback={() => panel.current} onClose={() => setReceiptOutcome(null)} />
         ) : null}

@@ -161,3 +161,28 @@ describe("round one, B2 (Agent 0's word): info findings at the batch entry, and 
       "Step 1: OP-INFO (info): Noted for the record."]);
   });
 });
+
+describe("round three, R3 (Astra): a receipt takes only its own outcome", () => {
+  it("a later receipt with the same batch id does not take the earlier one's warnings", async () => {
+    const receipt = (diagnostics: unknown[]) => ({ batch: entry("a").batch, outcome: { validation: { application_status: "applied_to_session_model" }, diagnostics, operation_outcomes: [] } as never });
+    let finishHere!: (outcome: ApplyOutcome) => void;
+    function Later() {
+      const [receipts, setReceipts] = useState<import("./BatchReviewPanel").BatchReceipt[]>([]);
+      return <>
+        <button type="button" data-testid="later-receipt" onClick={() => setReceipts((current) => [...current, receipt([])])}>later</button>
+        <BatchReviewPanel batches={[entry("a")]} outcomes={{}} receipts={receipts} revision={1} busy={false} message={null}
+          onClear={() => {}} onValidate={() => {}} onDismiss={() => {}}
+          onApply={() => new Promise<ApplyOutcome>((resolve) => { finishHere = (outcome) => { setReceipts((current) => [...current, receipt([finding("OP-WARN", "Check this.", "", "warning")])]); resolve(outcome); }; })} />
+      </>;
+    }
+    render(<Later />);
+    fireEvent.click(screen.getByTestId("apply-batch-a"));
+    await act(async () => finishHere({ ...APPLIED, warnings: [finding("OP-WARN", "Check this.", "", "warning")] } as ApplyOutcome));
+    const first = screen.getAllByTestId("batch-receipt")[0];
+    expect(screen.getByTestId("batch-receipt-outcome").nextElementSibling).toBe(first);
+    // Another apply records a later receipt under the same batch id, without warnings (Astra: a route's batch).
+    fireEvent.click(screen.getByTestId("later-receipt"));
+    expect(screen.getAllByTestId("batch-receipt")).toHaveLength(2);
+    expect(screen.getByTestId("batch-receipt-outcome").nextElementSibling).toBe(screen.getAllByTestId("batch-receipt")[0]);
+  });
+});
