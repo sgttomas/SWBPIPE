@@ -1732,6 +1732,10 @@ mod without_model_flag {
     const CORPUS_BEFORE: &str = "fixtures/results/native_summary_corpus_before_req023.json";
     const PRELOAD_MOVED: &str = "fixtures/results/preload_law_moved_documents.json";
     const CORPUS_AFTER_PRELOAD: &str = "fixtures/results/native_summary_corpus_after_preload_law.json";
+    /// Corpus documents committed after the baseline (main 4c6b3fff4e), so with no reading at main: one list,
+    /// read also by `statedStatesBeforeAfter.test.tsx` (each entry its path, the commit that added it and why).
+    const ADDED_AFTER_BASELINE: &str = "fixtures/results/stated_states_added_after_baseline.json";
+    const CORPUS_ADDED: &str = "fixtures/results/native_summary_corpus_added_after_baseline.json";
 
     /// A corpus entry's model, as `numerical_reading_corpus.rs` builds it: the committed one with the
     /// members its `set` names, or one naming exactly the document's own load cases.
@@ -1792,10 +1796,23 @@ mod without_model_flag {
     /// `native_summary_corpus_after_preload_law.json`, written by this test with
     /// NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 at their bytes after the law. It records this branch's
     /// reading of them, not an independent derivation; each must differ from its capture at main.
+    ///
+    /// A corpus document committed after the baseline (`stated_states_added_after_baseline.json`) has no
+    /// reading at main. It is read instead against its own capture, `native_summary_corpus_added_after_baseline.json`,
+    /// written by this test with NATIVE_SUMMARY_CORPUS_ADDED_WRITE=1, as strictly as a moved document's: every
+    /// corpus document is in exactly one of the baseline and that list, and no baseline document is listed.
     #[test]
     fn every_committed_document_states_what_it_stated() {
         let write = std::env::var_os("NATIVE_SUMMARY_CORPUS_BEFORE_WRITE").is_some();
         let write_after = std::env::var_os("NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE").is_some();
+        let write_added = std::env::var_os("NATIVE_SUMMARY_CORPUS_ADDED_WRITE").is_some();
+        let added: Value = serde_json::from_str(&read_text(ADDED_AFTER_BASELINE)).unwrap();
+        let added: Vec<String> = added["documents"].as_array().unwrap().iter().map(|d| {
+            let mut keys: Vec<&str> = d.as_object().unwrap().keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(keys, ["commit", "path", "reason"], "an added-after entry names its path, commit and reason only");
+            d["path"].as_str().unwrap().to_string()
+        }).collect();
         let corpus: Value = serde_json::from_str(&read_text(CORPUS)).unwrap();
         // The documents whose captured reading the preload law changed (one list, read also by the webview's
         // twin), with its criterion, recorded in the list itself: "The preload law changed this document's
@@ -1808,6 +1825,10 @@ mod without_model_flag {
         for entry in corpus["documents"].as_array().unwrap() {
             let path = entry["result"].as_str().unwrap();
             if write_after && !moved.iter().any(|m| m == path) {
+                continue;
+            }
+            let is_added = added.iter().any(|a| a == path);
+            if (write_added && !is_added) || (write && is_added) {
                 continue;
             }
             let text = read_text(path);
@@ -1835,6 +1856,13 @@ mod without_model_flag {
                 now.push(json!({"reading": format!("{path}, {way}"), "digest": held(&bytes)}));
             }
         }
+        if write_added {
+            let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_added_after_baseline",
+                "note": "The native summary command's replies for the documents of stated_states_added_after_baseline.json (committed after the baseline at main 4c6b3fff4e, so with no reading there), read with its model and reopened: written by result_summary_tests.rs with NATIVE_SUMMARY_CORPUS_ADDED_WRITE=1. It records this branch's reading of them, not an independent derivation.",
+                "readings": now});
+            std::fs::write(root().join(CORPUS_ADDED), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
+            return;
+        }
         if write_after {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_after_preload_law",
                 "note": "The native summary command's replies for the documents of preload_law_moved_documents.json, read with its model and reopened, at their bytes after the spring preload law (DEL-04-11 REQ-014): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against native_summary_corpus_before_req023.json. Per reading, by position, as that capture holds it: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path; each list as its count and the SHA-256 of its lines.",
@@ -1851,6 +1879,23 @@ mod without_model_flag {
         }
         let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
         let before = before["readings"].as_array().unwrap();
+        // The added-after list: each a corpus document, listed once, never a baseline document nor a moved one;
+        // its readings are its own capture's, exactly, in corpus order. The rest are read against the baseline.
+        let corpus_documents: Vec<&str> = corpus["documents"].as_array().unwrap().iter().map(|e| e["result"].as_str().unwrap()).collect();
+        let of = |reading: &str, path: &str| reading.starts_with(&format!("{path}, "));
+        for path in &added {
+            assert!(corpus_documents.contains(&path.as_str()), "{path} is listed as added after the baseline but is not a corpus document");
+            assert_eq!(added.iter().filter(|a| *a == path).count(), 1, "{path} is listed twice");
+            assert!(!before.iter().any(|b| of(b["reading"].as_str().unwrap(), path)), "{path} has a reading in the baseline, so it is not added after it");
+            assert!(!moved.contains(path), "{path} is listed both as moved and as added after the baseline");
+        }
+        let is_added = |reading: &str| added.iter().any(|path| of(reading, path));
+        let captured_added: Value = serde_json::from_str(&read_text(CORPUS_ADDED)).unwrap();
+        let captured_added = captured_added["readings"].as_array().unwrap();
+        let now_added: Vec<&Value> = now.iter().filter(|n| is_added(n["reading"].as_str().unwrap())).collect();
+        assert_eq!(now_added.len(), 2 * added.len(), "each added document is read both ways");
+        assert_eq!(captured_added.iter().collect::<Vec<_>>(), now_added, "the added documents state exactly their own capture");
+        let now: Vec<Value> = now.into_iter().filter(|n| !is_added(n["reading"].as_str().unwrap())).collect();
         assert_eq!(before.len(), now.len());
         // Each listed document must be a corpus document; it is read against the capture after the law,
         // which holds exactly its readings, and must differ from its capture at main. Every other reading is
