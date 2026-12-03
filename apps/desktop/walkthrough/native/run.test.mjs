@@ -286,6 +286,23 @@ test("journey 36's reader reads what an open Details reveals, not the Details bu
   assert.match(block, /const visibleHeight = \(element\) => \{/);
 });
 
+test("journey 36's last relaunch: each picture says whether the first line, Close, Apply and the edited row are kept and the findings drawn, in the popover or inline", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The popover is in the top layer: only the window and its own frame cut what it draws, never the region it sits in.
+  assert.match(block, /const popoverOf = \(region\) => region\?\.querySelector\(':scope > \[popover\]\[data-open="true"\]'\) \?\? null;/);
+  assert.match(block, /Math\.min\(b\.bottom, frame\.bottom, window\.innerHeight\) - Math\.max\(b\.top, frame\.top, 0\)/);
+  assert.match(block, /const keptSays = \(region, apply, edited\) => \[\n\s+viewSays\(region\?\.querySelector\('\[role="alert"\], \[role="status"\]'\), "the first line"\),\n\s+viewSays\(region\?\.querySelector\(":scope > \.apply-outcome-close"\), "Close"\),\n\s+viewSays\(apply, "Apply"\),/);
+  // The three pictures Agent 0 named: the Table view, the compact grid, the Inspector with Details open.
+  assert.match(block, /the Table view, with Details open: [^\n]*kept: \$\{tableKeptSays\(tableNow\)\}`/);
+  assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}; kept: \$\{tableKeptSays\(sections\)\}`/);
+  assert.match(block, /F1: \$\{footerBoundsSays\(\)\}; kept: \$\{kept\}; \$\{atClose\}`/);
+  assert.match(block, /tableKeptSays = \(table\) => \{[\s\S]*?button\[data-table-action="apply"\][\s\S]*?\{ row, owns \}\);/);
+  // A manual popover has no light dismiss: the step after each picture closes one left open by Escape and says so.
+  assert.equal([...block.matchAll(/const before = await closeFindings\(\);/g)].length, 3);
+  assert.match(block, /pop\.dispatchEvent\(new KeyboardEvent\("keydown", \{ key: "Escape"/);
+});
+
 test("journey 36 chooses the grid's family as the grid shows it: the Family list in the compact grid, else its tab", () => {
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
   const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
