@@ -540,3 +540,31 @@ describe("round two, should-fix 7 (Astra): a corrected cell left through its reg
     expect(cell()).toHaveTextContent("33");
   });
 });
+
+describe("round three, R5 (Astra): leaving the table commits an open edit from any control in it", () => {
+  it("after a refusal: 25 entered, Tab to Details, a header's Sort, then out of the table: 25 is applied", async () => {
+    await press(refusedWith(finding("OP-A", "a", "Do b.")));
+    expect(applies).toBe(1);
+    fireEvent.change(input(), { target: { value: "25" } });
+    fireEvent.keyDown(input(), { key: "Tab" });
+    expect(screen.getByTestId("table-apply-outcome-details").querySelector("summary")).toHaveFocus();
+    const sort = screen.getByRole("button", { name: /^Sort Y/ });
+    act(() => sort.focus());
+    fireEvent.click(sort);
+    expect(applies).toBe(1);
+    await act(async () => { screen.getByTestId("elsewhere").focus(); });
+    expect(applies).toBe(2);
+    await act(async () => complete({ outcome: APPLIED }));
+    expect(cell()).toHaveTextContent("25");
+  });
+  it("Escape first cancels the edit, and leaving the table afterwards applies nothing", async () => {
+    await press(refusedWith(finding("OP-A", "a", "Do b.")));
+    fireEvent.change(input(), { target: { value: "25" } });
+    fireEvent.keyDown(input(), { key: "Tab" });
+    const sort = screen.getByRole("button", { name: /^Sort Y/ });
+    act(() => sort.focus());
+    fireEvent.keyDown(screen.getByTestId("table-apply-outcome-details").querySelector("summary")!, { key: "Escape" });
+    await act(async () => { screen.getByTestId("elsewhere").focus(); });
+    expect(applies).toBe(1);
+  });
+});
