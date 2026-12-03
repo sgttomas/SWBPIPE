@@ -547,9 +547,10 @@ export function useAutosave(deps: AutosaveDeps) {
   }
 
   async function recoveryCheck(scope: Scope, mode: CheckMode): Promise<void> {
-    // The check after an open and Recover autosave… follow the person's act; the one at the session's start is the
-    // product's own (DEL-07-07: only what a refusal of the window's writes says again depends on it).
-    const listed = await listProjectAutosaves(scope === null && mode === "automatic" ? {} : { act: true });
+    // Only Recover autosave…'s listing is the person's act; the check at a session's start and the one after an open are
+    // the product's own (DEL-07-07, PR 689 round two's S2: only what a refusal of the window's writes says again depends
+    // on it).
+    const listed = await listProjectAutosaves(mode === "all" ? { act: true } : {});
     if (!mounted.current) return;
     if (listed?.outcome !== "listed") {
       setStatusLine(`Autosave recovery unavailable: ${listed?.outcome === "refused" ? diagnosticsText(listed.diagnostics) : "AUTOSAVE-LIST-RESPONSE: the listing response is not a listing"}`);

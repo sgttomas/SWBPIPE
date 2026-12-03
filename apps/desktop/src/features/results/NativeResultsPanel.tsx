@@ -630,16 +630,17 @@ export function NativeResultsPanel({
       />
       <NativeResultDetail result={result} semanticsOf={semanticsOf} selectedResultId={selectedResultId} selected={selected} analysisRun={analysisRun} exportEndpointPair={async (pair) => {
         // Each row's dimension from its row semantics under the handle's table, as the whole-value
-        // export reads `semanticDimension(row, result, recordedTableRead)`.
-        const pairLabels = labelsOf(pair, await semanticsOf(pair.map((entry) => entry.ordinal)));
+        // export reads `semanticDimension(row, result, recordedTableRead)`. Read and converted for the person's Export CSV
+        // (DEL-07-07, round two's S1): the person's act, with the export's own resolver.
+        const pairLabels = labelsOf(pair, await semanticsOf(pair.map((entry) => entry.ordinal), true));
         const rows = await Promise.all(pair.map(async ({ row: item }) => {
           const quantity: DisplaySourceQuantity = { value: item.value, unit: item.unit, dimension_id: pairLabels.dimension(item) ?? "unknown" };
-          return { location: item.metadata?.location ?? "summary", resultId: item.id, fallback: `${item.value} ${item.unit}`, quantity, display: await displayResolver.resolve(quantity) };
+          return { location: item.metadata?.location ?? "summary", resultId: item.id, fallback: `${item.value} ${item.unit}`, quantity, display: await exportResolver.resolve(quantity) };
         }));
         return endpointPairCsv({
           rows, provenance: { modelHash: model ? await csvModelHash(model) : CSV_NOT_RECORDED, resultHash: csvResultHash(result, csvRecord), analysisRoutes: [csvAnalysisRoute(result)] },
           softwareVersion: CSV_SOFTWARE_VERSION,
-          unitBasis: await displayConversionBasis({ preference: displayResolver.preference, rows: rows.map((row) => ({ quantity: row.quantity, display: row.display })), convertRaw: displayResolver.convertRaw }),
+          unitBasis: await displayConversionBasis({ preference: exportResolver.preference, rows: rows.map((row) => ({ quantity: row.quantity, display: row.display })), convertRaw: exportResolver.convertRaw }),
           caseOrFilter: `endpoint pair of ${selectedResultId ?? "the selected result"}`
         });
       }} />

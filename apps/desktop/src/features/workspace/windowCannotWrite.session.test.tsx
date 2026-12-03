@@ -474,5 +474,32 @@ describe("round two: the handoff's whole command, the fact by project id, and th
     expect(statement().said.details[0]).toBe(`INVALID_REQUEST: ${RAW("save_stored_model_document_file").message}`);
     expect(statement().said.details.slice(1).join(" ")).toContain(OTHER.project.id);
   }, 30_000);
+
+  // Round two's S2 (Astra; Agent 0): the recovery listing that follows an open is the product's own; only Recover
+  // autosave…'s is the person's act.
+  it("S2: the recovery listing after an open, refused, leaves a closed notice closed", async () => {
+    await g.render();
+    g.native(true);
+    const held = g.deferred<Awaited<ReturnType<typeof projectService.openStoredProject>>>();
+    const open = vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise);
+    let released = false;
+    let lists = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command === "check_preview_model" || (released && command === "list_project_autosaves")) {
+        if (command === "list_project_autosaves") lists += 1;
+        throw RAW(command);
+      }
+      return next();
+    });
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    await act(async () => { await invokeWithIngress("check_preview_model", { model: {} }).catch(() => undefined); });
+    fireEvent.click(await screen.findByTestId("project-notice-band-close"));
+    expect(h.session.project.projectStatus.notice).toBeNull();
+    await act(async () => { released = true; held.resolve({ envelope: g.storedEnvelope(OTHER), native: null } as never); });
+    await waitFor(() => expect(lists).toBeGreaterThan(0));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(h.session.project.projectStatus.notice).toBeNull();
+  }, 30_000);
 });
 

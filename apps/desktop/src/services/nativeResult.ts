@@ -515,9 +515,9 @@ export function queryNativeRows(result: NativeResult, filter: DetailFilter, offs
   const { jobId } = nativeCustody(result);
   return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit, sort, locate));
 }
-export function lookupNativeRows(result: NativeResult, request: LookupRequest): Promise<Lookup> {
+export function lookupNativeRows(result: NativeResult, request: LookupRequest, options: { act?: true } = {}): Promise<Lookup> {
   const { jobId } = nativeCustody(result);
-  return page(jobId, () => lookupResultRows(detailInvoke, jobId, request));
+  return page(jobId, () => lookupResultRows(options.act ? personDetailInvoke : detailInvoke, jobId, request));
 }
 export function readNativeRowSemantics(result: NativeResult, ordinals: readonly number[], options: { act?: true } = {}): Promise<readonly RowSemanticsOutcome[]> {
   const { jobId } = nativeCustody(result);
@@ -532,13 +532,14 @@ export function queryNativeNavigator(result: NativeResult, filter: DetailFilter,
 export function queryNativeRecovery(jobId: string, offset: number, limit: number, raw = false): Promise<SourceRecovery> {
   return page(jobId, () => queryResultSourceRecovery(detailInvoke, jobId, offset, limit, raw));
 }
-/** The id of the row at each ordinal, by bounded lookup (pages of at most 1,000 keys). */
-export async function nativeIdsOf(result: NativeResult, ordinals: readonly number[]): Promise<Map<number, string>> {
+/** The id of the row at each ordinal, by bounded lookup (pages of at most 1,000 keys). `options.act`: looked up for
+ * the person's own press (the Stress and ratio table's Export CSV), not a view's showing (DEL-07-07, PR 689 round two). */
+export async function nativeIdsOf(result: NativeResult, ordinals: readonly number[], options: { act?: true } = {}): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
   const unique = [...new Set(ordinals)];
   for (let i = 0; i < unique.length; i += 1000) {
     const keys = unique.slice(i, i + 1000);
-    const found = await lookupNativeRows(result, { ordinals: keys, match: "first" });
+    const found = await lookupNativeRows(result, { ordinals: keys, match: "first" }, options);
     found.ordinals.forEach((row, at) => {
       if (row) ids.set(keys[at], row.row.id);
     });
