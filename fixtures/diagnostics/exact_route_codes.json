@@ -4005,8 +4005,11 @@
    "reason": "Hanger sizing at a skewed candidate support is not built.",
    "unsure": false,
    "candidates": null,
-   "named_by": "unnamed",
-   "named_by_coverage": null,
+   "named_by": "LIM-063",
+   "named_by_coverage": {
+    "coverage": "whole",
+    "reason": "LIM-063 names the code and the one condition that raises it: a candidate whose record carries a direction, inclined or along one axis."
+   },
    "named_by_statement": null
   },
   {
