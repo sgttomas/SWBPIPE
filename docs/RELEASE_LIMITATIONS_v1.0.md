@@ -872,10 +872,9 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 
 ### LIM-056 — A harness the embedded agent runs on may report its use to its supplier
 
-- **Kind:** omission outside the exit criteria.
-- **Affects:** DEL-16-06 and DEL-12-03; no exit criterion. Conflicting PRD section: §20.5 and §20.3, as they would read if applied to a harness SWBPIPE starts.
-- **What a user meets:** the embedded agent runs on Codex, Claude Code or Antigravity, each the person's own installation under the person's own profile. Each may report its use to its supplier as its own settings allow, which can include its use inside SWBPIPE; SWBPIPE does not switch that reporting on or off, and the panel says so. SWBPIPE's own telemetry is off by default.
+- **Kind:** omission outside the exit criteria. No exit criterion requires SWBPIPE to control a harness's own reporting, and nothing emits a refusal.
+- **Affects:** DEL-16-06 and DEL-12-03; no exit criterion, since exit criterion 17 requires the agent to build, solve and report through the catalog and does not concern a supplier's reporting, and no exit criterion names DEL-12-03. Conflicting PRD section: §20.5 and §20.3, as they would read if applied to a harness SWBPIPE starts.
+- **What a user meets:** the embedded agent runs on Codex, Claude Code or Antigravity, each an installation the person selects or asks SWBPIPE to install, under the person's own profile. Each may report its use to its supplier as its own settings allow, which can include its use inside SWBPIPE; SWBPIPE does not switch that reporting on or off, and the panel says so. SWBPIPE's own telemetry is off by default.
 - **Why:** the owner's decision that a harness's own reporting is left to the person's settings in it.
 - **Instead:** set the reporting in the harness's own settings; SWBPIPE works in full with no agent started.
-- **Status:** decided by the owner (PR #690), who amends the PRD; not yet true of the product as built, which at this pull request runs one bundled Codex that can reach only SWBPIPE's relay, and true from the first change that runs a harness without that restriction.
-||||||| 5d7131e9dc
+- **Status:** decided by the owner (PR #690), who amends the PRD; not yet true of the product as built, which at this pull request runs one bundled Codex that can reach only SWBPIPE's relay, and true from the first change that runs a harness without that restriction; it is listed in the release notes from then.

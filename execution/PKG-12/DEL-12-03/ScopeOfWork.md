@@ -23,7 +23,7 @@ It serves SOW-037 under OBJ-010 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, 
 
 **Terms the product implements.**
 
-- *Telemetry.* Any collection of events or measurements about use of the product that is stored for sending, or sent, to anyone other than the user. A file the user saves, a report the user exports, the embedded agent's model-provider channel and the reporting a harness the embedded agent runs on makes to its own supplier under the person's settings in that harness (DEL-16-06) are not telemetry.
+- *Telemetry.* Any collection of events or measurements about use of the product that is stored for sending, or sent, to anyone other than the user. A file the user saves, a report the user exports, the embedded agent's model-provider channel and the reporting of its own use that a harness the embedded agent runs on makes to its supplier under the person's settings in that harness (DEL-16-06) are not telemetry.
 - *Configuration resolution.* The reading of whatever telemetry configuration exists into one of two states, enabled or disabled, with a reason. Disabled is the result for a configuration that is absent, unset, empty, unknown, unsupported, malformed or incomplete.
 - *Opt-in.* A user's affirmative act whose only meaning is to turn telemetry on, made on a consent surface approved for that purpose. Installing the product, accepting general terms, opening a project, importing data, running a solve, exporting a report and loading a plugin are not opt-in.
 - *Event allowlist.* The list of events that may be collected, approved by the owner for an exact product version. An entry names the event, its permitted fields and each field's sensitivity. An allowlist admits only low-sensitivity operational metadata.
