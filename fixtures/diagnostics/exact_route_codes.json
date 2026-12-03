@@ -4002,7 +4002,7 @@
    ],
    "messages": [],
    "classification": "absent_capability",
-   "reason": "Hanger sizing at a skewed candidate support is not built.",
+   "reason": "Hanger sizing at a candidate whose record carries a direction is not built.",
    "unsure": false,
    "candidates": null,
    "named_by": "LIM-063",
