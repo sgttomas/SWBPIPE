@@ -19,7 +19,9 @@ detail stays in the pull request and the tests that established it.
 Declaring a refusal acceptable is a limitation
 decision: it does not demonstrate the refused capability, and it does not
 make an unmet criterion met." This is the single list. The lane responsible for the governing
-deliverable drafts the entry and names that deliverable. Agent 0 declares whether the refusal is acceptable, under the
+deliverable drafts the entry and names that deliverable. An entry is not the way to settle a refusal that stands beside a
+working neighbouring case: the release target's Direction ("No holes") has such a refusal built before release, and until it is
+built its entry stays `not yet declared` or is `declared not acceptable`. Agent 0 declares whether the refusal is acceptable, under the
 grant in `AGENTS.md` ("Posture for this phase"), and the entry's status
 records the declaration. Acceptance, issuance and release remain the owner's
 acts (F-PIP-3, release target "Reserved to the owner"). The release notes'

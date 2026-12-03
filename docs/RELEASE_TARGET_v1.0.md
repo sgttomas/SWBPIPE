@@ -53,9 +53,46 @@ results with".
   for that.
 - **Analyses.** Sustained, expansion, operating, hydrostatic test and static
   seismic, with the others exit criterion 1 lists as standard.
-- **One route.** EX is extended and PF gets no pressure. Nothing necessary is
-  omitted by this provided EX admits every family PF has. Pressure on PF is
-  revisited only if what exit criterion 9 measures on EX shows the need.
+- **One route.** EX is the product's one route, and PF is retired. The owner
+  decided this on 2026-12-03, asked whether the pressure-free route should be
+  retired from what a person can create: "Yes, retire it." It replaces "EX is
+  extended and PF gets no pressure", under which PF stayed the route of a new
+  blank model. What it means:
+  - A model without pressure is an EX model whose load cases carry no pressure
+    region. Before the owner's first use, a new blank model becomes such a
+    model: it asks the person nothing about pressure, and what EX requires
+    beyond PF is stated in it by default and shown as defaulted.
+  - Nothing new is built on PF. Before release EX admits what PF has that one
+    route should have, a skewed support, operating-condition use and a
+    declared difference basis among them.
+  - Until EX admits what an existing PF document uses, that document opens and
+    solves as it does today. After that a PF document is no longer solved as
+    such; what a person who opens one is offered is decided with that change.
+  - Exit criterion 4 and LIM-016 still say "either route". They are corrected
+    with the change that makes the blank model an EX model.
+
+  The two routes share one solve. Solving the same models without pressure on
+  both showed EX dearer only in proportion to the rows it publishes for its
+  second section basis; that is not a reason for two routes.
+- **No holes.** Where the product does a thing for the neighbouring cases
+  (another support, load or component kind, another output, a person where the
+  embedded agent is refused, a smaller model) and refuses it for one, the one
+  is built before release, not listed. The owner, on 2026-12-03: "Why not just
+  do it for the 8th? Yes it will take more time, but putting out a product
+  that has holes in it (so to speak) isn't helpful either. The notion for v1.0
+  is that is approximates parity with Caesar II or CAEPIPE." And of the
+  product's outputs: "it ought to be able to report even when things resolve
+  with errors or limitations", so an output of a solved result the product
+  reads states that result's numerical standing and does not refuse on it. A
+  limitation entry is for a capability placed after v1.0 as a whole by a
+  recorded decision, for a deliberate boundary (what the embedded agent may
+  author, what leaves the machine in a released package), or for a statement
+  of what is not verified. Agent 0 judges which a refusal is, and brings to
+  the owner for review the engineering features deferred earlier that parity
+  may call for.
+- **First use.** The owner first uses the product when the use cases of exit
+  criterion 8 complete and the interface scoring gate passes. A hole those use
+  cases do not reach may be closed after that and before release.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
