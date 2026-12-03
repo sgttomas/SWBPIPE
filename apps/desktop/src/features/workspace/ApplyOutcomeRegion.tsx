@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
+import { type DependencyList, type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { Said } from "./outcomeWords";
 
@@ -7,6 +7,41 @@ import type { Said } from "./outcomeWords";
 export type ShownOutcome = Readonly<{ said: Said; alert: boolean; seq: number }>;
 
 let nextSeq = 0;
+
+/** The nearest ancestor of `element` that scrolls its content (overflow-y auto or scroll), or null. */
+export function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
+}
+
+/**
+ * Agent 0's ruling after journey 36's fourth launch (F1, F2): the control that was pressed and the thing being edited
+ * stay in view, and the region yields and scrolls inside itself. A place whose region sits with its control in a bounded
+ * pane measures what the pane leaves the region (`available`, in px, or null for no measure) and writes it to the CSS
+ * custom property `property` on `host`; the stylesheet's max-height takes the least of it and the region's own cap. It is
+ * measured when `active` turns on and on each change of `deps`, and again whenever `observe()` is resized or the window is.
+ */
+export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, property: string, available: () => number | null,
+  observe: () => Element | null, deps: DependencyList) {
+  useLayoutEffect(() => {
+    const target = host();
+    if (!active || !target) return;
+    const measure = () => {
+      const value = available();
+      if (value === null) target.style.removeProperty(property);
+      else target.style.setProperty(property, `${Math.max(0, Math.floor(value))}px`);
+    };
+    measure();
+    const watched = observe();
+    const observer = watched && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (watched) observer?.observe(watched);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); target.style.removeProperty(property); };
+    // Measured again on the region's own changes, given by `deps`; the callbacks read refs.
+  }, [active, ...deps]);
+}
 /** A new shown outcome (each press's own sequence). */
 export const shownOutcome = (said: Said, alert: boolean): ShownOutcome => ({ said, alert, seq: ++nextSeq });
 

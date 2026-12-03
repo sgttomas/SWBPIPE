@@ -100,8 +100,8 @@ describe("the property inspector's Apply, said at its footer", () => {
     const own = rule(".task-action-footer > .apply-outcome");
     expect(own).toMatch(/grid-column: 1 \/ -1;/);
     expect(own).toMatch(/overflow-y: auto;/);
-    // Bounded: at most 12rem (192 px) and at most 30vh, so at the smallest window (1280 x 800) at most 192 px.
-    expect(own).toMatch(/max-height: min\(12rem, 30vh\);/);
+    // Bounded: at most 12rem (192 px), at most 30vh, and at most what the Inspector's pane leaves (F1, measured below).
+    expect(own).toMatch(/max-height: min\(12rem, 30vh, var\(--inspector-outcome-cap, 12rem\)\);/);
   });
 
   it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
@@ -194,3 +194,42 @@ describe("round one: the Inspector's applied outcomes kept, and its Close never 
     expect(document.activeElement).toBe(screen.getByTestId("editor-intent-panel"));
   });
 });
+
+describe("F1 (Agent 0's ruling after the fourth launch): the footer region's cap comes from the Inspector's pane", () => {
+  // jsdom has no layout: the pane's, the tabs', the footer's and the region's heights are given, as a launch measures
+  // them (3620: a 191 px pane under the Create pipe pane). What only a launch shows is the drawn result.
+  it("the cap is what the pane leaves after its tabs and the buttons row; in a pane too short, the buttons win", async () => {
+    let pane = 191;
+    const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("inspector-view-tabs")) return 34;
+      if (this.classList.contains("task-action-footer")) return 210;
+      if (this.classList.contains("apply-outcome")) return 164;
+      return 0;
+    });
+    const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? pane : 0;
+    });
+    try {
+      let finishHere!: (outcome: ApplyOutcome) => void;
+      render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto" }}>
+        <PropertyInspector model={inventedModel()} selection={{ type: "node", id: "node:A" }} onQueueIntent={vi.fn()}
+          onApplyIntent={() => new Promise<ApplyOutcome>((resolve) => { finishHere = resolve; })} /></div></DisplayUnitsProvider>);
+      fireEvent.click(screen.getByRole("tab", { name: "Task" }));
+      fireEvent.click(screen.getByTestId("inspector-start-task"));
+      fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Renamed node" } });
+      fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+      await act(async () => finishHere(refusedWith(finding("A", "a", "Do b."))));
+      const footer = screen.getByTestId("task-action-footer");
+      // 191 - 34 (tabs) - (210 - 164) (the buttons row with its padding and gap) = 111 px.
+      expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("111px");
+      // A pane too short for the tabs, a line and the buttons: the buttons win, the region keeps nothing.
+      pane = 60;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("0px");
+      // Gone with the region.
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
+      expect(footer.style.getPropertyValue("--inspector-outcome-cap")).toBe("");
+    } finally { offset.mockRestore(); client.mockRestore(); }
+  });
+});
+

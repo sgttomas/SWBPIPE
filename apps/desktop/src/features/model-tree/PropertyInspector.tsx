@@ -66,7 +66,7 @@ import {
 } from "../component-creation/componentIntent";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { notApplied } from "../workspace/applyOutcome";
-import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
 import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import "./modelTree.css";
 
@@ -135,6 +135,19 @@ export function PropertyInspector({
   const applyButtonRef = useRef<HTMLButtonElement>(null);
   const startTaskButtonRef = useRef<HTMLButtonElement>(null);
   const taskPanelRef = useRef<HTMLElement>(null);
+  // F1 (Agent 0's ruling after the fourth launch): the footer region's cap is taken from the Inspector's pane, not the
+  // window: what the pane leaves after its sticky Properties/Task tabs and the footer's buttons row. So the buttons row
+  // with Apply is never displaced, the footer never exceeds the pane, and the region's first line is never under the
+  // tabs; in a pane too short for all of it, the buttons win and the region keeps what is left, scrolling.
+  const taskFooterRef = useRef<HTMLElement>(null);
+  useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
+    const footer = taskFooterRef.current;
+    const region = footer?.querySelector<HTMLElement>(":scope > .apply-outcome");
+    const pane = footer ? scrollParent(footer) : null;
+    if (!footer || !region || !pane) return null;
+    const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
+    return pane.clientHeight - (tabs?.offsetHeight ?? 0) - (footer.offsetHeight - region.offsetHeight);
+  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq]);
   // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
   const focusAfterApplied = useRef(false);
   const [propertiesTarget, setPropertiesTarget] = useState<EntityRef>(() => ({ ...selection }));
@@ -1241,7 +1254,7 @@ export function PropertyInspector({
                 </label>
               ) : null}
               {unitRefusal ? <p role={unitRefusal.hardLock ? "alert" : "status"} data-testid="editor-intent-missing-project-unit" data-key={selectedField?.missingProjectUnit?.key}>{unitRefusal.text}</p> : null}
-              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer">
+              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer" ref={taskFooterRef}>
                 {/* The outcome of this task's Apply, inside the sticky footer directly above its buttons, so it is in view
                     whenever Apply is and the field stays where it is (Agent 0's ruling on the region in view); its height
                     is bounded with its own scroll (styles.css), so an opened Details cannot cover the task. */}
