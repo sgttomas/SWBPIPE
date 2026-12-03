@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { OperationBatchOutcome } from "../../services/operationBatchService";
 import type { ModelHashEvidence, PreviewModel } from "../../types";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, finding } from "../../test-support/applyOutcomes";
+import { APPLIED, expectWindowDetailsByKeyboard, finding, WINDOW } from "../../test-support/applyOutcomes";
 import { BatchReviewPanel, type QueuedBatch } from "./BatchReviewPanel";
 
 const hash = { value: "sha256:basis" } as ModelHashEvidence;
@@ -59,7 +59,7 @@ describe("Apply entire batch, said on its entry", () => {
       "Not applied: SWBPIPE could not run this batch, and the model is unchanged. Apply it again.", null],
     ["overtaken by Save as New's rename", { kind: "overtaken", by: "renamed" } as ApplyOutcome,
       "Not applied: the project changed while this batch was being applied. Apply it again.", null],
-    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+    ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: on the pressed entry, as an alert, focus back on its Apply", async (_name, outcome, expected, code) => {
@@ -71,6 +71,11 @@ describe("Apply entire batch, said on its entry", () => {
     expect(screen.queryByTestId("batch-apply-outcome-a-code")?.textContent ?? null).toBe(code);
     expect(screen.queryByTestId("batch-apply-outcome-b")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("apply-batch-a"));
+  });
+
+  it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
+    await press(WINDOW);
+    expectWindowDetailsByKeyboard("batch-apply-outcome-a");
   });
 
   it("the findings word for word behind Details, by step", async () => {

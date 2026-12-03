@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, finding, refusedWith } from "../../test-support/applyOutcomes";
+import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
 import { PipeViewport } from "./PipeViewport";
 import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "./routeDraft";
 
@@ -85,7 +85,7 @@ describe("the viewport's Add, said in the Route review", () => {
       "Not added: the engine refused node N-900. Choose a y-reference that is not parallel to the pipe.", "OP-CONNECT-PIPE-ORIENTATION-DEGENERATE"],
     ["refused, several", refusedWith(finding("A", "a"), finding("B", "b")), "Not added: the engine refused the draft for 2 reasons.", null],
     ["failed to run", { kind: "failed", failure: "Error: x" } as ApplyOutcome, "Not added: SWBPIPE could not check this draft. Add again.", null],
-    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+    ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: an alert in the review, what was entered kept, focus back on Add", async (_name, outcome, expected, code) => {
@@ -97,6 +97,11 @@ describe("the viewport's Add, said in the Route review", () => {
     expect(byId("viewport-create-node-x")).toHaveValue("1");
     expect(message()).toBeNull();
     expect(document.activeElement).toBe(byId("queue-explicit-node-intent"));
+  });
+
+  it.each(["Add", "Apply"] as const)("the window's state at %s: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async (at) => {
+    if (at === "Add") await add(WINDOW); else await apply(WINDOW);
+    expectWindowDetailsByKeyboard("viewport-draft-outcome");
   });
 
   it("overtaken by a Clear at Add: V2, for that path only (Agent 0)", async () => {

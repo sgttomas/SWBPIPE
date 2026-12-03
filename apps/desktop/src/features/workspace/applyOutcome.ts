@@ -46,8 +46,10 @@ export type ApplyOutcome =
   /** Another operation was running when it was pressed (a race: the controls are disabled while one runs). */
   | Readonly<{ kind: "busy" }>
   /** The window can no longer check or apply a change (INGRESS-RAW-BODY-REQUIRED): the ruled short form, which
-   * says what to do itself; the band's notice carries the code. */
-  | Readonly<{ kind: "window"; failure: string }>
+   * says what to do itself; the band's notice carries the code. `sentence`: the edit's own native sentence, made as
+   * PR 689's panel line makes it (`plainFailureText`, else `nativeFailureText`), which the region keeps behind Details
+   * word for word (Agent 0's ruling on commit 17). */
+  | Readonly<{ kind: "window"; failure: string; sentence: string }>
   /** R9: a preview-gated change sent from a queued row's Apply to batch review; `queued` false when batch review refused it. */
   | Readonly<{ kind: "routed"; changeKind: string; queued: boolean }>
   /** DEL-07-11 AC-002: the host's own precondition refused a batch (said on its entry, as today). */

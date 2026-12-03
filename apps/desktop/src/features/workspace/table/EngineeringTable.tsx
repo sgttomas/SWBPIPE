@@ -459,8 +459,9 @@ export function EngineeringTable(props: Props) {
             }} onKeyDown={(event) => { enumeration.keyDown(event); cellKey(event, edit.captured, true); }} onBlur={(event) => {
               enumeration.close();
               const destination = event.relatedTarget as HTMLElement | null;
-              // Footer controls explicitly own Apply/Cancel. Cell clicks own their next target.
-              if (ownedChrome(destination) || (destination && root.current?.contains(destination) && destination.closest("[data-table-action], [data-table-cell]"))) return;
+              // Footer controls explicitly own Apply/Cancel. Cell clicks own their next target. The outcome region's own
+              // controls (its Details and Close) keep the edit open: reading why it did not apply is not leaving the cell.
+              if (ownedChrome(destination) || (destination && root.current?.contains(destination) && destination.closest("[data-table-action], [data-table-cell], .apply-outcome"))) return;
               void apply();
             }} /> : null;
   const editorPosition = usePersistentEditorPosition(root, Boolean(props.persistentEditor && edit), edit?.captured.token, viewRows, surfaceActive, offset);

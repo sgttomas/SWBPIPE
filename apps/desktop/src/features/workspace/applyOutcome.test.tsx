@@ -118,11 +118,13 @@ describe("P5, busy and P6", () => {
       expect(words({ kind: "busy" }, place)!.line).toBe("Another operation is running. Apply again when it finishes.");
     }
   });
-  it("the window's state: the ruled short form, no code element, nothing behind it", () => {
-    const said = words({ kind: "window", failure: "Error: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: the body must be raw" })!;
-    expect(said.line).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
-    expect(said.code).toBeNull();
-    expect(said.details).toEqual([]);
+  it("the window's state: the ruled short form, no code element, the edit's own native sentence behind Details and nothing else (Agent 0's ruling on commit 17)", () => {
+    for (const place of [change, { at: "batch" } as const, { at: "add", what: "x" } as const, { at: "viewport", what: "x" } as const]) {
+      const said = words({ kind: "window", failure: "Error: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: the body must be raw", sentence: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: the body must be raw" }, place)!;
+      expect(said.line).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
+      expect(said.code).toBeNull();
+      expect(said.details).toEqual(["INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: the body must be raw"]);
+    }
   });
   it("R9: queued, and not queued with the batch panel named as it is shown", () => {
     expect(words({ kind: "routed", changeKind: "reconnect_pipe_run", queued: true })!.line).toBe("Reconnect is applied through batch review; it has been queued there.");

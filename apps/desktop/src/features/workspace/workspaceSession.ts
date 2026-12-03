@@ -1316,11 +1316,11 @@ export function useWorkspaceSession() {
     return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
   };
   /** DEL-07-11 REQ-002 (the silent Apply): an Apply that failed to run, returned to the control that was pressed: the
-   * window's state where the failure is the raw-body refusal (said by the ruled short form), else the failure's
-   * own text. */
+   * window's state where the failure is the raw-body refusal (said by the ruled short form, the edit's own native
+   * sentence behind its Details, made as `editFailureLine` makes the panel line's), else the failure's own text. */
   const failedOutcome = (error: unknown): ApplyOutcome => {
     const failure = nativeFailureText(error);
-    return isRawBodyRefusal(failure) ? { kind: "window", failure } : { kind: "failed", failure };
+    return isRawBodyRefusal(failure) ? { kind: "window", failure, sentence: plainFailureText(error) ?? failure } : { kind: "failed", failure };
   };
   /** The findings that refused an outcome, and its warnings, as the engine gave them. */
   const findingsOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => (diagnostics ?? []).map(finding);

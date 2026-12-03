@@ -64,8 +64,19 @@ describe("handleApplyIntent returns its outcome to the control", () => {
     vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
     expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1))).toEqual({ kind: "failed", failure: "Error: invented engine failure" });
     vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes"));
-    expect((await apply(result, coordinateIntent(result.current.model.model!, "1.5", 2))).kind).toBe("window");
+    expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 2))).toEqual({ kind: "window",
+      failure: "Error: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes", sentence: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes" });
     expect(result.current.model.model!.nodes[2].position.y).toBe(2);
+  });
+
+  it("the window's state from a queued row: the sentence behind the region's Details is the one PR 689 puts on the panel's line (Agent 0's ruling on commit 17)", async () => {
+    const result = await session();
+    act(() => result.current.operations.handleQueueEditorIntent(coordinateIntent(result.current.model.model!, "1.5", 2)));
+    vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes"));
+    const outcome = await apply(result, result.current.operations.editorIntents[0]);
+    expect(outcome.kind).toBe("window");
+    expect(result.current.operations.operationMessageTitle).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes");
+    expect(outcome.kind === "window" && outcome.sentence).toBe(result.current.operations.operationMessageTitle);
   });
 
   it("overtaken by a Clear while it ran: named by the control that ran, the model unchanged", async () => {

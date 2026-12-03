@@ -6,7 +6,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { EditorOperationIntent } from "../../types";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, finding, refusedWith } from "../../test-support/applyOutcomes";
+import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
 import { OperationApplyPanel } from "./OperationApplyPanel";
 
 const intent = (n: number): EditorOperationIntent => ({
@@ -52,7 +52,7 @@ describe("a queued row's Apply, said on its row", () => {
     ["refused, several findings", refusedWith(finding("A", "a"), finding("B", "b")), "Not applied: the engine refused the change to SIF user value for 2 reasons.", null],
     ["failed to run", { kind: "failed", failure: "Error: INVALID_REQUEST: SOME-CODE: x" } as ApplyOutcome, "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", "SOME-CODE"],
     ["overtaken", { kind: "overtaken", by: "model" } as ApplyOutcome, "Not applied: the model changed while this change was being checked. Apply again.", null],
-    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+    ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null],
     ["R9, not queued", { kind: "routed", changeKind: "reconnect_pipe_run", queued: false } as ApplyOutcome,
@@ -66,6 +66,11 @@ describe("a queued row's Apply, said on its row", () => {
     expect(screen.queryByTestId("operation-apply-outcome-editor-intent-1-code")?.textContent ?? null).toBe(code);
     expect(screen.queryByTestId("operation-apply-outcome-editor-intent-2")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("apply-intent-editor-intent-1"));
+  });
+
+  it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
+    await press(WINDOW);
+    expectWindowDetailsByKeyboard("operation-apply-outcome-editor-intent-1");
   });
 
   it("R9, queued: said on the row as a status", async () => {

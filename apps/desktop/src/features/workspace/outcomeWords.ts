@@ -612,8 +612,10 @@ export const ANOTHER_RUNNING = "Another operation is running. Apply again when i
 export const CELL_CHANGED = "This cell or project changed after editing began. Cancel and edit the current value.";
 
 /** P6's short form (Agent 0): the ruled one, `EDIT_CANNOT_WRITE` (it says what to do itself, as PR 689 merged it), no
- * code element (the band's notice carries the code), nothing behind it. */
-const windowSaid = () => said(EDIT_CANNOT_WRITE, null, []);
+ * code element (the band's notice carries the code). Behind Details, the edit's own native sentence word for word and
+ * nothing else, in the band's form, so a keyboard reaches it (Agent 0's ruling on commit 17: no title and no description
+ * attribute carries it). */
+const windowSaid = (sentence: string) => said(EDIT_CANNOT_WRITE, null, [sentence]);
 
 /** The region's words for one outcome at one place; null where the place says nothing (the viewport's overtaken, which
  * keeps its own V7 and V8, and V2 at Add for a Clear; a precondition, said on the batch's entry as today; a batch's
@@ -672,7 +674,7 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
     case "busy":
       return said(ANOTHER_RUNNING, null, []);
     case "window":
-      return windowSaid();
+      return windowSaid(outcome.sentence);
     case "routed":
       return said(routedToBatchReview(outcome.changeKind, outcome.queued), null, []);
     case "precondition":

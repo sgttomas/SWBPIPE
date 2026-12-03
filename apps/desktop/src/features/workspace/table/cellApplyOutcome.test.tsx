@@ -6,7 +6,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { ApplyOutcome } from "../applyOutcome";
 import { entityKey } from "../selectionState";
-import { APPLIED, finding, refusedWith } from "../../../test-support/applyOutcomes";
+import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../../test-support/applyOutcomes";
 import { EngineeringTable, type TableApplyResult } from "./EngineeringTable";
 import { nodeCoordinateColumns } from "./modelTableAdapter";
 import type { TableRow } from "./tableState";
@@ -15,18 +15,20 @@ const columns = nodeCoordinateColumns("m");
 const rows = (x = "0"): TableRow[] => [0, 1].map((i) => ({ key: entityKey({ type: "node", id: `n:${i}` }), label: `n:${i}`, cells: { x: { value: i === 0 ? x : "1", unit: "m" }, y: { value: "0", unit: "m" }, z: { value: "0", unit: "m" } } }));
 
 let complete!: (result: TableApplyResult) => void;
+let applies = 0;
 function Harness() {
   const [model, setModel] = useState(rows());
   return <>
     <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
     <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
     <EngineeringTable label="Node coordinates" rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
-      onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
+      onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { applies += 1; complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
   </>;
 }
 const cell = () => screen.getByTestId("table-cell-n:0-x");
 const input = () => screen.getByRole("textbox", { name: "n:0 X [m]" });
 async function press(outcome: ApplyOutcome, during?: () => void) {
+  applies = 0;
   render(<Harness />);
   fireEvent.doubleClick(cell());
   fireEvent.change(input(), { target: { value: "42" } });
@@ -60,7 +62,7 @@ describe("a table cell's Apply, said at the cell", () => {
     ["refused, several findings", refusedWith(finding("A", "a"), finding("B", "b")), "Not applied: the engine refused the change to X for 2 reasons.", null],
     ["failed to run", { kind: "failed", failure: "Error: NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool" } as ApplyOutcome,
       "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", "NATIVE-MEMORY-POOL-REFUSED"],
-    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+    ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
   ])("%s: an alert, what was typed kept, focus back in the cell's editor", async (_name, outcome, expected, code) => {
@@ -72,6 +74,23 @@ describe("a table cell's Apply, said at the cell", () => {
     expect(input()).toHaveFocus();
     // The Review changes tab and its panels are nowhere in this: the outcome is said here.
     expect(screen.queryByTestId("operation-apply-message")).toBeNull();
+  });
+  it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
+    await press(WINDOW);
+    expectWindowDetailsByKeyboard("table-apply-outcome");
+    // Focus moved from the cell's editor to Details: the edit stays open and is not applied again.
+    expect(applies).toBe(1);
+    expect(input()).toHaveValue("42");
+  });
+  it("focus moved from the cell's editor to the region's Close: the edit is not applied again, and Close returns focus to the editor", async () => {
+    await press(refusedWith(finding("A", "a")));
+    const close = screen.getByTestId("table-apply-outcome-close");
+    act(() => close.focus());
+    expect(applies).toBe(1);
+    fireEvent.click(close);
+    expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+    expect(input()).toHaveValue("42");
+    expect(input()).toHaveFocus();
   });
   it.each([["changes-and-batches", "pending changes and batches"], ["operations", "pending operations"]] as const)(
     "overtaken by %s's Clear: the control that ran named, Apply again, the typed value kept (Agent 0's fourth ruling)", async (control, words) => {

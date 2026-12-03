@@ -8,7 +8,7 @@ import { buildBlankLocalModelDocument } from "../../services/projectService";
 import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
-import { APPLIED, finding, refusedWith } from "../../test-support/applyOutcomes";
+import { APPLIED, expectWindowDetailsByKeyboard, finding, refusedWith, WINDOW } from "../../test-support/applyOutcomes";
 import { PropertyInspector } from "./PropertyInspector";
 
 afterEach(cleanup);
@@ -52,7 +52,7 @@ describe("the property inspector's Apply, said at its footer", () => {
     ["failed to run", { kind: "failed", failure: "Error: The model hash could not be computed." } as ApplyOutcome,
       "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", null],
     ["overtaken", { kind: "overtaken", by: "model" } as ApplyOutcome, "Not applied: the model changed while this change was being checked. Apply again.", null],
-    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+    ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
     ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null],
     ["overtaken by Batch review's Clear", { kind: "overtaken", by: "cleared", control: "changes-and-batches" } as ApplyOutcome,
@@ -75,6 +75,11 @@ describe("the property inspector's Apply, said at its footer", () => {
   it("the engine's findings word for word behind Details, the path included", async () => {
     await press(refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero.", "Provide a positive value.")));
     expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.");
+  });
+
+  it("the window's state: the edit's own native sentence behind Details, reached and opened by keyboard (Agent 0's ruling on commit 17)", async () => {
+    await press(WINDOW);
+    expectWindowDetailsByKeyboard("inspector-apply-outcome");
   });
 
   it("applied: the task closes, nothing is said, and focus goes to a stable control, never the body", async () => {

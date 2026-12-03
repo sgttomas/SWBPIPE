@@ -2204,6 +2204,18 @@
       const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
       return `the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
     });
+    // Agent 0's ruling on commit 17: in the window's state the edit's own native sentence is behind the region's Details,
+    // which a keyboard reaches (its summary takes focus); no title or description attribute carries it. Shown open.
+    await journey.step("inspector-window-details", "The Inspector's region in the window's state: its Details focused, then open, showing the edit's own native sentence", async () => {
+      const region = byTestId("inspector-apply-outcome");
+      const summary = region?.querySelector("details > summary");
+      if (!summary) return `${regionSays(region)}; no Details to reach`;
+      acting(summary, "the Inspector's Details").focus();
+      const reached = document.activeElement === summary ? "Details took focus" : "Details did not take focus";
+      const read = await openDetails(region, "the Inspector's");
+      const attribute = region.hasAttribute("title") || region.hasAttribute("aria-description") || region.querySelector("[title], [aria-description]") ? "a title or description attribute is on the region" : "no title or description attribute is on the region";
+      return `${reached}; the Details: ${read}; ${attribute}; ${regionSays(region)}`;
+    });
     await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
       const nodes = await gridTable("nodes", "engineering-table");
       const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.001");
