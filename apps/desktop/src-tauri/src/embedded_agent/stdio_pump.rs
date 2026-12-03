@@ -306,6 +306,21 @@ impl Pump {
 
     /// Drain one frame at a time, even after a fault. Keep its lease through
     /// interpretation and through all derived live values. Empty is not EOF.
+    /// Holds the pump's shared lock on another thread until released, as the write
+    /// worker can when it wakes at the reader's end.
+    #[cfg(test)]
+    pub(crate) fn hold_shared_lock_on_thread(&self) -> (std::sync::mpsc::SyncSender<()>, std::thread::JoinHandle<()>) {
+        let shared = Arc::clone(&self.custody.as_ref().unwrap().shared);
+        let (locked_tx, locked_rx) = std::sync::mpsc::sync_channel(1);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
+        let handle = std::thread::spawn(move || {
+            let _guard = shared.lock();
+            let _ = locked_tx.send(());
+            let _ = release_rx.recv();
+        });
+        locked_rx.recv().unwrap();
+        (release_tx, handle)
+    }
     pub fn try_receive(&self) -> Result<Option<framing::AdmittedFrame>, Fault> {
         Ok(self
             .custody

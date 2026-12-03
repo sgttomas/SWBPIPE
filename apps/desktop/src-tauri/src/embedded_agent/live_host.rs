@@ -425,6 +425,8 @@ struct Owner {
     generation: u64,
     stage: &'static str,
     failure: Option<&'static str>,
+    /// The last recorded rejection detail, kept once the session's driver is gone.
+    rejection: Option<super::protocol::RpcRejection>,
 }
 impl Owner {
     fn new(registry: SolveJobRegistry, shutdown: Arc<AtomicBool>) -> Self {
@@ -438,6 +440,7 @@ impl Owner {
             generation: 0,
             stage: "closed",
             failure: None,
+            rejection: None,
         }
     }
     fn settings(&self, paths: &Paths) -> Result<Store<NativeKeychain>, Error> {
@@ -495,6 +498,9 @@ impl Owner {
         if let Some(reason) = end.failure() {
             self.failure = Some(reason);
         }
+        if let Some(detail) = self.live.as_mut().and_then(Live::driver).and_then(|d| d.last_rejection()) {
+            self.rejection = Some(detail);
+        }
     }
     fn closed_clean(&mut self) -> bool {
         if let (Some(index), Some(end)) =
@@ -534,7 +540,7 @@ impl Owner {
                 for event in batch.events() {
                     if owner.bridge.observe(event).is_err() {
                         owner.closed = true;
-                        live.stop();
+                        live.stop_keeping_cause();
                         break;
                     }
                     match event {
@@ -593,12 +599,12 @@ impl Owner {
                                         }
                                     }
                                     owner.closed = true;
-                                    live.stop();
+                                    live.stop_keeping_cause();
                                     break;
                                 }
                                 Err(_) => {
                                     owner.closed = true;
-                                    live.stop();
+                                    live.stop_keeping_cause();
                                     break;
                                 }
                             }
@@ -739,8 +745,10 @@ impl Owner {
             Action::Basis { authority, basis } => {
                 let i = self.workspace(webview, &authority)?;
                 let owner = &mut self.workspaces[i];
+                // A session that has ended binds nothing; the update is answered, not
+                // refused, so the panel goes on to read how the session ended.
                 if owner.closed {
-                    return Err(Error::Workspace);
+                    return Ok(json!({"updated":false,"closed":true}));
                 }
                 let next = basis_value(&owner.handle, owner.generation, basis);
                 if next["modelRevision"].as_u64() < owner.basis["modelRevision"].as_u64()
@@ -873,6 +881,7 @@ impl Owner {
                 match result {
                     Ok(live) => {
                         self.failure = None;
+                        self.rejection = None;
                         self.live = Some(live);
                         self.live_index = Some(i);
                         self.stage = "starting";
@@ -958,7 +967,8 @@ impl Owner {
                     .live
                     .as_mut()
                     .and_then(Live::driver)
-                    .and_then(|driver| driver.last_rejection());
+                    .and_then(|driver| driver.last_rejection())
+                    .or(self.rejection);
                 Ok(
                     json!({"status":self.stage,"notices":owner.notices,"messages":messages,"closed":owner.closed,"rejection":rejection,"failure":self.failure,"turnActive":owner.turn_active,"turnId":owner.turn_id,"turnStatus":owner.turn_status}),
                 )

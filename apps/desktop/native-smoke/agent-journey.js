@@ -224,6 +224,20 @@
     report.stopped = await waitFor("agent closed", () => (standing().startsWith("Closed") ? standing() : null), timeouts.ui);
   }
 
+  // The over-bound scenario: turn 1 is answered with a call over the argument bound, which
+  // ends the session. The panel's alert is the observation, reported with the panel's status;
+  // it stands in the window when this step ends, the moment for a picture of the panel.
+  async function overBoundTurn(plan, report, timeouts) {
+    await showOperationTab("agent");
+    enter(byLabel("Message to agent"), "message", plan.turns[0]);
+    await waitFor("over-bound turn: Send enabled", () => button(panel(), "Send") && !button(panel(), "Send").disabled, timeouts.ui);
+    press(button(panel(), "Send"), "Send");
+    const alert = await waitFor("over-bound turn: the ending's sentence",
+      () => panel()?.querySelector('p[role="alert"]')?.textContent || null, timeouts.turn);
+    report.stated_ending = { alert: bounded(alert, 400), standing: bounded(standing(), 200),
+      panel_status: statusLines().map((line) => bounded(line, 400)) };
+  }
+
   (async () => {
     const report = { driver: "agent-journey", steps: [] };
     const step = async (name, fn) => { await log(`agent-journey: ${name}`); await fn(); report.steps.push(name); };
@@ -232,6 +246,12 @@
       const timeouts = plan.timeoutsMs;
       await step("new blank", () => newBlank(report, timeouts));
       await step("provider and start", () => configureAndStart(plan, report, timeouts));
+      if (plan.scenario === "over-bound") {
+        await step("over-bound turn", () => overBoundTurn(plan, report, timeouts));
+        report.finished_at = new Date().toISOString();
+        await call("native_smoke_finish", { report });
+        return;
+      }
       await step("turn 1", async () => { report.turn1 = await turn("turn 1", plan.turns[0], timeouts); });
       await step("apply", () => applyAgentBatch(report, timeouts));
       await step("turn 2", async () => { report.turn2 = await turn("turn 2", plan.turns[1], timeouts); });

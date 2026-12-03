@@ -27,6 +27,8 @@ const BASIS_BYTES: usize = 16 * 1024;
 pub const MAX_EVENTS_PER_POLL: usize = 17;
 /// Bounded: at most this many queued frames are read for a cause at the pump's end.
 const DRAIN_STEPS: usize = 4096;
+/// How long the end of the pipe waits out the pump's lock held by its own workers.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Configuration,
@@ -127,17 +129,30 @@ impl SessionDriver {
     pub fn terminal(&self) -> Option<Terminal> {
         self.terminal
     }
-    /// Why the pump's end ends the session. Frames read before it and not yet
-    /// examined are never dispatched; they are only read for a cause the person
-    /// is told, which Codex may have written just before it exited.
+    /// Why the pump's end ends the session. Frames already read whole and not yet
+    /// examined are never dispatched; they are read only for a stated cause Codex may
+    /// have written just before the end, which then is the ending. That holds whatever
+    /// ended the pipe, a write fault or a full read queue included, except a read fault:
+    /// a frame cut short by it is never examined. A busy lock is waited out, within a
+    /// bound, and never taken for an empty queue.
     fn ending(&mut self, status: &stdio_pump::Status) -> Terminal {
         let pipe = io_terminal(status);
-        // Only a clean end leaves what was read to examine; a failed pipe stops delivery.
-        if pipe != Terminal::Io || self.terminal.is_some() || status.fault.is_some() {
+        if self.terminal.is_some() || status.fault == Some(stdio_pump::Fault::Read) {
             return pipe;
         }
-        for _ in 0..DRAIN_STEPS {
-            let Ok(Some(frame)) = self.pump.try_receive() else { break };
+        let busy_until = std::time::Instant::now() + BUSY_WAIT;
+        let mut examined = 0;
+        while examined < DRAIN_STEPS {
+            let frame = match self.pump.try_receive() {
+                Ok(Some(frame)) => frame,
+                Ok(None) => break,
+                Err(stdio_pump::Fault::Busy) if std::time::Instant::now() < busy_until => {
+                    std::thread::yield_now();
+                    continue;
+                }
+                Err(_) => break,
+            };
+            examined += 1;
             if let Some((stop, detail)) = protocol::told_cause(&frame.raw) {
                 self.last_rejection = Some(detail);
                 return match stop {

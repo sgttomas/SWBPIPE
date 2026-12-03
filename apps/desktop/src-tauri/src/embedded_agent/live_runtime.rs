@@ -276,16 +276,18 @@ impl Live {
         self.stop();
     }
     pub fn ready(&self) -> bool {
-        self.stage == 3 && !self.stopped
+        self.stage == 3 && !self.stopped && self.exited.is_none()
     }
     /// Sends the person's text. A submit the driver refuses because it ended the
     /// session, as for remote control, records that ending at once.
     pub fn submit_text(&mut self, text: &str) -> Result<session_driver::Submission, session_driver::Refusal> {
         let driver = self.driver.as_mut().ok_or(session_driver::Refusal::Closed)?;
         let result = driver.submit_text(text);
+        // Only a stated cause is recorded here; anything else is left to the next poll,
+        // so a supplier's exit or a clean end keeps its own ending.
         if let (Err(_), Some(terminal)) = (&result, driver.terminal()) {
-            if !self.stopped {
-                self.end = Some(End::driver(terminal, false));
+            if !self.stopped && End::told(terminal) {
+                self.end = Some(End::on_driver_end(terminal, self.exited.map(|(_, status)| status), false));
                 self.stop();
             }
         }
@@ -320,10 +322,7 @@ impl Live {
             {
                 Ok(_) => self.stage = 1,
                 Err(session_driver::Refusal::Busy) => {}
-                Err(_) => {
-                    self.fail(Error::Protocol);
-                    return Err(Error::Protocol);
-                }
+                Err(_) => return self.refused_at_startup(),
             }
         }
         if self.stage == 2 && !self.stopped && self.exited.is_none() {
@@ -347,10 +346,7 @@ impl Live {
             }) {
                 Ok(_) => self.stage = 4,
                 Err(session_driver::Refusal::Busy) => {}
-                Err(_) => {
-                    self.fail(Error::Protocol);
-                    return Err(Error::Protocol);
-                }
+                Err(_) => return self.refused_at_startup(),
             }
         }
         let observation = match self.driver.as_mut().unwrap().poll() {
@@ -379,7 +375,7 @@ impl Live {
             }
         }
         if let Some(terminal) = observation.terminal {
-            if !self.stopped && !self.eof_only {
+            if !self.stopped && !self.eof_only && !self.offer_refused_now() {
                 self.end = Some(End::on_driver_end(
                     terminal,
                     self.exited.map(|(_, status)| status),
@@ -394,12 +390,58 @@ impl Live {
     /// Records the supplier's exit as the ending once the session's own ending has
     /// had its grace to arrive, or at once when there is no session to read.
     fn settle_exit(&mut self, now: bool) {
+        if self.offer_refused_now() {
+            return;
+        }
         if let Some((at, status)) = self.exited {
             if !self.stopped && (now || at.elapsed() >= EXIT_GRACE) {
                 self.end = Some(End::SupplierExit(status));
                 self.stop();
             }
         }
+    }
+    /// A refused offer is the ending wherever it lands, even after the poll's first check.
+    fn offer_refused_now(&mut self) -> bool {
+        if !self.stopped && self.relay.offer_refused() {
+            self.fail(Error::ToolOffer);
+            return true;
+        }
+        false
+    }
+    /// Initialize or thread start was refused: the driver's own ending, when it has one,
+    /// is the cause; a protocol failure only when it has none.
+    fn refused_at_startup(&mut self) -> Result<Option<session_driver::EventBatch>, Error> {
+        if self.offer_refused_now() {
+            return Err(Error::ToolOffer);
+        }
+        let terminal = self.driver.as_ref().and_then(SessionDriver::terminal);
+        match terminal {
+            Some(terminal) if !self.stopped => {
+                let end = End::on_driver_end(terminal, self.exited.map(|(_, status)| status), false);
+                self.end = Some(end);
+                self.stop();
+                Err(match end {
+                    End::Failure(error) => error,
+                    _ => Error::Transport,
+                })
+            }
+            _ => {
+                self.fail(Error::Protocol);
+                Err(Error::Protocol)
+            }
+        }
+    }
+    /// Stops the session after the host decided to, keeping a stated cause the driver had
+    /// already recorded rather than replacing it with a requested stop.
+    pub fn stop_keeping_cause(&mut self) {
+        if !self.stopped {
+            if let Some(terminal) = self.driver.as_ref().and_then(SessionDriver::terminal) {
+                if End::told(terminal) {
+                    self.end = Some(End::on_driver_end(terminal, self.exited.map(|(_, status)| status), false));
+                }
+            }
+        }
+        self.stop();
     }
     /// A start refused after its relay began, still draining: no driver and no process.
     #[cfg(test)]
@@ -549,5 +591,101 @@ mod tests {
         assert_eq!(End::on_driver_end(T::Io, Some(Some(0)), true), End::SupplierExit(Some(0)));
         assert_eq!(End::on_driver_end(T::Io, Some(Some(1)), true).failure(), Some("supplier_exit"));
         assert_eq!(End::on_driver_end(T::Io, None, true), End::Eof);
+    }
+
+    fn ready_relay(registry: &SolveJobRegistry) -> Relay {
+        let scope = super::super::loopback::Loopback::bind(registry).unwrap();
+        let mut relay = Relay::start(registry, scope, super::super::relay_policy::Provider::new("http://127.0.0.1:9/v1").unwrap(), None).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while relay.poll().state != super::super::http_relay::State::Ready {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        relay
+    }
+    fn live_over(registry: &SolveJobRegistry, input: Vec<u8>, stage: u8, exited: Option<(std::time::Instant, Option<i32>)>) -> Live {
+        let basis = serde_json::json!({"workspaceHandle":"workspace-1","applicationGeneration":1,"modelRevision":2,"modelHash":null,"stateId":null,"runId":null});
+        let driver = SessionDriver::start(std::io::Cursor::new(input), std::io::sink(), registry.clone(), "0123456789abcdef", 16, &basis, std::path::Path::new("/test")).unwrap();
+        Live {
+            driver: Some(driver),
+            process: None,
+            relay: ready_relay(registry),
+            model: "test".into(),
+            context_window: 32768,
+            stage,
+            stopped: false,
+            eof_only: false,
+            exited,
+            end: None,
+            cleanup: None,
+        }
+    }
+    fn join(live: &mut Live) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !live.joined() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    /// Round 3 (A2, G2): a stated cause the driver read before initialize is the ending,
+    /// not a protocol failure.
+    #[test]
+    fn a_startup_refusal_keeps_the_drivers_stated_cause() {
+        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let bound = super::super::catalog::Catalog::load().unwrap().limits().argument_bytes as usize;
+        let over = format!(
+            "{{\"id\":1,\"method\":\"item/tool/call\",\"params\":{{\"namespace\":\"swbpipe\",\"threadId\":\"t\",\"turnId\":\"u\",\"callId\":\"c\",\"tool\":\"swbpipe_read_model_summary\",\"arguments\":\"{}\"}}}}\n",
+            "x".repeat(bound)
+        );
+        for (input, class) in [
+            (b"{\"method\":\"remoteControl/status/changed\",\"params\":{\"status\":\"connected\"}}\n".to_vec(), "supplier_remote_control"),
+            (over.into_bytes(), "supplier_request_too_large"),
+        ] {
+            let mut live = live_over(&registry, input, 0, None);
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            let _ = live.poll();
+            assert_eq!(live.terminal().and_then(End::failure), Some(class));
+            join(&mut live);
+        }
+    }
+    /// Round 3 (A4, G5): Send after a cause-free end records nothing itself; the next
+    /// poll records the supplier's exit with its status.
+    #[test]
+    fn a_submit_after_a_cause_free_end_leaves_the_exit_its_ending() {
+        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let exited = Some((std::time::Instant::now() - EXIT_GRACE, Some(7 << 8)));
+        let mut live = live_over(&registry, Vec::new(), 3, exited);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        assert!(!live.ready(), "a session whose supplier has exited is not ready for text");
+        assert!(live.submit_text("hello").is_err());
+        assert_eq!(live.terminal(), None, "submit records no transport ending");
+        let _ = live.poll();
+        assert_eq!(live.terminal(), Some(End::SupplierExit(Some(7 << 8))));
+        join(&mut live);
+    }
+
+    /// Round 3 (G6): the host stopping a session after it decided to keeps a stated cause
+    /// the driver had already recorded; with none, the stop is a requested one.
+    #[test]
+    fn a_host_stop_keeps_a_stated_cause_the_driver_recorded() {
+        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let input = b"{\"method\":\"remoteControl/status/changed\",\"params\":{\"status\":\"errored\"}}\n".to_vec();
+        let mut live = live_over(&registry, input, 3, None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while live.driver().unwrap().terminal().is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            let _ = live.driver().unwrap().poll();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        live.stop_keeping_cause();
+        assert_eq!(live.terminal().and_then(End::failure), Some("supplier_remote_control"));
+        join(&mut live);
+        let mut quiet = live_over(&registry, Vec::new(), 3, None);
+        quiet.stop_keeping_cause();
+        assert_eq!(quiet.terminal(), Some(End::Requested));
+        join(&mut quiet);
     }
 }

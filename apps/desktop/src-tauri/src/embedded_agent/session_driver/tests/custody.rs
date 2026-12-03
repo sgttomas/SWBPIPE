@@ -319,3 +319,79 @@ fn constructor_catalog_heap_fits_the_admitted_session_allowance() {
     drop(h);
     assert_eq!(registry.pool().reserved_total(), 0);
 }
+
+/// Round 3 (Gemini G3): a stated cause already read is kept when a write fault or a full
+/// read queue coincides with the end, and a busy lock is waited out rather than taken
+/// for an empty queue.
+#[test]
+fn a_stated_cause_already_read_survives_a_write_fault_a_full_queue_and_a_busy_lock() {
+    let web_search = json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"webSearch"}}});
+    let deadline = || Instant::now() + Duration::from_secs(5);
+    // A write fault (EPIPE) after Codex wrote the cause and closed stdout cleanly.
+    {
+        let mut h = Harness::new();
+        h.active();
+        h.output.state.lock().unwrap().2 = true;
+        assert_eq!(h.control(|d| d.interrupt()), Ok(Submission::Queued));
+        h.input.frame(web_search.clone());
+        h.input.end(false);
+        let until = deadline();
+        while !h.d().pump.observe().is_ok_and(|s| s.reader_io == Some(stdio_pump::IoEnd::Eof)) {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        {
+            let mut s = h.output.state.lock().unwrap();
+            s.3 = true;
+            h.output.wake.notify_all();
+        }
+        while !h.d().pump.observe().is_ok_and(|s| s.fault == Some(stdio_pump::Fault::Write)) {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let o = h.wait(|o| o.terminal.is_some());
+        assert_eq!(o.terminal, Some(Terminal::ForeignTool));
+        assert_eq!(h.d().last_rejection().unwrap().class, "webSearch");
+    }
+    // A full read queue after the cause.
+    {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(web_search.clone());
+        for n in 0..=stdio_pump::QUEUE_CAPACITY {
+            h.input.frame(json!({"method":"item/agentMessage/delta","params":{"threadId":"thread-1","turnId":"turn-1","itemId":"m","delta":format!("d{n}")}}));
+        }
+        let until = deadline();
+        while !h.d().pump.observe().is_ok_and(|s| s.fault == Some(stdio_pump::Fault::ReadQueueFull)) {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let o = h.wait(|o| o.terminal.is_some());
+        assert_eq!(o.terminal, Some(Terminal::ForeignTool));
+    }
+    // The pump's lock held by another thread while the end is examined.
+    {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(json!({"method":"remoteControl/status/changed","params":{"status":"connected"}}));
+        h.input.end(false);
+        let until = deadline();
+        let status = loop {
+            if let Ok(s) = h.d().pump.observe() {
+                if s.reader_io == Some(stdio_pump::IoEnd::Eof) && s.read_queued == 1 {
+                    break s;
+                }
+            }
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let (release, holder) = h.d().pump.hold_shared_lock_on_thread();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            let _ = release.send(());
+        });
+        assert_eq!(h.d().ending(&status), Terminal::RemoteControl);
+        releaser.join().unwrap();
+        holder.join().unwrap();
+    }
+}

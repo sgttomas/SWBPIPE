@@ -482,7 +482,9 @@ export class EmbeddedAgentSession {
   if(!this.#authority||this.#polling)return null;this.#polling=true;
   try{
    const snap=this.owner.snapshot();if(snap.generation!==this.#generation){this.#messages.clear();this.#roles.clear();this.#messageChars=0;this.#truncated=false;this.publish({...this.#view,messages:[],truncated:false});await this.close();return null;}
-   if(snap.hash)await this.invoke({kind:'basis',authority:this.#authority,basis:{modelRevision:snap.revision,modelHash:agentHash(snap.hash),stateId:null,runId:null}});
+   // A refused basis update does not stop the read of how the session ended.
+   let refused:unknown=null;
+   if(snap.hash){try{await this.invoke({kind:'basis',authority:this.#authority,basis:{modelRevision:snap.revision,modelHash:agentHash(snap.hash),stateId:null,runId:null}});}catch(error){refused=error??new Error('AGENT-BASIS-REFUSED');}}
    const lifecycle=this.#lifecycle;
    const result=await this.invoke({kind:'poll',authority:this.#authority});
    if(lifecycle!==this.#lifecycle)return null;
@@ -491,6 +493,7 @@ export class EmbeddedAgentSession {
    }
    if(plain(result))this.acceptView(result);
    if(plain(result)&&result.closed===true){this.#closed=true;this.#bridge?.close();}
+   else if(refused!==null)throw refused;
    return result;
   }finally{this.#polling=false;}
  }
