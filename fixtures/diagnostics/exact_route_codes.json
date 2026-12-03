@@ -216,13 +216,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/u4b_rows.rs",
-    "line": 422,
+    "line": 403,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/u4b_rows.rs",
-     "line": 422,
+     "line": 403,
      "via": "diag()",
      "severity": "warning",
      "through": [
@@ -249,13 +249,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/u4b_rows.rs",
-    "line": 430,
+    "line": 411,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/u4b_rows.rs",
-     "line": 430,
+     "line": 411,
      "via": "diag()",
      "severity": "blocking",
      "through": [
@@ -1102,7 +1102,7 @@
     },
     {
      "file": "core/product_physics/src/u4b_rows.rs",
-     "line": 789,
+     "line": 770,
      "via": "diag()",
      "severity": "info"
     }
@@ -1139,7 +1139,7 @@
     },
     {
      "file": "core/product_physics/src/u4b_rows.rs",
-     "line": 804,
+     "line": 785,
      "via": "diag()",
      "severity": "warning"
     }
@@ -20727,13 +20727,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/u4b_rows.rs",
-    "line": 332,
+    "line": 313,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/u4b_rows.rs",
-     "line": 332,
+     "line": 313,
      "via": "diag()",
      "severity": "warning",
      "through": [
@@ -22195,7 +22195,7 @@
   {
    "literal": "arc_maximum_end_forces_missing",
    "sites": [
-    "core/product_physics/src/u4b_rows.rs:559"
+    "core/product_physics/src/u4b_rows.rs:540"
    ]
   },
   {
