@@ -294,6 +294,16 @@ mod tests {
         let mut missing = offer.request();
         missing["tools"][0]["tools"].as_array_mut().unwrap().pop();
         assert_eq!(check(&missing), Err(Failure::ToolOffer));
+        let mut appended = offer.request();
+        appended["tools"][0]["tools"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type":"function","name":"other","description":"","strict":false,"parameters":{"type":"object"}}));
+        assert_eq!(check(&appended), Err(Failure::ToolOffer));
+        let mut second = offer.request();
+        let namespace = second["tools"][0].clone();
+        second["tools"].as_array_mut().unwrap().push(namespace);
+        assert_eq!(check(&second), Err(Failure::ToolOffer));
         let raw = serde_json::to_string(&offer.request()).unwrap();
         let repeated = raw.replace("\"tools\":[{", "\"tools\":[],\"tools\":[{");
         assert_eq!(
