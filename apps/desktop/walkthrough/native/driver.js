@@ -2025,34 +2025,87 @@
       if (!region) return "no region at the control";
       const live = region.querySelector('[role="alert"], [role="status"]');
       const details = region.querySelector("details");
-      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `read: ${seenText(details) ?? "(not shown)"}` : "are closed"}` : "; no Details"}`;
+      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `read: ${seenText(details) ?? "(not shown)"}` : "are closed"}` : "; no Details"}${regionInView(region)}`;
     };
+    // Whether the whole of `element` lies inside the window and inside every ancestor that clips overflow.
+    const wholeInView = (element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || box.top < 0 || box.left < 0 || box.bottom > window.innerHeight || box.right > window.innerWidth) return false;
+      for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        if (box.top < clip.top || box.bottom > clip.bottom || box.left < clip.left || box.right > clip.right) return false;
+      }
+      return true;
+    };
+    // In view, and not drawn over by anything (a sticky footer, an overlay): what is hit at its middle is itself.
+    const uncovered = (element) => {
+      if (!element || !wholeInView(element)) return false;
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      return Boolean(hit && (hit === element || element.contains(hit)));
+    };
+    const viewSays = (element, name) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
+    // The region as the person sees it after their own press: the driver never scrolls it; whether the product brought
+    // its first line and its Details control into view is read here.
+    const regionInView = (region) => {
+      if (!region) return "";
+      const line = region.querySelector('[role="alert"], [role="status"]');
+      const summary = region.querySelector("details > summary");
+      return `; after the press, ${viewSays(line, "the region's first line")}${summary ? `, ${viewSays(summary, "its Details control")}` : ""}`;
+    };
+    // A person reaches a control before pressing it: scrolled into view, then pressed. `block` "end" puts a pressed Apply
+    // at the bottom edge of its panel (Agent 0: the region as it lands after a press with the control there).
+    const reach = async (element, name, block = "nearest") => {
+      element.scrollIntoView({ block, inline: "nearest" });
+      await sleep(150);
+      acting(element, name).click();
+      await settle();
+    };
+    const pressInView = async (id, block) => reach(await control(id, { timeoutMs: T.ui }), id, block);
     const openDetails = async (region, name) => {
       const details = region?.querySelector("details");
       if (!details) return "no Details";
-      if (!details.open) { acting(details.querySelector("summary"), `${name} Details`).click(); await settle(); }
+      if (!details.open) await reach(details.querySelector("summary"), `${name} Details`);
       return seenText(details) ?? "(not shown)";
     };
-    // `row`: the tree row's test id, or a function finding it; `kind`: the words its tree group is named by.
-    const inspectorTask = async (row, kind) => {
+    // The Model stage with the Tables strip on its "Model" tab: an earlier step may have left the strip on "Review
+    // changes" (journey 35's cell-after learned this), and a grid step leaves the Model tab's layout on Grid.
+    const modelStage = async ({ tree }) => {
       await closeOverlays();
       await press("rail-stage-model");
+      const strip = await control("stage-tab-strip", { timeoutMs: T.ui });
+      const modelTab = [...strip.querySelectorAll("button")].find((button) => button.textContent.trim() === "Model");
+      if (!modelTab) throw new Error("the Tables strip shows no \"Model\" tab");
+      if (modelTab.getAttribute("aria-pressed") !== "true") { acting(modelTab, "Tables: Model").click(); await waitFor("the Model tab chosen", () => modelTab.getAttribute("aria-pressed") === "true", T.ui); await settle(); }
+      const treeMode = byTestId("layout-mode-tree");
+      if (tree && visible(treeMode) && treeMode.getAttribute("aria-pressed") !== "true") await press("layout-mode-tree");
+    };
+    // The nearest ancestor that scrolls, and how the task's height compares with it.
+    const scroller = (element) => { for (let node = element?.parentElement; node; node = node.parentElement) { const style = getComputedStyle(node); if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node; } return null; };
+    const paneSays = () => {
+      const pane = scroller(byTestId("task-action-footer"));
+      const task = byTestId("editor-intent-panel");
+      return pane && task ? `the task is ${Math.round(task.scrollHeight)} px tall in a pane ${Math.round(pane.clientHeight)} px tall (${task.scrollHeight > pane.clientHeight ? "taller than the pane" : "not taller than the pane"})` : "the Inspector's pane does not scroll";
+    };
+    const inspectorViewSays = () => [viewSays(byTestId("editor-intent-value"), "the value field"), viewSays(byTestId("apply-editor-intent-inline"), "Apply"), paneSays()].join("; ");
+    // `row`: the tree row's test id, or a function finding it; `kind`: the words its tree group is named by.
+    const inspectorTask = async (row, kind) => {
+      await modelStage({ tree: true });
       const find = typeof row === "function" ? row : () => (visible(byTestId(row)) ? byTestId(row) : null);
       if (!find()) {
         const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && item.getAttribute("aria-expanded") !== "true" && kind.test(item.textContent));
-        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+        if (group) await reach(group, group.getAttribute("data-testid"));
       }
       const found = await waitFor("the entity's row in the model tree", find, T.ui);
-      const rowTestId = found.getAttribute("data-testid");
-      const target = found;
-      acting(target, rowTestId).click();
-      await settle();
+      await reach(found, found.getAttribute("data-testid"));
       const toggle = byTestId("toggle-inspector");
       if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
       const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
       acting(tab, "Inspector Task tab").click();
       await settle();
-      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+      if (visible(byTestId("inspector-start-task"))) await pressInView("inspector-start-task");
     };
     const chooseProperty = async (fieldPath, name) => {
       const field = await control("editor-intent-field", { timeoutMs: T.ui });
@@ -2080,8 +2133,7 @@
       await settle();
     };
     const gridTable = async (family, tableId) => {
-      await closeOverlays();
-      await press("rail-stage-model");
+      await modelStage({ tree: false });
       const table = byTestId("view-switch-table");
       if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
       await press("layout-mode-grid");
@@ -2091,12 +2143,14 @@
     const cellApply = async (tableEl, cellMatch, value) => {
       const cell = await waitFor("the cell", () => [...tableEl.querySelectorAll('[data-testid^="table-cell-"]')].find((item) => cellMatch(item.getAttribute("data-testid"))) ?? null, T.ui);
       const was = (cell.textContent ?? "").trim();
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+      await sleep(150);
       acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       const input = await waitFor("the cell's editor", () => tableEl.querySelector("input"), T.ui);
       setValue(input, value);
       await settle();
       const apply = await waitFor("the table's Apply", () => [...tableEl.querySelectorAll('button[data-table-action="apply"]')].find(visible) ?? null, T.ui);
-      acting(apply, "the table's Apply").click();
+      await reach(apply, "the table's Apply", "end");
       await waitFor("the table's outcome", () => tableEl.querySelector('[data-testid="table-apply-outcome"], [role="alert"]'), T.step).catch(() => null);
       await sleep(500);
       return { was, input: tableEl.querySelector("input")?.value ?? "(the editor is closed)" };
@@ -2105,25 +2159,56 @@
     await journey.step("first-open", "The application as first opened, with its demonstration model");
 
     // I. The Inspector: C-110's SIF user value 0, its own Apply. OP-VALUE-NOT-POSITIVE is expected, one finding.
-    await journey.step("inspector-refused", "The Inspector's Task: C-110's SIF user value entered as 0, its own Apply pressed: what the Inspector says by its Apply", async () => {
+    // Agent 0 rules on the sticky footer from these pictures: two cases, each before and after the refusal, at a task made
+    // taller than the pane (Operation details opened). (A) the edited field in the middle of the pane's visible part;
+    // (B) the field the last thing above the footer, Apply at the pane's bottom edge. For each: whether the value field,
+    // Apply and the region's first line are in view and uncovered (elementFromPoint at each one's middle). Apply is
+    // pressed where it is; nothing is scrolled after a press.
+    const inspectorCaseSays = () => {
+      const footer = byTestId("task-action-footer");
+      const above = footer?.previousElementSibling;
+      const line = byTestId("inspector-apply-outcome")?.querySelector('[role="alert"], [role="status"]');
+      return [viewSays(byTestId("editor-intent-value"), "the value field"), viewSays(byTestId("apply-editor-intent-inline"), "Apply"),
+        line ? viewSays(line, "the region's first line") : "no region", paneSays(),
+        `just above the footer: ${above?.getAttribute("data-testid") ?? above?.className ?? "(nothing)"}`].join("; ");
+    };
+    const pressInspectorApply = async () => {
+      acting(await control("apply-editor-intent-inline", { timeoutMs: T.ui }), "apply-editor-intent-inline").click();
+      await settle();
+      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
+      await sleep(300);
+      return `${inspectorCaseSays()}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    };
+    await journey.step("inspector-before-a", "Case A, before: C-110's SIF user value entered as 0 in the Inspector's Task, Operation details open, the value field in the middle of the pane", async () => {
       await inspectorTask(C110, /component/i);
       await chooseProperty(SIF, "SIF user value");
       setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "0");
       await settle();
-      await press("apply-editor-intent-inline");
-      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
-      return `${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+      const more = [...(byTestId("editor-intent-panel")?.querySelectorAll("details.inspector-details > summary") ?? [])].find(visible);
+      if (more && !more.parentElement.open) await reach(more, "Operation details");
+      byTestId("editor-intent-value").scrollIntoView({ block: "center", inline: "nearest" });
+      await sleep(150);
+      return inspectorCaseSays();
     });
+    await journey.step("inspector-refused-a", "Case A, after: Apply pressed where it is; what the Inspector says by its Apply, and what stays in view", pressInspectorApply);
+    await journey.step("inspector-before-b", "Case B, before: the region closed, then the pane scrolled so the value field is the last thing above the footer and Apply sits at the pane's bottom edge", async () => {
+      const close = byTestId("inspector-apply-outcome-close");
+      if (visible(close)) await reach(close, "the region's Close");
+      byTestId("apply-editor-intent-inline").scrollIntoView({ block: "end", inline: "nearest" });
+      await sleep(150);
+      return inspectorCaseSays();
+    });
+    await journey.step("inspector-refused-b", "Case B, after: Apply pressed where it is; what the Inspector says by its Apply, and what stays in view", pressInspectorApply);
     await journey.step("inspector-refused-details", "The Inspector's region with its Details open: the engine's finding word for word", async () => `the Details: ${await openDetails(byTestId("inspector-apply-outcome"), "the Inspector's")}`);
 
     // R. The same change Added to the queue, then the row's own Apply on Review changes.
     await journey.step("row-refused", "The same change Added (not applied), then its row's Apply on Review changes › Apply Operations: what the row says", async () => {
-      await press("queue-editor-intent");
+      await pressInView("queue-editor-intent");
       await settle();
       await reviewTab();
       const apply = await waitFor("the queued row's Apply", () => [...document.querySelectorAll('[data-testid^="apply-intent-"]')].find(visible) ?? null, T.ui);
       const key = apply.getAttribute("data-testid").slice("apply-intent-".length);
-      acting(apply, apply.getAttribute("data-testid")).click();
+      await reach(apply, apply.getAttribute("data-testid"), "end");
       const region = await waitFor("the row's region", () => byTestId(`operation-apply-outcome-${key}`), T.step).catch(() => null);
       return `${regionSays(region)}; the row is ${byTestId(`operation-apply-row-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("operation-apply-message") ?? "(nothing)"}`;
     });
@@ -2135,13 +2220,13 @@
       await chooseProperty("modifiers.flexibility_factor_user_value.value", "flexibility factor");
       setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "1.2");
       await settle();
-      await press("queue-editor-intent");
+      await pressInView("queue-editor-intent");
       await settle();
       await reviewTab();
-      await press("review-all-as-batch");
+      await pressInView("review-all-as-batch");
       const apply = await waitFor("the batch's Apply entire batch", () => [...document.querySelectorAll('[data-testid^="apply-batch-"]')].find((item) => visible(item) && !item.disabled) ?? null, T.step);
       const key = apply.getAttribute("data-testid").slice("apply-batch-".length);
-      acting(apply, apply.getAttribute("data-testid")).click();
+      await reach(apply, apply.getAttribute("data-testid"), "end");
       const region = await waitFor("the entry's region", () => byTestId(`batch-apply-outcome-${key}`), T.step).catch(() => null);
       return `${regionSays(region)}; the entry is ${byTestId(`batch-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("batch-review-message") ?? "(nothing)"}`;
     });
@@ -2168,7 +2253,7 @@
       setValue(await control("viewport-create-pipe-yref-z"), "0");
       setValue(await control("viewport-create-pipe-provenance"), "walkthrough");
       await settle();
-      await press("queue-explicit-pipe-intent");
+      await pressInView("queue-explicit-pipe-intent", "end");
       const region = await waitFor("the Route review's region", () => byTestId("viewport-draft-outcome"), T.step).catch(() => null);
       return `${regionSays(region)}; the review's line: ${shownText("viewport-draft-review-message") ?? "(none)"}; the pipe ID still entered: ${byTestId("viewport-create-pipe-id")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}`;
     });
@@ -2200,7 +2285,7 @@
       await settle();
       await log("instrument: the next reply of apply_model_operation is lost on purpose");
       const lost = loseNextReply("apply_model_operation");
-      await press("apply-editor-intent-inline");
+      await pressInView("apply-editor-intent-inline", "end");
       const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
       return `the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
     });
@@ -2214,7 +2299,8 @@
       const reached = document.activeElement === summary ? "Details took focus" : "Details did not take focus";
       const read = await openDetails(region, "the Inspector's");
       const attribute = region.hasAttribute("title") || region.hasAttribute("aria-description") || region.querySelector("[title], [aria-description]") ? "a title or description attribute is on the region" : "no title or description attribute is on the region";
-      return `${reached}; the Details: ${read}; ${attribute}; ${regionSays(region)}`;
+      const bound = `the region is ${Math.round(region.getBoundingClientRect().height)} px tall (max-height ${getComputedStyle(region).maxHeight}), ${region.scrollHeight > region.clientHeight ? "scrolling its own content" : "its content within it"}`;
+      return `${reached}; the Details: ${read}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}`;
     });
     await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
       const nodes = await gridTable("nodes", "engineering-table");
