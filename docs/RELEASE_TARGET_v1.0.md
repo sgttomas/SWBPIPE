@@ -186,20 +186,26 @@ results with".
     that's how it's typically modelled?" PRD §7 item 15 and §12.4 were amended
     for it on 2026-12-03 (SCA-016). The engine does not infer that a case is
     seismic: each load case carries the person's mark that snubbers act in it,
-    and in a marked case a snubber holds at the position the piping has in
-    that case without its occasional loads. DEL-04-10 REQ-005, REQ-007 and
-    AC-003, and the frozen reference `validation/references/snubber_static`,
-    state today that every static solve leaves a snubber out; they govern
-    item 2, and the change that builds item 8 revises them with its review.
-    Whether the reference system's snubber then enters its fixture, and exit
-    criterion 1 with it, is decided with that design.
+    set only by the person's own Apply and never by adding a load, and in a
+    marked case a snubber holds at the position the piping has in that case
+    without its occasional loads. DEL-04-10 REQ-005, REQ-007 and AC-003 and
+    DEL-04-07 CLM-001 state today that every static solve leaves a snubber
+    out; they govern item 2, and the change that builds item 8 revises them
+    with its review. The frozen reference
+    `validation/references/snubber_static` is not revised: it stays the
+    evidence for a case that is not marked, and item 8 adds an independent
+    reference for marked cases. Whether the reference system's snubber then
+    enters its fixture, and exit criterion 1 with it, is decided with that
+    design.
   - *Full vacuum.* The owner asked for external pressure so that a line can be
-    analysed at full vacuum, and narrowed it to that ("we can be more limited
-    in external pressure for vacuum only"). EX already admits it: a pressure
+    analysed at full vacuum, and allowed a vacuum-only scope if the other
+    uses of external pressure do not come with it ("If not we can be more
+    limited in external pressure for vacuum only"). Agent 0 judged that they
+    do not, and that what EX has is sufficient for the vacuum load case: a pressure
     is a signed internal differential, a negative one solves as a load, and
     every EX result states "A negative differential is admitted, but
-    external-pressure stability and collapse are not assessed." Nothing is
-    built for it. A change of the pressure outside the pipe as a basis of its
+    external-pressure stability and collapse are not assessed." Agent 0
+    decided that nothing is built for it. A change of the pressure outside the pipe as a basis of its
     own (a jacketed, submerged or buried line) is not built for v1.0, and the
     product makes no collapse or buckling check, which is a code check.
   - *Not built for v1.0, by the owner's decision.* Mitre bends ("it can come
@@ -217,11 +223,10 @@ results with".
   - *Entered by the person.* The owner: "For the materials properties and
     piping dimensions keep that as user-entered materials and keep
     user-entered k-factors and SIFs too. Those are all easy for users to refer
-    to their own private materials and enter through a suitable UI." The
-    product computes no flexibility factor and no SIF and ships no pipe
-    dimensions and no material properties, as PRD §5.5 and §18 and
-    `docs/IP_AND_DATA_BOUNDARY.md` already provide; an earlier proposal to
-    compute a default flexibility factor is withdrawn. The owner, of the
+    to their own private materials and enter through a suitable UI." For an
+    engineering model the person supplies pipe dimensions, material
+    properties, flexibility factors and SIFs. A proposal to compute a default
+    flexibility factor is withdrawn. The owner, of the
     desktop: 'We should have a "setup" that can be bypassed but prompts the
     user to provide the missing information for k, SIF, dimensions, material
     properties, (and anything else the user is expected to provide, like maybe

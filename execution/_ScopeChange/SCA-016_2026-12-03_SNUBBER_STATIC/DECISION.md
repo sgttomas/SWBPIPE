@@ -15,8 +15,9 @@ be amended for them: "Yes."
 **Agent 0's decisions** (2026-12-03), under the grant in `AGENTS.md` ("Posture for
 this phase"):
 - **D-1, no inference.** The engine does not decide from a case's loads that a snubber
-  acts in it. Each load case carries the person's own mark. The desktop may prefill
-  the mark when the person adds a seismic load; the person can change it.
+  acts in it. Each load case carries the person's own mark. The desktop may offer the
+  mark in the form in which the person adds a seismic load; it takes effect only by
+  the person's own Apply, and adding a load never sets it.
 - **D-2, where it holds.** In a marked case a snubber holds the motion it restrains at
   the position the piping has in that same case without the case's occasional loads.
 - **D-3, two steps.** First a snubber is left out of every static case and each result
@@ -50,9 +51,11 @@ case it holds as D-2 states.
 decomposition revision that places it; the stored form of the mark; which of a case's
 loads count as occasional and how the person is shown them; how a marked case with
 nonlinear supports is solved; the revision of DEL-04-10 REQ-005, REQ-007 and AC-003
-and of the frozen reference `validation/references/snubber_static`, which state today
-that every static solve leaves a snubber out; and whether the reference system's
-snubber enters its fixture and exit criterion 1.
+and of DEL-04-07 CLM-001, which state today that every static solve leaves a snubber
+out; an independent reference for marked cases, beside the frozen reference
+`validation/references/snubber_static`, which is kept as it is and stays the evidence
+for a case that is not marked; and whether the reference system's snubber enters its
+fixture and exit criterion 1.
 
 **Unchanged:** every other scope item, Deliverable mapping, dependency meaning and
 lifecycle state. No lifecycle, release-readiness, professional, certification or
