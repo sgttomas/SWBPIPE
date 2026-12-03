@@ -251,6 +251,10 @@ export function PropertyInspector({
   const selectedField = editableFields.find((field) => field.fieldPath === selectedFieldPath) ?? editableFields[0];
   const proposedValue = enteredValue ?? fieldEntryValue(selectedField);
   const proposedUnit = chosenUnit ?? selectedField?.unit ?? "";
+  // B3' (round one's second reader; Agent 0): what the person has entered, as last rendered. An Apply's outcome belongs to
+  // its press: typing since does not drop it, and what was typed since stays.
+  const latestEntry = useRef("");
+  latestEntry.current = JSON.stringify([proposedValue, proposedUnit, rationale]);
   // Choosing a unit is an edit of the entry: the digits shown beside it at that moment are
   // recorded as entered, so nothing the person did not see can later stand beside their unit.
   const chooseProposedUnit = (unit: string) => {
@@ -470,7 +474,9 @@ export function PropertyInspector({
 
   async function handleApplyCurrentIntent() {
     if (multiSelection || !operationIntent || !onApplyIntent || unitRefusal) return;
+    // The task's generation moves with a new task, another field, Cancel or a new target, never with typing (B3').
     const taskGeneration = taskGenerationRef.current;
+    const pressedEntry = latestEntry.current;
     // The field by its label as the Property list shows it (Agent 0: the first line is built from it).
     const label = selectedFieldLabel;
     setApplyOutcome(null);
@@ -486,10 +492,16 @@ export function PropertyInspector({
     // goes to a stable control.
     if (!notApplied(outcome)) {
       if (taskGenerationRef.current === taskGeneration) {
+        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label }) : null;
+        // B3': the person typed since the press. The change pressed is applied; what they typed since stays, so the task
+        // stays open with it, and its Apply says the applied outcome where it was pressed, findings and all.
+        if (latestEntry.current !== pressedEntry) {
+          setApplyOutcome(applied ? shownOutcome(applied, false) : null);
+          return;
+        }
         // The engine's warnings on an applied change stay here until dismissed or another change starts (Agent 0's
         // item 5): the region outlives the task, at the top of the Task view, and takes focus. So do its info findings
         // (round one, B2) and a notice of a failure after publication (round one, nit 2): whatever its Details hold.
-        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label }) : null;
         const said = applied && applied.details.length > 0 ? applied : null;
         setApplyOutcome(said ? shownOutcome(said, false) : null);
         focusAfterApplied.current = said === null;
@@ -1227,10 +1239,7 @@ export function PropertyInspector({
                   aria-label={`New ${selectedFieldLabel.toLowerCase()}`}
                   data-testid="editor-intent-value"
                   inputMode={selectedField?.valueKind === "quantity" ? "decimal" : "text"}
-                  onChange={(event) => {
-                    taskGenerationRef.current += 1;
-                    setEnteredValue(event.target.value);
-                  }}
+                  onChange={(event) => setEnteredValue(event.target.value)}
                   value={proposedValue}
                 />
               </label>
@@ -1239,17 +1248,11 @@ export function PropertyInspector({
                   <span>Unit</span>
                   {selectedField.fieldPath.match(/^section\.(material_density|contents_density|insulation_thickness|insulation_density)\.value$/) ? <input
                     aria-label="Proposed editor unit" data-testid="editor-intent-unit" list="mass-unit-options" placeholder="Enter a unit"
-                    value={proposedUnit} onChange={(event) => {
-                      taskGenerationRef.current += 1;
-                      chooseProposedUnit(event.target.value);
-                    }}
+                    value={proposedUnit} onChange={(event) => chooseProposedUnit(event.target.value)}
                   /> : <CompactSelect
                     aria-label="Proposed editor unit"
                     data-testid="editor-intent-unit"
-                    onValueChange={(value) => {
-                      taskGenerationRef.current += 1;
-                      chooseProposedUnit(value);
-                    }}
+                    onValueChange={(value) => chooseProposedUnit(value)}
                     value={proposedUnit || selectedField.unit}
                     options={selectedFieldUnitOptions.map((option) => ({ value: option.symbol, label: option.label }))}
                   />}
@@ -1306,10 +1309,7 @@ export function PropertyInspector({
                 <input
                   aria-label="Editor intent rationale"
                   data-testid="editor-intent-rationale"
-                  onChange={(event) => {
-                    taskGenerationRef.current += 1;
-                    setRationale(event.target.value);
-                  }}
+                  onChange={(event) => setRationale(event.target.value)}
                   value={rationale}
                 />
               </label>

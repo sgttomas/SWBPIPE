@@ -256,3 +256,23 @@ describe("one construction wherever the region has a cap (Agent 0's ruling after
   });
 });
 
+describe("B3' (round one's second reader; Agent 0): an Apply's outcome belongs to its press", () => {
+  it("a refusal is said by its Apply after typing while it was pending, and what was typed stays", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Typed while pending" } });
+    await act(async () => finish(refusedWith(finding("OP-A", "a", "Do b."))));
+    expect(line()).toBe("Not applied: the engine refused the change to Name. Do b.");
+    expect(screen.getByTestId("editor-intent-value")).toHaveValue("Typed while pending");
+  });
+  it("an applied result's findings are said by its Apply after typing, the task kept open with what was typed", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Typed while pending" } });
+    await act(async () => finish({ ...APPLIED, warnings: [finding("OP-WARN", "Check the elevation.", "", "warning")] } as ApplyOutcome));
+    expect(line()).toBe("Applied, with 1 warning from the engine.");
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-WARN (warning): Check the elevation.");
+    expect(screen.getByTestId("editor-intent-value")).toHaveValue("Typed while pending");
+    expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
+  });
+});
