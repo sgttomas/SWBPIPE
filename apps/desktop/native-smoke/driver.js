@@ -103,12 +103,18 @@
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
   const message = () => text("local-project-message") ?? "";
   // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
-  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED; a save or a create that meets it says the native sentence as
-  // its message (the wording piece's ninth commit), not "Create failed" or "Save failed", and the band's notice carries
-  // the code whatever command met it first (an autosave included). Null while the window can write.
-  const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
-  const windowCannotWrite = (now = message()) => (now.includes(RAW_BODY_REQUIRED) || text("project-notice-band-code") === RAW_BODY_REQUIRED
-    ? `the window can no longer write (${RAW_BODY_REQUIRED}): ${text("project-notice-band-message") ?? now}` : null);
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED (a solve's start PREVIEW-SOLVE-RAW-BODY-REQUIRED); the band
+  // says it with that code in a code field, the statement's or a notice's, whatever command met it first (an autosave
+  // included). PR 689 round one's S4: only the code fields are read, every notice's included (a coded notice of an earlier
+  // write may come first), never the message's text, which can hold a name the person chose. Null while the window can
+  // write.
+  const RAW_BODY_CODES = ["INGRESS-RAW-BODY-REQUIRED", "PREVIEW-SOLVE-RAW-BODY-REQUIRED"];
+  const codeFields = () => ["project-outcome-band-code", "project-notice-band-code"]
+    .flatMap((id) => [...document.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`)].map((element) => element.textContent?.trim() ?? ""));
+  const windowCannotWrite = (now = message()) => {
+    const code = codeFields().find((field) => RAW_BODY_CODES.includes(field));
+    return code ? `the window can no longer write (${code}): ${text("project-notice-band-message") ?? now}` : null;
+  };
   const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   // Choosing the page that is already open closes it (View menu), so the command
   // is sent only when the section is not shown; then the wait is for it to show.
@@ -600,8 +606,8 @@
     await menu("file.new-local");
     const shown = await waitFor(`save ${projectId}`, () => {
       const now = message();
-      if (now !== before && now.startsWith("Create failed")) throw new Error(now);
       failIfCannotWrite(now);
+      if (now !== before && now.startsWith("Create failed")) throw new Error(now);
       return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
     });
     await log(`saved ${projectId}: ${shown}`);
@@ -654,8 +660,8 @@
     const shown = await waitFor(`${label}: saved in place`, () => {
       if (byTestId("replace-project-prompt")) { prompted = true; click("replace-project-cancel"); }
       const now = message();
-      if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       failIfCannotWrite(now);
+      if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (now.includes("Saved current project model snapshot") || now.startsWith("Not saved")) ? now : null;
     });
     const record = { label, command: "file.save-local", prompted, message: shown };
@@ -756,8 +762,9 @@
     timed("export clicked");
     const status = await waitFor("export saved", () => {
       const now = text("result-export-link-native-save-status") ?? "";
-      if (now.startsWith("Save failed")) throw new Error(now);
+      // The fault is read first: where both arrive, the window's state is the cause (round one's S4).
       failIfCannotWrite(message());
+      if (now.startsWith("Save failed")) throw new Error(now);
       return now.startsWith("Saved ") ? now : null;
     }, 60000).catch((error) => {
       throw new Error(`${error.message}; status="${text("result-export-link-native-save-status")}"; intent=${byTestId(intentId)?.checked}`);

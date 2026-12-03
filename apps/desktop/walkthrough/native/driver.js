@@ -1758,8 +1758,10 @@
   // then rejects as a lost reply would: the read-only determination's sequence (the store committed, the reply lost, the
   // re-send refused). One request; `window.fetch` is the page's own again before that request is sent. It lives only in
   // this driver, which only the scripted-run build evaluates (`native_smoke.rs` `install`, compiled only with the
-  // `native-smoke` feature, which no product build enables); `ipcFault.test.mjs` checks that nothing the product build
-  // takes in names it.
+  // `native-smoke` feature, which no product build enables); `walkthrough/native/run.test.mjs` checks that nothing the
+  // product build takes in names it. Its record of the reply is the reply's status, its Tauri-Response header, its size and
+  // the project id its summary names (the summary carries no revision or update time; the store's row, read apart, shows
+  // the change).
   function loseNextReply(command) {
     const pageFetch = window.fetch;
     const seen = { command, sent: false, reply: null, at: null };
@@ -1773,7 +1775,7 @@
       const response = await pageFetch.call(this, input, init);
       const body = await response.arrayBuffer();
       let summary = null;
-      try { const reply = JSON.parse(new TextDecoder().decode(body)); summary = reply?.summary ? { project_id: reply.summary.project_id ?? null, revision: reply.summary.revision ?? null, updated_at_unix: reply.summary.updated_at_unix ?? null } : null; } catch { summary = "not JSON"; }
+      try { const reply = JSON.parse(new TextDecoder().decode(body)); summary = reply?.summary ? { project_id: reply.summary.project_id ?? null } : null; } catch { summary = "not JSON"; }
       seen.reply = { status: response.status, tauri_response: response.headers.get("Tauri-Response"), bytes: body.byteLength, summary };
       throw new TypeError(`native-smoke: the reply of ${command} was lost on purpose`);
     };

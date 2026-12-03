@@ -1958,7 +1958,8 @@ function loseNextReplyOver(fakeWindow) {
 
 test("the instrument lets the next request of its command reach the app and its reply arrive, then rejects it as lost; once", async () => {
   const sent = [];
-  const reply = JSON.stringify({ summary: { project_id: "project:invented", revision: "rev:2", updated_at_unix: 1790000000 }, model: {} });
+  // A save's reply as the real one carries it: its summary names the project, with no revision or update time.
+  const reply = JSON.stringify({ summary: { project_id: "project:invented", project_name: "Invented", message: "Saved." }, model: {} });
   const pageFetch = async (input) => { sent.push(String(input)); return new Response(reply, { status: 200, headers: { "Tauri-Response": "ok", "Content-Type": "application/json" } }); };
   const fakeWindow = { fetch: pageFetch };
   const seen = loseNextReplyOver(fakeWindow)("save_local_project");
@@ -1968,7 +1969,7 @@ test("the instrument lets the next request of its command reach the app and its 
   await assert.rejects(fakeWindow.fetch("ipc://localhost/save_local_project", { method: "POST" }), /the reply of save_local_project was lost on purpose/);
   assert.deepEqual(sent, ["ipc://localhost/native_smoke_log", "ipc://localhost/save_local_project"]);
   assert.equal(seen.sent, true);
-  assert.deepEqual(seen.reply, { status: 200, tauri_response: "ok", bytes: Buffer.byteLength(reply), summary: { project_id: "project:invented", revision: "rev:2", updated_at_unix: 1790000000 } });
+  assert.deepEqual(seen.reply, { status: 200, tauri_response: "ok", bytes: Buffer.byteLength(reply), summary: { project_id: "project:invented" } });
   // One request: the page's own fetch again.
   assert.equal(fakeWindow.fetch, pageFetch);
   await fakeWindow.fetch("ipc://localhost/save_local_project", {});

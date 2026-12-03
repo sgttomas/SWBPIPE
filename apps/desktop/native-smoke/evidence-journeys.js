@@ -38,12 +38,18 @@
   const text = (id, root) => byTestId(id, root)?.textContent?.trim() ?? null;
   const message = () => text("local-project-message") ?? "";
   // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
-  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED; a save or a create that meets it says the native sentence as
-  // its message (the wording piece's ninth commit), not "Create failed" or "Save failed", and the band's notice carries
-  // the code whatever command met it first (an autosave included). Null while the window can write.
-  const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
-  const windowCannotWrite = (now = message()) => (now.includes(RAW_BODY_REQUIRED) || text("project-notice-band-code") === RAW_BODY_REQUIRED
-    ? `the window can no longer write (${RAW_BODY_REQUIRED}): ${text("project-notice-band-message") ?? now}` : null);
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED (a solve's start PREVIEW-SOLVE-RAW-BODY-REQUIRED); the band
+  // says it with that code in a code field, the statement's or a notice's, whatever command met it first (an autosave
+  // included). PR 689 round one's S4: only the code fields are read, every notice's included (a coded notice of an earlier
+  // write may come first), never the message's text, which can hold a name the person chose. Null while the window can
+  // write.
+  const RAW_BODY_CODES = ["INGRESS-RAW-BODY-REQUIRED", "PREVIEW-SOLVE-RAW-BODY-REQUIRED"];
+  const codeFields = () => ["project-outcome-band-code", "project-notice-band-code"]
+    .flatMap((id) => [...document.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`)].map((element) => element.textContent?.trim() ?? ""));
+  const windowCannotWrite = (now = message()) => {
+    const code = codeFields().find((field) => RAW_BODY_CODES.includes(field));
+    return code ? `the window can no longer write (${code}): ${text("project-notice-band-message") ?? now}` : null;
+  };
   const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
@@ -447,8 +453,8 @@
    * longer write ends it at once. */
   const savedAsProject = (before) => () => {
     const now = message();
-    if (now !== before && now.startsWith("Create failed")) throw new Error(now);
     failIfCannotWrite(now);
+    if (now !== before && now.startsWith("Create failed")) throw new Error(now);
     return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
   };
 
