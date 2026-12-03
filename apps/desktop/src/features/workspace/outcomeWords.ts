@@ -346,12 +346,27 @@ export function packageRefusedBasisKept(basisName: string, code: string | null, 
  * at the destination, or one that cannot be placed with certainty: "Save not confirmed". */
 export function packageMayBeThere(basisName: string | null, code: string | null, details: readonly string[]): Said {
   // Commit 18 (Agent 0, decision 26): true before and after the chooser, the export's own conditional.
-  return said(join("the handoff package may have been written", "If you chose a place for it, check there before saving it again", basisName !== null ? `The basis state "${basisName}" saved for it stays saved` : null), code, details);
+  return said(join("the handoff package may have been written", "If you chose a place for it, check there before saving it again", basisName !== null ? basisStaysSaved(basisName) : null), code, details);
 }
 /** S1, the native folder chooser cancelled after the basis state was saved: a notice of the write the command made (the
  * status stays "Not saved: cancelled", which takes no statement, AC-010). */
 export function basisKeptNotice(basisName: string, service: string): Said {
-  return said(join("The handoff package was not saved", `The basis state "${basisName}" saved for it stays saved`), null, [service]);
+  return said(join("The handoff package was not saved", basisStaysSaved(basisName)), null, [service]);
+}
+/** The basis state a handoff saved, named, staying saved (one sentence for every form that says it). */
+const basisStaysSaved = (basisName: string) => `The basis state "${basisName}" saved for it stays saved`;
+/** Round one, B3 (Agent 0's words): a write begun after the window could no longer write reached nothing in the store
+ * (`nativeIngress.ts`, `refusalIsCertain`). The lead is the writer's own not-done status word ("Not saved", or New
+ * Blank's "Not created"); the code last; the service's sentence behind Details. Every writer with a raw-body form takes
+ * it: Save, Save as New, New Blank, the model document, the stored model's file and the handoff. */
+const CANNOT_SAVE_OR_EXPORT = "this window can no longer save or export the model";
+export function certainNotWritten(service: string): Said {
+  return said(join(`${CANNOT_SAVE_OR_EXPORT}, so this attempt wrote nothing`), failureCode(service), [service]);
+}
+/** The handoff whose basis state this command saved, its call having returned before the fault, and whose package was
+ * then refused for certain (Agent 0): the basis state is named, and stays saved. */
+export function packageCertainBasisKept(basisName: string, service: string): Said {
+  return said(join(`${CANNOT_SAVE_OR_EXPORT}, so the handoff package was not written`, basisStaysSaved(basisName)), failureCode(service), [service]);
 }
 /** S4 (Agent 0, decisions 24): an import whose chosen file or identity file changed or went between review and Adopt;
  * the first line ours, the native sentence behind Details. Null for any other refusal. */

@@ -245,3 +245,56 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     expect(h.session.project.projectStatus.notice).toBeNull();
   }, 30_000);
 });
+
+// PR 689 round one (Agent 0's rulings). The principle: a write begun after the window knew it could no longer write
+// reached nothing in the store (certain); the save that met the fault may have stored its project (ambiguous).
+describe("round one: a write begun after the state stood, and what the window says of a save that may have stored", () => {
+  const ingressCalls = (command: string) => invokeMock.mock.calls.filter(([sent]) => sent === command).length;
+
+  it("B3's exception: a second Save after the first met the fault says Save not confirmed again, never Not saved", async () => {
+    await g.render();
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed"));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    const first = h.session.project.projectStatus.statement?.said;
+    g.menu("file.save-local");
+    await waitFor(() => expect(ingressCalls("save_local_project")).toBe(2));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed");
+    expect(screen.queryByTestId("toolbar-project-status")).toHaveTextContent(/^Save not confirmed$/);
+    // The unconfirmed form whole, as the first save's.
+    expect(h.session.project.projectStatus.statement?.said.line).toBe(first?.line);
+  }, 30_000);
+
+  it("B3: New Blank begun after the window could no longer write says Not created, in the certain form", async () => {
+    await g.render();
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(windowCannotWrite()).not.toBeNull());
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(ingressCalls("create_local_project")).toBe(1);
+    expect(h.session.project.projectStatus.command?.outcome.kind).toBe("not-done");
+    expect(screen.queryByTestId("toolbar-project-status")).toHaveTextContent(/^Not created$/);
+    const said = h.session.project.projectStatus.statement?.said;
+    expect(said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
+    expect(said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(said?.details).toEqual(["INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes."]);
+  }, 30_000);
+
+  it("B2: a window not bound to a project, whose save met the fault, says on the Project page that it may or may not have been saved", async () => {
+    await g.render();
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed"));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("view.section.project");
+    await waitFor(() => expect(screen.getByTestId("project-page-saved-line").textContent).toBe("Save not confirmed: this model may or may not have been saved as a project."));
+  }, 30_000);
+});
+

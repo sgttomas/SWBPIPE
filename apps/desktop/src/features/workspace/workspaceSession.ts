@@ -78,7 +78,7 @@ import { NativeReplyUnreadableError,
 import type { AnalysisRunPreview } from "../../services/analysisRunPreview";
 import type { C2FullResult } from "../results/C2ResultGate";
 import { beginSolveTimeline, markSolveCommittedAndPaint, traceNativeReaderAwait } from "../../services/solveTimeline";
-import { IngressRequestRetiredError, nativeFailureText, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite } from "../../services/nativeIngress";
+import { IngressRequestRetiredError, nativeFailureText, refusalIsCertain, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite } from "../../services/nativeIngress";
 import {
   buildBlankLocalModelDocument,
   buildBlankLoadStateModelDocument,
@@ -238,7 +238,7 @@ import { noticeParts, standingNotice } from "./projectStatus";
 import {
   afterDone, alsoBehind, asSaid, basisKeptNotice, importRefusedByCode, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
+  certainNotWritten, EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -1034,6 +1034,28 @@ export function useWorkspaceSession() {
   /** The last outcome Save Local Project's flow said (DEL-07-11 REQ-011), for a command that ran it first (Save
    * Handoff): a save-first that ended cancelled or not confirmed leads that command's statement. */
   const projectSaveSaid = useRef<ProjectOutcome | null>(null);
+  /** Round one, B2 (Agent 0): this window's one fact that a save of this model as a project met the ambiguous refusal
+   * (INGRESS-RAW-BODY-REQUIRED on a call begun before the window knew it could no longer write: its first send may have
+   * stored it), and which command set it, Save or Save as New. Set by that save; cleared only when the model in the window
+   * is replaced (`advanceProjectSession`). The Project page reads it; B3's exception reads which command set it. */
+  const saveUnconfirmedRef = useRef<"save" | "save-as-new" | null>(null);
+  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  function noteSaveUnconfirmed(error: unknown, by: "save" | "save-as-new") {
+    if (!isRawBodyRefusal(String(error)) || refusalIsCertain(error)) return;
+    // Save's mark is kept once set: B3's exception is Save's alone.
+    if (saveUnconfirmedRef.current !== "save") saveUnconfirmedRef.current = by;
+    setSaveUnconfirmed(true);
+  }
+  /** Round one, B3 (Agent 0): a save refused for certain (begun after the window could no longer write) wrote nothing,
+   * and says so in the certain form, its lead "Not saved". The one exception: a Save while an earlier Save in this window
+   * met the ambiguous refusal keeps the unconfirmed form whole, since the project that save may have stored is this one.
+   * Null where the certain form does not apply. */
+  function certainSaveRefusal(error: unknown, by: "save" | "save-as-new"): ProjectOutcome | null {
+    if (!isRawBodyRefusal(String(error)) || !refusalIsCertain(error)) return null;
+    if (by === "save" && saveUnconfirmedRef.current === "save") return null;
+    const sentence = plainFailureText(error) ?? nativeFailureText(error);
+    return notDone(sentence, certainNotWritten(sentence));
+  }
   // What Save Model Document… saves: the session's current model and its hash,
   // only while that hash is owned by the current generation and revision.
   const modelDocumentSaveBasisRef = useRef<{ model: PreviewModel | null; modelHash: ModelHashEvidence | null }>({ model: null, modelHash: null });
@@ -1689,6 +1711,9 @@ export function useWorkspaceSession() {
     invalidateReportPackageComputedState();
     const nextGeneration = ++projectSessionGenerationRef.current;
     if (owner) owner.generation = nextGeneration;
+    // B2: the model in the window is replaced; what a save of the earlier one may have stored is no longer this one's.
+    saveUnconfirmedRef.current = null;
+    setSaveUnconfirmed(false);
     setProjectSessionGeneration(nextGeneration);
     setHiddenEntityKeys(new Set());
     setIsolationSelectionKeys(null);
@@ -4457,8 +4482,17 @@ export function useWorkspaceSession() {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "create", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
       }
+      // Round one, B3: begun after the window could no longer write, the create wrote nothing.
+      const certain = recorded ? null : certainSaveRefusal(error, copy ? "save-as-new" : "save");
+      if (certain) {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
+        if (!mayReport()) return;
+        publish(status, copy ? "create_as_new_failed" : "create_failed", certain);
+        return;
+      }
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
+        noteSaveUnconfirmed(error, copy ? "save-as-new" : "save");
         if (!mayReport()) return;
         publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)) : replyUnverifiedOutcome("create", plainFailureText(error)));
         return;
@@ -4702,6 +4736,12 @@ export function useWorkspaceSession() {
       // model's epoch. The blank is not taken up on this path, so a model changed meanwhile changes nothing said, and the
       // command never stays "Creating…" with nothing said.
       if (request !== projectRequest.current) return;
+      // Round one, B3: begun after the window could no longer write, the blank was not created.
+      if (isRawBodyRefusal(nativeFailureText(error)) && refusalIsCertain(error)) {
+        const sentence = plainFailureText(error) ?? nativeFailureText(error);
+        publish(status, "create_blank_failed", notDone(sentence, certainNotWritten(sentence)));
+        return;
+      }
       // C: after the create returned, its reply could not be read: the store may hold the blank.
       if (afterDispatch(replied, error)) {
         const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
@@ -5311,6 +5351,12 @@ export function useWorkspaceSession() {
     } catch (error) {
       // The commit 10 repair (second reader's finding 4; Agent 0's words): refused INGRESS-RAW-BODY-REQUIRED, the file may
       // have been written by the first send; not confirmed, its message the native refusal's own sentence.
+      // Round one, B3: begun after the window could no longer write, no file was written.
+      if (isRawBodyRefusal(nativeFailureText(error)) && refusalIsCertain(error)) {
+        const sentence = plainFailureText(error) ?? nativeFailureText(error);
+        report(status, "export_stored_document_failed", notDone(sentence, certainNotWritten(sentence)));
+        return;
+      }
       if (isRawBodyRefusal(nativeFailureText(error))) {
         // Word for word (R1), and the export keeps its target, the stored project's id or the saved state's label (round
         // two's finding 4), behind Details beside the native sentence.
@@ -5524,7 +5570,7 @@ export function useWorkspaceSession() {
         publishProjectNotice(notice.line, notice, null, "basis-kept");
       }
     } catch (error) {
-      const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "");
+      const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "", "write", basisKept);
       publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
     } finally {
       releaseProjectOperation(owner);
@@ -5948,8 +5994,17 @@ export function useWorkspaceSession() {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "save", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
       }
+      // Round one, B3: begun after the window could no longer write, the save wrote nothing (Save's exception aside).
+      const certain = recorded ? null : certainSaveRefusal(error, copy ? "save-as-new" : "save");
+      if (certain) {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
+        if (!mayReport()) return;
+        say(copy ? "save_as_new_failed" : "save_failed", certain);
+        return;
+      }
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
+        noteSaveUnconfirmed(error, copy ? "save-as-new" : "save");
         if (copy) {
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: sentIds, withdrawn: copy.withdraw.map((item) => item.label), adopted: false, notTakenUp: copyAsked(copy, "unconfirmed") };
           say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)));
@@ -7620,6 +7675,7 @@ export function useWorkspaceSession() {
       modelEdited,
       storageCapability,
       projectSummary,
+      saveUnconfirmed,
       storedRunNotOpened,
       showWithheldRun,
       projectStatus,

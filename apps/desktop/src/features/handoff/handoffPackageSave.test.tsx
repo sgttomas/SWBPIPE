@@ -12,6 +12,7 @@ import { canonicalJsonString, computeModelHash, computeProjectEnvelopeHash } fro
 import type { ModelStateSummary, StateLabels } from "../../services/modelStateService";
 import type { LocalProjectEnvelope, ModelHashEvidence, PreviewModel } from "../../types";
 import { isMenuCommandId } from "../workspace/menuCommands";
+import { WindowCannotWriteRefusal } from "../../services/nativeIngress";
 import { projectStatusWords } from "../workspace/projectOutcome";
 import { fromDiagnostics, writerUnconfirmed } from "../workspace/outcomeWords";
 import { MODEL_DOC_SAVE_INTENT_REQUIRED, prepareModelDocumentSave } from "../model-file/modelDocumentSave";
@@ -25,6 +26,7 @@ import {
   defaultHandoffStateName,
   findBasisState,
   handoffBasis,
+  handoffBasisFailed,
   handoffSaveFailed,
   handoffSaveMessage,
   readHandoffOutcome,
@@ -143,6 +145,29 @@ describe("Save Handoff…: adapters", () => {
     expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
     expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("handoff", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes."));
     expect(handoffSaveFailed(error, "", "read-states").kind).toBe("not-done");
+  });
+
+  // Round one, B3 (Agent 0's words): a package write begun after the window could no longer write wrote nothing. With a
+  // basis state this command saved before, its name stays in the statement.
+  it("tells a package write begun after the window knew as not written, the basis state it saved first named", () => {
+    const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes.";
+    const kept = handoffSaveFailed(new WindowCannotWriteRefusal(sentence, true), " Saved model state Basis A as the handoff basis; it stays saved.", "write", "Basis A");
+    expect(kept.kind).toBe("not-done");
+    expect(projectStatusWords({ operation: "save_handoff_failed", outcome: kept } as never)).toBe("Not saved");
+    expect("said" in kept && kept.said).toMatchObject({
+      line: "this window can no longer save or export the model, so the handoff package was not written. The basis state \"Basis A\" saved for it stays saved.",
+      code: "INGRESS-RAW-BODY-REQUIRED", details: [sentence]
+    });
+    const none = handoffSaveFailed(new WindowCannotWriteRefusal(sentence, true));
+    expect("said" in none && none.said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
+    // The basis write itself begun after the window knew: nothing of the handoff was written.
+    const basis = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_state`'s arguments as raw UTF-8 JSON bytes.";
+    const basisCertain = handoffBasisFailed(new WindowCannotWriteRefusal(basis, true));
+    expect(basisCertain.kind).toBe("not-done");
+    expect("said" in basisCertain && basisCertain.said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
+    // The call that met the fault keeps its unconfirmed forms (the sixth form for the basis).
+    expect(handoffSaveFailed(new WindowCannotWriteRefusal(sentence, false), "", "write", "Basis A").kind).toBe("unconfirmed");
+    expect(handoffBasisFailed(new WindowCannotWriteRefusal(basis, false)).kind).toBe("unconfirmed");
   });
 
   it("states every outcome on one status line", () => {
