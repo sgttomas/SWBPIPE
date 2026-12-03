@@ -33,6 +33,8 @@ pub(super) enum Error {
     Observation,
     Transport,
     Protocol,
+    RemoteControl,
+    ForeignTool,
     Cancelled,
 }
 impl Error {
@@ -59,6 +61,8 @@ impl Error {
             Self::Observation => "observation",
             Self::Transport => "transport",
             Self::Protocol => "protocol",
+            Self::RemoteControl => "supplier_remote_control",
+            Self::ForeignTool => "supplier_tool_report",
             Self::Cancelled => "cancelled",
         }
     }
@@ -86,6 +90,8 @@ impl End {
             session_driver::Terminal::Io if eof => Self::Eof,
             session_driver::Terminal::Protocol => Self::Failure(Error::Protocol),
             session_driver::Terminal::Admission => Self::Failure(Error::Admission),
+            session_driver::Terminal::RemoteControl => Self::Failure(Error::RemoteControl),
+            session_driver::Terminal::ForeignTool => Self::Failure(Error::ForeignTool),
             _ => Self::Failure(Error::Transport),
         }
     }

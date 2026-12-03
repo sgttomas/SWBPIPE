@@ -1,6 +1,6 @@
 //! SWBPIPE's admitted application events and supplier policy. The embedded engine
 //! handles the wire protocol and correlates every call with a native turn.
-use super::catalog::{Catalog, Tool};
+use super::catalog::{Catalog, Tool, NAMESPACE};
 use chirality_engine_embedded::{CallRef, EmbeddedEngine, EmbeddedEvent, Method, RemoteControl};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -82,6 +82,15 @@ pub struct ThreadOptions {
     pub cwd: String,
     pub base_instructions: String,
 }
+/// Why the policy refused what Codex sent, when the cause must reach the person.
+/// Any other refusal is a protocol failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// Codex reported its remote control as anything but disabled.
+    RemoteControl,
+    /// Codex called, or reported calling, a tool outside SWBPIPE's catalog.
+    ForeignTool,
+}
 struct HeldCall {
     reference: RequestRef,
     call: CallRef,
@@ -97,6 +106,7 @@ pub(super) struct HostPolicy {
     turn: Option<String>,
     confirmed: bool,
     calls: Vec<HeldCall>,
+    stop: Option<Stop>,
 }
 
 impl HostPolicy {
@@ -109,7 +119,16 @@ impl HostPolicy {
             turn: None,
             confirmed: false,
             calls: Vec::new(),
+            stop: None,
         }
+    }
+    /// The cause of the last refusal, if it was one the person is told.
+    pub fn stop(&self) -> Option<Stop> {
+        self.stop
+    }
+    fn refuse(&mut self, stop: Stop) -> Result<(), ()> {
+        self.stop = Some(stop);
+        Err(())
     }
     pub fn can_start(&self) -> bool {
         self.thread.is_some() && self.turn.is_none() && self.calls.is_empty()
@@ -143,14 +162,16 @@ impl HostPolicy {
                     remote_word(status)
                 );
                 if status != RemoteControl::Disabled {
-                    return Err(());
+                    return self.refuse(Stop::RemoteControl);
                 }
             }
             EmbeddedEvent::Call { call, tool, arguments } => {
                 if self.turn.as_deref() != Some(&call.turn.0) || !self.confirmed || !engine.call_live(&call) {
                     return Err(());
                 }
-                let tool = Tool::from_name(&tool).ok_or(())?;
+                let Some(tool) = Tool::from_name(&tool) else {
+                    return self.refuse(Stop::ForeignTool);
+                };
                 let arguments: Value = serde_json::from_str(&arguments).map_err(|_| ())?;
                 if self.catalog.validate_input(tool, &arguments).is_err()
                     || (tool == Tool::ProposeOperations
@@ -241,6 +262,11 @@ impl HostPolicy {
                             ) {
                                 return Err(());
                             }
+                            // Codex's own report of a tool call is checked against the catalog
+                            // too, not only the calls it asks the host to run.
+                            if item.item_type.as_deref() == Some("dynamicToolCall") && !reported_tool_is_ours(&json) {
+                                return self.refuse(Stop::ForeignTool);
+                            }
                             if method == Method::ItemCompleted && item.item_type.as_deref() == Some("agentMessage") {
                                 events.push(Event::MessageFinal {
                                     item_id: item.id,
@@ -257,6 +283,11 @@ impl HostPolicy {
                 }
                 Method::ThreadClosed | Method::Error | Method::Warning | Method::ConfigWarning => return Err(()),
             },
+            // The engine refuses a call for its namespace or tool, its thread or turn, or its
+            // bounds. Only the first is a tool outside the catalog.
+            EmbeddedEvent::Refused { method, json, .. } if method == "item/tool/call" && !called_tool_is_ours(&json) => {
+                return self.refuse(Stop::ForeignTool);
+            }
             EmbeddedEvent::Refused { .. }
             | EmbeddedEvent::Unheld { .. }
             | EmbeddedEvent::Unmapped { .. }
@@ -298,6 +329,28 @@ impl HostPolicy {
             })
             .collect()
     }
+}
+/// A reported dynamic tool call names our namespace and a catalog tool, or it is foreign.
+fn reported_tool_is_ours(json: &str) -> bool {
+    let Ok(obj) = serde_json::from_str::<Value>(json) else {
+        return false;
+    };
+    obj.pointer("/item/namespace").and_then(Value::as_str) == Some(NAMESPACE)
+        && obj
+            .pointer("/item/tool")
+            .and_then(Value::as_str)
+            .is_some_and(|name| Tool::from_name(name).is_some())
+}
+/// A call Codex asked the host to run names our namespace and a catalog tool.
+fn called_tool_is_ours(json: &str) -> bool {
+    let Ok(obj) = serde_json::from_str::<Value>(json) else {
+        return false;
+    };
+    obj.pointer("/namespace").and_then(Value::as_str) == Some(NAMESPACE)
+        && obj
+            .pointer("/tool")
+            .and_then(Value::as_str)
+            .is_some_and(|name| Tool::from_name(name).is_some())
 }
 fn message(json: &str, path: &str) -> Result<String, ()> {
     let obj: Value = serde_json::from_str(json).map_err(|_| ())?;

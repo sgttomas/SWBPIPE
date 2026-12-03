@@ -281,7 +281,7 @@ fn first_turn_without_a_disabled_status_ends_the_session_unsent() {
     assert_eq!(h.d().remote_control_before_first_turn, None);
     assert_eq!(h.control(|d| d.submit_text("hello")), Err(Refusal::Closed));
     let o = h.wait(|o| o.terminal.is_some());
-    assert_eq!(o.terminal, Some(Terminal::Protocol));
+    assert_eq!(o.terminal, Some(Terminal::RemoteControl));
     assert!(o.events.unwrap().events().is_empty());
     // Only initialize, initialized and thread/start were ever written.
     assert_eq!(h.output.state.lock().unwrap().1, 3);
@@ -305,10 +305,11 @@ fn status_arriving_after_the_deadline_does_not_revive_the_session() {
     let mut h = Harness::new();
     h.ready_with(false);
     assert_eq!(h.control(|d| d.submit_text("hello")), Err(Refusal::Closed));
-    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::RemoteControl));
     h.input.frame(remote_control(json!("disabled")));
     let o = h.wait(|_| true);
-    assert_eq!(o.terminal, Some(Terminal::Protocol));
+    // The first cause stands.
+    assert_eq!(o.terminal, Some(Terminal::RemoteControl));
     assert!(o.events.is_none());
     assert_eq!(h.control(|d| d.submit_text("hello")), Err(Refusal::Closed));
     assert!(h.sent(3).iter().all(|v| v["method"] != "turn/start"));
@@ -322,7 +323,7 @@ fn disabled_at_start_then_another_status_mid_session_ends_it() {
     let r = reference(&h.event());
     h.input.frame(remote_control(json!("connecting")));
     let o = h.wait(|o| o.terminal.is_some());
-    assert_eq!(o.terminal, Some(Terminal::Protocol));
+    assert_eq!(o.terminal, Some(Terminal::RemoteControl));
     assert!(matches!(o.events.unwrap().events(), [Event::ToolLost { request_ref, .. }] if request_ref.as_str() == r));
     assert!(h.wait(|_| true).events.is_none());
 }
@@ -430,7 +431,11 @@ fn remote_control_other_than_disabled_ends_the_session_and_loses_pending_once() 
         let r = reference(&h.event());
         h.input.frame(frame.clone());
         let o = h.wait(|o| o.terminal.is_some());
-        assert_eq!(o.terminal, Some(Terminal::Protocol), "{frame}");
+        // A readable status other than disabled is told as remote control; a status
+        // frame the engine cannot read is a protocol failure.
+        let readable = frame["params"]["status"].is_string();
+        let expected = if readable { Terminal::RemoteControl } else { Terminal::Protocol };
+        assert_eq!(o.terminal, Some(expected), "{frame}");
         assert!(
             matches!(o.events.unwrap().events(), [Event::ToolLost { request_ref, .. }] if request_ref.as_str() == r),
             "{frame}"

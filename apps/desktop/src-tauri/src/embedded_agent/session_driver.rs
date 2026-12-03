@@ -45,6 +45,10 @@ pub enum Terminal {
     Protocol,
     Admission,
     Send,
+    /// Codex's remote control was not reported disabled.
+    RemoteControl,
+    /// Codex called or reported a tool outside the catalog.
+    ForeignTool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Submission {
@@ -283,7 +287,7 @@ impl SessionDriver {
             return Err(Refusal::InvalidControl);
         }
         if self.link.engine.remote_control() != Some(RemoteControl::Disabled) {
-            self.close(Terminal::Protocol);
+            self.close(Terminal::RemoteControl);
             return Err(Refusal::Closed);
         }
         let backing = self.backing()?;
@@ -430,7 +434,11 @@ impl SessionDriver {
         let backing = self.input.take().expect("one signal per admitted frame");
         let mut events = Vec::new();
         if self.process(signal, &mut events).is_err() {
-            self.close(Terminal::Protocol);
+            self.close(match self.policy.stop() {
+                Some(protocol::Stop::RemoteControl) => Terminal::RemoteControl,
+                Some(protocol::Stop::ForeignTool) => Terminal::ForeignTool,
+                None => Terminal::Protocol,
+            });
             return Ok(None);
         }
         if self.remote_control_before_first_turn.is_none()

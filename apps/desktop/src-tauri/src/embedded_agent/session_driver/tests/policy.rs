@@ -70,6 +70,56 @@ fn unoffered_item_wrong_turn_and_unmapped_events_close_before_dispatch() {
 }
 
 #[test]
+fn a_reported_tool_outside_the_catalog_ends_the_session_and_says_so() {
+    let item = |extra: Value| {
+        let mut item = json!({"id":"call-9","type":"dynamicToolCall"});
+        item.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        item
+    };
+    let ours = Tool::Solve.name();
+    for (method, reported) in [
+        ("item/started", item(json!({"namespace":"other","tool":ours}))),
+        ("item/completed", item(json!({"namespace":"other","tool":ours}))),
+        ("item/started", item(json!({"namespace":"swbpipe","tool":"shell"}))),
+        ("item/completed", item(json!({"namespace":"swbpipe","tool":"shell"}))),
+        ("item/started", item(json!({"tool":ours}))),
+        ("item/started", item(json!({"namespace":"swbpipe"}))),
+        ("item/started", item(json!({"namespace":"swbpipe","tool":1}))),
+    ] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(json!({"method":method,"params":{"threadId":"thread-1","turnId":"turn-1","item":reported}}));
+        let o = h.wait(|o| o.terminal.is_some());
+        assert_eq!(o.terminal, Some(Terminal::ForeignTool), "{method} {reported}");
+        assert!(o.events.unwrap().events().is_empty());
+    }
+    // A call the host is asked to run, for a tool outside the catalog, is told the same way.
+    let mut h = Harness::new();
+    h.active();
+    h.input.frame(json!({"id":120,"method":"item/tool/call","params":{
+        "namespace":"swbpipe","threadId":"thread-1","turnId":"turn-1","callId":"call-x","tool":"shell","arguments":{}}}));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::ForeignTool));
+    // A catalog tool refused for another reason (here, another turn) stays a protocol failure.
+    let mut h = Harness::new();
+    h.active();
+    h.input.frame(json!({"id":121,"method":"item/tool/call","params":{
+        "namespace":"swbpipe","threadId":"thread-1","turnId":"other","callId":"call-y","tool":Tool::Solve.name(),"arguments":{}}}));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
+}
+
+#[test]
+fn a_reported_catalog_tool_in_our_namespace_keeps_the_session() {
+    for method in ["item/started", "item/completed"] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(json!({"method":method,"params":{"threadId":"thread-1","turnId":"turn-1",
+            "item":{"id":"call-9","type":"dynamicToolCall","namespace":"swbpipe","tool":Tool::Solve.name()}}}));
+        let o = h.wait(|o| o.events.is_some() || o.terminal.is_some());
+        assert_eq!(o.terminal, None, "{method}");
+    }
+}
+
+#[test]
 fn opened_thread_must_confirm_host_policy_and_configuration() {
     let original = json!({"thread":{"id":"thread-1","ephemeral":true,"environments":[]},
         "cwd":"/test","model":"test","modelProvider":"test","approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}});

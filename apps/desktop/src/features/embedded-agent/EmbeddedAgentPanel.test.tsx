@@ -221,6 +221,15 @@ it('keeps an ordinary launch refusal separate from a changed installation',async
  expect(screen.queryByText(/changed after its status was shown/)).toBeNull();
  expect(screen.getByText(/This installation was checked/).textContent?.endsWith(reason)).toBe(true);
 });
+it('reports why the host ended the session for remote control or a tool outside the catalog',async()=>{
+ const {session,emit}=setup();
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ await screen.findByText('Start agent');
+ act(()=>emit({failure:'supplier_remote_control'}));
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex did not report its remote control as off. supplier_remote_control');
+ act(()=>emit({failure:'supplier_tool_report'}));
+ expect(screen.getByRole('alert')).toHaveTextContent("Agent stopped: Codex used or reported a tool outside SWBPIPE's catalog. supplier_tool_report");
+});
 it('reports the reason when the relay stopped an unexpected tool offer',async()=>{
  const {session,emit}=setup();
  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
