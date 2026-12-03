@@ -86,7 +86,7 @@ Requirement numbers 001 to 012 are those of the earlier `REQ-02-01-nn` series.
 ### Acceptance criteria
 
 - **AC-001** — The schema is valid JSON Schema 2020-12 in strict JSON. Every committed document at the current version validates against the format; every desktop-profile document, the bundled demo included, also validates against the desktop profile; and every document the desktop or the operation engine emits on each authoring path validates.
-- **AC-002** — Each family of REQ-002 and CLM-006 has a named definition, every record is closed apart from the two stated exceptions, and every addressable record has an identifier that other records name.
+- **AC-002** — Each family of REQ-002 and CLM-006 has a named definition, every record is closed apart from the six open sites REQ-018 names, and every addressable record has an identifier that other records name.
 - **AC-003** — A document carrying every member comes back with equal content and the same model hash through each path: save and reopen in the project store; save and open as a file; the headless persistence envelope; and undo and redo of each operation of REQ-022.
 - **AC-004** — A document carrying every unread member solves end to end with results equal to those of the same document without them.
 - **AC-005** — For each validator rule, a malformed member is refused with its code and JSON path at file open, at project load and at apply; a missing subject and a quarantined disposition are reported as warnings and block nothing; and the document's bytes are unchanged by the check.
