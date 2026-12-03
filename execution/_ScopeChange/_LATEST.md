@@ -2,12 +2,12 @@
 
 |Field|Value|
 |---|---|
-|AmendmentID|SCA-015|
-|Snapshot|`execution/_ScopeChange/SCA-015_2026-10-31_HANGER_SIZING/`|
-|Status|decided (owner, 2026-10-28, OC-4(a); placed by HELP_HUMAN, 2026-10-31)|
-|Created|2026-10-31|
-|Decision|`execution/_ScopeChange/SCA-015_2026-10-31_HANGER_SIZING/DECISION.md`|
-|Closure|executed in place (PRD §12.4; decomposition revision 0.18, SOW-083 and DEL-04-11; DEL-03-02 CLM-030; RT-A11 owner)|
-|Summary|Hanger sizing from the user's private catalogue, with a hanger table, the hanger library format 1.1.0 and the variable spring's cold-load preload, in new Deliverable DEL-04-11. No catalogue ships; no other scope, mapping or graph change.|
+|AmendmentID|SCA-016|
+|Snapshot|`execution/_ScopeChange/SCA-016_2026-12-03_SNUBBER_STATIC/`|
+|Status|decided (owner, 2026-12-03; recorded by HELP_HUMAN, 2026-12-03)|
+|Created|2026-12-03|
+|Decision|`execution/_ScopeChange/SCA-016_2026-12-03_SNUBBER_STATIC/DECISION.md`|
+|Closure|recorded in place (PRD §7 item 15, §12.4 and §12.9; release target Direction, "Seismic" and "Engineering features"; LIM-036). Not built; the owning deliverable and the decomposition revision are placed with the design|
+|Summary|A snubber in static load cases: left out of a case the person has not marked, with each result saying so, and holding in a marked case at the position the piping has without that case's occasional loads. Its part in response-spectrum analysis stays SCA-014's. No other scope, mapping or graph change.|
 
-SCA-014 and earlier snapshots remain immutable historical authority under their own contracts. This pointer selects only the SCA-015 amendment; it does not certify implementation, engineering, qualification, acceptance or release.
+SCA-015 and earlier snapshots remain immutable historical authority under their own contracts. This pointer selects only the SCA-016 amendment; it does not certify implementation, engineering, qualification, acceptance or release.

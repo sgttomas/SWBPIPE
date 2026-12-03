@@ -201,6 +201,15 @@ def _generated(where: str, readme: str | None = None) -> Membership:
     return Membership(basis + (f"; README: {readme}" if readme else ""))
 
 
+def _refuted(gen: str, *records: str) -> Membership:
+    """The generator's file set, with the package's independent refutation records beside it, outside SHA256SUMS.
+    The README names each record and the earlier revision whose digests it cites."""
+    return Membership(_generated(f"generators/{gen}",
+                                 readme="names its refutation records, which sit outside SHA256SUMS").basis,
+                      unlisted={r: "an independent refutation record, named in the README; it cites the digests of "
+                                   "the earlier revision it examined, which the README names" for r in records})
+
+
 def _plain(gen: str, *args: str, deliverables: str, members: Membership | None = None, **kw) -> Package:
     """One generator whose default (or named) mode rebuilds in memory and compares byte for byte."""
     return Package(deliverables, members or _generated(f"generators/{gen}"), sums=(Sums("SHA256SUMS"),),
@@ -468,6 +477,15 @@ PACKAGES: dict[str, Package] = {
     "exact_load_state_generated_interactions": _plain("generated_interactions_reference.py",
                                                       deliverables="DEL-05-01, DEL-05-02"),
     "friction_one_way_normal": _plain("friction_one_way_normal_reference.py", deliverables="DEL-04-04"),
+    # Confirmation references for the gap state, the friction normal from a released source, and friction under
+    # pressure (DEL-04-01). Each refutation record sits outside its generator's SHA256SUMS.
+    "kd5_gap": _plain("kd5_gap_reference.py", deliverables="DEL-04-01",
+                      members=_refuted("kd5_gap_reference.py", "REFUTATION.md")),
+    "friction_lift_off_normal": _plain("friction_lift_off_normal_reference.py", deliverables="DEL-04-01",
+                                       members=_refuted("friction_lift_off_normal_reference.py", "REFUTATION.md")),
+    "rt_a3_friction_pressure": _plain("rt_a3_friction_pressure_reference.py", deliverables="DEL-04-01",
+                                      members=_refuted("rt_a3_friction_pressure_reference.py", "REFUTATION.md",
+                                                       "REFUTATION_ADDITION.md")),
     "shared_dof_supports": _plain("shared_dof_supports_reference.py", deliverables="DEL-04-04, DEL-04-07"),
     "inverse_norm_certificate": _plain("inverse_norm_certificate_reference.py", deliverables="DEL-04-01"),
     "inverse_norm_witness": _plain("inverse_norm_witness_reference.py", deliverables="DEL-04-01"),
