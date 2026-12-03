@@ -2151,6 +2151,8 @@
       viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the first line"),
       viewSays(region?.querySelector(":scope > .apply-outcome-close"), "Close"),
       viewSays(apply, "Apply"),
+      // In view and unclipped: whole inside every ancestor that clips, the region's own cap included, and the window.
+      viewSays(region?.querySelector(":scope > .apply-outcome-details > summary"), "the Details control"),
       ...(edited ? [edited.row ? rowSays(edited.row, "the edited row", edited.owns) : "the edited row is not drawn"] : []),
       `the findings: ${findingsSays(region)}`].join("; ");
     const tableKeptSays = (table) => {
@@ -2483,7 +2485,8 @@
       const lost = loseNextReply("apply_model_operation");
       await pressInView("apply-editor-intent-inline", "end");
       const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
-      return `${before}the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+      // Agent 0 (after the Inspector-step launch at ef03fe1683): with Details closed, what must be kept, read live.
+      return `${before}the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; kept, Details closed: ${keptSays(region, byTestId("apply-editor-intent-inline"))}; F1: ${footerBoundsSays()}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
     });
     // Agent 0's ruling on commit 17: in the window's state the edit's own native sentence is behind the region's Details,
     // which a keyboard reaches (its summary takes focus); no title or description attribute carries it. Shown open.
@@ -2505,7 +2508,7 @@
       // Focus moved to Close as well: neither the first line nor Apply may be carried out of view (3619, 3620).
       const close = region.querySelector(":scope > .apply-outcome-close");
       if (close) { acting(close, "the Inspector region's Close").focus(); await settle(); }
-      const atClose = close ? `with focus on Close: ${viewSays(region.querySelector('[role="alert"], [role="status"]'), "the first line")}, ${viewSays(apply, "Apply")}` : "no Close";
+      const atClose = close ? `with focus on Close: ${keptSays(region, apply)}` : "no Close";
       if (summary.isConnected) { acting(summary, "the Inspector's Details").focus(); await settle(); }
       return `${reached}; the Details: ${read}; ${inside}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}; F1: ${footerBoundsSays()}; kept: ${kept}; ${atClose}`;
     });

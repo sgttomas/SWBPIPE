@@ -297,6 +297,11 @@ test("journey 36's last relaunch: each picture says whether the first line, Clos
   assert.match(block, /the Table view, with Details open: [^\n]*kept: \$\{tableKeptSays\(tableNow\)\}`/);
   assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}; kept: \$\{tableKeptSays\(sections\)\}`/);
   assert.match(block, /F1: \$\{footerBoundsSays\(\)\}; kept: \$\{kept\}; \$\{atClose\}`/);
+  // The Inspector in three states, each read for the first line, Close, Apply and the Details control, in view and
+  // unclipped (Agent 0, after the Inspector-step launch at ef03fe1683): Details closed, focus on Details, focus on Close.
+  assert.match(block, /viewSays\(region\?\.querySelector\(":scope > \.apply-outcome-details > summary"\), "the Details control"\)/);
+  assert.match(block, /kept, Details closed: \$\{keptSays\(region, byTestId\("apply-editor-intent-inline"\)\)\}/);
+  assert.match(block, /const atClose = close \? `with focus on Close: \$\{keptSays\(region, apply\)\}`/);
   assert.match(block, /tableKeptSays = \(table\) => \{[\s\S]*?button\[data-table-action="apply"\][\s\S]*?\{ row, owns \}\);/);
   // A manual popover has no light dismiss: the step after each picture closes one left open by Escape and says so.
   assert.equal([...block.matchAll(/const before = await closeFindings\(\);/g)].length, 3);
