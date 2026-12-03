@@ -157,7 +157,10 @@ The packaging checklist for a release candidate:
 
 ### 6.1 Ruled v0.1 Package Path (`DEC-057`)
 
-- **Matrix:** macOS Apple Silicon (`aarch64-apple-darwin`) only. Windows and
+- **Matrix:** macOS Apple Silicon (`aarch64-apple-darwin`) only (`DEC-057`). The
+  v1.0 requirement, set after `DEC-057`, is macOS 15 or later on Apple silicon
+  (DEL-10-04 REQ-003); `tauri.conf.json` sets `bundle.macOS.minimumSystemVersion`
+  to `15.0`, which Tauri writes as the bundle's `LSMinimumSystemVersion`. Windows and
   Linux enter only through the evidence-gated matrix-expansion rider
   (packaged build + recorded packaged-run smoke + §8 record per platform).
 - **Bundle:** `apps/desktop/src-tauri/tauri.conf.json` enables the bundler

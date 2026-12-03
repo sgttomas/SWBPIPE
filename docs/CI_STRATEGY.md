@@ -51,8 +51,9 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
     then `npm run build:desktop`, which is `tsc -b && vite build`.
   - `Desktop host compile check` (`macos-26`, the product platform):
     `cargo check --locked --tests` of `apps/desktop/src-tauri`.
-  - `Every crate compile check` (`macos-26`, the macOS release baseline, so
-    macOS-only code is compiled too): `tools/ci/crate_check.py`. Every
+  - `Every crate compile check` (`macos-26`, the macOS CI runner, so
+    macOS-only code is compiled too; the release floor is macOS 15 or later on
+    Apple silicon, as DEL-10-04's release matrix states): `tools/ci/crate_check.py`. Every
     Cargo manifest git tracks outside `execution/`, but the desktop host's, is a
     root on every product-route run: `cargo check --locked --all-targets`
     against its own lock file, then once more with each `required-features` set
