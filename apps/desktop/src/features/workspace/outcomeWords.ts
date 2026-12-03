@@ -258,7 +258,8 @@ export const RECOVER_CONTROL = { label: "Recover autosave…", place: "Appearanc
  * `recoverAutosave`, useAutosave.ts). */
 export const RAW_BODY_AUTOSAVE = join(
   "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model",
-  `${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place} offers every autosave kept, newest first`
+  // Round one's B6 (Agent 0's words): the native listing holds the newest 1,024 (`MAX_LISTED_AUTOSAVES`).
+  `${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place} offers the autosaves kept, newest first, up to the newest 1,024`
 );
 
 /** What an unconfirmed write's statement is built from (Agent 0: repaired where the statement is built, so that no caller
