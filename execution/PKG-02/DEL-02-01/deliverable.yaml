@@ -17,11 +17,11 @@ needs:
   gating: false
 - from: DEL-00-04
   condition: >-
-    The persistence rules state how the model document's version moves: an additive change (an
-    optional member whose absence means what the document meant before, or a new token no existing
-    document uses) takes no step while SWBPIPE is finished toward v1.0, and a change of meaning or of
-    a required member takes a version step, so that each step of the model document's version
-    follows that rule.
+    The persistence rules state how the model document's version moves: an addition takes no step,
+    while SWBPIPE is finished toward v1.0, only when it is additive and the build before it refuses an
+    addition-bearing document by name before it can be edited or saved; every other change of what a
+    document can contain, or of its meaning, takes a version step, so that each step of the model
+    document's version follows that rule.
   gating: false
 - from: DEL-08-02
   when: Examining a round trip or an undo by its model hash
