@@ -1020,8 +1020,8 @@ constant force on the pipe along its line of action, by the law the sizing uses
 publishes it as the spring's applied-load row. The line of action is the record's
 direction, the way the hanger pushes the pipe ({0, 0, −1} pushes it along −Z), or the
 positive axis of its stiffness DOF where the record has none. An inclined hanger is
-solved where a skewed restraint is, and a hanger whose record carries a direction is not
-sized (LIM-054).
+solved where a skewed restraint is (LIM-054), and a hanger whose record carries a
+direction is not sized (LIM-063).
 
 Engineering judgement on the inputs, the cases, the library and the result remains
 yours, and competent human review is required before professional reliance (§1).
@@ -1336,8 +1336,8 @@ The following remain explicit limitations or open decisions:
   documents, and the report JSON packet only for pressure-free results, no model states, run history or comparison, no rigid elements, no model export
   to a file, and no design-knowledge entry or constraint validation;
 - hanger sizing results are not recorded as analysis runs (§7.1); a hanger
-  whose record carries a direction is not sized, and an inclined hanger is
-  solved only where a skewed restraint is (LIM-054);
+  whose record carries a direction is not sized (LIM-063), and an inclined hanger
+  is solved only where a skewed restraint is (LIM-054);
 - modal analysis only through the headless runner and only as an experimental
   result, not a public engineering result, on the dense path, with Timoshenko
   straight members and skewed restraints refused and no desktop view or
