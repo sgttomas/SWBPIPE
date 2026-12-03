@@ -255,6 +255,11 @@ mod tests {
         for change in [
             ("extra tool", "/tools/0/tools/0/name", json!("other")),
             (
+                "description alone changed",
+                "/tools/0/tools/0/description",
+                json!("other"),
+            ),
+            (
                 "schema changed",
                 "/tools/0/tools/0/parameters",
                 json!({"type":"object"}),
@@ -282,6 +287,13 @@ mod tests {
         let mut inherited = offer.request();
         inherited["previous_response_id"] = json!("other context");
         assert_eq!(check(&inherited), Err(Failure::ToolOffer));
+        // A request field alone can widen the offer: every unrecognized field is refused.
+        let mut widened = offer.request();
+        widened["additional_tools"] = json!([{"type":"function","name":"other","parameters":{"type":"object"}}]);
+        assert_eq!(check(&widened), Err(Failure::ToolOffer));
+        let mut missing = offer.request();
+        missing["tools"][0]["tools"].as_array_mut().unwrap().pop();
+        assert_eq!(check(&missing), Err(Failure::ToolOffer));
         let raw = serde_json::to_string(&offer.request()).unwrap();
         let repeated = raw.replace("\"tools\":[{", "\"tools\":[],\"tools\":[{");
         assert_eq!(
