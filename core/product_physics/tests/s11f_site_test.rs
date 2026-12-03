@@ -2186,8 +2186,13 @@ fn t8_every_case_force_producer_is_classified() {
     // load-source-factored load is a formed RoundedProduct term (not
     // self-equilibrated) carrying its NodalProduct summand, and only that
     // branch attaches closure metadata.
-    let certified = code_of(PRODUCT[11].text);
-    assert_eq!(PRODUCT[11].name, "PP/certified_loads.rs");
+    let certified = code_of(
+        PRODUCT
+            .iter()
+            .find(|s| s.name == "PP/certified_loads.rs")
+            .expect("PP/certified_loads.rs is a scanned source")
+            .text,
+    );
     let nodal = items(&certified)
         .into_iter()
         .find(|i| i.name == "nodal")
