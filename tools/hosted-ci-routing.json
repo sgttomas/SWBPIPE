@@ -868,138 +868,6 @@
           }
         ]
       },
-      "core/product_physics/build.rs": {
-        "sha256": "c824bb1ea153223ec3d297cb2347afc97d2c80ed4a1190cf8fc901c966684c7f",
-        "source_trees": [
-          "core/product_physics/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "src/build_identity.rs",
-            "base": "manifest",
-            "files": [
-              "core/product_physics/src/build_identity.rs"
-            ]
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_preview_physics_retained_1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_preview_physics_retained_1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/retained_precision_prepared_combination_v1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/retained_precision_prepared_combination_v1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_physics_retained_1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_physics_retained_1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_preview_physics_2.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_preview_physics_2.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/retained_precision_prepared_ordinary_v1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/retained_precision_prepared_ordinary_v1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/retained_precision_prepared_exact_v1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/retained_precision_prepared_exact_v1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../schemas/retained_precision_mp_v2.schema.json",
-            "base": "manifest",
-            "files": [
-              "schemas/retained_precision_mp_v2.schema.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../schemas/physics_source_recovery.schema.json",
-            "base": "manifest",
-            "files": [
-              "schemas/physics_source_recovery.schema.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "Cargo.lock",
-            "base": "manifest",
-            "files": [
-              "core/product_physics/Cargo.lock"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../schemas/results_pressure_3.v0.3.schema.json",
-            "base": "manifest",
-            "files": [
-              "schemas/results_pressure_3.v0.3.schema.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_pressure_source_1.json",
-            "base": "manifest",
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_pressure_source_1.json"
-            ]
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_pressure_3.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_pressure_3.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          },
-          {
-            "anchor": "../../fixtures/results/semantic_contract_v0_3_preview_physics_timoshenko_1.json",
-            "base": "manifest",
-            "files": [
-              "fixtures/results/semantic_contract_v0_3_preview_physics_timoshenko_1.json"
-            ],
-            "source": "src/build_identity.rs",
-            "source_sha256": "6c8a7752cc43e4e745b30754b2f6822ff507043ce229db9c71469fe37ec29552"
-          }
-        ]
-      },
       "core/product_physics/examples/exact_pressure_connected.rs": {
         "sha256": "801a9985ddc8265383fb8c7883e8f8780cedeeed8ee424a991a40cded1073e85",
         "source_trees": [
@@ -1038,7 +906,7 @@
         }
       },
       "core/product_physics/src/joint_pressure_tests.rs": {
-        "sha256": "9640dd5389ad88c9d10fe0bbcc2219877a68579d18fec6acf34bb84a817cf1db",
+        "sha256": "2e7dcc98eea2cbd380b24366d9f13e31fa53ba6fa45ca3b832ee5e2a084aca31",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
@@ -2825,7 +2693,6 @@
               "core/model_operations/operation_applier/src/rich_authoring.rs",
               "core/model_operations/operation_applier/src/section_bindings.rs",
               "core/numerics/correct_norm/src/lib.rs",
-              "core/product_physics/build.rs",
               "core/product_physics/examples/exact_pressure_connected.rs",
               "core/product_physics/examples/physics_source_connected.rs",
               "core/product_physics/examples/preview_physics_capture.rs",
@@ -2833,7 +2700,6 @@
               "core/product_physics/src/annulus_geometry.rs",
               "core/product_physics/src/b7b_admission_tests.rs",
               "core/product_physics/src/bend_pressure.rs",
-              "core/product_physics/src/build_identity.rs",
               "core/product_physics/src/cap_remainder_publication_tests.rs",
               "core/product_physics/src/case_state/input.rs",
               "core/product_physics/src/case_state/material.rs",
@@ -2893,7 +2759,6 @@
               "core/product_physics/src/model_fields.rs",
               "core/product_physics/src/model_format.rs",
               "core/product_physics/src/model_settings.rs",
-              "core/product_physics/src/o4_m3_judging_tests.rs",
               "core/product_physics/src/op1a_seed_tests.rs",
               "core/product_physics/src/operating_conditions.rs",
               "core/product_physics/src/operating_conditions/resolution.rs",
@@ -2906,23 +2771,12 @@
               "core/product_physics/src/pressure_sum.rs",
               "core/product_physics/src/preview_physics.rs",
               "core/product_physics/src/residual_refusal_tests.rs",
-              "core/product_physics/src/retained_facade_tests.rs",
-              "core/product_physics/src/retained_memory.rs",
-              "core/product_physics/src/retained_memory_law_tests.rs",
-              "core/product_physics/src/retained_memory_witness_tests.rs",
-              "core/product_physics/src/retained_product.rs",
-              "core/product_physics/src/retained_product_tests.rs",
-              "core/product_physics/src/retained_receipt.rs",
-              "core/product_physics/src/retained_tests_hooks/grant2.rs",
-              "core/product_physics/src/retained_wire.rs",
-              "core/product_physics/src/retained_wire_tests.rs",
               "core/product_physics/src/rigid_component.rs",
               "core/product_physics/src/rt_a3_s6_tests.rs",
               "core/product_physics/src/s11f_tests.rs",
               "core/product_physics/src/s11g_tests.rs",
               "core/product_physics/src/s11g_tests/arc_recovery.rs",
               "core/product_physics/src/s11g_tests/short_bend.rs",
-              "core/product_physics/src/s4_retained_tests.rs",
               "core/product_physics/src/seismic_component.rs",
               "core/product_physics/src/seismic_warning.rs",
               "core/product_physics/src/self_weight.rs",
@@ -2960,12 +2814,6 @@
               "core/product_physics/src/w15_rigid_scaling_tests.rs",
               "core/product_physics/src/w15c_eccentric_offset_tests.rs",
               "core/product_physics/src/w16_nonlinear_motion_tests.rs",
-              "core/product_physics/src/w1_census_driver.rs",
-              "core/product_physics/src/w1_coverage_census_tests.rs",
-              "core/product_physics/src/w1_domain_stage1_tests.rs",
-              "core/product_physics/src/w1_source_census_tests.rs",
-              "core/product_physics/src/w1_successor_census_tests.rs",
-              "core/product_physics/src/w1e_census_tests.rs",
               "core/reporting/audit_manifest/src/lib.rs",
               "core/reporting/modal_result/src/census.rs",
               "core/reporting/modal_result/src/lib.rs",
@@ -3110,35 +2958,12 @@
               "core/solver/frame_kernel/src/structural/formation_check/skew.rs",
               "core/solver/frame_kernel/src/structural/formation_check_tests.rs",
               "core/solver/frame_kernel/src/structural/formation_check_timoshenko_tests.rs",
-              "core/solver/frame_kernel/src/structural/inverse_certificate.rs",
-              "core/solver/frame_kernel/src/structural/inverse_certificate_tests.rs",
               "core/solver/frame_kernel/src/structural/kf2_witness_tests.rs",
-              "core/solver/frame_kernel/src/structural/retained/adaptive.rs",
-              "core/solver/frame_kernel/src/structural/retained/assemble.rs",
-              "core/solver/frame_kernel/src/structural/retained/bound.rs",
-              "core/solver/frame_kernel/src/structural/retained/combine.rs",
-              "core/solver/frame_kernel/src/structural/retained/declared.rs",
-              "core/solver/frame_kernel/src/structural/retained/directed.rs",
-              "core/solver/frame_kernel/src/structural/retained/directed/certificate.rs",
-              "core/solver/frame_kernel/src/structural/retained/factor.rs",
-              "core/solver/frame_kernel/src/structural/retained/ledger.rs",
               "core/solver/frame_kernel/src/structural/retained/mod.rs",
-              "core/solver/frame_kernel/src/structural/retained/origins.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate/bridge.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate/census_probe.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate/final_case.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate/loaded_maximum.rs",
-              "core/solver/frame_kernel/src/structural/retained/product_certificate/source_residual.rs",
-              "core/solver/frame_kernel/src/structural/retained/recover.rs",
-              "core/solver/frame_kernel/src/structural/retained/seeded.rs",
-              "core/solver/frame_kernel/src/structural/retained/source.rs",
-              "core/solver/frame_kernel/src/structural/retained/verify.rs",
               "core/solver/frame_kernel/src/structural/retained/wide.rs",
               "core/solver/frame_kernel/src/structural/retained/wide/multi.rs",
               "core/solver/frame_kernel/src/structural/retained/wide_sum.rs",
               "core/solver/frame_kernel/src/structural/retained/work.rs",
-              "core/solver/frame_kernel/src/structural/retained_resource.rs",
               "core/solver/frame_kernel/src/structural/s11f_tests.rs",
               "core/solver/frame_kernel/src/structural/s11k_tests.rs",
               "core/solver/frame_kernel/src/structural/sparse.rs",
@@ -3184,7 +3009,6 @@
               "core/solver/performance_harness/examples/sparse_default_promotion_observation.rs",
               "core/solver/performance_harness/src/bin/k6_observe/alloc.rs",
               "core/solver/performance_harness/src/bin/k6_observe/main.rs",
-              "core/solver/performance_harness/src/bin/k6_observe/w1.rs",
               "core/solver/performance_harness/src/k6/canonical.rs",
               "core/solver/performance_harness/src/k6/counts.rs",
               "core/solver/performance_harness/src/k6/lanes.rs",
@@ -3192,13 +3016,6 @@
               "core/solver/performance_harness/src/k6/models.rs",
               "core/solver/performance_harness/src/k6/parity.rs",
               "core/solver/performance_harness/src/k6/staged.rs",
-              "core/solver/performance_harness/src/k6/w1/adapter.rs",
-              "core/solver/performance_harness/src/k6/w1/counts.rs",
-              "core/solver/performance_harness/src/k6/w1/envelope.rs",
-              "core/solver/performance_harness/src/k6/w1/h_envelope.rs",
-              "core/solver/performance_harness/src/k6/w1/mod.rs",
-              "core/solver/performance_harness/src/k6/w1/rows.rs",
-              "core/solver/performance_harness/src/k6/w1/staged.rs",
               "core/solver/performance_harness/src/lib.rs",
               "core/solver/release_timing/build.rs",
               "core/solver/release_timing/src/classify.rs",
@@ -3218,20 +3035,12 @@
               "validation/benchmarks/mechanics/src/lib.rs",
               "validation/benchmarks/nonlinear/src/lib.rs",
               "validation/benchmarks/numerical_integrity/src/main.rs",
-              "validation/benchmarks/numerical_robustness/examples/vk_records.rs",
-              "validation/benchmarks/numerical_robustness/examples/vk_scale.rs",
               "validation/benchmarks/numerical_robustness/src/cases.rs",
               "validation/benchmarks/numerical_robustness/src/compare.rs",
-              "validation/benchmarks/numerical_robustness/src/envelope.rs",
               "validation/benchmarks/numerical_robustness/src/exact.rs",
               "validation/benchmarks/numerical_robustness/src/floor.rs",
-              "validation/benchmarks/numerical_robustness/src/invariance.rs",
-              "validation/benchmarks/numerical_robustness/src/lane.rs",
               "validation/benchmarks/numerical_robustness/src/lib.rs",
               "validation/benchmarks/numerical_robustness/src/parity.rs",
-              "validation/benchmarks/numerical_robustness/src/rcm.rs",
-              "validation/benchmarks/numerical_robustness/src/records.rs",
-              "validation/benchmarks/numerical_robustness/src/scale.rs",
               "validation/benchmarks/numerical_robustness/src/sha256.rs",
               "validation/benchmarks/physics_audit_regression/src/lib.rs",
               "validation/benchmarks/stress/src/lib.rs",
@@ -4259,7 +4068,7 @@
         }
       },
       "core/solver/nonlinear_integration/src/s11k_tests.rs": {
-        "sha256": "d2ca7882109e83d545a76335945155542ff49a746d37b469929c84e281dd8c8e",
+        "sha256": "df6ba0c78bb93d6a7953fd95a169dc528d84713b1edb679b6615fafdea514220",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
@@ -4283,7 +4092,6 @@
               "core/product_physics/src/annulus_geometry.rs",
               "core/product_physics/src/b7b_admission_tests.rs",
               "core/product_physics/src/bend_pressure.rs",
-              "core/product_physics/src/build_identity.rs",
               "core/product_physics/src/cap_remainder_publication_tests.rs",
               "core/product_physics/src/case_state/input.rs",
               "core/product_physics/src/case_state/material.rs",
@@ -4343,7 +4151,6 @@
               "core/product_physics/src/model_fields.rs",
               "core/product_physics/src/model_format.rs",
               "core/product_physics/src/model_settings.rs",
-              "core/product_physics/src/o4_m3_judging_tests.rs",
               "core/product_physics/src/op1a_seed_tests.rs",
               "core/product_physics/src/operating_conditions.rs",
               "core/product_physics/src/operating_conditions/resolution.rs",
@@ -4356,23 +4163,12 @@
               "core/product_physics/src/pressure_sum.rs",
               "core/product_physics/src/preview_physics.rs",
               "core/product_physics/src/residual_refusal_tests.rs",
-              "core/product_physics/src/retained_facade_tests.rs",
-              "core/product_physics/src/retained_memory.rs",
-              "core/product_physics/src/retained_memory_law_tests.rs",
-              "core/product_physics/src/retained_memory_witness_tests.rs",
-              "core/product_physics/src/retained_product.rs",
-              "core/product_physics/src/retained_product_tests.rs",
-              "core/product_physics/src/retained_receipt.rs",
-              "core/product_physics/src/retained_tests_hooks/grant2.rs",
-              "core/product_physics/src/retained_wire.rs",
-              "core/product_physics/src/retained_wire_tests.rs",
               "core/product_physics/src/rigid_component.rs",
               "core/product_physics/src/rt_a3_s6_tests.rs",
               "core/product_physics/src/s11f_tests.rs",
               "core/product_physics/src/s11g_tests.rs",
               "core/product_physics/src/s11g_tests/arc_recovery.rs",
               "core/product_physics/src/s11g_tests/short_bend.rs",
-              "core/product_physics/src/s4_retained_tests.rs",
               "core/product_physics/src/seismic_component.rs",
               "core/product_physics/src/seismic_warning.rs",
               "core/product_physics/src/self_weight.rs",
@@ -4398,6 +4194,9 @@
               "core/product_physics/src/source_recovery/ra_gating_tests.rs",
               "core/product_physics/src/sparse_loop_memory_tests.rs",
               "core/product_physics/src/spectra.rs",
+              "core/product_physics/src/support_law_gate.rs",
+              "core/product_physics/src/support_law_gate_tests.rs",
+              "core/product_physics/src/support_law_review_tests.rs",
               "core/product_physics/src/tie_rod_tests.rs",
               "core/product_physics/src/timoshenko_product_tests.rs",
               "core/product_physics/src/topology.rs",
@@ -4409,13 +4208,7 @@
               "core/product_physics/src/validation/model_checks.rs",
               "core/product_physics/src/w15_rigid_scaling_tests.rs",
               "core/product_physics/src/w15c_eccentric_offset_tests.rs",
-              "core/product_physics/src/w16_nonlinear_motion_tests.rs",
-              "core/product_physics/src/w1_census_driver.rs",
-              "core/product_physics/src/w1_coverage_census_tests.rs",
-              "core/product_physics/src/w1_domain_stage1_tests.rs",
-              "core/product_physics/src/w1_source_census_tests.rs",
-              "core/product_physics/src/w1_successor_census_tests.rs",
-              "core/product_physics/src/w1e_census_tests.rs"
+              "core/product_physics/src/w16_nonlinear_motion_tests.rs"
             ],
             "scan": {
               "suffix": ".rs"
@@ -4457,6 +4250,8 @@
               "core/solver/nonlinear_integration/src/p_tests.rs",
               "core/solver/nonlinear_integration/src/product_equilibrium.rs",
               "core/solver/nonlinear_integration/src/s11k_tests.rs",
+              "core/solver/nonlinear_integration/src/shared_dof.rs",
+              "core/solver/nonlinear_integration/src/shared_dof_tests.rs",
               "core/solver/nonlinear_integration/src/structural_adapter.rs",
               "core/solver/nonlinear_integration/src/structural_adapter/k1_tests.rs",
               "core/solver/nonlinear_integration/src/structural_adapter/k2b_models.rs",
@@ -4478,7 +4273,6 @@
               "core/product_physics/src/certified_loads.rs",
               "core/product_physics/src/lib.rs",
               "core/product_physics/tests/common/b1_sq_inputs.rs",
-              "core/product_physics/tests/common/w1_member_load_inputs.rs",
               "core/reporting/result_export/tests/support/retained_precision_corpus.rs",
               "core/solver/straight_pipe/src/lib.rs"
             ]
@@ -4517,7 +4311,6 @@
               "core/product_physics/src/annulus_geometry.rs",
               "core/product_physics/src/b7b_admission_tests.rs",
               "core/product_physics/src/bend_pressure.rs",
-              "core/product_physics/src/build_identity.rs",
               "core/product_physics/src/cap_remainder_publication_tests.rs",
               "core/product_physics/src/case_state/input.rs",
               "core/product_physics/src/case_state/material.rs",
@@ -4577,7 +4370,6 @@
               "core/product_physics/src/model_fields.rs",
               "core/product_physics/src/model_format.rs",
               "core/product_physics/src/model_settings.rs",
-              "core/product_physics/src/o4_m3_judging_tests.rs",
               "core/product_physics/src/op1a_seed_tests.rs",
               "core/product_physics/src/operating_conditions.rs",
               "core/product_physics/src/operating_conditions/resolution.rs",
@@ -4590,23 +4382,12 @@
               "core/product_physics/src/pressure_sum.rs",
               "core/product_physics/src/preview_physics.rs",
               "core/product_physics/src/residual_refusal_tests.rs",
-              "core/product_physics/src/retained_facade_tests.rs",
-              "core/product_physics/src/retained_memory.rs",
-              "core/product_physics/src/retained_memory_law_tests.rs",
-              "core/product_physics/src/retained_memory_witness_tests.rs",
-              "core/product_physics/src/retained_product.rs",
-              "core/product_physics/src/retained_product_tests.rs",
-              "core/product_physics/src/retained_receipt.rs",
-              "core/product_physics/src/retained_tests_hooks/grant2.rs",
-              "core/product_physics/src/retained_wire.rs",
-              "core/product_physics/src/retained_wire_tests.rs",
               "core/product_physics/src/rigid_component.rs",
               "core/product_physics/src/rt_a3_s6_tests.rs",
               "core/product_physics/src/s11f_tests.rs",
               "core/product_physics/src/s11g_tests.rs",
               "core/product_physics/src/s11g_tests/arc_recovery.rs",
               "core/product_physics/src/s11g_tests/short_bend.rs",
-              "core/product_physics/src/s4_retained_tests.rs",
               "core/product_physics/src/seismic_component.rs",
               "core/product_physics/src/seismic_warning.rs",
               "core/product_physics/src/self_weight.rs",
@@ -4643,13 +4424,7 @@
               "core/product_physics/src/validation/model_checks.rs",
               "core/product_physics/src/w15_rigid_scaling_tests.rs",
               "core/product_physics/src/w15c_eccentric_offset_tests.rs",
-              "core/product_physics/src/w16_nonlinear_motion_tests.rs",
-              "core/product_physics/src/w1_census_driver.rs",
-              "core/product_physics/src/w1_coverage_census_tests.rs",
-              "core/product_physics/src/w1_domain_stage1_tests.rs",
-              "core/product_physics/src/w1_source_census_tests.rs",
-              "core/product_physics/src/w1_successor_census_tests.rs",
-              "core/product_physics/src/w1e_census_tests.rs"
+              "core/product_physics/src/w16_nonlinear_motion_tests.rs"
             ],
             "scan": {
               "suffix": ".rs"
@@ -4692,7 +4467,7 @@
         }
       },
       "core/solver/performance_harness/src/bin/k6_observe/main.rs": {
-        "sha256": "2b9d4908c1d0dde4ce4d100172486bb8715fd799dc3e3d63f12538ea81a70ce4",
+        "sha256": "d4b24473b38cfa4a0204476588737c57211527697998925570ca3345db41fafb",
         "source_trees": [
           "core/solver/performance_harness/Cargo.toml",
           "validation/benchmarks/numerical_robustness/Cargo.toml"
@@ -4738,57 +4513,8 @@
           }
         ]
       },
-      "core/solver/performance_harness/tests/k6b_bin.rs": {
-        "sha256": "4fc2c119f6a9469e3daca74b16f9060d794242c84a997d65d7151c2626905d30",
-        "source_trees": [
-          "core/solver/performance_harness/Cargo.toml"
-        ],
-        "inputs": [],
-        "external_reads": {
-          "kind": "audited-external-inputs",
-          "reason": "Reads files the test creates under std::env::temp_dir; no repository fixture read."
-        }
-      },
-      "validation/benchmarks/numerical_robustness/examples/vk_scale.rs": {
-        "sha256": "246e35be8a65a8d410287c86123d7677d653d1ff580e7fdf3228d738735e061f",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [],
-        "external_reads": {
-          "kind": "audited-external-inputs",
-          "reason": "The scale probe constructs stderr fd 2 only to write its allocator-cap failure marker; it never opens or reads a repository file."
-        }
-      },
-      "validation/benchmarks/numerical_robustness/examples/vk_records.rs": {
-        "sha256": "ad677a116fe99e645a1fe04ea3a615ef258810d5d96baac80eed0f976e03bbb4",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "observations/kernel_lane",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/SHA256SUMS",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/parity.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_cancel.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_chain.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_finite.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_large.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_mech.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_range.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_skew.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_weak.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_zero.json"
-            ]
-          }
-        ]
-      },
       "validation/benchmarks/numerical_robustness/src/cases.rs": {
-        "sha256": "7bdb36bf6fd260e1193648f9b404c9c1212e98aaf2e52c02fe556129ca6b50d3",
+        "sha256": "75f7d1b8c7f276bac5bdd4d04f6870b11a559812af8fa4215c50341227c86e1d",
         "source_trees": [
           "validation/benchmarks/numerical_robustness/Cargo.toml"
         ],
@@ -4815,189 +4541,11 @@
               "validation/benchmarks/numerical_robustness/cases/rf_weak.jsonl",
               "validation/benchmarks/numerical_robustness/cases/rf_zero.jsonl"
             ]
-          }
-        ]
-      },
-      "validation/benchmarks/numerical_robustness/tests/engine.rs": {
-        "sha256": "d44d21f9e194a089a36c266dcf294c7b6b94a4d7093edbbd08e1b8ad99fa3025",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "cases",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/cases/SHA256SUMS",
-              "validation/benchmarks/numerical_robustness/cases/absolute_range_rows.json",
-              "validation/benchmarks/numerical_robustness/cases/engine_vectors.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/expected_unresolved.json",
-              "validation/benchmarks/numerical_robustness/cases/gen_vk_cases.py",
-              "validation/benchmarks/numerical_robustness/cases/large_models.sha256",
-              "validation/benchmarks/numerical_robustness/cases/not_covered.json",
-              "validation/benchmarks/numerical_robustness/cases/rf_cancel.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_chain.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_finite.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_invariance.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_large.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_mech.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_range.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_skew.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_weak.jsonl",
-              "validation/benchmarks/numerical_robustness/cases/rf_zero.jsonl"
-            ],
-            "source": "src/cases.rs",
-            "source_sha256": "7bdb36bf6fd260e1193648f9b404c9c1212e98aaf2e52c02fe556129ca6b50d3"
-          }
-        ]
-      },
-      "validation/benchmarks/numerical_robustness/tests/feature_guard.rs": {
-        "sha256": "99d3c61885aa1e6b548b200da795be73fee7a9225390e628c903083107ff2b1b",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "tools/release/check_release_readiness.py",
-            "base": "project",
-            "files": [
-              "tools/release/check_release_readiness.py"
-            ]
-          },
-          {
-            "anchor": "core/solver/frame_kernel/Cargo.toml",
-            "base": "project",
-            "files": [
-              "core/solver/frame_kernel/Cargo.toml"
-            ]
-          },
-          {
-            "anchor": "Cargo.toml",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/Cargo.toml"
-            ]
-          },
-          {
-            "anchor": "examples",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/examples/vk_records.rs",
-              "validation/benchmarks/numerical_robustness/examples/vk_scale.rs"
-            ]
-          },
-          {
-            "anchor": "tests",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/tests/adapter.rs",
-              "validation/benchmarks/numerical_robustness/tests/engine.rs",
-              "validation/benchmarks/numerical_robustness/tests/feature_guard.rs",
-              "validation/benchmarks/numerical_robustness/tests/files.rs",
-              "validation/benchmarks/numerical_robustness/tests/invariance.rs",
-              "validation/benchmarks/numerical_robustness/tests/k6c_envelope.rs",
-              "validation/benchmarks/numerical_robustness/tests/lane.rs",
-              "validation/benchmarks/numerical_robustness/tests/parity.rs",
-              "validation/benchmarks/numerical_robustness/tests/rcm.rs",
-              "validation/benchmarks/numerical_robustness/tests/scale.rs"
-            ]
-          },
-          {
-            "anchor": "src",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/src/cases.rs",
-              "validation/benchmarks/numerical_robustness/src/compare.rs",
-              "validation/benchmarks/numerical_robustness/src/envelope.rs",
-              "validation/benchmarks/numerical_robustness/src/exact.rs",
-              "validation/benchmarks/numerical_robustness/src/floor.rs",
-              "validation/benchmarks/numerical_robustness/src/invariance.rs",
-              "validation/benchmarks/numerical_robustness/src/lane.rs",
-              "validation/benchmarks/numerical_robustness/src/lib.rs",
-              "validation/benchmarks/numerical_robustness/src/parity.rs",
-              "validation/benchmarks/numerical_robustness/src/rcm.rs",
-              "validation/benchmarks/numerical_robustness/src/records.rs",
-              "validation/benchmarks/numerical_robustness/src/scale.rs",
-              "validation/benchmarks/numerical_robustness/src/sha256.rs"
-            ]
-          },
-          {
-            "anchor": "../../..",
-            "base": "manifest",
-            "files": [
-              "apps/desktop/src-tauri/Cargo.toml",
-              "core/analysis/hanger_sizing/Cargo.toml",
-              "core/analysis/response_spectrum/Cargo.toml",
-              "core/gui/viewport_editor/Cargo.toml",
-              "core/handoff/caepipe_mbf_engine/Cargo.toml",
-              "core/handoff/caepipe_mbf_wasm/Cargo.toml",
-              "core/library_import/library_import_document/Cargo.toml",
-              "core/loads/load_case_algebra/Cargo.toml",
-              "core/loads/primitive_loads/Cargo.toml",
-              "core/loads/self_weight_wasm/Cargo.toml",
-              "core/loads/stress_recovery/Cargo.toml",
-              "core/loads/user_loads/Cargo.toml",
-              "core/model_operations/operation_applier/Cargo.toml",
-              "core/numerics/correct_norm/Cargo.toml",
-              "core/product_physics/Cargo.toml",
-              "core/reporting/audit_manifest/Cargo.toml",
-              "core/reporting/modal_result/Cargo.toml",
-              "core/reporting/numerical_vocabulary/Cargo.toml",
-              "core/reporting/pdf_emitter/Cargo.toml",
-              "core/reporting/protected_content_linter/Cargo.toml",
-              "core/reporting/report_generator/Cargo.toml",
-              "core/reporting/report_package/Cargo.toml",
-              "core/reporting/report_renderer/Cargo.toml",
-              "core/reporting/report_sections/Cargo.toml",
-              "core/reporting/report_standing/Cargo.toml",
-              "core/reporting/result_document_stream/Cargo.toml",
-              "core/reporting/result_export/Cargo.toml",
-              "core/rules/completeness_checker/Cargo.toml",
-              "core/rules/expression_evaluator/Cargo.toml",
-              "core/rules/rule_check_runner/Cargo.toml",
-              "core/rules/rule_pack_document/Cargo.toml",
-              "core/rules/rule_pack_lifecycle/Cargo.toml",
-              "core/runner/headless/Cargo.toml",
-              "core/security/export_decision/Cargo.toml",
-              "core/serialization/canonical_json/Cargo.toml",
-              "core/solver/curved_bend/Cargo.toml",
-              "core/solver/diagnostics/Cargo.toml",
-              "core/solver/frame_kernel/Cargo.toml",
-              "core/solver/linear_supports/Cargo.toml",
-              "core/solver/modal_eigen/Cargo.toml",
-              "core/solver/nonlinear_integration/Cargo.toml",
-              "core/solver/nonlinear_supports/Cargo.toml",
-              "core/solver/performance_harness/Cargo.toml",
-              "core/solver/release_timing/Cargo.toml",
-              "core/solver/sparse_direct/Cargo.toml",
-              "core/solver/straight_pipe/Cargo.toml",
-              "core/units/Cargo.toml",
-              "validation/benchmarks/mechanics/Cargo.toml",
-              "validation/benchmarks/nonlinear/Cargo.toml",
-              "validation/benchmarks/numerical_integrity/Cargo.toml",
-              "validation/benchmarks/numerical_robustness/Cargo.toml",
-              "validation/benchmarks/physics_audit_regression/Cargo.toml",
-              "validation/benchmarks/stress/Cargo.toml",
-              "validation/platform/windows_arena_probe/Cargo.toml",
-              "validation/platform/windows_worker_fixture/Cargo.toml",
-              "validation/references/kd5_timoshenko/runner/Cargo.toml",
-              "validation/references/m3_judge/runner/Cargo.toml"
-            ],
-            "scan": {
-              "name": "Cargo.toml",
-              "hidden": true,
-              "exclude": [
-                "target",
-                "node_modules",
-                "execution"
-              ]
-            },
-            "audit": "The feature guard traverses every project Cargo manifest, including desktop; its source skips hidden and generated directories."
           }
         ]
       },
       "validation/benchmarks/numerical_robustness/tests/files.rs": {
-        "sha256": "0aa557b74d749083ccf943aea0d2ad85bf0fe6e68d2d218096d9b63e4cfb9480",
+        "sha256": "f5094b6a0c8885d6f791eb37816b18865b980b50f71c69dfd1bc23432cb1a133",
         "source_trees": [
           "validation/benchmarks/numerical_robustness/Cargo.toml"
         ],
@@ -5025,117 +4573,7 @@
               "validation/benchmarks/numerical_robustness/cases/rf_zero.jsonl"
             ],
             "source": "src/cases.rs",
-            "source_sha256": "7bdb36bf6fd260e1193648f9b404c9c1212e98aaf2e52c02fe556129ca6b50d3"
-          }
-        ]
-      },
-      "validation/benchmarks/numerical_robustness/tests/lane.rs": {
-        "sha256": "aff7b5584eef6d2a4107c44d59f39f18ff9c19cc2868ca90178ccd7c64dcafb9",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "observations/kernel_lane/rf_chain.json",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_chain.json"
-            ]
-          },
-          {
-            "anchor": "observations/kernel_lane",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/SHA256SUMS",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/parity.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_cancel.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_finite.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_large.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_mech.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_range.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_skew.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_weak.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_zero.json"
-            ]
-          }
-        ]
-      },
-      "validation/benchmarks/numerical_robustness/tests/scale.rs": {
-        "sha256": "2d363d264b9b7ee445c493418524b0decbc53e6ac9aa951e976b5b362a9c97ba",
-        "source_trees": [
-          "validation/benchmarks/numerical_robustness/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "observations/kernel_lane",
-            "base": "manifest",
-            "files": [
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/SHA256SUMS",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/parity.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_cancel.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_chain.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_finite.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_invariance.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_large.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_mech.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_range.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_skew.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_weak.json",
-              "validation/benchmarks/numerical_robustness/observations/kernel_lane/rf_zero.json"
-            ]
-          }
-        ]
-      },
-      "core/product_physics/src/w1_source_census_tests.rs": {
-        "sha256": "1f53c474e599fa4cd7db60f566db6055796d16c6b00ef20a324d7fce5a3d6e9e",
-        "source_trees": [
-          "core/analysis/hanger_sizing/Cargo.toml",
-          "core/loads/self_weight_wasm/Cargo.toml",
-          "core/model_operations/operation_applier/Cargo.toml",
-          "core/product_physics/Cargo.toml",
-          "core/runner/headless/Cargo.toml",
-          "core/solver/release_timing/Cargo.toml",
-          "validation/benchmarks/numerical_integrity/Cargo.toml",
-          "validation/benchmarks/physics_audit_regression/Cargo.toml",
-          "validation/benchmarks/stress/Cargo.toml"
-        ],
-        "inputs": [
-          {
-            "anchor": "../../fixtures/product_preview/w1_controls",
-            "base": "manifest",
-            "files": [
-              "fixtures/product_preview/w1_controls/n05-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/n05-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/n06-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/n06-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/multicase-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/multicase-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/ui/n05-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/ui/n05-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/ui/n06-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/ui/n06-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.request.json",
-              "fixtures/product_preview/w1_controls/rejected_stress_range/dense_scrutiny.request.json",
-              "fixtures/product_preview/w1_controls/rejected_stress_range/sparse_interactive.request.json"
-            ]
-          },
-          {
-            "anchor": "fixtures/results/retained_precision_failed_ordinary_cxf.json",
-            "base": "project",
-            "files": [
-              "fixtures/results/retained_precision_failed_ordinary_cxf.json"
-            ]
-          },
-          {
-            "anchor": "fixtures/results/retained_precision_failed_ordinary_n06.json",
-            "base": "project",
-            "files": [
-              "fixtures/results/retained_precision_failed_ordinary_n06.json"
-            ]
+            "source_sha256": "75f7d1b8c7f276bac5bdd4d04f6870b11a559812af8fa4215c50341227c86e1d"
           }
         ]
       },
@@ -6316,7 +5754,6 @@
               "core/runner/headless/tests/preview_physics_admission.rs",
               "core/runner/headless/tests/reader_cli.rs",
               "core/runner/headless/tests/refused_package_ids.rs",
-              "core/runner/headless/tests/retained_precision_admission.rs",
               "core/runner/headless/tests/s11g_zero_work_receipt.rs",
               "core/runner/headless/tests/size_hangers_cli.rs",
               "core/runner/headless/tests/tied_joint_references.rs",
@@ -6756,7 +6193,7 @@
         }
       },
       "core/product_physics/src/sparse_loop_memory_tests.rs": {
-        "sha256": "b382293d88a38b7eed06aab9e0b2d1e524fd1d12daddd6cd8e8b46c84e35e946",
+        "sha256": "8501e76001d6beff24cca15538d049242f51dc8939e4b7cfd1c7e721ff33fd60",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
