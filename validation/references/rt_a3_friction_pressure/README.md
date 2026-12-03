@@ -13,9 +13,10 @@ Governing text:
 - `execution/PKG-04/DEL-04-04/ScopeOfWork.md`: state names, the state-switched
   test, the friction law, the friction normal source, the admissibility
   confirmation (REQ-013).
-- `execution/PKG-04/DEL-04-01/ScopeOfWork.md` REQ-016, which names F-2b ("a
-  friction support whose normal source is a one-way stop that ... lifts off
-  under vacuum") as a reference not yet frozen.
+- `execution/PKG-04/DEL-04-01/ScopeOfWork.md` REQ-016, whose evidence row
+  named F-2b ("a friction support whose normal source is a one-way stop that
+  ... lifts off under vacuum") as a reference not yet frozen when this package
+  was derived; the row now names this package for it.
 
 **Status: candidate frozen references, derived by their author.** The first
 four cases survived an independent refutation (no mechanical solution

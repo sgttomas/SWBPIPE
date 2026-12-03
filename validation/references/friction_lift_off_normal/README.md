@@ -25,12 +25,12 @@ relabelling of rejected trials below, made after it in answer to its
 findings, survived a bounded refutation and changes no value. No product comparison has been made. Self-consistency establishes
 no product conformance, acceptance or release.
 
-**Refutation records.** They sit beside this README, outside `SHA256SUMS`:
-`REFUTATION.md`, the first independent refutation, which examined this package
-at commit `9a162b5486` of this package's branch (`39dc4e63d1` on the deriving
-branch, the same bytes); and
-`../rt_a3_friction_pressure/REFUTATION_ADDITION.md`, the bounded refutation of
-the relabelling, which examined it at `88e20844de` (`5df5db49a7` there). The
+**Refutation records.** Both sit outside `SHA256SUMS`. `REFUTATION.md`, beside
+this README, is the first independent refutation; it examined this package at
+commit `9a162b5486` of this package's branch (`39dc4e63d1` on the deriving
+branch, the same bytes). `../rt_a3_friction_pressure/REFUTATION_ADDITION.md`,
+in the pressure package, is the bounded refutation of the relabelling in all
+three packages; it examined this one at `88e20844de` (`5df5db49a7` there). The
 digests they cite are of those revisions. A later commit (`e3333d55e5`)
 aligned the status and the labels text of the three packages and changed no
 value, so this package's `SHA256SUMS` now differs from the digests they cite;
