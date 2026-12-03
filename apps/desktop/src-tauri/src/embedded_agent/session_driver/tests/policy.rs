@@ -53,8 +53,8 @@ fn solver_refusal_and_proposal_history_keep_their_distinct_meaning() {
 #[test]
 fn unoffered_item_wrong_turn_and_unmapped_events_close_before_dispatch() {
     for frame in [
-        json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"commandExecution"}}}),
         json!({"method":"item/completed","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"otherTool"}}}),
+        json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"plan"}}}),
         json!({"method":"item/agentMessage/delta","params":{"threadId":"other","turnId":"turn-1","itemId":"i","delta":"x"}}),
         json!({"method":"item/agentMessage/delta","params":{"threadId":"thread-1","turnId":"other","itemId":"i","delta":"x"}}),
         json!({"method":"warning","params":{"threadId":"thread-1","message":"not displayed"}}),
@@ -136,7 +136,8 @@ fn a_turn_summary_is_checked_like_the_item_reports() {
         (json!([message, ours]), None),
         (json!([message, {"id":"c","type":"dynamicToolCall","namespace":"other","tool":"shell"}]), Some(Terminal::ForeignTool)),
         (json!([{"id":"c","type":"dynamicToolCall"}]), Some(Terminal::UnrecognisedTool)),
-        (json!([{"id":"x","type":"commandExecution"}]), Some(Terminal::Protocol)),
+        (json!([{"id":"x","type":"commandExecution"}]), Some(Terminal::ForeignTool)),
+        (json!([{"id":"x","type":"plan"}]), Some(Terminal::Protocol)),
         (json!("not a list"), Some(Terminal::Protocol)),
     ] {
         let mut h = Harness::new();
@@ -262,4 +263,84 @@ fn proposal_admission_uses_the_actual_working_state_sizes_and_context() {
         .events()
         .iter()
         .all(|e| matches!(e, Event::ToolLost { .. })));
+}
+
+#[test]
+fn codex_built_in_tools_are_named_tools_and_record_their_kind() {
+    for kind in ["webSearch", "commandExecution", "fileChange", "mcpToolCall", "imageView", "imageGeneration", "collabAgentToolCall", "laterToolCall"] {
+        let recorded = if kind == "laterToolCall" { "other_tool_call" } else { kind };
+        for (method, frame) in [
+            ("item/started", json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":kind}}})),
+            ("item/completed", json!({"method":"item/completed","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":kind}}})),
+            ("turn/completed", json!({"method":"turn/completed","params":{"threadId":"thread-1","turn":{"id":"turn-1","items":[{"id":"i","type":kind}],"status":"completed"}}})),
+        ] {
+            let mut h = Harness::new();
+            h.active();
+            h.input.frame(frame);
+            assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::ForeignTool), "{kind} {method}");
+            let detail = h.d().last_rejection().unwrap();
+            assert_eq!((detail.method, detail.class), (method, recorded), "{kind}");
+        }
+    }
+}
+
+#[test]
+fn a_name_is_present_only_as_a_non_empty_string() {
+    let ours = Tool::Solve.name();
+    // Reports: an empty or absent name is unrecognised activity.
+    for item in [
+        json!({"id":"c","type":"dynamicToolCall","namespace":"","tool":""}),
+        json!({"id":"c","type":"dynamicToolCall","namespace":"swbpipe","tool":""}),
+        json!({"id":"c","type":"dynamicToolCall","namespace":"","tool":ours}),
+        json!({"id":"c","type":"dynamicToolCall","namespace":null,"tool":ours}),
+    ] {
+        for frame in [
+            json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":item.clone()}}),
+            json!({"method":"turn/completed","params":{"threadId":"thread-1","turn":{"id":"turn-1","items":[item.clone()],"status":"completed"}}}),
+        ] {
+            let mut h = Harness::new();
+            h.active();
+            h.input.frame(frame);
+            assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::UnrecognisedTool), "{item}");
+        }
+    }
+    // Requests: a non-empty tool not ours (by namespace or catalog) is a named tool;
+    // a request naming no tool is malformed.
+    let request = |params: Value| {
+        let mut params = params;
+        let fields = json!({"threadId":"thread-1","turnId":"turn-1","callId":"call-q","arguments":{}});
+        params.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        json!({"id":130,"method":"item/tool/call","params":params})
+    };
+    for (params, expected) in [
+        (json!({"tool":"shell"}), Terminal::ForeignTool),
+        (json!({"namespace":null,"tool":"shell"}), Terminal::ForeignTool),
+        (json!({"namespace":"","tool":ours}), Terminal::ForeignTool),
+        (json!({"tool":ours}), Terminal::ForeignTool),
+        (json!({"namespace":"swbpipe","tool":""}), Terminal::Protocol),
+        (json!({"namespace":"swbpipe","tool":null}), Terminal::Protocol),
+    ] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(request(params.clone()));
+        assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(expected), "{params}");
+    }
+}
+
+#[test]
+fn an_over_bound_call_has_its_own_ending_and_other_refused_frames_are_protocol() {
+    let bound = Harness::new().d().policy.catalog.limits().argument_bytes as usize;
+    // The counted span is the raw arguments value, its two quotes included.
+    let call = |span: usize| json!({"id":140,"method":"item/tool/call","params":{
+        "namespace":"swbpipe","threadId":"thread-1","turnId":"turn-1","callId":"call-big",
+        "tool":Tool::Summary.name(),"arguments":"x".repeat(span - 2)}});
+    let mut h = Harness::new();
+    h.active();
+    h.input.frame(call(bound + 1));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::ArgumentBound));
+    // A tool call missing its arguments is refused by framing as malformed.
+    let mut h = Harness::new();
+    h.active();
+    h.input.frame(json!({"id":141,"method":"item/tool/call","params":{"namespace":"swbpipe","threadId":"thread-1","turnId":"turn-1","callId":"c","tool":Tool::Summary.name()}}));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
 }

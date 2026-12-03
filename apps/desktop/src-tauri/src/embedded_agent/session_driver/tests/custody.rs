@@ -53,11 +53,61 @@ fn observed_eof_or_read_fault_suppresses_already_queued_calls() {
         assert!(h.wait(|_| true).events.is_none());
     }
 }
+/// A cause Codex wrote just before its pipe ended is the ending; the calls read
+/// with it are still never dispatched.
+#[test]
+fn a_cause_written_just_before_the_pipe_ends_is_the_ending() {
+    let foreign = json!({"method":"item/completed","params":{"threadId":"thread-1","turnId":"turn-1",
+        "item":{"id":"i","type":"dynamicToolCall","namespace":"other","tool":"shell"}}});
+    let unnamed = json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1",
+        "item":{"id":"i","type":"dynamicToolCall"}}});
+    let built_in = json!({"method":"turn/completed","params":{"threadId":"thread-1",
+        "turn":{"id":"turn-1","items":[{"id":"i","type":"webSearch"}],"status":"completed"}}});
+    let remote = json!({"method":"remoteControl/status/changed","params":{"status":"connected"}});
+    let requested = json!({"id":"r","method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1",
+        "callId":"r","tool":"shell","arguments":{}}});
+    for (frame, expected, class) in [
+        (foreign, Terminal::ForeignTool, "foreign_name"),
+        (unnamed, Terminal::UnrecognisedTool, "unnamed"),
+        (built_in, Terminal::ForeignTool, "webSearch"),
+        (remote, Terminal::RemoteControl, "connected"),
+        (requested, Terminal::ForeignTool, "foreign_name"),
+    ] {
+        for fault in [false, true] {
+            let mut h = Harness::new();
+            h.active();
+            h.call("queued");
+            h.input.frame(frame.clone());
+            h.input.end(fault);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                if h.d().pump.observe().is_ok_and(|s| s.reader_io.is_some()) {
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let o = h.wait(|o| o.terminal.is_some());
+            if fault {
+                // A pipe that failed stops delivery of what it read: the transport's
+                // ending, unless the driver had already examined the cause.
+                assert!(matches!(o.terminal, Some(t) if t == Terminal::Io || t == expected), "{frame}");
+            } else {
+                // A clean end, as when Codex exits, leaves the cause it wrote to be read.
+                assert_eq!(o.terminal, Some(expected), "{frame}");
+                assert_eq!(h.d().last_rejection().unwrap().class, class, "{frame}");
+            }
+            // The queued call was read, never dispatched.
+            assert!(o.events.unwrap().events().is_empty(), "{frame}");
+        }
+    }
+}
 #[test]
 fn malformed_frame_fault_and_stop_are_separate_from_worker_completion() {
     for (frame, terminal) in [
-        // Framing requires an RPC object before Value materialization.
-        (json!([]), Terminal::Io),
+        // Framing requires an RPC object before Value materialization: a frame
+        // refused by rule is the supplier's protocol, not the transport.
+        (json!([]), Terminal::Protocol),
         // A valid RPC object with an unsolicited response reaches Protocol.
         (json!({"id":999,"result":{}}), Terminal::Protocol),
     ] {

@@ -466,7 +466,9 @@ impl Owner {
         }
     }
     fn availability(&mut self, paths: &Paths) -> Result<Value, Error> {
-        let visible = if self.live.is_some() {
+        // Only a running session holds its installation; a refused start still
+        // draining is not one, and the installation is shown again.
+        let visible = if self.live_index.is_some() {
             self.installation.as_ref().ok_or(Error::Session)?
         } else {
             let store = self.settings(paths)?;
@@ -918,8 +920,6 @@ impl Owner {
                 self.live
                     .as_mut()
                     .unwrap()
-                    .driver()
-                    .ok_or(Error::Session)?
                     .submit_text(&text)
                     .map_err(|_| Error::Session)?;
                 self.workspaces[i].turn_active = true;
@@ -2284,6 +2284,47 @@ mod tests {
         assert!(reopened.live.is_none());
         assert_eq!(call(&mut reopened, Action::Availability), saved);
         fs::remove_dir_all(stage).unwrap();
+    }
+    /// Gemini's round-two case: a start refused after the held file changed mid-launch
+    /// leaves a relay draining and the installation cleared. The panel's immediate
+    /// refresh must identify the installation again, not fail as a session in use.
+    #[test]
+    fn a_refused_start_still_draining_does_not_hold_the_installation() {
+        let stage = std::env::temp_dir().join(format!("swb-draining-{}", nonce().unwrap()));
+        let paths = || Paths { data: stage.clone() };
+        let mut owner = registered();
+        let call = |owner: &mut Owner, action| {
+            let backing = lease(owner);
+            owner.action("main", action, paths(), backing).unwrap()
+        };
+        let named = stage.join("removed-executable");
+        let shown = call(&mut owner, Action::SetInstallation { path: named });
+        let relay = {
+            let mut relay = super::super::http_relay::Relay::start(
+                &owner.registry,
+                super::super::loopback::Loopback::bind(&owner.registry).unwrap(),
+                super::super::relay_policy::Provider::new("http://127.0.0.1:9/v1").unwrap(),
+                None,
+            )
+            .unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while relay.poll().state != super::super::http_relay::State::Ready {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            relay
+        };
+        owner.live = Some(Live::draining(relay));
+        owner.live_index = None;
+        owner.installation = None;
+        assert_eq!(call(&mut owner, Action::Availability), shown);
+        let mut live = owner.live.take().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !live.joined() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = fs::remove_dir_all(stage);
     }
     #[test]
     #[ignore = "set SWBPIPE_CODEX_EXECUTABLE to the selected installation; only its contained version probe executes"]

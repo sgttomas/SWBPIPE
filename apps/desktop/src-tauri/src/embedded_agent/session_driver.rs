@@ -25,6 +25,8 @@ pub const DERIVED_BYTES: u64 = 2 * 1024 * 1024;
 const BASIS_BYTES: usize = 16 * 1024;
 /// Catalog v2 permits 16 concurrent calls, plus one turn-completion event.
 pub const MAX_EVENTS_PER_POLL: usize = 17;
+/// Bounded: at most this many queued frames are read for a cause at the pump's end.
+const DRAIN_STEPS: usize = 4096;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Configuration,
@@ -51,6 +53,8 @@ pub enum Terminal {
     ForeignTool,
     /// Codex reported tool activity naming no tool.
     UnrecognisedTool,
+    /// Codex sent a tool call whose arguments exceed the catalog's bound.
+    ArgumentBound,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Submission {
@@ -119,6 +123,32 @@ pub struct SessionDriver {
     session: Arc<Lease>,
 }
 impl SessionDriver {
+    /// Why the session ended, once it has.
+    pub fn terminal(&self) -> Option<Terminal> {
+        self.terminal
+    }
+    /// Why the pump's end ends the session. Frames read before it and not yet
+    /// examined are never dispatched; they are only read for a cause the person
+    /// is told, which Codex may have written just before it exited.
+    fn ending(&mut self, status: &stdio_pump::Status) -> Terminal {
+        let pipe = io_terminal(status);
+        // Only a clean end leaves what was read to examine; a failed pipe stops delivery.
+        if pipe != Terminal::Io || self.terminal.is_some() || status.fault.is_some() {
+            return pipe;
+        }
+        for _ in 0..DRAIN_STEPS {
+            let Ok(Some(frame)) = self.pump.try_receive() else { break };
+            if let Some((stop, detail)) = protocol::told_cause(&frame.raw) {
+                self.last_rejection = Some(detail);
+                return match stop {
+                    protocol::Stop::RemoteControl => Terminal::RemoteControl,
+                    protocol::Stop::ForeignTool => Terminal::ForeignTool,
+                    protocol::Stop::UnrecognisedTool => Terminal::UnrecognisedTool,
+                };
+            }
+        }
+        pipe
+    }
     pub fn last_rejection(&self) -> Option<protocol::RpcRejection> {
         self.last_rejection
     }
@@ -228,7 +258,8 @@ impl SessionDriver {
         }
         let status = self.pump.observe().map_err(map_fault)?;
         if ended(&status) {
-            self.close(Terminal::Io);
+            let why = self.ending(&status);
+            self.close(why);
             return Err(Refusal::Closed);
         }
         Ok(())
@@ -289,6 +320,14 @@ impl SessionDriver {
             return Err(Refusal::InvalidControl);
         }
         if self.link.engine.remote_control() != Some(RemoteControl::Disabled) {
+            self.last_rejection = Some(protocol::RpcRejection {
+                method: "turn/start",
+                code: None,
+                class: match self.link.engine.remote_control() {
+                    None => "no_status_before_first_turn",
+                    Some(status) => protocol::remote_word(status),
+                },
+            });
             self.close(Terminal::RemoteControl);
             return Err(Refusal::Closed);
         }
@@ -436,6 +475,9 @@ impl SessionDriver {
         let backing = self.input.take().expect("one signal per admitted frame");
         let mut events = Vec::new();
         if self.process(signal, &mut events).is_err() {
+            if let Some(detail) = self.policy.stop_detail() {
+                self.last_rejection = Some(detail);
+            }
             self.close(match self.policy.stop() {
                 Some(protocol::Stop::RemoteControl) => Terminal::RemoteControl,
                 Some(protocol::Stop::ForeignTool) => Terminal::ForeignTool,
@@ -464,7 +506,8 @@ impl SessionDriver {
     pub fn poll(&mut self) -> Result<Observation, Refusal> {
         let first = self.pump.observe().map_err(map_fault)?;
         if ended(&first) {
-            self.close(Terminal::Io);
+            let why = self.ending(&first);
+            self.close(why);
         }
         if self.terminal.is_some() {
             return Ok(Observation {
@@ -490,7 +533,8 @@ impl SessionDriver {
             }
         };
         if ended(&status) {
-            self.close(Terminal::Io);
+            let why = self.ending(&status);
+            self.close(why);
         }
         Ok(Observation {
             io: status,
@@ -501,6 +545,15 @@ impl SessionDriver {
                 batch
             },
         })
+    }
+}
+/// Why the pump ended: a frame refused by rule is the supplier's protocol, an
+/// over-bound tool call its own cause, anything else the transport.
+fn io_terminal(s: &stdio_pump::Status) -> Terminal {
+    match s.fault {
+        Some(stdio_pump::Fault::Frame) => Terminal::Protocol,
+        Some(stdio_pump::Fault::ArgumentBound) => Terminal::ArgumentBound,
+        _ => Terminal::Io,
     }
 }
 fn ended(s: &stdio_pump::Status) -> bool {

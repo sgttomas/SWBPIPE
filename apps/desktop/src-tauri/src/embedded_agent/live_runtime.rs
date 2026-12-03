@@ -36,6 +36,7 @@ pub(super) enum Error {
     RemoteControl,
     ForeignTool,
     UnrecognisedTool,
+    ArgumentBound,
     Cancelled,
 }
 impl Error {
@@ -65,6 +66,7 @@ impl Error {
             Self::RemoteControl => "supplier_remote_control",
             Self::ForeignTool => "supplier_tool_report",
             Self::UnrecognisedTool => "supplier_tool_unrecognised",
+            Self::ArgumentBound => "supplier_request_too_large",
             Self::Cancelled => "cancelled",
         }
     }
@@ -86,6 +88,20 @@ impl End {
             _ => None,
         }
     }
+    /// The ending recorded when the session's driver ends. A cause the panel states
+    /// stands whether or not the supplier has exited; otherwise, once it has exited,
+    /// its exit is the ending, since the pipe ended because it did.
+    fn on_driver_end(terminal: session_driver::Terminal, exited: Option<Option<i32>>, eof: bool) -> Self {
+        match exited {
+            Some(status) if !Self::told(terminal) => Self::SupplierExit(status),
+            _ => Self::driver(terminal, eof),
+        }
+    }
+    /// An ending whose cause the panel states, which no later exit replaces.
+    fn told(terminal: session_driver::Terminal) -> bool {
+        use session_driver::Terminal as T;
+        matches!(terminal, T::Protocol | T::RemoteControl | T::ForeignTool | T::UnrecognisedTool | T::ArgumentBound)
+    }
     fn driver(terminal: session_driver::Terminal, eof: bool) -> Self {
         match terminal {
             session_driver::Terminal::StopRequested => Self::Requested,
@@ -95,10 +111,14 @@ impl End {
             session_driver::Terminal::RemoteControl => Self::Failure(Error::RemoteControl),
             session_driver::Terminal::ForeignTool => Self::Failure(Error::ForeignTool),
             session_driver::Terminal::UnrecognisedTool => Self::Failure(Error::UnrecognisedTool),
+            session_driver::Terminal::ArgumentBound => Self::Failure(Error::ArgumentBound),
             _ => Self::Failure(Error::Transport),
         }
     }
 }
+/// How long after the supplier's exit its pipe may take to end, before the exit
+/// itself is recorded as the ending.
+const EXIT_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
 pub(super) enum StartError {
     Refused(Error),
     Partial(Error, Live),
@@ -112,6 +132,10 @@ pub(super) struct Live {
     stage: u8,
     stopped: bool,
     eof_only: bool,
+    /// When the supplier's exit was first observed, and its status. The session's
+    /// own ending is read first, for a short while, so that a cause the supplier
+    /// wrote just before it exited is the one recorded.
+    exited: Option<(std::time::Instant, Option<i32>)>,
     end: Option<End>,
     pub cleanup: Option<CleanupOutcome>,
 }
@@ -139,6 +163,7 @@ impl Live {
             stage: 0,
             stopped: false,
             eof_only: false,
+            exited: None,
             end: None,
             cleanup: None,
         };
@@ -253,6 +278,19 @@ impl Live {
     pub fn ready(&self) -> bool {
         self.stage == 3 && !self.stopped
     }
+    /// Sends the person's text. A submit the driver refuses because it ended the
+    /// session, as for remote control, records that ending at once.
+    pub fn submit_text(&mut self, text: &str) -> Result<session_driver::Submission, session_driver::Refusal> {
+        let driver = self.driver.as_mut().ok_or(session_driver::Refusal::Closed)?;
+        let result = driver.submit_text(text);
+        if let (Err(_), Some(terminal)) = (&result, driver.terminal()) {
+            if !self.stopped {
+                self.end = Some(End::driver(terminal, false));
+                self.stop();
+            }
+        }
+        result
+    }
     pub fn poll(&mut self) -> Result<Option<session_driver::EventBatch>, Error> {
         if !self.stopped && self.relay.offer_refused() {
             self.fail(Error::ToolOffer);
@@ -264,15 +302,16 @@ impl Live {
                 self.fail(Error::Observation);
                 return Err(Error::Observation);
             }
-            if scope.exit_observed && !self.stopped {
-                self.end = Some(End::SupplierExit(scope.exit_status_raw));
-                self.stop();
+            if scope.exit_observed && self.exited.is_none() {
+                self.exited = Some((std::time::Instant::now(), scope.exit_status_raw));
             }
         }
         if self.driver.is_none() {
+            self.settle_exit(true);
             return Ok(None);
         }
-        if self.stage == 0 && !self.stopped {
+        // Nothing more is asked of a supplier that has exited.
+        if self.stage == 0 && !self.stopped && self.exited.is_none() {
             match self
                 .driver
                 .as_mut()
@@ -287,7 +326,7 @@ impl Live {
                 }
             }
         }
-        if self.stage == 2 && !self.stopped {
+        if self.stage == 2 && !self.stopped && self.exited.is_none() {
             let cwd = self
                 .process
                 .as_ref()
@@ -316,8 +355,16 @@ impl Live {
         }
         let observation = match self.driver.as_mut().unwrap().poll() {
             Ok(value) => value,
-            Err(session_driver::Refusal::Busy) => return Ok(None),
+            Err(session_driver::Refusal::Busy) => {
+                self.settle_exit(false);
+                return Ok(None);
+            }
             Err(_) => {
+                if let Some((_, status)) = self.exited.filter(|_| !self.stopped) {
+                    self.end = Some(End::SupplierExit(status));
+                    self.stop();
+                    return Ok(None);
+                }
                 self.fail(Error::Transport);
                 return Err(Error::Transport);
             }
@@ -333,14 +380,45 @@ impl Live {
         }
         if let Some(terminal) = observation.terminal {
             if !self.stopped && !self.eof_only {
-                self.end = Some(End::driver(
+                self.end = Some(End::on_driver_end(
                     terminal,
+                    self.exited.map(|(_, status)| status),
                     observation.io.reader_io == Some(super::stdio_pump::IoEnd::Eof),
                 ));
                 self.stop();
             }
         }
+        self.settle_exit(false);
         Ok(observation.events)
+    }
+    /// Records the supplier's exit as the ending once the session's own ending has
+    /// had its grace to arrive, or at once when there is no session to read.
+    fn settle_exit(&mut self, now: bool) {
+        if let Some((at, status)) = self.exited {
+            if !self.stopped && (now || at.elapsed() >= EXIT_GRACE) {
+                self.end = Some(End::SupplierExit(status));
+                self.stop();
+            }
+        }
+    }
+    /// A start refused after its relay began, still draining: no driver and no process.
+    #[cfg(test)]
+    pub fn draining(relay: Relay) -> Self {
+        let mut live = Self {
+            driver: None,
+            process: None,
+            relay,
+            model: String::new(),
+            context_window: 0,
+            stage: 0,
+            stopped: false,
+            eof_only: false,
+            exited: None,
+            end: None,
+            cleanup: None,
+        };
+        live.stop();
+        live
     }
     #[cfg(any(test, feature = "native-smoke"))]
     pub fn request_eof(&mut self) {
@@ -452,5 +530,24 @@ mod tests {
             End::driver(session_driver::Terminal::Io, false).failure(),
             Some("transport")
         );
+    }
+    #[test]
+    fn a_stated_cause_is_never_lost_to_the_suppliers_exit() {
+        use session_driver::Terminal as T;
+        for (terminal, class) in [
+            (T::RemoteControl, "supplier_remote_control"),
+            (T::ForeignTool, "supplier_tool_report"),
+            (T::UnrecognisedTool, "supplier_tool_unrecognised"),
+            (T::ArgumentBound, "supplier_request_too_large"),
+            (T::Protocol, "protocol"),
+        ] {
+            for exited in [None, Some(Some(0)), Some(Some(1)), Some(None)] {
+                assert_eq!(End::on_driver_end(terminal, exited, true).failure(), Some(class), "{terminal:?} {exited:?}");
+            }
+        }
+        // The pipe ended because the supplier exited: its exit, with its status, is the ending.
+        assert_eq!(End::on_driver_end(T::Io, Some(Some(0)), true), End::SupplierExit(Some(0)));
+        assert_eq!(End::on_driver_end(T::Io, Some(Some(1)), true).failure(), Some("supplier_exit"));
+        assert_eq!(End::on_driver_end(T::Io, None, true), End::Eof);
     }
 }

@@ -44,6 +44,7 @@ function failureText(failure:string|null):string|null {
   case 'supplier_tool_offer_mismatch':return "Agent stopped: the tools Codex offered the model did not match SWBPIPE's catalog. If this happens again, choose another Codex installation. supplier_tool_offer_mismatch";
   case 'supplier_remote_control':return 'Agent stopped: Codex did not report that remote control is off. If this happens again, choose another Codex installation. supplier_remote_control';
   case 'supplier_tool_report':return 'Agent stopped: Codex named a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report';
+  case 'supplier_request_too_large':return 'Agent stopped: Codex sent a request larger than SWBPIPE accepts. Ask for the change in smaller parts. supplier_request_too_large';
   case 'supplier_tool_unrecognised':return 'Agent stopped: Codex reported tool activity that SWBPIPE does not recognise. If this happens again, choose another Codex installation. supplier_tool_unrecognised';
   case 'message_limit':return 'Conversation output exceeded the session limit. The agent stopped.';
   case 'protocol':return 'The agent protocol session ended with an error.';

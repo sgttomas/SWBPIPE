@@ -259,6 +259,8 @@ it('reports why the host ended the session for remote control or a tool outside 
  expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex did not report that remote control is off. If this happens again, choose another Codex installation. supplier_remote_control');
  act(()=>emit({failure:'supplier_tool_report'}));
  expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex named a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report');
+ act(()=>emit({failure:'supplier_request_too_large'}));
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex sent a request larger than SWBPIPE accepts. Ask for the change in smaller parts. supplier_request_too_large');
  act(()=>emit({failure:'supplier_tool_unrecognised'}));
  expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex reported tool activity that SWBPIPE does not recognise. If this happens again, choose another Codex installation. supplier_tool_unrecognised');
 });

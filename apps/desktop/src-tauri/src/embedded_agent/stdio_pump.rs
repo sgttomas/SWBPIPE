@@ -35,6 +35,10 @@ pub enum Fault {
     FirstSpawn,
     SecondSpawn,
     Read,
+    /// A frame read whole and refused by a framing rule.
+    Frame,
+    /// A tool call whose arguments exceed the catalog's bound.
+    ArgumentBound,
     Write,
     SerializeOrCap,
     ForbiddenMethod,
@@ -416,10 +420,16 @@ fn read_worker<R: Read>(mut reader: framing::Reader<R>, shared: Arc<Shared>) {
                     }
                 }
                 Ok(None) => break IoEnd::Eof,
-                Err(_) => {
+                Err(error) => {
+                    let fault = match error {
+                        framing::Error::Io => Fault::Read,
+                        framing::Error::Admission(_) => Fault::Admission,
+                        framing::Error::OverArgumentBound => Fault::ArgumentBound,
+                        framing::Error::Invalid(_) => Fault::Frame,
+                    };
                     let mut state = shared.lock();
-                    shared.fail(&mut state, Fault::Read);
-                    break IoEnd::Failed(Fault::Read);
+                    shared.fail(&mut state, fault);
+                    break IoEnd::Failed(fault);
                 }
             }
         }

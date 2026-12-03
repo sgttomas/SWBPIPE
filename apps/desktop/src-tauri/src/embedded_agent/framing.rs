@@ -20,14 +20,21 @@ const INSPECTION_ALLOWANCE: u64 = 64 * 1024;
 
 #[derive(Debug)]
 pub enum Error {
+    /// A frame refused by a rule: malformed, over a cap, or missing a member.
     Invalid(&'static str),
     Admission(SolveJobError),
+    /// The pipe itself failed, or ended inside a frame.
+    Io,
+    /// A tool call whose arguments exceed the catalog's argument bound.
+    OverArgumentBound,
 }
 impl fmt::Display for Error {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(message) => out.write_str(message),
             Self::Admission(_) => out.write_str("agent frame resource admission refused"),
+            Self::Io => out.write_str("agent pipe failed"),
+            Self::OverArgumentBound => out.write_str("agent tool arguments exceed the bound"),
         }
     }
 }
@@ -210,12 +217,13 @@ pub(super) fn member<'a>(raw: &'a str, field: &'static str) -> serde_json::Resul
     Span(field).deserialize(&mut serde_json::Deserializer::from_str(raw))
 }
 
+const OVER_CAP: &str = "agent payload byte cap exceeded";
 fn inspect_span(raw: &str, field: &'static str, cap: u64) -> Result<(), Error> {
     let span = member(raw, field)
         .map_err(|_| Error::Invalid("invalid agent payload envelope"))?
         .ok_or(Error::Invalid("missing agent payload"))?;
     if span.get().len() as u64 > cap {
-        return Err(Error::Invalid("agent payload byte cap exceeded"));
+        return Err(Error::Invalid(OVER_CAP));
     }
     Ok(())
 }
@@ -267,7 +275,10 @@ pub fn decode(
             let params = header
                 .params
                 .ok_or(Error::Invalid("missing agent tool parameters"))?;
-            inspect_span(params.get(), "arguments", limits.argument_bytes)?;
+            inspect_span(params.get(), "arguments", limits.argument_bytes).map_err(|error| match error {
+                Error::Invalid(OVER_CAP) => Error::OverArgumentBound,
+                other => other,
+            })?;
         }
     }
     let raw = std::str::from_utf8(payload)
@@ -340,13 +351,10 @@ impl<R: Read> Reader<R> {
             let chunk = self
                 .source
                 .fill_buf()
-                .map_err(|_| Error::Invalid("agent pipe read failed"))?;
+                .map_err(|_| Error::Io)?;
             if chunk.is_empty() {
-                return if self.buffer.is_empty() {
-                    Ok(None)
-                } else {
-                    Err(Error::Invalid("agent pipe ended with a partial frame"))
-                };
+                // A pipe that ends inside a frame failed; it refused nothing.
+                return if self.buffer.is_empty() { Ok(None) } else { Err(Error::Io) };
             }
             let newline = chunk.iter().position(|b| *b == b'\n');
             let take = newline.map_or(chunk.len(), |n| n + 1);
@@ -439,7 +447,7 @@ mod tests {
         assert!(decode(frame(bound).as_bytes(), &registry, limits).is_ok());
         assert!(matches!(
             decode(frame(bound + 1).as_bytes(), &registry, limits),
-            Err(Error::Invalid("agent payload byte cap exceeded"))
+            Err(Error::OverArgumentBound)
         ));
     }
 
@@ -454,7 +462,7 @@ mod tests {
         let (result, measured) = measure(|| decode(raw.as_bytes(), &registry, limits));
         assert!(matches!(
             result,
-            Err(Error::Invalid("agent payload byte cap exceeded"))
+            Err(Error::OverArgumentBound)
         ));
         assert!(measured.peak_priced < limits.argument_bytes);
         assert_eq!(registry.pool().reserved_total(), 0);

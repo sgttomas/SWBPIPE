@@ -109,6 +109,7 @@ pub(super) struct HostPolicy {
     confirmed: bool,
     calls: Vec<HeldCall>,
     stop: Option<Stop>,
+    stop_detail: Option<RpcRejection>,
 }
 
 impl HostPolicy {
@@ -122,34 +123,42 @@ impl HostPolicy {
             confirmed: false,
             calls: Vec::new(),
             stop: None,
+            stop_detail: None,
         }
     }
     /// The cause of the last refusal, if it was one the person is told.
     pub fn stop(&self) -> Option<Stop> {
         self.stop
     }
+    /// The recorded detail of the refusal that ended the session: which report, and
+    /// which kind of tool or name. Static words only, never supplier text.
+    pub fn stop_detail(&self) -> Option<RpcRejection> {
+        self.stop_detail
+    }
     fn refuse(&mut self, stop: Stop) -> Result<(), ()> {
         self.stop = Some(stop);
         Err(())
     }
-    /// One item of Codex's activity report: a message, reasoning, or a call to one of our tools.
-    fn reported_item(&mut self, item: &Value) -> Result<(), ()> {
-        match item.get("type").and_then(Value::as_str) {
-            Some("userMessage" | "agentMessage" | "reasoning") => Ok(()),
-            Some("dynamicToolCall") => match named_tool(item) {
-                None => self.refuse(Stop::UnrecognisedTool),
-                Some((NAMESPACE, tool)) if Tool::from_name(tool).is_some() => Ok(()),
-                Some(_) => self.refuse(Stop::ForeignTool),
-            },
-            _ => Err(()),
+    fn refuse_with(&mut self, stop: Stop, method: &'static str, class: &'static str) -> Result<(), ()> {
+        self.stop_detail = Some(RpcRejection { method, code: None, class });
+        self.refuse(stop)
+    }
+    /// One item of Codex's activity report: a message, reasoning, or a call to one of
+    /// our tools. Codex's own tools end the session as a named tool SWBPIPE does not
+    /// offer, recording their kind; any other unknown kind is a protocol failure.
+    fn reported_item(&mut self, method: &'static str, item: &Value) -> Result<(), ()> {
+        match item_verdict(item) {
+            Verdict::Allowed => Ok(()),
+            Verdict::Told(stop, class) => self.refuse_with(stop, method, class),
+            Verdict::Protocol => Err(()),
         }
     }
     /// The items a turn notification carries, when it carries any, are the same report.
-    fn summary_items(&mut self, json: &str) -> Result<(), ()> {
+    fn summary_items(&mut self, method: &'static str, json: &str) -> Result<(), ()> {
         let obj: Value = serde_json::from_str(json).map_err(|_| ())?;
         match obj.pointer("/turn/items") {
             None | Some(Value::Null) => Ok(()),
-            Some(Value::Array(items)) => items.iter().try_for_each(|item| self.reported_item(item)),
+            Some(Value::Array(items)) => items.iter().try_for_each(|item| self.reported_item(method, item)),
             Some(_) => Err(()),
         }
     }
@@ -185,7 +194,7 @@ impl HostPolicy {
                     remote_word(status)
                 );
                 if status != RemoteControl::Disabled {
-                    return self.refuse(Stop::RemoteControl);
+                    return self.refuse_with(Stop::RemoteControl, "remoteControl/status/changed", remote_word(status));
                 }
             }
             EmbeddedEvent::Call { call, tool, arguments } => {
@@ -193,7 +202,7 @@ impl HostPolicy {
                     return Err(());
                 }
                 let Some(tool) = Tool::from_name(&tool) else {
-                    return self.refuse(Stop::ForeignTool);
+                    return self.refuse_with(Stop::ForeignTool, "item/tool/call", "foreign_name");
                 };
                 let arguments: Value = serde_json::from_str(&arguments).map_err(|_| ())?;
                 if self.catalog.validate_input(tool, &arguments).is_err()
@@ -241,7 +250,7 @@ impl HostPolicy {
                     if status.as_deref() != Some("inProgress") || (self.turn.is_none() && !starting) {
                         return Err(());
                     }
-                    self.summary_items(&json)?;
+                    self.summary_items("turn/started", &json)?;
                     self.started(turn.ok_or(())?.0, false, events)?;
                 }
                 Method::TurnCompleted => {
@@ -252,7 +261,7 @@ impl HostPolicy {
                     let status = status
                         .filter(|s| matches!(s.as_str(), "completed" | "interrupted" | "failed"))
                         .ok_or(())?;
-                    self.summary_items(&json)?;
+                    self.summary_items("turn/completed", &json)?;
                     for c in &mut self.calls {
                         if c.call.turn.0 == id && !c.detached {
                             c.detached = true;
@@ -284,7 +293,8 @@ impl HostPolicy {
                             // Codex's own report of a tool call is checked against the catalog
                             // too, not only the calls it asks the host to run.
                             let reported: Value = serde_json::from_str(&json).map_err(|_| ())?;
-                            self.reported_item(reported.get("item").ok_or(())?)?;
+                            let word = if method == Method::ItemStarted { "item/started" } else { "item/completed" };
+                            self.reported_item(word, reported.get("item").ok_or(())?)?;
                             if method == Method::ItemCompleted && item.item_type.as_deref() == Some("agentMessage") {
                                 events.push(Event::MessageFinal {
                                     item_id: item.id,
@@ -303,8 +313,11 @@ impl HostPolicy {
             },
             // The engine refuses a call for its namespace or tool, its thread or turn, or its
             // bounds. Only the first is a tool outside the catalog.
-            EmbeddedEvent::Refused { method, json, .. } if method == "item/tool/call" && names_a_foreign_tool(&json) => {
-                return self.refuse(Stop::ForeignTool);
+            EmbeddedEvent::Refused { method, json, .. }
+                if method == "item/tool/call"
+                    && serde_json::from_str::<Value>(&json).is_ok_and(|params| names_a_foreign_tool(&params)) =>
+            {
+                return self.refuse_with(Stop::ForeignTool, "item/tool/call", "foreign_name");
             }
             EmbeddedEvent::Refused { .. }
             | EmbeddedEvent::Unheld { .. }
@@ -348,17 +361,82 @@ impl HostPolicy {
             .collect()
     }
 }
-/// The namespace and tool a reported call or a call request names, when it names both.
-fn named_tool(item: &Value) -> Option<(&str, &str)> {
-    Some((item.get("namespace")?.as_str()?, item.get("tool")?.as_str()?))
+/// A name is present only as a non-empty string.
+fn name<'a>(item: &'a Value, field: &str) -> Option<&'a str> {
+    item.get(field)?.as_str().filter(|name| !name.is_empty())
 }
-/// A call request the engine refused names a tool, and it is not one of ours. A request
-/// naming none is malformed, a protocol failure.
-fn names_a_foreign_tool(json: &str) -> bool {
-    let Ok(obj) = serde_json::from_str::<Value>(json) else {
-        return false;
+/// The namespace and tool a reported call names, when it names both.
+fn named_tool(item: &Value) -> Option<(&str, &str)> {
+    Some((name(item, "namespace")?, name(item, "tool")?))
+}
+/// A call request the engine refused names a tool, and it is not one of ours: its
+/// namespace is absent, empty or another's, or its tool is not in the catalog. A
+/// request naming no tool is malformed, a protocol failure.
+fn names_a_foreign_tool(params: &Value) -> bool {
+    name(params, "tool").is_some_and(|tool| name(params, "namespace") != Some(NAMESPACE) || Tool::from_name(tool).is_none())
+}
+enum Verdict {
+    Allowed,
+    Told(Stop, &'static str),
+    Protocol,
+}
+/// One item of Codex's activity report: a message, reasoning, or a call to one of our
+/// tools is allowed. Codex's own tools are named tools SWBPIPE does not offer, with
+/// their kind; a call naming no tool is unrecognised; any other kind is a protocol failure.
+fn item_verdict(item: &Value) -> Verdict {
+    match item.get("type").and_then(Value::as_str) {
+        Some("userMessage" | "agentMessage" | "reasoning") => Verdict::Allowed,
+        Some("dynamicToolCall") => match named_tool(item) {
+            None => Verdict::Told(Stop::UnrecognisedTool, "unnamed"),
+            Some((NAMESPACE, tool)) if Tool::from_name(tool).is_some() => Verdict::Allowed,
+            Some(_) => Verdict::Told(Stop::ForeignTool, "foreign_name"),
+        },
+        Some(kind) => builtin_tool(kind).map_or(Verdict::Protocol, |kind| Verdict::Told(Stop::ForeignTool, kind)),
+        None => Verdict::Protocol,
+    }
+}
+/// A cause the person is told, in one raw frame Codex sent, read without the session's
+/// state and without dispatching anything. Used for frames read before the pipe ended.
+pub fn told_cause(raw: &str) -> Option<(Stop, RpcRejection)> {
+    let frame: Value = serde_json::from_str(raw).ok()?;
+    let params = frame.get("params")?;
+    let told = |stop, method: &'static str, class| Some((stop, RpcRejection { method, code: None, class }));
+    let report = |method: &'static str, item: &Value| match item_verdict(item) {
+        Verdict::Told(stop, class) => told(stop, method, class),
+        _ => None,
     };
-    named_tool(&obj).is_some_and(|(namespace, tool)| namespace != NAMESPACE || Tool::from_name(tool).is_none())
+    match frame.get("method")?.as_str()? {
+        "remoteControl/status/changed" => match params.get("status")?.as_str()? {
+            "disabled" => None,
+            "connecting" => told(Stop::RemoteControl, "remoteControl/status/changed", "connecting"),
+            "connected" => told(Stop::RemoteControl, "remoteControl/status/changed", "connected"),
+            "errored" => told(Stop::RemoteControl, "remoteControl/status/changed", "errored"),
+            _ => told(Stop::RemoteControl, "remoteControl/status/changed", "unrecognized"),
+        },
+        "item/started" => report("item/started", params.get("item")?),
+        "item/completed" => report("item/completed", params.get("item")?),
+        "turn/started" => params.pointer("/turn/items")?.as_array()?.iter().find_map(|i| report("turn/started", i)),
+        "turn/completed" => params.pointer("/turn/items")?.as_array()?.iter().find_map(|i| report("turn/completed", i)),
+        "item/tool/call" if names_a_foreign_tool(params) => told(Stop::ForeignTool, "item/tool/call", "foreign_name"),
+        _ => None,
+    }
+}
+/// Codex's own tool items, by kind: its built-in tools, and any kind it names a tool call.
+fn builtin_tool(kind: &str) -> Option<&'static str> {
+    const BUILT_IN: [&str; 7] = [
+        "commandExecution",
+        "fileChange",
+        "mcpToolCall",
+        "webSearch",
+        "imageView",
+        "imageGeneration",
+        "collabAgentToolCall",
+    ];
+    BUILT_IN
+        .iter()
+        .copied()
+        .find(|known| *known == kind)
+        .or_else(|| kind.ends_with("ToolCall").then_some("other_tool_call"))
 }
 fn message(json: &str, path: &str) -> Result<String, ()> {
     let obj: Value = serde_json::from_str(json).map_err(|_| ())?;
@@ -368,7 +446,6 @@ fn message(json: &str, path: &str) -> Result<String, ()> {
         .map(str::to_owned)
         .ok_or(())
 }
-#[cfg(any(test, feature = "native-smoke"))]
 pub(super) fn remote_word(status: RemoteControl) -> &'static str {
     match status {
         RemoteControl::Disabled => "disabled",
