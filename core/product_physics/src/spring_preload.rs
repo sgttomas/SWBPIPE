@@ -1,10 +1,11 @@
 //! Variable spring preload (DEL-04-03 REQ-014; DEL-04-11 REQ-014).
 //!
-//! A variable spring hanger is a spring of its entered rate on its stiffness
-//! DOF plus its entered `cold_load` as a constant force on the pipe along the
-//! positive axis of that DOF at its node, in every load case. It then carries
-//! F_cold - k*(u - g), u its DOF's displacement from the drawn geometry and g
-//! its base's displacement (zero unless the case moves it).
+//! A variable spring hanger is a spring of its entered rate plus its entered
+//! `cold_load` as a constant force on the pipe along its line of action at its
+//! node, in every load case: its record's direction (the way it pushes the
+//! pipe), or the positive axis of its stiffness DOF where the record has none.
+//! It then carries F_cold - k*n.(u - g), u the node's displacement from the
+//! drawn geometry and g its base's displacement (zero unless the case moves it).
 //!
 //! [`dispositions`] is the one decision: which springs apply their cold load
 //! and, for each that does not, why. Every site reads it: the case ledger

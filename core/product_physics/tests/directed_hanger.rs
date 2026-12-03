@@ -134,10 +134,14 @@ fn compare(envelope: &Value, case: &Value, what: &str) {
         _ => "constant_effort_support_applied_load",
     };
     assert_close(value(envelope, applied_kind, "H-3", None), expected["applied_force_along_n_n"].as_f64().unwrap(), &format!("{what} applied"));
-    // A skewed record publishes its force along n as its along-direction row.
+    // A skewed record publishes its force along n as its along-direction row: an inclined
+    // variable spring hanger its spring force, an inclined constant-effort hanger its constant
+    // force (it never enters the basis, but the model-bound reader requires the row of every
+    // skewed record that publishes component rows). The value is the frozen reference's
+    // `hanger_force_along_n_n` for the case.
     let along = rows(envelope, "support_reaction_along_direction_v1", "H-3", None);
     let skewed = case["hanger"]["unit_direction"].as_array().unwrap().iter().filter(|c| c.as_f64().unwrap() != 0.0).count() > 1;
-    if skewed && case["hanger"]["kind"] == "variable_spring_hanger" {
+    if skewed {
         assert_eq!(along.len(), 1, "{what} along-direction row");
         assert_close(along[0]["value"].as_f64().unwrap(), expected["hanger_force_along_n_n"].as_f64().unwrap(), &format!("{what} along"));
     } else {
@@ -410,5 +414,35 @@ fn a_directed_constant_effort_row_on_the_exact_route_states_its_direction() {
         assert_eq!(applied[0]["metadata"]["location"], "N3:direction applied load", "{what}");
         let verdict = reader_verdict::validate("pressure", &envelope, Some(&document["model"]), None);
         assert_eq!(verdict["ok"], true, "{what}: {verdict:#}");
+    }
+}
+
+/// The decisive path a consumer takes: every directed case's result, solved at the unit,
+/// tiny and very tiny scales of its authored direction, is accepted by the model-bound
+/// reader that every consumer applies, with the real model, in both modes, on the
+/// pressure-free route (and the axis-aligned case on the exact route as well). Before the
+/// along-direction row of a skewed constant-effort hanger was published, DA-CE was refused
+/// here by `ALONG_DIRECTION_MISSING` although its rows matched the reference.
+#[test]
+fn every_directed_result_is_accepted_by_the_model_bound_reader() {
+    let reference = directed();
+    for id in CASES {
+        let case = case(&reference, id);
+        let inclined = case["hanger"]["unit_direction"].as_array().unwrap().iter().filter(|c| c.as_f64().unwrap() != 0.0).count() > 1;
+        for scale in [1.0, 1.0e-160, 1.0e-200] {
+            for route in [Route::PressureFree, Route::Exact] {
+                if inclined && matches!(route, Route::Exact) {
+                    continue; // an inclined hanger is refused on the exact route (LIM-054)
+                }
+                let document = with_direction(&case, scaled_direction(&case, scale), route);
+                let reader = if matches!(route, Route::Exact) { "pressure" } else { "preview-physics" };
+                for mode in MODES {
+                    let what = format!("{id} x{scale:e} {route:?} {mode:?}");
+                    let envelope = solved(&document, mode, &what);
+                    let verdict = reader_verdict::validate(reader, &envelope, Some(&document["model"]), None);
+                    assert_eq!(verdict["ok"], true, "{what}: {verdict:#}");
+                }
+            }
+        }
     }
 }
