@@ -891,22 +891,77 @@ fn the_render_of_a_placed_input_peak_on_the_larger_standing_witness() {
     println!("render_placed peak on {}: peak_requested {} bytes, peak_priced {} bytes; HTML {html} bytes, print {} bytes", w.name, measured.peak_requested, measured.peak_priced, reply["print_byte_count"]);
     assert!(reply.get("html").is_none());
     // The reply's own step, in its round-one form (the whole outcome serialized, its HTML copied,
-    // then removed) and in its round-two form (the HTML taken out first), on this render's outcome.
-    let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, &by_handle_args(&w, &live, &skeleton, &control)).unwrap();
-    let mut placed = place_args(&mut decoded, &live.registry, &mut lease).unwrap();
-    control_placed(&mut placed.input, &placed.request).unwrap();
-    let mut outcome = open_pipe_stress_report_renderer::render_calculation_report(&open_pipe_stress_report_renderer::decode_renderable_report_input(placed.input).unwrap());
+    // then removed) and in its round-two form (the HTML taken out first), on this witness's
+    // outcome. A test in this crate does not name the renderer (the reach scan's
+    // `SHELL_TEST_CALLERS`): the outcome is today's reply, which the decisive comparison holds
+    // equal to the render by handle's, read back member by member.
+    let (today, _) = today(&w, None);
+    let mut outcome = outcome_of(&today.unwrap());
+    assert_eq!(outcome.html.len() as u64, html);
     let (_, round_one) = crate::ingress::counting::measure(|| {
         let mut reply = serde_json::to_value(&outcome).unwrap();
         reply.as_object_mut().unwrap().remove("html");
         reply
     });
-    let (_, round_two) = crate::ingress::counting::measure(|| {
-        drop(std::mem::take(&mut outcome.html));
-        serde_json::to_value(&outcome).unwrap()
-    });
+    // Round two takes the HTML out before it serializes, and frees it; what the serialization
+    // then allocates is measured from zero after that, so the figure does not depend on how much
+    // the freed buffer happened to hold beyond the HTML (its capacity).
+    let taken = std::mem::take(&mut outcome.html);
+    drop(taken);
+    let (_, round_two) = crate::ingress::counting::measure(|| serde_json::to_value(&outcome).unwrap());
     println!("reply step peak: round one {} bytes, round two {} bytes", round_one.peak_requested, round_two.peak_requested);
+    // The HTML is the difference: copied into the reply and then removed in round one, never
+    // copied in round two.
     assert!(round_two.peak_requested + html <= round_one.peak_requested);
+}
+
+/// The render outcome today's reply serializes (today's reply is the outcome's members and the
+/// derived print view), read back member by member.
+fn outcome_of(today: &Value) -> open_pipe_stress_report_renderer::RenderOutcome {
+    let text = |value: &Value| value.as_str().unwrap().to_string();
+    let texts = |value: &Value| value.as_array().unwrap().iter().map(text).collect::<Vec<_>>();
+    let diagnostics = |value: &Value| {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| open_pipe_stress_report_renderer::OutcomeDiagnostic { code: text(&d["code"]), severity: text(&d["severity"]), message: text(&d["message"]) })
+            .collect::<Vec<_>>()
+    };
+    let findings = |value: &Value| {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| open_pipe_stress_report_renderer::OutcomeFinding {
+                finding_id: text(&f["finding_id"]),
+                code: text(&f["code"]),
+                severity: text(&f["severity"]),
+                path: text(&f["path"]),
+                line: f["line"].as_u64().unwrap() as usize,
+                column: f["column"].as_u64().unwrap() as usize,
+                excerpt: text(&f["excerpt"]),
+                message: text(&f["message"]),
+                blocking: f["blocking"].as_bool().unwrap(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let outcome = open_pipe_stress_report_renderer::RenderOutcome {
+        html: text(&today["html"]),
+        sha256_hex: text(&today["sha256_hex"]),
+        export_blocked: today["export_blocked"].as_bool().unwrap(),
+        blocking_reasons: texts(&today["blocking_reasons"]),
+        report_validation_diagnostics: diagnostics(&today["report_validation_diagnostics"]),
+        section_validation_diagnostics: diagnostics(&today["section_validation_diagnostics"]),
+        pre_render_findings: findings(&today["pre_render_findings"]),
+        post_render_findings: findings(&today["post_render_findings"]),
+        content_withheld: today.get("content_withheld").and_then(Value::as_bool).unwrap_or(false),
+    };
+    // Read back whole: the outcome serializes to today's reply without its print view.
+    let mut members = today.clone();
+    members.as_object_mut().unwrap().remove("derived_print_html");
+    assert_eq!(serde_json::to_value(&outcome).unwrap(), members);
+    outcome
 }
 
 /// Round two of PR 695 (both readers): the per-entry check names an entry in positional form,
