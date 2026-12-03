@@ -1,134 +1,222 @@
-//! A hanger's axis and the record that carries it (DEL-04-03 REQ-014, DEL-04-11
-//! REQ-014). A hanger's axis is its stiffness DOF (a variable spring hanger) or
-//! its single translational restraint (a constant-effort hanger), and its load
-//! acts along the positive axis of that DOF. A `direction` is not an input of a
-//! hanger: a record that carries a hanger member and a direction is refused by
-//! name before any solve (`SUPPORT_DIRECTION_RECORD_UNSUPPORTED`), whatever the
-//! direction's sign or axis and whatever the record's family, with the one
-//! message that says what to enter instead. The refusal names the record and
-//! publishes no result row. A hanger-family record with no hanger member keeps
-//! the family's own refusal.
+//! A hanger whose record carries a direction (DEL-04-03 REQ-014, DEL-04-11 REQ-014),
+//! against the frozen independent reference
+//! `validation/references/hanger_sizing/preload_directed.json` (D-A; generator
+//! `generate_preload_directed.py`, standard library only, imports no product code).
+//! Nothing here derives an expectation from product code.
 //!
-//! Model P-A of the frozen preload reference (`validation/references/hanger_sizing/
-//! preload.json`), with SH-3 authored in each form, on both routes and both
-//! modes; the control without a direction compares with the reference's own
-//! expected values. Invented data.
+//! n, the unit vector of the record's direction, is the direction in which the hanger
+//! pushes the pipe. A variable spring hanger is a spring of rate k along n plus its cold
+//! load F_cold n on the pipe at its node, in every case; its published force is
+//! F_cold - k n.(u - g), acting along n. A constant-effort hanger is its force F n with
+//! no stiffness. The four reference cases: (a) DA-INCLINED, a spring hanger along
+//! (1, 0, 1)/sqrt(2); (b) DA-DOWN, an axis-aligned spring hanger whose direction is
+//! {0, 0, -1}; (c) DA-CE, a constant-effort hanger along (3, 0, 4)/5; (d) DA-ACROSS, (a)'s
+//! hanger loaded only across n. Each is authored as a one-case document from the
+//! reference's own inputs and solved on the pressure-free route in both modes, and (b)
+//! also on the exact route, where an axis-aligned direction of either sign is built.
+//! Compared, at 1e-9 relative with a 1e-12 absolute floor (the hanger-sizing reference
+//! tests' tolerance): every node's UX and UZ, the hanger's published force by component
+//! (Fx, Fy, Fz), its along-direction row where the record is skewed, its applied force,
+//! and the published forces of S-1 and S-5 (Fz) and G-1 (Fx).
+//!
+//! An inclined (skewed) hanger has the reach of every skewed restraint: it is refused on
+//! a document with a pressure contract, in a model with a nonlinear support, and under
+//! force scaling, by the existing skew codes, shown here by code.
+//!
+//! A mismatch is the product's to fix; the reference is never altered and the tolerance
+//! never loosened.
 
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 #[path = "common/spring_preload_model.rs"]
 mod model;
 use model::*;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const DIRECTION_REFUSED: &str = "SUPPORT_DIRECTION_RECORD_UNSUPPORTED";
-const HANGER_REASON: &str = "is not an input of a hanger: a hanger acts along the positive axis of its stiffness DOF (or of its single translational restraint); remove the direction and enter that axis (UX, UY or UZ) as the hanger's stiffness DOF or restraint.";
-const FAMILY_REASON: &str = "is admitted only on an explicit line_stop, spring or snubber family.";
-const DIRECTIONS: [[f64; 3]; 5] = [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 1.0]];
+const DIRECTED: &str = include_str!("../../../validation/references/hanger_sizing/preload_directed.json");
+const SUMS: &str = include_str!("../../../validation/references/hanger_sizing/SHA256SUMS");
+const CASES: [&str; 4] = ["DA-INCLINED", "DA-DOWN", "DA-CE", "DA-ACROSS"];
 
 fn solve(document: &Value, mode: PreviewSolverMode) -> Value {
     serde_json::to_value(run_linear_static_preview_value_with_mode(document.clone(), mode).expect("the entry accepts the document")).unwrap()
 }
 
-/// A reference case's document with SH-3 rewritten by `edit`.
-fn with_sh3(route: Route, edit: impl Fn(&mut Value)) -> Value {
-    let mut document = document("PA-WT", route, MODEL_SCHEMA_VERSION);
-    assert_eq!(document["model"]["supports"][4]["id"], "SH-3", "SH-3 is supports[4]");
-    edit(&mut document["model"]["supports"][4]);
+fn directed() -> Value {
+    serde_json::from_str(DIRECTED).unwrap()
+}
+
+fn case(reference: &Value, id: &str) -> Value {
+    reference["cases"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("no case {id}")).clone()
+}
+
+/// The hanger record the case states, at N3, with its authored direction.
+fn hanger(case: &Value) -> Value {
+    let h = &case["hanger"];
+    let refs = |mut record: Value| {
+        record["hanger"]["source_reference"] = json!("invented directed hanger reference");
+        record["hanger"]["manufacturer_reference"] = json!("invented_no_catalog");
+        record["hanger"]["load_side_review_reference"] = json!("invented_review");
+        record["direction"] = h["authored_direction"].clone();
+        record["provenance"] = json!(PROV);
+        record
+    };
+    match h["kind"].as_str().unwrap() {
+        "variable_spring_hanger" => {
+            let k = h["stiffness_n_per_m"].as_f64().unwrap();
+            let cold = h["cold_load_n"].as_f64().unwrap();
+            refs(json!({"id": "H-3", "node": "N3", "family": "variable_spring_hanger", "restraints": ["UZ"],
+                "hanger": {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UZ", "value": q(k, "N/m")},
+                    "installed_load": q(cold, "N"), "cold_load": q(cold, "N"), "hot_load": q(cold, "N"),
+                    "travel_range": q(0.05, "m")}}))
+        }
+        "constant_effort_support" => {
+            let force = h["constant_load_n"].as_f64().unwrap();
+            refs(json!({"id": "H-3", "node": "N3", "family": "constant_effort_support", "restraints": ["UZ"],
+                "hanger": {"hanger_type": "constant_effort_support", "constant_load": q(force, "N"), "travel_range": q(0.05, "m")}}))
+        }
+        other => panic!("hanger kind {other}"),
+    }
+}
+
+/// The case's one-case document on `route`: P-A's span and section (the preload
+/// reference's PA-EMPTY, which carries no load of its own), SH-3 replaced by the case's
+/// hanger H-3, and the case's stored loads as nodal forces along global X or Z.
+fn case_document(case: &Value, route: Route) -> Value {
+    let mut document = document("PA-EMPTY", route, MODEL_SCHEMA_VERSION);
+    let m = &mut document["model"];
+    let supports = m["supports"].as_array_mut().unwrap();
+    supports.retain(|s| s["id"] != "SH-3");
+    supports.push(hanger(case));
+    let loads: Vec<Value> = case["loads"].as_array().unwrap().iter().map(|l| {
+        let axis = match l["direction"].as_str().unwrap() { "+X" => "global_x", "+Z" => "global_z", other => panic!("{other}") };
+        json!({"id": l["id"], "category": "concentrated_force", "target": {"type": "node", "node": l["node"]},
+            "direction": axis, "magnitude": q(l["value_n"].as_f64().unwrap(), "N"), "dimension": "force", "provenance": PROV})
+    }).collect();
+    m["load_cases"][0]["primitive_loads"] = Value::Array(loads);
     document
 }
 
-/// SH-3 as a constant-effort hanger of the given family, holding the reference's cold load.
-fn constant_effort(sh3: &mut Value, family: &str) {
-    *sh3 = json!({"id": "SH-3", "node": "N3", "family": family, "restraints": ["UZ"],
-        "hanger": {"hanger_type": "constant_effort_support", "constant_load": q(6000.0, "N"),
-            "travel_range": q(0.05, "m"), "source_reference": "invented"},
-        "provenance": PROV});
+fn solved(document: &Value, mode: PreviewSolverMode, what: &str) -> Value {
+    let envelope = solve(document, mode);
+    assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:#?}", envelope["diagnostics"]);
+    assert!(!envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["severity"] == "blocking"), "{what}");
+    envelope
 }
 
-fn direction(sh3: &mut Value, [x, y, z]: [f64; 3]) {
-    sh3["direction"] = json!({"x": x, "y": y, "z": z});
+/// The one published row of `kind` for `entity` (component `component` when given), in N or m.
+fn value(envelope: &Value, kind: &str, entity: &str, component: Option<&str>) -> f64 {
+    let found = rows(envelope, kind, entity, component);
+    assert_eq!(found.len(), 1, "{kind} {entity} {component:?}: {} rows", found.len());
+    let scale = match found[0]["unit"].as_str().unwrap() { "m" | "N" => 1.0, "mm" => 1e-3, "kN" => 1e3, other => panic!("unit {other}") };
+    found[0]["value"].as_f64().unwrap() * scale
 }
 
-/// The document is refused by `code` naming SH-3, with `reason`, and publishes no row.
-fn refused(document: &Value, code: &str, reason: &str, what: &str) {
-    let message = format!("supports[4].direction of support `SH-3` {reason}");
+fn compare(envelope: &Value, case: &Value, what: &str) {
+    let expected = &case["expected"];
+    for (node, u) in expected["u_nodes_m"].as_object().unwrap() {
+        assert_close(value(envelope, "global_nodal_displacement_x", node, None), u["ux"].as_f64().unwrap(), &format!("{what} ux {node}"));
+        assert_close(value(envelope, "global_nodal_displacement_z", node, None), u["uz"].as_f64().unwrap(), &format!("{what} uz {node}"));
+    }
+    for (component, force) in expected["hanger_force_components_n"].as_object().unwrap() {
+        let observed = value(envelope, "support_reaction_component_v2", "H-3", Some(component));
+        assert_close(observed, force.as_f64().unwrap(), &format!("{what} H-3 {component}"));
+    }
+    for (support, components) in expected["support_force_n"].as_object().unwrap() {
+        for (component, force) in components.as_object().unwrap() {
+            let observed = value(envelope, "support_reaction_component_v2", support, Some(component));
+            assert_close(observed, force.as_f64().unwrap(), &format!("{what} {support} {component}"));
+        }
+    }
+    let applied_kind = match case["hanger"]["kind"].as_str().unwrap() {
+        "variable_spring_hanger" => APPLIED,
+        _ => "constant_effort_support_applied_load",
+    };
+    assert_close(value(envelope, applied_kind, "H-3", None), expected["applied_force_along_n_n"].as_f64().unwrap(), &format!("{what} applied"));
+    // A skewed record publishes its force along n as its along-direction row.
+    let along = rows(envelope, "support_reaction_along_direction_v1", "H-3", None);
+    let skewed = case["hanger"]["unit_direction"].as_array().unwrap().iter().filter(|c| c.as_f64().unwrap() != 0.0).count() > 1;
+    if skewed && case["hanger"]["kind"] == "variable_spring_hanger" {
+        assert_eq!(along.len(), 1, "{what} along-direction row");
+        assert_close(along[0]["value"].as_f64().unwrap(), expected["hanger_force_along_n_n"].as_f64().unwrap(), &format!("{what} along"));
+    } else {
+        assert!(along.is_empty(), "{what}: no along-direction row");
+    }
+}
+
+#[test]
+fn the_reference_is_the_frozen_bytes() {
+    let digest: String = Sha256::digest(DIRECTED.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let line = SUMS.lines().find(|l| l.ends_with("  preload_directed.json")).expect("SHA256SUMS lists preload_directed.json");
+    assert_eq!(&line[..64], digest);
+}
+
+/// Cases (a) to (d) on the pressure-free route, both modes.
+#[test]
+fn every_directed_case_agrees_with_the_reference_on_the_pressure_free_route() {
+    let reference = directed();
+    for id in CASES {
+        let case = case(&reference, id);
+        for mode in MODES {
+            let what = format!("{id} PF {mode:?}");
+            let envelope = solved(&case_document(&case, Route::PressureFree), mode, &what);
+            compare(&envelope, &case, &what);
+        }
+    }
+}
+
+/// Case (b), an axis-aligned hanger pushing along -Z, on the exact route, both modes.
+#[test]
+fn the_axis_aligned_hanger_pushing_along_minus_z_agrees_on_the_exact_route() {
+    let reference = directed();
+    let case = case(&reference, "DA-DOWN");
+    for mode in MODES {
+        let what = format!("DA-DOWN EX {mode:?}");
+        let envelope = solved(&case_document(&case, Route::Exact), mode, &what);
+        compare(&envelope, &case, &what);
+    }
+}
+
+/// The document is refused by `code`, naming the case or H-3, with no published row.
+fn refused_by(document: &Value, code: &str, what: &str) {
     for mode in MODES {
         let envelope = solve(document, mode);
         let what = format!("{what} {mode:?}");
         assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}");
         assert_eq!(envelope["results"].as_array().map(Vec::len), Some(0), "{what}");
-        let named: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == code).collect();
-        assert_eq!(named.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
-        assert_eq!(named[0]["severity"], "blocking", "{what}");
-        assert_eq!(named[0]["affected_refs"], json!(["SH-3"]), "{what}");
-        assert_eq!(named[0]["message"], message, "{what}");
+        let codes: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| &d["code"]).collect();
+        assert!(codes.contains(&&json!(code)), "{what}: {codes:?}");
     }
 }
 
-/// A variable spring hanger with any direction, of either sign, along its stiffness DOF
-/// or another axis, or skewed: refused by name, on the `spring` and `line_stop` families
-/// (on which a direction is otherwise admitted), on its own families, and on a family on
-/// which no direction is admitted.
+/// An inclined hanger has the reach of every skewed restraint (DEL-04-03 skew-restraints
+/// §2.2): refused on a document with a pressure contract, in a model with a nonlinear
+/// support, and under force scaling, by the existing skew codes.
 #[test]
-fn a_variable_spring_hanger_with_a_direction_is_refused_by_name() {
-    for route in ROUTES {
-        for family in ["spring", "line_stop"] {
-            for d in DIRECTIONS {
-                let document = with_sh3(route, |sh3| {
-                    sh3["family"] = json!(family);
-                    direction(sh3, d);
-                });
-                refused(&document, DIRECTION_REFUSED, HANGER_REASON, &format!("{family} {d:?} {route:?}"));
-            }
-        }
-        for family in ["variable_spring_hanger", "spring_hanger", "anchor"] {
-            let document = with_sh3(route, |sh3| {
-                sh3["family"] = json!(family);
-                direction(sh3, [0.0, 0.0, -1.0]);
-            });
-            refused(&document, DIRECTION_REFUSED, HANGER_REASON, &format!("{family} {route:?}"));
-        }
+fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
+    let reference = directed();
+    let inclined = case(&reference, "DA-INCLINED");
+    refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined, exact route");
+    let mut nonlinear = case_document(&inclined, Route::PressureFree);
+    nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
+        "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
+    refused_by(&nonlinear, "SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED", "inclined, nonlinear model");
+    // A cold load of 1e-307 N, with no other load: the ordinary formation leaves the
+    // binary64 range, and force scaling is not built for skewed restraints.
+    let mut scaled = case_document(&inclined, Route::PressureFree);
+    scaled["model"]["load_cases"][0]["primitive_loads"] = json!([]);
+    let h3 = scaled["model"]["supports"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "H-3").unwrap();
+    for field in ["installed_load", "cold_load", "hot_load"] {
+        h3["hanger"][field] = q(1.0e-307, "N");
     }
+    refused_by(&scaled, "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "inclined, force scaled");
 }
 
-/// A constant-effort hanger with a direction is refused by the same message on its own
-/// family and on the `spring` and `line_stop` families.
+/// The control: P-A's hanger with no direction solves as the preload reference states,
+/// on both routes and modes, byte for byte as before the direction was admitted.
 #[test]
-fn a_constant_effort_hanger_with_a_direction_is_refused_by_name() {
-    for route in ROUTES {
-        for family in ["constant_effort_support", "spring", "line_stop"] {
-            for d in DIRECTIONS {
-                let document = with_sh3(route, |sh3| {
-                    constant_effort(sh3, family);
-                    direction(sh3, d);
-                });
-                refused(&document, DIRECTION_REFUSED, HANGER_REASON, &format!("constant-effort on {family} {d:?} {route:?}"));
-            }
-        }
-    }
-}
-
-/// A hanger-family record with no hanger member keeps the family's refusal of a direction
-/// (its missing hanger is refused on its own as SPRING_HANGER_DATA_MISSING).
-#[test]
-fn a_hanger_family_record_without_a_hanger_keeps_the_family_refusal() {
-    for route in ROUTES {
-        for family in ["variable_spring_hanger", "constant_effort_support"] {
-            let document = with_sh3(route, |sh3| {
-                *sh3 = json!({"id": "SH-3", "node": "N3", "family": family, "restraints": ["UZ"], "provenance": PROV});
-                direction(sh3, [0.0, 0.0, 1.0]);
-            });
-            refused(&document, DIRECTION_REFUSED, FAMILY_REASON, &format!("{family} without a hanger {route:?}"));
-        }
-    }
-}
-
-/// The control: SH-3 as the reference authors it, with no direction, solves and agrees
-/// with the reference's PA-WT on both routes and modes.
-#[test]
-fn the_control_without_a_direction_solves_as_the_reference_states() {
+fn the_control_without_a_direction_solves_as_the_preload_reference_states() {
     let reference = reference();
     let (_, case) = model_of(&reference, "PA-WT");
     for route in ROUTES {

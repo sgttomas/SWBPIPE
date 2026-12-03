@@ -73,7 +73,7 @@ code_paths:
 - core/product_physics/tests/spring_preload_paths.rs
 - core/product_physics/tests/spring_preload_references.rs
 - core/product_physics/tests/spring_hanger_preload_warning.rs
-- core/product_physics/tests/hanger_direction_refusal.rs
+- core/product_physics/tests/directed_hanger.rs
 checks:
 - core/solver/linear_supports/src/lib.rs
 - core/solver/linear_supports/src/skew_tests.rs

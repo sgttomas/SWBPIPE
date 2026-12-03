@@ -24,7 +24,10 @@ def _model(patch: dict) -> dict:
 
 
 def test_the_restated_decision_applies_and_refuses_as_the_producer_does() -> None:
-    assert spring_preload.applying(_model({})) == [{"id": "sh", "node": "n", "dof": "UZ", "force": 500.0}]
+    assert spring_preload.applying(_model({})) == [{"id": "sh", "node": "n", "dof": "UZ", "force": 500.0, "directed": False}]
+    # DEL-04-03 REQ-014: a direction makes the record directed; an axis-aligned one sets its DOF.
+    assert spring_preload.applying(_model({"direction": {"x": 0, "y": -1, "z": 0}})) == [
+        {"id": "sh", "node": "n", "dof": "UY", "force": 500.0, "directed": True}]
     hanger = {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UZ"}}
     for patch in ({"nonlinear": {"behavior": "one_way"}},
                   {"hanger": hanger},

@@ -771,12 +771,12 @@ def test_an_axis_aligned_direction_is_lowered_as_the_producer_lowers_it():
     _refused(null_on_anchor, phrase="SUPPORT_DIRECTION_INVALID")
 
 
-def test_a_direction_on_a_record_that_carries_a_hanger_is_refused_as_the_producer_refuses_it():
-    """The producer decides a direction on a record that carries a hanger before the
-    family (`supports_findings`): every such record, of whatever family and with an
-    axis-aligned or a skewed direction, is refused SUPPORT_DIRECTION_RECORD_UNSUPPORTED as
-    a direction that is not an input of a hanger. A hanger-family record with no hanger
-    member keeps the family refusal."""
+def test_a_direction_on_a_record_that_carries_a_hanger_is_admitted_as_the_producer_admits_it():
+    """A direction on a record that carries a hanger, of either hanger family, is admitted as
+    the producer admits it (`supports_findings`, DEL-04-03 REQ-014): a hanger adds no mass
+    and frees its DOF, so the bound mass passes whatever the direction's sign. A skewed
+    direction is refused by modal-1, as every skewed record is. A hanger-family record with
+    no hanger member keeps the family refusal."""
     variable = {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UY", "value": _q(1e6, "N/m")},
                 "cold_load": _q(1000.0, "N")}
     constant = {"hanger_type": "constant_effort_support", "constant_load": _q(1000.0, "N")}
@@ -787,11 +787,16 @@ def test_a_direction_on_a_record_that_carries_a_hanger_is_refused_as_the_produce
         {"family": "constant_effort_support", "restraints": ["UY"], "hanger": constant},
         {"family": "line_stop", "restraints": ["UY"], "hanger": constant},
     )
-    reason = "carries a hanger, and a direction is not an input of a hanger (SUPPORT_DIRECTION_RECORD_UNSUPPORTED)"
     for record in records:
-        for direction in ({"x": 0, "y": 1, "z": 0}, {"x": 1, "y": 1, "z": 0}):
-            _refused(lambda m, record=record, direction=direction: m["supports"].append(
-                {"id": "h", "node": "a", **copy.deepcopy(record), "direction": direction}), phrase=reason)
+        for direction in ({"x": 0, "y": 1, "z": 0}, {"x": 0, "y": -1, "z": 0}):
+            doc, request = fixture("component_body")
+            changed = _mutate(request, lambda m, record=record, direction=direction: m["supports"].append(
+                {"id": "h", "node": "a", **copy.deepcopy(record), "direction": direction}))
+            standing = relation(me.read(rebind(doc, changed), changed), "mass")
+            assert standing["status"] == "passed", (record, direction, standing)
+        _refused(lambda m, record=record: m["supports"].append(
+            {"id": "h", "node": "a", **copy.deepcopy(record), "direction": {"x": 1, "y": 1, "z": 0}}),
+            phrase="MODAL_DOCUMENT_SKEW_RESTRAINT_UNSUPPORTED")
     for family in ("variable_spring_hanger", "constant_effort_support"):  # control: no hanger member
         _refused(lambda m, family=family: m["supports"].append(
             {"id": "h", "node": "a", "family": family, "restraints": ["UY"], "direction": {"x": 0, "y": 1, "z": 0}}),
