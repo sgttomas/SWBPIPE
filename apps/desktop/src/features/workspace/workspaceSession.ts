@@ -1971,7 +1971,7 @@ export function useWorkspaceSession() {
    * token it holds, the model-check request it started (it owns that check only
    * while no later request has superseded it), the model value it reads, and why
    * it ended, once it has. */
-  type ModelCheckOwner = Readonly<{ kind: "person" } | { kind: "recheck" } | { kind: "solve"; token: number }>;
+  type ModelCheckOwner = Readonly<{ kind: "person" } | { kind: "recheck" } | { kind: "solve"; token: number; agent: boolean }>;
   type SolveGateCheck = { token: number; request: number; model: PreviewModel; ended: SolveGateStop | "completed" | null };
   const solveGateCheck = useRef<SolveGateCheck | null>(null);
   const sessionMounted = useRef(true);
@@ -2034,7 +2034,7 @@ export function useWorkspaceSession() {
    * so an open gate adds no await before the solve starts. While the checks run the
    * session reads as running, from the Solve request on as before the gate (the
    * progress panel's run starts there, and Cancel reaches the check). */
-  function solveGateAllows(runGeneration: number): SolveGateOutcome | Promise<SolveGateOutcome> {
+  function solveGateAllows(runGeneration: number, byAgent: boolean): SolveGateOutcome | Promise<SolveGateOutcome> {
     if (!model) return { kind: "proceed", reading: { kind: "unknown", reason: "not_checked" } }; // The solve's own refusal of no model stands.
     const settle = (reading: SolveGateReading): SolveGateOutcome => {
       if (reading.kind !== "withheld") return { kind: "proceed", reading };
@@ -2055,7 +2055,7 @@ export function useWorkspaceSession() {
       && !solveRunGate.current.isCancellationRequested(runGeneration)
       && modelRevision.current === revision;
     setRunning(true);
-    const pending = runModelChecksRequest(checked, { kind: "solve", token: runGeneration }, stillWanted);
+    const pending = runModelChecksRequest(checked, { kind: "solve", token: runGeneration, agent: byAgent }, stillWanted);
     // The request number is taken before the check's first await.
     const check: SolveGateCheck = { token: runGeneration, request: modelCheckRequest.current, model: checked, ended: null };
     solveGateCheck.current = check;
@@ -2095,7 +2095,7 @@ export function useWorkspaceSession() {
     const runGeneration = solveRunGate.current.tryStart();
     if (runGeneration === null) return { kind: "not_started", message: "Another solve is running; nothing was started." };
     solveRunGeneration.current = runGeneration;
-    const gate = solveGateAllows(runGeneration);
+    const gate = solveGateAllows(runGeneration, requested);
     const gateOutcome = gate instanceof Promise ? await gate : gate;
     reportGate?.(gateOutcome);
     if (gateOutcome.kind !== "proceed") return gateSolveOutcome(gateOutcome, solverMode);
@@ -2157,7 +2157,8 @@ export function useWorkspaceSession() {
       let startReceipt: Awaited<ReturnType<typeof startPreviewMechanicsJob>>;
       try {
         // C1: the result stays in native custody; the webview never takes it whole.
-        startReceipt = await startPreviewMechanicsJob(model, solverMode, { custody: "native" });
+        // The person's Run is the person's act; the agent's solve (`requested`) is not (DEL-07-07).
+        startReceipt = await startPreviewMechanicsJob(model, solverMode, requested ? { custody: "native" } : { custody: "native", act: true });
       } catch (error) {
         // A start the native memory pool refuses is a typed refusal, recorded as such.
         if (error instanceof ResourceUnavailableError) {
@@ -6629,7 +6630,7 @@ export function useWorkspaceSession() {
     nativeModelCheckInFlight.current = isTauriRuntime();
     let run: ModelCheckRun;
     try {
-      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current, ...(owner.kind === "recheck" ? {} : { act: true }) });
+      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current, ...(owner.kind === "person" || (owner.kind === "solve" && !owner.agent) ? { act: true } : {}) });
     } catch (error) {
       // A check that could not complete is read as the checks unavailable.
       run = modelChecksNotCompleted(checked, error);

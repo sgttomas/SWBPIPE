@@ -213,9 +213,10 @@ const UNSAVED_LOST = "Anything still unsaved in it will be lost when it is reloa
 export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_LOST);
 /** The band's notice when the window can no longer write (DEL-07-07, Agent 0's decision and words): the window's state
  * and the one thing that is always right, whatever raised it (a model never stored has no project to open). CODE;
- * Details: the service's sentence. Said at once, the first time any command meets the refusal. */
+ * Details: the service's sentence. Said at once, the first time any command meets the refusal. The code is the refusal's
+ * own: INGRESS-RAW-BODY-REQUIRED, or PREVIEW-SOLVE-RAW-BODY-REQUIRED where a solve's start met it first. */
 const RELOAD = "Reload the window or restart SWBPIPE.";
-export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD), RAW_BODY_REQUIRED, [service]);
+export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD), failureCode(service) ?? RAW_BODY_REQUIRED, [service]);
 /** After that refusal, an edit refused (Validate or Apply, from the operation panel, a draft or an editor) and the
  * autosave line take a short form, and the notice carries the rest (Agent 0's words). The edit's stays true because the
  * person's own act there brings a closed notice back. The autosave's is "not confirmed": the autosave call that itself

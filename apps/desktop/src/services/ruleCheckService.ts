@@ -188,7 +188,8 @@ export async function runRuleChecks(args: {
 /** One solve held natively (C1 custody), read as the session reads its own: the caller
  * releases it with `disposeDeliveredMechanicsResult`. A step that fails releases the job. */
 async function solveTransientNative(model: PreviewModel): Promise<NativeResult> {
-  const receipt = await startPreviewMechanicsJob(model, "sparse_interactive", { custody: "native" });
+  // The person's Run rule checks (DEL-07-07: a start refused for its JSON body is told as the person's act).
+  const receipt = await startPreviewMechanicsJob(model, "sparse_interactive", { custody: "native", act: true });
   if (receipt.mode !== "backend_job") throw new Error("SOLVE_BACKEND_INVOCATION_REQUIRED: a reference-only receipt is not a solve.");
   let terminal: Awaited<ReturnType<typeof awaitPreviewMechanicsJob>>;
   try {

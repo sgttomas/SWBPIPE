@@ -294,6 +294,9 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
       code: "INGRESS-RAW-BODY-REQUIRED",
       details: [service]
     });
+    // Met first by a solve's start (round one, SF2): the same words, the start's own code.
+    const solve = "INVALID_REQUEST: PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes.";
+    expect(windowCannotWriteNotice(solve)).toMatchObject({ line: `${WINDOW_CANNOT_WRITE} Reload the window or restart SWBPIPE.`, code: "PREVIEW-SOLVE-RAW-BODY-REQUIRED", details: [solve] });
     // The short forms after it (Agent 0's words): an edit refused, and the autosave line.
     expect(EDIT_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.");
     expect(AUTOSAVE_CANNOT_WRITE).toBe("Autosave not confirmed: this window can no longer save.");

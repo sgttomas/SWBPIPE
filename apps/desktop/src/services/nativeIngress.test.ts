@@ -8,7 +8,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import {
   HEADROOM_RESEND_INTERVAL_MS, HEADROOM_RESEND_WINDOW_MS, IngressRequestRetiredError, invokeWithIngress, NATIVE_INGRESS_COMMANDS, nativeFailureText,
-  subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite
+  readSolveStartRefusal, refusalIsCertain, subscribeWindowCannotWrite, windowCannotWrite, WindowCannotWriteRefusal, type CannotWriteRefusal,
+  type WindowCannotWrite
 } from "./nativeIngress";
 import { ResourceUnavailableError } from "./memoryPool";
 import { INGRESS_COMMANDS, ingressArgs } from "../test/nativeIngress";
@@ -241,5 +242,43 @@ describe("a window that can no longer write", () => {
     await invokeWithIngress("check_preview_model", { model: {} }, { stillCurrent: () => true }).catch(() => undefined);
     await invokeWithIngress("save_local_project", { request: {} }, { stillCurrent: () => true, act: true }).catch(() => undefined);
     expect(told.map((refusal) => refusal.background)).toEqual([true, true, true, false]);
+  });
+
+  // Round one (Agent 0's principle): a refusal of a call begun after the state stood is certain, nothing reached the
+  // store; one begun before it, the first included, is ambiguous. The rejection carries the fact to its caller.
+  it("carries to its caller whether the refused call began after the state stood: certain after, ambiguous before and for the first", async () => {
+    let releaseEarly: (value: unknown) => void = () => undefined;
+    invokeMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { releaseEarly = reject; }));
+    // Begun before the state stood; refused only after it.
+    const early = invokeWithIngress("save_local_project", { request: {} }).catch((error: unknown) => error);
+    invokeMock.mockRejectedValueOnce(rawBody("write_project_autosave"));
+    const first = await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch((error: unknown) => error);
+    releaseEarly(rawBody("save_local_project"));
+    const before = await early;
+    invokeMock.mockRejectedValueOnce(rawBody("create_local_project"));
+    const after = await invokeWithIngress("create_local_project", { request: {} }, { act: true }).catch((error: unknown) => error);
+    expect([first, before, after].map(refusalIsCertain)).toEqual([false, false, true]);
+    // Each reads as the native refusal did before: its text unchanged.
+    for (const error of [first, before, after]) {
+      expect(error).toBeInstanceOf(WindowCannotWriteRefusal);
+      expect(String(error)).toMatch(/^Error: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: /);
+    }
+    // Any other error is never certain.
+    expect(refusalIsCertain(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x"))).toBe(false);
+  });
+
+  it("a solve's start refused for its JSON body sets the same state, the person's Run told as the person's act", () => {
+    const told: Array<{ fact: WindowCannotWrite; refusal: CannotWriteRefusal }> = [];
+    subscribeWindowCannotWrite((fact, refusal) => told.push({ fact, refusal }));
+    const solve = { code: "INVALID_REQUEST", message: "PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes." };
+    const firstRead = readSolveStartRefusal(solve, false, true);
+    expect(windowCannotWrite()).toEqual({ command: "start_preview_mechanics_job", sentence: "INVALID_REQUEST: PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes." });
+    const agentRead = readSolveStartRefusal(solve, true, false);
+    expect(told.map((item) => item.refusal)).toEqual([{ first: true, background: false }, { first: false, background: true }]);
+    expect([refusalIsCertain(firstRead), refusalIsCertain(agentRead)]).toEqual([false, true]);
+    // Another refusal of the start is read as before and sets nothing more.
+    const other = readSolveStartRefusal({ code: "INVALID_REQUEST", message: "unsupported preview solver mode header" }, true, true);
+    expect(String(other)).toBe("Error: INVALID_REQUEST: unsupported preview solver mode header");
+    expect(told).toHaveLength(2);
   });
 });
