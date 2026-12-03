@@ -2155,9 +2155,12 @@
       viewSays(region?.querySelector(":scope > .apply-outcome-details > summary"), "the Details control"),
       ...(edited ? [edited.row ? rowSays(edited.row, "the edited row", edited.owns) : "the edited row is not drawn"] : []),
       `the findings: ${findingsSays(region)}`].join("; ");
+    // The edited row, by the rule commit 54's avoid() uses: the persistent editor's anchor, or, in a table without one (the
+    // compact Node fields), the cell being edited, whose own editor is inside the row. Null only where neither is drawn.
+    const editedRow = (table) => table.querySelector("[data-editor-anchor], .engineering-table-cell.editing")?.closest('[role="row"]') ?? null;
     const tableKeptSays = (table) => {
       if (!table) return "no table";
-      const row = table.querySelector("[data-editor-anchor]")?.closest('[role="row"]');
+      const row = editedRow(table);
       const layer = table.querySelector(".engineering-table-editor-layer");
       const owns = (hit) => Boolean(row && (hit === row || row.contains(hit) || (layer && layer.contains(hit))));
       return keptSays(table.querySelector('[data-testid="table-apply-outcome"]'), table.querySelector('button[data-table-action="apply"]'), { row, owns });
@@ -2203,8 +2206,7 @@
     };
     const tableBoundsSays = (table) => {
       const header = table.querySelector(".engineering-table-header-clip");
-      const anchor = table.querySelector("[data-editor-anchor]");
-      const row = anchor?.closest('[role="row"]');
+      const row = editedRow(table);
       const editor = table.querySelector("input");
       const region = table.querySelector('[data-testid="table-apply-outcome"]');
       const noSpace = [...table.querySelectorAll('[role="alert"], p')].some((item) => /No space is available for table rows/.test(item.textContent ?? "") && visible(item));

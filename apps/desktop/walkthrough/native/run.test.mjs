@@ -337,6 +337,12 @@ test("journey 36 records F1's and F2's bounds: the buttons row, the region's fir
   // The edited row is read across its drawn part: the compact grid's row is as wide as the table, moved sideways under a
   // clip, so its sideways edges never lie in view while its height is drawn whole (picture 3618).
   assert.match(block, /rowSays\(row, "the edited row", ownsRow\)/);
+  // Round two's relaunch at 6784754260: a table without a persistent editor (the compact Node fields) has no
+  // [data-editor-anchor]; its edited row is found by the cell being edited, as commit 54's avoid() finds it, in both
+  // readings, and "not drawn" is said only where neither is drawn.
+  assert.match(block, /const editedRow = \(table\) => table\.querySelector\("\[data-editor-anchor\], \.engineering-table-cell\.editing"\)\?\.closest\('\[role="row"\]'\) \?\? null;/);
+  assert.equal([...block.matchAll(/const row = editedRow\(table\);/g)].length, 2);
+  assert.doesNotMatch(block, /querySelector\("\[data-editor-anchor\]"\)\??\.closest/);
   assert.match(driver, /const rowSays = \(row, name, owns\) => \{[\s\S]*?left = Math\.max\(left, clip\.left\); right = Math\.min\(right, clip\.right\);/);
   // The Inspector's Details with focus moved into it, and the Table view's bounds at its Details step.
   assert.match(block, /focus is in Details/);
