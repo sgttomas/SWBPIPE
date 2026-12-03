@@ -188,8 +188,8 @@
           return now !== before && (now.startsWith("Saved model document ") || now.startsWith("Save model document")) ? now : null;
         }, attempt === 0 ? 120000 : 10000);
       } catch (error) {
-        // A repeated refusal leaves the same status line in place.
-        if (pendingAgain() && attempt < 20) continue;
+        // A repeated refusal leaves the same status line in place; the fault, met on a retry, ends it.
+        if (!error?.hard && pendingAgain() && attempt < 20) continue;
         throw error;
       }
       await log(`${label}: ${shown}`);

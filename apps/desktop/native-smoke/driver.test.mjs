@@ -994,3 +994,40 @@ test("driver.js's model document save ends its wait at once in a window that can
   assert.ok(failed);
   assert.ok(now < 10000, `ended after ${now} ms of the page's clock`);
 });
+
+// PR 689's final reader (its nit, inside item 5): a save retried after MODEL-DOC-SAVE-HASH-PENDING, whose retry meets the
+// fault while the status line still reads the pending refusal, ends at that retry; the hard error is not taken for
+// another pending refusal and retried.
+test("driver.js's retried model document save ends at the retry that meets the fault, with no further attempt", async () => {
+  let now = 0;
+  let confirms = 0;
+  let line = "Earlier line";
+  let code = null;
+  const field = (selector) => {
+    const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+    if (id === "local-project-message") return { textContent: line };
+    if (id === "project-notice-band-code") return code ? { textContent: code } : null;
+    if (id === "project-notice-band-message") return code ? { textContent: "This window can no longer save or export the model." } : null;
+    if (id === "project-outcome-band-code") return null;
+    return {
+      textContent: "", disabled: false, checked: false, closest: () => null,
+      click: () => {
+        if (id !== "model-document-save-confirm") return;
+        confirms += 1;
+        if (confirms === 1) line = "Save model document refused: MODEL-DOC-SAVE-HASH-PENDING: invented.";
+        else code = "INGRESS-RAW-BODY-REQUIRED";
+      }
+    };
+  };
+  const hooks = {};
+  const context = {
+    __SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__: hooks, CSS: { escape: (value) => value }, Promise,
+    __TAURI_INTERNALS__: { invoke: async () => null },
+    document: { querySelector: field, querySelectorAll: (selector) => (field(selector) ? [field(selector)] : []), activeElement: null },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { now += ms; queueMicrotask(callback); }
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  await assert.rejects(hooks.saveModelDocument("invented", "Model Document"), (error) => /INGRESS-RAW-BODY-REQUIRED/.test(error.message) && error.hard === true);
+  assert.equal(confirms, 2);
+});
