@@ -1169,9 +1169,9 @@ class ReachabilitySafetyTests(unittest.TestCase):
             plan = hosted_ci.make_plan(ROOT, profile, 'pull_request', resolve_revision(ROOT, base), resolve_revision(ROOT, head))
             selected = plan['piping_numerical_selection']
             self.assertEqual(selected['classification'], 'reachability', selected['fallback_reasons'])
-            # #1246 also edits the desktop manifest read by VR's feature guard.
-            extra = ['validation/benchmarks/numerical_robustness/Cargo.toml'] if head == 'c986759b21605293e29383dd2b660ab5acb7c3fb' else []
-            assert_readers_and_product_callers(selected, readers + extra)
+            # #1246 also edits the desktop manifest that VR's feature guard read; the guard left with the
+            # retained kernel method (R-1), so no crate reads that manifest now.
+            assert_readers_and_product_callers(selected, readers)
             self.assertIn('core/reporting/result_export/Cargo.toml', selected['manifests'])
             # Named literally, not only through the Cargo graph the planner also reads: a
             # dependent of result_export outside product_physics' callers (#328's review).
