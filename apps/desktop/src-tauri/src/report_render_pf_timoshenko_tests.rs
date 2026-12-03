@@ -33,13 +33,13 @@ use std::sync::Arc;
 const ARC_MESSAGE: &str = "1 straight member with shear deformation, 1 realized arc without: pipe:fixture-span";
 const MODE: &str = "sparse_interactive";
 
-struct Case {
-    registry: SolveJobRegistry,
+pub(crate) struct Case {
+    pub(crate) registry: SolveJobRegistry,
     _gate: Arc<crate::solve_worker::test_support::Gate>,
-    input: Value,
-    result: String,
-    intake: String,
-    manifest: String,
+    pub(crate) input: Value,
+    pub(crate) result: String,
+    pub(crate) intake: String,
+    pub(crate) manifest: String,
 }
 
 fn timoshenko_source() -> Value {
@@ -59,7 +59,7 @@ fn timoshenko_source() -> Value {
 /// A coherent Timoshenko render input over a live custody job: the desktop
 /// request's report with the technical-preview and limitation 0 entries, the
 /// source's diagnostics and the `pf_timoshenko` section.
-fn case(shear_model: &str) -> Case {
+pub(crate) fn case(shear_model: &str) -> Case {
     let mut model = model();
     model["model_settings"] = json!({"shear_model": shear_model});
     case_of(model, timoshenko_source())

@@ -1,0 +1,6354 @@
+{
+ "schema": "swbpipe.validation_reference.kd5_gap.v1",
+ "status": "candidate frozen references, derived by their author; survived an independent refutation (no mechanical solution refuted); the relabelling of rejected trials made after it survived a bounded refutation and changes no value",
+ "independence": "Standard-library Python; reads, imports and runs no product code, output, fixture or schema. Two formulations (force method, direct stiffness) agree exactly on every support DOF of every state.",
+ "governing_text": [
+  "execution/PKG-04/DEL-04-04/ScopeOfWork.md (state law, friction law, friction normal source, admissibility confirmation)",
+  "execution/PKG-04/DEL-04-01/ScopeOfWork.md REQ-016"
+ ],
+ "constants": {
+  "section": {
+   "outside diameter": {
+    "exact": "7421932185906577/36028797018963968",
+    "value": 0.206,
+    "unit": "m"
+   },
+   "wall": {
+    "exact": "3170534137668829/288230376151711744",
+    "value": 0.011,
+    "unit": "m"
+   },
+   "A (binary64 leaf)": {
+    "exact": "15174239978101/2251799813685248",
+    "value": 0.0067387162419501045,
+    "unit": "m^2"
+   },
+   "I = Iy = Iz (binary64 leaf)": {
+    "exact": "37045539725097/1152921504606846976",
+    "value": 3.213188372067858e-05,
+    "unit": "m^4"
+   },
+   "J = 2I (binary64 leaf)": {
+    "exact": "37045539725097/576460752303423488",
+    "value": 6.426376744135716e-05,
+    "unit": "m^4"
+   }
+  },
+  "E": {
+   "exact": "171798691840",
+   "value": 171798691840.0,
+   "unit": "Pa"
+  },
+  "G": {
+   "exact": "68719476736",
+   "value": 68719476736.0,
+   "unit": "Pa"
+  },
+  "EI": {
+   "exact": "185227698625485/33554432",
+   "value": 5520215.589567572,
+   "unit": "N*m^2"
+  },
+  "EA": {
+   "exact": "75871199890505/65536",
+   "value": 1157702635.047989,
+   "unit": "N"
+  },
+  "shear model": "euler_bernoulli"
+ },
+ "models": {
+  "G-2": {
+   "nodes": {
+    "A": [
+     0,
+     0,
+     0
+    ],
+    "M": [
+     2,
+     0,
+     0
+    ],
+    "T": [
+     4,
+     0,
+     0
+    ]
+   },
+   "members": [
+    [
+     "A",
+     "M"
+    ],
+    [
+     "M",
+     "T"
+    ]
+   ],
+   "anchor": "A",
+   "supports": [
+    {
+     "id": "gap M",
+     "node": "M",
+     "dof": "UZ",
+     "clearance": "c_M (per case)"
+    },
+    {
+     "id": "gap T",
+     "node": "T",
+     "dof": "UZ",
+     "clearance": "1/1024"
+    }
+   ],
+   "flexibility (M, T) in m/N": [
+    [
+     {
+      "exact": "268435456/555683095876455",
+      "value": 4.830729205044618e-07,
+      "unit": "m/N"
+     },
+     {
+      "exact": "134217728/111136619175291",
+      "value": 1.2076823012611546e-06,
+      "unit": "m/N"
+     }
+    ],
+    [
+     {
+      "exact": "134217728/111136619175291",
+      "value": 1.2076823012611546e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "2147483648/555683095876455",
+      "value": 3.864583364035694e-06,
+      "unit": "m/N"
+     }
+    ]
+   ]
+  },
+  "G-MIX": {
+   "nodes": {
+    "A": [
+     0,
+     0,
+     0
+    ],
+    "B": [
+     0,
+     0,
+     4
+    ],
+    "S": [
+     2,
+     0,
+     4
+    ]
+   },
+   "members": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "S"
+    ]
+   ],
+   "anchor": "A",
+   "supports": [
+    {
+     "id": "gap B",
+     "kind": "gap",
+     "node": "B",
+     "dof": "UX",
+     "sigma": 1,
+     "clearance": "1/1024"
+    },
+    {
+     "id": "rest S",
+     "kind": "one_way",
+     "node": "S",
+     "dof": "UZ",
+     "s": 1
+    },
+    {
+     "id": "shoe S",
+     "kind": "friction",
+     "node": "S",
+     "dof": "UX",
+     "mu": "3/8",
+     "source": "rest S"
+    }
+   ],
+   "flexibility (B_x, S_x, S_z) in m/N": [
+    [
+     {
+      "exact": "2147483648/555683095876455",
+      "value": 3.864583364035694e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "2147483648/555683095876455",
+      "value": 3.864583364035694e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "-536870912/185227698625485",
+      "value": -2.8984375230267712e-06,
+      "unit": "m/N"
+     }
+    ],
+    [
+     {
+      "exact": "2147483648/555683095876455",
+      "value": 3.864583364035694e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "6520199824549663866880/1686413729720686880520302391",
+      "value": 3.866310923375591e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "-536870912/185227698625485",
+      "value": -2.8984375230267712e-06,
+      "unit": "m/N"
+     }
+    ],
+    [
+     {
+      "exact": "-536870912/185227698625485",
+      "value": -2.8984375230267712e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "-536870912/185227698625485",
+      "value": -2.8984375230267712e-06,
+      "unit": "m/N"
+     },
+     {
+      "exact": "28542261993721891127296/8432068648603434402601511955",
+      "value": 3.384965562211026e-06,
+      "unit": "m/N"
+     }
+    ]
+   ]
+  }
+ },
+ "conventions": {
+  "reaction": "support-on-pipe force (K u - f) at the DOF, global axes",
+  "gap": "sigma = -1 closes in the negative sense, +1 in the positive; closed: u = sigma*c and contact -sigma*R > 0; open: R = 0 and c - sigma*u > 0",
+  "one-way": "bearing sense s = +1 (bears on a positive reaction); active: u = 0 and s*R > 0; inactive: R = 0 and s*u > 0",
+  "friction": "N = s*R of its source while the source is active, else 0; stick: u = 0 and mu*N - |T| > 0; slide d: T = -d*mu*N and d*u > 0; inactive: source released and T = 0",
+  "trial normal": "N = s*R_source while the source is active and s*R_source > 0, else +0 (DEL-04-04). A rejected trial whose signed source reaction is not positive reports it as 'signed trial source reaction', not as N",
+  "established": "every deciding quantity strictly on its state's side; a zero margin is weak and not established"
+ },
+ "thresholds": {
+  "G-MIX gap closure, Pz = -10000 N, rest active, shoe sliding +X": {
+   "Gx*": {
+    "exact": "401184444350933705107070886231165/85667768898867574973243850752",
+    "value": 4683.026644764608,
+    "unit": "N"
+   },
+   "pair": [
+    {
+     "exact": "599427/128",
+     "value": 4683.0234375,
+     "unit": "N"
+    },
+    {
+     "exact": "1198855/256",
+     "value": 4683.02734375,
+     "unit": "N"
+    }
+   ]
+  },
+  "G-2 P* = 3EI c_T / L^3 (T closes with M open)": {
+   "exact": "555683095876455/2199023255552",
+   "value": 252.69541578220696,
+   "unit": "N"
+  },
+  "G-2 c_M boundary (5/16) c_T": {
+   "exact": "5/16384",
+   "value": 0.00030517578125,
+   "unit": "m"
+  }
+ },
+ "cases": [
+  {
+   "id": "G2-T-CLOSED-M-OPEN",
+   "set": "G-2",
+   "description": "c_M = 2^-11 m > (5/16) c_T: once T closes, M is held at -(5/16) c_T, short of its clearance.",
+   "inputs": {
+    "c_M": {
+     "exact": "1/2048",
+     "value": 0.00048828125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "negative",
+    "tip load FZ at T": {
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap M": "open",
+    "gap T": "closed"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap M",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "3/16384",
+     "value": 0.00018310546875,
+     "unit": "m"
+    },
+    {
+     "support": "gap T",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "570216810966169/2199023255552",
+     "value": 259.30458421779304,
+     "unit": "N"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-5/16384",
+      "value": -0.00030517578125,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "9/32768",
+      "value": 0.000274658203125,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-1/1024",
+      "value": -0.0009765625,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "3/8192",
+      "value": 0.0003662109375,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "555683095876455/2199023255552",
+      "value": 252.69541578220696,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-555683095876455/549755813888",
+      "value": -1010.7816631288279,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "570216810966169/2199023255552",
+     "value": 259.30458421779304,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-29600869180037/227607796070995968",
+       "value": -0.00013005208824571116,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-570216810966169/569019490177489920",
+       "value": -0.0010021041823862758,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "3/16384",
+       "value": 0.00018310546875,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "148004345900185/549755813888",
+       "value": 269.21833687117214,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1540845514363751/2276077960709959680",
+       "value": -0.0006769739617719979,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1667049287629365/962072674304",
+       "value": -1732.768565363705,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1540845514363751/1924145348608",
+       "value": 800.7947608939509,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "contact T = P - 3EI c_T/L^3": {
+     "exact": "570216810966169/2199023255552",
+     "value": 259.30458421779304,
+     "unit": "N"
+    },
+    "u_M = sigma*(5/16)*c_T": {
+     "exact": "-5/16384",
+     "value": -0.00030517578125,
+     "unit": "m"
+    }
+   }
+  },
+  {
+   "id": "G2-BOTH-OPEN",
+   "set": "G-2",
+   "description": "P = 128 N, about half the load that would close T.",
+   "inputs": {
+    "c_M": {
+     "exact": "1/2048",
+     "value": 0.00048828125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "negative",
+    "tip load FZ at T": {
+     "exact": "-128",
+     "value": -128.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "-128",
+     "value": -128.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap M": "open",
+    "gap T": "open"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap M",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "75952247086459/227607796070995968",
+     "value": 0.0003336979154385722,
+     "unit": "m"
+    },
+    {
+     "support": "gap T",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "274208119165799/569019490177489920",
+     "value": 0.00048189582940343106,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-17179869184/111136619175291",
+      "value": -0.0001545833345614278,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "8589934592/61742566208495",
+      "value": 0.000139125001105285,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-274877906944/555683095876455",
+      "value": -0.0004946666705965689,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "34359738368/185227698625485",
+      "value": 0.00018550000147371336,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "128",
+      "value": 128.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-512",
+      "value": -512.0,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "75952247086459/227607796070995968",
+       "value": 0.0003336979154385722,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "274208119165799/569019490177489920",
+       "value": 0.00048189582940343106,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "3/16384",
+       "value": 0.00018310546875,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-274208119165799/2199023255552",
+       "value": -124.69541578220696,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-379761235432295/549755813888",
+       "value": -690.7816631288279,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-801973700498279/2276077960709959680",
+       "value": -0.00035234895919299944,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1667049287629365/962072674304",
+       "value": -1732.768565363705,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "801973700498279/1924145348608",
+       "value": 416.7947608939508,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "u_T = sigma*P*64/(3EI)": {
+     "exact": "-274877906944/555683095876455",
+     "value": -0.0004946666705965689,
+     "unit": "m"
+    }
+   }
+  },
+  {
+   "id": "G2-M-CLOSED-T-OPEN",
+   "set": "G-2",
+   "description": "c_M = 2^-13 m < (5/16) c_T: M closes first, and 512 N is short of the 22/7 P* that would then close T.",
+   "inputs": {
+    "c_M": {
+     "exact": "1/8192",
+     "value": 0.0001220703125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "negative",
+    "tip load FZ at T": {
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap M": "closed",
+    "gap T": "open"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap M",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "2259066671230105/2199023255552",
+     "value": 1027.304584217793,
+     "unit": "N"
+    },
+    {
+     "support": "gap T",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "2171864380691821/9104311842839838720",
+     "value": 0.00023855338197800217,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-1/8192",
+      "value": -0.0001220703125,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "1118633049297767/6069541228559892480",
+      "value": 0.00018430273511185668,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-6719065153331459/9104311842839838720",
+      "value": -0.0007380091180219979,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "748177652046797/2023180409519964160",
+      "value": 0.00036980273658557,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-1133166764387481/2199023255552",
+      "value": -515.304584217793,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "7266857544857/1099511627776",
+      "value": 6.609168435586071,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "2259066671230105/2199023255552",
+     "value": 1027.304584217793,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-451813334246021/910431184283983872",
+       "value": -0.0004962630257457112,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-570216810966169/569019490177489920",
+       "value": -0.0010021041823862758,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-3/16384",
+       "value": -0.00018310546875,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "2259066671230105/2199023255552",
+       "value": 1027.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "2171864380691821/9104311842839838720",
+       "value": 0.00023855338197800217,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1667049287629365/962072674304",
+       "value": 1732.768565363705,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-2171864380691821/7696581394432",
+       "value": -282.18559245836474,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "contact M = (20P - 3EI c_M)/8": {
+     "exact": "2259066671230105/2199023255552",
+     "value": 1027.304584217793,
+     "unit": "N"
+    },
+    "u_T = sigma*(14P + (5/2)*3EI*c_M)/(3EI)": {
+     "exact": "-6719065153331459/9104311842839838720",
+     "value": -0.0007380091180219979,
+     "unit": "m"
+    },
+    "load that would close T after M, P = 3EI (c_T - (5/2) c_M)/14": {
+     "exact": "6112514054641005/7696581394432",
+     "value": 794.1855924583648,
+     "unit": "N"
+    }
+   }
+  },
+  {
+   "id": "G2-BOTH-CLOSED",
+   "set": "G-2",
+   "description": "c_M = 2^-13 m and P = 1024 N, past 22/7 P*: both gaps close and both bear.",
+   "inputs": {
+    "c_M": {
+     "exact": "1/8192",
+     "value": 0.0001220703125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "negative",
+    "tip load FZ at T": {
+     "exact": "-1024",
+     "value": -1024.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "-1024",
+     "value": -1024.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap M": "closed",
+    "gap T": "closed"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap M",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "1667049287629365/962072674304",
+     "value": 1732.768565363705,
+     "unit": "N"
+    },
+    {
+     "support": "gap T",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "1768785293257363/7696581394432",
+     "value": 229.81440754163526,
+     "unit": "N"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-1/8192",
+      "value": -0.0001220703125,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "27/114688",
+      "value": 0.00023542131696428572,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-1/1024",
+      "value": -0.0009765625,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "15/28672",
+      "value": 0.0005231584821428571,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-7223880246393915/7696581394432",
+      "value": -938.5829729053402,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "555683095876455/1924145348608",
+      "value": 288.7947608939508,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "1667049287629365/962072674304",
+     "value": 1732.768565363705,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "1768785293257363/7696581394432",
+     "value": 229.81440754163526,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1014763287667333/910431184283983872",
+       "value": -0.0011145963639914223,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1696116717808793/569019490177489920",
+       "value": -0.0029807708647725515,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-3/16384",
+       "value": -0.00018310546875,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1696116717808793/2199023255552",
+       "value": 771.304584217793,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "5073816438336665/2199023255552",
+       "value": 2307.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1768785293257363/9104311842839838720",
+       "value": -0.00019427995479399563,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1667049287629365/962072674304",
+       "value": 1732.768565363705,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1768785293257363/7696581394432",
+       "value": 229.81440754163526,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "contact M = 3EI(20 c_T - 64 c_M)/112": {
+     "exact": "1667049287629365/962072674304",
+     "value": 1732.768565363705,
+     "unit": "N"
+    },
+    "contact T = P + 3EI(20 c_M - 8 c_T)/112": {
+     "exact": "1768785293257363/7696581394432",
+     "value": 229.81440754163526,
+     "unit": "N"
+    }
+   }
+  },
+  {
+   "id": "G2-M-TOUCH-BOUNDARY",
+   "set": "G-2",
+   "description": "c_M = (5/16) c_T = 5*2^-14 m exactly: with T closed, M sits exactly at its clearance with zero contact force.",
+   "inputs": {
+    "c_M": {
+     "exact": "5/16384",
+     "value": 0.00030517578125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "negative",
+    "tip load FZ at T": {
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "-512",
+     "value": -512.0,
+     "unit": "N"
+    }
+   ],
+   "states": null,
+   "assertion": "asserted not established",
+   "standing": "not established: gap M lies exactly on its boundary",
+   "support on the boundary": [
+    "gap M"
+   ],
+   "weakly admissible combinations": [
+    {
+     "gap M": "open",
+     "gap T": "closed"
+    },
+    {
+     "gap M": "closed",
+     "gap T": "closed"
+    }
+   ],
+   "deciding quantities by weak combination": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-5/16384",
+      "value": -0.00030517578125,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "9/32768",
+      "value": 0.000274658203125,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "-1/1024",
+      "value": -0.0009765625,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "3/8192",
+      "value": 0.0003662109375,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "555683095876455/2199023255552",
+      "value": 252.69541578220696,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-555683095876455/549755813888",
+      "value": -1010.7816631288279,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "570216810966169/2199023255552",
+     "value": 259.30458421779304,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-570216810966169/1820862368567967744",
+       "value": -0.00031315755699571116,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-570216810966169/569019490177489920",
+       "value": -0.0010021041823862758,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "weak",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "2851084054830845/4398046511104",
+       "value": 648.2614605444826,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-3991517676763183/18208623685679677440",
+       "value": -0.00021921028989699783,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "weak",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "contact T = P - 3EI c_T/L^3": {
+     "exact": "570216810966169/2199023255552",
+     "value": 259.30458421779304,
+     "unit": "N"
+    }
+   }
+  },
+  {
+   "id": "G2-MIRROR-M-CLOSED-T-OPEN",
+   "set": "G-2",
+   "description": "G2-M-CLOSED-T-OPEN mirrored: both gaps close in +Z and the tip load is +512 N.",
+   "inputs": {
+    "c_M": {
+     "exact": "1/8192",
+     "value": 0.0001220703125,
+     "unit": "m"
+    },
+    "c_T": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "closing sense": "positive",
+    "tip load FZ at T": {
+     "exact": "512",
+     "value": 512.0,
+     "unit": "N"
+    }
+   },
+   "primitive_loads": [
+    {
+     "node": "T",
+     "component": "FZ",
+     "exact": "512",
+     "value": 512.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap M": "closed",
+    "gap T": "open"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap M",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "2259066671230105/2199023255552",
+     "value": 1027.304584217793,
+     "unit": "N"
+    },
+    {
+     "support": "gap T",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "2171864380691821/9104311842839838720",
+     "value": 0.00023855338197800217,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "M": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "1/8192",
+      "value": 0.0001220703125,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-1118633049297767/6069541228559892480",
+      "value": -0.00018430273511185668,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "T": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "6719065153331459/9104311842839838720",
+      "value": 0.0007380091180219979,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-748177652046797/2023180409519964160",
+      "value": -0.00036980273658557,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "1133166764387481/2199023255552",
+      "value": 515.304584217793,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-7266857544857/1099511627776",
+      "value": -6.609168435586071,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap M": {
+     "component": "FZ",
+     "exact": "-2259066671230105/2199023255552",
+     "value": -1027.304584217793,
+     "unit": "N"
+    },
+    "gap T": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "open"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-451813334246021/910431184283983872",
+       "value": -0.0004962630257457112,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-570216810966169/569019490177489920",
+       "value": -0.0010021041823862758,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "open",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-3/16384",
+       "value": -0.00018310546875,
+       "unit": "m"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "570216810966169/2199023255552",
+       "value": 259.30458421779304,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "open"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "2259066671230105/2199023255552",
+       "value": 1027.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "2171864380691821/9104311842839838720",
+       "value": 0.00023855338197800217,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap M": "closed",
+      "gap T": "closed"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap M",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1667049287629365/962072674304",
+       "value": 1732.768565363705,
+       "unit": "N"
+      },
+      {
+       "support": "gap T",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-2171864380691821/7696581394432",
+       "value": -282.18559245836474,
+       "unit": "N"
+      }
+     ]
+    }
+   ],
+   "closed form": {
+    "contact M = (20P - 3EI c_M)/8": {
+     "exact": "2259066671230105/2199023255552",
+     "value": 1027.304584217793,
+     "unit": "N"
+    },
+    "u_T = sigma*(14P + (5/2)*3EI*c_M)/(3EI)": {
+     "exact": "6719065153331459/9104311842839838720",
+     "value": 0.0007380091180219979,
+     "unit": "m"
+    },
+    "load that would close T after M, P = 3EI (c_T - (5/2) c_M)/14": {
+     "exact": "6112514054641005/7696581394432",
+     "value": 794.1855924583648,
+     "unit": "N"
+    }
+   }
+  },
+  {
+   "id": "MIX-CLOSED-ACTIVE-SLIDE",
+   "set": "G-MIX",
+   "description": "A large +X load at the riser top closes the gap; the weight keeps the rest bearing; the run carries S past its seat, so the shoe slides +X.",
+   "inputs": {
+    "Gx at B": {
+     "exact": "16384",
+     "value": 16384.0,
+     "unit": "N"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    },
+    "c_B": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "mu": "3/8"
+   },
+   "primitive_loads": [
+    {
+     "node": "B",
+     "component": "FX",
+     "exact": "16384",
+     "value": 16384.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap B": "closed",
+    "rest S": "active",
+    "shoe S": "slide+"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap B",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "1002396281288112643254556364489603/85667768898867574973243850752",
+     "value": 11700.973355235392,
+     "unit": "N"
+    },
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "slip d*u (d = +1)",
+     "required": "> 0",
+     "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+     "value": 0.000969692381619104,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B": {
+     "UX": {
+      "exact": "1/1024",
+      "value": 0.0009765625,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "333409857525873/159568654184914333696",
+      "value": 2.0894445668477266e-06,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "46948675070252145/319137308369828667392",
+      "value": 0.00014711120837005432,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+      "value": 0.000969692381619104,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-22974222748837263/319137308369828667392",
+      "value": -7.198852075989136e-05,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "-60502824813797986093812562366845/85667768898867574973243850752",
+      "value": -706.2495684371414,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-25296205945810303207804535865/41829965282650183092404224",
+      "value": -604.7388702065792,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-34599509925288235609020717641085/21416942224716893743310962688",
+      "value": -1615.520533335407,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap B": {
+     "component": "FX",
+     "exact": "-1002396281288112643254556364489603/85667768898867574973243850752",
+     "value": -11700.973355235392,
+     "unit": "N"
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "-1330787576316936402395540327595/334639722261201464739233792",
+     "value": -3976.777076327467,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-51965788339727513/569019490177489920",
+       "value": -0.09132514656662853,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-685844699103270553752961024/8432068648603434402601511955",
+       "value": -0.08133765599938088,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "170158278666615201/181925218318908032000",
+       "value": 0.0009353199091306526,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-3637962817160046343838567678007434870259712/299610533159609300323632938147993173397172375",
+       "value": -0.012142306142561487,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-51965788339727513/569019490177489920",
+       "value": -0.09132514656662853,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-685844699103270553752961024/8432068648603434402601511955",
+       "value": -0.08133765599938088,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-51965788339727513/569019490177489920",
+       "value": -0.09132514656662853,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-685844699103270553752961024/8432068648603434402601511955",
+       "value": -0.08133765599938088,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1343077900825248362267814688353923/61954892609329137760064063863649280",
+       "value": -0.021678318600184425,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "2616289898312647070896/108880088782203259",
+       "value": 24029.09409401847,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "2616289898312647070896/108880088782203259",
+       "value": 24029.09409401847,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "47083583130864762056687226239471997/49650855789059899806770025973957391360",
+       "value": 0.0009482934862371332,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "97144087677460954310874838813980270736/9697432771300761681009770698038553",
+       "value": 10017.505660359486,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "97144087677460954310874838813980270736/9697432771300761681009770698038553",
+       "value": 10017.505660359486,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-122255449989593968274253813557057373130/9697432771300761681009770698038553",
+       "value": -12606.99123910454,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1002396281288112643254556364489603/81848638443704626132384200613032960",
+       "value": -0.012246951205884253,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "2616289898312647070896/143841537691747963",
+       "value": 18188.69528438544,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "2616289898312647070896/143841537691747963",
+       "value": 18188.69528438544,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "3204853268207212121928599170110124802179072/242576344067499443899293364186958526118279533",
+       "value": 0.013211730436977102,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1683759520362384081281073012218243/42061146774953649387743927114265600",
+       "value": -0.04003123189605996,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "2616289898312647070896/73918639872658555",
+       "value": 35394.18342680268,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "2616289898312647070896/73918639872658555",
+       "value": 35394.18342680268,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-25573918736081182262219236005320140545327104/623287045817651964317157656867352908465525025",
+       "value": -0.04103072397811883,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "51965788339727513/2199023255552",
+       "value": 23631.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1191107950666306407/2199023255552",
+       "value": -541653.185185308,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "51965788339727513/2199023255552",
+       "value": 23631.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "51965788339727513/2199023255552",
+       "value": 23631.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1343077900825248362267814688353923/85667768898867574973243850752",
+       "value": 15677.75043156286,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-47083583130864762056687226239471997/85667768898867574973243850752",
+       "value": -549606.7393379629,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-187835857078722166796647588296725/334639722261201464739233792",
+       "value": -561307.7126931984,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1002396281288112643254556364489603/85667768898867574973243850752",
+       "value": 11700.973355235392,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+       "value": 0.000969692381619104,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1683759520362384081281073012218243/85667768898867574973243850752",
+       "value": 19654.527507890325,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-38099486446271207920287733790383/38741328825352008335164032742260736",
+       "value": -0.000983432618380896,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MIX-OPEN-ACTIVE-STICK",
+   "set": "G-MIX",
+   "description": "Moderate +X loads at the riser top and at S, and a weight at S: the gap stays open and the shoe sticks.",
+   "inputs": {
+    "Gx at B": {
+     "exact": "2000",
+     "value": 2000.0,
+     "unit": "N"
+    },
+    "Px at S": {
+     "exact": "1000",
+     "value": 1000.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    },
+    "c_B": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "mu": "3/8"
+   },
+   "primitive_loads": [
+    {
+     "node": "B",
+     "component": "FX",
+     "exact": "2000",
+     "value": 2000.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "1000",
+     "value": 1000.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap B": "open",
+    "rest S": "active",
+    "shoe S": "stick"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap B",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "9663165663741214651020473157737753/9930171157811979961354005194791478272",
+     "value": 0.0009731116926559,
+     "unit": "m"
+    },
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "96995050364918424610485540456166138000/9697432771300761681009770698038553",
+     "value": 10002.136921430601,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "96995050364918424610485540456166138000/9697432771300761681009770698038553",
+     "value": 10002.136921430601,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "stick margin mu*N - |T|",
+     "required": "> 0",
+     "exact": "7305046702867643380340290601893380750/9697432771300761681009770698038553",
+     "value": 753.2969678827465,
+     "unit": "N"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B": {
+     "UX": {
+      "exact": "33463972226120146473923379200/9697432771300761681009770698038553",
+      "value": 3.4508073440999444e-06,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "71599221711882200442470400/9697432771300761681009770698038553",
+      "value": 7.383317152120691e-09,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "5041075600431586631221248000/9697432771300761681009770698038553",
+      "value": 5.198360967606279e-07,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-2466838383931881665278771200/9697432771300761681009770698038553",
+      "value": -2.5438056051622343e-07,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "-24201129925519194437525024946738000/9697432771300761681009770698038553",
+      "value": -2.495622346271031,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-20722651910807800387833475780608000/9697432771300761681009770698038553",
+      "value": -2.1369214306012845,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-55359215880461176974433148225736000/9697432771300761681009770698038553",
+      "value": -5.708646523881556,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap B": {
+     "component": "FX",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "96995050364918424610485540456166138000/9697432771300761681009770698038553",
+     "value": 10002.136921430601,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "-29068097183976765848591787069168921000/9697432771300761681009770698038553",
+     "value": -2997.504377653729,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1502270739161303/37934632678499328",
+       "value": -0.03960156282237479,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-71748418488153681271193600/1686413729720686880520302391",
+       "value": -0.04254496819119057,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "9781909609393331/10187812225858849792",
+       "value": 0.000960158019458265,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-203413363862889404008728972138729728638976/16778189856938120818123444536287617710241653",
+       "value": -0.012123677559815778,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1502270739161303/37934632678499328",
+       "value": -0.03960156282237479,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-71748418488153681271193600/1686413729720686880520302391",
+       "value": -0.04254496819119057,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1502270739161303/37934632678499328",
+       "value": -0.03960156282237479,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-71748418488153681271193600/1686413729720686880520302391",
+       "value": -0.04254496819119057,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-13100032125520315921727932659277/4130326173955275850670937590909952",
+       "value": -0.0031716701233247845,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1368492479098390222000/108880088782203259",
+       "value": 12568.803850223108,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "1368492479098390222000/108880088782203259",
+       "value": 12568.803850223108,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "9663165663741214651020473157737753/9930171157811979961354005194791478272",
+       "value": 0.0009731116926559,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "96995050364918424610485540456166138000/9697432771300761681009770698038553",
+       "value": 10002.136921430601,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "96995050364918424610485540456166138000/9697432771300761681009770698038553",
+       "value": 10002.136921430601,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "7305046702867643380340290601893380750/9697432771300761681009770698038553",
+       "value": 753.2969678827465,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "9612075843622065345822622265011/5456575896246975075492280040868864",
+       "value": 0.001761558168783694,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1368492479098390222000/143841537691747963",
+       "value": 9513.889388690115,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1368492479098390222000/143841537691747963",
+       "value": 9513.889388690115,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "-63832472095884516876530837984757946777600/80858781355833147966431121395652842039426511",
+       "value": -0.0007894315376208628,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-2387476006310846479285232505571/186938430110905108389973009396736",
+       "value": -0.012771456382159766,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "273698495819678044400/14783727974531711",
+       "value": 18513.49648012904,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "273698495819678044400/14783727974531711",
+       "value": 18513.49648012904,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-38122285998376324710049813329918163681280/2770164648078453174742922919410457370957889",
+       "value": -0.013761740127909058,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "22534061087419545/2199023255552",
+       "value": 10247.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1222738701174166375/2199023255552",
+       "value": -556037.185185308,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "22534061087419545/2199023255552",
+       "value": 10247.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "22534061087419545/2199023255552",
+       "value": 10247.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "196500481882804738825918989889155/85667768898867574973243850752",
+       "value": 2293.7504315628585,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-48315828318706073255102365788688765/85667768898867574973243850752",
+       "value": -563990.7393379629,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-188170496800983368261386822088725/334639722261201464739233792",
+       "value": -562307.7126931984,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-144181137654330980187339333975165/85667768898867574973243850752",
+       "value": -1683.0266447646086,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "37634099360196673652277364417745/38741328825352008335164032742260736",
+       "value": 0.0009714199409590006,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "537182101419940457839177313753475/85667768898867574973243850752",
+       "value": 6270.527507890326,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-38166414390723448213235580548783/38741328825352008335164032742260736",
+       "value": -0.0009851601777207926,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MIX-CLOSED-LIFTED",
+   "set": "G-MIX",
+   "description": "The +X load closes the gap and an uplift at S lifts the rest; the shoe's normal is then 0 and it is inactive.",
+   "inputs": {
+    "Gx at B": {
+     "exact": "16384",
+     "value": 16384.0,
+     "unit": "N"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "4096",
+     "value": 4096.0,
+     "unit": "N"
+    },
+    "c_B": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "mu": "3/8"
+   },
+   "primitive_loads": [
+    {
+     "node": "B",
+     "component": "FX",
+     "exact": "16384",
+     "value": 16384.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "4096",
+     "value": 4096.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap B": "closed",
+    "rest S": "inactive",
+    "shoe S": "inactive"
+   },
+   "assertion": "asserted",
+   "standing": "established: every deciding quantity lies strictly on its state's side",
+   "deciding quantities": [
+    {
+     "support": "gap B",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "28717714482031769/2199023255552",
+     "value": 13059.304584217793,
+     "unit": "N"
+    },
+    {
+     "support": "rest S",
+     "quantity": "separation s*u",
+     "required": "> 0",
+     "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+     "value": 0.004228396997078122,
+     "unit": "m"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N (source released)",
+     "required": "= 0",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B": {
+     "UX": {
+      "exact": "1/1024",
+      "value": 0.0009765625,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "1073741824/75871199890505",
+      "value": 1.4152166112432536e-05,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-1696116717808793/1517385307139973120",
+      "value": -0.0011177890742897069,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "1/1024",
+      "value": 0.0009765625,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+      "value": 0.004228396997078122,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-3947916531494041/1517385307139973120",
+      "value": -0.0026017890860794137,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "-7311082536932199/2199023255552",
+      "value": -3324.695415782207,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-4096",
+      "value": -4096.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-2807482909561703/549755813888",
+      "value": -5106.781663128828,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap B": {
+     "component": "FX",
+     "exact": "-28717714482031769/2199023255552",
+     "value": -13059.304584217793,
+     "unit": "N"
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-28717714482031769/569019490177489920",
+       "value": -0.05046877124204317,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-283512974039766776422596608/8432068648603434402601511955",
+       "value": -0.03362318143445425,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "1214356024524002151/1273476528232356224000",
+       "value": 0.0009535755057924655,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "10368037595852198994153016903747809405042688/2097273732117265102265430567035952213780206625",
+       "value": 0.004943578626422471,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-28717714482031769/569019490177489920",
+       "value": -0.05046877124204317,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-283512974039766776422596608/8432068648603434402601511955",
+       "value": -0.03362318143445425,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-28717714482031769/569019490177489920",
+       "value": -0.05046877124204317,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-283512974039766776422596608/8432068648603434402601511955",
+       "value": -0.03362318143445425,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1343077900825248362267814688353923/61954892609329137760064063863649280",
+       "value": -0.021678318600184425,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1081516166838709932032/108880088782203259",
+       "value": 9933.09409401847,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "1081516166838709932032/108880088782203259",
+       "value": 9933.09409401847,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "47083583130864762056687226239471997/49650855789059899806770025973957391360",
+       "value": 0.0009482934862371332,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "-39550924666794582344638888945571172352/9697432771300761681009770698038553",
+       "value": -4078.494339640514,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
+       "required": "> 0",
+       "exact": "-39550924666794582344638888945571172352/9697432771300761681009770698038553",
+       "value": -4078.494339640514,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)",
+       "required": "> 0",
+       "exact": "-173516079618689794520071461466889164288/9697432771300761681009770698038553",
+       "value": -17892.99123910454,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-291047221537505328912624671912935/16369727688740925226476840122606592",
+       "value": -0.01777960067947173,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1081516166838709932032/143841537691747963",
+       "value": 7518.80287289751,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1081516166838709932032/143841537691747963",
+       "value": 7518.80287289751,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "22743099587780908747334806597388096541556736/1212881720337497219496466820934792630591397665",
+       "value": 0.018751292237673762,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-1230919693962970079972506017143171/42061146774953649387743927114265600",
+       "value": -0.02926500555367529,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1081516166838709932032/73918639872658555",
+       "value": 14631.169738808292,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1081516166838709932032/73918639872658555",
+       "value": 14631.169738808292,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-18855085489336334124527425258482668014665728/623287045817651964317157656867352908465525025",
+       "value": -0.030251046633901248,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "28717714482031769/2199023255552",
+       "value": 13059.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+       "value": 0.004228396997078122,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1214356024524002151/2199023255552",
+       "value": -552225.185185308,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+       "value": 0.004228396997078122,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "28717714482031769/2199023255552",
+       "value": 13059.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+       "value": 0.004228396997078122,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "28717714482031769/2199023255552",
+       "value": 13059.304584217793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "146039331851924846738683165639/34537753184679667313055792967680",
+       "value": 0.004228396997078122,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1343077900825248362267814688353923/85667768898867574973243850752",
+       "value": 15677.75043156286,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-47083583130864762056687226239471997/85667768898867574973243850752",
+       "value": -549606.7393379629,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)",
+       "required": "> 0",
+       "exact": "-189604762650594877739259178121237/334639722261201464739233792",
+       "value": -566593.7126931984,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1455236107687526644563123359564675/85667768898867574973243850752",
+       "value": 16986.97335523539,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "189604762650594877739259178121237/193706644126760041675820163711303680",
+       "value": 0.0009788242602897972,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "1230919693962970079972506017143171/85667768898867574973243850752",
+       "value": 14368.527507890325,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
+       "required": "> 0",
+       "exact": "-146039331851924846738683165639/41829965282650183092404224",
+       "value": -3491.261129793421,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-188728526659483328658827079127403/193706644126760041675820163711303680",
+       "value": -0.0009743007397102028,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MIX-NEAR-OPEN",
+   "set": "G-MIX",
+   "description": "Gx one 1/256 N step below the closure threshold Gx*: the gap is just open.",
+   "inputs": {
+    "Gx at B": {
+     "exact": "599427/128",
+     "value": 4683.0234375,
+     "unit": "N"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    },
+    "c_B": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "mu": "3/8"
+   },
+   "primitive_loads": [
+    {
+     "node": "B",
+     "component": "FX",
+     "exact": "599427/128",
+     "value": 4683.0234375,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap B": "open",
+    "rest S": "active",
+    "shoe S": "slide+"
+   },
+   "assertion": "observed",
+   "standing": "observed: the state is stated, not asserted; a margin this small may lie inside a solver's error",
+   "deciding quantities": [
+    {
+     "support": "gap B",
+     "quantity": "open margin c - sigma*u",
+     "required": "> 0",
+     "exact": "91586401094766193832585599/27282879481234875377461400204344320",
+     "value": 3.3569184351585463e-09,
+     "unit": "m"
+    },
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "1525401646894983700096/143841537691747963",
+     "value": 10604.7367914261,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "1525401646894983700096/143841537691747963",
+     "value": 10604.7367914261,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "slip d*u (d = +1)",
+     "required": "> 0",
+     "exact": "78407872940315494950592896370279211597824/80858781355833147966431121395652842039426511",
+     "value": 0.0009696890260473751,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B": {
+     "UX": {
+      "exact": "26018891999015955292586246144/26643436993393432985802148637055",
+      "value": 0.0009765591430815648,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "1502739431424/719207688458739815",
+      "value": 2.089437384414461e-06,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "261302315856225302346727424/1776229132892895532386809909137",
+      "value": 0.00014711070267755906,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "78407872940315494950592896370279211597824/80858781355833147966431121395652842039426511",
+      "value": 0.0009696890260473751,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-639338341314741388106006528/8881145664464477661934049545685",
+      "value": -7.198827330046868e-05,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "-13003222362992188612593/18411716824543739264",
+      "value": -706.2471407152126,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-86986269977504070096/143841537691747963",
+      "value": -604.7367914260999,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-7436101084431928126449/4602929206135934816",
+      "value": -1615.5149800086506,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap B": {
+     "component": "FX",
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "1525401646894983700096/143841537691747963",
+     "value": 10604.7367914261,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "-572025617585618887536/143841537691747963",
+     "value": -3976.7762967847875,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-8745022922040371/189673163392496640",
+       "value": -0.04610574720021946,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-399874889323638607077965824/8432068648603434402601511955",
+       "value": -0.047423106474574074,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "1216838670239912807/1273476528232356224000",
+       "value": 0.0009555250083242136,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-25433958002275215043326045024118208708214784/2097273732117265102265430567035952213780206625",
+       "value": -0.012127152318166317,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-8745022922040371/189673163392496640",
+       "value": -0.04610574720021946,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-399874889323638607077965824/8432068648603434402601511955",
+       "value": -0.047423106474574074,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-8745022922040371/189673163392496640",
+       "value": -0.04610574720021946,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-399874889323638607077965824/8432068648603434402601511955",
+       "value": -0.047423106474574074,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-37853482753103603857186314011947/6883876956592126417784895984849920",
+       "value": -0.005498861033077358,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1525401646894983700096/108880088782203259",
+       "value": 14009.922878978352,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "1525401646894983700096/108880088782203259",
+       "value": 14009.922878978352,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "48085979686912077984240364101718397/49650855789059899806770025973957391360",
+       "value": 0.0009684823941646415,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "97022850045300350354484729858849367936/9697432771300761681009770698038553",
+       "value": 10005.0036265718,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "97022850045300350354484729858849367936/9697432771300761681009770698038553",
+       "value": 10005.0036265718,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-8973068955266818422385356487687592880/9697432771300761681009770698038553",
+       "value": -925.3035485662067,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "91586401094766193832585599/27282879481234875377461400204344320",
+       "value": 3.3569184351585463e-09,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1525401646894983700096/143841537691747963",
+       "value": 10604.7367914261,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1525401646894983700096/143841537691747963",
+       "value": 10604.7367914261,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "78407872940315494950592896370279211597824/80858781355833147966431121395652842039426511",
+       "value": 0.0009696890260473751,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-227120988105022717909311716657281/14020382258317883129247975704755200",
+       "value": -0.016199343492954942,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1525401646894983700096/73918639872658555",
+       "value": 20636.22449659288,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1525401646894983700096/73918639872658555",
+       "value": 20636.22449659288,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-3571284114985979355168720109866172146515968/207762348605883988105719218955784302821841675",
+       "value": -0.017189274856343428,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235068766121113/2199023255552",
+       "value": 11930.328021717793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1216838670239912807/2199023255552",
+       "value": -553354.161747808,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235068766121113/2199023255552",
+       "value": 11930.328021717793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235068766121113/2199023255552",
+       "value": 11930.328021717793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "340681344777932434714676826107523/85667768898867574973243850752",
+       "value": 3976.7738690628585,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-48085979686912077984240364101718397/85667768898867574973243850752",
+       "value": -561307.7159004629,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-187835857078722166796647588296725/334639722261201464739233792",
+       "value": -561307.7126931984,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-274759203284298581497756797/85667768898867574973243850752",
+       "value": -0.0032072646085677453,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+       "value": 0.000969692381619104,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "681362964315068153727935149971843/85667768898867574973243850752",
+       "value": 7953.550945390326,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-38099486446271207920287733790383/38741328825352008335164032742260736",
+       "value": -0.000983432618380896,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MIX-NEAR-CLOSED",
+   "set": "G-MIX",
+   "description": "Gx one 1/256 N step above the closure threshold Gx*: the gap is just closed.",
+   "inputs": {
+    "Gx at B": {
+     "exact": "1198855/256",
+     "value": 4683.02734375,
+     "unit": "N"
+    },
+    "Px at S": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "N"
+    },
+    "Pz at S": {
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    },
+    "c_B": {
+     "exact": "1/1024",
+     "value": 0.0009765625,
+     "unit": "m"
+    },
+    "mu": "3/8"
+   },
+   "primitive_loads": [
+    {
+     "node": "B",
+     "component": "FX",
+     "exact": "1198855/256",
+     "value": 4683.02734375,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "states": {
+    "gap B": "closed",
+    "rest S": "active",
+    "shoe S": "slide+"
+   },
+   "assertion": "observed",
+   "standing": "observed: the state is stated, not asserted; a margin this small may lie inside a solver's error",
+   "deciding quantities": [
+    {
+     "support": "gap B",
+     "quantity": "contact force -sigma*R",
+     "required": "> 0",
+     "exact": "59880518976902883241476995/85667768898867574973243850752",
+     "value": 0.0006989853914322546,
+     "unit": "N"
+    },
+    {
+     "support": "rest S",
+     "quantity": "contact reaction s*R",
+     "required": "> 0",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "normal N = s*R_source",
+     "required": "> 0",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    {
+     "support": "shoe S",
+     "quantity": "slip d*u (d = +1)",
+     "required": "> 0",
+     "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+     "value": 0.000969692381619104,
+     "unit": "m"
+    }
+   ],
+   "displacements": {
+    "A": {
+     "UX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "B": {
+     "UX": {
+      "exact": "1/1024",
+      "value": 0.0009765625,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "333409857525873/159568654184914333696",
+      "value": 2.0894445668477266e-06,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "46948675070252145/319137308369828667392",
+      "value": 0.00014711120837005432,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    },
+    "S": {
+     "UX": {
+      "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+      "value": 0.000969692381619104,
+      "unit": "m"
+     },
+     "UY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "UZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     },
+     "RX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     },
+     "RY": {
+      "exact": "-22974222748837263/319137308369828667392",
+      "value": -7.198852075989136e-05,
+      "unit": "rad"
+     },
+     "RZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "rad"
+     }
+    }
+   },
+   "reactions": {
+    "anchor A": {
+     "FX": {
+      "exact": "-60502824813797986093812562366845/85667768898867574973243850752",
+      "value": -706.2495684371414,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "-25296205945810303207804535865/41829965282650183092404224",
+      "value": -604.7388702065792,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "-34599509925288235609020717641085/21416942224716893743310962688",
+      "value": -1615.520533335407,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "gap B": {
+     "component": "FX",
+     "exact": "-59880518976902883241476995/85667768898867574973243850752",
+     "value": -0.0006989853914322546,
+     "unit": "N"
+    },
+    "rest S": {
+     "component": "FZ",
+     "exact": "443595858772312134131846775865/41829965282650183092404224",
+     "value": 10604.73887020658,
+     "unit": "N"
+    },
+    "shoe S": {
+     "component": "FX",
+     "exact": "-1330787576316936402395540327595/334639722261201464739233792",
+     "value": -3976.777076327467,
+     "unit": "N"
+    }
+   },
+   "enumeration": [
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-5247015471211141/113803898035497984",
+       "value": -0.04610576229624823,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-79974996958340352548274176/1686413729720686880520302391",
+       "value": -0.04742311779659565,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "243367732329995643/254695305646471244800",
+       "value": 0.0009555250015789502,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-5086791602577042564331927764537789661577216/419454746423453020453086113407190442756041325",
+       "value": -0.012127152323225265,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-5247015471211141/113803898035497984",
+       "value": -0.04610576229624823,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-79974996958340352548274176/1686413729720686880520302391",
+       "value": -0.04742311779659565,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-5247015471211141/113803898035497984",
+       "value": -0.04610576229624823,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-79974996958340352548274176/1686413729720686880520302391",
+       "value": -0.04742311779659565,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-68136335883530939183228313068263/12390978521865827552012812772729856",
+       "value": -0.00549886643442192,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1525402011076743174520/108880088782203259",
+       "value": 14009.926223775032,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "1525402011076743174520/108880088782203259",
+       "value": 14009.926223775032,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "9617195870454471144607779872496921/9930171157811979961354005194791478272",
+       "value": 0.0009684823874247833,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "97022850085774279867781214991336625320/9697432771300761681009770698038553",
+       "value": 10005.003630745476,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "97022850085774279867781214991336625320/9697432771300761681009770698038553",
+       "value": 10005.003630745476,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-8973106773418025862719814371630596225/9697432771300761681009770698038553",
+       "value": -925.3074483768163,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-386325928883244408009529/528055731894868555692801294277632",
+       "value": -7.316006730898599e-10,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "1525402011076743174520/143841537691747963",
+       "value": 10604.7393232522,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "1525402011076743174520/143841537691747963",
+       "value": 10604.7393232522,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "7587890651648048295989751673021712957440/7825043357016111093525592393127694390912243",
+       "value": 0.0009696931129262783,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "open",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "open margin c - sigma*u",
+       "required": "> 0",
+       "exact": "-136272659790958082985879977841127/8412229354990729877548785422853120",
+       "value": -0.01619935144898439,
+       "unit": "m"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "305080402215348634904/14783727974531711",
+       "value": 20636.229423384826,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "305080402215348634904/14783727974531711",
+       "value": 20636.229423384826,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-2142771461167480458800155213565344224772096/124657409163530392863431531373470581693105005",
+       "value": -0.01718928281556462,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235077356055705/2199023255552",
+       "value": 11930.331927967793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "= 0",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-1216838661649978215/2199023255552",
+       "value": -553354.157841558,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide+"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235077356055705/2199023255552",
+       "value": 11930.331927967793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "inactive",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "26235077356055705/2199023255552",
+       "value": 11930.331927967793,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "separation s*u",
+       "required": "> 0",
+       "exact": "-88719171754462426826369355173/6907550636935933462611158593536",
+       "value": -0.012843796074409478,
+       "unit": "m"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N (source released)",
+       "required": "inconsistent: with its source released the normal is 0, so it cannot stick or slide",
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "inactive"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "340681679417654695916141565341315/85667768898867574973243850752",
+       "value": 3976.7777753128585,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source (the source is active)",
+       "required": "inconsistent: an inactive friction support needs its source released",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "stick"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "-48085979352272355723038899362484605/85667768898867574973243850752",
+       "value": -561307.7119942129,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "stick margin mu*N - |T|",
+       "required": "> 0",
+       "exact": "-187835857078722166796647588296725/334639722261201464739233792",
+       "value": -561307.7126931984,
+       "unit": "N"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide+"
+     },
+     "verdict": "strict",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "59880518976902883241476995/85667768898867574973243850752",
+       "value": 0.0006989853914322546,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = +1)",
+       "required": "> 0",
+       "exact": "37567171415744433359329517659345/38741328825352008335164032742260736",
+       "value": 0.000969692381619104,
+       "unit": "m"
+      }
+     ]
+    },
+    {
+     "states": {
+      "gap B": "closed",
+      "rest S": "active",
+      "shoe S": "slide-"
+     },
+     "verdict": "inadmissible",
+     "deciding quantities": [
+      {
+       "support": "gap B",
+       "quantity": "contact force -sigma*R",
+       "required": "> 0",
+       "exact": "681363298954790414929399889205635/85667768898867574973243850752",
+       "value": 7953.554851640326,
+       "unit": "N"
+      },
+      {
+       "support": "rest S",
+       "quantity": "contact reaction s*R",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "normal N = s*R_source",
+       "required": "> 0",
+       "exact": "443595858772312134131846775865/41829965282650183092404224",
+       "value": 10604.73887020658,
+       "unit": "N"
+      },
+      {
+       "support": "shoe S",
+       "quantity": "slip d*u (d = -1)",
+       "required": "> 0",
+       "exact": "-38099486446271207920287733790383/38741328825352008335164032742260736",
+       "value": -0.000983432618380896,
+       "unit": "m"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "checks": {
+  "count": 492,
+  "all pass": true
+ }
+}

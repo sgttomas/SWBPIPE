@@ -12,8 +12,8 @@ metadata:
 **Product type:** Analysis-grade piping design engine and stress-model authoring environment  
 **Document version:** 0.4 Draft  
 **Date:** 2026-05-02  
-**Amended:** 2026-07-16; 2026-09-18; 2026-10-12; 2026-10-17 (§12.8, verified result bounds); 2026-10-27 (FR-SOL-016 and §12.9, modal analysis); 2026-10-28 (v1.0 target: §1, §7, §11.5, §12.9, §17.5, §23, §24 R4 and V1); 2026-10-31 (§12.4, hanger sizing); 2026-11-20 (§12.9 and §23, modal and response spectrum after v1.0)  
-**Status:** Adopted PRD authority per D-21 / DEC-056 / SCA-005, as amended by D-47 / DEC-080 / SCA-007 (2026-07-16) by D-71 / DEC-101 / SCA-010 (2026-09-18, product name only), by SCA-012 (2026-10-12, elastic tie rods), by the owner-approved 2026-10-17 §12.8 amendment (verified result bounds), by SCA-013 (2026-10-27, modal analysis), by SCA-014 (2026-10-28, response spectrum), by the owner's v1.0-target rulings of 2026-10-28 (§2), by SCA-015 (2026-10-31, hanger sizing) and by the owner-approved 2026-11-20 amendment (modal and response spectrum after v1.0)  
+**Amended:** 2026-07-16; 2026-09-18; 2026-10-12; 2026-10-17 (§12.8, verified result bounds); 2026-10-27 (FR-SOL-016 and §12.9, modal analysis); 2026-10-28 (v1.0 target: §1, §7, §11.5, §12.9, §17.5, §23, §24 R4 and V1); 2026-10-31 (§12.4, hanger sizing); 2026-11-20 (§12.9 and §23, modal and response spectrum after v1.0); 2026-12-03 (§7, §12.4, §12.9, §20.3 and §20.5: one route, snubbers in static load cases, harness reporting)  
+**Status:** Adopted PRD authority per D-21 / DEC-056 / SCA-005, as amended by D-47 / DEC-080 / SCA-007 (2026-07-16) by D-71 / DEC-101 / SCA-010 (2026-09-18, product name only), by SCA-012 (2026-10-12, elastic tie rods), by the owner-approved 2026-10-17 §12.8 amendment (verified result bounds), by SCA-013 (2026-10-27, modal analysis), by SCA-014 (2026-10-28, response spectrum), by the owner's v1.0-target rulings of 2026-10-28 (§2), by SCA-015 (2026-10-31, hanger sizing), by the owner-approved 2026-11-20 amendment (modal and response spectrum after v1.0), by SCA-016 (2026-12-03, snubbers in static load cases) and by the owner-directed 2026-12-03 amendment (§2: one route, harness reporting)  
 **Intended audience:** Piping designers, piping stress engineers, software architects, numerical-method developers, open-source contributors, owner-operators, EPC engineering managers, and technical reviewers
 
 ---
@@ -90,6 +90,8 @@ This PRD was amended on 2026-10-27 by SCA-013: modal analysis (natural frequenci
 This PRD was amended on 2026-10-28 to implement the owner's rulings on the v1.0 target. §1 now states that the user's engineer may issue SWBPIPE's mechanics results under their own responsibility and establishes code compliance separately. Response-spectrum seismic analysis, with snubbers as dynamic-only restraints, entered scope (§7 item 15, §12.9, §23) because the condition the owner set is met (owner, 2026-10-28: "I said you should only develop a response spectrum capability for seismic analysis if that's a functionality that CAEPIPE has, otherwise you can go with only static for now."); the governed scope change DEC-078 requires is SCA-014. User-rule outcomes read "within or exceeds user limit" (FR-RULE-003, §17.5, §24 R4). §24 gained milestone V1, whose rows and exit criteria are in `docs/RELEASE_TARGET_v1.0.md`. The SCA-013 sentence above that response spectrum remains deferred is superseded.
 
 This PRD was amended on 2026-11-20: response-spectrum seismic analysis, with snubbers as dynamic-only restraints, is no longer required for v1.0 and follows after it (§12.9, §23); static seismic is v1.0's seismic analysis. Modal analysis (FR-SOL-016) remains a requirement of the product that v1.0 does not require, and the modal and response-spectrum work already done is kept. SWBPIPE's Agent 0 decided the deferral under the owner's grant and the owner's instruction of 2026-11-20 ("Static seismic is enough for v1.0 but response spectrum will follow later so keep what's there."), and the owner approved this amendment ("You have my approval now to amend the PR accordingly.").
+
+This PRD was amended on 2026-12-03 on the owner's direction ("Revise the PRD accordingly."), in three places. First, §12.9: modal analysis admits the exact pressure route, which is to be the product's one route for static analysis; the owner, asked whether the pressure-free route should be retired from what a person can create: "Yes, retire it." (`docs/RELEASE_TARGET_v1.0.md`, Direction, "One route"). Second, §7 item 15, §12.4 and the snubber clause of §12.9: a snubber is required for v1.0 in static analysis, acting only in the load cases the person marks, so §12.9 no longer calls it dynamic-only; the owner: "Snubber in static seismic would indeed behave rigidly (that's a conservative approximation) so why not include it if that's how it's typically modelled?", and, asked whether these snubber passages may be amended: "Yes." The governed scope change §7 requires is SCA-016. Its use in response-spectrum analysis still follows after v1.0. Third, §20.3 and §20.5: the reporting of an agent harness to its supplier is left to the person's settings in that harness, as the owner decided for the embedded agent's harnesses (`docs/RELEASE_LIMITATIONS_v1.0.md` LIM-056). SWBPIPE's Agent 0 wrote the amended text on that direction.
 
 ---
 
@@ -262,7 +264,7 @@ In addition, the following special analysis domains are recorded as current non-
 12. Model jacketed (pipe-in-pipe) piping.
 13. Model FRP or other orthotropic pipe materials.
 14. Compute slug-flow or two-phase-flow dynamic forces.
-15. Model snubbers, except as dynamic-only restraints in response-spectrum analysis (§12.9; SCA-014).
+15. Model snubbers, except as restraints that act only in the static load cases the person marks for them (§12.4; SCA-016) and in the dynamic basis for response-spectrum analysis (§12.9; SCA-014).
 16. Perform fatigue cycle counting.
 17. Provide first-class nozzle-flexibility objects.
 18. Provide mitered-bend or stepped-reducer element formulations.
@@ -732,6 +734,8 @@ The MVP may start with anchors, guides, vertical supports, directional restraint
 
 Hanger sizing is required for v1.0 (SCA-015; `docs/RELEASE_TARGET_v1.0.md` exit criterion 1). The engine shall size variable spring hangers and constant-effort supports from the user's own imported hanger catalogue records. Every method choice shall be a required user input: the weight and operating cases, the load design, the load-variation limit and its reference, the travel allowance and the selection rule. The engine shall report the sized loads, travels and selected records as results with their basis, a hanger table, and shall change the model only when the person applies a selection. No catalogue ships. A variable spring hanger is modelled as its stiffness plus its cold (preset) load.
 
+A snubber in static analysis is required for v1.0 (SCA-016). A snubber restrains nothing in a static load case unless the person has marked that case as one in which snubbers act. The mark is an input of the load case, set and seen by the person; the engine shall not infer it from the loads a case carries. In a marked case a snubber restrains the motion it acts on. Every static result shall state, for each snubber and each load case, whether the snubber acted. A snubber's use in response-spectrum analysis is §12.9's.
+
 ### 12.5 Load Types
 
 The product shall support:
@@ -816,7 +820,7 @@ The engine shall compute the natural frequencies and mode shapes of the linear m
 - take a number of modes, a frequency cut-off or both as a required user input, with no default; report the lowest modes up to whichever bound is reached first, the cut-off inclusive, extending the set only to complete a cluster at the boundary and disclosing that extension, where a cluster is a run of adjacent computed eigenvalues each within a stated relative cluster tolerance of the next;
 - publish each mode's frequency, period and shape, its generalized mass, its translational participation factors and effective masses, and the model's total and participating mass, each in a unit of the unit catalog. A mode with translation is normalized to unit maximum translation, its generalized mass in kg. A mode with no translation, such as pure torsion, decided by a stated threshold relative to its rotations, is normalized to unit maximum rotation, its generalized mass in kg·m²·rad⁻², with its translational participation and effective mass computed from that shape; participation is taken against uniform support motion, including the mass coupled to restrained points;
 - check each extracted set with numerical-integrity checks under stated premises: per mode, a residual against a higher-precision re-formation of the stiffness and mass, with a residual-based error estimate; mass orthogonality; and a Sturm count, taken only at a shift where the estimated backward error of forming and factoring the shifted matrix is small against both the matrix's estimated distance from singularity and the shift's separation from the computed eigenvalues, that agrees with the number of modes reported. Refuse a set whose count disagrees, or whose count cannot be taken under those premises. State that these checks are estimates under their premises, not mathematical bounds on the eigenvalues;
-- admit the pressure-free and exact pressure routes, each on its own section and self-weight mass basis; take the stiffness, the mass and the nonlinear-support states of a load/reference-state document, or of a model with nonlinear supports, from the resolved state of one load case the user names, disclosing it and each support's state, never silently; include snubbers, as dynamic-only restraints, only when the request includes them; and refuse by name what it does not admit;
+- admit the exact pressure route, the product's one route for static analysis, on its section and self-weight mass basis; take the stiffness, the mass and the nonlinear-support states of a load/reference-state document, or of a model with nonlinear supports, from the resolved state of one load case the user names, disclosing it and each support's state, never silently; include snubbers in the dynamic basis only when the request includes them; and refuse by name what it does not admit;
 - reproduce closed-form beam, rod and ring frequencies, and compare with at least one published piping benchmark, transcribed only with that source's own redistribution evidence, at a stated tolerance, as comparison evidence.
 
 Response-spectrum seismic analysis on this modal basis is in scope (SCA-014) and follows after v1.0; v1.0 requires neither it nor the modal analysis above (`docs/RELEASE_TARGET_v1.0.md`, Direction, "Seismic"). Harmonic and time-history analysis are not required. A modal result is a numerical statement about the discrete model: it establishes neither physical correctness nor a code-compliance determination (§21.2).
@@ -1370,7 +1374,7 @@ Unclear or suspicious data shall be quarantined and not used as public fixture d
 
 ### 20.3 Private Data Handling
 
-Private rule packs, material libraries, component catalogs, owner standards, and project design bases shall be stored in user-controlled paths and excluded from telemetry, public examples, and issue bundles by default.
+Private rule packs, material libraries, component catalogs, owner standards, and project design bases shall be stored in user-controlled paths and excluded from telemetry, public examples, and issue bundles by default. The telemetry meant here is SWBPIPE's own; §20.5 states whose settings govern the reporting of an agent harness.
 
 ### 20.4 Local-First Operation
 
@@ -1379,6 +1383,8 @@ Modeling, solving, rule evaluation, reporting, comparison, and export shall work
 ### 20.5 Telemetry
 
 Telemetry shall be disabled by default. If added, telemetry shall be opt-in and shall not transmit private model, result, material, component, rule-pack, or project data without explicit user action.
+
+This section governs what SWBPIPE itself transmits. The embedded agent runs on an agent harness that the person selects, or asks SWBPIPE to install, under the person's own profile. Whether that harness reports its use to its supplier, its use inside SWBPIPE included, is the harness's own matter and follows the person's settings in it. SWBPIPE shall add no telemetry to a harness, shall do nothing on an installation path or a start path that changes or overrides the person's setting for a harness's own reporting, and shall say so where the person selects the harness.
 
 ---
 

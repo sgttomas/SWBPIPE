@@ -1,0 +1,817 @@
+{
+  "definition": [
+    "decisions-digest/2. Location: a decision is placed by its node's location, the list of segments from the root to the node, each a member name (the object member's own name as the content holds it, with no prefix) or a list index (counted from 0). The display path is not digested: two distinct nodes can share it.",
+    "Line: the JSON array, with no whitespace anywhere, of [location, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present], where location is a JSON array of the segments in order, a name as a JSON string and an index as a JSON integer; the next seven members are JSON strings and the last is true or false.",
+    "Encoding: a string is written as JSON.stringify writes it: in double quotes; the quotation mark as \\\" and the reverse solidus as \\\\; U+0008, U+0009, U+000A, U+000C and U+000D as \\b, \\t, \\n, \\f and \\r; every other character below U+0020 as \\u followed by four lowercase hexadecimal digits; every other character (U+007F, non-ASCII and the solidus included) as itself, in UTF-8. An integer is written in decimal with no sign, no leading zero (0 is 0), no fraction and no exponent.",
+    "Order: lines are sorted by their locations, compared element by element from the root: an index sorts before a name; two indices by their numeric values (2 before 10); two names by their UTF-16 code units (JavaScript's default string order); where one location is the beginning of the other, the shorter sorts first. Lines at one location are then sorted by their whole text, by UTF-16 code units.",
+    "Text: the rule revision, then, for each line in order, one line feed (U+000A) and the line; no trailing line feed; with no decision, the revision alone.",
+    "Hash: the SHA-256 of the text's UTF-8 bytes, written as 64 lowercase hexadecimal digits."
+  ],
+  "description": "DEL-12-02, report by handle: the decisions digest the render by handle compares between the web view's control of the skeleton and the native control (decisions-digest/2; PR 695, Agent 0's rulings). Written by core/security/export_control/tests/decisions_digest.rs (OPENPIPESTRESS_WRITE_SKELETON_DECISION_VECTORS=1); stale fails. Route DREP-IPC-003, lossless; settings [export_context, wrapper local-private intent]. The definition is the member definition (also the doc comment of ControlledExport::decisions_sha256). decision_lines are in the digest's order, given for the invented payloads; the committed report inputs give their count only. An entry has an inline payload, or a file and a JSON pointer naming a committed report input taken whole. Every value is invented.",
+  "entries": [
+    {
+      "name": "swapped_classification_first",
+      "payload": {
+        "first": {
+          "privacy_classification": "public_metadata",
+          "redistribution_status": "public_permissive",
+          "value": 1
+        },
+        "second": {
+          "privacy_classification": "private_project_data",
+          "redistribution_status": "private_only",
+          "value": 2
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"first\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[[\"second\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "66ddcd04bddb015107675f09a2d5c0b75b828063e0da91b179644a103c78375d",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"first\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[[\"second\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "3175f2c2f06e5f006528dffa98fc66fb822b0e8c56f074a427d6a1142cfa7af5",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "swapped_classification_second",
+      "payload": {
+        "first": {
+          "privacy_classification": "private_project_data",
+          "redistribution_status": "private_only",
+          "value": 2
+        },
+        "second": {
+          "privacy_classification": "public_metadata",
+          "redistribution_status": "public_permissive",
+          "value": 1
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"first\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"second\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "bb29a9e69fbf8ce990e3f95f8d567eee0df3f3b04a7c45ad00e47c7d488e47f8",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"first\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"second\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "00a1d28660f8d4662015d18460d81988a647cf91394a7ac5198ed9a5084698c8",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "empty_object",
+      "payload": {},
+      "settings": [
+        {
+          "decision_count": 0,
+          "decision_lines": [],
+          "decisions_sha256": "67f6af536761dcfb03662b977ccebbe014315db6089a54c6899a9f01f4796a5e",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 0,
+          "decision_lines": [],
+          "decisions_sha256": "67f6af536761dcfb03662b977ccebbe014315db6089a54c6899a9f01f4796a5e",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "report_fragment",
+      "payload": {
+        "report_context": {
+          "export_context": "local_private",
+          "result_coordinate_systems": [
+            "global"
+          ]
+        },
+        "report_sections": {
+          "diagnostics": [
+            {
+              "code": "INVENTED_CODE",
+              "message": "invented message",
+              "severity": "info"
+            }
+          ]
+        },
+        "report_title": "Invented report"
+      },
+      "settings": [
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[[\"report_context\",\"export_context\"],\"export_context\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"report_context\",\"result_coordinate_systems\",0],\"result_coordinate_systems\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"code\"],\"code\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"message\"],\"message\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"severity\"],\"severity\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_title\"],\"report_title\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "84aa808bc2ab276f1f7fbeeab31d4d323126b0dbc4f192bf1071f13e7fddaaee",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[[\"report_context\",\"export_context\"],\"export_context\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"report_context\",\"result_coordinate_systems\",0],\"result_coordinate_systems\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"code\"],\"code\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"message\"],\"message\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_sections\",\"diagnostics\",0,\"severity\"],\"severity\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"report_title\"],\"report_title\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "531af68000373798e575801ecd963d1ef4b231d74d42817dc8524440ecd47587",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "blocking_statement",
+      "payload": {
+        "label": "invented",
+        "review_status": "quarantined"
+      },
+      "settings": [
+        {
+          "decision_count": 3,
+          "decision_lines": [
+            "[[],\"unknown\",\"unknown\",\"unknown\",\"quarantined\",\"local_private\",\"block_export\",\"PROTECTED_CONTENT_BLOCKED\",true]",
+            "[[\"label\"],\"label\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"review_status\"],\"review_status\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "43837d80c4cb77b4aa5144c484651022e5feeb95047d84fe24a24751261dfc60",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 3,
+          "decision_lines": [
+            "[[],\"unknown\",\"unknown\",\"unknown\",\"quarantined\",\"public_report\",\"block_export\",\"PROTECTED_CONTENT_BLOCKED\",true]",
+            "[[\"label\"],\"label\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"review_status\"],\"review_status\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "7a6d0c630f7f14bbcd2d060c0ebcc8f92c7a2f8d1739ed0b52a318d202cc4e94",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "redacted_value",
+      "payload": {
+        "privacy_classification": "private_project_data",
+        "redistribution_status": "private_only",
+        "value": "invented-sample"
+      },
+      "settings": [
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[[],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "32fccd5915ee2a393c20162fa6fbd583476d6c677ae34dc4136c2231b2b80289",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[[],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "5613ac5731999d99f84609c52bd3f75bcaa2bb680f43731e0ed946b1401f06ef",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "ordering_and_escapes",
+      "payload": {
+        "a\nb": "c",
+        "a b": "d",
+        "q\"uote": "e",
+        "tab\tkey": "f",
+        "": "a",
+        "😀": "b"
+      },
+      "settings": [
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[[\"a\\nb\"],\"a\\nb\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"a b\"],\"a b\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"q\\\"uote\"],\"q\\\"uote\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"tab\\tkey\"],\"tab\\tkey\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"😀\"],\"😀\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"\"],\"\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "ba449f839dd6e4e534f8a5403717609bb3197f222bd4bbf84b91199f8f853957",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 6,
+          "decision_lines": [
+            "[[\"a\\nb\"],\"a\\nb\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"a b\"],\"a b\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"q\\\"uote\"],\"q\\\"uote\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"tab\\tkey\"],\"tab\\tkey\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"😀\"],\"😀\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"\"],\"\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "f42ec63545319f0efbf41a61a5ed3b3a73af71f2c74e32425b596a735c19cc68",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "intent_member",
+      "payload": {
+        "explicit_local_private_intent": "explicit",
+        "local_private_intent": true,
+        "value": "x"
+      },
+      "settings": [
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[[\"value\"],\"value\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "3280bb72bf0e692716072a3a0ee198c51c3bb6ea10b3dfb45c31027b9f0079d6",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 1,
+          "decision_lines": [
+            "[[\"value\"],\"value\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "1b6e8d3ad8b430eb4e72ec279304032a587f0cde8ab2cf9bc168818fa54c7360",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "lists_and_nulls",
+      "payload": {
+        "note": null,
+        "rows": [
+          {
+            "row_id": "r1",
+            "value_text": "1"
+          },
+          null,
+          [
+            1,
+            "TBD"
+          ],
+          "TBD"
+        ]
+      },
+      "settings": [
+        {
+          "decision_count": 7,
+          "decision_lines": [
+            "[[\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",1],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,0],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,1],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",3],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "8caf171d07bac0c6abba62579e52c1bb043fd676d45360b4637dbe2e1dad5c5f",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 7,
+          "decision_lines": [
+            "[[\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",1],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,0],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,1],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",3],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "dfbb3fd06d21d8a431c1ef87f875e3b910903bfd69a8e1d12b3f9443aa9b33c3",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "colliding_display_paths",
+      "payload": {
+        "rows": [
+          {
+            "note": {
+              "privacy_classification": "public_metadata",
+              "redistribution_status": "public_permissive",
+              "value": 1
+            }
+          }
+        ],
+        "rows[0]": {
+          "note": {
+            "privacy_classification": "private_project_data",
+            "redistribution_status": "private_only",
+            "value": 2
+          }
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[[\"rows[0]\",\"note\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "10c2adf290911b475399cdbc6f75386cb84fdb574cfff8095d64a958d48b86c0",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]",
+            "[[\"rows[0]\",\"note\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "b3290c2408ad5e390b17d6d4651adc0b68a2446c639975c7eeb4239d2dc7c527",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "colliding_display_paths_swapped",
+      "payload": {
+        "rows": [
+          {
+            "note": {
+              "privacy_classification": "private_project_data",
+              "redistribution_status": "private_only",
+              "value": 2
+            }
+          }
+        ],
+        "rows[0]": {
+          "note": {
+            "privacy_classification": "public_metadata",
+            "redistribution_status": "public_permissive",
+            "value": 1
+          }
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows[0]\",\"note\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"local_private\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "95d09fcaf3bb7261a8147d093a74c02f36a066287f15b68155b22e1256cf1690",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"unknown\",\"private_project_data\",\"private_only\",\"unknown\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows[0]\",\"note\"],\"unknown\",\"public_metadata\",\"public_permissive\",\"unknown\",\"public_report\",\"include\",\"SAFE_PUBLIC_METADATA\",true]"
+          ],
+          "decisions_sha256": "bb009a7bdf8d5ea4e356d44467799ccff6be7d5582063b33085ce7f05d2a83c4",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "counted_case_9",
+      "payload": {
+        "rows": [
+          {
+            "contains_payload": true,
+            "note": "invented"
+          },
+          {
+            "note": "invented"
+          }
+        ],
+        "rows[0]": {
+          "note": "x"
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"rows\",0],\"unknown\",\"unknown\",\"unknown\",\"unknown\",\"local_private\",\"block_export\",\"PAYLOAD_METADATA_ONLY_REQUIRED\",true]",
+            "[[\"rows\",0,\"contains_payload\"],\"contains_payload\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\",\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "a006006759d83702222327242b723b6bb14e1492c9e58f221acd0a981b50670c",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"rows\",0],\"unknown\",\"unknown\",\"unknown\",\"unknown\",\"public_report\",\"block_export\",\"PAYLOAD_METADATA_ONLY_REQUIRED\",true]",
+            "[[\"rows\",0,\"contains_payload\"],\"contains_payload\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\",\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "af69adf280bd1e84228ebba8e8e3ea8c92cf824d7d031c12c26722d8894d1e10",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "counted_case_9_swapped",
+      "payload": {
+        "rows": [
+          {
+            "note": "x"
+          },
+          {
+            "note": "invented"
+          }
+        ],
+        "rows[0]": {
+          "contains_payload": true,
+          "note": "invented"
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\"],\"unknown\",\"unknown\",\"unknown\",\"unknown\",\"local_private\",\"block_export\",\"PAYLOAD_METADATA_ONLY_REQUIRED\",true]",
+            "[[\"rows[0]\",\"contains_payload\"],\"contains_payload\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\",\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "176c97bef1c3b8078e26a2258372d9ce2f9c177b33fb2fcaf0c8e34efeac523b",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"rows\",0,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\"],\"unknown\",\"unknown\",\"unknown\",\"unknown\",\"public_report\",\"block_export\",\"PAYLOAD_METADATA_ONLY_REQUIRED\",true]",
+            "[[\"rows[0]\",\"contains_payload\"],\"contains_payload\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\",\"note\"],\"note\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "9a929aff45109c346bc220efcfacb250160d05bee6d84f331ba2c5eb30ff7218",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "twelve_entries",
+      "payload": {
+        "rows": [
+          {
+            "row_id": "r0",
+            "value_text": "0"
+          },
+          {
+            "row_id": "r1",
+            "value_text": "1"
+          },
+          {
+            "row_id": "r2",
+            "value_text": "2"
+          },
+          {
+            "row_id": "r3",
+            "value_text": "3"
+          },
+          {
+            "row_id": "r4",
+            "value_text": "4"
+          },
+          {
+            "row_id": "r5",
+            "value_text": "5"
+          },
+          {
+            "row_id": "r6",
+            "value_text": "6"
+          },
+          {
+            "row_id": "r7",
+            "value_text": "7"
+          },
+          {
+            "row_id": "r8",
+            "value_text": "8"
+          },
+          {
+            "row_id": "r9",
+            "value_text": "9"
+          },
+          {
+            "row_id": "r10",
+            "value_text": "10"
+          },
+          {
+            "row_id": "r11",
+            "value_text": "11"
+          }
+        ]
+      },
+      "settings": [
+        {
+          "decision_count": 24,
+          "decision_lines": [
+            "[[\"rows\",0,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",1,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",2,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",3,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",3,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",4,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",4,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",5,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",5,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",6,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",6,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",7,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",7,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",8,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",8,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",9,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",9,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",10,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",10,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]",
+            "[[\"rows\",11,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",11,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"local_private\",\"warning_only\",\"PRIVATE_LOCAL_ALLOWED_WITH_WARNING\",true]"
+          ],
+          "decisions_sha256": "79b194ab9dafce4313905e60e9e4192902359e4a717fccffe687d788f242234c",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 24,
+          "decision_lines": [
+            "[[\"rows\",0,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",1,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",1,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",2,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",2,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",3,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",3,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",4,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",4,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",5,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",5,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",6,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",6,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",7,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",7,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",8,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",8,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",9,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",9,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",10,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",10,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]",
+            "[[\"rows\",11,\"row_id\"],\"row_id\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",11,\"value_text\"],\"value_text\",\"private_project_data\",\"private_only\",\"accepted\",\"public_report\",\"redact_value\",\"PRIVATE_DATA_REDACTED\",true]"
+          ],
+          "decisions_sha256": "1ae6f30f2572ed0a1450bc6f6559ea64accad7bda0c2e5ebe833c219b0134147",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "names_needing_escapes",
+      "payload": {
+        "back\\slash": "b",
+        "bell\b": "d",
+        "café": "e",
+        "ctrl\u0001x": "c",
+        "del": "h",
+        "line sep": "g",
+        "quo\"te": "a",
+        "sol/idus": "f"
+      },
+      "settings": [
+        {
+          "decision_count": 8,
+          "decision_lines": [
+            "[[\"back\\\\slash\"],\"back\\\\slash\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"bell\\b\"],\"bell\\b\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"café\"],\"café\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"ctrl\\u0001x\"],\"ctrl\\u0001x\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"del\"],\"del\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"line sep\"],\"line sep\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"quo\\\"te\"],\"quo\\\"te\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"sol/idus\"],\"sol/idus\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "28d0624ae6a1964fe0c6f3a0e506b26df1d7583fa1f3c39d02533c40da9924d9",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 8,
+          "decision_lines": [
+            "[[\"back\\\\slash\"],\"back\\\\slash\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"bell\\b\"],\"bell\\b\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"café\"],\"café\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"ctrl\\u0001x\"],\"ctrl\\u0001x\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"del\"],\"del\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"line sep\"],\"line sep\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"quo\\\"te\"],\"quo\\\"te\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"sol/idus\"],\"sol/idus\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "8e0125f6c35e72c0f86324d304f3a90cef96095070d2e06e78aaa28613b4b4df",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "index_like_names",
+      "payload": {
+        "0": "a",
+        "10": "d",
+        "2": "e",
+        "rows": [
+          "b"
+        ],
+        "rows[0]": "c"
+      },
+      "settings": [
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"0\"],\"0\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"10\"],\"10\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"2\"],\"2\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\"],\"rows\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "2a01cde1610486a559bd271c564d3523c0656da8d80958a9910d4dac76d72e3c",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 5,
+          "decision_lines": [
+            "[[\"0\"],\"0\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"10\"],\"10\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"2\"],\"2\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows\",0],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"rows[0]\"],\"rows\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "86763b21a0993adbd252bcccca426f9229ca58b199c9373fad31d3e5c9c3ddae",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "name": "empty_name",
+      "payload": {
+        "": "a",
+        "x": {
+          "": "b"
+        }
+      },
+      "settings": [
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"\"],\"unknown\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"x\",\"\"],\"unknown\",\"unknown\",\"unknown\",\"pending\",\"local_private\",\"warning_only\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "4b1639e44105f34ea0bd17fd52a3b95f5dfd9627f145f7b93ae0b5d86a2d1e67",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 2,
+          "decision_lines": [
+            "[[\"\"],\"unknown\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]",
+            "[[\"x\",\"\"],\"unknown\",\"unknown\",\"unknown\",\"pending\",\"public_report\",\"redact_value\",\"REDISTRIBUTION_STATUS_UNKNOWN\",true]"
+          ],
+          "decisions_sha256": "7c6ae3f6819bce80c9b5b99ba93ac799381b4936e700915f1036a1a07dba0f71",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json",
+      "name": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json",
+      "pointer": "/input",
+      "settings": [
+        {
+          "decision_count": 23069,
+          "decision_lines": null,
+          "decisions_sha256": "350cd825918b87d82dc31c70a7885b85d0906688da9d0b3ed0aa60dbe82b014b",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 23069,
+          "decision_lines": null,
+          "decisions_sha256": "243bdbf8ccc4bb926118d454a36fbf57a37c1df0bafef36a3a55d9202c294b80",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json",
+      "name": "fixtures/reports/invented/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json",
+      "pointer": "/input",
+      "settings": [
+        {
+          "decision_count": 3387,
+          "decision_lines": null,
+          "decisions_sha256": "5fdec9ca01969d5bda006bebf9f1153dfba235bc522f7f1eeddbf4b156e7cb43",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 3387,
+          "decision_lines": null,
+          "decisions_sha256": "e3a46f0ffe8418b84a055637e9b031f064bd8eefd1153b812dd1827dca30b2fb",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    },
+    {
+      "file": "fixtures/reports/invented/calculation_report_fixture.json",
+      "name": "fixtures/reports/invented/calculation_report_fixture.json",
+      "pointer": "",
+      "settings": [
+        {
+          "decision_count": 270,
+          "decision_lines": null,
+          "decisions_sha256": "08d7de49ad9406e2f68d2df2456f4d007c32b7cc610b8c64f5dd5e4352725a79",
+          "explicit_local_private_intent": true,
+          "export_context": "local_private"
+        },
+        {
+          "decision_count": 270,
+          "decision_lines": null,
+          "decisions_sha256": "298ccd75e0e8880d6239cf5cc4320a4c90fe9000d2049e8b7d315540b190e55a",
+          "explicit_local_private_intent": false,
+          "export_context": "public_report"
+        }
+      ]
+    }
+  ],
+  "require_lossless_materialization": true,
+  "route_id": "DREP-IPC-003",
+  "rule_revision": "swbpipe-export-control/route-rule/1"
+}

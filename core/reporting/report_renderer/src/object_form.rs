@@ -52,6 +52,9 @@ impl ser::Error for Stop {
     }
 }
 
+/// The path written for the walk's root: the whole value compared.
+const ROOT_PATH: &str = "the input";
+
 fn path_text(path: &[Segment]) -> String {
     let mut text = String::new();
     for segment in path {
@@ -71,7 +74,7 @@ fn path_text(path: &[Segment]) -> String {
         }
     }
     if text.is_empty() {
-        text.push_str("the input");
+        text.push_str(ROOT_PATH);
     }
     text
 }
@@ -473,7 +476,7 @@ pub fn positional_struct_path<T: Serialize + ?Sized>(decoded: &T, original: &Val
     match decoded.serialize(Compare { original: Some(original), path: &mut path }) {
         Ok(()) => None,
         Err(Stop::Positional(path)) => Some(path),
-        Err(Stop::Unserializable) => Some("the input".to_string()),
+        Err(Stop::Unserializable) => Some(ROOT_PATH.to_string()),
     }
 }
 
@@ -486,4 +489,59 @@ pub fn report_positional_struct_path(original: &Value) -> Option<String> {
     use serde::Deserialize;
     let decoded = crate::RenderableReportInput::deserialize(original).ok()?;
     positional_struct_path(&decoded, original)
+}
+
+/// The members a host places natively into a renderer input it received
+/// without them (report by handle, DEL-08-01): the result rows, the result
+/// export references and the Diagnostics entries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlacedMember {
+    ResultRows,
+    ResultExportRefs,
+    Diagnostics,
+}
+
+impl PlacedMember {
+    /// The member's path, as [`positional_struct_path`] writes paths.
+    pub fn path(self) -> &'static str {
+        match self {
+            PlacedMember::ResultRows => "result_rows",
+            PlacedMember::ResultExportRefs => "calculation_report.result_export_refs",
+            PlacedMember::Diagnostics => "report_sections.diagnostics",
+        }
+    }
+}
+
+/// The object form of entries a host places at `member`, entry by entry: each
+/// is decoded by itself as the renderer decodes an entry of that list (a copy
+/// of one entry at a time) and compared as [`positional_struct_path`] compares
+/// a whole input. Returns the path of the first entry that holds a struct in
+/// positional form, or that does not decode as an entry of that list (a host
+/// places only entries the renderer reads in object form), written
+/// `<member>[<index>]` followed by the path inside the entry. With the input
+/// the entries are placed into checked by [`report_positional_struct_path`]
+/// (the lists empty), this establishes the object form of the completed input
+/// without decoding it whole.
+pub fn placed_entries_positional_path(member: PlacedMember, entries: &[Value]) -> Option<String> {
+    fn first<T: Serialize + for<'de> serde::Deserialize<'de>>(member: PlacedMember, entries: &[Value]) -> Option<String> {
+        entries.iter().enumerate().find_map(|(index, entry)| {
+            let at = format!("{}[{index}]", member.path());
+            match T::deserialize(entry) {
+                Err(_) => Some(at),
+                // The path inside the entry, joined as the whole-input check writes it; the entry
+                // itself in positional form (the walk's root, written `the input`) is the entry's
+                // own path.
+                Ok(decoded) => positional_struct_path(&decoded, entry).map(|inner| match inner.as_str() {
+                    ROOT_PATH => at.clone(),
+                    _ if inner.starts_with('[') || inner.starts_with('.') => format!("{at}{inner}"),
+                    _ => format!("{at}.{inner}"),
+                }),
+            }
+        })
+    }
+    match member {
+        PlacedMember::ResultRows => first::<crate::ResultRow>(member, entries),
+        PlacedMember::ResultExportRefs => first::<crate::report::ReferencedEnvelope>(member, entries),
+        PlacedMember::Diagnostics => first::<crate::sections::Diagnostic>(member, entries),
+    }
 }

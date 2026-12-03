@@ -100,6 +100,9 @@ code_paths:
 # Only the admission of route DREP-HTML-SAVE-005 (the record's context, the intent, the evidence and
 # the refusal of a blocked render) is this deliverable's; the HTML save and the print are DEL-08-01's.
 - apps/desktop/src-tauri/src/rendered_report_routes.rs
+# Only the control of the members a render by handle places natively, and its comparison with the
+# web view's control of the skeleton, are this deliverable's; the render by handle is DEL-08-01's.
+- apps/desktop/src-tauri/src/report_render_exact/by_handle.rs
 # The maintained sessions the whole-output tests of the Report Packet and handoff links build from.
 - apps/desktop/src/test/wholeOutputSessions.ts
 # Only the Report Packet's control of its packet and the link it gives that packet are this
@@ -132,3 +135,8 @@ checks:
 - core/security/export_control/tests/source_walk.rs
 - core/security/export_control/tests/counted_paths.rs
 - core/security/export_control/tests/member_paths.rs
+- core/security/export_control/tests/fixed_members.rs
+- core/security/export_control/tests/fixed_members_binding.rs
+- core/security/export_control/tests/fixed_members_differential.rs
+- core/security/export_control/tests/decisions_digest.rs
+- apps/desktop/src-tauri/src/report_render_exact/by_handle/tests.rs
