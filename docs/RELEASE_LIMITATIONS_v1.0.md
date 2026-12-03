@@ -922,19 +922,36 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Instead:** Size on a copy of the model from which the cases that move the attachment are removed, then enter the selected properties on the original and check the moved case by a solve, where the selected support admits its motion.
 - **Status:** declared not acceptable by Agent 0 (PR #697): sizing with a moving attachment is built before release, and the change that builds it revises DEL-04-11 REQ-002 with its review and gives the refusal its cause. The refusal was standing before this entry, as part of LIM-008, which PR #272 declared acceptable.
 
-### LIM-062 — No input for a wind profile, a support between two nodes, a cold spring tool, hinge or gimbal mechanics, and some other features
+### LIM-062 — No input for a support between two nodes, a cold spring tool, hinge or gimbal mechanics, and some other features
 
 - **Kind:** omission outside the exit criteria. No exit criterion requires any of these, and nothing emits a refusal for one, because a model has no input for it.
-- **Affects:** DEL-05-01 (wind), DEL-04-03 (supports), DEL-03-06 (expansion-joint hardware) and DEL-04-07 (the static solve); no exit criterion and no requirement of the release target, which requires none of them. No PRD section is contradicted: §12.5's wind load is provided as one uniform pressure, §12.3's hinge and gimbal metadata is the recorded reference and §7 item 19 excludes their kinematics, and §12.9 says harmonic and time-history analysis are not required.
-- **What a user meets:** A model has no input for wind pressure that varies with elevation, a support connected to another node, a rod hanger with large rotation, a structural steel member, harmonic or time-history analysis, or another program's neutral file other than CAEPIPE's model file. Hinge or gimbal hardware on an expansion joint can be recorded as a reference and has no mechanics. There is no tool named cold spring: a reference configuration's member can carry a change of natural length, which is a cut-short, but that it gives what is elsewhere called cold spring has not been shown by a solve.
-- **Why:** On 2026-12-03 the owner decided that hinge and gimbal hardware is not built and that the wind profile is built last without the release waiting for it, and Agent 0 placed the others after v1.0 and told the owner so (release target, Direction, "Engineering features").
-- **Instead:** Enter a wind that steps with elevation as line loads for each band in one load case (release target, "Engineering features", item 10), and join two nodes by a rigid component or a short member where the connection is linear; the others have no equivalent input in v1.0.
+- **Affects:** DEL-04-03 (supports), DEL-03-06 (expansion-joint hardware) and DEL-04-07 (the static solve); no exit criterion, since none of these is among exit criterion 1's reference system and analyses or in what exit criterion 6 carries through the CAEPIPE model file, and so no requirement of the release target. No PRD section is contradicted: §12.3's hinge and gimbal metadata is the recorded reference and §7 item 19 excludes their kinematics, and §12.9 says harmonic and time-history analysis are not required.
+- **What a user meets:** A model has no input for a support connected to another node, a rod hanger with large rotation, a structural steel member, harmonic or time-history analysis, or another program's neutral file other than CAEPIPE's model file. Hinge or gimbal hardware on an expansion joint can be recorded as a reference and has no mechanics. There is no tool named cold spring: a reference configuration's member can carry a change of natural length, which is a cut-short, but that it gives what is elsewhere called cold spring has not been shown by a solve.
+- **Why:** On 2026-12-03 the owner decided that hinge and gimbal hardware is not built, and Agent 0 placed the others after v1.0 and told the owner so (release target, Direction, "Engineering features").
+- **Instead:** Join two nodes by a rigid component or a short member where the connection is linear; the others have no equivalent input in v1.0.
 - **Status:** declared acceptable by Agent 0 (PR #697). Each omission was standing before this entry.
+
+### LIM-063 — A hanger along an inclined direction is not admitted and is not sized
+
+- **Affects:** DEL-04-11 REQ-002 and REQ-009, and DEL-04-03 REQ-010; exit criterion 1, through the release target's Direction ("Engineering features", item 9).
+- **What a user meets:** A variable spring hanger or a constant-effort support whose record gives a direction is refused by name when it is entered and when it is solved (`SUPPORT_DIRECTION_RECORD_UNSUPPORTED`). Hanger sizing refuses a candidate whose record carries a direction (`HANGER_SIZING_CANDIDATE_SKEW_UNSUPPORTED`).
+- **Why:** A direction is admitted only on a single-degree-of-freedom linear line stop, spring or snubber, and the sizing method states a candidate's load and travel along one global axis.
+- **Instead:** Model the hanger along the global axis nearest its line only where that represents it; there is no other input for an inclined hanger in v1.0 until item 9 is built.
+- **Status:** declared not acceptable by Agent 0 (PR #697): sizing a hanger whose record carries a direction is built before release. The owner, on 2026-12-03: "hanger sizing for inclined or moving can be included"; Agent 0 placed it before release. The change that builds it withdraws this entry. The refusals were standing before this entry.
 
 ### LIM-064 — A CAEPIPE model file that carries wind loads, beam sections or a connected node is not imported
 
 - **Affects:** DEL-17-04; no exit criterion, since the reference system that exit criterion 6 carries through the model file has none of these.
 - **What a user meets:** A CAEPIPE model file whose wind sections hold non-zero values, or that has beam material, section or load sections, is refused at import (`MBF-IMPORT-SECTION-UNSUPPORTED`), and one whose support names a connected node is refused (`MBF-IMPORT-SUPPORT-UNSUPPORTED`).
-- **Why:** A model has no input for a wind profile, a steel member or a support between two nodes (LIM-062), and the importer refuses the file rather than drop them.
-- **Instead:** Remove those records before the file is exported for import, and enter the wind in SWBPIPE as LIM-062 says.
-- **Status:** declared acceptable by Agent 0 (PR #697), with LIM-062. The refusals were standing before this entry. LIM-063 is reserved by PR #688.
+- **Why:** A model has no input for a wind profile, a steel member or a support between two nodes (LIM-062, LIM-065), and the importer refuses the file rather than drop them.
+- **Instead:** Remove those records before the file is exported for import, and enter the wind in SWBPIPE as LIM-065 says.
+- **Status:** declared acceptable by Agent 0 (PR #697), with LIM-062 and LIM-065. The refusals were standing before this entry.
+
+### LIM-065 — Wind pressure that varies with elevation has no input of its own
+
+- **Kind:** omission outside the exit criteria. No exit criterion requires it, and nothing emits a refusal, because a case's generated wind has no input for it.
+- **Affects:** DEL-05-01; no exit criterion, since exit criterion 1's wind analysis applies one uniform pressure to the reference system, and so no requirement of the release target. PRD §12.5's wind load is provided as one uniform pressure, and no PRD section is contradicted.
+- **What a user meets:** A case's generated wind has one pressure, one shape factor and one direction, so a wind that steps with elevation cannot be generated.
+- **Why:** On 2026-12-03 the owner decided that a wind profile by elevation is built last and that the release does not wait for it (release target, Direction, "Engineering features", item 10).
+- **Instead:** Enter each band's intensity as a uniform line load on that band's members in one load case, beside the generated wind or instead of it, with a node at each band boundary.
+- **Status:** declared acceptable by Agent 0 (PR #697). The omission was standing before this entry; the change that builds item 10 withdraws it.

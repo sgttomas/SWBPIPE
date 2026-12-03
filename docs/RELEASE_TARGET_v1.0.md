@@ -168,11 +168,11 @@ results with".
     7. lining, refractory and coating weight (LIM-007);
     8. a snubber acting in the load cases the person marks (PRD §12.4;
        SCA-016);
-    9. hanger sizing for an inclined hanger;
+    9. hanger sizing for an inclined hanger (LIM-063);
     10. wind pressure that varies with elevation.
 
     Items 1 to 9 are built before release. Item 10 is last and the release
-    does not wait for it (LIM-062). One load case carries a wind that steps
+    does not wait for it (LIM-065). One load case carries a wind that steps
     with elevation today: the person enters each band's intensity as a
     uniform line load on that band's members, beside the generated wind or
     instead of it, and a band boundary needs a node. A sum of one case for each band is withheld in a model
