@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EmbeddedAgentPanel } from './EmbeddedAgentPanel';
 import type { EmbeddedAgentSession, AgentSessionView } from '../../services/embeddedAgentSession';
+const checked={state:'checked',version:'0.171.0',path:'/fixture/Codex Program/codex',identity:'shown-fingerprint'};
 const metadata={revision:'a'.repeat(48),endpoint:'http://127.0.0.1:12345/v1',model:'invented-model',contextWindow:32768,credentialMode:'keychain'};
 const settings={provider:metadata,cleanupPending:0,cleanupError:null};
 function setup(configured=true){
@@ -9,9 +10,10 @@ function setup(configured=true){
  const closed:AgentSessionView={status:'closed',closed:true,turnActive:false,turnStatus:'none',failure:null,messages:[]};
  const port={
   subscribe:vi.fn((fn:typeof listener)=>{listener=fn;fn(closed);return ()=>{};}),
-  availability:vi.fn(async()=>({available:true})),
+  availability:vi.fn(async():Promise<unknown>=>({available:true,installation:checked})),
+  chooseInstallation:vi.fn(async():Promise<unknown>=>({status:'cancelled'})),
   provider:vi.fn(async(_request:Record<string,unknown>):Promise<unknown>=>({status:'ok',snapshot:configured?settings:{provider:null,cleanupPending:0,cleanupError:null}})),
-  start:vi.fn(async(_revision:string):Promise<unknown>=>{listener({...closed,status:'ready',closed:false});return {status:'starting'};}),
+  start:vi.fn(async(_revision:string,_installation:string):Promise<unknown>=>{listener({...closed,status:'ready',closed:false});return {status:'starting'};}),
   close:vi.fn(async()=>{listener(closed);}),text:vi.fn(async(_text:string)=>({status:'queued'})),interrupt:vi.fn(async()=>({status:'queued'}))
  };
  const session=port as unknown as EmbeddedAgentSession;
@@ -27,7 +29,7 @@ describe('minimal embedded agent panel',()=>{
  it('shows unavailable isolation and never asks for a key',async()=>{
   const {session,port}=setup();port.availability.mockResolvedValueOnce({available:false});
   render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
-  await screen.findByText('Use a qualified native Mac build to run the embedded agent.');
+  await screen.findByText('The embedded agent runs only in the SWBPIPE app for Mac.');
   expect(port.provider).not.toHaveBeenCalled();expect(screen.queryByLabelText('Agent API key')).toBeNull();
  });
  it('saves a key only through native custody and never puts it in a conversation',async()=>{
@@ -110,4 +112,112 @@ describe('minimal embedded agent panel',()=>{
   fireEvent.click(screen.getByText('Save provider'));await screen.findByText('Provider saved; credential cleanup status is unavailable.');
   expect(port.provider).toHaveBeenCalledTimes(2);
  });
+});
+
+describe('selected Codex installation',()=>{
+ it.each([
+  [{state:'none'},'No Codex installation is selected. Choose the Codex program on this Mac.',false],
+  [checked,'Codex 0.171.0, at /fixture/Codex Program/codex. This installation was checked with this release of SWBPIPE.',true],
+  [{...checked,state:'unchecked'},"Codex 0.171.0, at /fixture/Codex Program/codex. This installation was not checked with this release of SWBPIPE, and SWBPIPE has not confirmed that it keeps the agent to SWBPIPE's own tools. That alone does not stop the agent from starting.",true],
+  [{...checked,state:'known_bad'},"Unavailable: Codex 0.171.0 does not keep the agent to SWBPIPE's own tools. Choose another version of Codex.",false],
+  [{state:'unusable',path:checked.path,reason:'supplier_path_missing'},'Unavailable: SWBPIPE could not identify a Codex program at /fixture/Codex Program/codex. Choose the Codex program again.',false]
+ ] as const)('presents the native finding and start decision for %o',async(installation,words,mayStart)=>{
+  const {session,port}=setup();
+  port.availability.mockResolvedValue({available:true,installation});
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  const statement=await screen.findByText(words);
+  if(installation.state==='known_bad')expect(screen.getByText(checked.path)).toBeInTheDocument();
+  if(installation.state==='unusable')expect(statement.textContent?.endsWith('supplier_path_missing')).toBe(true);
+  const start=await screen.findByRole('button',{name:'Start agent'});
+  expect(start).toHaveProperty('disabled',!mayStart);
+  expect(port.start).not.toHaveBeenCalled();
+ });
+
+ it('opens the native chooser without a path and leaves a cancelled choice unchanged',async()=>{
+  const {session,port}=setup();render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  const choose=await screen.findByRole('button',{name:'Choose…'});
+  fireEvent.click(choose);await waitFor(()=>expect(choose).toBeEnabled());
+  expect(port.chooseInstallation).toHaveBeenCalledWith();
+  const start=screen.getByRole('button',{name:'Start agent'});
+  fireEvent.click(start);await screen.findByText('Ready.');
+  expect(port.start).toHaveBeenCalledWith(metadata.revision,checked.identity);
+  expect(choose).toBeDisabled();
+ });
+
+ it('uses the stored selection returned by a read when the chooser reply is lost, without repeating the write',async()=>{
+  const {session,port}=setup();
+  port.availability.mockResolvedValueOnce({available:true,installation:{state:'none'}})
+    .mockResolvedValue({available:true,installation:checked});
+  port.chooseInstallation.mockRejectedValueOnce(new Error('reply lost'));
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  await screen.findByText(/No Codex installation is selected/);
+  fireEvent.click(screen.getByRole('button',{name:'Choose…'}));
+  await screen.findByText(/This installation was checked/);
+  expect(port.availability).toHaveBeenCalledTimes(2);expect(port.chooseInstallation).toHaveBeenCalledTimes(1);
+ });
+
+ it('disables Start when the selection cannot be read and recovers it through Refresh',async()=>{
+  const {session,port}=setup();port.availability.mockRejectedValueOnce(new Error('read failed'));
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  await screen.findByText(/Selection not confirmed/);expect(screen.getByText('Start agent')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'Refresh'}));
+  await screen.findByText(/This installation was checked/);
+  expect(await screen.findByText('Start agent')).toBeEnabled();expect(port.chooseInstallation).not.toHaveBeenCalled();
+ });
+
+ it('preserves the native raw-body refusal and offers no impossible retry',async()=>{
+  const {session,port}=setup();
+  const refusal='INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send raw UTF-8 JSON bytes.';
+  port.chooseInstallation.mockRejectedValueOnce(new Error(refusal));
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Choose…'}));await screen.findByText(refusal);
+  expect(screen.queryByRole('button',{name:/Refresh|Choose/})).toBeNull();
+  expect(port.availability).toHaveBeenCalledTimes(1);
+ });
+
+ it('requires another explicit Start after an update changes the observed executable',async()=>{
+  const {session,port}=setup();const replacement={...checked,state:'unchecked',version:'0.172.0',identity:'new-ticket'};
+  port.start.mockResolvedValueOnce({status:'installation_changed',installation:replacement});
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  const start=await screen.findByRole('button',{name:'Start agent'});fireEvent.click(start);
+  await screen.findByText(/Not started: the Codex program/);
+  const status=screen.getByText(/This installation was not checked/);
+  expect(status).toHaveTextContent('0.172.0');expect(status.textContent?.endsWith('installation_changed')).toBe(true);
+  expect(port.start).toHaveBeenCalledTimes(1);expect(port.start).toHaveBeenLastCalledWith(metadata.revision,checked.identity);
+  fireEvent.click(start);await screen.findByText('Ready.');
+  expect(port.start).toHaveBeenLastCalledWith(metadata.revision,replacement.identity);
+ });
+});
+
+it.each([
+ ['supplier_interpreter_required',`the program at ${checked.path} needs another program to run, which SWBPIPE does not allow yet. Choose the Codex program itself.`],
+ ['supplier_identity_unavailable',`SWBPIPE could not confirm that the program it would start is the one selected at ${checked.path}. Choose the Codex program again.`]
+])('distinguishes an initial %s from a refusal after the person presses Start',async(reason,words)=>{
+ const {session,port}=setup();
+ port.availability.mockResolvedValueOnce({available:true,installation:{state:'unusable',path:checked.path,reason}});
+ port.chooseInstallation.mockResolvedValueOnce({available:true,installation:checked});
+ port.start.mockResolvedValueOnce({status:'installation_refused',installation:checked,reason});
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ const first=await screen.findByText(`Unavailable: ${words}`);expect(first.textContent).toContain(reason);
+ fireEvent.click(screen.getByRole('button',{name:'Choose…'}));
+ await screen.findByText(/This installation was checked/);
+ fireEvent.click(screen.getByRole('button',{name:'Start agent'}));
+ await screen.findByText(`Not started: ${words}`);
+ expect(screen.getByText(/This installation was checked/).textContent?.endsWith(reason)).toBe(true);
+});
+it('keeps an ordinary launch refusal separate from a changed installation',async()=>{
+ const {session,port}=setup();const reason='supplier_version_timeout';
+ port.start.mockResolvedValueOnce({status:'installation_refused',installation:checked,reason});
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ fireEvent.click(await screen.findByText('Start agent'));
+ await screen.findByText(`Not started: SWBPIPE could not start the Codex program at ${checked.path}. Start the agent again; if this returns, choose the Codex program again.`);
+ expect(screen.queryByText(/changed after its status was shown/)).toBeNull();
+ expect(screen.getByText(/This installation was checked/).textContent?.endsWith(reason)).toBe(true);
+});
+it('reports the reason when the relay stopped an unexpected tool offer',async()=>{
+ const {session,emit}=setup();
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ await screen.findByText('Start agent');
+ act(()=>emit({failure:'supplier_tool_offer_mismatch'}));
+ expect(screen.getByRole('alert')).toHaveTextContent("Agent stopped: the tools Codex offered the model did not match SWBPIPE's catalog. If this happens again, choose another Codex installation. supplier_tool_offer_mismatch");
 });

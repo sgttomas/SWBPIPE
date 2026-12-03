@@ -4,7 +4,7 @@
 
 use crate::user_release_reach_scan::{
     allowed_dependents, build_configuration, build_script_findings, cargo_configs, cargo_crate, crate_sources, dependent_findings, dependent_locations, expected_manifests, in_repo_build_scripts, in_repo_packages, manifest_overrides, path_module_key,
-    path_packages, proc_macro_findings, project_manifests, project_sources, repository_root, resolved_identities, scan, scan_reading, scan_reading_all, CrateTarget, Dependents, Sources, BUILD_DEPENDENCIES, BUILD_SCRIPTS, CONSUMERS, CRATES, DEPENDENT_MANIFESTS,
+    path_packages, proc_macro_findings, project_manifests, project_sources, repository_root, resolved_identities, resolved_source_findings, scan, scan_reading, scan_reading_all, CrateTarget, Dependents, Sources, BUILD_DEPENDENCIES, BUILD_SCRIPTS, CONSUMERS, CRATES, DEPENDENT_MANIFESTS,
     FOREIGN_BLOCKS, PROC_MACRO_PACKAGES, REPORTING_DEPENDENTS, REPORTING_PACKAGES, RUNNER_DEPENDENCIES, SHELL_DEPENDENCIES, SHELL_TEST_CALLERS, SHELL_UNSAFE_MODULES, TARGETS, TEST_PROOF_ITEMS,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,6 +125,66 @@ fn only_the_allowed_packages_depend_on_the_reporting_crates() {
     let findings = dependent_findings(&fewer, &allowed);
     assert_eq!(findings.len(), 1, "{findings:#?}");
     assert!(findings[0].starts_with("the allowed dependent open_pipe_stress_report_package (") && findings[0].ends_with("of open_pipe_stress_pdf_emitter does not depend on it, as Cargo reports; the list is exact"), "{findings:#?}");
+}
+
+/// Alter one identity or edge of Cargo's resolved graph at a time. In
+/// particular an otherwise allowed in-repository path must not give the
+/// external engine an indirect route back into the desktop and its reports.
+#[test]
+fn only_the_reviewed_embedded_engine_can_enter_the_desktop_graph_from_git() {
+    use serde_json::json;
+
+    let rev = "9f2e3906628793b84bc79c06a1f4ad7e28ea328c";
+    let repo = "git+https://github.com/sgttomas/chirality-engine.git";
+    let pin = format!("{repo}?rev={rev}#{rev}");
+    let registry = "registry+https://github.com/rust-lang/crates.io-index";
+    let root = project().canonicalize().unwrap();
+    let roots = std::slice::from_ref(&root);
+    let packages = vec![
+        json!({"id":"shell", "name":"openpipestress-desktop", "source":null, "manifest_path":root.join("apps/desktop/src-tauri/Cargo.toml")}),
+        json!({"id":"engine", "name":"chirality-engine-embedded", "source":pin}),
+        json!({"id":"first", "name":"serde", "source":registry}),
+        json!({"id":"second", "name":"serde_core", "source":registry}),
+        json!({"id":"report", "name":"open_pipe_stress_report_package", "source":null, "manifest_path":root.join("core/reporting/report_package/Cargo.toml")}),
+    ];
+    let graph = json!({"root":"shell", "nodes":[
+        {"id":"shell", "deps":[{"pkg":"engine"},{"pkg":"report"}]},
+        {"id":"engine", "dependencies":["first"]},
+        {"id":"first", "deps":[{"pkg":"second"}]},
+        {"id":"second", "deps":[]},
+        {"id":"report", "dependencies":[]}
+    ]});
+    let inspect = |packages: &[serde_json::Value], graph: &serde_json::Value| resolved_source_findings("src-tauri", packages, graph, roots);
+    assert!(inspect(&packages, &graph).is_empty());
+
+    let other = "0000000000000000000000000000000000000000";
+    for source in [
+        json!(format!("{repo}?rev={other}#{rev}")), // requested revision changed
+        json!(format!("{repo}?rev={rev}#{other}")), // resolved commit changed
+        json!(format!("{repo}?branch=main#{rev}")),
+        json!(pin.replace("/sgttomas/", "/other/")),
+        json!(registry),
+        serde_json::Value::Null,
+    ] {
+        let mut changed = packages.clone();
+        changed[1]["source"] = source;
+        changed[1]["manifest_path"] = json!(root.join("shadow/Cargo.toml"));
+        let findings = inspect(&changed, &graph);
+        assert!(findings.iter().any(|f| f.contains("does not resolve from the reviewed Git revision")), "{findings:#?}");
+    }
+    let mut changed = packages.clone();
+    changed.push(json!({"id":"different", "name":"chirality-engine", "source":pin}));
+    assert_eq!(inspect(&changed, &graph).len(), 1, "another crate at the same commit");
+    let mut missing = graph.clone();
+    missing["nodes"][0]["deps"] = json!([{"pkg":"report"}]);
+    assert_eq!(inspect(&packages, &missing).len(), 1, "a pinned crate elsewhere in the graph");
+    for edge in ["report", "shell"] {
+        let mut reaches = graph.clone();
+        reaches["nodes"][3]["deps"] = json!([{"pkg":edge}]);
+        let findings = inspect(&packages, &reaches);
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert!(findings[0].contains(&format!("reaches the non-crates.io package {edge} through second")));
+    }
 }
 
 /// Codex rounds 1 and 2 at #1682 (P2s): the forms Codex found escaping on the

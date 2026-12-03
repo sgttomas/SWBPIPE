@@ -1,0 +1,175 @@
+//! Domain and host policy checks at the real driver entry point.
+use super::*;
+
+fn call(id: usize, tool: Tool, args: Value) -> Value {
+    json!({"id":110+id, "method":"item/tool/call", "params":{
+        "namespace":"swbpipe","threadId":"thread-1","turnId":"turn-1",
+        "callId":format!("call-{id}"),"tool":tool.name(),"arguments":args}})
+}
+
+#[test]
+fn solver_refusal_and_proposal_history_keep_their_distinct_meaning() {
+    let mut h = Harness::new();
+    h.active();
+    let hash = json!({"algorithm":"sha256","canonicalization":"rfc8785_jcs","payload_scope":"model_payload","payload_ref":"model","value":"a".repeat(64),"hash_status":"computed_local_preview"});
+    let mut solved = basis();
+    solved["modelHash"] = hash.clone();
+    let inputs = [
+        (
+            Tool::Solve,
+            json!({"workspaceHandle":"workspace-1","basis":solved,"claimedModelHash":hash}),
+        ),
+        (
+            Tool::ObserveProposal,
+            json!({"workspaceHandle":"workspace-1","basis":basis(),"proposalHandle":"proposal-1"}),
+        ),
+    ];
+    let mut n = 0;
+    for (tool, args) in inputs {
+        let statuses: &[&str] = if tool == Tool::Solve {
+            &["completed", "rejected", "failed", "unknown", "execution_error"]
+        } else {
+            &["rejected", "withdrawn", "stale_basis", "unknown", "applied"]
+        };
+        for status in statuses {
+            h.input.frame(call(n, tool, args.clone()));
+            let r = reference(&h.event());
+            let mut actual = outcome();
+            actual["status"] = json!(status);
+            assert_eq!(h.complete(&r, actual.clone()), Ok(Submission::Queued));
+            let sent = h.sent(5 + n).pop().unwrap();
+            assert_eq!(sent["id"], 110 + n);
+            let success =
+                *status != "execution_error" && !(tool == Tool::Solve && matches!(*status, "rejected" | "failed"));
+            assert_eq!(sent["result"]["success"], success);
+            let read: Value =
+                serde_json::from_str(sent["result"]["contentItems"][0]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(read, actual);
+            n += 1;
+        }
+    }
+}
+
+#[test]
+fn unoffered_item_wrong_turn_and_unmapped_events_close_before_dispatch() {
+    for frame in [
+        json!({"method":"item/started","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"commandExecution"}}}),
+        json!({"method":"item/completed","params":{"threadId":"thread-1","turnId":"turn-1","item":{"id":"i","type":"otherTool"}}}),
+        json!({"method":"item/agentMessage/delta","params":{"threadId":"other","turnId":"turn-1","itemId":"i","delta":"x"}}),
+        json!({"method":"item/agentMessage/delta","params":{"threadId":"thread-1","turnId":"other","itemId":"i","delta":"x"}}),
+        json!({"method":"warning","params":{"threadId":"thread-1","message":"not displayed"}}),
+        json!({"method":"unmapped","params":{}}),
+    ] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(frame);
+        let o = h.wait(|o| o.terminal.is_some());
+        assert_eq!(o.terminal, Some(Terminal::Protocol));
+        assert!(o.events.unwrap().events().is_empty());
+    }
+}
+
+#[test]
+fn opened_thread_must_confirm_host_policy_and_configuration() {
+    let original = json!({"thread":{"id":"thread-1","ephemeral":true,"environments":[]},
+        "cwd":"/test","model":"test","modelProvider":"test","approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}});
+    for (ptr, value) in [
+        ("/thread/ephemeral", json!(false)),
+        ("/thread/environments", json!([{}])),
+        ("/approvalPolicy", json!("on-request")),
+        ("/sandbox/type", json!("workspaceWrite")),
+        ("/sandbox/networkAccess", Value::Null),
+        ("/cwd", json!("/other")),
+        ("/model", json!("other")),
+        ("/modelProvider", json!("other")),
+    ] {
+        let mut h = Harness::new();
+        h.control(|d| d.initialize("test", "1")).unwrap();
+        h.sent(1);
+        h.input.frame(json!({"id":1,"result":{"codexHome":"/test","userAgent":"test","platformFamily":"unix","platformOs":"test"}}));
+        h.event();
+        h.control(|d| d.start_thread(&options())).unwrap();
+        let mut result = original.clone();
+        *result.pointer_mut(ptr).unwrap() = value;
+        h.input.frame(json!({"id":2,"result":result}));
+        assert_eq!(
+            h.wait(|o| o.terminal.is_some()).terminal,
+            Some(Terminal::Protocol),
+            "{ptr}"
+        );
+    }
+}
+
+#[test]
+fn rejection_shows_only_a_closed_class_and_code() {
+    let mut h = Harness::new();
+    h.control(|d| d.initialize("test", "1")).unwrap();
+    h.input
+        .frame(json!({"id":1,"error":{"code":-32600,"message":"configuration private-marker"}}));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
+    let rejected = serde_json::to_value(h.d().last_rejection().unwrap()).unwrap();
+    assert_eq!(
+        rejected,
+        json!({"method":"initialize","code":-32600,"class":"configuration_load_error"})
+    );
+    for null in ["initialize", "turn/interrupt"] {
+        assert!(!engine_link::valid_reply_shape(r#"{"id":1,"result":null}"#, Some(null)));
+    }
+}
+
+#[test]
+fn proposal_admission_uses_the_actual_working_state_sizes_and_context() {
+    let doc: Value = serde_json::from_str(include_str!(
+        "../../../../../../../fixtures/reference_system/reference_system.json"
+    ))
+    .unwrap();
+    let states: Vec<String> = doc["load_cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["analysis_state"].to_string())
+        .collect();
+    let largest = states.iter().max_by_key(|s| s.len()).unwrap();
+    let hash = json!({"algorithm":"sha256","canonicalization":"rfc8785_jcs","payload_scope":"model_payload","payload_ref":"model","value":"a".repeat(64),"hash_status":"computed_local_preview"});
+    let op = |after: &str| {
+        json!({"operation_id":"op1","operation_kind":"modify","target":{"object_type":"Load","ref":"load:RS-OPE"},
+        "change":{"change_id":"op1","change_kind":"update_load","field_label":"analysis state","field_path":"analysis_state","before":"not_present","after":after,"unit":"none","dimension":"dimensionless","source_note":"the person's run sheet"},
+        "rationale":"enter the operating case's state"})
+    };
+    let args = |after: &str| json!({"workspaceHandle":"workspace-1","basis":basis(),"claimedModelHash":hash,"operations":[op(after)],"assumptions":[]});
+    let bound = Catalog::load().unwrap().limits().argument_bytes as usize;
+    let envelope = args("").to_string().len();
+    let exact = args(&"x".repeat(bound - envelope));
+    assert_eq!(exact.to_string().len(), bound);
+    let mut h = Harness::new();
+    h.active();
+    for (n, arg) in states.iter().map(|s| args(s)).chain([exact]).enumerate() {
+        h.input.frame(call(n, Tool::ProposeOperations, arg));
+        assert!(matches!(
+            h.event().events(),
+            [Event::ToolRequested {
+                tool: Tool::ProposeOperations,
+                ..
+            }]
+        ));
+    }
+    let mut mismatched = args(largest);
+    mismatched["assumptions"] = json!([{"assumptionId":"a","statement":"reason","affectedOperationIds":["missing"]}]);
+    h.input
+        .frame(call(states.len() + 1, Tool::ProposeOperations, mismatched));
+    assert!(h.wait(|o| o.events.is_some()).events.unwrap().events().is_empty());
+    assert_eq!(h.sent(5)[4]["result"]["success"], false);
+    // The lexical argument limit is enforced at framing, before dispatch.
+    h.input.frame(call(
+        states.len() + 2,
+        Tool::ProposeOperations,
+        args(&"x".repeat(bound - envelope + 1)),
+    ));
+    let obs = h.wait(|o| o.terminal.is_some());
+    assert!(obs
+        .events
+        .unwrap()
+        .events()
+        .iter()
+        .all(|e| matches!(e, Event::ToolLost { .. })));
+}

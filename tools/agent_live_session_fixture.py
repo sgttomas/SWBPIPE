@@ -229,7 +229,7 @@ def run_case(args, name, mode, trigger, root, key=None):
                                stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
         result["app"] = {"pid": app.pid}
         records = Records(app.stdout)
-        config = {"state": str(state), "model": args.model, "contextWindow": args.context_window, "endpoint": args.endpoint,
+        config = {"executable": str(args.executable), "state": str(state), "model": args.model, "contextWindow": args.context_window, "endpoint": args.endpoint,
                   "key": key, "mode": mode, "processProbe": str(args.process_probe),
                   "boundaryProbe": str(args.boundary_probe)}
         app.stdin.write(json.dumps(config).encode() + b"\n")
@@ -381,6 +381,7 @@ def run_case(args, name, mode, trigger, root, key=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--executable", type=Path, required=True, help="absolute path to the selected external Codex executable")
     parser.add_argument("--process-probe", type=Path, required=True)
     parser.add_argument("--boundary-probe", type=Path, required=True)
     parser.add_argument("--endpoint", required=True)
@@ -390,6 +391,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cancel-file", type=Path)
     args = parser.parse_args()
+    if not args.executable.is_absolute() or not args.executable.is_file() or not os.access(args.executable, os.X_OK):
+        parser.error("--executable must name an executable file by absolute path")
     args.output.mkdir(mode=0o700, parents=False, exist_ok=False)
     root = args.output.resolve()
     for key in ("app", "process_probe", "boundary_probe"):

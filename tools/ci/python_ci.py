@@ -28,7 +28,6 @@ FAMILIES = {
     'qualification': ['tests/test_qualification*.py'],
     'canonical': ['tests/test_*canonical_json_adapter.py'],
 }
-AGENT_SUPPLIER_TEST = 'tools/agent_supplier_resource_test.py'
 # A test that builds a crate with `cargo build --offline` fetches no Cargo dependency at test time, and its verdict
 # does not depend on what an earlier test left in its worker's environment, provided the crate's locked dependencies
 # are in Cargo's cache before pytest starts. Each such test file names here the manifests whose
@@ -36,22 +35,7 @@ AGENT_SUPPLIER_TEST = 'tools/agent_supplier_resource_test.py'
 OFFLINE_BUILDS = {
     'tests/test_release_timing_build_identity.py': ('core/solver/release_timing/Cargo.toml',),
 }
-AGENT_SUPPLIER_INPUTS = {
-    'tools/agent_supplier_resource.py',
-    'tools/agent_supplier_resource_test.py',
-    'apps/desktop/src-tauri/resources/agent-supplier-pins.json',
-    'docs/THIRD_PARTY_NOTICES.md',
-    'docs/third-party/codex-0.160.0-LICENSE.txt',
-    'docs/third-party/codex-0.160.0-NOTICE.txt',
-}
-AGENT_SUPPLIER_BUNDLE_TEST = 'tools/agent_supplier_bundle_test.py'
-AGENT_SUPPLIER_BUNDLE_INPUTS = AGENT_SUPPLIER_INPUTS | {
-    'tools/agent_supplier_bundle.py',
-    'tools/agent_supplier_bundle_test.py',
-    'tools/release/build_signed_app.py',
-    'tests/test_release_signed_build_script.py',
-}
-BROAD = BASE + [AGENT_SUPPLIER_TEST, AGENT_SUPPLIER_BUNDLE_TEST, 'tests/product_preview', 'tests/test_operation_validation_preview.py',
+BROAD = BASE + ['tests/product_preview', 'tests/test_operation_validation_preview.py',
                 'tests/test_analytical_solver_boundary_adapter.py',
                 'tests/test_physical_to_analytical_transform.py',
                 'tests/test_reference_system_fixture.py'] + sum(FAMILIES.values(), [])
@@ -205,7 +189,7 @@ UNROUTED = {
 @functools.lru_cache(maxsize=None)
 def named_tests(project):
     """The test files the rules above name: the broad cohort, families and named inputs' readers."""
-    patterns = BROAD + [AGENT_SUPPLIER_TEST, AGENT_SUPPLIER_BUNDLE_TEST, 'tests/test_release_signed_build_script.py', J7_RF_CENSUS_TEST, SYNTHETIC_BASES_TEST, 'tests/test_ci*.py']
+    patterns = BROAD + ['tests/test_release_signed_build_script.py', J7_RF_CENSUS_TEST, SYNTHETIC_BASES_TEST, 'tests/test_ci*.py']
     patterns += sum(PINNED_FIXTURE_READERS.values(), []) + sum(PREFIX_TESTS.values(), [])
     patterns += [test for helper in HELPER_IMPORTS for test in helper_consumers(project, helper)]
     named = set()
@@ -330,10 +314,8 @@ def select(project, plan, repository_checks_run=False):
             patterns.extend(helper_consumers(project, local))
             patterns.extend(test for test, roots in derived.items()
                             if local == test or any(python_test_reads.root_matches(local, root) for root in roots))
-            if local in AGENT_SUPPLIER_INPUTS:
-                patterns.append(AGENT_SUPPLIER_TEST)
-            if local in AGENT_SUPPLIER_BUNDLE_INPUTS:
-                patterns.extend([AGENT_SUPPLIER_BUNDLE_TEST, 'tests/test_release_signed_build_script.py'])
+            if local in {'tools/release/build_signed_app.py', 'docs/THIRD_PARTY_NOTICES.md', 'apps/desktop/src-tauri/tauri.conf.json'}:
+                patterns.append('tests/test_release_signed_build_script.py')
             if local in J7_RF_CENSUS_INPUTS:
                 patterns.append(J7_RF_CENSUS_TEST)
             if local in SYNTHETIC_BASES_INPUTS:

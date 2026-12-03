@@ -19,6 +19,7 @@ native-smoke = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+chirality-engine-embedded = { git = "https://github.com/sgttomas/chirality-engine.git", rev = "9f2e3906628793b84bc79c06a1f4ad7e28ea328c" }
 open_pipe_stress_product_physics = { path = "../../../core/product_physics" }
 open_pipe_stress_self_weight_wasm = { path = "../../../core/loads/self_weight_wasm" }
 open_pipe_stress_operation_applier = { path = "../../../core/model_operations/operation_applier" }
@@ -66,6 +67,10 @@ proc-macro2 = { version = "=1.0.106", features = ["span-locations"] }
 # the capped solve worker's process control and raw channel (`src/solve_worker.rs`,
 # `src/worker_alloc.rs`).
 libc = "0.2"
+
+# SessionDriver owns a bounded current-thread runtime on every platform.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tokio = { version = "=1.52.3", default-features = false, features = ["rt", "sync"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Explicit embedded-provider relay. No default proxy, redirect, compression or

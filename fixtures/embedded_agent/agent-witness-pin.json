@@ -2,12 +2,9 @@
   "schema": "swbpipe-agent-witness-pin/1",
   "standing": "pin_not_live_witness",
   "codex": {
-    "version": "0.160.0",
-    "source": "https://github.com/openai/codex/releases/download/rust-v0.160.0/codex-aarch64-apple-darwin.tar.gz",
-    "archiveBytes": 95893648,
-    "archiveSha256": "07c3c7ca376a8f791115342f53138dda37e97cfa29b8125d0652d93784894b5d",
-    "binaryBytes": 241555024,
-    "binarySha256": "112fae7a5a1223e673c8a1791d32338f37df8b527ff1159bb8adac6c4dbf1b4b"
+    "version": "0.171.0",
+    "binaryBytes": 298198944,
+    "binarySha256": "fc8d77cf7585aded2b9bc487dad29c4ee2f066123e4e76dd3b17653a8322ce42"
   },
   "server": {
     "name": "oMLX",
@@ -119,7 +116,7 @@
       }
     ]
   },
-  "catalogSha256": "08476843fff6f70e4ff50b5dd3e12f210ee3716f6e2b894653aa9d3bbf008ede",
+  "catalogSha256": "1bb962cb9756453f0c700befca94dca454634e577902dcb30705a1899c7232e3",
   "clientConfiguration": {
     "contextWindow": 8192,
     "reasoningEffort": "low",

@@ -1,437 +1,410 @@
-//! Explicit, admitted lookup/copy of original bundled supplier bytes.
-//! This confers neither launch authority nor native isolation qualification.
+//! Identify the installed Codex selected by the person. Hold the file through
+//! launch; an atomic installer update must never run different bytes under the
+//! identity that the person saw. The release records compatibility, not trust
+//! in executable files installed on the person's machine.
 use crate::memory_pool::{Lease, LeasePurpose};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
-    fs::{self, File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    path::Path,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{Read, Seek, SeekFrom},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 pub(super) const STARTUP_BYTES: u64 = 4 * 1024 * 1024;
-const MANIFEST: &str = include_str!("../../resources/agent-supplier-pins.json");
-const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024;
+const CHECKS: &str = include_str!("../../resources/agent-runtime-checks/codex.json");
+const CONTROLS: &str = "swbpipe-codex-embedded-private-stdio-v1";
+const VERSION_LIMIT: u64 = 128;
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Error {
     Admission,
-    UnsupportedPlatform,
-    InvalidManifest,
-    UnavailableResource,
-    InvalidResource,
-    PinMismatch,
-    CopyFailed,
+    InvalidPath,
+    Missing,
+    InvalidFile,
+    NotExecutable,
+    UnsupportedFormat,
+    InterpreterRequired,
+    Changed,
+    IdentityUnavailable,
+    InvalidRecord,
+    Probe,
+    Timeout,
+    KnownBad,
 }
+impl Error {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Admission => "supplier_admission",
+            Self::InvalidPath => "supplier_path_invalid",
+            Self::Missing => "supplier_path_missing",
+            Self::InvalidFile => "supplier_file_invalid",
+            Self::NotExecutable => "supplier_not_executable",
+            Self::UnsupportedFormat => "supplier_format_unsupported",
+            Self::InterpreterRequired => "supplier_interpreter_required",
+            Self::Changed => "supplier_selection_changed",
+            Self::IdentityUnavailable => "supplier_identity_unavailable",
+            Self::InvalidRecord => "supplier_release_record_invalid",
+            Self::Probe => "supplier_version_unavailable",
+            Self::Timeout => "supplier_version_timeout",
+            Self::KnownBad => "supplier_version_incompatible",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Standing {
+    Checked,
+    KnownBad,
+    Unchecked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Identity {
+    pub version: String,
+    pub sha256: String,
+    pub target: String,
+    pub standing: Standing,
+}
+
 #[derive(Deserialize)]
-struct Manifest {
+#[serde(rename_all = "camelCase")]
+struct Release {
     schema: String,
-    supplier: String,
+    harness: String,
+    controls: std::collections::BTreeMap<String, serde_json::Value>,
+    entries: Vec<Entry>,
+    bad_versions: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    target: String,
     version: String,
-    targets: BTreeMap<String, Target>,
-}
-#[derive(Deserialize)]
-struct Target {
-    binary: Binary,
-}
-#[derive(Deserialize)]
-struct Binary {
-    resource_name: String,
-    size: u64,
     sha256: String,
-    format: String,
-    architecture: String,
+    status: Check,
+    launch_controls: String,
 }
-struct Pin {
-    name: String,
-    bytes: u64,
-    digest: [u8; 32],
-    cpu: u32,
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum Check {
+    Checked,
+    Identified,
 }
-impl Pin {
-    fn select(os: &str, architecture: &str) -> Result<Self, Error> {
-        let (target, expected, cpu) = match (os, architecture) {
-            ("macos", "aarch64") => ("aarch64-apple-darwin", "arm64", 0x0100_000c),
-            ("macos", "x86_64") => ("x86_64-apple-darwin", "x86_64", 0x0100_0007),
-            _ => return Err(Error::UnsupportedPlatform),
-        };
-        // Trusted, bounded compile-time input, parsed only after admission.
-        if MANIFEST.len() > 64 * 1024 {
-            return Err(Error::InvalidManifest);
-        }
-        let mut manifest: Manifest =
-            serde_json::from_str(MANIFEST).map_err(|_| Error::InvalidManifest)?;
-        if manifest.schema != "swbpipe-agent-supplier-pins/1"
-            || manifest.supplier != "openai/codex"
-            || manifest.version != "0.160.0"
-            || manifest.targets.len() != 2
-            || !manifest.targets.contains_key("aarch64-apple-darwin")
-            || !manifest.targets.contains_key("x86_64-apple-darwin")
-        {
-            return Err(Error::InvalidManifest);
-        }
-        let binary = manifest
-            .targets
-            .remove(target)
-            .ok_or(Error::InvalidManifest)?
-            .binary;
-        if binary.resource_name != format!("codex-{target}")
-            || binary.format != "mach-o-64-le"
-            || binary.architecture != expected
-            || !(32..=MAX_BINARY_BYTES).contains(&binary.size)
-            || binary.sha256.len() != 64
-        {
-            return Err(Error::InvalidManifest);
-        }
-        let mut digest = [0; 32];
-        for (output, pair) in digest
-            .iter_mut()
-            .zip(binary.sha256.as_bytes().chunks_exact(2))
-        {
-            let nibble = |byte| match byte {
-                b'0'..=b'9' => Ok(byte - b'0'),
-                b'a'..=b'f' => Ok(byte - b'a' + 10),
-                _ => Err(Error::InvalidManifest),
-            };
-            *output = nibble(pair[0])? * 16 + nibble(pair[1])?;
-        }
-        Ok(Self {
-            name: binary.resource_name,
-            bytes: binary.size,
-            digest,
-            cpu,
+
+fn classify(record: &str, target: &str, version: &str, digest: &str) -> Result<Standing, Error> {
+    let release: Release = serde_json::from_str(record).map_err(|_| Error::InvalidRecord)?;
+    if release.schema != "swbpipe-runtime-checks/1"
+        || release.harness != "codex"
+        || release.entries.iter().any(|entry| {
+            !release
+                .controls
+                .get(&entry.launch_controls)
+                .is_some_and(|v| v.is_object())
         })
+    {
+        return Err(Error::InvalidRecord);
+    }
+    if release.bad_versions.iter().any(|bad| bad == version) {
+        return Ok(Standing::KnownBad);
+    }
+    let checked = release.entries.iter().any(|entry| {
+        entry.status == Check::Checked
+            && entry.target == target
+            && entry.version == version
+            && entry.sha256 == digest
+            && entry.launch_controls == CONTROLS
+    });
+    Ok(if checked {
+        Standing::Checked
+    } else {
+        Standing::Unchecked
+    })
+}
+
+/// ctime covers in-place edits even if an installer restores mtime and size.
+/// The open fd prevents inode reuse during this selection.
+#[derive(Debug, PartialEq, Eq)]
+struct Stamp {
+    device: u64,
+    inode: u64,
+    size: u64,
+    mode: u32,
+    changed: (i64, i64),
+    modified: (i64, i64),
+}
+impl Stamp {
+    fn from(m: &Metadata) -> Self {
+        Self {
+            device: m.dev(),
+            inode: m.ino(),
+            size: m.len(),
+            mode: m.mode(),
+            changed: (m.ctime(), m.ctime_nsec()),
+            modified: (m.mtime(), m.mtime_nsec()),
+        }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        memory_pool::{test_host::ScriptedHost, MemoryPool},
-        solve_jobs::SolveJobRegistry,
-    };
-    use std::{
-        os::unix::fs::{symlink, DirBuilderExt},
-        path::PathBuf,
-    };
-
-    struct Fixture(PathBuf);
-    impl Fixture {
-        fn new() -> Self {
-            let mut nonce = [0; 16];
-            getrandom::fill(&mut nonce).unwrap();
-            let name: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
-            let root = Path::new("/private/tmp").join(format!("swbpipe-resource-test-{name}"));
-            fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
-            fs::create_dir(root.join("agent-supplier")).unwrap();
-            Self(root)
-        }
-        fn source(&self) -> PathBuf {
-            self.0.join("agent-supplier/invented-supplier")
-        }
-        fn put(&self, bytes: &[u8]) {
-            fs::write(self.source(), bytes).unwrap();
-            fs::set_permissions(self.source(), fs::Permissions::from_mode(0o644)).unwrap();
-        }
-        fn open(&self) -> Result<BundledSupplier, Error> {
-            BundledSupplier::open_pin(&self.0, pin(), backing())
-        }
-    }
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-    fn bytes() -> Vec<u8> {
-        let mut result = vec![0; 32];
-        result[..4].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe]);
-        result[4..8].copy_from_slice(&0x0100_000cu32.to_le_bytes());
-        result[12..16].copy_from_slice(&2u32.to_le_bytes());
-        result.extend_from_slice(b"invented original binary bytes; never executed");
-        result
-    }
-    fn pin() -> Pin {
-        Pin {
-            name: "invented-supplier".into(),
-            bytes: bytes().len() as u64,
-            digest: Sha256::digest(bytes()).into(),
-            cpu: 0x0100_000c,
-        }
-    }
-    fn backing() -> Arc<Lease> {
-        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
-        Arc::new(registry.acquire_interactive_ingress(STARTUP_BYTES).unwrap())
-    }
-    #[test]
-    fn compiled_pins_select_only_the_process_platform_and_architecture() {
-        let arm = Pin::select("macos", "aarch64").unwrap();
-        let intel = Pin::select("macos", "x86_64").unwrap();
-        assert_eq!(arm.name, "codex-aarch64-apple-darwin");
-        assert_eq!(arm.bytes, 241_555_024);
-        assert_eq!(intel.name, "codex-x86_64-apple-darwin");
-        assert_eq!(intel.bytes, 260_633_072);
-        assert_ne!(arm.digest, intel.digest);
-        assert_ne!(arm.cpu, intel.cpu);
-        for (os, arch) in [
-            ("windows", "aarch64"),
-            ("linux", "x86_64"),
-            ("macos", "powerpc"),
-        ] {
-            assert!(matches!(
-                Pin::select(os, arch),
-                Err(Error::UnsupportedPlatform)
-            ));
-        }
-    }
-    #[test]
-    fn admission_precedes_resource_io() {
-        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
-        let small = Arc::new(registry.acquire_interactive_ingress(1).unwrap());
-        assert!(matches!(
-            BundledSupplier::open(Path::new("/tmp/invented-unopened-home"), small),
-            Err(Error::Admission)
-        ));
-    }
-    #[test]
-    fn original_stream_is_copied_exactly_before_executable_permissions() {
-        let fixture = Fixture::new();
-        fixture.put(&bytes());
-        let output = fixture.0.join("runtime-copy");
-        fixture.open().unwrap().copy_to(&output).unwrap();
-        assert_eq!(fs::read(&output).unwrap(), bytes());
-        assert_eq!(
-            fs::metadata(output).unwrap().permissions().mode() & 0o777,
-            0o500
-        );
-    }
-    #[test]
-    fn pathname_replacement_does_not_replace_the_original_open_stream() {
-        let fixture = Fixture::new();
-        fixture.put(&bytes());
-        let source = fixture.open().unwrap();
-        fs::rename(fixture.source(), fixture.0.join("original-owned-file")).unwrap();
-        fs::write(fixture.source(), b"different path contents").unwrap();
-        let output = fixture.0.join("runtime-copy");
-        source.copy_to(&output).unwrap();
-        assert_eq!(fs::read(output).unwrap(), bytes());
-    }
-    #[test]
-    fn changed_or_growing_source_is_refused_and_partial_copy_is_removed() {
-        for grow in [false, true] {
-            let fixture = Fixture::new();
-            fixture.put(&bytes());
-            let source = fixture.open().unwrap();
-            let mut changed = bytes();
-            if grow {
-                changed.push(1);
-            } else {
-                *changed.last_mut().unwrap() ^= 1;
-            }
-            fs::write(fixture.source(), changed).unwrap();
-            let output = fixture.0.join("runtime-copy");
-            assert_eq!(source.copy_to(&output), Err(Error::PinMismatch));
-            assert!(!output.exists());
-        }
-    }
-    #[test]
-    fn existing_output_and_link_targets_are_never_replaced() {
-        let fixture = Fixture::new();
-        fixture.put(&bytes());
-        let output = fixture.0.join("existing-output");
-        fs::write(&output, b"unrelated").unwrap();
-        assert_eq!(
-            fixture.open().unwrap().copy_to(&output),
-            Err(Error::CopyFailed)
-        );
-        assert_eq!(fs::read(&output).unwrap(), b"unrelated");
-        let link = fixture.0.join("output-link");
-        symlink(&output, &link).unwrap();
-        assert_eq!(
-            fixture.open().unwrap().copy_to(&link),
-            Err(Error::CopyFailed)
-        );
-        assert!(link.is_symlink());
-        assert_eq!(fs::read(output).unwrap(), b"unrelated");
-    }
-    #[test]
-    fn size_architecture_and_executable_header_are_required_before_copy() {
-        for kind in 0..4 {
-            let fixture = Fixture::new();
-            let mut body = bytes();
-            match kind {
-                0 => {
-                    body.pop();
-                }
-                1 => body[4] ^= 1,
-                2 => body[12] = 6,
-                _ => body[0] = 0,
-            }
-            fixture.put(&body);
-            assert!(matches!(fixture.open(), Err(Error::PinMismatch)));
-        }
-    }
-    #[test]
-    fn resource_links_directories_and_writable_inputs_are_refused() {
-        let fixture = Fixture::new();
-        let original = fixture.0.join("outside-original");
-        fs::write(&original, bytes()).unwrap();
-        symlink(&original, fixture.source()).unwrap();
-        assert!(matches!(fixture.open(), Err(Error::UnavailableResource)));
-        fs::remove_file(fixture.source()).unwrap();
-        fs::create_dir(fixture.source()).unwrap();
-        assert!(matches!(fixture.open(), Err(Error::InvalidResource)));
-        fs::remove_dir(fixture.source()).unwrap();
-        fixture.put(&bytes());
-        fs::set_permissions(fixture.source(), fs::Permissions::from_mode(0o666)).unwrap();
-        assert!(matches!(fixture.open(), Err(Error::InvalidResource)));
-        fs::remove_file(fixture.source()).unwrap();
-        fs::remove_dir(fixture.0.join("agent-supplier")).unwrap();
-        let elsewhere = fixture.0.join("elsewhere");
-        fs::create_dir(&elsewhere).unwrap();
-        symlink(&elsewhere, fixture.0.join("agent-supplier")).unwrap();
-        assert!(matches!(fixture.open(), Err(Error::InvalidResource)));
-    }
-    #[test]
-    fn admission_backing_lives_through_the_owned_input_stream() {
-        let fixture = Fixture::new();
-        fixture.put(&bytes());
-        let backing = backing();
-        let retained = Arc::downgrade(&backing);
-        let source = BundledSupplier::open_pin(&fixture.0, pin(), backing).unwrap();
-        assert!(retained.upgrade().is_some());
-        source.copy_to(&fixture.0.join("copy")).unwrap();
-        assert!(retained.upgrade().is_none());
-    }
-    #[test]
-    #[ignore = "manager-owned exact built-bundle resource proof; no supplier execution"]
-    fn native_built_bundle_copies_the_selected_original_supplier() {
-        assert_eq!(
-            std::env::var("SWBPIPE_SUPPLIER_QUALIFY").as_deref(),
-            Ok("1")
-        );
-        let resources = PathBuf::from(
-            std::env::var_os("SWBPIPE_SUPPLIER_RESOURCES")
-                .expect("selected app resource directory"),
-        );
-        let fixture = Fixture::new();
-        let source = BundledSupplier::open(&resources, backing()).unwrap();
-        let output = fixture.0.join("verified-runtime-copy");
-        source.copy_to(&output).unwrap();
-        let metadata = fs::metadata(output).unwrap();
-        assert_eq!(
-            metadata.len(),
-            Pin::select(std::env::consts::OS, std::env::consts::ARCH)
-                .unwrap()
-                .bytes
-        );
-        assert_eq!(metadata.permissions().mode() & 0o777, 0o500);
-        println!("SWBPIPE_SUPPLIER: original_bundle_bytes_verified_and_copied");
-    }
+fn absolute(path: &Path) -> bool {
+    path.is_absolute()
+        && path
+            .to_str()
+            .is_some_and(|s| s.len() <= 4096 && !s.chars().any(char::is_control))
 }
 
-pub(super) struct BundledSupplier {
-    input: File,
-    pin: Pin,
+pub(crate) fn inspect(path: &Path, backing: Arc<Lease>) -> Result<Identity, Error> {
+    Ok(SelectedSupplier::open(path, backing)?.identity)
+}
+
+pub(crate) struct SelectedSupplier {
+    selected: PathBuf,
+    resolved: PathBuf,
+    file: File,
+    stamp: Stamp,
+    identity: Identity,
     _backing: Arc<Lease>,
 }
-impl BundledSupplier {
-    /// `resources` comes from the native app's resource-directory resolver,
-    /// never a model/webview/settings path. No home, PATH or cache fallback.
-    pub(super) fn open(resources: &Path, backing: Arc<Lease>) -> Result<Self, Error> {
+
+impl SelectedSupplier {
+    pub(crate) fn open(path: &Path, backing: Arc<Lease>) -> Result<Self, Error> {
+        Self::open_with(path, backing, read_version)
+    }
+    #[cfg(test)]
+    pub(crate) fn for_launch_test(path: &Path, backing: Arc<Lease>) -> Result<Self, Error> {
+        Self::open_with(path, backing, |_, _| Ok("0.0.0-test".to_owned()))
+    }
+
+    fn open_with(
+        path: &Path,
+        backing: Arc<Lease>,
+        version_of: impl FnOnce(&Path, &Path) -> Result<String, Error>,
+    ) -> Result<Self, Error> {
         if backing.bytes() < STARTUP_BYTES || backing.purpose() != LeasePurpose::Ingress {
             return Err(Error::Admission);
         }
-        let pin = Pin::select(std::env::consts::OS, std::env::consts::ARCH)?;
-        Self::open_pin(resources, pin, backing)
-    }
-    fn open_pin(resources: &Path, pin: Pin, backing: Arc<Lease>) -> Result<Self, Error> {
-        let root = fs::canonicalize(resources).map_err(|_| Error::UnavailableResource)?;
-        let directory = root.join("agent-supplier");
-        // Reject an intermediate resource alias as well as final links. The
-        // native caller owns the resource root; hostile parent mutation by the
-        // same uid is outside this boundary's threat model.
-        if fs::canonicalize(&directory).map_err(|_| Error::UnavailableResource)? != directory {
-            return Err(Error::InvalidResource);
+        if !absolute(path) {
+            return Err(Error::InvalidPath);
         }
-        let mut input = OpenOptions::new()
+        let resolved = fs::canonicalize(path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => Error::Missing,
+            _ => Error::InvalidPath,
+        })?;
+        if !absolute(&resolved) {
+            return Err(Error::InvalidPath);
+        }
+        let mut file = OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(directory.join(&pin.name))
-            .map_err(|_| Error::UnavailableResource)?;
-        let metadata = input.metadata().map_err(|_| Error::InvalidResource)?;
-        if !metadata.is_file() || metadata.permissions().mode() & 0o022 != 0 {
-            return Err(Error::InvalidResource);
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+            .open(&resolved)
+            .map_err(|_| Error::InvalidFile)?;
+        let m = file.metadata().map_err(|_| Error::InvalidFile)?;
+        if !m.is_file() {
+            return Err(Error::InvalidFile);
         }
-        if metadata.len() != pin.bytes {
-            return Err(Error::PinMismatch);
+        if m.mode() & 0o111 == 0 || m.mode() & 0o6000 != 0 {
+            return Err(Error::NotExecutable);
         }
-        let mut header = [0; 32];
-        input
-            .read_exact(&mut header)
-            .map_err(|_| Error::PinMismatch)?;
-        if header[..4] != [0xcf, 0xfa, 0xed, 0xfe]
-            || u32::from_le_bytes(header[4..8].try_into().unwrap()) != pin.cpu
-            || u32::from_le_bytes(header[12..16].try_into().unwrap()) != 2
-        {
-            return Err(Error::PinMismatch);
-        }
-        input
-            .seek(SeekFrom::Start(0))
-            .map_err(|_| Error::InvalidResource)?;
-        Ok(Self {
-            input,
-            pin,
+        let target = executable_target(&mut file)?.to_owned();
+        let stamp = Stamp::from(&m);
+        let sha256 = hash(&mut file, stamp.size)?;
+        let mut selected = Self {
+            selected: path.to_owned(),
+            resolved,
+            file,
+            stamp,
+            identity: Identity {
+                version: String::new(),
+                sha256,
+                target,
+                standing: Standing::Unchecked,
+            },
             _backing: backing,
-        })
+        };
+        let alias = selected.launch_path()?;
+        let version = version_of(&selected.resolved, &alias)?;
+        selected.recheck()?;
+        selected.identity.standing = classify(CHECKS, &selected.identity.target, &version, &selected.identity.sha256)?;
+        selected.identity.version = version;
+        Ok(selected)
     }
-    /// Destination is a fresh file in the launcher's owned private scope. Hash
-    /// the actual copied stream, not an earlier pathname observation. No exec
-    /// permission is granted until exact size/hash and flush succeed.
-    pub(super) fn copy_to(mut self, destination: &Path) -> Result<(), Error> {
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(destination)
-            .map_err(|_| Error::CopyFailed)?;
-        let result = (|| {
-            let mut hash = Sha256::new();
-            let mut count = 0u64;
-            let mut buffer = [0; 64 * 1024];
-            loop {
-                let n = self
-                    .input
-                    .read(&mut buffer)
-                    .map_err(|_| Error::CopyFailed)?;
-                if n == 0 {
-                    break;
-                }
-                count = count.checked_add(n as u64).ok_or(Error::PinMismatch)?;
-                if count > self.pin.bytes {
-                    return Err(Error::PinMismatch);
-                }
-                hash.update(&buffer[..n]);
-                output
-                    .write_all(&buffer[..n])
-                    .map_err(|_| Error::CopyFailed)?;
-            }
-            let digest: [u8; 32] = hash.finalize().into();
-            if count != self.pin.bytes || digest != self.pin.digest {
-                return Err(Error::PinMismatch);
-            }
-            output.sync_all().map_err(|_| Error::CopyFailed)?;
-            output
-                .set_permissions(fs::Permissions::from_mode(0o500))
-                .map_err(|_| Error::CopyFailed)
-        })();
-        drop(output);
-        if result.is_err() {
-            let _ = fs::remove_file(destination);
+
+    pub(crate) fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    pub(crate) fn executable(&self) -> &Path {
+        &self.resolved
+    }
+
+    /// Darwin's volume/inode name selects the held executable directly. There
+    /// is no second pathname lookup of the user's replaceable installation link
+    /// at exec time. Refuse filesystems that do not expose a matching volume ID.
+    pub(crate) fn launch_path(&self) -> Result<PathBuf, Error> {
+        self.recheck()?;
+        let alias = PathBuf::from(format!("/.vol/{}/{}", self.stamp.device, self.stamp.inode));
+        let meta = fs::metadata(&alias).map_err(|_| Error::IdentityUnavailable)?;
+        if Stamp::from(&meta) != self.stamp {
+            return Err(Error::Changed);
         }
-        result
+        Ok(alias)
+    }
+
+    pub(crate) fn recheck(&self) -> Result<(), Error> {
+        let path = fs::canonicalize(&self.selected).map_err(|_| Error::Changed)?;
+        let m = fs::symlink_metadata(&path).map_err(|_| Error::Changed)?;
+        if path != self.resolved
+            || Stamp::from(&m) != self.stamp
+            || Stamp::from(&self.file.metadata().map_err(|_| Error::Changed)?) != self.stamp
+        {
+            return Err(Error::Changed);
+        }
+        Ok(())
     }
 }
+
+fn hash(file: &mut File, bytes: u64) -> Result<String, Error> {
+    file.seek(SeekFrom::Start(0)).map_err(|_| Error::InvalidFile)?;
+    let mut sha = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut source = file.take(bytes);
+    while source.limit() != 0 {
+        let n = source.read(&mut buf).map_err(|_| Error::InvalidFile)?;
+        if n == 0 {
+            return Err(Error::Changed);
+        }
+        sha.update(&buf[..n]);
+    }
+    Ok(format!("{:x}", sha.finalize()))
+}
+
+fn cpu_target(cpu: u32) -> Option<&'static str> {
+    match cpu {
+        0x0100_000c => Some("aarch64-apple-darwin"),
+        0x0100_0007 => Some("x86_64-apple-darwin"),
+        _ => None,
+    }
+}
+
+/// A named installation may be a thin or universal macOS executable. The
+/// kernel also checks whether this host can actually run it in the version probe.
+fn executable_target(file: &mut File) -> Result<&'static str, Error> {
+    let mut hdr = [0u8; 16];
+    file.read_exact(&mut hdr[..2]).map_err(|_| Error::UnsupportedFormat)?;
+    if hdr[..2] == *b"#!" {
+        return Err(Error::InterpreterRequired);
+    }
+    file.read_exact(&mut hdr[2..]).map_err(|_| Error::UnsupportedFormat)?;
+    if hdr[..4] == [0xcf, 0xfa, 0xed, 0xfe] && u32::from_le_bytes(hdr[12..16].try_into().unwrap()) == 2 {
+        return cpu_target(u32::from_le_bytes(hdr[4..8].try_into().unwrap())).ok_or(Error::UnsupportedFormat);
+    }
+    let width = match hdr[..4] {
+        [0xca, 0xfe, 0xba, 0xbe] => 20,
+        [0xca, 0xfe, 0xba, 0xbf] => 32,
+        _ => return Err(Error::UnsupportedFormat),
+    };
+    let count = u32::from_be_bytes(hdr[4..8].try_into().unwrap());
+    if count == 0 || count > 64 {
+        return Err(Error::UnsupportedFormat);
+    }
+    file.seek(SeekFrom::Start(8)).map_err(|_| Error::InvalidFile)?;
+    let native = cpu_target(if std::env::consts::ARCH == "aarch64" {
+        0x0100_000c
+    } else {
+        0x0100_0007
+    });
+    let mut candidate = None;
+    let mut entry = [0u8; 32];
+    for _ in 0..count {
+        file.read_exact(&mut entry[..width])
+            .map_err(|_| Error::UnsupportedFormat)?;
+        if let Some(target) = cpu_target(u32::from_be_bytes(entry[..4].try_into().unwrap())) {
+            if Some(target) == native {
+                return Ok(target);
+            }
+            candidate = Some(target);
+        }
+    }
+    candidate.ok_or(Error::UnsupportedFormat)
+}
+
+const VERSION_PROFILE: &str = r#"(version 1)
+(deny default)
+(deny process-fork)
+(allow sysctl-read)
+(allow process-info* (target self))
+(allow file-read* file-map-executable (subpath "/System/Library") (subpath "/usr/lib"))
+(allow file-read* file-map-executable process-exec (literal (param "EXEC")))
+(allow file-read-metadata (path-ancestors (param "EXEC")))
+(allow file-read-data (literal "/"))
+(allow file-read* (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random"))
+(allow file-write-data (literal "/dev/null"))
+"#;
+
+fn read_version(canonical: &Path, alias: &Path) -> Result<String, Error> {
+    let mut child = Command::new("/usr/bin/sandbox-exec")
+        .arg("-D")
+        .arg(format!("EXEC={}", canonical.display()))
+        .args(["-p", VERSION_PROFILE])
+        .arg(alias)
+        .arg("--version")
+        .current_dir("/var/empty")
+        .env_clear()
+        .env("HOME", "/var/empty")
+        .env("CODEX_HOME", "/var/empty/swbpipe-codex-version")
+        .env("LANG", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| Error::Probe)?;
+    let until = Instant::now() + VERSION_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err(Error::Probe),
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(if result.is_err() { Error::Probe } else { Error::Timeout });
+            }
+        }
+    }
+    let mut output = Vec::new();
+    child
+        .stdout
+        .take()
+        .ok_or(Error::Probe)?
+        .take(VERSION_LIMIT + 1)
+        .read_to_end(&mut output)
+        .map_err(|_| Error::Probe)?;
+    parse_version(&output)
+}
+
+fn parse_version(output: &[u8]) -> Result<String, Error> {
+    if output.len() > VERSION_LIMIT as usize {
+        return Err(Error::Probe);
+    }
+    let line = std::str::from_utf8(output)
+        .map_err(|_| Error::Probe)?
+        .trim_end_matches(['\r', '\n']);
+    let v = line.strip_prefix("codex-cli ").ok_or(Error::Probe)?;
+    if !v.starts_with(|c: char| c.is_ascii_digit())
+        || !v
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
+    {
+        return Err(Error::Probe);
+    }
+    Ok(v.to_owned())
+}
+
+#[cfg(test)]
+mod tests;

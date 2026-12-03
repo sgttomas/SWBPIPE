@@ -66,11 +66,10 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   `/*`, `!/execution/`, `!/docs/**/*.md`, `!/*.md`,
   `/docs/THIRD_PARTY_NOTICES.md`). The one named exception
   (`documentation_ci.BUILD_INPUT_DOCUMENTS`) is `docs/THIRD_PARTY_NOTICES.md`,
-  which the application bundle ships (`tools/agent_supplier_bundle.py`): it
-  takes the product route and the build checkout keeps it. No `harness` job
-  validates the supplier inputs themselves, since the bundling step needs the
-  supplier binary. So neither kind can be a
-  build input, by construction: a build that came to read such a file fails in
+  which the desktop bundle ships under its Tauri resources configuration: it
+  takes the product route and the build checkout keeps it. Other document
+  inputs and `execution/` are excluded from the checkout. An excluded file
+  cannot be a build input: a build that came to read such a file fails in
   the pull request that adds the reader, which changes code and so takes the
   product route. `test_documentation_ci.py` has Git apply the patterns to an
   invented tree and compares what they leave out with what the route rule

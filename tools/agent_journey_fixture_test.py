@@ -13,9 +13,9 @@ from tools import agent_journey_fixture as fixture  # noqa: E402
 
 BASIS = {"workspaceHandle": "w" * 48, "applicationGeneration": 1, "modelRevision": 1,
          "modelHash": {"value": "a" * 64}, "stateId": None, "runId": None}
-TOOLS = [{"type": "function", "name": name} for name in (
+TOOLS = [{"type": "namespace", "name": "swbpipe", "tools": [{"type": "function", "name": name} for name in (
     "swbpipe_read_model_summary", "swbpipe_read_nodes", "swbpipe_read_records", "swbpipe_propose_operations",
-    "swbpipe_observe_proposal", "swbpipe_solve", "swbpipe_read_results")]
+    "swbpipe_observe_proposal", "swbpipe_solve", "swbpipe_read_results")]}]
 
 
 def user(text):
@@ -373,7 +373,7 @@ def test_retained_custody_latches_the_host(tmp_path, monkeypatch):
     fixture.retain(FakeApp(), tmp_path / "run")
     record = json.loads(latch.read_text())
     assert set(record) == {"appPid", "output", "at"}
-    monkeypatch.setattr(sys, "argv", ["agent_journey_fixture.py", "--app", "x", "--process-probe", "x", "--boundary-probe", "x",
+    monkeypatch.setattr(sys, "argv", ["agent_journey_fixture.py", "--app", "x", "--executable", "/invented/codex", "--process-probe", "x", "--boundary-probe", "x",
                                       "--mode", "stub", "--output", str(tmp_path / "next")])
     # Checked under the host lock, before any key is read or run state created.
     assert fixture.main() == 2 and not (tmp_path / "next").exists()

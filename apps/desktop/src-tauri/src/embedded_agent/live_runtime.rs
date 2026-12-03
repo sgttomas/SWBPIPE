@@ -19,13 +19,14 @@ use std::{
 };
 pub(super) const INSTRUCTIONS:&str="Use only the declared SWBPIPE catalog tools. Model changes are proposals for the person's review; never apply or approve them. Preserve rationale and assumptions. Internal results are screening and development evidence, not professional acceptance or code compliance.";
 pub(super) struct Paths {
-    pub resources: PathBuf,
+    pub selected: super::supplier::SelectedSupplier,
     pub state: PathBuf,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Error {
     Admission,
     Relay,
+    ToolOffer,
     Prepare,
     Resource(macos::Error),
     Spawn,
@@ -35,10 +36,15 @@ pub(super) enum Error {
     Cancelled,
 }
 impl Error {
+    pub fn selection_failed(self) -> bool {
+        matches!(self, Self::Resource(macos::Error::Supplier(reason)) if reason != super::supplier::Error::Admission)
+    }
+
     pub fn class(self) -> &'static str {
         match self {
             Self::Admission => "admission",
             Self::Relay => "relay",
+            Self::ToolOffer => "supplier_tool_offer_mismatch",
             Self::Prepare => "prepare",
             Self::Resource(reason) => match reason {
                 macos::Error::InvalidConfiguration => "invalid_launch_configuration",
@@ -47,15 +53,7 @@ impl Error {
                 macos::Error::StaleScope => "stale_runtime_scope",
                 macos::Error::Prepare => "private_runtime_prepare",
                 macos::Error::Spawn => "supplier_spawn",
-                macos::Error::Supplier(reason) => match reason {
-                    super::supplier::Error::Admission => "supplier_admission",
-                    super::supplier::Error::UnsupportedPlatform => "supplier_platform",
-                    super::supplier::Error::InvalidManifest => "supplier_manifest",
-                    super::supplier::Error::UnavailableResource => "supplier_resource_unavailable",
-                    super::supplier::Error::InvalidResource => "supplier_resource_invalid",
-                    super::supplier::Error::PinMismatch => "supplier_pin_mismatch",
-                    super::supplier::Error::CopyFailed => "supplier_private_copy",
-                },
+                macos::Error::Supplier(reason) => reason.code(),
             },
             Self::Spawn => "spawn",
             Self::Observation => "observation",
@@ -149,7 +147,7 @@ impl Live {
             let endpoint = live.relay.endpoint().map_err(|_| Error::Relay)?;
             let prepared = macos::prepare(
                 LaunchConfig {
-                    resource_dir: paths.resources,
+                    selected: paths.selected,
                     state_dir: paths.state,
                     model: live.model.clone(),
                     context_window: live.context_window,
@@ -161,7 +159,10 @@ impl Live {
             if cancel.load(Ordering::Acquire) {
                 return Err(Error::Cancelled);
             }
-            live.process = Some(prepared.spawn().map_err(|_| Error::Spawn)?);
+            live.process = Some(prepared.spawn().map_err(|reason| match reason {
+                macos::Error::Supplier(_) => Error::Resource(reason),
+                _ => Error::Spawn,
+            })?);
             let process = live.process.as_mut().unwrap();
             let observed = process.observe_scope();
             if observed.invalid.is_some() || observed.exit_observed {
@@ -211,7 +212,8 @@ impl Live {
             }
             let stdout = process.take_stdout().ok_or(Error::Transport)?;
             let stdin = process.take_stdin().ok_or(Error::Transport)?;
-            match SessionDriver::start(stdout, stdin, registry.clone(), token, 16, basis) {
+            let work_dir = process.work_dir().ok_or(Error::Prepare)?;
+            match SessionDriver::start(stdout, stdin, registry.clone(), token, 16, basis, &work_dir) {
                 Ok(driver) => live.driver = Some(driver),
                 Err(DriverStart::Partial { custody, .. }) => {
                     live.driver = Some(custody);
@@ -243,6 +245,10 @@ impl Live {
         self.stage == 3 && !self.stopped
     }
     pub fn poll(&mut self) -> Result<Option<session_driver::EventBatch>, Error> {
+        if !self.stopped && self.relay.offer_refused() {
+            self.fail(Error::ToolOffer);
+            return Err(Error::ToolOffer);
+        }
         if let Some(process) = &mut self.process {
             let scope = process.observe_scope();
             if scope.invalid.is_some() {
@@ -281,6 +287,10 @@ impl Live {
                 .to_str()
                 .ok_or(Error::Prepare)?
                 .to_owned();
+            if let Err(reason) = self.process.as_ref().ok_or(Error::Prepare)?.recheck_selection() {
+                self.fail(Error::Resource(reason));
+                return Err(Error::Resource(reason));
+            }
             match self.driver.as_mut().unwrap().start_thread(&ThreadOptions {
                 model: self.model.clone(),
                 provider: "swbpipe_relay".into(),
@@ -359,16 +369,7 @@ impl Live {
         if !self.stopped {
             return false;
         }
-        let workers = match self.driver.as_mut() {
-            None => true,
-            Some(driver) => match driver.poll() {
-                Ok(value) => {
-                    value.io.reader_completion == super::stdio_pump::Completion::Joined
-                        && value.io.writer_completion == super::stdio_pump::Completion::Joined
-                }
-                Err(_) => false,
-            },
-        };
+        let workers = self.driver.as_mut().is_none_or(SessionDriver::joined);
         workers && self.relay.poll().joined
     }
 }

@@ -21,7 +21,7 @@ class WitnessAdmissionTest(unittest.TestCase):
     def setUp(self):
         self.validator = jsonschema.Draft202012Validator({"type": "object", "additionalProperties": False, "properties": {}})
         self.frame = {"id": 8, "method": "item/tool/call", "params": {
-            "threadId": "thread-1", "turnId": "turn-1", "callId": "call-1", "tool": TOOL, "arguments": {}}}
+            "threadId": "thread-1", "turnId": "turn-1", "callId": "call-1", "namespace": "swbpipe", "tool": TOOL, "arguments": {}}}
 
     def admit(self, frame, used=None):
         return admit_call(frame, "thread-1", "turn-1", {} if used is None else used, self.validator)
@@ -122,9 +122,8 @@ class ResourceFailureTest(unittest.TestCase):
         native, monitor = mock.Mock(), mock.Mock()
         monitor.is_alive.return_value = False
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(witness, "digest", side_effect=[witness.BINARY_SHA256, witness.CATALOG_SHA256]), \
+                mock.patch.object(witness, "digest", return_value=witness.CATALOG_SHA256), \
                 mock.patch.object(witness, "available_bytes", return_value=60 * 1024**3) as memory, \
-                mock.patch.object(witness, "keychain_key", return_value="invented-test-key"), \
                 mock.patch.object(witness, "Native", return_value=native), \
                 mock.patch.object(witness.threading, "Thread", return_value=monitor), \
                 mock.patch.object(witness, "unload") as unload:

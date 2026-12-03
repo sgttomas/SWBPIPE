@@ -90,6 +90,12 @@
     }, timeouts.ui);
     report.availability = availability;
     if (availability !== "available") throw new Error(`agent unavailable: ${availability}`);
+    const chooser = await waitFor("Codex chooser", () => button(panel(), "Choose…"), timeouts.ui);
+    press(chooser, "Choose Codex installation");
+    report.installation = await waitFor("Codex installation", () => {
+      const lines = [...panel().querySelectorAll('p[role="status"]')].map((item) => item.textContent);
+      return lines.find((line) => line.startsWith("Codex ") && line.includes(plan.executable)) ?? null;
+    }, timeouts.ui);
     const details = panel().querySelector("details");
     if (details && !details.open) { details.open = true; details.dispatchEvent(new Event("toggle")); await settle(); }
     enter(byLabel("Agent endpoint"), "endpoint", plan.provider.endpoint);

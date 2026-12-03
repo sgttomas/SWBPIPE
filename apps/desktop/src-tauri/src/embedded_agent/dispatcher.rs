@@ -823,7 +823,7 @@ fn same_basis(a: &Value, b: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        protocol::{Protocol, ThreadOptions},
+        host_test_peer::Peer,
         stdio_pump,
     };
     use super::*;
@@ -845,34 +845,13 @@ mod tests {
     fn registry() -> SolveJobRegistry {
         SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed")
     }
-    fn setup() -> (Dispatcher, Protocol) {
+    fn setup() -> (Dispatcher, Peer) {
         let mut d = Dispatcher::new(registry(), TOKEN, "main", &basis(2), 16).unwrap();
-        let mut p = Protocol::new(Catalog::load().unwrap(), TOKEN.into(), 16).unwrap();
-        p.initialize("test", "1").unwrap();
-        p.handle_frame(json!({"id":1,"result":{"codexHome":"/invented","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}),&basis(2)).unwrap();
-        p.start_thread(ThreadOptions {
-            model: "fixture".into(),
-            provider: "fixture".into(),
-            cwd: "/invented".into(),
-            base_instructions: "invented".into(),
-        })
-        .unwrap();
-        for event in p.handle_frame(json!({"id":2,"result":{"thread":{"id":"thread-1"},"approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}}}),&basis(2)).unwrap().events { d.observe(&event).unwrap(); }
-        p.submit_text("invented".into()).unwrap();
-        for event in p
-            .handle_frame(
-                json!({"id":3,"result":{"turn":{"id":"turn-1","items":[],"status":"inProgress"}}}),
-                &basis(2),
-            )
-            .unwrap()
-            .events
-        {
-            d.observe(&event).unwrap();
-        }
+        let p = Peer::active(TOKEN, &basis(2), |e| d.observe(e).unwrap());
         (d, p)
     }
-    fn request(p: &mut Protocol, index: u64, tool: Tool, args: Value) -> Event {
-        p.handle_frame(json!({"id":100+index,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":format!("call-{index}"),"tool":tool.name(),"arguments":args}}),&basis(2)).unwrap().events.into_iter().find(|e|matches!(e,Event::ToolRequested{..})).expect("valid call")
+    fn request(p: &mut Peer, index: u64, tool: Tool, args: Value) -> Event {
+        p.request(index, tool, args)
     }
     fn reference(e: &Event) -> &str {
         match e {
@@ -1110,6 +1089,7 @@ mod tests {
             TOKEN,
             16,
             &basis(2),
+            &std::env::temp_dir(),
         )
         .unwrap();
         driver.stop();
@@ -1262,8 +1242,7 @@ mod tests {
         p.complete(
             first.as_ref().unwrap(),
             serde_json::from_slice(&outcome("execution_error", basis(2), Value::Null)).unwrap(),
-        )
-        .unwrap();
+        );
         let e = request(&mut p, 17, Tool::Summary, json!({}));
         assert_eq!(
             d.admit(&e, &basis(2), History::Live).unwrap_err(),
@@ -1685,15 +1664,13 @@ mod tests {
     }
     /// Arguments outside the catalog never become a dispatchable call: the protocol
     /// answers the supplier with an execution error and emits no request.
-    fn refused_at_protocol(p: &mut Protocol, index: u64, tool: Tool, args: Value) -> bool {
-        let actions = p.handle_frame(json!({"id":100+index,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":format!("call-{index}"),"tool":tool.name(),"arguments":args}}),&basis(2)).unwrap();
-        !actions.events.iter().any(|e| matches!(e, Event::ToolRequested { .. }))
-            && actions.outbound.iter().any(|o| o["result"]["success"] == json!(false))
+    fn refused_at_protocol(p: &mut Peer, index: u64, tool: Tool, args: Value) -> bool {
+        p.refused(index, tool, args)
     }
     fn diagnostic() -> Value {
         json!({"code":"INVENTED_BLOCKING_FINDING","severity":"blocking","message":"Invented refusal.","affectedRefs":["node:a"]})
     }
-    fn admitted_solve(d: &mut Dispatcher, p: &mut Protocol, index: u64, args: Value) -> (Value, String) {
+    fn admitted_solve(d: &mut Dispatcher, p: &mut Peer, index: u64, args: Value) -> (Value, String) {
         let mut evaluated = basis(2);
         evaluated["modelHash"] = model_hash();
         let mut input = json!({"workspaceHandle":"workspace-invented","basis":evaluated,"claimedModelHash":model_hash()});

@@ -3,6 +3,7 @@
  * No invocation, timer, listener or launcher runs at module construction. */
 import { jsonTextKeepingNegativeZero } from './jsonText';
 import { invokeWithIngress } from './nativeIngress';
+import { isTauriRuntime } from './nativeMenu';
 import { EmbeddedAgentBridge, type AgentActual, type AgentBasis, type AgentCall, type AgentDelivery, type AgentScope } from './embeddedAgentBridge';
 import type { PreviewModel, ModelHashEvidence, EditorOperationIntent, MechanicsResult, Diagnostic } from '../types';
 import { isNativeResult, nativeCustody, NativeQueryRefused, queryNativeRows, type SessionResult } from './nativeResult';
@@ -428,17 +429,21 @@ export class EmbeddedAgentSession {
  // Advanced by close(); a poll answered after Stop or restart is stale and is not published.
  #lifecycle=0;
  constructor(private readonly owner:WorkspaceExecution,private readonly invoke:Invoke=defaultInvoke,private readonly beginHandOver:BeginHandOver=async()=>()=>{}){}
- async availability():Promise<unknown>{return this.invoke({kind:'availability'});}
+ async availability():Promise<unknown>{
+  if(this.invoke===defaultInvoke&&!isTauriRuntime())return {available:false,reason:'unsupported_platform'};
+  return this.invoke({kind:'availability'});
+ }
+ async chooseInstallation():Promise<unknown>{return this.invoke({kind:'choose_installation'});}
  async provider(request:Record<string,unknown>):Promise<unknown>{
   if(!['provider_snapshot','provider_save','provider_clear','provider_recover'].includes(String(request.kind)))throw new Error('AGENT-CONFIG-REQUEST');
   return this.invoke(request);
  }
- async start(providerRevision:string):Promise<unknown>{
+ async start(providerRevision:string,installationIdentity:string):Promise<unknown>{
   if(this.#starting)throw new Error('AGENT-START-IN-PROGRESS');
   this.#starting=true;
-  try{return await this.startOwned(providerRevision);}finally{this.#starting=false;}
+  try{return await this.startOwned(providerRevision,installationIdentity);}finally{this.#starting=false;}
  }
- private async startOwned(providerRevision:string):Promise<unknown>{
+ private async startOwned(providerRevision:string,installationIdentity:string):Promise<unknown>{
   if(this.#authority)await this.close();
   this.#messages.clear();this.#roles.clear();this.#messageChars=0;this.#truncated=false;this.#cursors.clear();this.#proposals.clear();this.#runs.clear();this.#interrupted.clear();
   this.publish({...this.#view,messages:[],truncated:false});
@@ -464,7 +469,7 @@ export class EmbeddedAgentSession {
    this.#actual.set(call.requestRef,Object.freeze(actual));return actual;
   }});
   if(this.owner.snapshot().generation!==before.generation||this.owner.snapshot().revision!==before.revision){await this.close();throw new Error('AGENT-WORKSPACE-RETIRED');}
-  try {const response=await this.invoke({kind:'start',authority,providerRevision});
+  try {const response=await this.invoke({kind:'start',authority,providerRevision,installationIdentity});
    if(plain(response)&&response.status==='starting'){this.acceptView({status:'starting',closed:false});this.schedule();}else await this.close();return response;
   }catch(error){try{const frame=await this.invoke({kind:'poll',authority});if(plain(frame))this.acceptView(frame);}catch{/* Preserve the original static refusal. */}await this.close();throw error;}
  }

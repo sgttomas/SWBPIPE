@@ -1,0 +1,34 @@
+{
+  "schema": "swbpipe-runtime-checks/1",
+  "harness": "codex",
+  "badVersions": [],
+  "controls": {
+    "swbpipe-codex-embedded-private-stdio-v1": {
+      "arguments": [
+        "--strict-config",
+        "app-server",
+        "--listen",
+        "stdio://"
+      ],
+      "configuration": "Host-supplied private Codex configuration and relay_model.json",
+      "thread": "Ephemeral thread with no environments, read-only sandbox, never approve.",
+      "offeredTools": "The seven SWBPIPE catalog declarations in the swbpipe namespace, with no additional tools in the model request."
+    }
+  },
+  "entries": [
+    {
+      "target": "aarch64-apple-darwin",
+      "version": "0.171.0",
+      "sha256": "fc8d77cf7585aded2b9bc487dad29c4ee2f066123e4e76dd3b17653a8322ce42",
+      "status": "checked",
+      "launchControls": "swbpipe-codex-embedded-private-stdio-v1"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "version": "0.171.0",
+      "sha256": "0cc2c99ee61041ecde0c848f85861ea9cb6e45c5c136fd66383a7eb2198e307c",
+      "status": "identified",
+      "launchControls": "swbpipe-codex-embedded-private-stdio-v1"
+    }
+  ]
+}

@@ -4,12 +4,13 @@
 use super::{
     catalog::{Catalog, Tool},
     dispatcher::{Dispatcher, Evidence, History, Origin},
+    installation::{Observed, Shown},
     keychain_native::NativeKeychain,
     live_runtime::{End, Live, Paths as RuntimePaths, StartError},
     macos::CleanupOutcome,
     numeric,
     protocol::Event,
-    provider_store::{self, CredentialChange, Store},
+    provider_store::{CredentialChange, Store},
     relay_policy::{Provider, Secret},
     webview_bridge::Bridge,
 };
@@ -28,12 +29,6 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-/// Selected stock ARM pin/profile passed retained-bundle native qualification.
-/// Intel remains unavailable until its own matrix passes; no env override.
-#[cfg(target_arch = "aarch64")]
-pub(crate) const NATIVE_QUALIFIED: bool = true;
-#[cfg(not(target_arch = "aarch64"))]
-pub(crate) const NATIVE_QUALIFIED: bool = false;
 const STATE_BYTES: u64 = 32 * 1024 * 1024;
 const THREAD_BYTES: u64 = 2 * 1024 * 1024;
 // Escaped text plus 128 bounded item IDs, Value storage and serialization.
@@ -72,6 +67,10 @@ pub(crate) struct BasisDraft {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
     Availability,
+    ChooseInstallation,
+    /// Constructed by the native file picker after authenticating the webview.
+    #[serde(skip)]
+    SetInstallation { path: PathBuf },
     Register {
         basis: BasisDraft,
     },
@@ -99,6 +98,8 @@ pub(crate) enum Action {
         authority: Authority,
         #[serde(rename = "providerRevision")]
         provider_revision: String,
+        #[serde(rename = "installationIdentity")]
+        installation_identity: String,
     },
     Text {
         authority: Authority,
@@ -163,7 +164,6 @@ pub(crate) enum Proof {
 }
 pub(crate) struct Paths {
     pub data: PathBuf,
-    pub resources: PathBuf,
 }
 pub(crate) struct Reply {
     pub value: Result<Value, Error>,
@@ -421,6 +421,7 @@ struct Owner {
     workspaces: Vec<Workspace>,
     live: Option<Live>,
     live_index: Option<usize>,
+    installation: Option<Shown>,
     generation: u64,
     stage: &'static str,
     failure: Option<&'static str>,
@@ -433,10 +434,36 @@ impl Owner {
             workspaces: Vec::with_capacity(4),
             live: None,
             live_index: None,
+            installation: None,
             generation: 0,
             stage: "closed",
             failure: None,
         }
+    }
+    fn settings(&self, paths: &Paths) -> Result<Store<NativeKeychain>, Error> {
+        let root = private(&paths.data.join("embedded-agent/provider"))?;
+        let keys = NativeKeychain::new(&self.registry).map_err(|_| Error::Unavailable)?;
+        Store::open(&root, keys, self.registry.clone()).map_err(|_| Error::Unavailable)
+    }
+    fn open_installation(&mut self, store: &Store<NativeKeychain>) -> Result<(&Shown, Option<super::supplier::SelectedSupplier>), Error> {
+        let path = store.installation().map_err(|_| Error::Unavailable)?;
+        let (value, retained) = Observed::open(path, &self.registry).map_err(|_| Error::Admission)?;
+        if !self.installation.as_ref().is_some_and(|shown| shown.same_observation(&value)) {
+            self.installation = Some(Shown::new(value, nonce()?));
+        }
+        Ok((self.installation.as_ref().expect("observed installation"), retained))
+    }
+    fn inspect_installation(&mut self, store: &Store<NativeKeychain>) -> Result<&Shown, Error> {
+        self.open_installation(store).map(|(visible, _)| visible)
+    }
+    fn availability(&mut self, paths: &Paths) -> Result<Value, Error> {
+        let visible = if self.live.is_some() {
+            self.installation.as_ref().ok_or(Error::Session)?
+        } else {
+            let store = self.settings(paths)?;
+            self.inspect_installation(&store)?
+        };
+        Ok(json!({"available":true,"installation":visible.view()}))
     }
     fn close_live(&mut self) {
         if let Some(i) = self.live_index {
@@ -480,6 +507,11 @@ impl Owner {
     }
     fn tick(&mut self) {
         let Some(index) = self.live_index else {
+            // A selection can change while the relay starts. Its partial
+            // custody drains here without retiring the registered workspace.
+            if self.live.is_some() {
+                self.closed_clean();
+            }
             return;
         };
         let Some(live) = &mut self.live else {
@@ -638,9 +670,14 @@ impl Owner {
         _backing: Lease,
     ) -> Result<Value, Error> {
         match action {
-            Action::Availability => Ok(
-                json!({"available":NATIVE_QUALIFIED,"reason":if NATIVE_QUALIFIED{"qualified_mac_runtime"}else{"native_qualification_pending"}}),
-            ),
+            Action::Availability => self.availability(&paths),
+            Action::ChooseInstallation => Err(Error::Input), // handled by the native command
+            Action::SetInstallation { path } => {
+                if self.live.is_some() { return Err(Error::Busy); }
+                let mut store = self.settings(&paths)?;
+                store.set_installation(&path).map_err(|_| Error::Input)?;
+                Ok(json!({"available":true,"installation":self.inspect_installation(&store)?.view()}))
+            }
             Action::Register { basis } => {
                 self.close_live();
                 if !self.closed_clean() {
@@ -720,10 +757,7 @@ impl Owner {
                 if self.live.is_some() {
                     return Err(Error::Busy);
                 }
-                let root = private(&paths.data.join("embedded-agent/provider"))?;
-                let keys = NativeKeychain::new(&self.registry).map_err(|_| Error::Unavailable)?;
-                let mut store = Store::open(&root, keys, self.registry.clone())
-                    .map_err(|_| Error::Unavailable)?;
+                let mut store = self.settings(&paths)?;
                 let result = match action {
                     Action::ProviderSnapshot => store.snapshot(),
                     Action::ProviderRecover => store.recover(),
@@ -758,20 +792,22 @@ impl Owner {
             Action::Start {
                 authority,
                 provider_revision,
+                installation_identity,
             } => {
-                if !NATIVE_QUALIFIED {
-                    return Err(Error::Unavailable);
-                }
                 let i = self.workspace(webview, &authority)?;
                 if self.live.is_some() || self.workspaces[i].closed {
                     return Err(Error::Busy);
                 }
-                let root = private(&paths.data.join("embedded-agent/provider"))?;
-                let keys = NativeKeychain::new(&self.registry).map_err(|_| Error::Unavailable)?;
-                let mut store = Store::open(&root, keys, self.registry.clone())
-                    .map_err(|_| Error::Unavailable)?;
-                let mut config = match store.load(&provider_revision) {
+                let mut store = self.settings(&paths)?;
+                let (shown, retained) = self.open_installation(&store)?;
+                let (Some(executable), Some(selected)) = (shown.selection(&installation_identity), retained) else {
+                    return Ok(json!({"status":"installation_changed","installation":shown.view()}));
+                };
+                let mut config = match store.load_for_installation(&provider_revision, executable) {
                     Ok(config) => config,
+                    Err(super::provider_store::Error::InstallationChanged) => {
+                        return Ok(json!({"status":"installation_changed","installation":self.inspect_installation(&store)?.view()}));
+                    }
                     Err(error) => {
                         return Ok(
                             json!({"status":"credential_error","error":error,"message":error.user_message()}),
@@ -781,7 +817,7 @@ impl Owner {
                 let provider =
                     Provider::new(config.provider.endpoint()).map_err(|_| Error::Input)?;
                 let runtime_paths = RuntimePaths {
-                    resources: paths.resources,
+                    selected,
                     state: private(&paths.data.join("embedded-agent/runtime"))?,
                 };
                 #[allow(unused_mut)]
@@ -810,6 +846,25 @@ impl Owner {
                         self.live = Some(live);
                         self.live_index = Some(i);
                         self.stage = "starting";
+                    }
+                    Err(StartError::Partial(reason, live)) if reason.selection_failed() => {
+                        // The launched session never admitted a turn. Retain any
+                        // partial process/relay until joined and refresh the
+                        // UI ticket, including when the file changes during exec.
+                        self.live = Some(live);
+                        self.live_index = None;
+                        self.stage = "stopping";
+                        self.closed_clean();
+                        if matches!(reason, super::live_runtime::Error::Resource(super::macos::Error::Supplier(super::supplier::Error::Changed))) {
+                            self.installation = None;
+                        }
+                        let refreshed = self.inspect_installation(&store)?;
+                        let status = if refreshed.selection(&installation_identity).is_some() {
+                            "installation_refused"
+                        } else {
+                            "installation_changed"
+                        };
+                        return Ok(json!({"status":status,"reason":reason.class(),"installation":refreshed.view()}));
                     }
                     Err(StartError::Partial(reason, live)) => {
                         self.failure = Some(reason.class());
@@ -1408,7 +1463,7 @@ fn validate_actual(
 
 #[cfg(test)]
 mod tests {
-    use super::super::protocol::{Protocol, ThreadOptions};
+    use super::super::host_test_peer::Peer;
     use super::*;
     use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
     fn hash() -> Value {
@@ -1425,7 +1480,6 @@ mod tests {
     fn paths() -> Paths {
         Paths {
             data: "/tmp/invented-unopened-agent-data".into(),
-            resources: "/tmp/invented-unopened-agent-resources".into(),
         }
     }
     fn lease(owner: &Owner) -> Lease {
@@ -1459,29 +1513,8 @@ mod tests {
     fn offered(owner: &mut Owner) -> String {
         let w = &mut owner.workspaces[0];
         let basis = w.basis.clone();
-        let mut p = Protocol::new(Catalog::load().unwrap(), w.token.clone(), 16).unwrap();
-        p.initialize("test", "1").unwrap();
-        p.handle_frame(json!({"id":1,"result":{"codexHome":"/invented","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}),&basis).unwrap();
-        p.start_thread(ThreadOptions {
-            model: "invented".into(),
-            provider: "invented".into(),
-            cwd: "/invented".into(),
-            base_instructions: "invented".into(),
-        })
-        .unwrap();
-        for event in p.handle_frame(json!({"id":2,"result":{"thread":{"id":"thread-1"},"approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}}}),&basis).unwrap().events{w.bridge.observe(&event).unwrap();}
-        p.submit_text("invented".into()).unwrap();
-        for event in p
-            .handle_frame(
-                json!({"id":3,"result":{"turn":{"id":"turn-1","items":[],"status":"inProgress"}}}),
-                &basis,
-            )
-            .unwrap()
-            .events
-        {
-            w.bridge.observe(&event).unwrap();
-        }
-        let event=p.handle_frame(json!({"id":90,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":"call-1","tool":Tool::Summary.name(),"arguments":{}}}),&basis).unwrap().events.into_iter().find(|event|matches!(event,Event::ToolRequested{..})).unwrap();
+        let mut p = Peer::active(&w.token, &basis, |e| w.bridge.observe(e).unwrap());
+        let event = p.request(1, Tool::Summary, json!({}));
         w.bridge
             .offer(&event, &basis, History::Live)
             .unwrap()
@@ -1771,30 +1804,22 @@ mod tests {
         owner
     }
     /// The workspace's supplier protocol with a thread and a turn begun.
-    fn opened(owner: &mut Owner) -> Protocol {
+    fn opened(owner: &mut Owner) -> Peer {
         let w = &mut owner.workspaces[0];
-        let basis = w.basis.clone();
-        let mut p = Protocol::new(Catalog::load().unwrap(), w.token.clone(), 16).unwrap();
-        p.initialize("test", "1").unwrap();
-        p.handle_frame(json!({"id":1,"result":{"codexHome":"/invented","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}),&basis).unwrap();
-        p.start_thread(ThreadOptions { model: "invented".into(), provider: "invented".into(), cwd: "/invented".into(), base_instructions: "invented".into() }).unwrap();
-        for event in p.handle_frame(json!({"id":2,"result":{"thread":{"id":"thread-1"},"approvalPolicy":"never","sandbox":{"type":"readOnly","networkAccess":false}}}),&basis).unwrap().events { w.bridge.observe(&event).unwrap(); }
-        p.submit_text("invented".into()).unwrap();
-        for event in p.handle_frame(json!({"id":3,"result":{"turn":{"id":"turn-1","items":[],"status":"inProgress"}}}), &basis).unwrap().events { w.bridge.observe(&event).unwrap(); }
-        p
+        Peer::active(&w.token, &w.basis, |e| w.bridge.observe(e).unwrap())
     }
     /// A solve call offered to the bridge and claimed by the webview, as the live route does.
-    fn claimed_solve(owner: &mut Owner, p: &mut Protocol, n: u64) -> String {
+    fn claimed_solve(owner: &mut Owner, p: &mut Peer, n: u64) -> String {
         claimed_solve_in(owner, p, n, None)
     }
     /// [`claimed_solve`] with a requested solver mode.
-    fn claimed_solve_in(owner: &mut Owner, p: &mut Protocol, n: u64, mode: Option<&str>) -> String {
+    fn claimed_solve_in(owner: &mut Owner, p: &mut Peer, n: u64, mode: Option<&str>) -> String {
         let basis = owner.workspaces[0].basis.clone();
         let mut args = json!({"workspaceHandle":basis["workspaceHandle"],"basis":basis,"claimedModelHash":basis["modelHash"]});
         if let Some(mode) = mode {
             args["solverMode"] = json!(mode);
         }
-        let event = p.handle_frame(json!({"id":90+n,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":format!("call-{n}"),"tool":Tool::Solve.name(),"arguments":args}}),&basis).unwrap().events.into_iter().find(|event| matches!(event, Event::ToolRequested { .. })).unwrap();
+        let event = p.request(n, Tool::Solve, args);
         let reference: String = owner.workspaces[0].bridge.offer(&event, &basis, History::Live).unwrap().request_ref.into();
         let (authority, backing) = (auth(owner), lease(owner));
         owner.action("main", Action::Claim { authority, request_ref: reference.clone() }, paths(), backing).unwrap();
@@ -1868,17 +1893,17 @@ mod tests {
     }
     /// A result read through `handle`, admitted from the recorded history as the live
     /// route admits it, claimed by the webview.
-    fn claimed_read(owner: &mut Owner, p: &mut Protocol, n: u64, handle: &str) -> String {
+    fn claimed_read(owner: &mut Owner, p: &mut Peer, n: u64, handle: &str) -> String {
         claimed_read_with(owner, p, n, handle, None, None, 5)
     }
     /// [`claimed_read`] with a filter, a cursor and a page limit.
-    fn claimed_read_with(owner: &mut Owner, p: &mut Protocol, n: u64, handle: &str, filter: Option<Value>, cursor: Option<&str>, limit: u64) -> String {
+    fn claimed_read_with(owner: &mut Owner, p: &mut Peer, n: u64, handle: &str, filter: Option<Value>, cursor: Option<&str>, limit: u64) -> String {
         let live = owner.workspaces[0].basis.clone();
         let mut args = json!({"workspaceHandle":live["workspaceHandle"],"basis":live,"runHandle":handle,"page":{"cursor":cursor,"limit":limit}});
         if let Some(filter) = filter {
             args["filter"] = filter;
         }
-        let event = p.handle_frame(json!({"id":90+n,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-1","callId":format!("call-{n}"),"tool":Tool::ReadResults.name(),"arguments":args}}),&live).unwrap().events.into_iter().find(|event| matches!(event, Event::ToolRequested { .. })).unwrap();
+        let event = p.request(n, Tool::ReadResults, args);
         let w = &mut owner.workspaces[0];
         let (history_handle, history_basis) = match w.history(handle).expect("a recorded run") {
             History::Run { handle, basis } => (handle.to_owned(), basis.clone()),
@@ -2198,9 +2223,74 @@ mod tests {
             Error::Workspace
         );
     }
-    #[cfg(target_arch = "aarch64")]
     #[test]
-    fn qualified_launch_still_requires_the_private_owner_before_any_resource_lookup() {
+    fn installation_selection_requires_native_picker_and_an_observed_launch_ticket() {
+        assert!(serde_json::from_value::<Action>(json!({"kind":"set_installation","path":"/tmp/untrusted"})).is_err());
+        assert!(serde_json::from_value::<Action>(json!({"kind":"choose_installation"})).is_ok());
+        let stage = std::env::temp_dir().join(format!("swb-installation-{}", nonce().unwrap()));
+        let paths = || Paths { data: stage.clone() };
+        let mut owner = registered();
+        let call = |owner: &mut Owner, action| {
+            let backing = lease(owner);
+            owner.action("main", action, paths(), backing).unwrap()
+        };
+        assert_eq!(call(&mut owner, Action::Availability), json!({"available":true,"installation":{"state":"none"}}));
+        let named = stage.join("removed-executable");
+        let saved = call(&mut owner, Action::SetInstallation { path: named.clone() });
+        assert_eq!(saved["installation"]["state"], "unusable");
+        assert_eq!(saved["installation"]["path"], json!(named));
+        assert!(saved["installation"].get("identity").is_none());
+        drop(owner);
+        let mut reopened = registered();
+        assert_eq!(call(&mut reopened, Action::Availability), saved);
+        let start = Action::Start {
+            authority: auth(&reopened), provider_revision: "invented".into(),
+            installation_identity: "unobserved".into(),
+        };
+        let response = call(&mut reopened, start);
+        assert_eq!(response["status"], "installation_changed");
+        assert_eq!(response["installation"], saved["installation"]);
+        assert!(reopened.live.is_none());
+        fs::remove_dir_all(stage).unwrap();
+    }
+    #[test]
+    #[ignore = "set SWBPIPE_CODEX_EXECUTABLE to the selected installation; only its contained version probe executes"]
+    fn chosen_installation_is_reopened_and_a_removed_target_refuses_the_displayed_start() {
+        use std::os::unix::fs::symlink;
+        let source = PathBuf::from(std::env::var_os("SWBPIPE_CODEX_EXECUTABLE").expect("selected CLI"));
+        let stage = std::env::temp_dir().join(format!("swb-installation-{}", nonce().unwrap()));
+        fs::create_dir(&stage).unwrap();
+        let selected = stage.join("selected-program");
+        symlink(source, &selected).unwrap();
+        let call = |owner: &mut Owner, action| {
+            let backing = lease(owner);
+            owner.action("main", action, Paths { data: stage.clone() }, backing).unwrap()
+        };
+        let mut first = registered();
+        let visible = call(&mut first, Action::SetInstallation { path: selected.clone() });
+        assert_eq!(visible["installation"]["path"], json!(selected));
+        assert!(matches!(visible["installation"]["state"].as_str(), Some("unchecked" | "checked")));
+        assert!(visible["installation"]["version"].as_str().is_some());
+        drop(first);
+
+        let mut reopened = registered();
+        let observed = call(&mut reopened, Action::Availability);
+        assert_eq!(observed["installation"]["path"], visible["installation"]["path"]);
+        assert_eq!(observed["installation"]["version"], visible["installation"]["version"]);
+        fs::remove_file(&selected).unwrap();
+        let start = Action::Start {
+            authority: auth(&reopened), provider_revision: "no-provider-configured".into(),
+            installation_identity: observed["installation"]["identity"].as_str().unwrap().into(),
+        };
+        let refused = call(&mut reopened, start);
+        assert_eq!(refused["status"], "installation_changed");
+        assert_eq!(refused["installation"]["state"], "unusable");
+        assert_eq!(refused["installation"]["reason"], "supplier_path_missing");
+        assert!(reopened.live.is_none());
+        fs::remove_dir_all(stage).unwrap();
+    }
+    #[test]
+    fn launch_requires_the_private_owner_before_any_resource_lookup() {
         let mut owner = registered();
         let mut authority = auth(&owner);
         authority.owner_capability = "forged-owner".into();
@@ -2211,7 +2301,8 @@ mod tests {
                     "main",
                     Action::Start {
                         authority,
-                        provider_revision: "invented".into()
+                        provider_revision: "invented".into(),
+                        installation_identity: "invented".into()
                     },
                     paths(),
                     backing
@@ -2221,29 +2312,6 @@ mod tests {
         );
         assert!(owner.live.is_none());
     }
-    #[cfg(not(target_arch = "aarch64"))]
-    #[test]
-    fn the_unqualified_public_launcher_never_reads_resources() {
-        let mut owner = registered();
-        let a = auth(&owner);
-        let backing = lease(&owner);
-        assert_eq!(
-            owner
-                .action(
-                    "main",
-                    Action::Start {
-                        authority: a,
-                        provider_revision: "invented".into()
-                    },
-                    paths(),
-                    backing
-                )
-                .unwrap_err(),
-            Error::Unavailable
-        );
-        assert!(owner.live.is_none());
-    }
-
     /// The blocked-document witness of DEL-04-07 *Blocked document* for the agent's solve
     /// (DEL-16-06 AX-002, AC-010): the request is main's mixed blocked case (a passing case
     /// before the CX-F case, whose ordinary solve fails numerically), which the model checks

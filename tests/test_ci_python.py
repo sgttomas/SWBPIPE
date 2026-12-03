@@ -230,18 +230,10 @@ def test_any_python_module_outside_tests_selects_the_verifier_independence_check
     assert test not in by_rules('docs/PRD.md')
 
 
-def test_supplier_acquisition_inputs_select_offline_boundaries_and_notice_hashes():
-    for path in ci.AGENT_SUPPLIER_INPUTS:
-        assert ci.AGENT_SUPPLIER_TEST in selected(path), path
-    assert ci.AGENT_SUPPLIER_TEST in ci.select(PROJECT, {'event': 'workflow_dispatch'})
-    assert ci.AGENT_SUPPLIER_TEST not in by_rules('core/security/redaction/controls.py')
-
-
-def test_supplier_bundle_inputs_keep_preparation_and_canonical_build_checks():
-    for path in ci.AGENT_SUPPLIER_BUNDLE_INPUTS:
-        assert {ci.AGENT_SUPPLIER_BUNDLE_TEST, 'tests/test_release_signed_build_script.py'} <= set(selected(path)), path
-    assert ci.AGENT_SUPPLIER_BUNDLE_TEST in ci.select(PROJECT, {'event': 'workflow_dispatch'})
-    assert ci.AGENT_SUPPLIER_BUNDLE_TEST not in by_rules('core/security/redaction/controls.py')
+def test_signed_build_and_bundled_notices_select_their_check():
+    for path in ('tools/release/build_signed_app.py', 'docs/THIRD_PARTY_NOTICES.md',
+                 'apps/desktop/src-tauri/tauri.conf.json'):
+        assert 'tests/test_release_signed_build_script.py' in selected(path)
 
 
 def test_repository_numerical_routing_checks_are_not_duplicated_in_product_job():

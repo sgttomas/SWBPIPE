@@ -1,6 +1,8 @@
 //! Explicit bounded HTTP relay. Not installed into application startup. Only a
 //! Ready relay may serve a supplier; Joined is relay-thread observation, never
 //! supplier exit or a domain outcome. No request is retried by this layer.
+mod offer;
+
 use super::{
     loopback::{Loopback, SOCKET_BUFFER},
     relay_policy::{self as policy, Failure, Provider, Secret, SecretGuard},
@@ -39,6 +41,8 @@ const TOTAL_TIMEOUT: Duration = Duration::from_secs(300);
 
 struct Resources {
     scope: Arc<Loopback>,
+    offer: offer::Offer,
+    registry: SolveJobRegistry,
     provider: Provider,
     secret: Option<Secret>, // None is explicit no-key configuration, never fallback.
     _leases: Vec<Lease>,
@@ -49,6 +53,7 @@ struct Shared {
     finished: AtomicUsize,
     failed: AtomicUsize,
     fatal: AtomicBool,
+    invalid_offer: AtomicBool,
     ready: AtomicBool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,9 +114,12 @@ impl Relay {
                     .map_err(|_| Failure::Admission)?,
             );
         }
+        let offer = offer::Offer::load()?;
         scope.claim_service().map_err(|_| Failure::Configuration)?;
         let resources = Arc::new(Resources {
             scope,
+            registry: registry.clone(),
+            offer,
             provider,
             secret,
             _leases: leases,
@@ -122,6 +130,7 @@ impl Relay {
             finished: AtomicUsize::new(0),
             failed: AtomicUsize::new(0),
             fatal: AtomicBool::new(false),
+            invalid_offer: AtomicBool::new(false),
             ready: AtomicBool::new(false),
         });
         let (sender, startup) = mpsc::sync_channel(1);
@@ -176,6 +185,9 @@ impl Relay {
             state: State::Starting,
             endpoint_issued: false,
         })
+    }
+    pub fn offer_refused(&self) -> bool {
+        self.shared.invalid_offer.load(Ordering::SeqCst)
     }
     pub fn scope(&self) -> &Arc<Loopback> {
         &self.resources.as_ref().expect("owned relay custody").scope
@@ -409,6 +421,24 @@ async fn serve(
         .map_err(|_| Failure::Io)?;
     if shared.stop.load(Ordering::SeqCst) {
         return Err(Failure::Io);
+    }
+    let verdict = if head.method == http::Method::POST && head.responses {
+        resources.offer.inspect(&body, &resources.registry)
+    } else if head.method == http::Method::GET && head.target == resources.provider.target("/v1/models")? {
+        // This is discovery only. WebSocket and other model routes are never forwarded.
+        Ok(())
+    } else {
+        Err(Failure::ToolOffer)
+    };
+    if let Err(reason) = verdict {
+        if reason == Failure::ToolOffer {
+            shared.invalid_offer.store(true, Ordering::SeqCst);
+            shared.fatal.store(true, Ordering::SeqCst);
+            shared.ready.store(false, Ordering::SeqCst);
+            shared.stop.store(true, Ordering::SeqCst);
+        }
+        reject(&mut stream, false).await;
+        return Err(reason);
     }
     let (response, connection) = match forward(head, body, resources.secret.as_ref(), tls).await {
         Ok(response) => response,
@@ -656,6 +686,25 @@ async fn gateway(stream: &mut TcpStream) {
 }
 
 #[cfg(test)]
+fn test_wire(scope: &Loopback, extra: &str, body: &[u8]) -> Vec<u8> {
+    let mut wire = format!(
+        "POST /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n{}\r\n",
+        scope.port(), scope.capability(), body.len(), extra,
+    ).into_bytes();
+    wire.extend_from_slice(body);
+    wire
+}
+
+#[cfg(test)]
+fn complete_request(raw: &[u8]) -> bool {
+    let Some(end) = raw.windows(4).position(|s| s == b"\r\n\r\n") else { return false };
+    let head = std::str::from_utf8(&raw[..end]).unwrap();
+    let size = head.lines().filter_map(|line| line.split_once(':'))
+        .find(|(key, _)| key.eq_ignore_ascii_case("content-length")).unwrap().1.trim().parse::<usize>().unwrap();
+    raw.len() >= end + 4 + size
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
@@ -712,7 +761,7 @@ mod tests {
         (relay, scope)
     }
     fn wire(scope: &Loopback, extra: &str) -> Vec<u8> {
-        format!("POST /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n{}\r\n{{}}",scope.port(),scope.capability(),extra).into_bytes()
+        test_wire(scope, extra, &offer::fixture_request())
     }
     fn connect(scope: &Loopback, ipv6: bool) -> Client {
         let client = Client::connect(if ipv6 {
@@ -774,11 +823,7 @@ mod tests {
                     return;
                 }
                 raw.extend_from_slice(&chunk[..n]);
-                if raw
-                    .windows(4)
-                    .position(|s| s == b"\r\n\r\n")
-                    .is_some_and(|i| raw.len() >= i + 6)
-                {
+                if complete_request(&raw) {
                     break;
                 }
             }
@@ -814,6 +859,7 @@ mod tests {
             let text = std::str::from_utf8(&raw).unwrap();
             assert!(text.starts_with("POST /api/v1/responses HTTP/1.1"));
             assert!(text.contains(&format!("authorization: Bearer {KEY}")));
+            assert!(raw.ends_with(&offer::fixture_request()));
             assert!(!text.contains(scope.capability()));
             assert!(!text.to_lowercase().contains("x-api-key"));
             assert!(!text.to_lowercase().contains("openai-organization"));
@@ -826,13 +872,13 @@ mod tests {
         backend.set_nonblocking(true).unwrap();
         let addr = backend.local_addr().unwrap();
         let (mut relay, scope) = start(&format!("http://{addr}/v1"), true);
-        let raw = String::from_utf8(wire(&scope, "")).unwrap();
+        let raw = String::from_utf8(test_wire(&scope, "", b"{}")).unwrap();
         for bytes in [
             raw.replace(scope.capability(), "wrong"),
             raw.replace("/v1/responses", "https://other.example/v1/responses"),
             raw.replace("/v1/responses", "/v1/../admin"),
-            String::from_utf8(wire(&scope, "Transfer-Encoding: chunked\r\n")).unwrap(),
-            String::from_utf8(wire(&scope, "Forwarded: host=other\r\n")).unwrap(),
+            String::from_utf8(test_wire(&scope, "Transfer-Encoding: chunked\r\n", b"{}")).unwrap(),
+            String::from_utf8(test_wire(&scope, "Forwarded: host=other\r\n", b"{}")).unwrap(),
         ] {
             let response = exchange(&scope, bytes.as_bytes(), false);
             assert!(response.starts_with(b"HTTP/1.1 400") || response.starts_with(b"HTTP/1.1 401"));
@@ -842,6 +888,29 @@ mod tests {
             io::ErrorKind::WouldBlock
         );
         stop(&mut relay);
+    }
+    #[test]
+    fn changed_offer_stops_the_session_before_any_upstream_connection() {
+        let backend = TcpListener::bind("127.0.0.1:0").unwrap();
+        backend.set_nonblocking(true).unwrap();
+        let (mut relay, scope) = start(&format!("http://{}/v1", backend.local_addr().unwrap()), true);
+        let mut body: serde_json::Value = serde_json::from_slice(&offer::fixture_request()).unwrap();
+        body["input"].as_array_mut().unwrap().push(serde_json::json!({"type":"additional_tools","tools":[]}));
+        let response = exchange(&scope, &test_wire(&scope, "", &serde_json::to_vec(&body).unwrap()), false);
+        assert!(response.starts_with(b"HTTP/1.1 400"));
+        assert!(relay.offer_refused());
+        assert!(relay.endpoint().is_err());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status = relay.poll();
+            if status.joined {
+                assert_eq!(status.state, State::Failed);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(backend.accept().unwrap_err().kind(), io::ErrorKind::WouldBlock);
     }
     #[test]
     fn never_follows_provider_redirect_or_relays_location_headers() {
@@ -1066,7 +1135,7 @@ mod additional_tests {
         }
     }
     fn request(scope: &Loopback) -> Vec<u8> {
-        format!("POST /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n\r\n{{}}",scope.port(),scope.capability()).into_bytes()
+        test_wire(scope, "", &offer::fixture_request())
     }
     fn client(scope: &Loopback) -> Client {
         let mut c = Client::connect((std::net::Ipv4Addr::LOCALHOST, scope.port())).unwrap();
@@ -1097,11 +1166,7 @@ mod additional_tests {
             let n = c.read(&mut buffer).unwrap();
             assert_ne!(n, 0);
             bytes.extend_from_slice(&buffer[..n]);
-            if bytes
-                .windows(4)
-                .position(|x| x == b"\r\n\r\n")
-                .is_some_and(|n| bytes.len() >= n + 6)
-            {
+            if complete_request(&bytes) {
                 break;
             }
         }
@@ -1515,7 +1580,7 @@ mod tls_tests {
         client
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
-        write!(client,"POST /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n\r\n{{}}",scope.port(),scope.capability()).unwrap();
+        client.write_all(&test_wire(&scope, "", &offer::fixture_request())).unwrap();
         let mut response = Vec::new();
         client.read_to_end(&mut response).unwrap();
         assert!(response.starts_with(b"HTTP/1.1 502"));

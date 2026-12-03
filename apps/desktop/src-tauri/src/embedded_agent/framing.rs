@@ -1,5 +1,6 @@
 //! Bounded private-stdio frames. The raw buffer, borrowed-field inspection,
-//! delivered-number guard and `Value` parse are reserved before allocation.
+//! delivered-number guard and exact frame handed to the engine are reserved
+//! before allocation.
 //! This uses general interactive admission; no solver job/channel policy.
 
 use super::{catalog::Limits, numeric};
@@ -9,7 +10,7 @@ use crate::memory_pool::Lease;
 use crate::solve_jobs::{SolveJobError, SolveJobRegistry};
 use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
-use serde_json::{value::RawValue, Value};
+use serde_json::value::RawValue;
 use std::fmt;
 use std::io::{BufRead, BufReader, Read};
 
@@ -32,14 +33,15 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Hold the lease through interpretation and while any moved arguments or
-/// derived outbound/event values remain live; dispatchers may retain it in Arc.
+/// Original validated UTF-8 without its newline. Hold its lease until custody
+/// passes to a separately admitted engine channel; never reconstruct RPC on
+/// this boundary from parsed JSON (which changes escapes and number spelling).
 pub struct AdmittedFrame {
-    pub value: Value,
+    pub raw: String,
     pub lease: Lease,
     /// Some object in the frame had two members with the same decoded name.
-    /// No `Value` was built (`value` is null): the caller must end the
-    /// session as a protocol violation, never interpret the frame.
+    /// The empty `raw` must not be delivered to the engine. The caller ends
+    /// the session as a protocol violation.
     pub duplicate_member: bool,
 }
 
@@ -104,11 +106,18 @@ impl<'de> Visitor<'de> for Unique<'_> {
     }
 }
 
+/// After the caller has priced and reserved the complete JSON inspection.
+pub(super) fn unique_object_members(raw: &[u8]) -> bool {
+    let duplicate = std::cell::Cell::new(false);
+    let mut parser = serde_json::Deserializer::from_slice(raw);
+    Unique(&duplicate).deserialize(&mut parser).is_ok() && parser.end().is_ok()
+}
+
 /// B + M in the shared moved-value lease, plus 3B + M + allowance. The extra
 /// covers borrowed-header string/scratch/error transients, one numeric-token
 /// buffer and its parse/render/normalization transients. Buffers are bounded by
-/// raw length; exponents never expand a coefficient. Headers and numeric
-/// scratch are destroyed before the final Value parse.
+/// raw length; exponents never expand a coefficient. The admitted lease
+/// covers the wire copy and any host-side materialization before handoff.
 pub fn reservation_bytes(bound: IngressBound) -> Option<u64> {
     lease_bytes(bound, ArgsDecoding::Moved)?
         .checked_add(allocation_envelope(bound.raw_len)?.checked_mul(3)?)?
@@ -158,11 +167,11 @@ impl<'de> Deserialize<'de> for Header<'de> {
 
 struct Span(&'static str);
 impl<'de> DeserializeSeed<'de> for Span {
-    type Value = &'de RawValue;
+    type Value = Option<&'de RawValue>;
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
         struct SpanVisitor(&'static str);
         impl<'de> Visitor<'de> for SpanVisitor {
-            type Value = &'de RawValue;
+            type Value = Option<&'de RawValue>;
             fn expecting(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
                 out.write_str("an object with the bounded payload")
             }
@@ -178,7 +187,7 @@ impl<'de> DeserializeSeed<'de> for Span {
                         map.next_value::<IgnoredAny>()?;
                     }
                 }
-                span.ok_or_else(|| de::Error::missing_field(self.0))
+                Ok(span)
             }
         }
         deserializer.deserialize_map(SpanVisitor(self.0))
@@ -197,15 +206,30 @@ fn reserve(raw: &[u8], registry: &SolveJobRegistry) -> Result<Lease, Error> {
         .map_err(Error::Admission)
 }
 
+pub(super) fn member<'a>(raw: &'a str, field: &'static str) -> serde_json::Result<Option<&'a RawValue>> {
+    Span(field).deserialize(&mut serde_json::Deserializer::from_str(raw))
+}
+
 fn inspect_span(raw: &str, field: &'static str, cap: u64) -> Result<(), Error> {
-    let mut deserializer = serde_json::Deserializer::from_str(raw);
-    let span = Span(field)
-        .deserialize(&mut deserializer)
-        .map_err(|_| Error::Invalid("invalid agent payload envelope"))?;
+    let span = member(raw, field)
+        .map_err(|_| Error::Invalid("invalid agent payload envelope"))?
+        .ok_or(Error::Invalid("missing agent payload"))?;
     if span.get().len() as u64 > cap {
         return Err(Error::Invalid("agent payload byte cap exceeded"));
     }
     Ok(())
+}
+
+/// Inspect only the host's output authority. The embedded engine supplies the
+/// encoding. Requests and notifications may name only these five methods;
+/// methodless replies pass. Malformed/non-string/duplicate methods fail closed.
+pub(super) fn writable(raw: &str) -> bool {
+    serde_json::from_str::<Header<'_>>(raw).is_ok_and(|header| {
+        matches!(
+            header.method.as_deref(),
+            None | Some("initialize" | "initialized" | "thread/start" | "turn/start" | "turn/interrupt")
+        )
+    })
 }
 
 pub fn decode(
@@ -213,6 +237,12 @@ pub fn decode(
     registry: &SolveJobRegistry,
     limits: Limits,
 ) -> Result<AdmittedFrame, Error> {
+    // Reader enforces this cap including the wire newline; direct callers
+    // supplying the payload alone must leave room for it too.
+    let payload = raw.strip_suffix(b"\n").unwrap_or(raw);
+    if payload.len() >= MAX_FRAME_BYTES {
+        return Err(Error::Invalid("agent RPC frame byte cap exceeded"));
+    }
     let lease = reserve(raw, registry)?;
     numeric::check_admitted_json(raw)
         .map_err(|_| Error::Invalid("agent JSON number loses decimal identity"))?;
@@ -223,7 +253,7 @@ pub fn decode(
     if Unique(&duplicate).deserialize(&mut deserializer).is_err() {
         if duplicate.get() {
             return Ok(AdmittedFrame {
-                value: Value::Null,
+                raw: String::new(),
                 lease,
                 duplicate_member: true,
             });
@@ -240,10 +270,11 @@ pub fn decode(
             inspect_span(params.get(), "arguments", limits.argument_bytes)?;
         }
     }
-    let value =
-        serde_json::from_slice(raw).map_err(|_| Error::Invalid("invalid agent RPC value"))?;
+    let raw = std::str::from_utf8(payload)
+        .map_err(|_| Error::Invalid("invalid agent frame encoding"))?
+        .to_owned();
     Ok(AdmittedFrame {
-        value,
+        raw,
         lease,
         duplicate_member: false,
     })
@@ -370,13 +401,13 @@ mod tests {
         for raw in duplicates {
             let frame = decode(raw, &registry, limits).unwrap();
             assert!(frame.duplicate_member, "{}", String::from_utf8_lossy(raw));
-            assert!(frame.value.is_null());
+            assert!(frame.raw.is_empty());
         }
         // The same name in sibling or nested objects is not a duplicate.
         let distinct = br#"{"method":"turn/completed","params":{"turn":{"id":"t","status":"completed","items":[{"id":"a","type":"userMessage"},{"id":"b","type":"reasoning"}]},"threadId":"x"}}"#;
         let frame = decode(distinct, &registry, limits).unwrap();
         assert!(!frame.duplicate_member);
-        assert_eq!(frame.value["params"]["turn"]["items"][1]["type"], "reasoning");
+        assert_eq!(frame.raw.as_bytes(), distinct);
         // Other invalid JSON stays a framing error, not a duplicate.
         assert!(decode(br#"{"id":1,"result":{"a":}}"#, &registry, limits).is_err());
     }
@@ -436,10 +467,21 @@ mod tests {
         assert!(decode(br#"{"n":0.9999999999999999999}"#, &registry, limits).is_err());
         assert_eq!(registry.pool().reserved_total(), 0);
         let frame = decode(br#"{"id":1,"result":{}}"#, &registry, limits).unwrap();
-        assert_eq!(frame.value["id"], 1);
+        assert_eq!(frame.raw, r#"{"id":1,"result":{}}"#);
         assert!(registry.pool().reserved_total() >= frame.lease.bytes());
         drop(frame);
         assert_eq!(registry.pool().reserved_total(), 0);
+    }
+
+    #[test]
+    fn reader_preserves_raw_escaped_keys_ids_numbers_and_argument_text() {
+        let raw = r#"{"id":"r\u0031","method":"item/tool/call","params":{"callId":"A\u0042","arguments":{"re\u0076":1.00,"number":1e+1,"note":"quoted \"text\""}}}"#;
+        let wire = format!("{raw}\n");
+        let mut reader = Reader::new(Cursor::new(wire), registry(), limits()).unwrap();
+        let admitted = reader.next().unwrap().unwrap();
+        assert!(!admitted.duplicate_member);
+        assert_eq!(admitted.raw, raw);
+        assert!(reader.next().unwrap().is_none());
     }
 
     #[test]

@@ -1024,6 +1024,17 @@ fn provider_key_on_stdin(value: Option<std::ffi::OsString>, driver: &str) -> Res
 #[cfg(target_os = "macos")]
 static PROVIDER_SECRET: Mutex<Option<crate::embedded_agent::relay_policy::Secret>> = Mutex::new(None);
 
+/// In a scripted agent journey the native controller chooses the executable.
+#[cfg(target_os = "macos")]
+pub fn codex_chooser_fixture() -> Option<std::path::PathBuf> {
+    if std::env::var("SWBPIPE_NATIVE_SMOKE_DRIVER").as_deref() != Ok("-") {
+        return None;
+    }
+    let plan = native_smoke_plan().ok()?;
+    let path = std::path::PathBuf::from(plan.get("executable")?.as_str()?);
+    path.is_absolute().then_some(path)
+}
+
 /// The provider key the controller passed on stdin, taken at most once.
 #[cfg(target_os = "macos")]
 pub fn take_provider_secret() -> Option<crate::embedded_agent::relay_policy::Secret> {

@@ -22,9 +22,8 @@ fn quote(path: &Path) -> Result<String, InvalidPath> {
     ))
 }
 
-/// All paths must be canonical, privately owned, disjoint from real user data.
-/// The manager may use this builder with an invented native probe executable;
-/// the production launcher always supplies its verified private supplier copy.
+/// The runtime paths must be canonical and privately owned. The launcher
+/// supplies the canonical path of the one installation selected by the person.
 /// Fork remains explicitly denied. Runtime port/alias coverage still needs native
 /// qualification; an existing fixed-port witness is not that evidence.
 pub(crate) fn profile(
@@ -52,7 +51,8 @@ fn profile_at_port(
     }
     if home.parent() != Some(root)
         || cwd.parent() != Some(root)
-        || executable.parent() != Some(root)
+        || executable.parent().is_none()
+        || (executable.starts_with(root) && executable.parent() != Some(root))
         || home == cwd
         || executable == home
         || executable == cwd
@@ -114,6 +114,14 @@ fn profile_at_port(
         "(deny file-write* (literal {}))\n",
         quote(&home.join("codex/config.toml"))?
     ));
+    if executable.parent() != Some(root) {
+        // The supplier lives outside the private runtime. Only its own file
+        // contents and ancestor metadata are needed, not its installation tree.
+        let binary = quote(executable)?;
+        result.push_str(&format!(
+            "(allow file-read-metadata (path-ancestors {binary}))\n(allow file-read* (literal {binary}))\n"
+        ));
+    }
     result.push_str(&format!(
         "(allow process-exec file-map-executable (literal {}))\n",
         quote(executable)?
@@ -246,7 +254,9 @@ mod tests {
         for name in ["project", "documents", "keychain"] {
             fs::write(outside.join(name), b"invented outside canary").unwrap();
         }
-        let executable = root.join("probe");
+        // User-selected installation: siblings of the executable include
+        // protected data, so granting its parent recursively would fail.
+        let executable = outside.join("probe");
         fs::copy(probe, &executable).unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o500)).unwrap();
         let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
