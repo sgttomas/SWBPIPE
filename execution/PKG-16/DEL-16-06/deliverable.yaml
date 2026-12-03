@@ -109,11 +109,88 @@ needs:
     and its named key results.
   gating: true
 - from: DEL-10-04
-  when: Examining AC-008 and AC-009 in the packaged application
+  when: Examining AC-008, AC-009 and AC-012 in the packaged application
   condition: >-
-    The application build includes the supplier binary, its pin manifest and its licence files
-    exactly as pinned, and fails when the supplier it was given differs from the pin.
+    The packaged application and its release artifact are built from committed inputs and contain
+    nothing of a harness: no harness binary, supplier pin or supplier licence payload.
   gating: true
+- from: external:chirality-engine
+  when: Speaking to a harness and offering it the catalog
+  condition: >-
+    The public MIT repository sgttomas/chirality-engine, at the pinned git revision, supplies the
+    protocol side for each harness: its crate chirality-engine-embedded speaks Codex's app-server
+    protocol over the host's transport, with frames whose size and number it bounds; its engine
+    crate supplies a tool bridge bound to one session, through which the host offers the catalog
+    and receives calls, and the adapters for Claude Code and Antigravity.
+  gating: true
+- from: external:codex
+  when: Starting the embedded agent on Codex
+  condition: >-
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
+  gating: true
+- from: external:codex
+  when: Qualifying an installation of Codex for a release
+  condition: >-
+    Under those launch controls, the request the installation makes at a scripted endpoint shows
+    the expected set and no other tool. An ordinary start does not wait on this.
+  gating: false
+- from: external:claude-code
+  when: Starting the embedded agent on Claude Code
+  condition: >-
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
+  gating: true
+- from: external:claude-code
+  when: Qualifying an installation of Claude Code for a release
+  condition: >-
+    Under those launch controls, the request the installation makes at a scripted endpoint shows
+    the expected set and no other tool. An ordinary start does not wait on this.
+  gating: false
+- from: external:antigravity
+  when: Starting the embedded agent on Antigravity
+  condition: >-
+    The harness provides launch controls by which the host requests that its own shell, file,
+    patch and web tools be off and the host's tools be offered.
+  gating: true
+- from: external:antigravity
+  when: Qualifying an installation of Antigravity for a release
+  condition: >-
+    Under those launch controls, the request the installation makes at a scripted endpoint for a
+    fresh session shows the expected set, with its three named utilities list_resources,
+    read_resource and manage_task, and no other tool. An ordinary start does not wait on this.
+  gating: false
+- from: external:owner
+  when: Examining AC-005 (a)
+  condition: >-
+    The owner arranges, for qualification only, an account or a provider for each harness: an
+    account of the owner's own for each own-account session, and a provider for Codex's relayed
+    session.
+  gating: true
+- from: external:codex
+  when: Offering a managed installation of Codex (REQ-013)
+  condition: >-
+    The supplier publishes the harness at a source of its own with a checksum a download can be
+    verified against; where it does not, Codex is offered with the person's own installation
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
+  gating: false
+- from: external:claude-code
+  when: Offering a managed installation of Claude Code (REQ-013)
+  condition: >-
+    The supplier publishes the harness at a source of its own with a checksum a download can be
+    verified against; where it does not, Claude Code is offered with the person's own installation
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
+  gating: false
+- from: external:antigravity
+  when: Offering a managed installation of Antigravity (REQ-013)
+  condition: >-
+    The supplier publishes the harness at a source of its own with a checksum a download can be
+    verified against; where it does not, Antigravity is offered with the person's own installation
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
+  gating: false
 - from: DEL-07-11
   when: Taking the person to the control a request asks them to use
   condition: >-
@@ -227,7 +304,10 @@ code_paths:
 # The desktop's routing adapters to the engine.
 - apps/desktop/src/services/operationService.ts
 - apps/desktop/src/services/operationBatchService.ts
-# The embedded agent: host, catalog, supplier pins and licence files, panel and session executors.
+# The embedded agent: host, catalog, panel and session executors. The supplier pins, the Codex
+# licence and notice payloads and the supplier tools below served the bundled supplier, which this
+# scope no longer has; they are listed while their files remain. docs/THIRD_PARTY_NOTICES.md stays
+# for the notices the application carries, the engine repository's MIT notice among them.
 - apps/desktop/src-tauri/src/embedded_agent/**
 - apps/desktop/src-tauri/resources/agent-capability-catalog.json
 - apps/desktop/src-tauri/resources/agent-supplier-pins.json
@@ -257,8 +337,7 @@ code_paths:
 # deliverable's; in native_smoke.rs the agent journey's provider-key intake is.
 - apps/desktop/src/features/workspace/workspaceSession.ts
 - apps/desktop/src-tauri/src/native_smoke.rs
-# The agent's journey fixtures and the tools that qualify the host. tools/agent_supplier_bundle.py
-# is DEL-10-04's.
+# The agent's journey fixtures and the tools that qualify the host.
 - fixtures/embedded_agent/agent-witness-pin.json
 - fixtures/model_operations/agent_w9a_journey.json
 - fixtures/model_operations/agent_m2_component_journey.json

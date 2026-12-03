@@ -84,6 +84,9 @@ code_paths:
 - docs/BUILD_AND_RELEASE.md
 - docs/RELEASE_NOTES_TEMPLATE.md
 - docs/RELEASE_NOTES_v0.1.0_DRAFT.md
+# The third-party notices the application carries (REQ-011), the engine repository's MIT notice
+# among them.
+- docs/THIRD_PARTY_NOTICES.md
 # The public repository: the map from pre-migration commit identities to imported commits, and the
 # private-term scan of the repository candidate.
 - tools/repository_history.py

@@ -122,14 +122,15 @@ results with".
   verified import may be published before scan signature. The owner-signed
   D-20/DEC-058 repository scan, including the full private-term scan and
   finding dispositions, gates v1.0 (DEL-10-04:1; exit criterion 16).
-- **Embedded agent.** The Chirality App v4 agent harness is embedded in the
-  desktop (DEL-16-06). The aim is an agent in SWBPIPE that operates the
-  application effectively, ahead of workflow governance working perfectly.
+- **Embedded agent.** The shared Chirality engine's agent integration is
+  embedded in the desktop, and the agent runs on a harness installation the
+  person selects or asks SWBPIPE to install (DEL-16-06). The aim is an agent
+  in SWBPIPE that operates the application effectively, ahead of workflow
+  governance working perfectly.
   Earlier designs, DEC-041 among them, are historical context only: note what
   was done, but do not take from it, because there are better examples
   elsewhere now and the connection is better designed from fresh ideas. The
-  connection is designed afresh with
-  App v4's HELP_HUMAN and recorded in the owning scope (DEL-16-06).
+  connection is recorded in the owning scope (DEL-16-06).
 
 **Opening duty.** At session start, Agent 0 reports the path from the current
 state to that target, the work that can proceed independently, what it needs
