@@ -435,3 +435,35 @@ describe("where the popover is placed (Agent 0's ruling: above the region where 
     expect(placed.left + size.width).toBeLessThanOrEqual(1280 - 8);
   });
 });
+
+describe("round two, G1 (Agent 0): the popover does not cover the edited row in a table without a persistent editor", () => {
+  it("the compact Node fields' edited row is found by its cell being edited, and the popover goes above it (3618's geometry)", async () => {
+    const api = stubPopoverApi();
+    const at = (top: number, bottom: number, left: number, right: number) => ({ x: left, y: top, top, bottom, left, right, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("engineering-table-header-clip")) return at(0, 29, 0, 0);
+      if (this.classList.contains("engineering-table-footer")) return at(0, 32, 0, 0);
+      if (this.classList.contains("apply-outcome-popover")) return at(0, 100, 0, 480);
+      if (this.classList.contains("apply-outcome")) return at(645, 744, 56, 896);
+      if (this.getAttribute("role") === "row" && this.querySelector(".engineering-table-cell.editing")) return at(576, 612, 56, 896);
+      if ((this as HTMLElement).dataset?.tableAction === "apply") return at(614, 641, 800, 850);
+      return at(0, this.classList.contains("apply-outcome-text") || this.tagName === "SUMMARY" ? 18 : this.classList.contains("apply-outcome-close") ? 26
+        : this.tagName === "P" && this.parentElement?.tagName === "DETAILS" ? 16 : 0, 0, 0);
+    });
+    const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return (this as HTMLElement).dataset?.testid === "engineering-table" ? 200 : 0;
+    });
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("apply-outcome") ? 95 : 0;
+    });
+    try {
+      await press(twoFindings, undefined, true);
+      expect(document.querySelector("[data-editor-anchor]")).toBeNull();
+      expect(document.querySelector(".engineering-table-cell.editing")).not.toBeNull();
+      fireEvent.click(summary());
+      expectFindingsInPopover("table-apply-outcome");
+      // Above the region it would cover the edited row (576-612); it goes above the row: 576 - 6 - 100 = 470.
+      expect(screen.getByTestId("table-apply-outcome-popover").style.top).toBe("470px");
+    } finally { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); api.restore(); }
+  });
+});

@@ -530,7 +530,10 @@ export function EngineeringTable(props: Props) {
   const outcomeRegion = outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
     control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)}
     onKeyDown={regionKeyDown} keepFocusOnPointer capProperty={bounded ? "--table-outcome-cap" : undefined}
-    avoid={() => [root.current?.querySelector("[data-editor-anchor]")?.closest('[role="row"]') ?? null, root.current?.querySelector('button[data-table-action="apply"]') ?? null]} /> : null;
+    // The edited row: by the persistent editor's anchor, or, in a table without one (the compact Node fields), by the
+    // cell being edited (round two, G1).
+    avoid={() => [root.current?.querySelector("[data-editor-anchor], .engineering-table-cell.editing")?.closest('[role="row"]') ?? null,
+      root.current?.querySelector('button[data-table-action="apply"]') ?? null]} /> : null;
   return <div className={`engineering-table${bounded ? " bounded" : ""}${props.compact ? " compact-table" : ""}`} ref={root} data-table-owner={ownerId}
     onFocusCapture={(event) => {
       const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-column-index]");
