@@ -19,13 +19,13 @@ const rows = (x = "0"): TableRow[] => [0, 1].map((i) => ({ key: entityKey({ type
 
 let complete!: (result: TableApplyResult) => void;
 let applies = 0;
-function Harness({ compact = false, bounded = compact }: { compact?: boolean; bounded?: boolean }) {
+function Harness({ compact = false, bounded = compact, density = "comfortable" }: { compact?: boolean; bounded?: boolean; density?: "comfortable" | "compact" }) {
   const [model, setModel] = useState(rows());
   return <>
     <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
     <button type="button" data-testid="elsewhere">elsewhere</button>
     <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
-    <EngineeringTable label="Node coordinates" compact={compact} bounded={bounded} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
+    <EngineeringTable label="Node coordinates" compact={compact} bounded={bounded} rows={model} columns={columns} generation="p:1" density={density} filter="" selectedKey={model[0].key} onSelect={() => {}}
       onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { applies += 1; complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
   </>;
 }
@@ -239,6 +239,45 @@ describe("a table cell's Apply, said at the cell", () => {
     it("the stylesheet takes the cap for every bounded table", () => {
       const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../styles.css"), "utf8");
       expect(css).toMatch(/^\.engineering-table\.bounded > \.apply-outcome \{[^}]*max-height: min\(12rem, 30vh, var\(--table-outcome-cap, 12rem\)\);/m);
+    });
+  });
+
+  describe("round one's second reader: SF3 and SF4", () => {
+    it("SF3: a new Apply clears the earlier refusal first, before its own check or the close of an unchanged value", async () => {
+      await press(refusedWith(finding("OP-A", "a", "Do b.")));
+      expect(region()).toBeInTheDocument();
+      fireEvent.change(input(), { target: { value: "not-a-coordinate" } });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(input()).toHaveAttribute("aria-invalid", "true");
+      expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+      cleanupHarness();
+      await press(refusedWith(finding("OP-A", "a", "Do b.")));
+      fireEvent.change(input(), { target: { value: "0" } });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(screen.queryByRole("textbox", { name: "n:0 X [m]" })).toBeNull();
+      expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+    });
+    it("SF4: the compact grid's cap is measured again when the row density changes", async () => {
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const height = this.classList.contains("engineering-table-header-clip") ? 29 : this.classList.contains("engineering-table-footer") ? 32 : 0;
+        return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
+      });
+      const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+        return (this as HTMLElement).dataset?.testid === "engineering-table" ? 200 : 0;
+      });
+      try {
+        applies = 0;
+        const shown = render(<Harness compact density="compact" />);
+        fireEvent.doubleClick(cell());
+        fireEvent.change(input(), { target: { value: "42" } });
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+        await act(async () => complete({ outcome: refusedWith(finding("OP-A", "a")) }));
+        const cap = () => screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap");
+        // 200 - 29 - 32 - 30 (a compact row) - 1 = 108; at comfortable density the row is 36: 102.
+        expect(cap()).toBe("108px");
+        shown.rerender(<Harness compact density="comfortable" />);
+        expect(cap()).toBe("102px");
+      } finally { rect.mockRestore(); client.mockRestore(); }
     });
   });
 });

@@ -333,6 +333,9 @@ export function EngineeringTable(props: Props) {
   async function apply(next?: CellAddress, restoreFocus = false, boundaryExit?: HTMLElement): Promise<boolean> {
     const current = editRef.current;
     if (!current || current.pending) return false;
+    // Round one's second reader, SF3: a new Apply clears the earlier outcome first, before its own checks or the close of
+    // an unchanged value, so an earlier refusal is never shown as this Apply's.
+    setOutcome(null);
     const column = columns.find((candidate) => candidate.key === current.captured.columnKey);
     const error = review ? undefined : column?.validate?.(current.text);
     if (error) { setEdit({ ...current, error }); return false; }
@@ -510,7 +513,7 @@ export function EngineeringTable(props: Props) {
       others += child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }
     return table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1;
-  }, () => root.current, [outcome?.seq]);
+  }, () => root.current, [outcome?.seq, density]);
   // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
   // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
   const regionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
