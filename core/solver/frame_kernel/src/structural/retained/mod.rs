@@ -10,37 +10,22 @@
 //! + − × ÷ √ at a runtime precision p ≤ 64L (`WideContext<L>`), the rounded
 //! conversion to binary64 with its outcome at every width (L = 2 included), exact
 //! widening, rounded narrowing, TwoSum and TwoProduct, the integer constructor, and
-//! per-width work counts (`AttemptWork`), for the retained method below.
+//! per-width work counts (`AttemptWork`).
 
 // Items with no caller outside tests (accessors and test entries the tests use to
 // reach the arithmetic's internals) are `#[cfg(test)]`.
+//
+// The retained-precision method that was the main caller of `Wide<L>` at L > 2,
+// the exact wide sum and the work stream left the build (R-1); the arithmetic
+// keeps its whole surface, which its own tests exercise, so the parts with no
+// remaining caller are allowed to be dead rather than removed.
+#[allow(dead_code)]
 pub(crate) mod wide;
 
-// The retained method (the W1a kernel method): the correctly rounded
-// exact multi-term sum, the source, the ledger at p, formation and assembly, the
-// factor and its screens, recovery, combinations and the adaptive schedule. The
-// product reaches it through `structural::retained_api`.
-pub(crate) mod adaptive;
-pub(crate) mod assemble;
-// directed wide
-// rounding, the certified inverse-norm bounds and the verification.
-pub(crate) mod bound;
-pub(crate) mod combine;
-pub(crate) mod directed;
-pub(crate) mod factor;
-pub(crate) mod ledger;
-pub(crate) mod declared;
-pub(crate) mod recover;
-mod product_certificate;
-// V-K's seeded faults: compiled only for tests and under
-// the `mutation-controls` feature, which only numerical_robustness's mutation
-// run enables; inactive unless `FK_SEEDED_FAULT` names a fault.
-#[cfg(any(test, feature = "mutation-controls"))]
-pub(crate) mod seeded;
-pub(crate) mod source;
-pub(crate) mod verify;
+// The correctly rounded exact multi-term sum (the certified recovery's tests use it).
+#[allow(dead_code)]
 pub(crate) mod wide_sum;
 
+// The exact work total: retained-source recovery's exact boundary (`WorkTotal`).
+#[allow(dead_code)]
 pub(crate) mod work;
-
-pub(crate) mod origins;

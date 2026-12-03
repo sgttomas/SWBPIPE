@@ -25,17 +25,6 @@ fn committed_vectors_match_their_recorded_sha256() {
         ("sum_differential_sample.txt", DIFF_SAMPLE),
         ("streams.txt", STREAMS),
         ("streams_sample.txt", STREAMS_SAMPLE),
-        ("ledger.txt", include_str!("ledger.txt")),
-        ("formation.txt", include_str!("formation.txt")),
-        ("models.txt", include_str!("models.txt")),
-        ("r1_cases.txt", include_str!("r1_cases.txt")),
-        ("classification.txt", include_str!("classification.txt")),
-        ("o8_states.txt", include_str!("o8_states.txt")),
-        ("encodings.txt", include_str!("encodings.txt")),
-        ("declared.txt", include_str!("declared.txt")),
-        ("member_recovery.txt", include_str!("member_recovery.txt")),
-        ("member_maximum.txt", include_str!("member_maximum.txt")),
-        ("member_maximum_capacity.txt", include_str!("member_maximum_capacity.txt")),
     ];
     for (name, text) in files {
         let line = SHA256SUMS

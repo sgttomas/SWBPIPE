@@ -38,18 +38,6 @@ struct Source {
 
 const SOURCES: &[Source] = &[
     Source {
-        name: "FK/structural/retained/declared.rs",
-        text: include_str!("../src/structural/retained/declared.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/product_certificate/loaded_maximum.rs",
-        text: include_str!("../src/structural/retained/product_certificate/loaded_maximum.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/product_certificate/final_case.rs",
-        text: include_str!("../src/structural/retained/product_certificate/final_case.rs"),
-    },
-    Source {
         name: "FK/lib.rs",
         text: include_str!("../src/lib.rs"),
     },
@@ -134,102 +122,19 @@ const SOURCES: &[Source] = &[
         name: "FK/structural/retained/work.rs",
         text: include_str!("../src/structural/retained/work.rs"),
     },
-    Source {
-        name: "FK/structural/retained/origins.rs",
-        text: include_str!("../src/structural/retained/origins.rs"),
-    },
-    // K4 (ROOT's K4 ruling Q8, a declared extension): the W1a kernel method.
+    // K4 (ROOT's K4 ruling Q8, a declared extension): the exact wide sum.
     Source {
         name: "FK/structural/retained/wide_sum.rs",
         text: include_str!("../src/structural/retained/wide_sum.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/source.rs",
-        text: include_str!("../src/structural/retained/source.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/ledger.rs",
-        text: include_str!("../src/structural/retained/ledger.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/assemble.rs",
-        text: include_str!("../src/structural/retained/assemble.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/factor.rs",
-        text: include_str!("../src/structural/retained/factor.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/recover.rs",
-        text: include_str!("../src/structural/retained/recover.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/adaptive.rs",
-        text: include_str!("../src/structural/retained/adaptive.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/combine.rs",
-        text: include_str!("../src/structural/retained/combine.rs"),
-    },
-    // I42: new private numerical entries participate in the same source scan.
-    Source {
-        name: "FK/structural/retained/product_certificate.rs",
-        text: include_str!("../src/structural/retained/product_certificate.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/product_certificate/bridge.rs",
-        text: include_str!("../src/structural/retained/product_certificate/bridge.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/directed/certificate.rs",
-        text: include_str!("../src/structural/retained/directed/certificate.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/product_certificate/source_residual.rs",
-        text: include_str!("../src/structural/retained/product_certificate/source_residual.rs"),
-    },
-    // K4, D1 revision 5a.3 (ROOT's A3-0 rulings): directed rounding, the
-    // certified bounds and the verification.
-    Source {
-        name: "FK/structural/retained/directed.rs",
-        text: include_str!("../src/structural/retained/directed.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/bound.rs",
-        text: include_str!("../src/structural/retained/bound.rs"),
-    },
-    Source {
-        name: "FK/structural/retained/verify.rs",
-        text: include_str!("../src/structural/retained/verify.rs"),
     },
 ];
 
 /// (file, function, exact match count, disposition of each match).
 const TABLE: &[(&str, &str, usize, &str)] = &[
-    ("FK/structural/retained/declared.rs", "form", 1, "integer: canonical authored term cursor; every D1-D5 product and sum uses actual wide/sum work"),
-    ("FK/structural/retained/product_certificate/loaded_maximum.rs", "search", 1, "integer: bounded split count; every objective/control/tangent arithmetic operation is directed and metered"),
     ("FK/structural/retained/wide_sum.rs", "canonical_net", 1, "integer: top limb scan; each low/top/shift limb is charged explicitly, at most three used-limb passes"),
-    ("FK/structural/retained/product_certificate/loaded_maximum.rs", "evidence", 0, "exact dyadic symmetric/half-upper evidence with actual helper arithmetic collected before completion"),
-    ("FK/structural/retained/product_certificate/final_case.rs", "corners", 0, "fixed four-corner signed product/quotient; directed arithmetic with producing work"),
-    ("FK/structural/retained/product_certificate/final_case.rs", "exact_test", 0, "exact final allowance/decimal comparison; producing sum collected on every exit"),
-    ("FK/structural/retained/product_certificate/final_case.rs", "gate", 0, "fixed raw/SI endpoint distances and unchanged final predicates"),
-    ("FK/structural/retained/directed/certificate.rs", "compare_owned", 1, "integer: comparison counter increment after the explicit 64-comparison guard; each comparison uses one exact sum"),
-    ("FK/structural/retained/product_certificate.rs", "status", 1, "integer: joins checked entry/work status; no floating reduction"),
-    ("FK/structural/retained/product_certificate.rs", "round", 1, "integer: actual preparation conversion prefix advances only after the fixed nine-slot pre-call guard; no floating reduction"),
-    ("FK/structural/retained/product_certificate.rs", "scalar_owned", 0, "fixed directed arithmetic; each actual context and exact sum collected on all exits"),
-    ("FK/structural/retained/product_certificate.rs", "r4_owned", 0, "four separate products in one exact sum with sign before lower rounding"),
-    ("FK/structural/retained/product_certificate/bridge.rs", "b_forward", 0, "I33 nonnegative majorant: each product and accumulation directed upward with actual owner work"),
-    ("FK/structural/retained/product_certificate/bridge.rs", "d_apply", 0, "I33 ten-entry nonnegative constitutive contraction, directed upward"),
-    ("FK/structural/retained/product_certificate/bridge.rs", "transpose", 0, "I33 full Bbar/Hbar nonnegative contractions, directed upward"),
 
-    ("FK/structural/retained/product_certificate/source_residual.rs", "apply", 0, "signed outward source B and D contractions, each arithmetic entry owns its actual work"),
-    ("FK/structural/retained/product_certificate/source_residual.rs", "transpose", 0, "signed outward source H/B transpose contraction"),
-    ("FK/structural/retained/product_certificate/source_residual.rs", "residual", 0, "full source residual: directed member, individual load and spring terms"),
-    ("FK/structural/retained/product_certificate/source_residual.rs", "recover", 0, "source actions, complete constrained ledger, stations and mapped magnitudes"),
     ("FK/structural/retained/wide_sum.rs", "checked_lme", 1, "integer: checked sum of raw work components"),
     ("FK/structural/retained/wide_sum.rs", "charge", 1, "integer: actual component increment after prospective checked reservation"),
-    ("FK/structural/retained/adaptive.rs", "checked_total", 1, "integer: checked sum of stage totals"),
-    ("FK/structural/retained/adaptive.rs", "finish_terminal", 1, "integer: union of retained attempt accounting status before terminal projection"),
     // ---- FK/lib.rs
     ("FK/lib.rs", "reduced_right_hand_side", 1, "KS2: legacy row with no nonzero prescribed product; b - (+-0) is exact (keeps today's zero sign); coupled and ledger rows use the exact accumulator"),
     ("FK/lib.rs", "solve_dense", 3, "exempt: generic linear-algebra kernel (S11 section 4.3 limit 1), elimination and back substitution, no case force"),
@@ -451,37 +356,8 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("FK/structural/retained/wide_sum.rs", "round", 0, "integer: work count; the exact value is rounded once to p (from_integer)"),
     ("FK/structural/retained/wide_sum.rs", "shift_up", 1, "integer: work count"),
     ("FK/structural/retained/wide_sum.rs", "signum", 0, "integer: work count"),
-    ("FK/structural/retained/source.rs", "new", 1, "integer: body count"),
-    ("FK/structural/retained/ledger.rs", "from_source", 0, "K4: the exact load ledger (ExactAccumulator per DOF, netted once)"),
-    ("FK/structural/retained/ledger.rs", "combined", 0, "K4: the combination ledger, exact products c_i*v per term in one accumulator per DOF"),
-    ("FK/structural/retained/ledger.rs", "add_to", 0, "K4: the ledger enters a wider exact sum exactly, never rounded first"),
-    ("FK/structural/retained/assemble.rs", "<module>", 1, "integer: const index table of the 12x12 upper triangle"),
-    ("FK/structural/retained/assemble.rs", "new", 3, "integer: counting sort of pattern contributions"),
-    ("FK/structural/retained/assemble.rs", "form_member", 0, "K4: p-bit exact expansion, rounded once (dots, DB and K_e entries)"),
-    ("FK/structural/retained/assemble.rs", "assemble", 0, "K4: each pattern entry one p-bit exact expansion of its contributions, rounded once"),
-    ("FK/structural/retained/assemble.rs", "reduced_rhs", 0, "K4: each rhs entry one exact expansion (ledger + products -K_ic*u_c), rounded once"),
-    ("FK/structural/retained/factor.rs", "bfs_eccentricity", 1, "integer: level count (RCM)"),
-    ("FK/structural/retained/factor.rs", "order_free", 1, "integer: profile entry count"),
-    ("FK/structural/retained/recover.rs", "recover", 0, "K4: every action, reaction and magnitude one p-bit exact expansion, rounded once (reactions include the ledger exactly)"),
-    ("FK/structural/retained/adaptive.rs", "residual_rows", 0, "integer: product count m_i of the exact residual at p + 64 (the residual itself is one exact expansion)"),
-    ("FK/structural/retained/adaptive.rs", "solve_case_at", 1, "integer: correction count"),
-    ("FK/structural/retained/adaptive.rs", "run_schedule_inner", 4, "integer: schedule index; stop-rule totals now use checked custody"),
-    ("FK/structural/retained/adaptive.rs", "add", 0, "integer: StageWork::add delegates to checked StageWork::merge"),
-    ("FK/structural/retained/adaptive.rs", "bounded_fallback", 1, "integer: product count m_i; a max over the rows' 64-bit approximate ratios (a prefilter: the worst bounded ratio is compared exactly) (5a.3)"),
-    ("FK/structural/retained/adaptive.rs", "combination", 0, "K4 (ROOT's F-1 ruling): a combination's exact ledger (products c_i*v in one accumulator per DOF) and prescribed terms"),
-    ("FK/structural/retained/adaptive.rs", "prescribed_at", 0, "K4: each prescribed value one exact expansion of its terms c*v, rounded once"),
     // ---- K4, D1 revision 5a.3 (declared, additive; no row above changes).
-    ("FK/structural/retained/assemble.rs", "gram_exponent", 1, "integer: g's exponent search (each test one exact expansion)"),
-    ("FK/structural/retained/assemble.rs", "bounded_block", 0, "K4 (5a.3): |D|B-bar and B-bar^T(|D|B-bar), each entry one exact expansion rounded once"),
-    ("FK/structural/retained/assemble.rs", "assemble_bounded", 0, "K4 (5a.3): each A-bar entry one exact expansion of its contributions, rounded once"),
-    ("FK/structural/retained/directed.rs", "round_toward", 0, "K4 (5a.3): an exact value rounded once, then one exact step when on the wrong side"),
-    ("FK/structural/retained/bound.rs", "ceil_sqrt", 2, "integer: the square-root search"),
-    ("FK/structural/retained/bound.rs", "shift_schedule", 2, "integer: shift tries and factorization count"),
-    ("FK/structural/retained/bound.rs", "u_pass", 0, "K4 (5a.3): comparison-matrix pass, each operation rounded upward (bounds, not load sums)"),
-    ("FK/structural/retained/bound.rs", "nl_pass", 0, "K4 (5a.3): |L|D|L^T|e pass, each operation rounded upward (bounds, not load sums)"),
-    ("FK/structural/retained/verify.rs", "formation_scale", 0, "K4 (5a.3): E's stages, each one exact expansion rounded once (the ledger's net enters exactly)"),
     // ---- KF1 (declared, additive; no row above changes).
-    ("FK/structural/retained/adaptive.rs", "offer", 0, "integer: tracker sequence and capacity use checked arithmetic"),
     // ---- T4-U3 (slot table S13-S15, declared, additive; no row above
     // changes): the objective connector sums through ExactAccumulator only.
     ("FK/connector.rs", "b", 0, "T4-U3: each rotational entry of B one exact dot of Q with the once-rounded S(a) + S(r)/2, rounded once"),
@@ -510,8 +386,6 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     // integer counters. None forms a load at p or a recovery at p, so none is
     // a force site (S11-F site table).
     ("FK/structural.rs", "record", 3, "T4-U5b (S3): integer: the per-element absorbed-diagonal refusal's candidate, absorbed-candidate and element-group counts; it reads stiffness assembly flags, no load or force value"),
-    ("FK/structural/retained/product_certificate/final_case.rs", "project", 1, "T4-U4b (S4): integer: count of ProductRecipe::NotCovered rows left pending (NaN slot, no projection); no value is formed or summed"),
-    ("FK/structural/retained/product_certificate/final_case.rs", "complete_not_covered", 1, "T4-U4b (S4): integer: decrement of the pending not-covered count when PP completes one row; the completed value is stored, not accumulated"),
     ("SA/structural_adapter.rs", "body", 1, "T4-U5b (S3): integer: the tie-rod edge index offset, the sum of the connectors' rod counts; no load or force value"),
 ];
 

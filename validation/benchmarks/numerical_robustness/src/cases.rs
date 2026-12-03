@@ -4,14 +4,9 @@
 //! - A model is V-K's adapted kernel input (plan §4.1): binary64 bits in R1's
 //!   node and member order, springs as global-axis or directional, rigid DOFs,
 //!   loads (RF-CANCEL's contributions one each) and one station per member at
-//!   0.5. `Model::source_parts` builds K4's `SourceParts` from it.
-//! - `Model::resolve` maps an R1 key to the kernel quantity it is compared with
-//!   (plan §4.2).
+//!   0.5. The retained kernel method it was the input of left the build (R-1); the
+//!   binary64 parity checks (`parity`) and the floor check (`floor`) read it.
 //! - Every expected value, scale and control value stays R1's decimal string.
-use open_pipe_stress_frame_kernel::structural::retained_api::{
-    Component, Constraint, DirectionalSpring, Dof, NodalLoad, SourceParts, Spring, SpringKind,
-    Station, StraightMember,
-};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -221,10 +216,6 @@ pub fn parse_model(m: &Value) -> Model {
 }
 
 pub fn parse_case(line: &str) -> Case {
-    parse_case_capture(line, None)
-}
-
-fn parse_case_capture(line: &str, facts: Option<&mut crate::envelope::FamilyInputFacts>) -> Case {
     let v: Value = serde_json::from_str(line).expect("case JSON");
     let rows = v["rows"]
         .as_array()
@@ -283,9 +274,6 @@ fn parse_case_capture(line: &str, facts: Option<&mut crate::envelope::FamilyInpu
             .collect(),
         s_full: v.get("s_full").map(strings),
     };
-    if let Some(facts) = facts {
-        facts.observe(&v, &case);
-    }
     case
 }
 
@@ -311,41 +299,6 @@ pub fn load_all() -> Vec<Case> {
         .iter()
         .flat_map(|(_, f)| load_file(&cases_dir().join(f)))
         .collect()
-}
-
-/// Described loader: original Case iterator/collect, separate inline history.
-pub fn load_file_described(path: &Path) -> (Vec<Case>, crate::envelope::FamilyInputFacts) {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let mut facts =
-        crate::envelope::FamilyInputFacts::begin(&text, path.file_name().unwrap().len());
-    let cases = text
-        .lines()
-        .filter(|l| !l.is_empty())
-        .map(|line| parse_case_capture(line, Some(&mut facts)))
-        .collect();
-    (cases, facts)
-}
-
-pub fn load_family_described(family: &str) -> (Vec<Case>, crate::envelope::FamilyInputFacts) {
-    let (_, file) = FAMILY_FILES
-        .iter()
-        .find(|(f, _)| *f == family)
-        .unwrap_or_else(|| panic!("{family}"));
-    load_file_described(&cases_dir().join(file))
-}
-
-pub fn load_all_described() -> (Vec<Case>, [crate::envelope::FamilyInputFacts; 10]) {
-    let mut facts = [crate::envelope::FamilyInputFacts::default(); 10];
-    let cases = FAMILY_FILES
-        .iter()
-        .enumerate()
-        .flat_map(|(i, (_, file))| {
-            let (cases, description) = load_file_described(&cases_dir().join(file));
-            facts[i] = description;
-            cases
-        })
-        .collect();
-    (cases, facts)
 }
 
 /// The committed expected-unresolved list (`cases/expected_unresolved.json`;
@@ -377,53 +330,6 @@ pub fn load_large_model(path: &Path) -> (Model, String) {
     (parse_model(&v), crate::sha256::sha256_hex(text.as_bytes()))
 }
 
-/// Same read/parse/model/hash evaluation and drops, with inline source facts.
-pub fn load_large_model_described(
-    path: &Path,
-) -> (Model, String, crate::envelope::ExternalModelFacts) {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let v: Value = serde_json::from_str(&text).expect("model JSON");
-    let model = parse_model(&v);
-    let facts = crate::envelope::ExternalModelFacts::capture(&text, &v, &model);
-    (model, crate::sha256::sha256_hex(text.as_bytes()), facts)
-}
-
-/// The kernel quantity an R1 key is compared with (plan §4.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    Displacement(Dof),
-    Reaction(Dof),
-    Spring {
-        id: u32,
-        component: Component,
-    },
-    DirectionalSpring {
-        id: u32,
-        component: Component,
-    },
-    /// A component a global-axis spring (or a spring of the other kind) cannot
-    /// have: no published row; R1's value must be exactly 0.
-    StructuralZero,
-    Axial(u32),
-    Torque(u32),
-    BendingEnd {
-        member: u32,
-        j_end: bool,
-    },
-    BendingStation(u32),
-    Twist(u32),
-    Extension(u32),
-}
-
-fn axis_offset(letter: &str) -> Option<usize> {
-    match letter {
-        "X" => Some(0),
-        "Y" => Some(1),
-        "Z" => Some(2),
-        _ => None,
-    }
-}
-
 impl Model {
     pub fn node_index(&self, name: &str) -> Option<u32> {
         self.node_names
@@ -434,157 +340,6 @@ impl Model {
 
     pub fn member(&self, name: &str) -> Option<&Member> {
         self.members.iter().find(|m| m.name == name)
-    }
-
-    pub fn resolve(&self, key: &str) -> Result<Target, String> {
-        let bad = || format!("unresolved R1 key {key}");
-        let parts: Vec<&str> = key.split('.').collect();
-        let node = |name: &str| self.node_index(name).ok_or_else(bad);
-        let member = |name: &str| self.member(name).map(|m| m.id).ok_or_else(bad);
-        let dof = |n: u32, c: usize| Dof {
-            node: n,
-            component: Component::from_index(c),
-        };
-        match parts.as_slice() {
-            ["u", n, c] => {
-                let a = c.strip_prefix('U').and_then(axis_offset).ok_or_else(bad)?;
-                Ok(Target::Displacement(dof(node(n)?, a)))
-            }
-            ["th", n, c] => {
-                let a = c.strip_prefix('R').and_then(axis_offset).ok_or_else(bad)?;
-                Ok(Target::Displacement(dof(node(n)?, 3 + a)))
-            }
-            ["R", n, d] => {
-                let (kind, axis) = d.split_at(1);
-                let off = match kind {
-                    "U" => 0,
-                    "R" => 3,
-                    _ => return Err(bad()),
-                };
-                Ok(Target::Reaction(dof(
-                    node(n)?,
-                    off + axis_offset(axis).ok_or_else(bad)?,
-                )))
-            }
-            ["S", n, i, c] => {
-                let spec_key = format!("S.{n}.{i}");
-                let s = self
-                    .springs
-                    .iter()
-                    .find(|s| s.key == spec_key)
-                    .ok_or_else(bad)?;
-                let (kind, axis) = c.split_at(1);
-                let force = match kind {
-                    "F" => true,
-                    "M" => false,
-                    _ => return Err(bad()),
-                };
-                let component = if force { 0 } else { 3 } + axis_offset(axis).ok_or_else(bad)?;
-                if force != s.translation {
-                    return Ok(Target::StructuralZero);
-                }
-                match s.axis {
-                    Some(a) if a == component => Ok(Target::Spring {
-                        id: s.id,
-                        component: Component::from_index(component),
-                    }),
-                    Some(_) => Ok(Target::StructuralZero),
-                    None => Ok(Target::DirectionalSpring {
-                        id: s.id,
-                        component: Component::from_index(component),
-                    }),
-                }
-            }
-            ["N", m] => Ok(Target::Axial(member(m)?)),
-            ["T", m] => Ok(Target::Torque(member(m)?)),
-            ["Mb", m, "i"] => Ok(Target::BendingEnd {
-                member: member(m)?,
-                j_end: false,
-            }),
-            ["Mb", m, "j"] => Ok(Target::BendingEnd {
-                member: member(m)?,
-                j_end: true,
-            }),
-            ["Mb", m, "mid"] => {
-                let id = member(m)?;
-                let station = self
-                    .stations
-                    .iter()
-                    .find(|s| s.1 == id && s.2 == 0.5)
-                    .ok_or_else(bad)?;
-                Ok(Target::BendingStation(station.0))
-            }
-            ["tw", m] => Ok(Target::Twist(member(m)?)),
-            ["ext", m] => Ok(Target::Extension(member(m)?)),
-            _ => Err(bad()),
-        }
-    }
-
-    /// K4's `SourceParts` for this model (the adapter's Rust half).
-    pub fn source_parts(&self) -> SourceParts {
-        let dof = |node: u32, c: usize| Dof {
-            node,
-            component: Component::from_index(c),
-        };
-        let mut parts = SourceParts {
-            nodes: self.nodes.clone(),
-            ..Default::default()
-        };
-        for m in &self.members {
-            parts.members.push(StraightMember {
-                id: m.id,
-                node_i: m.node_i,
-                node_j: m.node_j,
-                elastic_modulus: m.elastic_modulus,
-                shear_modulus: m.shear_modulus,
-                area: m.area,
-                second_moment_y: m.second_moment_y,
-                second_moment_z: m.second_moment_z,
-                torsion_constant: m.torsion_constant,
-                y_reference: m.y_reference,
-            });
-        }
-        for s in &self.springs {
-            match s.axis {
-                Some(a) => parts.springs.push(Spring {
-                    id: s.id,
-                    dof: dof(s.node, a),
-                    stiffness: s.stiffness,
-                }),
-                None => parts.directional_springs.push(DirectionalSpring {
-                    id: s.id,
-                    node: s.node,
-                    kind: if s.translation {
-                        SpringKind::Translation
-                    } else {
-                        SpringKind::Rotation
-                    },
-                    direction: s.direction,
-                    stiffness: s.stiffness,
-                }),
-            }
-        }
-        for &(n, c) in &self.constraints {
-            parts.constraints.push(Constraint {
-                dof: dof(n, c),
-                value: 0.0,
-            });
-        }
-        for (n, c, v, src) in &self.loads {
-            parts.loads.push(NodalLoad {
-                dof: dof(*n, *c),
-                value: *v,
-                source_id: src.clone(),
-            });
-        }
-        for &(id, member, fraction) in &self.stations {
-            parts.stations.push(Station {
-                id,
-                member,
-                fraction,
-            });
-        }
-        parts
     }
 
     /// The connected components of the member graph, as a body per node.

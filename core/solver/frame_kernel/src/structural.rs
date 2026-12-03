@@ -7,80 +7,13 @@ pub mod element_reformation;
 mod arc_certificate;
 mod certified_recovery;
 mod retained;
-/// W1a's public surface: T3 K4 `RETURN.md` §16's export list, with ROOT's
-/// rulings on K6b's A0 and V-K's Q8. `retained` stays private; no product
-/// crate names this module. `PrecisionState` and `RetainedSolve::state` stay
-/// crate-private (ROOT's ruling C-2).
+/// The shared wide arithmetic's names that code outside the kernel uses: the D-5
+/// formation check's `WideError` and the exact work total (`WorkTotal`, `WorkFault`).
 pub mod retained_api {
-    pub use super::retained::origins::{NumericTrace,NumericError,TraceCopyWork,PreparationEndpoint,PreparationConversion,
-        ReadoutLaw,RadiusLaw,ViewFailure,BridgeFailure,LaneWorkTrace,ProductFailureView,HelperFailure,LaneTrace,ProductProofTrace};
-    pub use super::retained::origins::{ProductRowSpec, ProductProofStartSpent,
-        ProductProofDraft, ProductProofFailure, ProductProjectionSpent, ProjectedProofDraft,
-        ProductValuesBuilder, FrozenProductValues, ProductMaximumValue, ProductMaximumEvidence, LoadedMaximumDiagnostic, ProductValuesSpent,
-        ValuesCompletionWork, ProductValuesFailure, CertifiedProductProof, ProductFinalSpent};
-    pub use super::retained::origins::{prepare_product_annulus, PreparedAnnulus, PreparedSectionBits, AnnulusPreparationVersion, AnnulusPreparationSpent, SectionPreparationError, SectionPreparationWork};
-    pub use super::retained::origins::{
-        ProductMaterial, ProductMemberFacts, ProductSite, ProductStress, ProductRecipe,
-        ReducedSection, ReducedSectionSet,
-        ProductUnit, ProductFinalRow, ProductPredicate, ProductRowVerdict,
-        ProductFailure, ProductCertificateSpent, ProductSummaryCoverage,
-    };
-    pub use super::retained::adaptive::{
-        absolute_bound, body_extent, classify, classify_rows, classify_rows_floored,
-        coupled_scales, intensified_k, solve_case, solve_cases, stress_scale, threshold,
-        AttemptOutcome, AttemptReason, AttemptRecord, AttemptRole, AttemptStop, BudgetScope,
-        CaseLimit, CaseOutcome, CertificateIssue, ExecutionOutcome, GateTest, InvocationMeter,
-        PreparedCaseSource, Publication, PublicationPredicate, PublishedRow, Refusal,
-        RetainedEvidence, RetainedSolve,
-        RowClass, RunWork, StageWork, StorageCounts, UnresolvedReason, VerificationSummary,
-        FLOOR_RATIO_BITS, K_SQRT2_BITS, K_TWO_SQRT2_BITS, METHOD_TOKEN, POLICY, PRECISIONS,
-        RCOND_LABEL,
-    };
-    pub use super::retained::bound::{
-        BlockRefusal, BoundPass, BoundRefusal, CertifiedBound, RefusalKind,
-    };
-    pub use super::retained::combine::{
-        CombinationOperand, CombinationOutcome, CombinationReason, RecordedCombination,
-        RetainedCombination,
-    };
-    pub use super::retained::factor::{reverse_cuthill_mckee, BodyGeometry};
-    pub use super::retained::assemble::{RetainedMemberRefusal, RETAINED_TIMOSHENKO_REFUSAL};
-    pub use super::retained::ledger::LedgerRefusal;
-    pub use super::retained::origins::{
-        BuildOrigin, BuildPhase, BuildState, CacheImport, CallKind, CallOrigin, CallResult,
-        CombinationStage, GroupOrigin, GroupPreparation, NativeOwner, OriginCapacity, OriginError,
-        OriginSlot, RecordBuildLinks, RecordedCase, RecordedInvocation, RecordedKernelCombination,
-        RecordedOperand, RequestedOperand, RunOrigins, RunPhase, SlotSnapshot, SourceOrigin,
-    };
-    pub use super::retained::recover::{layout, End, Kind, QuantityId, QuantityMeta};
-    pub use super::retained::source::{
-        Component, Constraint, DirectionalSpring, Dof, MemberProperty, NodalLoad, PrimitiveSource,
-        SourceError, SourceParts, Spring, SpringKind, Station, StraightMember, SupportGroup,
-        UniformMemberLoad, MemberLoadSet, MemberLoadError, MemberSourceRef,
-        TimoshenkoLeaf, TimoshenkoLeafError, TimoshenkoLeafSet, TIMOSHENKO_BLOCK_TAG, TIMOSHENKO_VERSION,
-    };
-    pub use super::retained::adaptive::TimoshenkoCaseError;
-    pub use super::retained::verify::{e_hat, phi_512, resolution_hats, PHI_SCALE_BITS};
-    pub use super::retained::wide::multi::{AttemptWork, Binary64Outcome, WidthWork};
     pub use super::retained::wide::WideError;
-    pub use super::retained::wide_sum::SumWork;
-    pub use super::retained::work::{WorkFault, WorkStatus, WorkTotal};
-    /// Whether this kernel was compiled with the opt-in W1 coverage census probe
-    /// (DEL-04-08 `w1-coverage-repair.md` §3.2). Product and ordinary test builds
-    /// never enable it; product_physics' guard test asserts `false` there.
-    pub const CENSUS_PROBE: bool = cfg!(feature = "census-probe");
-    #[cfg(feature = "census-probe")]
-    pub use super::retained::origins::census_probe;
-    /// Whether this kernel was compiled with the opt-in loaded-maximum capacity hook
-    /// (DEL-04-08 `w1-coverage-repair.md` §1.4, option 2). Product and ordinary test
-    /// builds never enable it; product_physics' guard test asserts `false` there.
-    pub const LOADED_MAXIMUM_HOOKS: bool = cfg!(feature = "loaded-maximum-hooks");
-    #[cfg(feature = "loaded-maximum-hooks")]
-    pub use super::retained::origins::loaded_maximum_hooks;
+    pub use super::retained::work::{WorkFault, WorkTotal};
 }
 mod sparse;
-// U4 G5 part 2: the kernel's in-build strides for the product's retained-memory profile.
-pub mod retained_resource;
 
 // T4-U5b: `TieRod::reference_load`'s bound, from K-D5's own enclosure.
 pub(crate) use formation_check::tie_rod_reference_load_bounds;
