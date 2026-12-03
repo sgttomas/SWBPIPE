@@ -381,6 +381,13 @@ pub(crate) const ROWS: [Row; 12] = [
             ("pdf_emitter/src/lib.rs", "emit_calculation_report_pdf"),
             ("pdf_emitter/src/lib.rs", "assemble_full_report_package"),
             ("src-tauri/src/lib.rs", "render_calculation_report_value"),
+            // Report by handle (not yet registered): the render of an input whose members the
+            // host placed. Like `render_calculation_report_value`, it refuses a user-released
+            // input itself (`refuse_user_release_render`, its first statement) before it
+            // renders, so a user-released document still leaves only through route 010; it is
+            // private to its module and its one caller is closed in `report_render_exact_tests`'
+            // graph.
+            ("src-tauri/src/report_render_exact/by_handle.rs", "render_placed"),
         ],
     ),
     (
@@ -394,6 +401,10 @@ pub(crate) const ROWS: [Row; 12] = [
         "pdf_emitter/src/lib.rs",
         &[("pdf_emitter/src/lib.rs", "emit_calculation_report_pdf"), ("pdf_emitter/src/lib.rs", "assemble_full_report_package")],
     ),
+    // `emit_calculation_report_pdf` refuses nothing itself: it calls the renderer at once. It has
+    // no caller in the scanned crates (this row admits none), and outside them it rests on the
+    // dependents allow-list (`REPORTING_DEPENDENTS`), which admits only the listed packages as
+    // dependents of the PDF crate (round two of PR 695, Agent 0's ruling 5).
     ("emit_calculation_report_pdf", "pdf_emitter/src/lib.rs", &[]),
     ("assemble_full_report_package", "pdf_emitter/src/lib.rs", &[("report_package/src/lib.rs", "assemble_report_package_container_in")]),
     (
@@ -716,7 +727,11 @@ pub(crate) const BUILD_SCRIPTS: [(&str, usize, &str); 1] =
 /// library (not a proc-macro, no build script) whose only path dependencies
 /// are result_export and numerical_vocabulary. It cannot name the renderer,
 /// the PDF emitter or the package writer, because it does not depend on them.
-pub(crate) const SHELL_DEPENDENCIES: [&str; 40] = [
+/// Report by handle adds `open_pipe_stress_export_control`, the export
+/// control's route rule (DEL-12-02): an ordinary library (not a proc-macro, no
+/// build script) whose only path dependency is `open_pipe_stress_export_decision`
+/// (itself depending on serde and serde_json only). It reaches no reporting crate.
+pub(crate) const SHELL_DEPENDENCIES: [&str; 41] = [
     "dev proc-macro2",
     "dev syn",
     "normal bytes (cfg(target_os = \"macos\"))",
@@ -731,6 +746,7 @@ pub(crate) const SHELL_DEPENDENCIES: [&str; 40] = [
     "normal open_pipe_stress_audit_manifest",
     "normal open_pipe_stress_caepipe_mbf",
     "normal open_pipe_stress_canonical_json",
+    "normal open_pipe_stress_export_control",
     "normal open_pipe_stress_hanger_sizing",
     "normal open_pipe_stress_library_import_document",
     "normal open_pipe_stress_operation_applier",

@@ -367,6 +367,7 @@ mod host_memory;
 mod native_smoke;
 mod report_package_bridge;
 mod report_package_save;
+mod report_render_exact;
 #[cfg(test)]
 mod report_render_exact_tests;
 use serde_json::{{json, Value}};
@@ -392,6 +393,19 @@ pub fn run() {{
         )),
     );
     files.insert("src-tauri/src/main.rs".to_string(), file("#![deny(unsafe_code)]\nfn main() {\n    println!(\"{}\", 1);\n}\n"));
+    // Report by handle's render (a module of `report_render_exact`): the second allowed caller
+    // of the renderer in the shell.
+    files.insert("src-tauri/src/report_render_exact.rs".to_string(), file("pub(crate) mod by_handle;\n"));
+    files.insert(
+        "src-tauri/src/report_render_exact/by_handle.rs".to_string(),
+        file("
+pub(crate) fn render_placed(input: Value) -> Result<Value, String> {
+    let renderable = decode(input)?;
+    let outcome = open_pipe_stress_report_renderer::render_calculation_report(&renderable);
+    Ok(json!({\"sha256_hex\": outcome.sha256_hex}))
+}
+"),
+    );
     // A test module that renders through the shell's own function (code
     // review r7 at #1682: a test-only renderer call is a finding).
     files.insert("src-tauri/src/report_render_exact_tests.rs".to_string(), file("fn t() { crate::render_calculation_report_value(json!({})); }\n"));
