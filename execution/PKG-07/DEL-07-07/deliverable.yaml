@@ -101,6 +101,7 @@ code_paths:
 - apps/desktop/src/services/resultDetail.ts
 - apps/desktop/src/services/nativeResult.ts
 - apps/desktop/src/services/nativeIngress.ts
+- apps/desktop/src/services/nativeIngress.test.ts
 - apps/desktop/src/features/results/C2ResultGate.tsx
 - apps/desktop/src/features/results/NativeResultsPanel.tsx
 - apps/desktop/src/features/results/useNativeRowKey.ts

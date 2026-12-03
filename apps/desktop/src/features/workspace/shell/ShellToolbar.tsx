@@ -26,7 +26,8 @@ import { DisabledReason } from "./DisabledReason";
 import { solveWithheldReason } from "../solveGates";
 import { AutosaveSettingsControl, AutosaveStatus } from "../../autosave";
 import { projectStatusTitle, projectStatusWords, type StatusCommand } from "../projectOutcome";
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
+import { subscribeWindowCannotWriteStore, windowCannotWrite } from "../../../services/nativeIngress";
 
 const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box, both: Columns2 };
 
@@ -207,12 +208,13 @@ function ProjectCommandStatus({ command, replacedByBackup }: { command: StatusCo
 
 /** What a quit or a replacing command would ask about now, in one short line ("1 queued change not
  * saved"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
- * with the session, and again whenever the run sheet's open editor changes. */
+ * with the session, and again whenever the run sheet's open editor changes or the window can no longer save (DEL-07-07). */
 function AtStakeNote() {
   const { atStakeNote, subscribeEnteredWork } = useSessionProject();
   const [, rerender] = useReducer((value: number) => value + 1, 0);
   useEffect(() => subscribeEnteredWork(rerender), [subscribeEnteredWork]);
-  const note = atStakeNote();
+  const cannotSave = useSyncExternalStore(subscribeWindowCannotWriteStore, windowCannotWrite, windowCannotWrite) !== null;
+  const note = atStakeNote(cannotSave);
   if (!note) return null;
   return (
     <p className="shell-autosave-status shell-project-status shell-at-stake" data-testid="toolbar-save-not-kept" role="status" title={note.full}>

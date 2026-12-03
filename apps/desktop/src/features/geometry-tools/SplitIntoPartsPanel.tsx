@@ -82,7 +82,8 @@ export function SplitIntoPartsPanel({ model, onQueueBatch, busy = false, selecte
     // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused.
     return handOver(async (attempt) => {
       try {
-        const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, convert);
+        // The plan rebuilt for the person's Queue converts as the person's act (DEL-07-07); the live preview's does not.
+        const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, (values, from, to) => convert(values, from, to, { act: true }));
         if (latest.current.model !== captured.model || latest.current.request !== captured.request) {
           attempt.notQueued("The model or the split changed. Review the preview and queue again.", (text) => setMessage({ tone: "alert", text }));
           return;

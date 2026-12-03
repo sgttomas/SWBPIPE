@@ -12,6 +12,9 @@ afterEach(async () => (await import("../services/previewService")).resetSessionR
 // Likewise the MBF export is available again, as in a fresh page: a save
 // whose outcome was unknown leaves only its own page unable to export.
 afterEach(async () => (await import("../features/caepipe-mbf/mbfExportCancel")).resetMbfExportUnavailableForTests());
+// Likewise the window can write again, as in a fresh page: a raw-body refusal leaves only its own page unable to
+// write (`windowCannotWrite`).
+afterEach(async () => (await import("../services/nativeIngress")).resetWindowCannotWriteForTests?.());
 
 // Pre-warm the wasm operation engine (DEC-020 / ADR-0001) so jsdom suites
 // that exercise the edit loop start with the engine ready. An absent

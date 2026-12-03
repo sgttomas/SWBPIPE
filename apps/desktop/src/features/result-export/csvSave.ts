@@ -105,9 +105,11 @@ export type CsvStreamInput = {
   readonly explicitLocalPrivateIntent: boolean;
 };
 
-/** The native stream commands (`native_csv_stream.rs`), raw-body ingress. */
+/** The native stream commands (`native_csv_stream.rs`), raw-body ingress. Begin, Append and Finish are the person's
+ * Export CSV (DEL-07-07: the person's act); the abort after a failure is the product's own cleanup (PR 689's final
+ * repair, item 4), so its refusal never brings a closed notice back. */
 export type CsvStreamInvoke = (command: "begin_local_csv_stream" | "append_local_csv_stream" | "finish_local_csv_stream" | "abort_local_csv_stream", args: Record<string, unknown>) => Promise<unknown>;
-const ingressStreamInvoke: CsvStreamInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args);
+const ingressStreamInvoke: CsvStreamInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args, command === "abort_local_csv_stream" ? {} : { act: true });
 
 /** `text` in parts of at most `units` UTF-16 units, none ending inside a surrogate pair. */
 export function splitCsvChunk(text: string, units = CSV_STREAM_CHUNK_UNITS): string[] {

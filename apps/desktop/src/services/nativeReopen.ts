@@ -161,12 +161,12 @@ export function decodeNativeRunRead(delivered: unknown): NativeRunRead {
 
 /** The native project open (`stillCurrent` retires a superseded request before it is sent). */
 export async function openLocalProjectNative(projectId: string | null, options: { stillCurrent?: () => boolean } = {}): Promise<NativeProjectEnvelope | null> {
-  return decodeNativeProjectOpen(await invokeWithIngress<unknown>(NATIVE_OPEN_PROJECT_COMMAND, { projectId }, options));
+  return decodeNativeProjectOpen(await invokeWithIngress<unknown>(NATIVE_OPEN_PROJECT_COMMAND, { projectId }, { ...options, act: true }));
 }
 
 /** The native recorded-run reopen. */
 export async function readAnalysisRunNative(projectId: string, recordingId: string): Promise<NativeRunRead> {
-  return decodeNativeRunRead(await invokeWithIngress<unknown>(NATIVE_READ_RUN_COMMAND, { projectId, recordingId }));
+  return decodeNativeRunRead(await invokeWithIngress<unknown>(NATIVE_READ_RUN_COMMAND, { projectId, recordingId }, { act: true }));
 }
 
 /** S's model text for a restored run: none, as the historical panel read the rows without a model. */

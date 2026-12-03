@@ -68,7 +68,7 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
         case_id: input.caseId, label: input.label, pipe_refs: input.pipes,
         gravity: { value: Number(input.value), unit: input.unit, axis: input.axis },
         provenance: input.provenance, source_model_hash: hash.value
-      });
+      }, { act: true });
       if (result.status !== "ready" || !result.plan)
         throw new Error(result.diagnostics.map(d => `${d.code}: ${d.message} ${d.remediation}`).join("\n") || "The generator did not return a plan.");
       if (result.source_model_hash !== hash.value || result.plan.source_model_hash !== hash.value)

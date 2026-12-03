@@ -34,7 +34,8 @@ import { formatAutosaveTime } from "./autosaveRecovery";
 import { autosaveSlot, type AutosaveEntry, type AutosaveReadOutcome, type AutosaveSettingsRead, type AutosaveWriteOutcome } from "./autosaveService";
 import type { BackupSettingsOutcome, BackupWriteOutcome } from "./backupService";
 import { AUTOSAVE_OFF_NOTICE, useAutosave, type AutosaveDeps, type AutosaveSession } from "./useAutosave";
-import { BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
+import { invokeWithIngress, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal } from "../../services/nativeIngress";
 
 const DEMO = demoModel as unknown as PreviewModel;
 const OTHER_ID = "project:invented-autosave-older";
@@ -303,6 +304,30 @@ describe("the autosave timer", () => {
     await advance(10_000);
     expect(status()).toHaveTextContent(`Autosaved at ${formatAutosaveTime(WRITTEN + 1000)}.`);
     expect(calls("write_project_autosave")).toHaveLength(3);
+  });
+
+  // DEL-07-07 (Agent 0's decision and words): once the window's IPC has fallen back, its writes are refused
+  // INGRESS-RAW-BODY-REQUIRED; the line takes the short form, and the native sentence stays in its title.
+  it("after the window can no longer write, says the short form with the native sentence in its title, as a background refusal", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const told: CannotWriteRefusal[] = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    native({ write: () => Promise.reject({ code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes." }) });
+    mount();
+    await advance(0);
+    await advance(5 * MINUTE);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(status()).not.toHaveTextContent("INGRESS-RAW-BODY-REQUIRED");
+    // The line gives way in the toolbar (Agent 0's item (d)): its title holds the line whole, then the native sentence.
+    // Word for word, as Details carry the service's sentence (PR 687's R1): the command's name keeps its backticks.
+    expect(status()).toHaveAttribute("title", `${AUTOSAVE_CANNOT_WRITE} INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send \`write_project_autosave\`'s arguments as raw UTF-8 JSON bytes.`);
+    expect(status()).toHaveAttribute("aria-description", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.");
+    expect(windowCannotWrite()?.command).toBe("write_project_autosave");
+    expect(told).toEqual([{ first: true, background: true }]);
+    // Its retry: the same short form, still a background refusal.
+    await advance(5_000);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(told).toEqual([{ first: true, background: true }, { first: false, background: true }]);
   });
 });
 
@@ -1152,5 +1177,43 @@ describe("opt-in backups", () => {
     expect(calls("configure_project_backup")).toHaveLength(0);
     expect(calls("write_project_backup")).toHaveLength(0);
     expect(calls("discard_project_autosave")).toHaveLength(0);
+  });
+});
+
+// DEL-07-07, PR 689 round one's S1 (Astra; Agent 0): the record offered at a session's start is read on the product's
+// own account, so a refusal of that read after the fault leaves a closed notice closed; Recover autosave…'s read is the
+// person's act.
+describe("the recovery read after the window can no longer write", () => {
+  it("is the product's own at the session's start, and the person's act under Recover autosave…", async () => {
+    native({ entries: [entry(DEMO_SLOT, WRITTEN, DEMO_HASH)] });
+    const base = invokeMock.getMockImplementation()!;
+    let release!: (value: unknown) => void;
+    const held = new Promise((resolve) => { release = resolve; });
+    let holdListing = true;
+    invokeMock.mockImplementation((command: string, ...rest: unknown[]) => {
+      if (command === "list_local_projects" && holdListing) { holdListing = false; return held; }
+      if (command === "read_project_autosave") throw { code: "INVALID_REQUEST", message: `INGRESS-RAW-BODY-REQUIRED: send \`${command}\`'s arguments as raw UTF-8 JSON bytes.` };
+      return (base as (...args: unknown[]) => unknown)(command, ...rest);
+    });
+    const told: Array<{ background: boolean; first: boolean }> = [];
+    const view = mount();
+    await waitFor(() => expect(calls("list_local_projects")).toHaveLength(1));
+    // The fault, met by another call while the start's check waits on its listing.
+    invokeMock.mockImplementationOnce(() => { throw { code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes." }; });
+    await invokeWithIngress("save_local_project", { request: {} }, { act: true }).catch(() => undefined);
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    await act(async () => { release([]); });
+    await waitFor(() => expect(calls("read_project_autosave")).toHaveLength(1));
+    await waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toEqual({ first: false, background: true });
+    // The unreadable record is offered; the person keeps it.
+    fireEvent.click(await screen.findByTestId("autosave-recovery-keep"));
+    // Recover autosave…: the person's act.
+    let recovered: Promise<void> = Promise.resolve();
+    act(() => { recovered = view.session().recoverAutosave(); });
+    await waitFor(() => expect(calls("read_project_autosave")).toHaveLength(2));
+    expect(told.at(-1)).toEqual({ first: false, background: false });
+    fireEvent.click(await screen.findByTestId("autosave-recovery-keep"));
+    await act(async () => { await recovered; });
   });
 });

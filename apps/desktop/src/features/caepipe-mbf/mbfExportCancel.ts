@@ -264,7 +264,7 @@ async function start<T>(
   // before anything ran.
   const request = { ...args, [EXPECTED_EPOCH]: ticket };
   try {
-    return result(await invokeWithIngress<T>(command, request, { stillCurrent: () => current() && !unavailable }));
+    return result(await invokeWithIngress<T>(command, request, { stillCurrent: () => current() && !unavailable, act: true }));
   } catch (error) {
     if (error instanceof IngressRequestRetiredError) return result(refused(MBF_EXPORT_CANCELLED, CANCELLED_MESSAGE));
     throw error;

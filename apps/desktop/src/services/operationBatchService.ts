@@ -57,14 +57,15 @@ async function run(
   model: PreviewModel,
   batch: OperationBatch,
   claimedModelHash: ModelHashEvidence | null,
-  apply: boolean
+  apply: boolean,
+  act: boolean
 ): Promise<OperationBatchOutcome> {
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
     return invokeWithIngress<OperationBatchOutcome>(apply ? "apply_model_operation_batch" : "validate_model_operation_batch", {
       model,
       batch,
       claimedModelHash
-    });
+    }, act ? { act: true } : {});
   }
   const engine = await loadWasmEngine();
   const execute = apply ? engine.applyOperationBatchJson : engine.validateOperationBatchJson;
@@ -79,18 +80,23 @@ async function run(
   return parsed as OperationBatchOutcome;
 }
 
+/** `act`: the person's own check (an Apply place's, a form's), not the product's own (a sheet's timed check); only what a
+ * refusal of the window's writes says again depends on it (DEL-07-07). */
 export function validateOperationBatch(
   model: PreviewModel,
   batch: OperationBatch,
-  claimedModelHash: ModelHashEvidence | null
+  claimedModelHash: ModelHashEvidence | null,
+  options: { act?: true } = {}
 ): Promise<OperationBatchOutcome> {
-  return run(model, batch, claimedModelHash, false);
+  return run(model, batch, claimedModelHash, false, options.act === true);
 }
 
+/** Always the person's own act (an Apply). `options` matches `validateOperationBatch`'s, so either may stand for the other. */
 export function applyOperationBatch(
   model: PreviewModel,
   batch: OperationBatch,
-  claimedModelHash: ModelHashEvidence | null
+  claimedModelHash: ModelHashEvidence | null,
+  _options: { act?: true } = {}
 ): Promise<OperationBatchOutcome> {
-  return run(model, batch, claimedModelHash, true);
+  return run(model, batch, claimedModelHash, true, true);
 }

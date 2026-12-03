@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatAutosaveTime } from "../autosave/autosaveRecovery";
 import {
-  AFTER_DONE, BACKUP_LINE, DID_NOT, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
+  AFTER_DONE, AUTOSAVE_CANNOT_WRITE, SORT_CANNOT_WRITE, BACKUP_LINE, DID_NOT, EDIT_CANNOT_WRITE, windowCannotWriteNotice, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
@@ -229,22 +229,22 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     // A code given by the caller (a Save first's statement) is carried even where the failure names none.
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE, failure: null, code: "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY", also: ["the save's own details"] })).toMatchObject({ code: "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY", details: [SERVICE, "the save's own details"] });
   });
-  it("the raw-body refusal: the window can no longer save or export the model (Agent 0's middle)", () => {
+  it("the raw-body refusal: each statement says only its own outcome and its own check after the reload; the notice holds the middle (Agent 0, DEL-07-07)", () => {
     // Agent 0, decisions 10: the check goes behind Details, first, with the attempt's time.
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
     expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Untitled\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
     expect(projectUnconfirmed({ message: RAW, failure: RAW })).toMatchObject({
-      line: "the project may or may not have been written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.",
+      line: "the project may or may not have been written. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.",
       code: "INGRESS-RAW-BODY-REQUIRED",
-      details: [RAW, "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers every autosave kept, newest first."]
+      details: [RAW, "Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024. When the project is opened, each of those written at or after the project's last save that holds a different model is offered, newest first."]
     });
-    expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.");
-    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the copy \"Loop B\" may or may not have been saved. This window stayed on your model and can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the copy.");
-    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }, "open-project").line).toBe("the copy \"Loop B\" may or may not have been saved. The project was not opened. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the copy.");
-    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the new project \"Untitled\" may or may not have been stored. This window stayed on your model and can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the new project.");
-    expect(withDidNot(projectUnconfirmed({ message: RAW, failure: RAW }), "handoff").line).toBe("the project may or may not have been written. The handoff package was not saved. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.");
+    expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.");
+    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the copy \"Loop B\" may or may not have been saved. This window stayed on your model. After reloading, look for the copy.");
+    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }, "open-project").line).toBe("the copy \"Loop B\" may or may not have been saved. The project was not opened. After reloading, look for the copy.");
+    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the new project \"Untitled\" may or may not have been stored. This window stayed on your model. After reloading, look for the new project.");
+    expect(withDidNot(projectUnconfirmed({ message: RAW, failure: RAW }), "handoff").line).toBe("the project may or may not have been written. The handoff package was not saved. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.");
     expect(WINDOW_CANNOT_WRITE).toBe("This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded.");
-    expect(RAW_BODY_AUTOSAVE).toBe("When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers every autosave kept, newest first.");
+    expect(RAW_BODY_AUTOSAVE).toBe("Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024. When the project is opened, each of those written at or after the project's last save that holds a different model is offered, newest first.");
   });
   // Commit 10 (second reader's finding 1; Agent 0: "A code is read only where the service puts it, never searched for in
   // the whole text"): an identifier that contains a code changes nothing.
@@ -272,14 +272,37 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     // The message stays the product's text for the code (the boundary productDiagnostics keeps).
     expect(importFailureDiagnostic(new Error(RAW)).message).not.toContain("raw UTF-8");
   });
-  it("Save Model Document, the handoff's package and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's words)", () => {
-    expect(writerUnconfirmed("model-document", RAW)).toMatchObject({
-      line: "SWBPIPE could not confirm whether the model document was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.",
+  it("the handoff's basis write refused INGRESS-RAW-BODY-REQUIRED: its outcome and its own check, the service's sentence behind Details (Agent 0, the sixth form)", () => {
+    expect(basisUnconfirmed(RAW)).toMatchObject({
+      line: "the handoff's basis state may or may not have been saved, and its package was not written. After reloading, open the project to see its saved states under Model History.",
       code: "INGRESS-RAW-BODY-REQUIRED", details: [RAW]
     });
-    expect(writerUnconfirmed("handoff", RAW).line).toBe("SWBPIPE could not confirm whether the handoff package was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a folder for the package, look for it there.");
-    expect(writerUnconfirmed("stored-document", RAW).line).toBe("SWBPIPE could not confirm whether the stored model's file was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.");
-    expect(writerUnconfirmed("model-document", RAW, "loop.json").line).toBe("SWBPIPE could not confirm whether loop.json was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.");
+  });
+  it("Save Model Document, the handoff's package and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's words)", () => {
+    expect(writerUnconfirmed("model-document", RAW)).toMatchObject({
+      line: "SWBPIPE could not confirm whether the model document was written. After reloading, look for it where you chose to save it, if you chose a place.",
+      code: "INGRESS-RAW-BODY-REQUIRED", details: [RAW]
+    });
+    expect(writerUnconfirmed("handoff", RAW).line).toBe("SWBPIPE could not confirm whether the handoff package was written. After reloading, look for it where you chose to save it, if you chose a place.");
+    expect(writerUnconfirmed("stored-document", RAW).line).toBe("SWBPIPE could not confirm whether the stored model's file was written. After reloading, look for it where you chose to save it, if you chose a place.");
+    expect(writerUnconfirmed("model-document", RAW, "loop.json").line).toBe("SWBPIPE could not confirm whether loop.json was written. After reloading, look for it where you chose to save it, if you chose a place.");
+  });
+  it("the notice of a window that can no longer write (DEL-07-07): the module's middle, what to do, the code; the service's sentence behind Details", () => {
+    const service = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.";
+    expect(windowCannotWriteNotice(service)).toMatchObject({
+      line: `${WINDOW_CANNOT_WRITE} Reload the window or restart SWBPIPE.`,
+      code: "INGRESS-RAW-BODY-REQUIRED",
+      details: [service]
+    });
+    // Met first by a solve's start (round one, SF2): the same words, the start's own code.
+    const solve = "INVALID_REQUEST: PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes.";
+    expect(windowCannotWriteNotice(solve)).toMatchObject({ line: `${WINDOW_CANNOT_WRITE} Reload the window or restart SWBPIPE.`, code: "PREVIEW-SOLVE-RAW-BODY-REQUIRED", details: [solve] });
+    // The short forms after it (Agent 0's words): an edit refused, one constant with a read-only quantity cell's (round
+    // one's B5), and the autosave line.
+    expect(EDIT_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.");
+    expect(AUTOSAVE_CANNOT_WRITE).toBe("Autosave not confirmed: this window can no longer save.");
+    // The sort's footer says what to do itself (Agent 0, commit 16).
+    expect(SORT_CANNOT_WRITE).toBe("Quantity sort unavailable in this window; showing input order. Reload the window or restart SWBPIPE.");
   });
   it("B37s: a handoff after its save-first was not confirmed", () => {
     expect(withDidNot(projectUnconfirmed({ message: SERVICE }), "handoff").line).toBe("SWBPIPE could not confirm the store's answer, so the project may or may not have been written. The handoff package was not saved. To check, open File > Open Local Project… and look at when the project was last saved.");

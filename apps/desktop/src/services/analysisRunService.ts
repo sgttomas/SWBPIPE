@@ -144,7 +144,7 @@ export async function recordAnalysisRun(input: RecordRunInput): Promise<RecordRu
       new_state: newState,
       run_labels: input.labels
     }
-  });
+  }, { act: true });
 }
 
 /** The project's recorded runs: the readable summaries and, separately, each row the
@@ -157,23 +157,23 @@ export async function listAnalysisRuns(projectId: string): Promise<{ runs: Analy
 
 export async function readAnalysisRun(projectId: string, recordingId: string): Promise<AnalysisRunRead> {
   requireNativeStore();
-  return invokeWithIngress<AnalysisRunRead>("read_analysis_run", { projectId, recordingId });
+  return invokeWithIngress<AnalysisRunRead>("read_analysis_run", { projectId, recordingId }, { act: true });
 }
 
 export async function editAnalysisRunLabels(projectId: string, recordingId: string, labels: RunLabels, expectedUpdatedAt: string | null): Promise<AnalysisRunSummary> {
   requireNativeStore();
-  return invokeWithIngress<AnalysisRunSummary>("edit_analysis_run_labels", { projectId, recordingId, labels, expectedUpdatedAt });
+  return invokeWithIngress<AnalysisRunSummary>("edit_analysis_run_labels", { projectId, recordingId, labels, expectedUpdatedAt }, { act: true });
 }
 
 export async function deleteAnalysisRun(projectId: string, recordingId: string): Promise<AnalysisRunDeleteReceipt> {
   requireNativeStore();
-  return invokeWithIngress<AnalysisRunDeleteReceipt>("delete_analysis_run", { projectId, recordingId });
+  return invokeWithIngress<AnalysisRunDeleteReceipt>("delete_analysis_run", { projectId, recordingId }, { act: true });
 }
 
 /** Deletes the run row an unreadable list entry names, by its handle (never its shown id). */
 export async function deleteUnreadableAnalysisRun(projectId: string, unreadableHandle: string): Promise<AnalysisRunDeleteReceipt> {
   requireNativeStore();
-  return invokeWithIngress<AnalysisRunDeleteReceipt>("delete_analysis_run", { projectId, unreadableHandle });
+  return invokeWithIngress<AnalysisRunDeleteReceipt>("delete_analysis_run", { projectId, unreadableHandle }, { act: true });
 }
 
 /** The stored lengths a run comparison reads (W-12 S3b): each recorded run's result and
@@ -193,7 +193,7 @@ export type AnalysisRunComparisonAdmission = {
  * the webview's memory. */
 export async function admitAnalysisRunComparison(projectId: string, recordingIds: string[], currentRunBytes: number | null): Promise<AnalysisRunComparisonAdmission> {
   requireNativeStore();
-  return invokeWithIngress<AnalysisRunComparisonAdmission>("admit_analysis_run_comparison", currentRunBytes === null ? { projectId, recordingIds } : { projectId, recordingIds, currentRunBytes });
+  return invokeWithIngress<AnalysisRunComparisonAdmission>("admit_analysis_run_comparison", currentRunBytes === null ? { projectId, recordingIds } : { projectId, recordingIds, currentRunBytes }, { act: true });
 }
 
 export function runDescription(run: Pick<AnalysisRunSummary, "run_name" | "recording_id">): string {

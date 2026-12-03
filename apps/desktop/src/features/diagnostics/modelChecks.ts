@@ -181,6 +181,10 @@ function checkFailureText(error: unknown): string {
   return nativeFailureText(error);
 }
 
+/** `stillCurrent`: a retired request is never sent. `act`: the person's own Validate or Solve, not the product's recheck
+ * after a model change; only what a refusal of the window's writes says again depends on it (DEL-07-07). */
+export type ModelChecksOptions = { stillCurrent?: () => boolean; act?: true };
+
 /** The engine's checks for `model`: the solve's checks before stiffness
  * formation, its load generation's findings and the W-13 slot checks, in one bounded report. In the native app
  * they run in the native host (`check_preview_model`), admitted by its memory
@@ -188,12 +192,12 @@ function checkFailureText(error: unknown): string {
  * wasm engine, for a model text of at most `MODEL_CHECKS_MAX_BROWSER_INPUT_BYTES`
  * UTF-8 bytes, counted before the text is passed to the engine. A refusal leaves
  * both groups not run. */
-export async function engineModelChecks(model: PreviewModel, options: { stillCurrent?: () => boolean } = {}): Promise<EngineChecks> {
+export async function engineModelChecks(model: PreviewModel, options: ModelChecksOptions = {}): Promise<EngineChecks> {
   let report: ModelChecksReport;
   if (isTauriRuntime()) {
     try {
       // A request its caller has retired is never sent, nor resent after a headroom refusal.
-      report = await invokeWithIngress<ModelChecksReport>("check_preview_model", { model }, { stillCurrent: options.stillCurrent });
+      report = await invokeWithIngress<ModelChecksReport>("check_preview_model", { model }, { stillCurrent: options.stillCurrent, ...(options.act ? { act: true } : {}) });
     } catch (error) {
       return refusedBeforeStart(error) ? unavailable(checkFailureText(error)) : notCompleted(checkFailureText(error));
     }
@@ -309,7 +313,7 @@ function groupFindings(model: PreviewModel, group: ModelCheckGroupId, diagnostic
 export async function runModelChecks(
   model: PreviewModel,
   libraryReferenceDiagnostics: () => readonly Diagnostic[] = () => [],
-  options: { stillCurrent?: () => boolean } = {}
+  options: ModelChecksOptions = {}
 ): Promise<ModelCheckRun> {
   const engine = await engineModelChecks(model, options);
   const library: LibraryCollection = engine.outcome.kind !== "unavailable"

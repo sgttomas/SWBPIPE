@@ -24,6 +24,30 @@ function fill(parts: string) {
 }
 
 describe("Split into equal parts panel", () => {
+  // DEL-07-07, PR 689 round one's S2: the plan rebuilt for the person's Queue converts as the person's act; the live
+  // preview's conversions are the product's own.
+  it("converts for its Queue as the person's act, and for its preview as the product's own", async () => {
+    const model = splitPartsModel();
+    const seen: Array<{ act: boolean; queued: boolean }> = [];
+    let queued = false;
+    const convert = vi.fn(async (values: readonly number[], _from: string, _to: string, options: { act?: true } = {}) => {
+      seen.push({ act: options.act === true, queued });
+      return [...values];
+    });
+    const onQueueBatch = vi.fn();
+    render(<SplitIntoPartsPanel model={model} onQueueBatch={onQueueBatch} convert={convert} />);
+    chooseVirtualTarget("split-parts-pipe", "pipe:S");
+    fill("3");
+    await screen.findByTestId("split-parts-nodes");
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    queued = true;
+    fireEvent.click(screen.getByTestId("split-parts-queue"));
+    await waitFor(() => expect(onQueueBatch).toHaveBeenCalledOnce());
+    expect(seen.filter((call) => !call.queued).every((call) => !call.act)).toBe(true);
+    expect(seen.filter((call) => call.queued).length).toBeGreaterThan(0);
+    expect(seen.filter((call) => call.queued).every((call) => call.act)).toBe(true);
+  });
+
   it("previews the exact coordinates and queues exactly the planner's batch", async () => {
     const model = splitPartsModel();
     const onQueueBatch = vi.fn();

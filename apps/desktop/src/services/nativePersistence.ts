@@ -104,7 +104,7 @@ export type NativeRecordRunMembers = {
 
 /** Records the native run; the reply is the store's outcome (`RecordRunOutcome`). */
 export async function recordNativeAnalysisRun<T>(request: NativePersistenceRequest, members: NativeRecordRunMembers): Promise<T> {
-  return invokeWithIngress<T>(NATIVE_RECORD_RUN_COMMAND, { ...request, request: members });
+  return invokeWithIngress<T>(NATIVE_RECORD_RUN_COMMAND, { ...request, request: members }, { act: true });
 }
 
 /** The project's small fields a native save sends (as `create_local_project`'s and `save_local_project`'s). */
@@ -259,7 +259,7 @@ export async function saveNativeLocalProject(request: NativePersistenceRequest, 
     expectedBase: fields.expectedBase,
     ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
     ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
-  }, ingress);
+  }, { ...ingress, act: true });
   return decodeSave(reply, null, Boolean(fields.keepStoredProposal));
 }
 
@@ -286,7 +286,7 @@ export async function saveRestoredLocalProject(restored: RestoredRun, basis: Res
     expectedBase: fields.expectedBase,
     ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
     ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
-  }, ingress);
+  }, { ...ingress, act: true });
   return decodeSave(reply, restored, Boolean(fields.keepStoredProposal), basis);
 }
 

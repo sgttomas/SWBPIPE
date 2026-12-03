@@ -97,3 +97,51 @@ test("the runner starts the app only through judgedPhase or, in the declared fau
   assert.equal((source.match(/judgedPhase\(\{/g) ?? []).length, 1, "one judged launch path");
   assert.match(source, /runUnderLock\(binary, \[\], \{[^}]*abort: controller\.signal \}\)/);
 });
+
+// DEL-07-07: the autosave journey's save of the demonstration model fails at once in a window that can no longer write.
+test("the demonstration model's save as a local project ends its wait at once in a window that can no longer write", () => {
+  const hooks = {};
+  const load = (shown) => {
+    const context = {
+      __SWBPIPE_EVIDENCE_JOURNEYS_TEST__: hooks, CSS: { escape: (value) => value }, setTimeout, Date, Promise,
+      document: {
+        querySelector: (selector) => { const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1]; return id in shown ? { textContent: shown[id] } : null; },
+        querySelectorAll: (selector) => { const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1]; return id in shown ? [{ textContent: shown[id] }] : []; }
+      },
+      __TAURI_INTERNALS__: { invoke: async () => null }
+    };
+    context.window = context;
+    vm.runInNewContext(readFileSync(path.join(here, "evidence-journeys.js"), "utf8"), context);
+    return hooks;
+  };
+  const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  assert.throws(() => load({ "local-project-message": sentence, "project-outcome-band-code": "INGRESS-RAW-BODY-REQUIRED" }).savedAsProject("before")(), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true);
+  assert.throws(() => load({ "local-project-message": "before", "project-notice-band-code": "INGRESS-RAW-BODY-REQUIRED" }).savedAsProject("before")(), /the window can no longer write/);
+  assert.equal(load({ "local-project-message": "Created local SQLite project snapshot of the demo." }).savedAsProject("before")(), "Created local SQLite project snapshot of the demo.");
+});
+
+// PR 689's final repair, item 5 (Astra's round-three probe): the model document's save, refused after the fault, shows the
+// native sentence and no "Save model document" line, so its wait reads the fault from the code fields and ends at once.
+test("evidence-journeys.js's model document save ends its wait at once in a window that can no longer write", async () => {
+  let now = 0;
+  let failed = false;
+  const field = (selector) => {
+    const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+    if (id === "local-project-message") return { textContent: failed ? "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes." : "Earlier line" };
+    if (id === "project-outcome-band-code") return failed ? { textContent: "INGRESS-RAW-BODY-REQUIRED" } : null;
+    if (id === "project-notice-band-code" || id === "project-notice-band-message") return null;
+    return { textContent: "", disabled: false, checked: false, click: () => { if (id === "model-document-save-confirm") failed = true; }, closest: () => null };
+  };
+  const hooks = {};
+  const context = {
+    __SWBPIPE_EVIDENCE_JOURNEYS_TEST__: hooks, CSS: { escape: (value) => value }, Promise,
+    __TAURI_INTERNALS__: { invoke: async () => null },
+    document: { querySelector: field, querySelectorAll: (selector) => (field(selector) ? [field(selector)] : []), activeElement: null },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { now += ms; queueMicrotask(callback); }
+  };
+  context.window = context;
+  vm.runInNewContext(readFileSync(path.join(here, "evidence-journeys.js"), "utf8"), context);
+  await assert.rejects(hooks.saveModelDocument("invented", "Model Document"), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true);
+  assert.ok(failed);
+  assert.ok(now < 10000, `ended after ${now} ms of the page's clock`);
+});

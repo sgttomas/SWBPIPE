@@ -58,7 +58,7 @@ export async function saveStoredModelDocumentFile(
     projectId: target.projectId,
     stateId: target.stateId,
     explicitLocalPrivateIntent: true
-  }));
+  }, { act: true }));
 }
 
 /** The status line for the export's outcome. */

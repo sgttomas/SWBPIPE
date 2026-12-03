@@ -44,7 +44,7 @@ function makeBatcher(converter: Converter) {
     return promise;
   };
 }
-type DisplayContext = { preference: DisplayUnitPreference; setPreference: (value: DisplayUnitPreference) => void; convert: ReturnType<typeof makeBatcher> };
+type DisplayContext = { preference: DisplayUnitPreference; setPreference: (value: DisplayUnitPreference) => void; convert: ReturnType<typeof makeBatcher>; converter: Converter };
 const Context = createContext<DisplayContext | null>(null);
 
 export function DisplayUnitsProvider({ children, initialPreference = "entered", converter = convertDisplayQuantities }: {
@@ -52,7 +52,7 @@ export function DisplayUnitsProvider({ children, initialPreference = "entered", 
 }) {
   const [preference, setPreference] = useState(initialPreference);
   const convert = useMemo(() => makeBatcher(converter), [converter]);
-  const context = useMemo(() => ({ preference, setPreference, convert }), [preference, convert]);
+  const context = useMemo(() => ({ preference, setPreference, convert, converter }), [preference, convert, converter]);
   return <Context.Provider value={context}>{children}</Context.Provider>;
 }
 export function useDisplayUnits() {
@@ -91,8 +91,10 @@ export function settledDisplayQuantity(quantity: DisplaySourceQuantity, preferen
 }
 
 /** RT-R6: the session's display conversion as a function, for an export that must write the
- * same value a readout shows: the same preference, the same converter and the same request. */
-export function useDisplayQuantityResolver(): {
+ * same value a readout shows: the same preference, the same converter and the same request. `act`: the conversions are
+ * for the person's own press (a held group's Export CSV), so they are sent as the person's act through a batcher of their
+ * own, never joined with a view's (DEL-07-07, PR 689 round one). */
+export function useDisplayQuantityResolver(options: { act?: true } = {}): {
   preference: DisplayUnitPreference;
   resolve: (quantity: DisplaySourceQuantity) => Promise<DisplayQuantity>;
   /** The converter's output for one stored unit and for zero, as it converts them. */
@@ -100,7 +102,10 @@ export function useDisplayQuantityResolver(): {
 } {
   const context = useContext(Context);
   const preference = context?.preference ?? "entered";
-  const convert = context?.convert;
+  const converter = context?.converter;
+  const act = options.act === true;
+  const pressed = useMemo(() => (act && converter ? makeBatcher((items) => converter(items, { act: true })) : null), [act, converter]);
+  const convert = pressed ?? context?.convert;
   return useMemo(() => ({
     preference,
     convertRaw: async (request) => (convert ? convert(request) : null),

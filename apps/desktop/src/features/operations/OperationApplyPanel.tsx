@@ -1,5 +1,6 @@
 import { CheckCheck, Layers, PlayCircle, Redo2, SearchCheck, Undo2 } from "lucide-react";
 import type { OperationEngineStatus } from "../../services/operationService";
+import { useOptionalEditLineTitles } from "../workspace/WorkspaceSessionContext";
 import type { AppliedOperationReceipt, EditorOperationIntent, OperationOutcome } from "../../types";
 
 export function OperationApplyPanel({
@@ -35,6 +36,8 @@ export function OperationApplyPanel({
   onUndo: () => void;
   onRedo: () => void;
 }) {
+  // DEL-07-07, round one's B5: the edit's own native sentence behind the line's short form, from the session.
+  const lineTitle = useOptionalEditLineTitles()?.operation ?? null;
   return (
     <section className="panel operation-apply-panel" aria-label="Apply structured operations" data-testid="operation-apply-panel">
       <div className="panel-title">
@@ -77,7 +80,8 @@ export function OperationApplyPanel({
         </span>
       </div>
       {message ? (
-        <p className="muted" data-testid="operation-apply-message">
+        <p className="muted" data-testid="operation-apply-message"
+          title={lineTitle ? `${message} ${lineTitle}` : undefined} aria-description={lineTitle ?? undefined}>
           {message}
         </p>
       ) : null}

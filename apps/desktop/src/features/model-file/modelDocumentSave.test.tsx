@@ -19,6 +19,7 @@ import type { LibraryOpenRoute } from "../../services/libraryImportService";
 import type { ModelHashEvidence, PreviewModel } from "../../types";
 import { controlRouteExport } from "../redaction-controls/redactionExportControls";
 import { useWorkspaceSession } from "../workspace/workspaceSession";
+import { WindowCannotWriteRefusal } from "../../services/nativeIngress";
 import { projectStatusWords } from "../workspace/projectOutcome";
 import { fromDiagnostics, writerUnconfirmed } from "../workspace/outcomeWords";
 import {
@@ -346,6 +347,17 @@ describe("Save Model Document…: the native adapter", () => {
     expect(outcome.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes.");
     expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("model-document", outcome.message));
     expect("said" in outcome && outcome.said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+  });
+
+  // Round one, B3 (Agent 0's words): a save begun after the window could no longer write wrote nothing.
+  it("tells a save refused INGRESS-RAW-BODY-REQUIRED and begun after the window knew as not saved, in the certain form", () => {
+    const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes.";
+    const outcome = modelDocumentSaveFailed(new WindowCannotWriteRefusal(sentence, true));
+    expect(outcome.kind).toBe("not-done");
+    expect(projectStatusWords({ operation: "save_model_document_failed", outcome } as never)).toBe("Not saved");
+    expect("said" in outcome && outcome.said).toMatchObject({ line: "this window can no longer save or export the model, so this attempt wrote nothing.", code: "INGRESS-RAW-BODY-REQUIRED", details: [sentence] });
+    // The call that met the fault (ambiguous) keeps the unconfirmed form.
+    expect(modelDocumentSaveFailed(new WindowCannotWriteRefusal(sentence, false)).kind).toBe("unconfirmed");
   });
 
   it("names uncertain durability", () => {
