@@ -648,6 +648,8 @@ export function PipeViewport({
   // B4': drafts are reset only when the model is replaced (a project's or a document's session), never on a
   // publication to the same project.
   const draftSessionGeneration = useRef(activeModelIndex.sessionGeneration);
+  // The start a continuation took from its applied route; it rests on that commit, so any later publication withdraws it.
+  const continuedFrom = useRef<string | null>(null);
   const renderTransformResolution = useMemo(() => {
     try {
       return { transform: createRenderTransform(activeModelIndex.geometryBounds), issue: null as string | null };
@@ -1163,6 +1165,7 @@ export function PipeViewport({
       setPipeEndpointPickMode("from");
     } else {
       setPipeEndpointPickMode(null);
+      continuedFrom.current = null;
       setContinuePipe(false);
       setPipeDraft(emptyPipeDraft(defaultLengthUnit));
       setRouteEndMode("existing");
@@ -1190,11 +1193,22 @@ export function PipeViewport({
       invalidateDraftReview("The model changed. Add again to review the current draft.");
       // Round one, should-fix 1: an earlier outcome is not left beside V7 once the model changed or a project opened.
       setDraftOutcome(null);
-      // B4': a publication to the same project keeps what was entered; only a replaced model resets the drafts.
+      // B4': a publication to the same project keeps what was entered; only a replaced model resets the drafts. A
+      // continuation armed by an applied route is not what was entered: it is disarmed and its start withdrawn, as
+      // before, since the publication may have undone that route.
       const replaced = draftSessionGeneration.current !== activeModelIndex.sessionGeneration;
       draftSessionGeneration.current = activeModelIndex.sessionGeneration;
-      if (!replaced) return;
+      if (!replaced) {
+        const start = continuedFrom.current;
+        continuedFrom.current = null;
+        if (start !== null) {
+          setContinuePipe(false);
+          setPipeDraft((draft) => (draft.from === start ? { ...draft, from: "" } : draft));
+        }
+        return;
+      }
     }
+    continuedFrom.current = null;
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
     setRouteEndMode("existing");
@@ -1987,6 +2001,7 @@ export function PipeViewport({
     clearPointerPlacement();
     invalidateDraftReview("Route canceled. No reviewed operation can be applied.");
     setDraftOutcome(null);
+    continuedFrom.current = null;
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
     setRouteEndMode("existing");
@@ -2109,6 +2124,7 @@ export function PipeViewport({
     routingPlane
   }) {
     clearPointerPlacement();
+    continuedFrom.current = continuation.continuePipe ? continuation.appliedEnd : null;
     setPipeDraft(continuation.continuePipe
       ? { ...continuation.pipeDraft, id: "", label: "", from: continuation.appliedEnd, to: "" }
       : emptyPipeDraft(continuation.pipeDraft.lengthUnit || defaultLengthUnit));
@@ -3700,7 +3716,7 @@ export function PipeViewport({
               />
             </label>
             <label>
-              <input type="checkbox" data-testid="continue-pipe-after-queue" checked={continuePipe} onChange={(event) => { invalidateDraftReview(); setContinuePipe(event.target.checked); }} />
+              <input type="checkbox" data-testid="continue-pipe-after-queue" checked={continuePipe} onChange={(event) => { invalidateDraftReview(); continuedFrom.current = null; setContinuePipe(event.target.checked); }} />
               Continue from end after Apply; keep the entered material, dimensions, orientation and provenance
             </label>
             <button
