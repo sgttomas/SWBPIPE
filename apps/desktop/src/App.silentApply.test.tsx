@@ -156,7 +156,8 @@ it("round two, A3: an Undo after a continued route keeps a start the person chos
 // and failing to run: the words at the pressed control, the value entered kept, focus not on the body, and the Review
 // changes tab neither mounted nor brought into view.
 // Round three, R6: each whole-App case reads the words' role (an alert, for an outcome that did not apply), the value
-// entered kept (read in each case), focus on the pressed control itself, and the Review changes tab not mounted.
+// entered kept (read in each case), focus on the pressed control (at a table cell, on its editor, where the footer's
+// Apply returns it), and the Review changes tab not mounted.
 const saidAt = (regionTestId: string, control: HTMLElement) => {
   expect(screen.getByTestId(regionTestId).querySelector("[role=alert]")).not.toBeNull();
   expect(document.activeElement).toBe(control);
