@@ -66,7 +66,7 @@ import {
 } from "../component-creation/componentIntent";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { notApplied } from "../workspace/applyOutcome";
-import { ApplyOutcomeRegion, outcomeFloor, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, drawnFloor, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
 import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import "./modelTree.css";
 
@@ -151,22 +151,37 @@ export function PropertyInspector({
   // bottom: the footer stood at the pane's bottom less 10 px at f545f2624b, and 9 px under the tabs at the fifth launch),
   // and leaves one taller than that box where it lies. So the room is measured within the content box, both paddings
   // taken off, and the footer is held at the pane's bottom wherever its floor fits.
+  //
+  // The Inspector-step launch at ef03fe1683: the tight form's floor was summed from its parts before that form was drawn,
+  // and drew 7 px taller than the cap it set, clipping Details and Close. So each floor is read from the region as drawn
+  // in its own form, its cap lifted for the reading (drawnFloor): the normal form's when it is drawn, and the tight form's
+  // once the tight form is drawn (the measure runs again when it is). The normal floor read for this outcome decides
+  // whether the tight form is needed.
   const taskFooterRef = useRef<HTMLElement>(null);
   const [outcomeTight, setOutcomeTight] = useState(false);
+  const normalFloor = useRef<{ seq: number; floor: number } | null>(null);
   useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
     const footer = taskFooterRef.current;
     const region = footer?.querySelector<HTMLElement>(":scope > .apply-outcome");
     const pane = footer ? scrollParent(footer) : null;
-    if (!footer || !region || !pane) return null;
+    if (!footer || !region || !pane || !applyOutcome) return null;
+    footer.style.removeProperty("--inspector-outcome-cap");
+    const drawnTight = footer.dataset.outcomeTight === "true";
+    const floor = drawnFloor(region);
+    if (!drawnTight) normalFloor.current = { seq: applyOutcome.seq, floor };
     const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
     const tabsHeight = tabs?.getBoundingClientRect().height ?? 0;
     const footerChrome = footer.getBoundingClientRect().height - region.getBoundingClientRect().height;
     const paneStyle = getComputedStyle(pane);
     const available = pane.clientHeight - (parseFloat(paneStyle.paddingTop) || 0) - (parseFloat(paneStyle.paddingBottom) || 0) - tabsHeight - footerChrome - 1;
-    const tight = outcomeFloor(region) > available;
+    const normal = normalFloor.current?.seq === applyOutcome.seq ? normalFloor.current.floor : null;
+    // Drawn tight for an outcome whose normal floor is unread: drawn normal first, then decided.
+    if (normal === null) { setOutcomeTight(false); return available; }
+    const tight = normal > available;
     setOutcomeTight(tight);
-    return tight ? Math.max(available + tabsHeight, outcomeFloor(region, true)) : available;
-  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq]);
+    // Until the tight form is drawn its floor is unread: the room with the tabs' height, measured again once it is drawn.
+    return tight ? Math.max(available + tabsHeight, drawnTight ? floor : 0) : available;
+  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq, outcomeTight]);
   useEffect(() => { if (applyOutcome === null || !taskActive) setOutcomeTight(false); }, [applyOutcome, taskActive]);
   // On opening the region in that state, the form scrolls by at most the tabs' own height, so the tabs leave the
   // pane's top and nothing lies over the first line; closing it moves nothing.

@@ -433,6 +433,42 @@ describe("the relaunch at e94b243977: Apply is never left below the Inspector's 
   });
 });
 
+describe("the Inspector-step launch at ef03fe1683: the floor is read from the region as drawn, in the form it is drawn in", () => {
+  // The record: in the tight form the region drew 103 px of content under a cap of 96, clipping Details and Close; its
+  // parts summed (the first line, then Details and Close on one row) said less. Here the tight form draws 103 px while
+  // its parts sum to 80 (54 + 26), and the normal form draws 121 px.
+  it("the tight form's cap is never below the tight form's own drawn height, read once that form is drawn", async () => {
+    const restore = at3619(() => 141, () => (document.querySelector('[data-outcome-tight="true"]') ? 103 : 121));
+    try {
+      await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      // 141 - 10 - 28 - 52 - 1 = 50 px, under the normal form's 121: tight. The room with the tabs' 28 px is 78; the
+      // tight form as drawn needs 103.
+      expect(footer().dataset.outcomeTight).toBe("true");
+      expect(cap()).toBe("103px");
+      // Measured again on a change of the pane, it stays the drawn height.
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(cap()).toBe("103px");
+    } finally { restore(); }
+  });
+  it("a later outcome while the tight form is drawn reads its normal form again before deciding", async () => {
+    let normal = 121;
+    const restore = at3619(() => 300, () => (document.querySelector('[data-outcome-tight="true"]') ? 103 : normal));
+    try {
+      const { again } = await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      // 300 - 10 - 28 - 52 - 1 = 209 px holds the normal form's 121: not tight.
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      normal = 240;
+      await again(refusedWith(finding("B", "b", "Do c.")));
+      expect(footer().dataset.outcomeTight).toBe("true");
+      expect(cap()).toBe(`${Math.max(209 + 28, 103)}px`);
+      normal = 121;
+      await again(refusedWith(finding("C", "c", "Do d.")));
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(cap()).toBe("209px");
+    } finally { restore(); }
+  });
+});
+
 describe("Agent 0's condition on 47's reveal: it never scrolls the edited field's label and control both out of view where the pane holds them with Apply", () => {
   // Each element's place is given in the form's own coordinates and drawn at the pane's top (574 px) less its scroll, so
   // the stand-in moves as a scrolled pane does: the field's label at 300-316, its control 318-340, the footer 345-445
