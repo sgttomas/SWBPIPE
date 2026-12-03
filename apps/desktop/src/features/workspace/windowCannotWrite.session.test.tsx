@@ -516,3 +516,75 @@ describe("round two: the handoff's whole command, the fact by project id, and th
   }, 30_000);
 });
 
+// PR 689's final repair (Agent 0's decision after round three), from Astra's round-three probes.
+describe("final repair: New Blank's save first, the copy's id through an enclosing command, the CSV stream's cleanup", () => {
+  const isIngress = (command: string) => (NATIVE_INGRESS_COMMANDS as readonly string[]).includes(command);
+  const statement = () => h.session.project.projectStatus.statement;
+
+  it("item 1: New Blank whose Save first returned confirmed says the project was saved first", async () => {
+    await g.render();
+    g.native(true);
+    g.queueChange();
+    const source = h.session.model.model!.project.id;
+    let saved = false;
+    let fell = false;
+    let blank = "";
+    g.overlayHost(async (command, args, next) => {
+      if (command === "save_local_project") { const reply = await next(); saved = true; return reply; }
+      if (saved && command === "write_project_backup") fell = true;
+      if (command === "create_local_project") blank = (args as { model: PreviewModel }).model.project.id;
+      if (fell && isIngress(command)) throw RAW(command);
+      return next();
+    });
+    g.menu("file.new-blank");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await screen.findByTestId("project-units-dialog");
+    await waitFor(() => expect(windowCannotWrite()?.command).toBe("write_project_backup"));
+    expect(h.host.saves).toHaveLength(1);
+    expect(h.session.project.projectSummary?.project_id).toBe(source);
+    fireEvent.click(screen.getByTestId("project-units-create"));
+    await waitFor(() => expect(statement()?.lead).toBe("Not created"));
+    expect(blank).toBeTruthy();
+    expect(statement()!.said.line).toBe("this window can no longer save or export the model, so the new project was not created. The project was saved first.");
+    expect(statement()!.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(statement()!.said.details).toEqual(["INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.", blank]);
+  }, 30_000);
+
+  it.each(["new blank", "handoff"])("item 2: %s, its Save first refused for certain as a renamed copy, keeps the copy's id behind Details", async (command) => {
+    await g.render();
+    g.native(true);
+    g.collideOnSave();
+    let copy = "";
+    let fell = false;
+    g.overlayHost((cmd, args, next) => {
+      if (cmd === "write_project_autosave") fell = true;
+      if (cmd === "save_local_project" && (args as { request: { model: PreviewModel } }).request.model.project.id.includes(":copy-")) copy = (args as { request: { model: PreviewModel } }).request.model.project.id;
+      if (fell && isIngress(cmd)) throw RAW(cmd);
+      return next();
+    });
+    if (command === "new blank") {
+      g.queueChange();
+      g.menu("file.new-blank");
+      fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    } else {
+      g.menu("file.save-handoff");
+      const dialog = await screen.findByTestId("handoff-save-dialog");
+      const name = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+      if (name) {
+        fireEvent.change(name, { target: { value: "Invented basis" } });
+        fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+      }
+      fireEvent.click(screen.getByTestId("handoff-save-intent"));
+      fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+    }
+    const choice = await screen.findByTestId("replace-project-save-as-new");
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    fireEvent.click(choice);
+    await waitFor(() => expect(copy).toContain(":copy-"));
+    await waitFor(() => expect(statement()?.lead).toBe(command === "new blank" ? "Not created" : "Not saved"));
+    const details = statement()!.said.details;
+    expect(details.join(" ")).toContain("save_local_project");
+    expect(details).toContain(copy);
+  }, 30_000);
+});
+

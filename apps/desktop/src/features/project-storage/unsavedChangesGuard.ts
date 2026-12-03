@@ -280,8 +280,9 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 
 /** The guard's answer, with the stake the command compares at adoption. */
 /** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
- * command stopped for them says what became of these, and of nothing else. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> }>;
+ * command stopped for them says what became of these, and of nothing else. `savedFirst`: the command goes on after the
+ * person's Save first, whose save returned confirmed (PR 689's final repair: New Blank says it, as the handoff does). */
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }>; savedFirst?: true }>;
 
 /** `dismissed`: the question closed without the person's choice (the operation ended, or another prompt took the window). */
 export type QuitWhileBusyChoice = "wait" | "quit" | "dismissed";
@@ -428,10 +429,10 @@ export function guardRefusalOutcome(
     case "not-saved": {
       if (!saveFirst || saveFirst.lead !== "Not saved") return notDone(words, own());
       // B13 (Agent 0): the Save first's refusal, carried: its code at the end of the line, its first line and its own
-      // sentence behind Details.
+      // sentence behind Details, with the rest of its Details whole (PR 689's final repair, item 2: a renamed copy's id).
       const base = own();
       const first = saveFirst.said.line ? `${saveFirst.lead ?? ""}${saveFirst.lead ? ": " : ""}${saveFirst.said.line}` : saveFirst.lead ?? "";
-      return notDone(words, carrying(base, saveFirst.said.code, [first, saveFirst.message, words]));
+      return notDone(words, carrying(base, saveFirst.said.code, [first, saveFirst.message, ...saveFirst.said.details.filter((item) => item !== saveFirst.message), words]));
     }
     case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
       return notDone(words, own());
@@ -598,7 +599,7 @@ export function useUnsavedChangesGuard(deps: {
     // save; a save that did not land, keep or confirm is said first.
     if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake, held };
     if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}), ...(after.written ? { written: after.written } : {}), ...(after.copy ? { copy: after.copy } : {}) };
-    return { outcome: "proceed", stake };
+    return { outcome: "proceed", stake, savedFirst: true };
   }
 
   const [quitWhileBusyPrompt, setQuitWhileBusyPrompt] = useState<QuitWhileBusyPromptState | null>(null);

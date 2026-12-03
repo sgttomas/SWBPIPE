@@ -377,6 +377,11 @@ export function handoffCertainProjectSaved(basisName: string | null, service: st
     basisName === null ? "The project was saved first" : `The project was saved first, and the basis state "${basisName}" saved for it stays saved`),
   failureCode(service), [service]);
 }
+/** PR 689's final repair, item 1 (Agent 0's words): New Blank whose guard saved the project first, that save having
+ * returned confirmed, and whose create was then refused for certain. */
+export function blankCertainProjectSaved(service: string): Said {
+  return said(join(`${CANNOT_SAVE_OR_EXPORT}, so the new project was not created`, "The project was saved first"), failureCode(service), [service]);
+}
 /** S4 (Agent 0, decisions 24): an import whose chosen file or identity file changed or went between review and Adopt;
  * the first line ours, the native sentence behind Details. Null for any other refusal. */
 export const IMPORT_SOURCE_CHANGED = "MBF-IMPORT-SOURCE-CHANGED";

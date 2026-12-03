@@ -238,7 +238,7 @@ import { noticeParts, standingNotice } from "./projectStatus";
 import {
   afterDone, alsoBehind, asSaid, basisKeptNotice, importRefusedByCode, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  certainNotWritten, EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
+  blankCertainProjectSaved, certainNotWritten, EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -705,9 +705,10 @@ export function useWorkspaceSession() {
   }
   /** DEL-07-11 REQ-011 (Agent 0's form): a refusal in the desktop's own words, the band's first line by rules 1 and 2. */
   const ownNotDone = (message: string) => notDone(message, ownRefusal(message));
-  /** B13 on the handoff's path: the save-first's refusal, its code and words carried. */
+  /** B13 on the handoff's path: the save-first's refusal, its code and words carried, its Details whole (PR 689's final
+   * repair, item 2: a renamed copy's id). */
   const carryingSave = (refusal: { said: Said; message: string }) =>
-    carrying(asSaid(""), refusal.said.code, [refusal.said.line ? `Not saved: ${refusal.said.line}` : "Not saved.", refusal.message]);
+    carrying(asSaid(""), refusal.said.code, [refusal.said.line ? `Not saved: ${refusal.said.line}` : "Not saved.", refusal.message, ...refusal.said.details.filter((item) => item !== refusal.message)]);
   /** B9 (Agent 0): a write in place, or Save as New's create, whose reply could not be verified (its code where it has
    * one); B9's family for a reply that is not this write's own. The message is the session's own sentence. */
   const replyUnverifiedOutcome = (kind: "save" | "create", reason: string | null) => {
@@ -4539,7 +4540,8 @@ export function useWorkspaceSession() {
     const opener = menuTrigger ?? focused;
     // `decided`: what was at stake when the person decided; the blank is opened only if no work
     // has been entered since.
-    const askUnits = (decided: WorkStake) => {
+    // `savedFirst`: the guard's Save first returned confirmed before the units were asked (PR 689's final repair).
+    const askUnits = (decided: WorkStake, savedFirst = false) => {
       const close = () => { projectUnitsDialogOpenRef.current = false; setBlankProjectUnitsRequest(null); };
       projectUnitsDialogOpenRef.current = true;
       setBlankProjectUnitsRequest({
@@ -4549,7 +4551,7 @@ export function useWorkspaceSession() {
         cancel: () => { close(); publish(status, "create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
         create: (units, chosenKind = initialKind) => {
           close();
-          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status) : handleCreateBlankProject(units, decided, status));
+          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status, savedFirst) : handleCreateBlankProject(units, decided, status, savedFirst));
         }
       });
     };
@@ -4562,29 +4564,30 @@ export function useWorkspaceSession() {
     void confirmReplacingEdits({
       action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
       verb: "create it"
-    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy }) => {
+    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy, savedFirst }) => {
       if (outcome !== "proceed") {
         sayRefusal(status, "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written, copy }, "new-blank");
         return;
       }
       if (projectSessionBusy()) return;
-      askUnits(stake);
+      askUnits(stake, savedFirst === true);
     });
   }
 
   /** Creates the blank at once with `units` (SI when omitted); the UI reaches it through requestBlankProject. */
-  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
-    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun);
+  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
+    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun, savedFirst);
   }
 
   /** T1 WP3: a blank load/reference-state document (B7b: the current model version with the exact
    * pressure contract, no engineering content) through the same create path as New Blank. */
-  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
-    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun);
+  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
+    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun, savedFirst);
   }
 
   /** `begun`: New Blank's command, begun when it was chosen; a create called directly begins here. */
-  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake, begun: StatusOwner | null = null) {
+  /** `savedFirst`: New Blank's guard saved the project first, that save having returned confirmed (PR 689's final repair). */
+  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
     const decided = decidedStake ?? captureStake();
     const owner = acquireProjectOperation("create");
     if (!owner) return;
@@ -4747,11 +4750,13 @@ export function useWorkspaceSession() {
       // command never stays "Creating…" with nothing said.
       if (request !== projectRequest.current) return;
       // Round one, B3: begun after the window could no longer write, the blank was not created; the id it asked for stays
-      // behind Details beside the service's sentence (round two's B3, REQ-011), as the unconfirmed form keeps it.
+      // behind Details beside the service's sentence (round two's B3, REQ-011), as the unconfirmed form keeps it. Where
+      // its guard saved the project first, that save having returned confirmed, it says so (PR 689's final repair, item 1).
       if (isRawBodyRefusal(nativeFailureText(error)) && refusalIsCertain(error)) {
         const sentence = plainFailureText(error) ?? nativeFailureText(error);
         const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
-        publish(status, "create_blank_failed", notDone(sentence, alsoBehind(certainNotWritten(sentence), ...(asked.id ? [asked.id] : []))));
+        const form = savedFirst ? blankCertainProjectSaved(sentence) : certainNotWritten(sentence);
+        publish(status, "create_blank_failed", notDone(sentence, alsoBehind(form, ...(asked.id ? [asked.id] : []))));
         return;
       }
       // C: after the create returned, its reply could not be read: the store may hold the blank.
