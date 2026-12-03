@@ -144,6 +144,7 @@ export function CodexInstallation({status,choose,refresh,disabled,refusal}:{
  return <div role="group" aria-label="Codex installation" style={{overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}>
   {refusal?<p role="status">{startRefusalText(refusal)}</p>:null}
   {i.state==='known_bad'?<p>{i.path}</p>:null}
+  {i.state==='none'?null:<p>You selected this installation.</p>}
   <p role="status">{text}{'reason' in i&&i.reason&&i.reason!==code?<> <code>{i.reason}</code></>:null}{code?<> <code>{code}</code></>:null}</p>
   <button type="button" onClick={choose} disabled={disabled}>Choose…</button>
  </div>;

@@ -20,7 +20,7 @@
       "target": "aarch64-apple-darwin",
       "version": "0.171.0",
       "sha256": "fc8d77cf7585aded2b9bc487dad29c4ee2f066123e4e76dd3b17653a8322ce42",
-      "status": "checked",
+      "status": "identified",
       "launchControls": "swbpipe-codex-embedded-private-stdio-v1"
     },
     {

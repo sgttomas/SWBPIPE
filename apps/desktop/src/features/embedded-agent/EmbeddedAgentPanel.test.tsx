@@ -234,14 +234,31 @@ it('keeps an ordinary launch refusal separate from a changed installation',async
  expect(screen.queryByText(/changed after its status was shown/)).toBeNull();
  expect(screen.getByText(/This installation was checked/).textContent?.endsWith(reason)).toBe(true);
 });
+it.each([
+ ['checked',checked],
+ ['unchecked',{...checked,state:'unchecked'}],
+ ['known_bad',{state:'known_bad',path:checked.path,version:'0.160.0'}],
+ ['unusable',{state:'unusable',path:checked.path,reason:'supplier_path_missing'}],
+])('states that the person selected a %s installation, apart from its check result',async(_state,installation)=>{
+ const {session,port}=setup();port.availability.mockResolvedValue({available:true,installation});
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ const origin=await screen.findByText('You selected this installation.');
+ expect(screen.getAllByRole('status').some(status=>status.contains(origin))).toBe(false);
+});
+it('states no origin when no installation is selected',async()=>{
+ const {session,port}=setup();port.availability.mockResolvedValue({available:true,installation:{state:'none'}});
+ render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+ await screen.findByText(/No Codex installation is selected/);
+ expect(screen.queryByText('You selected this installation.')).toBeNull();
+});
 it('reports why the host ended the session for remote control or a tool outside the catalog',async()=>{
  const {session,emit}=setup();
  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
  await screen.findByText('Start agent');
  act(()=>emit({failure:'supplier_remote_control'}));
- expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex did not report its remote control as off. supplier_remote_control');
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex did not report that remote control is off. If this happens again, choose another Codex installation. supplier_remote_control');
  act(()=>emit({failure:'supplier_tool_report'}));
- expect(screen.getByRole('alert')).toHaveTextContent("Agent stopped: Codex used or reported a tool outside SWBPIPE's catalog. supplier_tool_report");
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex reported a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report');
 });
 it('reports the reason when the relay stopped an unexpected tool offer',async()=>{
  const {session,emit}=setup();

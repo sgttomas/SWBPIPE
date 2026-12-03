@@ -44,8 +44,15 @@ fn release_classification_requires_exact_evidence_and_explicit_bad_version() {
     let intel = "x86_64-apple-darwin";
     let sha = "fc8d77cf7585aded2b9bc487dad29c4ee2f066123e4e76dd3b17653a8322ce42";
     let intel_sha = "0cc2c99ee61041ecde0c848f85861ea9cb6e45c5c136fd66383a7eb2198e307c";
-    assert_eq!(classify(CHECKS, arm, "0.171.0", sha), Ok(Standing::Checked));
+    // This release checks no installation: its record identifies both builds, and the
+    // qualification controller sets an entry to checked with its observations.
+    assert_eq!(classify(CHECKS, arm, "0.171.0", sha), Ok(Standing::Unchecked));
     assert_eq!(classify(CHECKS, intel, "0.171.0", intel_sha), Ok(Standing::Unchecked));
+    let mut checked: serde_json::Value = serde_json::from_str(CHECKS).unwrap();
+    checked["entries"][0]["status"] = serde_json::json!("checked");
+    let checked = checked.to_string();
+    assert_eq!(classify(&checked, arm, "0.171.0", sha), Ok(Standing::Checked));
+    assert_eq!(classify(&checked, intel, "0.171.0", intel_sha), Ok(Standing::Unchecked));
     for (arch, version, digest) in [
         (intel, "0.171.0", sha),
         (arm, "0.172.0", sha),
@@ -159,7 +166,7 @@ fn inspect_installed_executable() {
     let identity = inspect(&file, backing(STARTUP_BYTES)).unwrap();
     assert_eq!(identity.version, "0.171.0");
     assert_eq!(identity.target, "aarch64-apple-darwin");
-    assert_eq!(identity.standing, Standing::Checked);
+    assert_eq!(identity.standing, Standing::Unchecked);
 }
 
 /// The file identified when the status was shown is the one Start launches, with no

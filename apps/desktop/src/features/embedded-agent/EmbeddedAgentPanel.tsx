@@ -42,8 +42,8 @@ function failureText(failure:string|null):string|null {
   case 'stale_runtime_scope':return 'Previous session cleanup needs recovery. The agent remains unavailable.';
   case 'observation':return 'Session isolation could not be verified. The agent stopped.';
   case 'supplier_tool_offer_mismatch':return "Agent stopped: the tools Codex offered the model did not match SWBPIPE's catalog. If this happens again, choose another Codex installation. supplier_tool_offer_mismatch";
-  case 'supplier_remote_control':return 'Agent stopped: Codex did not report its remote control as off. supplier_remote_control';
-  case 'supplier_tool_report':return "Agent stopped: Codex used or reported a tool outside SWBPIPE's catalog. supplier_tool_report";
+  case 'supplier_remote_control':return 'Agent stopped: Codex did not report that remote control is off. If this happens again, choose another Codex installation. supplier_remote_control';
+  case 'supplier_tool_report':return 'Agent stopped: Codex reported a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report';
   case 'message_limit':return 'Conversation output exceeded the session limit. The agent stopped.';
   case 'protocol':return 'The agent protocol session ended with an error.';
   default:return 'The agent session stopped. Check its configuration before starting again.';
