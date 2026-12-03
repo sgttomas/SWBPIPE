@@ -121,12 +121,11 @@ export function withoutSavingSentence(edited: boolean, work: UnappliedWork): str
 /** What the prompt says of queued changes the reopen will refuse for one reason: one paragraph,
  * with the requeue rule's own reason and remedy, as the reopen will say them. In a question (`inQuestion`),
  * what Cancel lets the person do follows what the records can do (`standing`): apply them only where the
- * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. `cannotSave` (round one's B1):
- * only what the group is; no save is offered, and no remedy can be carried out in a window that can no longer write. */
-export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true, cannotSave = false): string {
+ * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. Not said in a window that can
+ * no longer save (`queuedStakeSentences`). */
+export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true): string {
   const one = group.count === 1;
   const it = one ? "it" : "them";
-  if (cannotSave) return `${plural(group.count, "queued change")} cannot be queued again after reopening; the reopen will say: “${group.reason}”`;
   const remedy = !inQuestion ? ""
     : group.standing === "passed" ? ` Cancel to go back and apply ${it}.`
     : group.standing === "refused" ? ` Cancel to go back to ${it} in the review queue; the operation engine refuses ${it} as ${one ? "it stands" : "they stand"}, so correct or remove ${it} there.`
@@ -153,10 +152,20 @@ export function editedRowsSentence(count: number, cannotSave = false): string {
   return cannotSave ? `${what}.` : `${what}, so no save keeps ${one ? "it" : "them"}.`;
 }
 
+/** What the prompt and the toolbar's text say of queued changes: the queued sentence, then one paragraph per reason the
+ * reopen will refuse. `cannotSave` (DEL-07-07, PR 689 round two's S3, Agent 0): no save is offered and no remedy can be
+ * carried out, so no paragraph is said of the refused groups, and the queued sentence's count includes their changes. */
+export function queuedStakeSentences(work: UnappliedWork, inQuestion = true, cannotSave = false): { queued: string; refused: string[] } {
+  if (cannotSave) return { queued: queuedChangesSentence(work.queuedChanges + work.enterAgainChanges, true), refused: [] };
+  return { queued: queuedChangesSentence(work.queuedChanges), refused: work.refused.map((group) => refusedSentence(group, inQuestion)) };
+}
+
 /** The sentences for the work at stake (not the model's edits), one per kind and reason: the prompt's
- * (`inQuestion`, the default), or, for the toolbar's text with no question open, without any Cancel. */
-export function atStakeSentences(work: UnappliedWork, inQuestion = true): string[] {
-  return [queuedChangesSentence(work.queuedChanges), ...work.refused.map((group) => refusedSentence(group, inQuestion)), draftedRowsSentence(work.runSheetRows, inQuestion), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
+ * (`inQuestion`, the default), or, for the toolbar's text with no question open, without any Cancel. `cannotSave`: in a
+ * window that can no longer save, the prompt's sentences for that state (DEL-07-07). */
+export function atStakeSentences(work: UnappliedWork, inQuestion = true, cannotSave = false): string[] {
+  const { queued, refused } = queuedStakeSentences(work, inQuestion, cannotSave);
+  return [queued, ...refused, draftedRowsSentence(work.runSheetRows, inQuestion, cannotSave), editedRowsSentence(work.runSheetEditedRows, cannotSave)].filter(Boolean);
 }
 
 /** The toolbar's one-line form of what is at stake ("2 queued changes not in the model · 1 drafted row
@@ -199,11 +208,14 @@ export function savedWorkSentence(saved: SavedQueue, work: UnappliedWork, withdr
   return parts.length ? ` ${parts.join(" ")}` : "";
 }
 
-/** Queued batches withdrawn when the project was saved as a new project (they bind the old project's model). */
-export function withdrawnSentence(batchIds: readonly string[]): string {
+/** Queued batches withdrawn when the project was saved as a new project (they bind the old project's model). `cannotSave`
+ * (DEL-07-07, PR 689 round two, Agent 0): a window that can no longer write cannot prepare them again, so that clause is
+ * not said. */
+export function withdrawnSentence(batchIds: readonly string[], cannotSave = false): string {
   if (batchIds.length === 0) return "";
   const one = batchIds.length === 1;
-  return `Withdrawn when the project was saved as a new project: queued batch${one ? "" : "es"} ${list(batchIds)}, prepared on the old project's model; prepare ${one ? "it" : "them"} again.`;
+  const what = `Withdrawn when the project was saved as a new project: queued batch${one ? "" : "es"} ${list(batchIds)}, prepared on the old project's model`;
+  return cannotSave ? `${what}.` : `${what}; prepare ${one ? "it" : "them"} again.`;
 }
 
 export type UnsavedChangesPromptState = UnsavedChangesRequest & {

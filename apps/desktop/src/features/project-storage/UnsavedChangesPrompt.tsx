@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { enterModalLayer, holdFocusOnBackdrop } from "./modalLayers";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { subscribeWindowCannotWriteStore, windowCannotWrite } from "../../services/nativeIngress";
-import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedStakeSentences, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** Round one's B1 (Agent 0's words): in place of " Its edits since the last save are not saved." where the window can no
  * longer save. */
@@ -119,8 +119,9 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   // Nothing at stake any longer (work that was at stake went away while the prompt was open): it says so
   // and offers only Cancel and the command itself.
   const nothing = !unapplied && !prompt.edited;
-  const queued = queuedChangesSentence(work.queuedChanges, cannotSave);
-  const refused = work.refused.map((group) => refusedSentence(group, true, cannotSave));
+  // The queued sentence, then one paragraph per reason the reopen will refuse (none in a window that can no longer save,
+  // where the queued sentence counts them: DEL-07-07, round two's S3).
+  const { queued, refused } = queuedStakeSentences(work, true, cannotSave);
   const rows = draftedRowsSentence(work.runSheetRows, true, cannotSave);
   const editedRows = editedRowsSentence(work.runSheetEditedRows, cannotSave);
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
@@ -160,7 +161,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
           <p>{effect}{prompt.edited ? (cannotSave ? CANNOT_SAVE_EDITS : " Its edits since the last save are not saved.") : nothing ? " Nothing entered would be lost." : ""}</p>
           {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
-          {refused.map((sentence, index) => <p key={sentence} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
+          {refused.map((sentence, index) => <p key={`refused-${index}`} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
           {rows ? <p id="unsaved-changes-rows" data-testid="unsaved-changes-rows">{rows}</p> : null}
           {editedRows ? <p id="unsaved-changes-edited-rows" data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
           {without ? <p data-testid="unsaved-changes-without">{without}</p> : null}

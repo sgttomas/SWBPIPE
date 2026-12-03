@@ -501,5 +501,18 @@ describe("round two: the handoff's whole command, the fact by project id, and th
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(h.session.project.projectStatus.notice).toBeNull();
   }, 30_000);
+
+  // Round two (Gemini's NIT 3, Agent 0): the toolbar's note takes the prompt's sentences in this state.
+  it("NIT 3: the toolbar's at-stake note says nothing of a save once the window can no longer save", async () => {
+    await g.render();
+    g.native(true);
+    await act(async () => { await h.session.operations.handleQueueOperationBatch(g.plainBatch("batch:queued", 77)); });
+    const note = await screen.findByTestId("toolbar-save-not-kept");
+    await waitFor(() => expect(note.getAttribute("title")).toContain("A save keeps"));
+    invokeMock.mockRejectedValueOnce(RAW("write_project_autosave"));
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    const title = screen.getByTestId("toolbar-save-not-kept").getAttribute("title")!;
+    expect(title).toMatch(/^\d+ queued changes? (is|are) not in the model\.$/);
+  }, 30_000);
 });
 

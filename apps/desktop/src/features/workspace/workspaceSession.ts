@@ -7460,14 +7460,15 @@ export function useWorkspaceSession() {
   // model's edits, which its "Edited" says), with the full sentences as its title and accessible text;
   // one source with the prompt. Computed when the toolbar renders, which it also does when the run
   // sheet's open editor changes (`subscribeEnteredWork`). A batch the rename withdrew is said while
-  // its withdrawn entry is on screen.
-  function atStakeNote(): { short: string; full: string } | null {
+  // its withdrawn entry is on screen. `cannotSave`: the window can no longer save, so the full text takes the prompt's
+  // sentences for that state, and the withdrawn sentence names no preparing again (DEL-07-07, PR 689 round two).
+  function atStakeNote(cannotSave = false): { short: string; full: string } | null {
     const work = unappliedWork();
     const withdrawn = queuedBatchesLive.current.filter((entry) => entry.retired === RENAME_WITHDRAWN_NOTICE).map((entry) => entry.batch.batch_id);
     const short = [atStakeShort(work), withdrawn.length ? `${withdrawn.length} batch${withdrawn.length === 1 ? "" : "es"} withdrawn` : ""].filter(Boolean).join(" · ");
     if (!short) return null;
     // No question is open: the toolbar's text names no Cancel (b).
-    return { short, full: [...atStakeSentences(work, false), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };
+    return { short, full: [...atStakeSentences(work, false, cannotSave), withdrawnSentence(withdrawn, cannotSave)].filter(Boolean).join(" ") };
   }
   const subscribeEnteredWork = (listener: () => void) => runSheetSubscribeRef.current(listener);
   const storedRunNotOpened = unopenedRunSummary !== null && unopenedRunSummary === projectSummary;
