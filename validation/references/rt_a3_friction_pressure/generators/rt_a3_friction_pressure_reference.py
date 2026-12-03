@@ -268,6 +268,8 @@ class QPi:
 
         if di == [1]:
             return ptxt(ni)
+        if len(ni) == 1 and len(di) == 1:
+            return f"{ni[0]}/{di[0]}"
         return f"({ptxt(ni)})/({ptxt(di)})"
 
 
@@ -650,19 +652,30 @@ def solve_a(ep, px, pz, rest_st, shoe_st):
     return {"ux": ux, "uz": uz, "ry": ry, "Rx": Rx, "Rz": Rz}
 
 
-def judge(rest_st, shoe_st, s):
-    """Formulation-A predicate. s: dict with ux, uz, Rx, Rz. Returns (verdict, rows)."""
+TRIAL_N = "signed trial source reaction s*R_source (not > 0, so the physical N is +0)"
+TRIAL_MARGIN = "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)"
+
+
+def n_label(v, text="normal N = s*R_source"):
+    """DEL-04-04: N = s*R while the source is active and s*R > 0, else +0. A trial whose
+    signed source reaction is not positive reports it under a name that is not N."""
+    return text if v > 0 else TRIAL_N
+
+
+def judge(rest_st, shoe_st, s, sense=1):
+    """Formulation-A predicate. s: dict with ux, uz, Rx, Rz; sense: the rest's bearing sense.
+    Returns (verdict, rows)."""
     rows = []
     if rest_st == "active":
-        rows.append(("rest S", "contact reaction s*R", REST["s"] * s["Rz"], "> 0"))
-        N = REST["s"] * s["Rz"]
+        rows.append(("rest S", "contact reaction s*R", sense * s["Rz"], "> 0"))
+        N = sense * s["Rz"]
     else:
-        rows.append(("rest S", "separation s*u", REST["s"] * s["uz"], "> 0"))
+        rows.append(("rest S", "separation s*u", sense * s["uz"], "> 0"))
         N = Z
     T, u = s["Rx"], s["ux"]
     if shoe_st == "inactive":
         if rest_st == "active":
-            rows.append(("shoe S", "normal N = s*R_source (the source is active)", N,
+            rows.append(("shoe S", n_label(N, "normal N = s*R_source (the source is active)"), N,
                          "weak" if N.is_zero() else "inconsistent: an inactive friction support needs its source released"))
         else:
             rows.append(("shoe S", "normal N (source released)", N, "= 0"))
@@ -670,12 +683,12 @@ def judge(rest_st, shoe_st, s):
         rows.append(("shoe S", "normal N (source released)", N,
                      "inconsistent: with its source released the normal is 0, so it cannot stick or slide"))
     elif shoe_st == "stick":
-        rows.append(("shoe S", "normal N = s*R_source", N, "> 0"))
-        rows.append(("shoe S", "stick margin mu*N - |T|", MU * N - abs(T), "> 0"))
+        rows.append(("shoe S", n_label(N), N, "> 0"))
+        rows.append(("shoe S", "stick margin mu*N - |T|" if N > 0 else TRIAL_MARGIN, MU * N - abs(T), "> 0"))
     else:
         d, beta = parse_slide(shoe_st)
         check(f"slide force T = -d*mu*beta*R_source ({shoe_st})", T == -d * MU * beta * s["Rz"])
-        rows.append(("shoe S", "normal N = s*R_source", N, "> 0"))
+        rows.append(("shoe S", n_label(N), N, "> 0"))
         rows.append(("shoe S", f"derived-normal sign beta*R_source (beta = {beta:+d})", beta * s["Rz"], "> 0"))
         rows.append(("shoe S", f"slip d*u (d = {d:+d})", d * u, "> 0"))
     verdict = "strict"
@@ -695,22 +708,22 @@ def judge(rest_st, shoe_st, s):
     return verdict, rows
 
 
-def b_establishes(rest_st, shoe_st, u, r):
+def b_establishes(rest_st, shoe_st, u, r, sense=1):
     """Formulation-B predicate, written separately: the rest first, then the shoe."""
     ix, iz = gdof("S", "UX"), gdof("S", "UZ")
     if rest_st == "active":
-        if not (u[iz].is_zero() and r[iz] > 0):
+        if not (u[iz].is_zero() and sense * r[iz] > 0):
             return False
     else:
-        if not (r[iz].is_zero() and u[iz] > 0):
+        if not (r[iz].is_zero() and sense * u[iz] > 0):
             return False
         return shoe_st == "inactive" and r[ix].is_zero()
-    N = r[iz]
+    N = sense * r[iz]
     if shoe_st == "stick":
         return u[ix].is_zero() and abs(r[ix]) < MU * N
     if shoe_st.startswith("slide"):
         d, beta = parse_slide(shoe_st)
-        return beta * r[iz] > 0 and r[ix] == -d * MU * N and (d * u[ix]) > 0
+        return beta * r[iz] > 0 and r[ix] == -d * MU * beta * r[iz] and (d * u[ix]) > 0
     return False
 
 
@@ -741,10 +754,14 @@ CASES = [
     ("F2B-VAC-SLIDE-NEG", F(-10 ** 6), F(0), F(0), ("active", "slide-/b+"),
      "O1-VAC with no lateral load (added beyond the brief's three): the vacuum's axial contraction alone drives S toward the anchor, "
      "and the shoe slides -X on the normal the vacuum makes."),
+    ("F2B-VAC-LIFT", F(-10 ** 6), F(0), F(0), ("inactive", "inactive"),
+     "O-1 with the rest bearing in -Z (it bears on a negative reaction, s = -1), the shoe still taking its normal from it, and no nodal "
+     "load, at p = -1 MPa: the vacuum's contraction draws S down and away from the rest, which lifts off; the shoe's normal is 0 and it "
+     "is inactive. F-2b's lift-off under vacuum.", -1),
 ]
 
 
-def run_case(cid, p, px, pz, expected, description):
+def run_case(cid, p, px, pz, expected, description, sense=1):
     ep = eps_p(p)
     for x in (p, px, pz):
         check(f"{cid}: input {x} exact in binary64", F(float(x)) == x)
@@ -766,8 +783,8 @@ def run_case(cid, p, px, pz, expected, description):
                   (r[gdof("A", "UX")], r[gdof("A", "UZ")], r[gdof("A", "RY")]) == (FX, FZ, MY))
             others = [i for i in range(N_DOF) if i not in (gdof("A", "UX"), gdof("A", "UZ"), gdof("A", "RY"), ix, iz)]
             check(f"{cid} ({rest_st}, {shoe_st}): zero residual at every other DOF", all(r[i].is_zero() for i in others))
-            verdict, rows = judge(rest_st, shoe_st, sa)
-            check(f"{cid} ({rest_st}, {shoe_st}): the two predicates agree", (verdict == "strict") == b_establishes(rest_st, shoe_st, u, r))
+            verdict, rows = judge(rest_st, shoe_st, sa, sense)
+            check(f"{cid} ({rest_st}, {shoe_st}): the two predicates agree", (verdict == "strict") == b_establishes(rest_st, shoe_st, u, r, sense))
             e = {"states": {"rest S": rest_st, "shoe S": shoe_st}, "verdict": verdict,
                  "deciding quantities": [{"support": a, "quantity": qn, "required": side, **qp(v, "m" if ("separation" in qn or "slip" in qn) else "N")}
                                          for a, qn, v, side in rows]}
@@ -789,13 +806,14 @@ def run_case(cid, p, px, pz, expected, description):
                    "Pz at S": {"exact": str(pz), "value": float(pz), "unit": "N"}, "mu": str(MU)},
         "primitive_loads": [{"node": "S", "component": c_, "exact": str(v), "value": float(v), "unit": "N"}
                             for c_, v in (("FX", px), ("FZ", pz)) if v != 0],
+        "rest S bearing sense s": sense,
         "states": {"rest S": rest_st, "shoe S": shoe_st.split("/")[0]},
         "derived-normal sign beta": None if shoe_st in ("inactive", "stick") else shoe_st.split("/")[1],
         "assertion": "asserted",
         "standing": "established on the exact values: every deciding quantity lies strictly on its state's side",
         "deciding quantities": [{"support": a, "quantity": qn, "required": side, **qp(v, "m" if ("separation" in qn or "slip" in qn) else "N")}
                                 for a, qn, v, side in rows],
-        "normal N": qp(sa["Rz"] if rest_st == "active" else Z, "N"),
+        "normal N": qp(sense * sa["Rz"] if rest_st == "active" else Z, "N"),
         "tangential T": qp(sa["Rx"], "N"),
         "displacements": disp,
         "reactions": {"anchor A": {"FX": qp(FX, "N"), "FZ": qp(FZ, "N"), "MY": qp(MY, "N*m")},
@@ -828,6 +846,11 @@ def build():
     o1_lift_uz = QPi((F(509469, 5502400000),)) - QPi((F(286543, 2063400000),)) / PI
     check("O1-LIFT u_Z(S) equals O-1's printed value", uz_lift == o1_lift_uz)
     check("F2B-LIFT: u_Z(S) equals O1-LIFT's (the inactive shoe changes nothing vertical)", sols["F2B-LIFT"][0]["uz"] == o1_lift_uz)
+    # F2B-VAC-LIFT: with no nodal load and both supports free, S moves by the free field alone.
+    sv = sols["F2B-VAC-LIFT"][0]
+    check("F2B-VAC-LIFT: u(S) is the free vacuum contraction eps_p (1.3, 1.3), no rotation",
+          (sv["ux"], sv["uz"], sv["ry"]) == (QPi.of(epm1 * NODES["S"][0]), QPi.of(epm1 * NODES["S"][1]), Z))
+    check("F2B-VAC-LIFT: separation s*u_z(S) = 1053/95000000 m (s = -1)", -sv["uz"] == QPi.of(F(1053, 95000000)))
     check("F2B-LIFT: u_X(S) is the free expansion plus the weight's coupling",
           sols["F2B-LIFT"][0]["ux"] == ep10 * NODES["S"][0] + F_S[0][1] * F(-100))
     rz_vac, _ = rest_only(epm1, F(0))
@@ -872,7 +895,8 @@ def build():
             "members": ["A->B1 riser (straight)", "B1->B2 realized 90-degree bend, center (0.3, 1), R = 0.3 m, k = 2",
                         "B2->S run (straight)", "S->C run to the cap (straight)"],
             "anchor": "A, all DOF",
-            "supports": [{"id": "rest S", "node": "S", "dof": "UZ", "kind": "one_way", "bears": "on a positive reaction (s = +1)"},
+            "supports": [{"id": "rest S", "node": "S", "dof": "UZ", "kind": "one_way",
+                          "bears": "on a positive reaction (s = +1), except in F2B-VAC-LIFT, where it bears on a negative reaction (s = -1)"},
                          {"id": "shoe S", "node": "S", "dof": "UX", "kind": "friction", "mu": str(MU), "normal source": "rest S"}],
             "pressure": "one region over every member, transfers_to_wall at A and at C",
             "section": {"D": "1/5 m", "t": "1/100 m", "A_n": A_N.text() + " m^2", "I": I_S.text() + " m^4", "A_i": A_I.text() + " m^2",
@@ -883,7 +907,8 @@ def build():
         },
         "conventions": {
             "reaction": "support-on-pipe force at the DOF, global axes; the anchor's follows from global balance, the pressure loads being self-equilibrated",
-            "one-way": "s = +1; active: u = 0 and s*R > 0; inactive: R = 0 and s*u > 0",
+            "one-way": "bearing sense s (+1, or -1 in F2B-VAC-LIFT); active: u = 0 and s*R > 0; inactive: R = 0 and s*u > 0",
+            "trial normal": "N = s*R_source while the source is active and s*R_source > 0, else +0 (DEL-04-04). A rejected trial whose signed source reaction is not positive reports it as 'signed trial source reaction', not as N",
             "friction": "N = s*R of the rest while it is active, else 0; stick: u = 0 and mu*N - |T| > 0; slide d with sign beta: T = -d*mu*beta*R_rest, beta*R_rest > 0, d*u > 0; inactive: rest released and T = 0",
             "established": "every deciding quantity strictly on its state's side; a zero margin is weak and not established",
             "rotation": "RY positive turns Z toward X",
