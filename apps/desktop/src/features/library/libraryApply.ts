@@ -31,6 +31,8 @@ import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import type { UnitCatalog } from "../../services/unitCatalogService";
 import type { EditorOperationIntent, PreviewModel, ProvenanceRecord } from "../../types";
 import { draftIntent } from "../offline-proposal-intake/workflowSupport";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { LIBRARY_E_NU_NEEDS_NU, LIBRARY_G_NOT_COPIED } from "../../services/exactModelWords";
 
 export type ApplyLibraryKind = "material" | "section" | "component" | "hanger";
 export type MaterialMode = "e_nu" | "e_g";
@@ -368,7 +370,9 @@ type MaterialResult = { members: Record<string, unknown>; copies: Copy[]; notCop
 
 type DeriveG = (elasticModulus: number, unit: string, poissonRatio: number) => string;
 
-function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: MaterialMode, derivedG: DeriveG): MaterialResult {
+/** `exact`: the target is an exact-route document (cleanup C1). Only E/ν applies, and G is neither copied nor
+ * derived into the document: the route derives it from E and ν. */
+function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: MaterialMode, derivedG: DeriveG, exact = false): MaterialResult {
   const { copies, notCopied, stored } = materialValues(ctx, catalog);
   const e = copies.get("elastic_modulus");
   const g = copies.get("shear_modulus");
@@ -382,12 +386,14 @@ function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: Materi
   const storedG = stored.get("shear_modulus");
   if (mode === "e_nu") {
     if (!nu && storedNu) refuse("LIBRARY-APPLY-MEMBER-BLOCKED", `The record stores ν but it cannot be copied (${describeStored(storedNu)}). Fix or re-import the record's ν, or choose a different record.`);
-    if (!nu) refuse("LIBRARY-APPLY-MEMBER-MISSING", "E/ν mode needs poisson_ratio (ν), and the record has none. Choose E/G mode if the record provides G, or choose a record that provides ν.");
+    if (!nu) refuse("LIBRARY-APPLY-MEMBER-MISSING", exact ? LIBRARY_E_NU_NEEDS_NU : "E/ν mode needs poisson_ratio (ν), and the record has none. Choose E/G mode if the record provides G, or choose a record that provides ν.");
     if (nu!.unit !== "1") refuse("LIBRARY-APPLY-UNIT-UNRESOLVED", `Slot ${nu!.source} gives ν in unit ${nu!.unit}; ν must carry unit 1 (unit:one). Correct the unit in the library and re-import it, or choose a different record.`);
     members.constitutive_basis = "homogeneous_isotropic_E_nu_v1";
     members.poisson_ratio = nu!.value;
     used.push(nu!);
-    if (g) {
+    if (exact) {
+      if (g || storedG) notes.push(LIBRARY_G_NOT_COPIED);
+    } else if (g) {
       // A stored G is used as stored and never overwritten.
       members.shear_modulus = g.value;
       used.push(g);
@@ -446,7 +452,8 @@ export type InsertMaterialInput = { model: PreviewModel; document: Json; recordI
 export async function buildMaterialInsert(input: InsertMaterialInput): Promise<LibraryApplyPlan> {
   const ctx = await context("material", input.document, input.recordId);
   checkNewId(input.model, input.newId);
-  const result = materialMembers(ctx, input.catalog, input.mode, (await loadWasmEngine()).derivedShearModulusJson);
+  const exact = isExactPressureContract(input.model);
+  const result = materialMembers(ctx, input.catalog, exact ? "e_nu" : input.mode, (await loadWasmEngine()).derivedShearModulusJson, exact);
   const provenance = libraryProvenanceString("material", ctx.libraryId, ctx.recordId);
   const record = provenanceRecord(ctx, result.copies, null, result.notes);
   const payload = { id: input.newId, ...result.members, label: result.members.label ?? input.newId, provenance, provenance_record: record };
@@ -471,12 +478,15 @@ export async function buildMaterialApply(input: ApplyMaterialInput): Promise<Lib
   const target = input.model.materials?.find((material) => material.id === input.targetId);
   if (!target) refuse("LIBRARY-APPLY-TARGET-MISSING", `Material ${input.targetId} is not in the model. Select a material in the model and prepare the apply again.`);
   const current = target as unknown as Json;
+  // Cleanup C1: on an exact-route document only E/ν applies.
+  const exact = isExactPressureContract(input.model);
+  if (exact) input = { ...input, mode: "e_nu" };
   // ν is never discarded: E/G does not apply onto a material that holds ν (a
   // basis change stays possible through ordinary material editing).
   if (input.mode === "e_g" && current.poisson_ratio !== undefined) {
     refuse("LIBRARY-APPLY-NU-NOT-DISCARDED", `This material already has poisson_ratio (ν = ${shown((current.poisson_ratio as { value?: unknown } | undefined)?.value)}). Apply a record that provides ν in E/ν mode, or insert this record as a new material in E/G mode.`);
   }
-  const result = materialMembers(ctx, input.catalog, input.mode, (await loadWasmEngine()).derivedShearModulusJson);
+  const result = materialMembers(ctx, input.catalog, input.mode, (await loadWasmEngine()).derivedShearModulusJson, exact);
   const after: Record<string, unknown> = { ...result.members };
   // E/G on a material carrying the exact basis without ν removes the basis.
   if (input.mode === "e_g" && current.constitutive_basis !== undefined) after.constitutive_basis = null;

@@ -23,7 +23,7 @@ test("production dist serves the wasm engine and New blank succeeds", async ({ p
   await projectCommand(page, "new-blank");
   await confirmProjectUnits(page);
   await expect(page.getByTestId("local-project-message")).toContainText(
-    "Created blank local model document without fixture entities or external file copies."
+    "Created blank local model document without fixture entities, engineering values or external file copies."
   );
   await openWorkspaceSection(page, "loads");
   await expect(page.getByTestId("load-case-manager-summary")).toContainText(

@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";

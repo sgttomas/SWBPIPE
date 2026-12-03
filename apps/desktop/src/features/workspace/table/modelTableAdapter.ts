@@ -1,4 +1,6 @@
 import { coordinateError, type TableColumn } from "./tableState";
+import { enteredPoissonRatio } from "../../pressure-authoring/exactMaterialEntry";
+import { DERIVED_SHEAR_COLUMN_TITLE, POISSON_COLUMN_TITLE, POISSON_RATIO_REFUSAL } from "../../../services/exactModelWords";
 import type { EditorOperationIntent, EditorOperationObjectType, EntityRef, PreviewModel } from "../../../types";
 
 export type GridColumn = {
@@ -20,6 +22,10 @@ export type GridColumn = {
   /** why the column's default gives an empty cell no unit,
    * either the absent project key or a notice; the grid's refusal names it. */
   emptyUnit?: { missingKey: string | null; notice: string | null };
+  /** A column whose cell edits one member of a structured record: it forms the operation's before and after
+   * itself (unit none, dimensionless), as an exact-route material's Poisson's ratio does through the material's
+   * constitutive properties (cleanup C1). */
+  structured?: (row: GridRow, value: string) => { before: string; after: string };
 };
 
 export type GridRow = {
@@ -56,7 +62,8 @@ export function buildGridOperationIntent({
     : column.dimension === "dimensionless"
       ? value.trim() || "TBD"
       : JSON.stringify({ value: parseQuantityPayloadValue(value), unit });
-  const before = conditionSet ? (current ? JSON.stringify({ condition_set_ref: current }) : "not_present") : current;
+  const formed = column.structured?.(row, value);
+  const before = formed ? formed.before : conditionSet ? (current ? JSON.stringify({ condition_set_ref: current }) : "not_present") : current;
 
   return {
     operation_id: `op:grid-intent-${operationToken}`,
@@ -78,9 +85,9 @@ export function buildGridOperationIntent({
       field_label: column.label,
       field_path: column.fieldPath,
       before,
-      after,
-      unit,
-      dimension: column.dimension,
+      after: formed ? formed.after : after,
+      unit: formed ? "none" : unit,
+      dimension: formed ? "dimensionless" : column.dimension,
       source_note: `${interaction === "cell" ? "layout_table_cell" : "layout_grid_bulk_tabular"}; ${column.sourceNote}`
     },
     validation: {
@@ -140,18 +147,26 @@ export function nodeTableColumns(unit: string, review = false): TableColumn[] {
     ? { ...column, validate: undefined, equivalent: undefined } : column), textColumn("provenance", "Provenance")];
 }
 
-/** Materials edit existing quantities in their actual sibling unit. */
-export function materialTableColumns(review = false): TableColumn[] {
+/** Materials edit existing quantities in their actual sibling unit. On an exact-route document (`exact`) the
+ * grid asks for E and Poisson's ratio and shows G as derived, read only (cleanup C1). */
+export function materialTableColumns(review = false, exact = false): TableColumn[] {
   const text = (key: string, label: string): TableColumn => ({ key, label, unit: "", kind: "text",
     validate: review ? undefined : (value) => value.trim() ? undefined : "Enter text or explicitly enter TBD.",
     equivalent: review ? undefined : (before, after) => before === after.trim()
   });
-  return [text("label", "Label"), ...["elastic", "shear", "thermal"].map((key): TableColumn => ({
+  const quantity = (key: string): TableColumn => ({
     key, label: key === "elastic" ? "Elastic" : key === "shear" ? "Shear" : "Thermal", unit: "per-row entered unit", kind: "quantity",
     projectedSort: true, minWidth: 180,
     validate: review ? undefined : (value) => coordinateError(value) ?? (key !== "thermal" && Number(value) <= 0 ? "Enter a finite number greater than zero in the entered unit." : undefined),
     equivalent: review ? undefined : (before, after) => Number(before) === Number(after)
-  })), text("provenance", "Provenance")];
+  });
+  if (!exact) return [text("label", "Label"), ...["elastic", "shear", "thermal"].map(quantity), text("provenance", "Provenance")];
+  const poisson: TableColumn = { key: "poisson", label: POISSON_COLUMN_TITLE, unit: "1", kind: "text", minWidth: 120,
+    validate: review ? undefined : (value) => enteredPoissonRatio(value) === null ? POISSON_RATIO_REFUSAL : undefined,
+    equivalent: review ? undefined : (before, after) => Number(before) === Number(after)
+  };
+  const derived: TableColumn = { key: "shear-derived", label: DERIVED_SHEAR_COLUMN_TITLE, unit: "per-row entered unit", kind: "text", minWidth: 180 };
+  return [text("label", "Label"), quantity("elastic"), poisson, derived, quantity("thermal"), text("provenance", "Provenance")];
 }
 
 /** Section geometry stays engine-validated, including coupled OD/wall constraints. */

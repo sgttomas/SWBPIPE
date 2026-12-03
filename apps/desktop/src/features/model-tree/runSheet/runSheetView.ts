@@ -430,6 +430,7 @@ export function originText(origin: CellOrigin | undefined, absent?: boolean): st
     case "inherited": return `inherited from row ${origin.row}`;
     case "stored": return `inherited from pipe ${origin.pipe}`;
     case "derived": return `derived: ${origin.rule}`;
+    case "default": return "default";
     default: return "blank";
   }
 }

@@ -296,7 +296,7 @@ export async function projectCommand(page: Page, command: ProjectCommand, keyboa
 
 /**
  * W-17: New on the Project page and the File-menu command open the "New blank
- * project" dialog first (its starting model and units). Create accepts its selection (SI unless changed).
+ * project" dialog first (its units). Create accepts its selection (SI unless changed).
  * `keyboard` focuses Create and presses Enter, for tests that hold a pointer.
  */
 export async function confirmProjectUnits(page: Page, keyboard = false): Promise<void> {
@@ -432,4 +432,24 @@ export async function expectNotOfferedByView(page: Page, control: Locator): Prom
     await more.evaluate((button) => (button as HTMLButtonElement).click());
     await expect(menu).toHaveCount(0);
   }
+}
+
+/** Batch review's Validate (when its preview gate asks) and Apply for the one queued batch, as a person does it; a
+ * new load case on an exact-route document is such a batch (cleanup C1). */
+export async function applyQueuedBatch(page: Page): Promise<void> {
+  await openWorkspaceSection(page, "operations");
+  // The tab the Operations page was on, restored once the batch is applied, as a person returns to it.
+  const shown = page.locator('[data-testid^="operation-tab-"][aria-pressed="true"]');
+  const previous = await shown.count() ? await shown.first().getAttribute("data-testid") : null;
+  const tab = page.getByTestId("operation-tab-review");
+  if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+  const entry = page.locator('article[data-testid^="batch-"]:not([data-retired="true"])').first();
+  await expect(entry).toBeVisible();
+  const key = (await entry.getAttribute("data-testid"))!.slice("batch-".length);
+  const apply = page.getByTestId(`apply-batch-${key}`);
+  if (await page.getByTestId(`preview-required-${key}`).count()) await page.getByTestId(`validate-batch-${key}`).click();
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  await expect(page.getByTestId("batch-review-message")).toContainText("Batch applied once");
+  if (previous && previous !== "operation-tab-review") await page.getByTestId(previous).click();
 }

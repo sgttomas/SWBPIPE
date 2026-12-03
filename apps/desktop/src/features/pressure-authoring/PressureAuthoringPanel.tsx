@@ -8,6 +8,7 @@ import type { EntityRef, PreviewModel } from "../../types";
 import { VirtualMultiTargetPicker } from "../workspace/VirtualTargetPicker";
 import { carriedShearModel, DEFAULT_SHEAR_MODEL, documentShearModel, isPressureV3, isShearModel, PRESSURE_V3, pressureProfileTarget, SHEAR_MODEL_CHOICES, shearModelClause, SHEAR_MODEL_LABEL, type ShearModel } from "./pressureContract";
 import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
+import { CASE_NO_PRESSURE_FACT, PRESSURE_PROFILE_LEAD } from "../../services/exactModelWords";
 import { CopyFromCase } from "../load-cases/BulkFillControls";
 import { copyPressureRegions } from "../load-cases/bulkFill";
 
@@ -86,9 +87,9 @@ function CreateExactMaterial(props: RichFormProps) {
 export function pressureProfileLine(model: RichFormProps["model"]): string | null {
   if (!isPressureV3(model)) return null;
   const selected = documentShearModel(model);
-  if (!selected) return "Pressure is activated.";
+  if (!selected) return PRESSURE_PROFILE_LEAD;
   const clause = shearModelClause(selected);
-  return `Pressure is activated. ${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
+  return `${PRESSURE_PROFILE_LEAD} ${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
 }
 /** What an activated document still lacks before it will solve, from the facts the activation gate (a corrosion
  * allowance on every section), the regions editor (a case's pressure_regions, an explicit [] included) and the
@@ -119,7 +120,7 @@ export function pressureRegionsCountLine(model: RichFormProps["model"]): string 
 export function pressureRegionsFact(loadCase: RichFormProps["model"]["load_cases"][number]): string {
   const regions = loadCase.pressure_regions;
   if (regions === undefined) return "This case has not been given pressure regions.";
-  if (regions.length === 0) return "This case has no pressure regions.";
+  if (regions.length === 0) return CASE_NO_PRESSURE_FACT;
   return `${regions.length} pressure region${regions.length === 1 ? "" : "s"}.`;
 }
 export const PRESSURE_REGION_DEFINITION = "A region is one unbranched, equal-bore run of pipe (and any inline expansion-joint connector) between its two terminals, changing direction only at realized bends.";

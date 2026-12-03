@@ -4,7 +4,7 @@
 // suggests no section, material, orientation, radius or k; every value is
 // typed, inherited from a typed value, read from a stored record, or derived by
 // a stated rule.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
 import { useHandOver, type HandOverAttempt } from "../../workspace/handOvers";
 import { computeModelHash } from "../../../services/hashService";
 import { validateOperationBatch, type OperationBatch } from "../../../services/operationBatchService";
@@ -16,8 +16,10 @@ import { ContextMenu, isContextMenuKey, keyboardMenuRequest, type ContextMenuEnt
 import type { ViewportViewCommand } from "../../viewport/viewportSelection";
 import { mapOutcomeToRows } from "./runSheetBatch";
 import { adoptCurrentValues, applySessionEvent, currentEntry, reconcileRunSheet, removeRowFromSheet, type RunSheetState } from "./runSheetLedger";
-import { KIND_CODES, MESSAGES, QUANTITY_COLUMNS, SUPPORT_CODES, reservedOperationIds, type PipeNumberFrom, type QuantityColumn, type RunSheetFinding, type RunSheetNumbering } from "./runSheetModel";
+import { KIND_CODES, MESSAGES, QUANTITY_COLUMNS, SECTION_ALLOWANCE_COLUMNS, SUPPORT_CODES, reservedOperationIds, type PipeNumberFrom, type QuantityColumn, type RunSheetFinding, type RunSheetNumbering } from "./runSheetModel";
 import { CENTER_OF_GRAVITY_CONVENTION } from "../../component-creation/componentIntent";
+import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
+import { SECTION_ALLOWANCE_SHEET_NOTE } from "../../../services/exactModelWords";
 import { SIF_HINT } from "../../bend-authoring/BendAuthoringForms";
 import { componentField } from "./runSheetComponents";
 import type { RunSheetStore } from "./runSheetStore";
@@ -71,7 +73,11 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     ? sheetView({ state, statuses: store.statuses, model, conversions, reservedIds, engineRefusals: engine.refusals, lookup: store.lookup })
     : baseView, [baseView, engine, version, state, store.statuses, model, conversions, reservedIds, store.lookup]);
   const [shownGroups, setShownGroups] = useState<Readonly<Record<SheetColumnGroup, boolean>>>({ sectionExtras: false, idsAndSources: false, componentDetails: false });
-  const columns = useMemo(() => SHEET_COLUMNS.filter((column) => !column.group || shownGroups[column.group]), [shownGroups]);
+  // Cleanup C1: on an exact-route document a pipe's corrosion allowance and mill tolerance are shown whatever the
+  // Section extras toggle, since the sheet prefills them with the product's default and the person's Apply writes it.
+  const exactRoute = isExactPressureContract(model);
+  const alwaysShown = useCallback((column: SheetColumn) => exactRoute && (SECTION_ALLOWANCE_COLUMNS as readonly string[]).includes(column.key), [exactRoute]);
+  const columns = useMemo(() => SHEET_COLUMNS.filter((column) => !column.group || shownGroups[column.group] || alwaysShown(column)), [shownGroups, alwaysShown]);
   const [focus, setFocus] = useState<Address | null>(null);
   const [editing, setEditingState] = useState<Editing | null>(null);
   // The edit being finished is taken once: Enter or Tab finish it, and the
@@ -157,8 +163,8 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     setShownGroups((current) => ({ ...current, [group]: !current[group] }));
     if (!hiding || !focus) return;
     const at = SHEET_COLUMNS.findIndex((column) => column.key === focus.column);
-    if (SHEET_COLUMNS[at]?.group !== group) return;
-    const visible = (column: SheetColumn) => !column.group || (column.group !== group && shownGroups[column.group]);
+    if (SHEET_COLUMNS[at]?.group !== group || alwaysShown(SHEET_COLUMNS[at])) return;
+    const visible = (column: SheetColumn) => !column.group || alwaysShown(column) || (column.group !== group && shownGroups[column.group]);
     const target = [...SHEET_COLUMNS.slice(0, at)].reverse().find(visible) ?? SHEET_COLUMNS.slice(at + 1).find(visible);
     if (target) setFocus({ rowKey: focus.rowKey, column: target.key });
   }
@@ -610,6 +616,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
         {" "}{CENTER_OF_GRAVITY_CONVENTION} Solver consumption is mechanics_geometry_only or not_solver_consumed; blank means undeclared.
         A stiffness scale is optional and requires its source reference.
       </p> : null}
+      {exactRoute ? <p className="run-sheet-note" role="note" data-testid="run-sheet-allowance-note">{SECTION_ALLOWANCE_SHEET_NOTE}</p> : null}
       <p className="run-sheet-note" data-testid="run-sheet-condition-set-note">
         Condition set: an existing set id{(model.condition_sets ?? []).length ? ` (${(model.condition_sets ?? []).map((set) => set.id).join(", ")})` : "; this model has none yet"}. Blank inherits like Material, and - means none; the sheet creates and suggests no set.
       </p>

@@ -15,6 +15,11 @@ import { isContextMenuKey, keyboardMenuRequest, pointerMenuRequest, type Context
 import { EntityContextMenu, type EntityCommandEnvironment } from "../workspace/contextMenu/EntityContextMenu";
 import type { ViewportViewCommand } from "../viewport/viewportSelection";
 import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { materialProjection } from "../pressure-authoring/PressureAuthoringPanel";
+import { derivedShearModulus, poissonRatioAdmitted, shownNumber } from "../pressure-authoring/exactMaterialEntry";
+import { stableJson } from "../model-data/modelDataIntents";
+import { DERIVED_SHEAR_COLUMN_TITLE, POISSON_COLUMN_TITLE } from "../../services/exactModelWords";
 import { buildGridOperationIntent, materialTableColumns, sectionTableColumns, nodeTableColumns, type GridColumn, type GridRow } from "../workspace/table/modelTableAdapter";
 import { quantityCellKey, useQuantitySortProjection } from "../workspace/table/quantitySortProjection";
 import { EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE } from "../workspace/outcomeWords";
@@ -1465,7 +1470,8 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
 }) {
   const sourceRows = useMemo(() => gridRows(model, family), [model, family]);
   const grid = useMemo(() => gridColumns(model, family), [model, family]);
-  const columns = useMemo(() => family === "sections" ? sectionTableColumns(review) : materialTableColumns(review), [review, family]);
+  const exactMaterials = isExactPressureContract(model);
+  const columns = useMemo(() => family === "sections" ? sectionTableColumns(review) : materialTableColumns(review, exactMaterials), [review, family, exactMaterials]);
   const quantities = useMemo(() => grid.filter((column) => column.quantity), [grid]);
   const rows: TableRow[] = useMemo(() => sourceRows.map((row) => ({ key: entityKey(row), label: row.id, searchText: row.searchText,
     cells: Object.fromEntries(grid.map((column) => {
@@ -1691,7 +1697,8 @@ function gridColumns(model: PreviewModel, entityType: GridEntityType, route: Uni
     return [
       scalarGridColumn("label", "Label", "label", "Material", "material label only"),
       quantityGridColumn("elastic", "Elastic", "elastic_modulus.value", "Material", "stress", ""),
-      quantityGridColumn("shear", "Shear", "shear_modulus.value", "Material", "stress", ""),
+      // Cleanup C1: an exact-route document's material is entered by E and ν; G is derived, shown, never entered.
+      ...(isExactPressureContract(model) ? [poissonGridColumn(), derivedShearGridColumn()] : [quantityGridColumn("shear", "Shear", "shear_modulus.value", "Material", "stress", "")]),
       quantityGridColumn(
         "thermal",
         "Thermal",
@@ -2056,6 +2063,39 @@ function conditionSetGridColumn(model: PreviewModel): GridColumn {
     ...scalarGridColumn("condition-set", "Condition set", "condition_set_ref", "Element", "condition set reference", "assign_condition_set"),
     options: ["", ...(model.condition_sets ?? []).map((set) => set.id)],
     optionLabel: (option) => option || "not stated"
+  };
+}
+
+/** An exact-route material's Poisson's ratio. Its edit is the material's constitutive properties with ν changed
+ * (the operation the material's E/ν form queues), so E, ν and G are judged together by the engine. */
+function poissonGridColumn(): GridColumn {
+  return {
+    ...scalarGridColumn("poisson", POISSON_COLUMN_TITLE, "constitutive_properties", "Material", "exact-route material Poisson's ratio"),
+    value: (gridRow) => {
+      const nu = (gridRow.raw as { poisson_ratio?: { value?: unknown } }).poisson_ratio?.value;
+      return typeof nu === "number" ? String(nu) : "TBD";
+    },
+    structured: (gridRow, value) => {
+      const current = materialProjection(gridRow.raw as object);
+      const entered = Number(value.trim());
+      return { before: stableJson(current), after: stableJson({ ...current, poisson_ratio: { value: Number.isFinite(entered) ? entered : value.trim(), unit: "1" } }) };
+    }
+  };
+}
+
+/** The exact-route material columns, for their tests. */
+export const exactMaterialGridColumns = { poisson: () => poissonGridColumn(), derivedShear: () => derivedShearGridColumn() };
+
+/** An exact-route material's G, derived from its E and ν; read only. */
+function derivedShearGridColumn(): GridColumn {
+  return {
+    ...readonlyGridColumn("shear-derived", DERIVED_SHEAR_COLUMN_TITLE, "shear_modulus.value", "Material"),
+    unit: (gridRow) => (gridRow.raw as { elastic_modulus?: { unit?: string } }).elastic_modulus?.unit ?? "",
+    value: (gridRow) => {
+      const material = gridRow.raw as { elastic_modulus?: { value?: unknown }; poisson_ratio?: { value?: unknown } };
+      const e = material.elastic_modulus?.value, nu = material.poisson_ratio?.value;
+      return typeof e === "number" && typeof nu === "number" && e > 0 && poissonRatioAdmitted(nu) ? shownNumber(derivedShearModulus(e, nu)) : "TBD";
+    }
   };
 }
 

@@ -1122,7 +1122,7 @@
       click("toolkit-entry"); await sleep(300); click("toolkit-properties.material");
       await waitFor("material form", () => byTestId("create-material-id"), 10000);
       fillAny("create-material-id", blank.material); fillAny("create-material-label", "Invented steel");
-      fillAny("create-material-elastic", String(blank.elastic_modulus_pa)); fillAny("create-material-shear", String(blank.shear_modulus_pa));
+      fillAny("create-material-elastic", String(blank.elastic_modulus_pa)); fillAny("create-material-poisson", String(blank.poisson_ratio));
       fillAny("create-material-provenance", blank.provenance);
       click("queue-create-material-intent");
       await applyQueued("material");
@@ -1160,7 +1160,8 @@
       fillAny("load-manager-create-load-kind", "primitive_user_load"); fillAny("load-manager-create-load-status", "preview_only");
       fillAny("load-manager-create-load-provenance", blank.provenance);
       click("queue-create-load-case-intent");
-      await applyQueued("load case");
+      // On the exact-route blank a new case is one batch: its create and its empty region list (cleanup C1).
+      await applyQueuedBatch("load case");
       await showSection("loads");
       await pickTarget("load-manager-create-primitive-load-case", blank.load_case);
       fillAny("load-manager-create-primitive-category", "concentrated_force");
@@ -1173,34 +1174,66 @@
       await applyQueued("tip force");
     });
     // The new document states Timoshenko: solved as authored, then set to shear deformation not included
-    // through Model settings as a person chooses it, so the solve and the save below are Euler-Bernoulli's.
+    // through Loads › Analysis settings as a person chooses it, so the solve and the save below are Euler-Bernoulli's.
     report.blank.solve_as_authored = await step("solve, as authored", () => solveCurrent("blank/as-authored", report.blank.project_id, blank.probe));
     report.blank.shear_not_included = await step("shear deformation: not included", () => chooseShear("blank/not-included", report.blank.project_id, "euler_bernoulli"));
     report.blank.solve = await step("solve", () => solveCurrent("blank", report.blank.project_id, blank.probe));
     report.blank.save = await step("save in place", () => saveInPlace("blank/save"));
   }
 
-  // Model settings' "Shear deformation in straight members": select the project, read the effective line, press
-  // the choice `value`, apply it, and read the line again. Returns what was pressed and what the control said.
+  // Loads › Analysis settings' "Shear deformation in straight members" on the exact-route blank (cleanup C1): read the
+  // profile line, choose the pressure profile and the shear model `value`, queue the profile, apply it, and read the
+  // line again. Returns what was chosen and what the line said.
   async function chooseShear(label, projectId, value) {
     const before = await shearEffective(label, projectId);
-    const choice = await waitFor(`${label}: choice`, () => { const radio = byTestId(`model-settings-shear-model-${value}`); return radio && !radio.disabled ? radio : null; }, 15000);
-    const pressed = choice.parentElement?.textContent ?? null;
-    choice.click();
-    await waitFor(`${label}: queued`, () => /queued for Review\/Apply/.test(text("model-settings-shear-model-notice") ?? "") ? true : null, 15000);
+    const settings = byTestId("load-manager-analysis-settings");
+    const profile = settings?.querySelector('select[aria-label="Pressure profile"]');
+    const shear = settings?.querySelector('select[aria-label="Shear deformation in straight members"]');
+    if (!profile || !shear) throw new Error(`${label}: no pressure profile or shear model control in Analysis settings`);
+    setValue(profile, "exact_pressure_v3");
+    setValue(shear, value);
+    const pressed = shear.selectedOptions?.[0]?.textContent ?? null;
+    const queue = await waitFor(`${label}: queue`, () => [...settings.querySelectorAll("button")].find((item) => item.textContent.trim() === "Queue pressure profile" && !item.disabled) ?? null, 15000);
+    queue.click();
+    await waitFor(`${label}: queued`, () => [...settings.querySelectorAll('[role="status"]')].some((item) => /Pressure profile queued for validation and review/.test(item.textContent)) ? true : null, 15000);
     const applied = await applyQueued(label);
     await shearEffective(label, projectId);
     // The line once it shows the change; if it never does, what it shows (the check judges it).
-    const after = await waitFor(`${label}: effective line changed`, () => { const now = byTestId("model-settings-shear-model-effective")?.textContent; return now && now !== before ? now : null; }, 15000)
-      .catch(() => byTestId("model-settings-shear-model-effective")?.textContent ?? null);
+    const after = await waitFor(`${label}: profile line changed`, () => { const now = text("pressure-profile-line"); return now && now !== before ? now : null; }, 15000)
+      .catch(() => text("pressure-profile-line"));
     return { pressed, before, after, applied };
   }
 
-  // The project's Model settings effective line for shear deformation, as the control shows it.
+  // The project's Analysis settings line for its pressure profile and shear model, as the Loads page shows it.
   async function shearEffective(label, projectId) {
     await ensureInspector();
     typedTreeRow("project", projectId)?.click();
-    return (await waitFor(`${label}: shear control`, () => byTestId("model-settings-shear-model-effective"), 15000)).textContent;
+    await showSection("loads");
+    const settings = await waitFor(`${label}: analysis settings`, () => byTestId("load-manager-analysis-settings"), 15000);
+    if (!settings.open) settings.querySelector("summary")?.click();
+    return (await waitFor(`${label}: profile line`, () => byTestId("pressure-profile-line"), 15000)).textContent;
+  }
+
+  // Batch review's own Validate (when its preview gate asks) and Apply for the one live batch, as applyQueued does for
+  // a single change.
+  async function applyQueuedBatch(label) {
+    await showOperations();
+    const entry = await waitFor(`${label}: batch`, () => [...document.querySelectorAll('article[data-testid^="batch-"]')].find((item) => item.getAttribute("data-retired") !== "true") ?? null, 15000);
+    const key = entry.getAttribute("data-testid").slice("batch-".length);
+    if (byTestId(`preview-required-${key}`)) {
+      click(`validate-batch-${key}`);
+      await waitFor(`${label}: validated`, () => !byTestId(`preview-required-${key}`) && byTestId(`apply-batch-${key}`) && !byTestId(`apply-batch-${key}`).disabled ? true : null, 30000);
+    }
+    const before = text("batch-review-message");
+    const apply = await waitFor(`${label}: apply`, () => { const item = byTestId(`apply-batch-${key}`); return item && !item.disabled ? item : null; }, 15000);
+    apply.click();
+    const shown = await waitFor(`${label}: applied`, () => {
+      const now = text("batch-review-message") ?? "";
+      if (now !== before && /refus|reject|fail|blocked/i.test(now)) throw Object.assign(new Error(`${label}: ${now}`), { hard: true });
+      return now !== before && now.includes("Batch applied") ? now : null;
+    }, 30000);
+    await closeSection();
+    return shown;
   }
 
   async function phaseOpenSolveSave(plan, report) {

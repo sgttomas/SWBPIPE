@@ -4,6 +4,7 @@ import type { EntityRef, PreviewModel } from "../../types";
 import { authoredPressureElongationCases, authoredShearModel, effectiveNodeProximityTolerance, pressurisedCasesNotIncluded } from "../model-settings/modelSettingsIntents";
 import { documentShearModel, SHEAR_MODEL_CHOICES } from "../pressure-authoring/pressureContract";
 import { SHEAR_MODEL_UNSTATED } from "../model-settings/ModelSettingsSection";
+import { SHEAR_MODEL_EXACT_WHERE } from "../../services/exactModelWords";
 import { PROJECT_UNIT_KEYS } from "../../services/projectService";
 import { storedProjectUnit } from "../project-units/projectUnitIntents";
 
@@ -65,7 +66,7 @@ export function modelSettingsValues(model: PreviewModel): string {
   const labelFor = (value: string) => SHEAR_MODEL_CHOICES.find((choice) => choice.value === value)?.label ?? value;
   const profileShear = documentShearModel(model);
   const shearLabel = exact
-    ? `${profileShear ? labelFor(profileShear) : "not stated"}, set by the pressure profile`
+    ? `${profileShear ? labelFor(profileShear) : "not stated"}, ${SHEAR_MODEL_EXACT_WHERE}`
     : shear === null
       ? SHEAR_MODEL_UNSTATED
       : labelFor(shear);

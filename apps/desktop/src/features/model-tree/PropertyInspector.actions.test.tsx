@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import { entityKey, type EntityKey } from "../workspace/selectionState";
@@ -403,7 +403,7 @@ describe("a warning that applies is on its closed line, without a press", () => 
     mount({ type: "project", id: model.project.id }, {}, model);
     const summary = line("Model settings").querySelector("summary")!;
     expect(line("Model settings")).not.toHaveAttribute("open");
-    expect(summary).toHaveTextContent("Shear deformation: Included (Timoshenko), set by the pressure profile");
+    expect(summary).toHaveTextContent("Shear deformation: Included (Timoshenko), set in Loads › Analysis settings");
     expect(summary).toHaveTextContent("Pressure elongation: off (default), not included in any load case");
   });
 

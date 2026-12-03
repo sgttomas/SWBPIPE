@@ -22,7 +22,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import referenceJson from "../../../../../fixtures/reference_system/reference_system.json";
-import { buildBlankLoadStateModelDocument, buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import * as previewService from "../../services/previewService";
 import { computeModelHash } from "../../services/hashService";
 import type { EntityRef, PreviewModel } from "../../types";
@@ -52,8 +53,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); RUN_SHEET_TIMING.engineCheckD
 useModelledVisibility();
 
 const reference = referenceJson as unknown as PreviewModel;
-/** The blank load/reference model's own members (projectService), for the document comparison. */
-const BLANK = buildBlankLoadStateModelDocument(new Date("2026-11-04T00:00:00Z"));
+/** The blank model's own members (projectService), for the document comparison. */
+const BLANK = buildBlankModelDocument(new Date("2026-11-04T00:00:00Z"));
 type Session = ReturnType<typeof useWorkspaceSession>;
 type AnyRecord = Record<string, unknown>;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -88,7 +89,7 @@ const ALLOWED_DIFFERENCES = [
 ] as const;
 
 /**
- * Document members the blank load/reference model carries. The run sheet's §4 now lists them too; the constant keeps its earlier name. They are not
+ * Document members the blank model carries. The run sheet's §4 now lists them too; the constant keeps its earlier name. They are not
  * records; the test asserts each is exactly the blank's, so the list cannot grow silently.
  */
 const DOCUMENT_DIFFERENCES_NOT_IN_3_14 = ["analysis_status", "data_boundary", "diagnostics"] as const;
@@ -225,7 +226,7 @@ function compareWithFixture(model: PreviewModel, where: string): number {
   expect(members, `${where}: document members`).toEqual(["analysis_status", "data_boundary", "diagnostics", "document_kind", "model_settings", "pressure_contract", "project", "schema_version"]);
   for (const key of members.filter((key) => key !== "project" && !(DOCUMENT_DIFFERENCES_NOT_IN_3_14 as readonly string[]).includes(key))) expect(document[key], `${where}: ${key}`).toEqual(fixtureDocument[key]);
   const { id, name, description, ...project } = model.project;
-  expect([id, name, description], `${where}: project (run sheet §4)`).toEqual([expect.stringMatching(/^project:blank-local-/), expect.stringMatching(/^Blank Local Load\/reference Model/), BLANK.project.description]);
+  expect([id, name, description], `${where}: project (run sheet §4)`).toEqual([expect.stringMatching(/^project:blank-local-/), BLANK.project.name, BLANK.project.description]);
   expect(project, `${where}: project.units`).toEqual({ units: reference.project.units });
   const blank = BLANK as unknown as AnyRecord;
   expect(document.analysis_status, `${where}: analysis_status (the blank's)`).toEqual(blank.analysis_status);
@@ -382,14 +383,13 @@ describe("the reference system entered from blank through the desktop's authorin
       fireEvent.click(inspector().getByRole("tab", { name: /^Properties$/ }));
     }
 
-    // Step units: Project page, New: the dialog's starting model set up for internal pressure, Preset SI, Create.
+    // Step units: Project page, New: the dialog, Preset SI, Create (the one blank is an exact-route document).
     // UI function: `requestBlankProject()`, the function the Project page's New calls; then the dialog typed.
     act(() => current.session.project.requestBlankProject());
     const dialog = await screen.findByTestId("project-units-dialog");
-    fireEvent.click(within(dialog).getByTestId("project-units-kind-load-state"));
     expect(within(dialog).getByTestId("project-units-preset")).toHaveValue("si");
     fireEvent.click(within(dialog).getByTestId("project-units-create"));
-    await waitFor(() => expect(model().project.name).toMatch(/^Blank Local Load\/reference Model/));
+    await waitFor(() => expect(model().project.name).toBe(BLANK.project.name));
     expect(model().pressure_contract).toEqual({ version: "3.0.0", mode: "exact_pressure_v3", shear_model: "timoshenko_annulus_energy_v1" });
     expect(model().project.units).toEqual(reference.project.units);
 

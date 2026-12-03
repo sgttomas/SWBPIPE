@@ -612,7 +612,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await start(kind);
       await newBlank();
       expect(h.session.model.model!.project.id).toMatch(BLANK);
-      ends("verified", "Created blank local model document without fixture entities or external file copies.");
+      ends("verified", "Created blank local model document without fixture entities, engineering values or external file copies.");
     }, 30_000);
 
     it("the blank model's hash could not be computed: nothing dispatched, not created (F1)", async () => {

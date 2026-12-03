@@ -405,25 +405,37 @@ const exactDocument = JSON.parse(readFileSync(exactPath, "utf8"));
 const BLANK = {
   anchor: "node:W4-A", tip: "node:W4-B", material: "material:w4-steel", pipe: "pipe:W4-1", support: "support:W4-A",
   load_case: "load:W4", provenance: "invented_synthetic_native_smoke_input",
-  elastic_modulus_pa: 200e9, shear_modulus_pa: 77e9, length_m: 3, outside_diameter_m: 0.168, wall_m: 0.007, force_n: 350,
+  // The blank is an exact-route document (cleanup C1): the material is entered by E and Poisson's ratio. nu is
+  // E/(2G) - 1 for the G of 77e9 Pa this smoke entered before, so the model is the one Lane A solved on the exact
+  // route (cleanup-plan part B, the W-4 cantilever); the pipe's corrosion allowance and mill tolerance are applied
+  // as the form prefills them (0), which do not enter stiffness (DEL-05-03, section bases).
+  elastic_modulus_pa: 200e9, poisson_ratio: 0.2987012987012987, length_m: 3, outside_diameter_m: 0.168, wall_m: 0.007, force_n: 350,
   probe: "result:disp:node-W4-B"
 };
-// Euler-Bernoulli cantilever tip deflection in mm (the pressure-free route's straight member).
+// The shear modulus the exact route derives from the entered E and nu (DEL-05-03): G = E / (2(1 + nu)).
+const blankShearModulusPa = BLANK.elastic_modulus_pa / (2 * (1 + BLANK.poisson_ratio));
+// Euler-Bernoulli cantilever tip deflection in mm (a straight member with shear deformation not included).
 const blankInertia = (Math.PI / 64) * (BLANK.outside_diameter_m ** 4 - (BLANK.outside_diameter_m - 2 * BLANK.wall_m) ** 4);
 const blankTipMm = (BLANK.force_n * BLANK.length_m ** 3) / (3 * BLANK.elastic_modulus_pa * blankInertia) * 1000;
 // The same tip with shear deformation included, as a new document states it (Timoshenko):
 // PL^3/3EI + PL/(kappa_E G A), with the energy-matched annular shear factor kappa_E as DEL-05-03
-// defines it, in its operation order, from the section's radii and nu = E/(2G) - 1 (n1 = 1 + nu = E/(2G)).
+// defines it, in its operation order, from the section's radii and the member's entered nu (n1 = 1 + nu).
 const blankShearFactor = (() => {
   const ro = BLANK.outside_diameter_m / 2, ri = BLANK.outside_diameter_m / 2 - BLANK.wall_m;
-  const n1 = BLANK.elastic_modulus_pa / (2 * BLANK.shear_modulus_pa), nu = n1 - 1;
+  const nu = BLANK.poisson_ratio, n1 = 1 + nu;
   const m = ri / ro, m2 = m * m, a = 1 + m2, b = 1 - m2;
   const c = (8 * nu + 14) * nu + 7;
   const D = c * (b * b) + 48 * (m2 * (n1 * n1));
   return (6 * (n1 * n1)) * (a * a) / D;
 })();
 const blankArea = Math.PI * ((BLANK.outside_diameter_m / 2) ** 2 - (BLANK.outside_diameter_m / 2 - BLANK.wall_m) ** 2);
-const blankTimoshenkoTipMm = blankTipMm + (BLANK.force_n * BLANK.length_m) / (blankShearFactor * BLANK.shear_modulus_pa * blankArea) * 1000;
+const blankTimoshenkoTipMm = blankTipMm + (BLANK.force_n * BLANK.length_m) / (blankShearFactor * blankShearModulusPa * blankArea) * 1000;
+// Analysis settings' line on the exact-route blank (apps/desktop/src/services/exactModelWords.ts PRESSURE_PROFILE_LEAD
+// with the shear model's clause), before and after the person changes the shear model.
+const BLANK_PROFILE_LINE = {
+  included: "Load cases can carry pressure regions. Shear deformation in straight members is included (Timoshenko).",
+  notIncluded: "Load cases can carry pressure regions. Shear deformation in straight members is not included (Euler–Bernoulli)."
+};
 const UNIT_KEYS = ["length", "force", "moment", "pressure", "stress", "temperature", "angle"];
 
 // Each launch's recorded outcome and judged failures, for summary.json.
@@ -707,16 +719,16 @@ const signedTimoshenkoTip = (observed) => {
   const blank = first.blank;
   check("from blank: New Blank Project opens the units dialog (SI, US customary, custom)", ["si", "us_customary", "custom"].every((preset) => blank?.unit_presets?.includes(preset)), blank?.unit_presets);
   check("from blank: node, material, pipe, support, load case and force authored through the GUI", blank?.steps?.length === 10, blank?.steps);
-  // As authored, a new document includes shear deformation in straight members (Timoshenko); Model settings then
-  // sets it to not included (Euler-Bernoulli), as a person chooses it, and the solve below is that document's.
+  // As authored, a new document includes shear deformation in straight members (Timoshenko); Loads › Analysis settings
+  // then sets it to not included (Euler-Bernoulli), as a person chooses it, and the solve below is that document's.
   const asAuthored = blank?.solve_as_authored;
   check("from blank, as authored: native solve completed, its proof bound to the session's project", asAuthored?.solve_job_summary?.includes("state=completed") && asAuthored.proof_project === blankId && asAuthored.solve_proof?.includes("identity=match"), asAuthored?.solve_job_summary);
   check(`from blank, as authored: tip deflection magnitude equals PL^3/3EI + PL/(kappa_E G A) = ${blankTimoshenkoTipMm} mm (kappa_E = ${blankShearFactor}) within 1e-9 relative`, withinTimoshenko(tipMm(asAuthored)), asAuthored?.probe_entered);
   check("from blank, as authored: tip uy = +(PL^3/3EI + PL/(kappa_E G A)), ux and uz zero", signedTimoshenkoTip(asAuthored), asAuthored?.components);
   const notIncluded = blank?.shear_not_included;
-  check("from blank: a new document states shear deformation included, and Model settings sets it to not included",
-    notIncluded?.before === "Effective: Included (Timoshenko)" && notIncluded.pressed === "Not included (Euler–Bernoulli)"
-      && notIncluded.after === "Effective: Not included (Euler–Bernoulli)", notIncluded);
+  check("from blank: a new document states shear deformation included, and Loads › Analysis settings sets it to not included",
+    notIncluded?.before === BLANK_PROFILE_LINE.included && notIncluded.pressed === "Not included (Euler–Bernoulli)"
+      && notIncluded.after === BLANK_PROFILE_LINE.notIncluded, notIncluded);
   const solved = blank?.solve;
   check("from blank: native solve completed, its proof bound to the session's project", solved?.solve_job_summary?.includes("state=completed") && solved.proof_project === blankId && solved.solve_proof?.includes("identity=match"), solved?.solve_job_summary);
   check("from blank: solver checks found no problem", solved?.standing?.startsWith("Numerical health: solver checks found no problem."), solved?.standing?.slice(0, 60));
@@ -919,13 +931,13 @@ for (const doc of documents) {
   const included = second.blank?.included;
   const solvedIncluded = included?.solve;
   const reopenedIncluded = included?.solve_reopened;
-  check("from blank, included: Model settings sets shear deformation from not included back to included",
-    included?.shear?.before === "Effective: Not included (Euler–Bernoulli)" && included.shear.pressed === "Included (Timoshenko)"
-      && included.shear.after === "Effective: Included (Timoshenko)", included?.shear);
+  check("from blank, included: Loads › Analysis settings sets shear deformation from not included back to included",
+    included?.shear?.before === BLANK_PROFILE_LINE.notIncluded && included.shear.pressed === "Included (Timoshenko)"
+      && included.shear.after === BLANK_PROFILE_LINE.included, included?.shear);
   check("from blank, included: native solve completed, its proof bound to the session's project", solvedIncluded?.solve_job_summary?.includes("state=completed") && solvedIncluded.proof_project === blankId && solvedIncluded.solve_proof?.includes("identity=match"), solvedIncluded?.solve_job_summary);
   check(`from blank, included: tip deflection magnitude equals PL^3/3EI + PL/(kappa_E G A) = ${blankTimoshenkoTipMm} mm within 1e-9 relative, along +Y only`, withinTimoshenko(tipMm(solvedIncluded)) && signedTimoshenkoTip(solvedIncluded), solvedIncluded?.components);
   check("from blank, included: Save Local Project saves in place without a prompt", included?.save && !included.save.prompted && included.save.message?.includes("Saved current project model snapshot"), included?.save?.message);
-  check("from blank, included, reopened: the stored document still states shear deformation included", included?.reopened_effective === "Effective: Included (Timoshenko)", included?.reopened_effective);
+  check("from blank, included, reopened: the stored document still states shear deformation included", included?.reopened_effective === BLANK_PROFILE_LINE.included, included?.reopened_effective);
   check("from blank, included, reopened: solved, with the same rows, tip value and model hash as before the save", reopenedIncluded?.solve_job_summary?.includes("state=completed") && reopenedIncluded.solve_proof?.includes("identity=match") && solvedIncluded
     && reopenedIncluded.proof_rows === solvedIncluded.proof_rows && reopenedIncluded.probe_entered === solvedIncluded.probe_entered && reopenedIncluded.proof_model_sha256 === solvedIncluded.proof_model_sha256, `${reopenedIncluded?.proof_rows}; ${reopenedIncluded?.probe_entered}`);
   check(`from blank, included, reopened: tip deflection equals PL^3/3EI + PL/(kappa_E G A) = ${blankTimoshenkoTipMm} mm within 1e-9 relative, along +Y only`, withinTimoshenko(tipMm(reopenedIncluded)) && signedTimoshenkoTip(reopenedIncluded), reopenedIncluded?.components);

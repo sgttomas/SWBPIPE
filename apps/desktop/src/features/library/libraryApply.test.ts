@@ -565,3 +565,30 @@ describe("refusal messages name the cause and how to proceed", () => {
     }
   });
 });
+
+// Cleanup C1: on an exact-route document a library material applies by E and ν with its basis; G is neither copied
+// nor derived into the document (the route derives it), and E/G mode is not offered.
+describe("material insert on an exact-route document", () => {
+  async function exactBlank(): Promise<PreviewModel> {
+    const { buildBlankModelDocument } = await import("../../services/projectService");
+    return buildBlankModelDocument(new Date("2026-01-01T00:00:00Z"));
+  }
+
+  it("writes E, ν and the basis, stores no G (stored in the record or derived), and says G is not copied", async () => {
+    const model = await exactBlank();
+    const plan = await buildMaterialInsert({ model, document: materialLibrary([E(), NU(), G()]), recordId: "mat.invented.steel", newId: "material:ex", mode: "e_g", catalog });
+    const next = await apply(model, plan);
+    const material = next.materials!.find((item) => item.id === "material:ex")!;
+    expect(material.shear_modulus).toBeUndefined();
+    expect(material.poisson_ratio).toEqual({ value: 0.3, unit: "1" });
+    expect(material.constitutive_basis).toBe("homogeneous_isotropic_E_nu_v1");
+    expect(material.provenance_record!.verification_note).toContain("shear_modulus: not copied; this model derives G from E and ν.");
+    expect(plan.copied.map((row) => row.member)).not.toContain("shear_modulus");
+  });
+
+  it("refuses a record without ν, naming what to do on this model", async () => {
+    const model = await exactBlank();
+    await expect(buildMaterialInsert({ model, document: materialLibrary([E(), G()]), recordId: "mat.invented.steel", newId: "material:ex", mode: "e_nu", catalog }))
+      .rejects.toThrow("E/ν mode needs poisson_ratio (ν), and the record has none. Choose a record that provides ν, or enter the material's E and ν in Create Material.");
+  });
+});

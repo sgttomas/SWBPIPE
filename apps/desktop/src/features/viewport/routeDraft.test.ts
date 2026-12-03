@@ -334,3 +334,55 @@ describe("straight route draft", () => {
     }
   });
 });
+
+// Cleanup C1 (DEL-07-03 REQ-010): on an exact-route document the pipe and route tools carry the pipe's corrosion
+// allowance and mill tolerance, prefilled with the product's default (0) and written as the person leaves them.
+describe("a pipe's corrosion allowance and mill tolerance on the exact-route blank", () => {
+  async function exactBlankWithEnds() {
+    const { buildBlankModelDocument } = await import("../../services/projectService");
+    const model = buildBlankModelDocument(new Date("2026-01-01T00:00:00Z"));
+    model.nodes = [
+      { id: "node:C1-A", label: "A", position: { x: 0, y: 0, z: 0 }, provenance: "invented" },
+      { id: "node:C1-B", label: "B", position: { x: 3, y: 0, z: 0 }, provenance: "invented" }
+    ];
+    model.materials = [{ id: "material:C1", label: "Invented", constitutive_basis: "homogeneous_isotropic_E_nu_v1",
+      elastic_modulus: { value: 200e9, unit: "Pa" }, poisson_ratio: { value: 0.3, unit: "1" }, provenance: "invented" }];
+    return model;
+  }
+  const exactDraft = (model: Awaited<ReturnType<typeof exactBlankWithEnds>>, corrosionAllowance: string, millTolerance: string): RouteDraft => ({
+    ...draft(model as never), startNodeId: "node:C1-A", existingEndNodeId: "node:C1-B",
+    pipe: { ...draft(model as never).pipe, materialId: "material:C1", corrosionAllowance, millTolerance }
+  });
+
+  it("writes the prefilled zeros with the pipe, and the engine admits them", async () => {
+    const model = await exactBlankWithEnds();
+    const built = buildRouteSubmission(model, [], exactDraft(model, "0", "0"), 1, "length=passed");
+    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
+    const after = JSON.parse(built.submission.intent.change.after);
+    expect(after.section).toEqual({
+      outside_diameter: { value: 0.168, unit: "m" }, wall_thickness: { value: 0.007, unit: "m" },
+      mill_tolerance: { value: 0, unit: "m" }, corrosion_allowance: { value: 0, unit: "m" }
+    });
+    const outcome = await applyModelOperation(model, built.submission.intent, await computeModelHash(model));
+    expect(outcome.diagnostics.filter((item) => item.severity === "blocking")).toEqual([]);
+    expect((outcome.applied_model as typeof model).pipe_segments[0].section.corrosion_allowance).toEqual({ value: 0, unit: "m" });
+  });
+
+  it("never turns a cleared entry into zero: it is sent as entered, and the engine refuses it", async () => {
+    const model = await exactBlankWithEnds();
+    const built = buildRouteSubmission(model, [], exactDraft(model, "", "0"), 1, "length=passed");
+    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
+    expect(JSON.parse(built.submission.intent.change.after).section.corrosion_allowance).toEqual({ value: "TBD", unit: "m" });
+    const outcome = await applyModelOperation(model, built.submission.intent, await computeModelHash(model));
+    expect(outcome.diagnostics.some((item) => item.severity === "blocking")).toBe(true);
+  });
+
+  it("writes neither member when the draft carries none (a document without the exact contract)", async () => {
+    const model = await loadPreviewModel();
+    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
+    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
+    const section = JSON.parse(built.submission.intent.change.after).section;
+    expect(section).not.toHaveProperty("corrosion_allowance");
+    expect(section).not.toHaveProperty("mill_tolerance");
+  });
+});

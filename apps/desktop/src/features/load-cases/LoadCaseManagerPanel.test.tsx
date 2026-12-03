@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
+import { buildBlankModelDocument } from "../../services/projectService";
+import type { OperationBatch } from "../../services/operationBatchService";
 import { chooseVirtualMultiTarget, chooseVirtualTarget } from "../../test-support/workspaceTestControls";
 import type { UnitCatalogRoute } from "../../services/unitCatalogService";
 import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
@@ -164,6 +166,25 @@ describe("LoadCaseManagerPanel load-case creation", () => {
     expect(JSON.parse(intent.change.after)).toEqual({
       id: "load:new case", label: "New case", kind: "primitive_user_load", status: "draft", provenance: "user_entered_local_preview", primitive_loads: []
     });
+  });
+
+  it("on an exact-route document queues New case as one batch: the create, then an empty region list (cleanup C1)", () => {
+    const model = buildBlankModelDocument(new Date("2026-01-01T00:00:00Z"));
+    const queue = vi.fn<(intent: EditorOperationIntent) => void>();
+    const batches = vi.fn<(batch: OperationBatch) => void>();
+    render(<LoadCaseManagerPanel model={model} onQueueIntent={queue} onQueueBatch={batches} onSelect={() => undefined} selection={{ type: "project", id: model.project.id }} />);
+    open("load-manager-new-case");
+    type("load-manager-create-load-id", "load:C1");
+    fireEvent.click(byId("queue-create-load-case-intent"));
+    expect(queue).not.toHaveBeenCalled();
+    expect(batches).toHaveBeenCalledOnce();
+    const batch = batches.mock.calls[0][0];
+    expect(batch.batch_id).toBe("batch:new-load-case:load:C1");
+    expect(batch.operations.map((operation) => [operation.target.ref, operation.change.change_kind, operation.change.field_path, operation.change.before, operation.change.after]))
+      .toEqual([
+        ["load:C1", "create_load_case", "load_cases", "not_present", expect.any(String)],
+        ["load:C1", "update_load", "pressure_regions", "not_present", "[]"]
+      ]);
   });
 
   it("refuses blank fields and existing ids with a reason", () => {
@@ -860,7 +881,7 @@ describe("LoadCaseManagerPanel layout", () => {
     // The selected case's sections, in order; a disclosure states what the case has and is open when it has content.
     const sections = within(byId("load-manager-selected-case")).getAllByTestId(/^load-case-section-/).map((section) => section.dataset.testid);
     expect(sections).toEqual(["load-case-section-case", "load-case-section-loads", "load-case-section-pressure", "load-case-section-hydrostatic-test", "load-case-section-conditions", "load-case-section-reference-state"]);
-    expect(byId("load-case-section-pressure")).toHaveTextContent("Pressure: none (declared empty)");
+    expect(byId("load-case-section-pressure")).toHaveTextContent("Pressure: no pressure (no pressure regions)");
     expect(byId("load-case-section-pressure")).not.toHaveAttribute("open");
     // DEL-05-01 REQ-014: a case that is not a test is closed and says so.
     expect(byId("load-case-section-hydrostatic-test")).toHaveTextContent("Hydrostatic test: not a test case");

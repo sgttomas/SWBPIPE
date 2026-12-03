@@ -23,7 +23,7 @@ It serves SOW-021 and SOW-077 under OBJ-006 (`execution/_Decomposition/SOFTWARE_
 **Terms the editors implement.**
 
 - *Editor.* A form or table that shows a record's members with their units and source, accepts the user's entries, and produces a structured operation. An editor holds a draft until the user queues it; the draft is transient.
-- *Material editor.* Entry of a material's constitutive basis, elastic and shear modulus, Poisson's ratio, an optional material-level thermal expansion coefficient, temperature-dependent tables and expansion laws, each with its source.
+- *Material editor.* Entry of a material's constitutive basis, elastic modulus and Poisson's ratio, with the shear modulus shown as derived from them (on an existing document without a pressure contract, the elastic and shear modulus), an optional material-level thermal expansion coefficient, temperature-dependent tables and expansion laws, each with its source.
 - *Section and component editors.* Entry of pipe-section dimensions and of component geometry, weight, centre of gravity, stiffness and user modifiers, with the user's source for each.
 - *Private library.* A user's own collection of material, section, component or hanger records, imported from a file, validated, and stored locally. A library is private unless the user states otherwise, and no library ships with the product.
 - *Hanger selection.* The user's manual choice of a record from an imported hanger library for a support. It sizes nothing; sizing is DEL-04-11's.
@@ -60,7 +60,7 @@ The project's own checks of REQ-011, VER-005's executable check among them, esta
 - **REQ-007** — A rule-pack reference shows its identity, version, checksum, source notice, redistribution status, required inputs and the findings for inputs that are missing.
 - **REQ-008** — Every edit is a structured operation that is validated, queued for review and applied on the user's Apply. No editor writes the model, a library or a rule pack by another route (PRD §5.3).
 - **REQ-009** — Drafts, selection and validation display are transient and are not written to the model document.
-- **REQ-010** — A value an editor needs and lacks is reported in place, with its class, before the edit is queued. No editor supplies an engineering default: a blank optional quantity is absent, and a quantity with a value and no unit, or a unit and no value, is refused (PRD §5.5).
+- **REQ-010** — A value an editor needs and lacks is reported in place, with its class, before the edit is queued. The product supplies an engineering value only as a stated default: it is shown to the person as a default in the form where they enter the thing, it is replaced by whatever the person enters, and it is written to the document only by the person's Apply, so the document holds an authored value. Nothing is supplied silently, and neither the reader nor the engine supplies a value for an absent member (DEL-02-01 REQ-015). The only such default is zero for a pipe's corrosion allowance and mill tolerance, prefilled wherever a person makes a pipe on an exact-route document. Otherwise a blank optional quantity is absent, and a quantity with a value and no unit, or a unit and no value, is refused (PRD §5.5).
 - **REQ-011** — Private materials, components, libraries and rule packs stay in user-controlled local storage and are marked private by default. No editor transmits them or writes them into a public example (PRD §20.3, FR-RULE-004).
 - **REQ-012** — Editor texts distinguish entered data, readiness to solve, readiness for a user-rule check and human review, and none states or implies code compliance (PRD §21.2).
 - **REQ-014** — *Rule-pack manager.* The user creates, opens, saves and deletes local rule packs, composes required inputs, load-case mappings, expressions, limits and warnings, sees the pack's validation findings for units, references and required fields, and generates and stamps its checksum (PRD §10.6).
@@ -72,7 +72,7 @@ The project's own checks of REQ-011, VER-005's executable check among them, esta
 
 ### Acceptance criteria
 
-- **AC-001** — For each of materials, sections, components, load cases, rule packs and libraries: a complete invented record entered through its editor queues an operation, changes nothing until Apply, and after Apply is stored with every entered value, unit and source exactly as entered. A record without a source is refused by name. No field of any editor is prefilled with an engineering value, and no editor text is a statement REQ-012 excludes.
+- **AC-001** — For each of materials, sections, components, load cases, rule packs and libraries: a complete invented record entered through its editor queues an operation, changes nothing until Apply, and after Apply is stored with every entered value, unit and source exactly as entered. A record without a source is refused by name. No field of any editor is prefilled with an engineering value other than a default REQ-010 admits, and no editor text is a statement REQ-012 excludes.
 - **AC-002** — For each route of OUT-002 (load case, primitive load, state, pressure region, hydrostatic test condition, combination, condition use, self-weight plan), valid and invalid entries are exercised through the operation engine: a valid entry produces the operations of its kind and nothing else; an entry with a wrong dimension, a missing unit or a missing required member is refused in place by name and queues nothing.
 - **AC-003** — A blank optional quantity is stored as absent; a half-entered quantity is refused before queueing; and the canonical hash of the model is unchanged by opening, drafting in or cancelling any editor.
 - **AC-004** — A rule pack composed in the manager with invented inputs, mappings, expressions and limits validates, is saved privately, reopens with the same content and checksum, and reports each unit, reference and required-field fault by name when one is introduced. A rule-pack reference shows the seven items of REQ-007.
@@ -88,7 +88,7 @@ The project's own checks of REQ-011, VER-005's executable check among them, esta
 **Method choices that define the editors.**
 
 - An editor builds an operation and the engine decides. A rule the engine has is not restated in the editor; where an editor refuses early, it uses the engine's check and shows the engine's code.
-- Absence is a value. A blank optional member is stored as absent, never as zero, false or a default.
+- Absence is a value. A blank optional member is stored as absent, never as zero, false or a default. A default REQ-010 admits is a value the person sees in the form and applies, not a blank.
 - Templates write structure, not numbers. A template may create the records a common pattern needs; every case, factor and basis in them is chosen by the user.
 - Code-specific content enters only as the user's data, in a material, a library or a rule pack the user owns.
 - Private by default: a library or rule pack is local and private until the user says otherwise.
@@ -100,11 +100,11 @@ The project's own checks of REQ-011, VER-005's executable check among them, esta
 - **VER-003** — Executable check (observes saved and reopened rule packs, their findings and checksums, and stored libraries and their findings): for AC-004 and AC-005.
 - **VER-004** — Comparison with a named reference (the operation engine's check of a combination, DEL-05-01's case resolution and its self-weight plan, each evaluated by the engine on the same invented model): compares what the editor shows, stores and queues, for AC-006, AC-007 and AC-008.
 - **VER-005** — Judgment by a named role (an independent security reviewer the owner arranges): examines where private library and rule-pack data are written and whether any path sends them out, for AC-011; with an executable check that observes file writes and network requests during editor use.
-- **VER-006** — Judgment by a named role (an independent reviewer who did not write the code): examines editor texts against PRD §21.2 and `docs/claims_registry.md`, and every field for a prefilled engineering value, for AC-001.
+- **VER-006** — Judgment by a named role (an independent reviewer who did not write the code): examines editor texts against PRD §21.2 and `docs/claims_registry.md`, and every field for a prefilled engineering value other than a default REQ-010 admits, and for that default's being shown as one, for AC-001.
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *Complete and sourced before fast.* Better is fewer inputs an analysis needs that the desktop cannot enter, and fewer that can be entered without a source, measured against the reference system's records. Entry is never made faster by a prefilled value, an inferred unit or a default basis.
+- **AX-001** — *Complete and sourced before fast.* Better is fewer inputs an analysis needs that the desktop cannot enter, and fewer that can be entered without a source, measured against the reference system's records. Entry is never made faster by a prefilled value other than a default REQ-010 admits, an inferred unit or a default basis.
 - **AX-002** — *Fewer steps for repeated data.* Better is less repeated typing for data that genuinely repeats across pipes, supports and cases, measured by the entries the reference system's loads take. No repetition control writes to the model directly or repeats a value the user did not enter.
 - **AX-003** — *Keep the user's data the user's.* Nothing that would make sharing or support easier justifies moving a private library or rule pack out of the user's storage, or bundling an example that is not invented.
 

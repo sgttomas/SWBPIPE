@@ -10,7 +10,7 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { computeModelHash } from "../../services/hashService";
 import { applyModelOperation, warmupOperationEngine } from "../../services/operationService";
-import { buildBlankLoadStateModelDocument } from "../../services/projectService";
+import { buildBlankModelDocument } from "../../services/projectService";
 import { MaterialConstitutiveForm, PressureAuthoringPanel } from "./PressureAuthoringPanel";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -24,7 +24,7 @@ beforeAll(async () => {
 it("creates RS-M1 with its thermal expansion coefficient exactly as the reference system records it", async () => {
   const expected = structuredClone(reference.materials![0]) as Record<string, unknown>;
   delete expected.temperature_points; delete expected.expansion_laws;
-  const model = buildBlankLoadStateModelDocument(new Date("2026-10-31T00:00:00Z"));
+  const model = buildBlankModelDocument(new Date("2026-10-31T00:00:00Z"));
   const queue = vi.fn(); render(<PressureAuthoringPanel model={model} selection={{ type: "load", id: "" }} onQueueIntent={queue} />);
   change("Exact material ID", "material:RS-M1"); change("Exact material label", "RS-M1 invented carbon-steel-like material");
   change("Constitutive basis", "homogeneous_isotropic_E_nu_v1");
@@ -42,7 +42,7 @@ it("adds RS-M1's coefficient to the existing material afterwards, to the same re
   const expected = structuredClone(reference.materials![0]) as Record<string, unknown>;
   delete expected.temperature_points; delete expected.expansion_laws;
   const { thermal_expansion_coefficient: alpha, ...withoutAlpha } = expected;
-  let model = buildBlankLoadStateModelDocument(new Date("2026-10-31T00:00:00Z"));
+  let model = buildBlankModelDocument(new Date("2026-10-31T00:00:00Z"));
   model = { ...model, materials: [withoutAlpha as NonNullable<PreviewModel["materials"]>[number]] };
   const queue = vi.fn(); render(<MaterialConstitutiveForm model={model} selection={{ type: "material", id: "material:RS-M1" }} onQueueIntent={queue} />);
   change("Thermal expansion coefficient value", "1.2e-5"); change("Thermal expansion coefficient unit", "1/K");

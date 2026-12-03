@@ -10,6 +10,7 @@
 // stored record, or derived by a stated rule (ids, labels, readouts).
 import { convertDisplayQuantities, type DisplayQuantityRequest } from "../../../services/displayQuantityService";
 import { trimLikeRust } from "../../../services/rustTrim";
+import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
 import type { PreviewModel } from "../../../types";
 import type { ComponentDraft } from "../../component-creation/componentIntent";
 import { SIF_PAIR_REFUSAL, directionalPair } from "../../bend-authoring/BendAuthoringForms";
@@ -47,6 +48,8 @@ export const QUANTITY_COLUMNS: Readonly<Record<QuantityColumn, { label: string; 
 export const OPTIONAL_SECTION_COLUMNS = [
   "insulationThickness", "insulationDensity", "contentsDensity", "materialDensity", "millTolerance", "corrosionAllowance",
 ] as const satisfies readonly QuantityColumn[];
+/** The section members an exact-route document's pipe carries from the product's default (cleanup C1). */
+export const SECTION_ALLOWANCE_COLUMNS = ["millTolerance", "corrosionAllowance"] as const satisfies readonly QuantityColumn[];
 /** §2.1 The cells that inherit. */
 export const INHERITING_CELLS = ["section", "od", "wall", "material", "conditionSet", "orientation", ...OPTIONAL_SECTION_COLUMNS, "bendRadius"] as const;
 export type InheritingCell = typeof INHERITING_CELLS[number];
@@ -152,6 +155,9 @@ export type CellOrigin =
   | { kind: "inherited"; row: number }
   | { kind: "stored"; pipe: string }
   | { kind: "derived"; rule: string }
+  /** Cleanup C1: the product's default (zero) for a pipe's corrosion allowance and mill tolerance on an
+   * exact-route document, shown in the cell and written by the person's Apply (DEL-07-03 REQ-010). */
+  | { kind: "default" }
   | { kind: "blank" };
 /** A resolved cell. `absent` marks an optional member ended by `-`. */
 export type ResolvedCell<T> = { value?: T; absent?: true; origin: CellOrigin; error?: RunSheetFinding };
@@ -532,6 +538,7 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
   const numberingFinding = numberingProblem(numbering);
   if (numberingFinding) blockers.push({ rule: "numbering", message: numberingFinding });
 
+  const exactRoute = isExactPressureContract(model);
   const columnUnit = (column: QuantityColumn): string =>
     text(input.columnUnits?.[column]) || text(model.project?.units?.[QUANTITY_COLUMNS[column].dimension]);
   const storedNodes = new Map(model.nodes.map((node) => [node.id, node]));
@@ -643,6 +650,15 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
     for (const column of OPTIONAL_SECTION_COLUMNS) {
       const typed = quantity(column, true);
       if (typed) cells[column] = typed;
+    }
+    // Cleanup C1: on an exact-route document a pipe's corrosion allowance and mill tolerance start at the product's
+    // default, zero in the column's unit, wherever the sheet has no value for them; a typed value or `-` replaces it.
+    if (exactRoute) {
+      for (const column of SECTION_ALLOWANCE_COLUMNS) {
+        const cell = cells[column];
+        const unit = columnUnit(column);
+        if (cell.value === undefined && !cell.absent && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin: { kind: "default" } };
+      }
     }
     const materialTyped = enteredValue("material");
     if (materialTyped) cells.material = { value: materialTyped, origin: { kind: "entered" } };

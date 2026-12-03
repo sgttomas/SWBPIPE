@@ -279,7 +279,7 @@ describe("the gates after the precondition's wait (each with a held answer that 
     const result = await session();
     const { entry, applySpy, holds } = await waitingApply(result, "batch:retired", "12.5");
     // A new project retires every registration prepared on the earlier model and clears the queue.
-    await act(async () => { await result.current.project.handleCreateBlankLoadStateProject(); });
+    await act(async () => { await result.current.project.handleCreateBlankProject(); });
     await waitFor(() => expect(result.current.model.model!.project.id).not.toBe(reconnectModel().project.id));
     await holds();
     expect(applySpy).not.toHaveBeenCalled();

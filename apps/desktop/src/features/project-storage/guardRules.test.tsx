@@ -204,7 +204,7 @@ const COMMANDS: Command[] = [
   { name: "Open Most Recent Local Project", replacing: true, start: () => { menu("file.open-local"); return null; } },
   { name: "Open Model Document", replacing: true, start: () => { menu("file.open-model"); return null; } },
   { name: "New Blank", replacing: true, start: () => { menu("file.new-blank"); return null; } },
-  { name: "the blank load and reference model", replacing: true, start: () => { act(() => { session.project.requestBlankProject("load_state"); }); return null; } },
+  { name: "the Project page's New (requestBlankProject)", replacing: true, start: () => { act(() => { session.project.requestBlankProject(); }); return null; } },
   { name: "Open State", replacing: true, start: () => { act(() => { void session.project.history.openState(STATE.state_id); }); return null; } },
   { name: "a saved project's row", replacing: true, start: async () => { menu("file.list-local"); const row = await screen.findByTestId(`project-saved-open-${OTHER.project.id}`); await waitFor(() => expect(row).toBeEnabled()); fireEvent.click(row); return null; } },
   { name: "autosave recovery", replacing: true, start: async () => { autosaveListing.on = true; if (!screen.queryByTestId("autosave-recovery-open")) { menu("file.list-local"); fireEvent.click(await screen.findByTestId("project-recover-autosave")); } fireEvent.click(await screen.findByTestId("autosave-recovery-open")); return null; } },

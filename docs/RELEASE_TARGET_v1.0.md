@@ -59,13 +59,14 @@ results with".
   what a person can create: "Yes, retire it." It replaces "EX is extended and
   PF gets no pressure", under which PF stayed the route of a new blank model.
   What this requires:
-  - Today File > New Blank Project makes a PF model unless the person chooses
-    the one set up for internal pressure. Before the owner's first use it
-    makes an EX model and asks nothing about pressure; a case without pressure
-    states an empty list of pressure regions. How the section and material
-    values EX requires reach the document is decided with that change, under
-    DEL-02-01 REQ-015 and `docs/CONTRACT.md` OPS-K-DATA-2: no engineering
-    value is supplied silently.
+  - File > New Blank Project makes an EX model and asks nothing about
+    pressure; a new case states an empty list of pressure regions. The section
+    and material values EX requires reach the document as DEL-07-03 REQ-010
+    provides, under DEL-02-01 REQ-015 and `docs/CONTRACT.md` OPS-K-DATA-2: a
+    material form asks for the elastic modulus and Poisson's ratio, and a
+    pipe's corrosion allowance and mill tolerance are prefilled with zero,
+    shown as a default and written by the person's Apply; no engineering value
+    is supplied silently.
   - Nothing new is built on PF. A refusal that exists only on PF (LIM-016,
     LIM-034, LIM-044) is settled by PF's retirement, not by building on PF.
   - Before release EX admits what PF has that one route should have, including

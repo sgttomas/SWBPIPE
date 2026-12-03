@@ -117,6 +117,8 @@ import {
   type ViewportContextStatus,
   type ViewportRendererInfo
 } from "./viewportResource";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { CORROSION_ALLOWANCE_LABEL, MILL_TOLERANCE_LABEL, SECTION_ALLOWANCE_DEFAULT, SECTION_ALLOWANCE_FORM_NOTE } from "../../services/exactModelWords";
 import { createFigureMaterial, figureEdgeOutlineFor } from "./viewportFigureMaterial";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase, rotationGlyphAnchors } from "./deformationOverlay";
 import { DEFLECTION_PHASE_STEPS, DeflectedShapeControls, deflectionLabel, deflectionSummaryScale } from "./DeflectedShapeControls";
@@ -336,6 +338,9 @@ type PipeDraft = {
   lengthUnit: string;
   outsideDiameter: string;
   wallThickness: string;
+  /** Shown and written on an exact-route document only; start at the product's default, 0 (cleanup C1). */
+  corrosionAllowance: string;
+  millTolerance: string;
   yReferenceX: string;
   yReferenceY: string;
   yReferenceZ: string;
@@ -985,7 +990,9 @@ export function PipeViewport({
     pendingViewportIntents.length + 1,
     `length=${unitDimensionValidationStatus(unitCatalogRoute, nodeDraft.coordinateUnit, "length")}`
   );
-  const routeDraft = routeDraftFromState(pipeDraft, routeEndMode, newEndDraft);
+  // Cleanup C1: on an exact-route document a pipe is made with its corrosion allowance and mill tolerance.
+  const exactRoute = isExactPressureContract(model);
+  const routeDraft = routeDraftFromState(pipeDraft, routeEndMode, newEndDraft, exactRoute);
   const routeStartNode = model.nodes.find((node) => node.id === pipeDraft.from.trim());
   const routeBuild = buildRouteSubmission(
     model,
@@ -3660,6 +3667,31 @@ export function PipeViewport({
                 value={pipeDraft.wallThickness}
               />
             </label>
+            {exactRoute ? (
+              <>
+                <label>
+                  <span>{CORROSION_ALLOWANCE_LABEL}</span>
+                  <input
+                    aria-label={`New pipe ${CORROSION_ALLOWANCE_LABEL.toLowerCase()}`}
+                    data-testid="viewport-create-pipe-corrosion-allowance"
+                    inputMode="decimal"
+                    onChange={(event) => updatePipeDraft("corrosionAllowance", event.target.value)}
+                    value={pipeDraft.corrosionAllowance}
+                  />
+                </label>
+                <label>
+                  <span>{MILL_TOLERANCE_LABEL}</span>
+                  <input
+                    aria-label={`New pipe ${MILL_TOLERANCE_LABEL.toLowerCase()}`}
+                    data-testid="viewport-create-pipe-mill-tolerance"
+                    inputMode="decimal"
+                    onChange={(event) => updatePipeDraft("millTolerance", event.target.value)}
+                    value={pipeDraft.millTolerance}
+                  />
+                </label>
+                <p className="muted" data-testid="viewport-create-pipe-allowance-note">{SECTION_ALLOWANCE_FORM_NOTE}</p>
+              </>
+            ) : null}
             <label>
               <span>Length unit</span>
               <CompactSelect
@@ -3961,7 +3993,7 @@ function DraftReviewPreview({ review }: { review: FrozenDraftReview }) {
   );
 }
 
-function routeDraftFromState(pipe: PipeDraft, endMode: RouteEndMode, newEnd: NodeDraft): RouteDraft {
+function routeDraftFromState(pipe: PipeDraft, endMode: RouteEndMode, newEnd: NodeDraft, exactRoute = false): RouteDraft {
   return {
     startNodeId: pipe.from,
     endMode,
@@ -3973,6 +4005,7 @@ function routeDraftFromState(pipe: PipeDraft, endMode: RouteEndMode, newEnd: Nod
       materialId: pipe.material,
       outsideDiameter: pipe.outsideDiameter,
       wallThickness: pipe.wallThickness,
+      ...(exactRoute ? { corrosionAllowance: pipe.corrosionAllowance, millTolerance: pipe.millTolerance } : {}),
       lengthUnit: pipe.lengthUnit,
       yReferenceX: pipe.yReferenceX,
       yReferenceY: pipe.yReferenceY,
@@ -4043,6 +4076,8 @@ function emptyPipeDraft(lengthUnit: string): PipeDraft {
     lengthUnit,
     outsideDiameter: "",
     wallThickness: "",
+    corrosionAllowance: SECTION_ALLOWANCE_DEFAULT,
+    millTolerance: SECTION_ALLOWANCE_DEFAULT,
     yReferenceX: "",
     yReferenceY: "",
     yReferenceZ: "",
