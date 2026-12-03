@@ -1353,7 +1353,7 @@
             "model_sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "native_job_id": "invented-solve-job-1",
             "received_bytes_sha256": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
-            "received_result_sha256": "a5ed8dc6a78f9257ffdce55365ad93195c80784b942af600db576a0bee1e30ef",
+            "received_result_sha256": "855bacb10c98340cf5a611da5d8d4d5ade676f4e3a30b65ed37b2592d5f35657",
             "result_envelope_id": "result-envelope:run:preview-linear-static-001",
             "run_ref": "run:preview-linear-static-001",
             "semantic_contract_id": "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -1395,7 +1395,7 @@
             }
           ],
           "load_reference_states": null,
-          "received_result_sha256": "a5ed8dc6a78f9257ffdce55365ad93195c80784b942af600db576a0bee1e30ef",
+          "received_result_sha256": "855bacb10c98340cf5a611da5d8d4d5ade676f4e3a30b65ed37b2592d5f35657",
           "result_envelope_id": "result-envelope:run:preview-linear-static-001",
           "run_ref": "run:preview-linear-static-001",
           "semantic_contract_id": "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -1576,7 +1576,7 @@
             "model_sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "native_job_id": "invented-solve-job-1",
             "received_bytes_sha256": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
-            "received_result_sha256": "81c6c7ad0a99631721eefa6f653f6afb178b00ae18418c4381250f229a41b073",
+            "received_result_sha256": "9e230a6ca70fb7808f5bca2aa66ed67de444ca2b3b0918e628e9808912a382dd",
             "result_envelope_id": "result-envelope:run:preview-linear-static-001",
             "run_ref": "run:preview-linear-static-001",
             "semantic_contract_id": "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -1618,7 +1618,7 @@
             }
           ],
           "load_reference_states": "This result includes resolved load/reference states (reference configuration reference:installed; load cases load:L-100, load:L-200, load:L-300; history independent_equilibrium). Their published limitations are listed under Limitations.",
-          "received_result_sha256": "81c6c7ad0a99631721eefa6f653f6afb178b00ae18418c4381250f229a41b073",
+          "received_result_sha256": "9e230a6ca70fb7808f5bca2aa66ed67de444ca2b3b0918e628e9808912a382dd",
           "result_envelope_id": "result-envelope:run:preview-linear-static-001",
           "run_ref": "run:preview-linear-static-001",
           "semantic_contract_id": "openpipestress.result_semantics/0.3.0/pressure-3"
