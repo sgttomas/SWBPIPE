@@ -433,6 +433,42 @@ describe("the relaunch at e94b243977: Apply is never left below the Inspector's 
   });
 });
 
+describe("Agent 0's condition on 47's reveal: it never scrolls the edited field's label and control both out of view where the pane holds them with Apply", () => {
+  // Each element's place is given in the form's own coordinates and drawn at the pane's top (574 px) less its scroll, so
+  // the stand-in moves as a scrolled pane does: the field's label at 300-316, its control 318-340, the footer 345-445
+  // with Apply at 410-437. From the label's top to Apply's bottom is 137 px, which the 170 px pane can hold.
+  const placed: Record<string, [number, number]> = { "editor-intent-value": [318, 340], "apply-editor-intent-inline": [410, 437] };
+  const layout = () => {
+    const pane = () => document.querySelector<HTMLElement>('[data-testid="inspector-pane"]');
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const id = (this as HTMLElement).dataset?.testid;
+      const value = document.querySelector('[data-testid="editor-intent-value"]');
+      const at: [number, number] | null = id === "inspector-pane" ? null : id && placed[id] ? placed[id]
+        : this.tagName === "LABEL" && value && this.contains(value) ? [300, 340] : this.classList.contains("task-action-footer") ? [345, 445] : null;
+      const scroll = pane()?.scrollTop ?? 0;
+      const [top, bottom] = id === "inspector-pane" ? [574, 744] : at ? [574 + at[0] - scroll, 574 + at[1] - scroll] : [0, 0];
+      return { x: 0, y: top, top, left: 0, right: 0, bottom, width: 0, height: bottom - top, toJSON: () => ({}) } as DOMRect;
+    });
+    const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? 170 : 0;
+    });
+    return () => { rect.mockRestore(); client.mockRestore(); };
+  };
+  it("scrolled so Apply lies below the pane, the reveal moves the form only by Apply's overshoot, and the label and control stay in view", async () => {
+    const restore = layout();
+    try {
+      // At 220 px the pane shows the form's 220-390: the field is in view, Apply (to 437) is 47 px below it.
+      const { pane, scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")), 220);
+      expect(scrollTop()).toBe(220 + 47);
+      const label = screen.getByTestId("editor-intent-value").closest("label")!;
+      const inView = (element: Element) => { const box = element.getBoundingClientRect(); const frame = pane.getBoundingClientRect(); return box.top >= frame.top && box.bottom <= frame.bottom; };
+      expect(inView(screen.getByTestId("apply-editor-intent-inline"))).toBe(true);
+      expect(inView(label)).toBe(true);
+      expect(inView(screen.getByTestId("editor-intent-value"))).toBe(true);
+    } finally { restore(); }
+  });
+});
+
 describe("the findings' popover at the Inspector (Agent 0's ruling after the stopped last launch, (b))", () => {
   const several = refusedWith(finding("A", "a", "Do b."), finding("B", "b"), finding("C", "c"));
   it("with too little room under the cap, Details opens the findings in a popover anchored to the region; Escape returns to Details", async () => {
