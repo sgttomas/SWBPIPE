@@ -236,7 +236,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(projectUnconfirmed({ message: RAW, failure: RAW })).toMatchObject({
       line: "the project may or may not have been written. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.",
       code: "INGRESS-RAW-BODY-REQUIRED",
-      details: [RAW, "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024."]
+      details: [RAW, "Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024. When the project is opened, each of those written at or after the project's last save that holds a different model is offered, newest first."]
     });
     expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.");
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the copy \"Loop B\" may or may not have been saved. This window stayed on your model. After reloading, look for the copy.");
@@ -244,7 +244,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the new project \"Untitled\" may or may not have been stored. This window stayed on your model. After reloading, look for the new project.");
     expect(withDidNot(projectUnconfirmed({ message: RAW, failure: RAW }), "handoff").line).toBe("the project may or may not have been written. The handoff package was not saved. After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.");
     expect(WINDOW_CANNOT_WRITE).toBe("This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded.");
-    expect(RAW_BODY_AUTOSAVE).toBe("When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024.");
+    expect(RAW_BODY_AUTOSAVE).toBe("Recover autosave… in Appearance on the toolbar offers the autosaves kept, newest first, up to the newest 1,024. When the project is opened, each of those written at or after the project's last save that holds a different model is offered, newest first.");
   });
   // Commit 10 (second reader's finding 1; Agent 0: "A code is read only where the service puts it, never searched for in
   // the whole text"): an identifier that contains a code changes nothing.

@@ -257,9 +257,10 @@ export const RECOVER_CONTROL = { label: "Recover autosave…", place: "Appearanc
  * autosaveRecovery.ts; "Recover autosave…" passes no stored hash, so it offers every record listed, newest first,
  * `recoverAutosave`, useAutosave.ts). */
 export const RAW_BODY_AUTOSAVE = join(
-  "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model",
-  // Round one's B6 (Agent 0's words): the native listing holds the newest 1,024 (`MAX_LISTED_AUTOSAVES`).
-  `${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place} offers the autosaves kept, newest first, up to the newest 1,024`
+  // Round two's B4 (Agent 0's words): the Recover sentence first, with the native listing's newest 1,024
+  // (`MAX_LISTED_AUTOSAVES`); then the offer an open makes, from those listed, each in turn.
+  `${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place} offers the autosaves kept, newest first, up to the newest 1,024`,
+  "When the project is opened, each of those written at or after the project's last save that holds a different model is offered, newest first"
 );
 
 /** What an unconfirmed write's statement is built from (Agent 0: repaired where the statement is built, so that no caller
