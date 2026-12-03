@@ -309,11 +309,20 @@ const summary = () => screen.getByTestId("table-apply-outcome-details").querySel
 
 describe("the floor at a bounded table (Agent 0's ruling after the stopped last launch, (a))", () => {
   it("the region is never capped below its first line, Details and Close", async () => {
-    const restore = tableSizes(() => 120);
+    // The region as drawn with Details closed: its first line, Details and Close, 62 px.
+    const restore = tableSizes(() => 120, () => 62);
     try {
       await press(twoFindings, undefined, true);
-      // 120 - 29 - 32 - 36 - 1 = 22 px measured, under the floor of 18 + 18 + 26 = 62 px.
+      // 120 - 29 - 32 - 36 - 1 = 22 px measured, under the floor of 62 px.
       expect(tableCap()).toBe("62px");
+    } finally { restore(); }
+  });
+  it("round two, should-fix 1: the floor is the region as drawn, not its parts summed (Gemini's probe 3)", async () => {
+    // The parts sum to 18 + 18 + 26 = 62 px; the region draws 76 px (its padding, borders and gaps among them).
+    const restore = tableSizes(() => 120, () => 76);
+    try {
+      await press(twoFindings, undefined, true);
+      expect(tableCap()).toBe("76px");
     } finally { restore(); }
   });
   it("where the table leaves more than the floor, the cap is what it leaves, as before", async () => {

@@ -31,7 +31,8 @@ export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, 
     const measure = () => {
       const value = available();
       if (value === null) target.style.removeProperty(property);
-      else target.style.setProperty(property, `${Math.max(0, Math.floor(value))}px`);
+      // Rounded up (round two, should-fix 1): a floor that is not a whole number of pixels is never clipped by rounding.
+      else target.style.setProperty(property, `${Math.max(0, Math.ceil(value))}px`);
     };
     measure();
     const watched = observe();
@@ -42,22 +43,6 @@ export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, 
     // Measured again on the region's own changes, given by `deps`; the callbacks read refs.
   }, [active, ...deps]);
 }
-/**
- * Agent 0's ruling after the stopped last launch, (a): a capped region is never capped below its floor, what it needs
- * before any finding: its first line, the Details control and Close, with its own padding, borders and gaps. `closeBeside`
- * measures the form where Close sits at the end of Details' row (the Inspector, where the floor does not fit otherwise).
- */
-export function outcomeFloor(region: HTMLElement, closeBeside = false): number {
-  const style = getComputedStyle(region);
-  const edges = [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth].reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
-  const height = (element: Element | null) => element?.getBoundingClientRect().height ?? 0;
-  const line = height(region.querySelector(":scope > .apply-outcome-text"));
-  const summary = height(region.querySelector(":scope > .apply-outcome-details > summary"));
-  const close = height(region.querySelector(":scope > .apply-outcome-close"));
-  const rows = (closeBeside ? [line, Math.max(summary, close)] : [line, summary, close]).filter((value) => value > 0);
-  return edges + rows.reduce((sum, value) => sum + value, 0) + (parseFloat(style.rowGap) || 0) * Math.max(0, rows.length - 1);
-}
-
 /**
  * The floor as the region is drawn now (Agent 0's ruling after the Inspector-step launch at ef03fe1683): never summed from
  * its parts, which a layout does not always stack as they add up. With Details closed, the region's own content height

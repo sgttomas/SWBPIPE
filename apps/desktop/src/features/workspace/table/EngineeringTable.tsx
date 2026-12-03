@@ -9,7 +9,7 @@ import type { EntityKey } from "../selectionState";
 import { canSurfaceRevealNow } from "../surfaceReveal";
 import type { ApplyOutcome } from "../applyOutcome";
 import { notApplied } from "../applyOutcome";
-import { ApplyOutcomeRegion, outcomeFloor, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, drawnFloor, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
 import { applyOutcomeSaid, CELL_CHANGED } from "../outcomeWords";
 import {
   adjacentCell, capturedCellIsCurrent, sameCell,
@@ -504,6 +504,9 @@ export function EngineeringTable(props: Props) {
     const table = root.current;
     const region = table?.querySelector<HTMLElement>(":scope > .apply-outcome");
     if (!table || !region) return null;
+    // Round two, should-fix 1 (Agent 0's ruling where it said it applied): the floor is read from the region as drawn,
+    // its cap lifted for the reading, never summed from its parts.
+    table.style.removeProperty("--table-outcome-cap");
     const header = table.querySelector<HTMLElement>(".engineering-table-header-clip");
     let others = 0;
     for (const child of Array.from(table.children) as HTMLElement[]) {
@@ -513,7 +516,7 @@ export function EngineeringTable(props: Props) {
       others += child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }
     // Never below the region's floor, its first line, Details and Close (Agent 0's ruling after the stopped last launch).
-    return Math.max(table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1, outcomeFloor(region));
+    return Math.max(table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1, drawnFloor(region));
   }, () => root.current, [outcome?.seq, density]);
   // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
   // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
