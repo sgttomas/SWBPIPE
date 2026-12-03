@@ -3175,53 +3175,10 @@ ARC_REASON_TOKENS = [
 ]
 
 # Publication, traced by hand (HEADER scope; the test does not check it). Three states: traced reachable,
-# traced not published, unresolved. Only what was traced is recorded; every other code is unresolved.
-_NOT_PUBLISHED_TRACE = {
-    'state': 'traced_not_published',
-    'revision': ('traced at 81bab5c14 and confirmed by the assigner on main at 29226060d; the admission step read '
-                 'in the sources of 72854e1b0 (claude/diagnostic-code-table)'),
-    'entry_points_examined': ('the headless runner\'s retained entry: run_preview_model_value_with_retained_headless '
-                              '(core/runner/headless/src/lib.rs 745), which calls '
-                              'run_linear_static_preview_value_with_retained_headless (lines 776 to 779) and takes '
-                              'into_parts() of its output; and every non-test Rust caller of '
-                              'run_linear_static_preview_value_with_retained_direct, into_publication() and '
-                              'into_parts() found by name in core and in the desktop\'s native crate'),
-    'decisive_step': ('admission refuses the headless caller: the dispatch (core/product_physics/src/lib.rs 2875 to '
-                      '2896) calls retained_memory::admit, whose law_order (core/product_physics/src/'
-                      'retained_memory.rs 4006 to 4017) applies caller_clause first (lines 1200 to 1206, "D1.0: '
-                      'Direct only (D-2; U3 F-5: admit refuses Headless)"); the refused invocation takes the '
-                      'unchanged ordinary route (ordinary_dispatch, lib.rs 2898 to 2915) with no retained result, '
-                      'so no retained-precision successor is built on this route and the code is never constructed '
-                      'there; the ordinary envelope and the admission report are what the runner consumes'),
-    'conditional_discard': ('into_parts() (core/product_physics/src/lib.rs 2851) would drop a successor if one were '
-                            'ever produced on the headless route ("dropped here, never published"); on this route '
-                            'none is produced'),
-    'no_caller_found': ('no production caller of the Direct entry (run_linear_static_preview_value_with_retained_'
-                        'direct) and no caller of into_publication() was found outside tests. This is recorded as '
-                        '"no caller found" and not as "cannot reach a person"'),
-    'registered_build': ('the one registered build identity is the development and test one (core/product_physics/'
-                         'src/retained_memory.rs 1 to 8: "One production profile is registered ... the dev/test '
-                         'identity"); every other build is Stale and keeps the ordinary route'),
-    'not_read': ('the trace searched non-test Rust callers by name in core and in the desktop\'s native crate; the '
-                 'wasm packaging and the TypeScript side were not read'),
-    'recheck_when': ('any change to the callers named above, to admission\'s caller clause or law order, to the '
-                     'registered builds (REGISTERED_PROFILES), to into_parts() or into_publication(), or to how a '
-                     'retained-precision successor is published must prompt rechecking this entry'),
-}
-CONSTRUCTED_NOT_PUBLISHED = [
-    dict(code=code, constructed_at=where, **_NOT_PUBLISHED_TRACE) for code, where in [
-        ('combination_unresolved', 'core/product_physics/src/retained_wire.rs 2037, 2040, 2042 (combination_entry) and '
-         '2171 (serialize_combination_attempt): retained_precision.body.combinations[].reason.code'),
-        ('facade_certificate', 'core/product_physics/src/retained_wire.rs 2170 (serialize_combination_attempt) and 2291 '
-         '(serialize_attempt): retained_precision.body.combinations[].reason.code and .cases[].reason.code'),
-        ('kernel_refused', 'core/product_physics/src/retained_wire.rs 2292, published as code.0 at 2298 '
-         '(serialize_attempt): retained_precision.body.cases[].reason.code'),
-        ('kernel_unresolved', 'core/product_physics/src/retained_wire.rs 2292, published as code.0 at 2298 '
-         '(serialize_attempt): retained_precision.body.cases[].reason.code'),
-        ('source_unavailable', 'core/product_physics/src/retained_wire.rs 2275 (serialize_attempt): '
-         'retained_precision.body.cases[].reason.code'),
-    ]
-]
+# traced not published, unresolved. Only what was traced is recorded; every other code is unresolved. The five
+# codes traced as not published (the retained-precision serializer's reason codes) left the build with the
+# retained-precision route (R-1), and their traces with them; the trace is in this file's history.
+CONSTRUCTED_NOT_PUBLISHED = []
 
 # What repairing the test-code stripper found about the tool as committed on this branch until then.
 STRIPPER_FINDING = (
@@ -3257,9 +3214,7 @@ READ_FORMS = [
     'them), fields, labelled loops, brace-delimited macro invocations, if (its condition may be a block) with else '
     'if and else, while, for, loop, match, a method chain after a block, let and expression statements',
     'a module or item under cfg(any(test, feature = "..")), read as production (the conservative choice): '
-    'core/solver/frame_kernel/src/structural/retained/seeded.rs under mutation-controls and '
-    'exact_boundary/exact_operation_count.rs under exact-operation-count among them; seeded.rs adds sixteen '
-    'unclaimed literals (VK-F01 to VK-F17, VK-R02, VK-R28, VK-S1, VK-S2 and FK_SEEDED_FAULT)',
+    'exact_boundary/exact_operation_count.rs under exact-operation-count among them',
 ]
 
 # The producer shapes the scanner reads, each with the code its witness adds or removes, the `via` the

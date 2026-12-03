@@ -74,7 +74,8 @@ CI_READS = ('core/product_physics/src/**', 'core/solver/*/src/**', 'core/loads/*
 # position and its run-time value was pinned, is unsure (a witnessed mechanism is a model a user could correct).
 # 37 -> 39 (PR 272): CANDIDATE_MOVED and WEIGHT_SUPPORT_STATE_UNSUPPORTED each combine
 # an absent capability with malformed input; Agent 0 retained both classifications explicitly.
-UNSURE_PIN = 39
+# 39 -> 38 (R-1): kernel_refused left the build with the retained-precision serializer.
+UNSURE_PIN = 38
 # 52 -> 56 (review of d776be92e): LIM-003 and LIM-004 name their codes only partially, so those two count as
 # unnamed (finding F6); EXACT_COMBINATION_SOURCE_RECOVERY_EXCLUDED is reclassified an absent capability (F4);
 # HANGER_SIZING_INPUT_TOO_LARGE is newly found and classed one (F2). No refusal changed; the count was low.
