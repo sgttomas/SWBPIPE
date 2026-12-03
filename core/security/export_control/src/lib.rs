@@ -24,8 +24,15 @@
 //!   stricter screening of every enclosing object.
 //! - [`classify_export_item`]: one item's decision (`classifyExportItem`).
 //! - [`enforce_local_first_route`]: route admission on route metadata alone, and the catalogue.
+//! - [`control_fixed_member`] and [`merge_members`]: a counted member's decisions taken once per
+//!   distinct entry shape and counted per entry, for the row-scale members of a report input
+//!   (result rows, row references, result diagnostics) placed natively, and the control of the
+//!   whole input from its skeleton's and its members'. Each control states what it was decided
+//!   for ([`DecidedFor`]); a merge refuses any member decided for another request, record mode or
+//!   rule revision than the skeleton's, by the field that differs.
 //! - [`control_held_document`]: the one-leaf rule for a held HTML or print document, bound to the
-//!   SHA-256 of the exact bytes given, under the context and intent the caller's wrapper owns.
+//!   SHA-256 of the exact bytes given, under the context and intent the caller's wrapper owns;
+//!   [`HeldDocumentControl::admits`] lets out only those bytes, only under that same request.
 //! - [`RouteRule`]: the rule behind `open_pipe_stress_export_decision::ContentRule`.
 //!
 //! # What a caller relies on
@@ -62,6 +69,7 @@ mod classify;
 mod engine;
 mod held;
 mod member_path;
+mod members;
 mod record;
 mod rule;
 pub mod vocab;
@@ -71,7 +79,8 @@ pub use admission::{
     USER_RELEASE_ROUTE_ID,
 };
 pub use held::{control_held_document, HeldDocumentControl, HeldDocumentError};
-pub use member_path::{MemberPath, MemberPathError, Segment};
+pub use member_path::{location_json, location_order, MemberPath, MemberPathError, Segment};
+pub use members::{control_fixed_member, merge_members, signature, DecidedFor, MemberControl, MemberError, RecordMode};
 pub use open_pipe_stress_export_decision::{Content, ExportContext, FindingClass, ReasonCode, RouteRequest, RuleError};
 pub use record::{DecisionRecord, Finding, MemberCount, Records, Summary, Tally};
 pub use rule::{RouteRule, RULE_REVISION};
@@ -118,9 +127,16 @@ pub struct ControlledExport {
     /// the export is then blocked with one decision per such member and no other decision. Under
     /// `Records::Blocking(n)` only the first `n` are kept; `reserved_name_count` is exact.
     pub reserved_name_paths: Vec<String>,
+    /// The locations of the reserved names in `reserved_name_paths`, in the same order (one path
+    /// can name two nodes).
+    pub reserved_name_locations: Vec<Vec<Segment>>,
     pub reserved_name_count: u64,
     /// The counted member paths given that cannot be read unambiguously; each names no node.
     pub unparsed_members: Vec<String>,
+    /// What this control was decided for: the request, the records asked for and the rule's
+    /// revision. A decision applies only under the same ([`merge_members`],
+    /// [`HeldDocumentControl::admits`]).
+    pub decided_for: DecidedFor,
     /// The controlled payload, built only for a decoded value when asked, and only when the
     /// export is not blocked (`Some(Value::Null)` when the whole payload is omitted).
     pub payload: Option<Value>,
@@ -136,6 +152,63 @@ impl ControlledExport {
     /// The findings of the kept records.
     pub fn findings(&self) -> Vec<Finding> {
         self.records.iter().filter_map(DecisionRecord::finding).collect()
+    }
+
+    /// The digest of this control's decisions under its rule's revision, which two sides that
+    /// decide the same content compare to find any difference in what was decided at any node
+    /// (report by handle: the web view's control of the skeleton against this crate's; Agent 0's
+    /// decision 1 and his rulings on PR 695). `None` unless every decision kept its record
+    /// (`Records::All`).
+    ///
+    /// # The definition (`decisions-digest/2`), which the TypeScript side reproduces exactly
+    ///
+    /// **Location.** A decision is placed by its node's location: the list of segments from the
+    /// root to the node, each a member name (the object member's own name, as the content holds
+    /// it, with no prefix) or a list index (counted from 0). The display path (`path`, which
+    /// writes both kinds into one string) is not part of the digest: two distinct nodes can share
+    /// it, for example the first entry of a list `rows` and a member named `rows[0]`.
+    ///
+    /// **Line.** Each decision is one line: the JSON array, with no whitespace anywhere, of
+    /// `[location, field_class, privacy_classification, redistribution_status, review_status,
+    /// export_context, action, reason_code, source_metadata_present]`, where `location` is itself
+    /// a JSON array whose elements are the segments in order: a name as a JSON string, an index as
+    /// a JSON integer. The next seven members are JSON strings and the last is `true` or `false`.
+    ///
+    /// **Encoding.** A string is written as `JSON.stringify` writes it: in double quotes; `"`
+    /// as `\"` and `\` as `\\`; the control characters U+0008, U+0009, U+000A, U+000C and
+    /// U+000D as `\b`, `\t`, `\n`, `\f` and `\r`, and every other character below U+0020
+    /// as `\u` followed by four lowercase hexadecimal digits; every other character, U+007F,
+    /// non-ASCII and `/` included, as itself in UTF-8 (no `\u` escape). An integer is written
+    /// in decimal with no sign, no leading zero (0 is `0`), no fraction and no exponent.
+    ///
+    /// **Order.** Lines are sorted by their locations, compared element by element from the
+    /// root: an index sorts before a name; two indices by their numeric values (so 2 before
+    /// 10); two names by their UTF-16 code units (JavaScript's default string order); and where
+    /// one location is the beginning of the other, the shorter sorts first. Lines at one
+    /// location are then sorted by their whole text, by UTF-16 code units.
+    ///
+    /// **Text and hash.** The text digested is the rule's revision ([`RULE_REVISION`]), then,
+    /// for each line in order, one line feed (U+000A) and the line; no trailing line feed. With
+    /// no decision it is the revision alone. The digest is the SHA-256 of the text's UTF-8
+    /// bytes, written as 64 lowercase hexadecimal digits.
+    ///
+    /// So two controls that decide one node with another class, label, action or reason, decide
+    /// another set of nodes, or were made under another rule revision, have different digests,
+    /// even where two nodes share a display path. The cross-language vectors are
+    /// `fixtures/redaction_export_controls/skeleton_decision_vectors.json`.
+    pub fn decisions_sha256(&self) -> Option<String> {
+        if self.decided_for.record_mode != RecordMode::All {
+            return None;
+        }
+        let mut lines: Vec<(&[Segment], String)> = self.records.iter().map(|record| (record.location.as_slice(), record.location_line())).collect();
+        lines.sort_by(|a, b| location_order(a.0, b.0).then_with(|| vocab::utf16_cmp(&a.1, &b.1)));
+        let mut text = String::from(self.decided_for.rule_revision);
+        for (_, line) in lines {
+            text.push('\n');
+            text.push_str(&line);
+        }
+        use sha2::Digest as _;
+        Some(sha2::Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
     }
 
     /// The kept records that block.
@@ -202,7 +275,7 @@ fn assert_generic_route(request: &RouteRequest<'_>) -> Result<(), RuleError> {
 
 /// The reserved-name refusal: the walk's decisions discarded, one block per reserved member
 /// (the count exact, the records those kept).
-fn refuse_reserved(engine: &mut Engine<'_>) -> (Vec<String>, u64) {
+fn refuse_reserved(engine: &mut Engine<'_>) -> (Vec<(String, Vec<Segment>)>, u64) {
     let reserved = std::mem::take(&mut engine.reserved);
     let count = engine.reserved_count;
     if count == 0 {
@@ -210,9 +283,9 @@ fn refuse_reserved(engine: &mut Engine<'_>) -> (Vec<String>, u64) {
     }
     engine.tally = Tally::default();
     engine.collector.reset();
-    for path in &reserved {
+    for (path, location) in &reserved {
         engine.path.clone_from(path);
-        engine.record("export_input", "unknown", "unknown", "unknown", Action::BlockExport, ReasonCode::ExportInputReservedName, false, None);
+        engine.record_at(location, "export_input", "unknown", "unknown", "unknown", Action::BlockExport, ReasonCode::ExportInputReservedName, false);
     }
     let unrecorded = count - reserved.len() as u64;
     engine.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, unrecorded);
@@ -270,9 +343,11 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         blocked: false,
         local_first,
         records: std::mem::take(&mut engine.collector.records),
-        reserved_name_paths: reserved,
+        reserved_name_locations: reserved.iter().map(|(_, location)| location.clone()).collect(),
+        reserved_name_paths: reserved.into_iter().map(|(path, _)| path).collect(),
         reserved_name_count: reserved_count,
         unparsed_members,
+        decided_for: DecidedFor::new(request, RecordMode::of(records, engine.tracker.members())),
         payload,
     };
     controlled.settle();
@@ -330,8 +405,18 @@ pub fn control_user_released_report_package_request(
         local_first,
         records: std::mem::take(&mut engine.collector.records),
         reserved_name_paths: Vec::new(),
+        reserved_name_locations: Vec::new(),
         reserved_name_count: 0,
         unparsed_members,
+        decided_for: DecidedFor::new(
+            &RouteRequest {
+                route_id: USER_RELEASE_ROUTE_ID,
+                export_context: ExportContext::UserReleasedReport,
+                explicit_local_private_intent: false,
+                require_lossless_materialization: true,
+            },
+            RecordMode::of(records, engine.tracker.members()),
+        ),
         payload,
     };
     controlled.settle();
@@ -353,6 +438,7 @@ pub fn classify_export_item(
     let decided = classify(&facts(&view), export_context, explicit_local_private_intent, explicit_user_release_intent);
     Ok(DecisionRecord {
         path: "$".into(),
+        location: Vec::new(),
         field_class: decided.field_class.into(),
         privacy_classification: decided.privacy.into(),
         redistribution_status: decided.redistribution.into(),

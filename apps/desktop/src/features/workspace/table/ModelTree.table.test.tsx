@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 import { ModelTree } from "../../model-tree/ModelTree";
 import { loadPreviewModel } from "../../../services/previewService";
+import { APPLIED } from "../../../test-support/applyOutcomes";
 
 describe("node table and retained review transitions", () => {
   it("preserves an invalid editor through actual family and Tree transitions with inactive surfaces inert", async () => {
-    const model = await loadPreviewModel(); const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] }));
+    const model = await loadPreviewModel(); const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED);
     render(<ModelTree model={model} selection={{ type: "node", id: model.nodes[0].id }} onSelect={vi.fn()} onApplyCellIntent={apply} />);
     fireEvent.click(screen.getByTestId("layout-mode-grid")); fireEvent.doubleClick(screen.getByTestId(`table-cell-${model.nodes[0].id}-x`));
     const editor = screen.getByRole("textbox", { name: `${model.nodes[0].id} X [m]` }); fireEvent.change(editor, { target: { value: "invalid" } });
@@ -32,7 +33,7 @@ describe("node table and retained review transitions", () => {
   });
   it("does not fabricate a coordinate unit when the source model omits it", async () => {
     const model = structuredClone(await loadPreviewModel()); delete (model.project.units as Partial<typeof model.project.units>).length;
-    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] }));
+    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED);
     render(<ModelTree model={model} selection={{ type: "node", id: model.nodes[0].id }} onSelect={vi.fn()} onApplyCellIntent={apply} />);
     fireEvent.click(screen.getByTestId("layout-mode-grid")); expect(screen.getByRole("button", { name: "Sort X" })).toHaveTextContent("unit missing");
     fireEvent.doubleClick(screen.getByTestId(`table-cell-${model.nodes[0].id}-x`));
@@ -41,7 +42,7 @@ describe("node table and retained review transitions", () => {
   });
 
   it("uses one visible review work area while retaining direct invalid text and bulk drafts", async () => {
-    const model = await loadPreviewModel(); const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] })); const queue = vi.fn();
+    const model = await loadPreviewModel(); const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED); const queue = vi.fn();
     render(<ModelTree boundedGrid model={model} selection={{ type: "node", id: model.nodes[0].id }} onSelect={vi.fn()} onApplyCellIntent={apply} onQueueIntent={queue} />);
     fireEvent.click(screen.getByTestId("layout-mode-grid")); fireEvent.doubleClick(screen.getByTestId(`table-cell-${model.nodes[0].id}-x`));
     const editor = screen.getByRole("textbox", { name: `${model.nodes[0].id} X [m]` }); fireEvent.change(editor, { target: { value: "bad" } }); fireEvent.blur(editor);
@@ -71,7 +72,7 @@ function reviewEditor(cell: string): HTMLInputElement {
 describe("Node scalar direct and review semantics", () => {
   it("uses dimensionless trimmed text, rejects blank, accepts explicit TBD and skips only exact normalized no-ops", async () => {
     const model = structuredClone(await loadPreviewModel()); const first = model.nodes[0]; first.label = "Original";
-    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] }));
+    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED);
     const view = render(<ModelTree model={model} selection={{ type: "node", id: first.id }} onSelect={vi.fn()} onApplyCellIntent={apply} />);
     fireEvent.click(screen.getByTestId("layout-mode-grid"));
     const edit = () => { fireEvent.doubleClick(screen.getByTestId(`table-cell-${first.id}-label`)); return screen.getByRole("textbox", { name: `${first.id} Label` }); };
@@ -91,7 +92,7 @@ describe("Node scalar direct and review semantics", () => {
 
   it("keeps structured Node provenance read-only and refuses a shape change during an active string edit", async () => {
     const model = structuredClone(await loadPreviewModel()); const first = model.nodes[0];
-    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] }));
+    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED);
     const props = { model, selection: { type: "node" as const, id: first.id }, onSelect: vi.fn(), onApplyCellIntent: apply };
     const view = render(<ModelTree {...props} />); fireEvent.click(screen.getByTestId("layout-mode-grid"));
     fireEvent.doubleClick(screen.getByTestId(`table-cell-${first.id}-provenance`));
@@ -196,7 +197,7 @@ describe("compact pan active material draft ownership", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 250, width: 400, height: 250, toJSON: () => ({}) });
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{ width: 400, height: 250 }] as unknown as DOMRectList);
     const model = await loadPreviewModel();
-    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => ({ applied: true, messages: [] })), queue = vi.fn();
+    const apply = vi.fn(async (_intent: import("../../../types").EditorOperationIntent) => APPLIED), queue = vi.fn();
     const view = render(<><ModelTree compactGrid boundedGrid model={model} selection={{ type: "material", id: model.materials![0].id }} onSelect={vi.fn()} onApplyCellIntent={apply} onQueueIntent={queue} /><button>Outside pan fixture</button></>);
     fireEvent.click(screen.getByTestId("layout-mode-grid"));
     fireEvent.change(screen.getByRole("combobox", { name: "Grid family" }), { target: { value: "materials" } });

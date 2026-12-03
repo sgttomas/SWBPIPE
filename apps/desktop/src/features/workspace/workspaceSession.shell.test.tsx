@@ -212,7 +212,7 @@ describe("a stage or view switch is a presentation change", () => {
     intent.change.dimension = "length";
     let applied = false;
     await act(async () => {
-      applied = await result.current.operations.handleApplyIntent(intent);
+      applied = (await result.current.operations.handleApplyIntent(intent)).kind === "applied";
     });
     expect(applied).toBe(true);
     await waitFor(() => expect(result.current.operations.undoStack.length).toBe(1));
@@ -241,7 +241,7 @@ describe("a stage or view switch is a presentation change", () => {
       String(basis.nodes[0].position.x), basis.nodes[0].position.x + 0.25, "X coordinate");
     intent.change.unit = basis.project.units.length;
     intent.change.dimension = "length";
-    await act(async () => { expect(await result.current.operations.handleApplyIntent(intent)).toBe(true); });
+    await act(async () => { expect((await result.current.operations.handleApplyIntent(intent)).kind === "applied").toBe(true); });
     await waitFor(() => expect(result.current.model.modelHash).not.toBeNull());
     const edited = result.current.model.model;
     const undo = result.current.operations.undoStack;
@@ -324,7 +324,7 @@ describe("a stage or view switch is a presentation change", () => {
     const intent = makeRichIntent({ object_type: "Node", ref: basis.nodes[0].id }, "set_field", "position.x",
       String(basis.nodes[0].position.x), basis.nodes[0].position.x + 0.25, "X coordinate");
     intent.change.unit = basis.project.units.length; intent.change.dimension = "length";
-    await act(async () => { expect(await result.current.operations.handleApplyIntent(intent)).toBe(true); });
+    await act(async () => { expect((await result.current.operations.handleApplyIntent(intent)).kind === "applied").toBe(true); });
     await act(async () => { await result.current.project.handleSaveProject(); });
     saved = await openLocalProject();
     expect(saved!.mechanics_result).toBeNull(); expect(saved!.analysis_run).toBeNull();
@@ -396,7 +396,7 @@ it("webview history accelerators use one checkpoint route in both runtimes and p
   const intent = makeRichIntent({ object_type: "Node", ref: basis.nodes[0].id }, "set_field", "position.x", String(basis.nodes[0].position.x), basis.nodes[0].position.x + 0.25, "X coordinate");
   intent.change.unit = basis.project.units.length;
   intent.change.dimension = "length";
-  await act(async () => { expect(await result.current.operations.handleApplyIntent(intent)).toBe(true); });
+  await act(async () => { expect((await result.current.operations.handleApplyIntent(intent)).kind === "applied").toBe(true); });
   await waitFor(() => expect(result.current.operations.undoStack).toHaveLength(1));
   const edited = result.current.model.model!;
   expect(key(false, true).defaultPrevented).toBe(false);
@@ -513,7 +513,7 @@ describe("C3 shell visibility projection", () => {
     const key = entityKey({ type: "component", id: component.id });
     act(() => result.current.selection.setIsolationSelectionKeys(new Set([key])));
     const removal = buildGuardedRemoval({ type: "component", id: component.id }, await hashService.canonicalJsonString(component));
-    await act(async () => { expect(await result.current.operations.handleApplyIntent(removal)).toBe(true); });
+    await act(async () => { expect((await result.current.operations.handleApplyIntent(removal)).kind === "applied").toBe(true); });
     await waitFor(() => expect(result.current.selection.isolationSelectionKeys).toEqual(new Set()));
     expect(result.current.selection.isolationActive).toBe(true);
     expect(result.current.selection.hiddenCount).toBe(0);

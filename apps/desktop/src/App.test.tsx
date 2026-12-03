@@ -9682,11 +9682,8 @@ describe("SWBPIPE desktop preview", () => {
     fireEvent.click(
       within(viewportIntentPanel).getByTestId("apply-reviewed-draft"),
     );
-    await waitFor(() =>
-      expect(
-        within(applyPanel).getByTestId("operation-apply-message").textContent,
-      ).toContain("Applied reviewed op:viewport-create-node-node:N-150-001"),
-    );
+    // The viewport's Apply is said in its Route review, not on the Apply Operations panel (DEL-07-11 REQ-002).
+    await waitFor(() => expect(within(viewportIntentPanel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Applied: node:N-150."));
 
     const tree = screen.getByLabelText("Model tree");
     const nodeRow = within(tree).getByTestId(typedTreeRowTestId("node", "node:N-150"));
@@ -10107,11 +10104,8 @@ describe("SWBPIPE desktop preview", () => {
     fireEvent.click(
       within(viewportIntentPanel).getByTestId("apply-reviewed-draft"),
     );
-    await waitFor(() =>
-      expect(
-        within(applyPanel).getByTestId("operation-apply-message").textContent,
-      ).toContain("Applied reviewed op:viewport-create-node-node:N-150-001"),
-    );
+    // The viewport's Apply is said in its Route review, not on the Apply Operations panel (DEL-07-11 REQ-002).
+    await waitFor(() => expect(within(viewportIntentPanel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Applied: node:N-150."));
 
     const createdNodeRow = treeRow("node", "node:N-150");
     expect(createdNodeRow.textContent).toContain("User preview node");
@@ -10347,11 +10341,8 @@ describe("SWBPIPE desktop preview", () => {
     fireEvent.click(
       within(viewportIntentPanel).getByTestId("apply-reviewed-draft"),
     );
-    await waitFor(() =>
-      expect(
-        within(applyPanel).getByTestId("operation-apply-message").textContent,
-      ).toContain("Applied reviewed op:viewport-connect-pipe-pipe:P-150-001"),
-    );
+    // The viewport's Apply is said in its Route review, not on the Apply Operations panel (DEL-07-11 REQ-002).
+    await waitFor(() => expect(within(viewportIntentPanel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Applied: pipe:P-150."));
 
     const createdPipeRow = treeRow("pipe", "pipe:P-150");
     expect(createdPipeRow.textContent).toContain("User preview pipe");
@@ -10483,11 +10474,8 @@ describe("SWBPIPE desktop preview", () => {
     fireEvent.click(
       within(viewportIntentPanel).getByTestId("apply-reviewed-draft"),
     );
-    await waitFor(() =>
-      expect(
-        within(applyPanel).getByTestId("operation-apply-message").textContent,
-      ).toContain("Applied reviewed op:viewport-connect-pipe-pipe:P-151-001"),
-    );
+    // The viewport's Apply is said in its Route review, not on the Apply Operations panel (DEL-07-11 REQ-002).
+    await waitFor(() => expect(within(viewportIntentPanel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Applied: pipe:P-151."));
     const createdPipeRow = treeRow("pipe", "pipe:P-151");
     expect(createdPipeRow.textContent).toContain("Viewport picked pipe");
     expect(createdPipeRow).toHaveClass("active");
@@ -10942,11 +10930,8 @@ describe("SWBPIPE desktop preview", () => {
     const applyPanel = operationApplyPanel();
     await waitFor(() => expect(within(viewportIntentPanel).getByTestId("apply-reviewed-draft")).toBeEnabled());
     fireEvent.click(within(viewportIntentPanel).getByTestId("apply-reviewed-draft"));
-    await waitFor(() =>
-      expect(within(applyPanel).getByTestId("operation-apply-message").textContent).toContain(
-        "Applied reviewed op:viewport-connect-pipe-pipe:P-150-001",
-      ),
-    );
+    // The viewport's Apply is said in its Route review, not on the Apply Operations panel (DEL-07-11 REQ-002).
+    await waitFor(() => expect(within(viewportIntentPanel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Applied: pipe:P-150."));
 
     const inspector = screen.getByLabelText("Property inspector");
     openComponentForm();
@@ -11370,7 +11355,11 @@ describe("native straight-route Add and Apply", () => {
     expect(reviewControl("operation-apply-summary")).toHaveTextContent("0 applied");
     expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("0 retained operation records");
     expect(reviewControl("undo-session-model-edit")).toBeDisabled();
-    expect(within(panel).getByTestId("apply-reviewed-draft")).toBeDisabled();
+    // Nothing published; the review is kept and Apply offered again, and the Route review says why (Agent 0: the draft
+    // is kept on every outcome that did not apply). Before: the review was discarded and Apply disabled.
+    expect(within(panel).getByTestId("viewport-draft-review-preview")).toBeInTheDocument();
+    expect(within(panel).getByTestId("apply-reviewed-draft")).toBeEnabled();
+    expect(within(panel).getByTestId("viewport-draft-outcome").querySelector("[role=alert]")).not.toBeNull();
   });
 
   it.each([
@@ -11418,7 +11407,10 @@ describe("native straight-route Add and Apply", () => {
     expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("0 retained operation records");
     expect(reviewControl("undo-session-model-edit")).toBeDisabled();
     expect(screen.queryByTestId("batch-receipt")).not.toBeInTheDocument();
-    expect(within(panel).getByTestId("apply-reviewed-draft")).toBeDisabled();
+    // As for a single route: nothing published, the review kept and Apply offered again, the reason said in the review.
+    expect(within(panel).getByTestId("viewport-draft-review-preview")).toBeInTheDocument();
+    expect(within(panel).getByTestId("apply-reviewed-draft")).toBeEnabled();
+    expect(within(panel).getByTestId("viewport-draft-outcome").querySelector("[role=alert]")).not.toBeNull();
   });
 
   it("does not replace the model while the viewport's Review and Apply runs: the open is refused and says why; once the apply has ended, the open asks (DEL-07-11 A)", async () => {
@@ -11615,7 +11607,8 @@ describe("native straight-route Add and Apply", () => {
     }) : Promise.reject(new Error(command)));
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     fireEvent.click(within(panel).getByTestId("apply-reviewed-draft"));
-    await waitFor(() => expect(within(panel).getByTestId("viewport-draft-review-message")).toHaveTextContent("did not publish"));
+    // The engine's refusal is said in the Route review (DEL-07-11 REQ-002); before, V5 "Apply did not publish a model".
+    await waitFor(() => expect(within(panel).getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to pipe:UI-A-blocked and node:UI-A-blocked\.$/));
     expect(screen.queryByTestId(typedTreeRowTestId("node", "node:UI-A-blocked"))).not.toBeInTheDocument();
     expect(screen.queryByTestId(typedTreeRowTestId("pipe", "pipe:UI-A-blocked"))).not.toBeInTheDocument();
     expect(reviewControl("undo-session-model-edit")).toBeDisabled();
@@ -11871,7 +11864,8 @@ describe("Tier3 adversarial batch publication", () => {
     await importOfflineForTest({ batch_id: "batch:malformed", operations: [null] }, 1);
     for (const mode of ["validate", "apply"]) {
       fireEvent.click(screen.getByTestId(`${mode}-batch-operation-batch-1`));
-      await waitFor(() => expect(screen.getByText(/Blocked. Temporary changes were rolled back/)).toBeInTheDocument());
+      // B4 (Agent 0): a batch refused before any step ran made no temporary change to roll back.
+      await waitFor(() => expect(screen.getByText("Blocked. The model was not changed.")).toBeInTheDocument());
       await waitFor(() => expect(screen.getByTestId("apply-batch-operation-batch-1")).toBeEnabled());
     }
     let saved: LocalProjectEnvelope | undefined;

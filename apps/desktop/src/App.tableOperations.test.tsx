@@ -38,7 +38,7 @@ describe("table operations through the existing session controller", () => {
     act(() => result.current.selection.handleSelectEntity({ type: "node", id: basis.nodes[0].id }));
     const selection = result.current.selection.orderedSelection;
     let accepted = false;
-    await act(async () => { accepted = await result.current.operations.handleApplyIntent(intent); });
+    await act(async () => { accepted = (await result.current.operations.handleApplyIntent(intent)).kind === "applied"; });
     expect(accepted).toBe(true); expect(result.current.model.model!.nodes[0].position.y).toBe(0.5);
     expect(result.current.operations.undoStack).toHaveLength(1); expect(result.current.operations.appliedOperations).toHaveLength(1);
     expect(result.current.selection.orderedSelection.orderedKeys).toEqual(selection.orderedKeys);
@@ -74,7 +74,7 @@ describe("table operations through the existing session controller", () => {
     const basis = structuredClone(result.current.model.model!); const intent = coordinateIntent(basis);
     intent.change.unit = "kg"; intent.change.after = JSON.stringify({ value: 0.5, unit: "kg" });
     let accepted = true;
-    await act(async () => { accepted = await result.current.operations.handleApplyIntent(intent); });
+    await act(async () => { accepted = (await result.current.operations.handleApplyIntent(intent)).kind === "applied"; });
     expect(accepted).toBe(false); expect(result.current.model.model).toEqual(basis); expect(result.current.operations.undoStack).toHaveLength(0);
     const outcome = Object.values(result.current.operations.operationOutcomes)[0]; expect(outcome.validation.application_status).not.toBe("applied_to_session_model"); expect(outcome.diagnostics.length).toBeGreaterThan(0);
   });

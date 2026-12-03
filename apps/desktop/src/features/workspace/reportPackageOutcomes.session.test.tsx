@@ -178,7 +178,7 @@ async function makeChange(change: Change, state: () => WorkspaceSession) {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
       let applied: unknown;
       try {
-        await act(async () => { applied = await state().operations.handleApplyIntent(coordinateEdit(state().model.model!)); });
+        await act(async () => { applied = (await state().operations.handleApplyIntent(coordinateEdit(state().model.model!))).kind === "applied"; });
       } finally { (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = internals; }
       expect(applied, JSON.stringify(state().operations.operationOutcomes)).toBe(true);
       break;

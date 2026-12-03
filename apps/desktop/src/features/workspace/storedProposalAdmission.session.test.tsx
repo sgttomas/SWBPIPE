@@ -154,7 +154,7 @@ async function editModel(result: { current: ReturnType<typeof useWorkspaceSessio
   const target = opened.nodes[0];
   const column: GridColumn = { key: "y", label: "Y", fieldPath: "position.y", objectType: "Node", changeKind: "set_field", dimension: "length", sourceNote: "entered coordinate", unit: () => opened.project.units.length, value: () => String(target.position.y) };
   const edit = buildGridOperationIntent({ column, model: opened, row: { id: target.id, label: target.label, type: "node", raw: target, searchText: "" }, sequence: 1, value: String(target.position.y + 1.5), interaction: "cell" });
-  await act(async () => { expect(await result.current.operations.handleApplyIntent(edit)).toBe(true); });
+  await act(async () => { expect((await result.current.operations.handleApplyIntent(edit)).kind === "applied").toBe(true); });
   expect(result.current.model.model).not.toBe(opened);
 }
 

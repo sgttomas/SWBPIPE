@@ -193,6 +193,12 @@ pub(crate) struct RenderRecord {
     pub(crate) blocked: bool,
     pub(crate) source: SourceMark,
     pub(crate) document: Option<Arc<HeldDocument>>,
+    /// A render by handle's wrapper-owned local-private intent, recorded with
+    /// its context when it completes ([`RenderCustody::complete_held_in`]):
+    /// its routes are admitted on the native evidence of the held document
+    /// ([`RenderCustody::admit_held`]), never on evidence a request carries.
+    /// `None` for a render whose document the web view holds.
+    pub(crate) held_intent: Option<bool>,
 }
 
 /// The canonical HTML of a render the desktop keeps (module docs), with the
@@ -471,6 +477,20 @@ impl RenderCustody {
         Ok(RenderTicket { id: slot.ticket, source: request.source })
     }
 
+    /// Whether a request that records nothing (the member counts by handle) is
+    /// still current: its source is the registered one and its ordinal is above
+    /// the entry watermark (no later request has entered and it was not retired
+    /// before entry). Changes nothing: no ticket is taken and no render retired.
+    #[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+    pub(crate) fn check_request_current(&self, request: RenderRequest) -> Result<(), RouteError> {
+        let slot = self.lock();
+        Self::check_source(&slot, request.source)?;
+        if request.ordinal <= slot.entry_watermark {
+            return Err(RouteError::at(RENDER_SUPERSEDED, "render", "A later request entered, or this request was retired; it is not answered."));
+        }
+        Ok(())
+    }
+
     /// Records a completed render as the current one, only while its ticket
     /// and its source number are both current, and returns its generation.
     /// The SHA-256 is computed here, before anything is held; a render whose
@@ -499,7 +519,28 @@ impl RenderCustody {
         export_blocked: bool,
         content_withheld: bool,
     ) -> Result<u64, RouteError> {
-        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld, || {}, || {})
+        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld, None, || {}, || {})
+    }
+
+    /// [`Self::complete_in`] for a render by handle: the record also keeps the
+    /// render's wrapper-owned local-private intent, so that its routes are
+    /// decided natively on the held document under that render's own context
+    /// and intent ([`Self::admit_held`]). Private to this module: its one caller is
+    /// [`complete_held_render`].
+    #[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+    #[allow(clippy::too_many_arguments)]
+    fn complete_held_in(
+        &self,
+        pool: &Arc<MemoryPool>,
+        ticket: RenderTicket,
+        export_context: Option<&str>,
+        explicit_local_private_intent: bool,
+        html: &str,
+        renderer_sha256_hex: &str,
+        export_blocked: bool,
+        content_withheld: bool,
+    ) -> Result<u64, RouteError> {
+        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld, Some(explicit_local_private_intent), || {}, || {})
     }
 
     /// [`Self::complete_in`], running `before_reserve` after the first ticket
@@ -516,6 +557,7 @@ impl RenderCustody {
         renderer_sha256_hex: &str,
         export_blocked: bool,
         content_withheld: bool,
+        held_intent: Option<bool>,
         before_reserve: impl FnOnce(),
         reserved: impl FnOnce(),
     ) -> Result<u64, RouteError> {
@@ -551,7 +593,7 @@ impl RenderCustody {
         }
         slot.generation += 1;
         let generation = slot.generation;
-        slot.current = Some(RenderRecord { generation, sha256_hex, export_context: export_context.map(str::to_string), blocked, source: ticket.source, document });
+        slot.current = Some(RenderRecord { generation, sha256_hex, export_context: export_context.map(str::to_string), blocked, source: ticket.source, document, held_intent });
         Ok(generation)
     }
 
@@ -600,7 +642,7 @@ impl RenderCustody {
         content_withheld: bool,
         reserved: impl FnOnce(),
     ) -> Result<u64, RouteError> {
-        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld, || {}, reserved)
+        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld, None, || {}, reserved)
     }
 
     /// Tests' [`Self::complete_between`] with its seam before the reservation.
@@ -615,7 +657,7 @@ impl RenderCustody {
         renderer_sha256_hex: &str,
         before_reserve: impl FnOnce(),
     ) -> Result<u64, RouteError> {
-        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, false, false, before_reserve, || {})
+        self.complete_between(pool, ticket, export_context, html, renderer_sha256_hex, false, false, None, before_reserve, || {})
     }
 
     /// Whether any render is recorded (tests).
@@ -745,6 +787,11 @@ impl RenderCustody {
     /// takes the document only to use it ([`Self::document_if_current`]).
     pub(crate) fn admit(&self, request: &RouteRequest) -> Result<Admitted, RouteError> {
         let (record, byte_count, _) = self.named_record(&request.sha256_hex, request.source, false)?;
+        // A render by handle leaves only on the native evidence of its held document
+        // ([`Self::admit_held`]), never on evidence a request carries.
+        if record.held_intent.is_some() {
+            return Err(RouteError::refused(EVIDENCE_REFUSED, format!("The current render was made by handle; route {ROUTE_ID} admits it only on the native evidence of its held document.")));
+        }
         let context = match record.export_context.as_deref() {
             Some(context) if context == PUBLIC_REPORT || context == LOCAL_PRIVATE => context,
             found => {
@@ -793,6 +840,67 @@ impl RenderCustody {
         Ok(ViewAdmitted { generation: record.generation, sha256_hex: record.sha256_hex, export_context: record.export_context, byte_count, document })
     }
 
+    /// The admission of a route request for a render by handle, whose
+    /// document the web view never held (DEL-12-02; Agent 0's decision 2 on
+    /// report by handle): the checks [`Self::admit`] makes of the record (by
+    /// the same codes, in the same order), then the route's evidence computed
+    /// here, on the held document, by the control crate's one-leaf rule
+    /// ([`held_route_decision`]), under the context and the wrapper-owned
+    /// intent the render recorded, never a request's. A request's context and
+    /// intent must agree with the record's, as in [`Self::admit`]; it carries
+    /// no evidence. The decision is bound to the exact bytes held (their
+    /// SHA-256 and length, by the crate's `admits`), taken under a share held
+    /// only while they are decided; a render retired or replaced meanwhile is
+    /// refused as not current. A render whose document the web view holds
+    /// (no recorded intent) is refused here: its routes take the web view's
+    /// evidence ([`Self::admit`]).
+    #[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+    pub(crate) fn admit_held(&self, kind: HeldRoute, sha256_hex: &str, export_context: &str, explicit_local_private_intent: bool, source: SourceMark) -> Result<Admitted, RouteError> {
+        let (record, byte_count, _) = self.named_record(sha256_hex, source, false)?;
+        let context = match record.export_context.as_deref() {
+            Some(context) if context == PUBLIC_REPORT || context == LOCAL_PRIVATE => context.to_string(),
+            found => {
+                return Err(RouteError::refused(
+                    CONTEXT_NOT_ADMITTED,
+                    format!(
+                        "Route {ROUTE_ID} admits only the public_report and local_private contexts; the current render carries {}.",
+                        if found.is_none() { "no export context" } else { "another export context" }
+                    ),
+                ))
+            }
+        };
+        if export_context != context {
+            return Err(RouteError::refused(CONTEXT_MISMATCH, format!("The request names another export context than the current render's ({context}).")));
+        }
+        let Some(recorded_intent) = record.held_intent else {
+            return Err(RouteError::refused(EVIDENCE_REFUSED, format!("The current render was not made by handle; route {ROUTE_ID} takes the web view's evidence for it.")));
+        };
+        let intent = context == LOCAL_PRIVATE && recorded_intent;
+        if context == LOCAL_PRIVATE && !intent {
+            return Err(RouteError::refused(INTENT_REQUIRED, "A local-private report leaves only with the explicit local-private selection."));
+        }
+        if explicit_local_private_intent != intent {
+            return Err(RouteError::refused(EVIDENCE_REFUSED, format!("The request's local-private intent is not the one this render was made with; route {ROUTE_ID} is not admitted.")));
+        }
+        let document = self
+            .document_if_current(record.generation, &record.sha256_hex)
+            .ok_or_else(|| RouteError::refused(NOT_CURRENT, "No rendered report is current: it was retired or replaced. Render the report again."))?;
+        let open = held_route_decision(kind, &context, intent, document.html().as_bytes());
+        drop(document);
+        if !open {
+            return Err(RouteError::refused(
+                EVIDENCE_REFUSED,
+                format!("The controlled export of the held document does not admit route {ROUTE_ID} for this render (decided on the held bytes under the render's context and intent)."),
+            ));
+        }
+        // The decision took a while on a large document: the render it was made for must still
+        // be the current one when it is answered.
+        if self.document_if_current(record.generation, &record.sha256_hex).is_none() {
+            return Err(RouteError::refused(NOT_CURRENT, "No rendered report is current: it was retired or replaced. Render the report again."));
+        }
+        Ok(Admitted { generation: record.generation, sha256_hex: record.sha256_hex.clone(), export_context: context, byte_count })
+    }
+
     fn blocked() -> RouteError {
         RouteError::refused(BLOCKED, "The current render is blocked by its export gates: it is neither saved nor printed.")
     }
@@ -816,6 +924,7 @@ impl RenderCustody {
                 blocked: record.blocked,
                 source: record.source,
                 byte_count: record.document.as_ref().map(|document| document.html().len()),
+                held_intent: record.held_intent,
             });
             let document = if weak { current.and_then(|record| record.document.as_ref()).map(Arc::downgrade) } else { None };
             (record, document)
@@ -945,7 +1054,13 @@ pub(crate) fn with_render_ticket<T>(ticket: RenderTicket, pool: Arc<MemoryPool>,
 /// ticket (a test of the renderer itself) records nothing.
 pub(crate) fn record_render(export_context: Option<&str>, html: &str, renderer_sha256_hex: &str, export_blocked: bool, content_withheld: bool) -> Result<(), String> {
     let Some((ticket, pool)) = take_render_ticket() else { return Ok(()) };
-    match CUSTODY.complete_in(&pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld) {
+    completed(CUSTODY.complete_in(&pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld))
+}
+
+/// A render's completion, recorded or refused: once recorded, the print
+/// window and every view window of the render it replaced are closed.
+fn completed(completion: Result<u64, RouteError>) -> Result<(), String> {
+    match completion {
         Ok(_) => {
             crate::rendered_report_print::close_retired();
             crate::report_view::close_unshowable();
@@ -955,11 +1070,83 @@ pub(crate) fn record_render(export_context: Option<&str>, html: &str, renderer_s
     }
 }
 
+/// The completion of a render by handle, under the ticket its entry took
+/// (round two of PR 695: the held completion is private to this module, and this, its one
+/// entry, takes a [`crate::report_render_exact::by_handle::HeldRender`], which only the render
+/// by handle can make; its one caller is closed in `report_render_exact_tests`' graph)
+/// from `custody` ([`RenderCustody::begin_render`], as the render command's
+/// entry takes it): recorded with the render's wrapper-owned intent
+/// ([`RenderCustody::complete_held_in`]) only while its ticket and source are
+/// current, then, as [`record_render`], the print window and every view
+/// window of the render it replaced are closed. A refusal records nothing.
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+pub(crate) fn complete_held_render(
+    custody: &RenderCustody,
+    pool: &Arc<MemoryPool>,
+    ticket: RenderTicket,
+    render: &crate::report_render_exact::by_handle::HeldRender<'_>,
+) -> Result<(), String> {
+    let (export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld) = render.parts();
+    completed(custody.complete_held_in(pool, ticket, export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld))
+}
+
+/// Which route a held render's document leaves by.
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeldRoute {
+    Save,
+    Print,
+}
+
+/// The request a held render's route is decided under: route
+/// `DREP-HTML-SAVE-005`, lossless, the render's context, and the intent only
+/// in the local-private context, as the panel names it for its routes
+/// (`RenderedReportPanel.tsx`, `onNativeRoute`).
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+fn held_request(context: &str, intent: bool) -> Option<open_pipe_stress_export_control::RouteRequest<'static>> {
+    let export_context = match context {
+        PUBLIC_REPORT => open_pipe_stress_export_control::ExportContext::PublicReport,
+        LOCAL_PRIVATE => open_pipe_stress_export_control::ExportContext::LocalPrivate,
+        _ => return None,
+    };
+    Some(open_pipe_stress_export_control::RouteRequest {
+        route_id: open_pipe_stress_export_control::RENDERED_REPORT_ROUTE_ID,
+        export_context,
+        explicit_local_private_intent: context == LOCAL_PRIVATE && intent,
+        require_lossless_materialization: true,
+    })
+}
+
+/// Whether `bytes` may leave by `kind` in `context` with `intent`, decided by
+/// the control crate's one-leaf rule on exactly those bytes
+/// (`control_held_document`, then `HeldDocumentControl::admits` under the same
+/// request), as the panel decides it on the HTML it holds: the save always by
+/// that control; the print of a local-private render by it too, and the
+/// print of a public render, as before, by the render's own public gate
+/// alone (the render being unblocked), with no control of the document
+/// (`renderedReportRoutes.ts`, `controlled: null`). Holds no decision of its
+/// own beyond that choice.
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+pub(crate) fn held_route_decision(kind: HeldRoute, context: &str, intent: bool, bytes: &[u8]) -> bool {
+    let Some(request) = held_request(context, intent) else { return false };
+    if kind == HeldRoute::Print && context == PUBLIC_REPORT {
+        return true;
+    }
+    open_pipe_stress_export_control::control_held_document(bytes, &request).is_ok_and(|held| held.admits(&request, bytes))
+}
+
 /// A render request's entry (the render command's first step after its
 /// arguments): takes its ticket and closes the print window, and every view
 /// window, of the render it retires.
 pub(crate) fn begin_render(request: RenderRequest) -> Result<RenderTicket, String> {
-    let ticket = CUSTODY.begin_render(request).map_err(|error| format!("{}: {}", error.code, error.message))?;
+    begin_render_in(&CUSTODY, request)
+}
+
+/// [`begin_render`] on `custody`: the entry of a render by handle takes its
+/// ticket here, as the render command's entry does (DEL-08-01 REQ-022).
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+pub(crate) fn begin_render_in(custody: &RenderCustody, request: RenderRequest) -> Result<RenderTicket, String> {
+    let ticket = custody.begin_render(request).map_err(|error| format!("{}: {}", error.code, error.message))?;
     crate::rendered_report_print::close_retired();
     crate::report_view::close_unshowable();
     Ok(ticket)
@@ -1072,6 +1259,7 @@ struct RecordView {
     blocked: bool,
     source: SourceMark,
     byte_count: Option<usize>,
+    held_intent: Option<bool>,
 }
 
 /// A route's refusal or failure. `destination` says what became of the
@@ -1175,6 +1363,44 @@ pub(crate) fn save_in(
     write: impl FnOnce(&Path, &[u8], PublicationGate<'_>) -> Result<AtomicSaveOutcome, GuardedSaveError<RouteError>>,
 ) -> Result<HtmlSaveReceipt, RouteError> {
     let admitted = custody.admit(&request)?;
+    save_admitted(custody, admitted, choose, write)
+}
+
+/// A route request for a render by handle: it names the render and states the
+/// context and intent the panel names, and carries no evidence (the route's
+/// evidence is decided natively on the held document,
+/// [`RenderCustody::admit_held`]).
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct HeldRouteRequest {
+    pub(crate) sha256_hex: String,
+    pub(crate) export_context: String,
+    pub(crate) explicit_local_private_intent: bool,
+    pub(crate) source: SourceMark,
+}
+
+/// The HTML save of a render by handle ([`save_in`] with the held
+/// admission): admitted only on the native evidence of the held document, and
+/// a render whose document the web view holds is refused here.
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+pub(crate) fn save_held_in(
+    custody: &RenderCustody,
+    request: HeldRouteRequest,
+    choose: impl FnOnce(&str) -> Option<Result<PathBuf, String>>,
+    write: impl FnOnce(&Path, &[u8], PublicationGate<'_>) -> Result<AtomicSaveOutcome, GuardedSaveError<RouteError>>,
+) -> Result<HtmlSaveReceipt, RouteError> {
+    let admitted = custody.admit_held(HeldRoute::Save, &request.sha256_hex, &request.export_context, request.explicit_local_private_intent, request.source)?;
+    save_admitted(custody, admitted, choose, write)
+}
+
+/// The save once admitted: the chooser, the currency check and the write.
+fn save_admitted(
+    custody: &RenderCustody,
+    admitted: Admitted,
+    choose: impl FnOnce(&str) -> Option<Result<PathBuf, String>>,
+    write: impl FnOnce(&Path, &[u8], PublicationGate<'_>) -> Result<AtomicSaveOutcome, GuardedSaveError<RouteError>>,
+) -> Result<HtmlSaveReceipt, RouteError> {
     let suggested = suggested_file_name(&admitted);
     // The chooser may stay open for any time: the save holds no share of the
     // document across it (admission took none), and takes the current

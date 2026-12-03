@@ -56,14 +56,14 @@ it("reports every missing density before any solve, and follows each entered val
   // The first value entered: exactly the other remains.
   const [first, second] = personEntered.entries;
   let applied = false;
-  await act(async () => { applied = await result.current.operations.handleApplyIntent(entryIntent(result.current.model.model!, first, 1)); });
+  await act(async () => { applied = (await result.current.operations.handleApplyIntent(entryIntent(result.current.model.model!, first, 1))).kind === "applied"; });
   expect(applied).toBe(true);
   expect(result.current.model.model!.pipe_segments.find((pipe) => pipe.id === first.entity_ref)!.section.material_density).toEqual({ value: first.value, unit: first.unit });
   await waitFor(() => expect(missing(result.current)).toEqual([["pipe:md-outboard", "material_density"]]));
   expect(result.current.results.solveGate.kind).toBe("withheld");
 
   // Both entered: none remains, and the Solve command's gate is open.
-  await act(async () => { applied = await result.current.operations.handleApplyIntent(entryIntent(result.current.model.model!, second, 2)); });
+  await act(async () => { applied = (await result.current.operations.handleApplyIntent(entryIntent(result.current.model.model!, second, 2))).kind === "applied"; });
   expect(applied).toBe(true);
   await waitFor(() => expect(missing(result.current)).toEqual([]));
   expect(result.current.results.solveGate.kind).toBe("open");

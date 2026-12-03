@@ -1024,6 +1024,17 @@ fn provider_key_on_stdin(value: Option<std::ffi::OsString>, driver: &str) -> Res
 #[cfg(target_os = "macos")]
 static PROVIDER_SECRET: Mutex<Option<crate::embedded_agent::relay_policy::Secret>> = Mutex::new(None);
 
+/// In a scripted agent journey the native controller chooses the executable.
+#[cfg(target_os = "macos")]
+pub fn codex_chooser_fixture() -> Option<std::path::PathBuf> {
+    if std::env::var("SWBPIPE_NATIVE_SMOKE_DRIVER").as_deref() != Ok("-") {
+        return None;
+    }
+    let plan = native_smoke_plan().ok()?;
+    let path = std::path::PathBuf::from(plan.get("executable")?.as_str()?);
+    path.is_absolute().then_some(path)
+}
+
 /// The provider key the controller passed on stdin, taken at most once.
 #[cfg(target_os = "macos")]
 pub fn take_provider_secret() -> Option<crate::embedded_agent::relay_policy::Secret> {
@@ -1100,6 +1111,35 @@ mod input_tests {
         *super::PROVIDER_SECRET.lock().unwrap() = Some(Secret::new("invented-fixture-key".into()).unwrap());
         assert!(super::take_provider_secret().is_some());
         assert!(super::take_provider_secret().is_none());
+    }
+}
+
+/// `SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING=1` (set by `tools/agent_journey_fixture.py`): a launched
+/// window left behind others reports its page hidden, and WebKit throttles and then stops a hidden
+/// page's timers, so a driver's waits stall. With the variable set, this build's windows are made
+/// with background throttling disabled (macOS 14+); without it every launch is as before.
+pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
+    if keeps_hidden_page_running(std::env::var_os("SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING").as_deref()) {
+        for window in &mut context.config_mut().app.windows {
+            window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        }
+    }
+}
+
+fn keeps_hidden_page_running(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| value == "1")
+}
+
+#[cfg(test)]
+mod hidden_page_tests {
+    #[test]
+    fn only_the_exact_value_one_keeps_a_hidden_page_running() {
+        use std::ffi::OsStr;
+        assert!(super::keeps_hidden_page_running(Some(OsStr::new("1"))));
+        for value in ["", "0", "true", "1 "] {
+            assert!(!super::keeps_hidden_page_running(Some(OsStr::new(value))));
+        }
+        assert!(!super::keeps_hidden_page_running(None));
     }
 }
 

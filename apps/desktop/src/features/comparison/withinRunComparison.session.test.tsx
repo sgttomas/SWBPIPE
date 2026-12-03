@@ -138,7 +138,7 @@ it("carries the choice across solves that offer its bases, and packages follow i
   const edit = await setNodeProximityToleranceIntent(canonicalJsonString, hook.result.current.model.model!, "2", "mm");
   // The edit applies through the browser operation engine (the replay serves solves only).
   delete (window as Json).__TAURI_INTERNALS__;
-  await act(async () => { expect(await hook.result.current.operations.handleApplyIntent(edit)).toBe(true); });
+  await act(async () => { expect((await hook.result.current.operations.handleApplyIntent(edit)).kind === "applied").toBe(true); });
   expect(results().currentSolvedResult).toBeNull();
   expect(results().withinRun).toEqual({ status: "no_result" });
   expect(results().comparison).toBeNull();

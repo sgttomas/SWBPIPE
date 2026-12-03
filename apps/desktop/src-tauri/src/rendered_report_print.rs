@@ -166,6 +166,36 @@ pub(crate) fn print_document_in(custody: &RenderCustody, request: &RouteRequest,
 /// before the document is taken (a seam for tests at that boundary).
 fn print_document_between(custody: &RenderCustody, request: &RouteRequest, lease: &mut Lease, before_take: impl FnOnce()) -> Result<PrintDocument, RouteError> {
     let admitted = custody.admit(request)?;
+    print_admitted(custody, admitted, lease, before_take)
+}
+
+/// The print of a render by handle ([`print_document_in`] with the held
+/// admission, `RenderCustody::admit_held`): admitted only on the native
+/// evidence of the held document (a render whose document the web view holds
+/// is refused), and then the print view it derives is decided too, on exactly
+/// the bytes it will submit, under the render's context and intent
+/// (`routes::held_route_decision`), and the render is checked current again
+/// before the document is answered.
+#[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
+pub(crate) fn print_held_document_in(custody: &RenderCustody, request: &routes::HeldRouteRequest, lease: &mut Lease) -> Result<PrintDocument, RouteError> {
+    let admitted = custody.admit_held(routes::HeldRoute::Print, &request.sha256_hex, &request.export_context, request.explicit_local_private_intent, request.source)?;
+    let generation = admitted.generation;
+    let document = print_admitted(custody, admitted, lease, || {})?;
+    if !routes::held_route_decision(routes::HeldRoute::Print, &document.export_context, request.explicit_local_private_intent, &document.print_html) {
+        return Err(RouteError::refused(
+            routes::EVIDENCE_REFUSED,
+            format!("The controlled export of the derived print view does not admit route {} for this render; nothing was printed.", routes::ROUTE_ID),
+        ));
+    }
+    if !custody.is_current(generation) {
+        return Err(RouteError::at(routes::NOT_CURRENT, "print", "The report was retired, rendered again or its source changed before its print view was answered; nothing was printed. Render the report again."));
+    }
+    Ok(document)
+}
+
+/// The print once admitted: the lease's growth, then the derivation from the
+/// held document of the admitted render.
+fn print_admitted(custody: &RenderCustody, admitted: routes::Admitted, lease: &mut Lease, before_take: impl FnOnce()) -> Result<PrintDocument, RouteError> {
     lease.grow_to(lease.bytes().saturating_add(print_derivation_bytes(admitted.byte_count))).map_err(|refusal| derivation_unavailable(&refusal))?;
     before_take();
     // Bound to the render the request named: the same generation and hash.

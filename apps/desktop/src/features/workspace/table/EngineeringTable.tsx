@@ -7,12 +7,18 @@ import { useEnumEditor } from "./useEnumEditor";
 import { VirtualList } from "../VirtualList";
 import type { EntityKey } from "../selectionState";
 import { canSurfaceRevealNow } from "../surfaceReveal";
+import type { ApplyOutcome } from "../applyOutcome";
+import { notApplied } from "../applyOutcome";
+import { ApplyOutcomeRegion, drawnFloor, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
+import { applyOutcomeSaid, CELL_CHANGED } from "../outcomeWords";
 import {
   adjacentCell, capturedCellIsCurrent, sameCell,
   type CapturedCell, type CellAddress, type TableColumn, type TableEdit, type TableRow, type TableSort
 } from "./tableState";
 
-export type TableApplyResult = Readonly<{ applied: boolean; rejected?: boolean; messages: readonly string[] }>;
+/** What a cell's Apply came to: the session's outcome (DEL-07-11 REQ-002, said in this table's region at the cell's
+ * label), or, before the engine, the route's own refusal or acceptance in its own words. */
+export type TableApplyResult = Readonly<{ outcome: ApplyOutcome }> | Readonly<{ applied: boolean; messages: readonly string[] }>;
 export type TableDraftResult = Readonly<{ retained: boolean; messages: readonly string[] }>;
 /** B9: what a caller needs to show a row's context menu with the table's own cell commands first. */
 export type TableContextMenuArgs = Readonly<{
@@ -70,6 +76,9 @@ export function EngineeringTable(props: Props) {
   useEffect(() => { onDraftStateChange?.(Boolean(edit)); }, [Boolean(edit), onDraftStateChange]);
   const [sort, setSort] = useState<TableSort>(null);
   const [feedback, setFeedback] = useState("");
+  // The region of the last Apply's outcome (the silent Apply): kept until another change starts here, the edit is
+  // cancelled, it is closed, or the project changes.
+  const [outcome, setOutcome] = useState<ShownOutcome | null>(null);
   const [reveal, setReveal] = useState(0);
   const errorId = useId();
   const editorId = useId();
@@ -270,6 +279,7 @@ export function EngineeringTable(props: Props) {
     previousGeneration.current = generation;
     sequence.current += 1;
     setFeedback(editRef.current ? "The project changed; the previous cell edit was cancelled." : "");
+    setOutcome(null);
     setEdit(null); setFocused(null); focusRequest.current = null;
   }, [generation]);
 
@@ -302,7 +312,7 @@ export function EngineeringTable(props: Props) {
     const row = rows.find((item) => item.key === address.rowKey); const cell = row?.cells[address.columnKey];
     if (!row || !cell || cell.readonly) return;
     focusRequest.current = null;
-    focusCell(address, false); setFeedback("");
+    focusCell(address, false); setFeedback(""); setOutcome(null);
     const captured = { ...address, token: ++sequence.current, before: cell.value, unit: cell.unit, generation, row };
     if (props.persistentEditor) editorFocusRequest.current = { token: captured.token, generation, owner: document.activeElement, selectionRevision: selectionOwnership.current.revision };
     setEdit({ captured, initialSelection: replacement === undefined ? "all" : "end", text: replacement ?? cell.value, pending: false });
@@ -314,7 +324,7 @@ export function EngineeringTable(props: Props) {
     const liveCell = latest.current.rows.find((row) => row.key === current.captured.rowKey)?.cells[current.captured.columnKey];
     const staleReview = props.policy === "review" && (current.captured.generation !== latest.current.generation || !liveCell || liveCell.readonly || liveCell.unit !== current.captured.unit);
     if (props.policy === "review" && !staleReview) props.onDraftChange(current.captured, current.captured.before);
-    sequence.current += 1; setEdit(null); setFeedback(staleReview ? "The editor basis changed; editor closed without rewriting retained drafts. Queue uses the current model value and unit." : "");
+    sequence.current += 1; setEdit(null); setOutcome(null); setFeedback(staleReview ? "The editor basis changed; editor closed without rewriting retained drafts. Queue uses the current model value and unit." : "");
     const destination = latest.current.rows.some((row) => row.key === current.captured.rowKey) ? current.captured
       : viewRows.find((row) => latest.current.rows.some((canonical) => canonical.key === row.key));
     if (destination) focusCell("rowKey" in destination ? destination : { rowKey: destination.key, columnKey: columns[0].key });
@@ -323,6 +333,9 @@ export function EngineeringTable(props: Props) {
   async function apply(next?: CellAddress, restoreFocus = false, boundaryExit?: HTMLElement): Promise<boolean> {
     const current = editRef.current;
     if (!current || current.pending) return false;
+    // Round one's second reader, SF3: a new Apply clears the earlier outcome first, before its own checks or the close of
+    // an unchanged value, so an earlier refusal is never shown as this Apply's.
+    setOutcome(null);
     const column = columns.find((candidate) => candidate.key === current.captured.columnKey);
     const error = review ? undefined : column?.validate?.(current.text);
     if (error) { setEdit({ ...current, error }); return false; }
@@ -354,20 +367,37 @@ export function EngineeringTable(props: Props) {
       setEdit(null); finishFocus(); return true;
     }
     setEdit({ ...current, pending: true, error: undefined });
+    setOutcome(null);
     let result: TableApplyResult;
     try { result = await props.onApply(captured, current.text); }
     catch (error) { result = { applied: false, messages: [`Apply failed: ${String(error)}`] }; }
     if (!stillOwns()) return false;
-    if (!result.applied && !result.rejected) {
+    if ("outcome" in result) {
+      // DEL-07-11 REQ-002: said in this table's region, the field by its column's label. What the person typed stays
+      // in the cell after any outcome that did not apply (Agent 0), and focus stays in the cell's editor.
+      const outcome = result.outcome;
+      if (outcome.kind === "overtaken" && !capturedCellIsCurrent(captured, latest.current.rows, latest.current.generation)) {
+        // The cell chooses by its own check (Agent 0's second ruling, 4): its value changed, so Apply again cannot go in.
+        setEdit({ ...current, pending: false, error: CELL_CHANGED });
+        return false;
+      }
+      const said = applyOutcomeSaid(outcome, { at: "change", label: column?.label ?? captured.columnKey });
+      if (notApplied(outcome)) {
+        setEdit({ ...current, pending: false, error: undefined });
+        if (said) setOutcome(shownOutcome(said, true));
+        return false;
+      }
+      setEdit(null);
+      if (said) setOutcome(shownOutcome(said, false));
+      finishFocus();
+      return true;
+    }
+    if (!result.applied) {
       setEdit({ ...current, pending: false, error: result.messages.join(" · ") || "The operation was not applied. Check the current model and try again." });
       return false;
     }
-    if (result.rejected && !result.applied) {
-      setEdit({ ...current, text: captured.before, pending: false, error: `Engine rejected: ${result.messages.join(" · ") || "The value was not accepted."}` });
-      return false;
-    }
     setEdit(null);
-    setFeedback(result.messages.join(" · ") || (result.applied ? "Cell applied." : "The engine rejected this value."));
+    setFeedback(result.messages.join(" · ") || "Cell applied.");
     finishFocus();
     return result.applied;
   }
@@ -382,6 +412,12 @@ export function EngineeringTable(props: Props) {
       return;
     }
     if (editing && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); return; }
+    // B1: while a region is shown for the open edit, Tab goes to its first control (Details, else Close) and applies
+    // nothing; Shift+Tab there comes back (regionKeyDown).
+    if (editing && event.key === "Tab" && !event.shiftKey && outcome) {
+      const first = root.current?.querySelector<HTMLElement>('[data-testid="table-apply-outcome"] summary, [data-testid="table-apply-outcome"] button');
+      if (first) { event.preventDefault(); event.stopPropagation(); first.focus(); return; }
+    }
     if (editing && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     if (["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || (editing && event.key === "Enter")) {
       // Enter follows file order, even in a sorted view. Other movement follows the view.
@@ -432,8 +468,12 @@ export function EngineeringTable(props: Props) {
             }} onKeyDown={(event) => { enumeration.keyDown(event); cellKey(event, edit.captured, true); }} onBlur={(event) => {
               enumeration.close();
               const destination = event.relatedTarget as HTMLElement | null;
-              // Footer controls explicitly own Apply/Cancel. Cell clicks own their next target.
-              if (ownedChrome(destination) || (destination && root.current?.contains(destination) && destination.closest("[data-table-action], [data-table-cell]"))) return;
+              // Footer controls explicitly own Apply/Cancel. Cell clicks own their next target. The outcome region's own
+              // controls (its Details and Close) keep the edit open: reading why it did not apply is not leaving the cell.
+              if (ownedChrome(destination) || (destination && root.current?.contains(destination) && destination.closest("[data-table-action], [data-table-cell], .apply-outcome"))) return;
+              // B1: while a region is shown for this edit, a blur that goes nowhere (WebKit's pointer on Details, a
+              // window switch) does not apply it again.
+              if (!destination && outcome) return;
               void apply();
             }} /> : null;
   const editorPosition = usePersistentEditorPosition(root, Boolean(props.persistentEditor && edit), edit?.captured.token, viewRows, surfaceActive, offset);
@@ -454,14 +494,75 @@ export function EngineeringTable(props: Props) {
     {edit?.error ? <p id={errorId} role="alert" className="engineering-table-message">{edit.error}</p> : null}
     {feedback ? <p role="status" className="engineering-table-message">{feedback}</p> : null}
   </>;
+  // F2 and the Table view (Agent 0's rulings after the fourth and fifth launches): in a bounded table (the compact grid's
+  // drawer, the Table view) the region beneath the footer is bounded so that the header and the row being edited stay
+  // shown (the row list pins the active row); Details opens and scrolls inside that bound (styles.css: the first line does
+  // not scroll). Its cap is what the table leaves after the header, one row, and everything else in its column that takes
+  // height (the footer, a message), less 1 px for heights that are not whole pixels. A table too short for them keeps
+  // main's "No space is available for table rows" state, with no new words.
+  useMeasuredCap(Boolean(outcome && bounded), () => root.current, "--table-outcome-cap", () => {
+    const table = root.current;
+    const region = table?.querySelector<HTMLElement>(":scope > .apply-outcome");
+    if (!table || !region) return null;
+    // Round two, should-fix 1 (Agent 0's ruling where it said it applied): the floor is read from the region as drawn,
+    // its cap lifted for the reading, never summed from its parts.
+    table.style.removeProperty("--table-outcome-cap");
+    const header = table.querySelector<HTMLElement>(".engineering-table-header-clip");
+    let others = 0;
+    for (const child of Array.from(table.children) as HTMLElement[]) {
+      if (child === region || child.getAttribute("role") === "grid" || child.hasAttribute("popover")) continue;
+      const style = getComputedStyle(child);
+      if (style.display === "none" || style.position === "absolute" || style.position === "fixed") continue;
+      others += child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    }
+    // Never below the region's floor, its first line, Details and Close (Agent 0's ruling after the stopped last launch).
+    return Math.max(table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1, drawnFloor(region));
+  }, () => root.current, [outcome?.seq, density]);
+  // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
+  // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
+  const regionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const current = editRef.current;
+    if (!current || current.pending) return;
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); return; }
+    if (event.key === "Tab" && event.shiftKey && event.target === event.currentTarget.querySelector("summary, button")) {
+      event.preventDefault(); event.stopPropagation();
+      input.current?.focus();
+    }
+  };
+  // B2: beneath the footer at full width, also in the compact grid, never inside its 28 px status rail.
+  const outcomeRegion = outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
+    control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)}
+    onKeyDown={regionKeyDown} keepFocusOnPointer capProperty={bounded ? "--table-outcome-cap" : undefined}
+    // The edited row: by the persistent editor's anchor, or, in a table without one (the compact Node fields), by the
+    // cell being edited (round two, G1).
+    avoid={() => [root.current?.querySelector("[data-editor-anchor], .engineering-table-cell.editing")?.closest('[role="row"]') ?? null,
+      root.current?.querySelector('button[data-table-action="apply"]') ?? null]} /> : null;
   return <div className={`engineering-table${bounded ? " bounded" : ""}${props.compact ? " compact-table" : ""}`} ref={root} data-table-owner={ownerId}
     onFocusCapture={(event) => {
       const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-column-index]");
       if (cell) revealColumn(Number(cell.dataset.columnIndex));
       else if (event.target === input.current && edit) revealColumn(columns.findIndex((column) => column.key === edit.captured.columnKey) + 1);
     }}
-    onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && closeInfo(true)) { event.preventDefault(); event.stopPropagation(); } }}
-    onBlur={(event) => { if (!root.current?.contains(event.relatedTarget as Node | null)) closeInfo(); }}
+    onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (closeInfo(true)) { event.preventDefault(); event.stopPropagation(); return; }
+      // The close, R5's regression: Escape pressed anywhere in the table while an edit is open (a header's Sort, a row's
+      // name, the footer) cancels the edit here, before the shell's Escape moves focus out of the table; nothing applies.
+      // The editor, a cell and the outcome region cancel for themselves, and the region's popover takes Escape first (SF5).
+      if (editRef.current && !editRef.current.pending) { event.preventDefault(); event.stopPropagation(); cancel(); }
+    }}
+    onBlur={(event) => {
+      const destination = event.relatedTarget as HTMLElement | null;
+      if (!root.current?.contains(destination)) closeInfo();
+      // Round two, should-fix 7, and round three, R5: an open edit not cancelled is applied when focus leaves the table for
+      // a place outside it, as moving out of the table from the cell does, whatever control in the table focus passed
+      // through (its outcome region's Details or Close, a header's Sort). The editor's own blur applies for itself.
+      // Moving within the table, to its own chrome, or nowhere (B1) does not apply here; Escape anywhere in the table
+      // cancels the edit first. (Moving straight from the editor to a header's Sort is the editor's own blur, which
+      // applies: that predates round three and is recorded as remaining.)
+      if (edit && !edit.pending && destination && !root.current?.contains(destination) && !ownedChrome(destination)
+        && event.target !== input.current) void apply();
+    }}
     style={{ "--table-min-width": `${geometry.minimums.reduce((sum, value) => sum + value, 0) + geometry.gutter}px`, "--table-gutter": `${geometry.gutter}px` } as React.CSSProperties} tabIndex={-1} data-testid={`${props.testIdPrefix ?? ""}${review ? "engineering-table-review" : "engineering-table"}`}>
     {props.compact && surfaceActive && geometry.visible && chrome.target && maximumOffset > .5 ? createPortal(<div ref={columnPans} className="table-pan-pair" role="group" aria-label="Pan columns">
       <button type="button" aria-label="Earlier columns" data-table-chrome-owner={ownerId} disabled={offset <= 0}
@@ -532,6 +633,7 @@ export function EngineeringTable(props: Props) {
       {columns.map((item) => <p id={`${infoId}-header-${item.key}`} key={item.key}>{item.unit === "per-row entered unit" ? ({ elastic: "Elastic modulus", shear: "Shear modulus", thermal: "Thermal expansion coefficient", outside: "Outside diameter", wall: "Wall thickness" } as Record<string, string>)[item.key] ?? item.label : item.label}{item.kind === "text" ? "" : item.unit === "per-row entered unit" ? " — unit as entered in each row." : ` [${item.unit}]`}</p>)}
     </div> : null}
     {!props.compact ? messages : null}
+    {outcomeRegion}
     {menu ? (() => {
       const row = rows.find((candidate) => candidate.key === menu.rowKey);
       const args: TableContextMenuArgs = { rowKey: menu.rowKey, rowLabel: row?.label ?? menu.rowKey, leading: cellCommands(menu.rowKey, menu.columnKey), request: menu.request, onClose: () => setMenu(null), serial: menu.serial };

@@ -304,15 +304,12 @@ code_paths:
 # The desktop's routing adapters to the engine.
 - apps/desktop/src/services/operationService.ts
 - apps/desktop/src/services/operationBatchService.ts
-# The embedded agent: host, catalog, panel and session executors. The supplier pins, the Codex
-# licence and notice payloads and the supplier tools below served the bundled supplier, which this
-# scope no longer has; they are listed while their files remain. docs/THIRD_PARTY_NOTICES.md stays
-# for the notices the application carries, the engine repository's MIT notice among them.
+# The embedded agent: host, catalog, release check record, panel and session executors.
+# docs/THIRD_PARTY_NOTICES.md is for the notices the application carries, the engine repository's
+# MIT notice among them.
 - apps/desktop/src-tauri/src/embedded_agent/**
 - apps/desktop/src-tauri/resources/agent-capability-catalog.json
-- apps/desktop/src-tauri/resources/agent-supplier-pins.json
-- docs/third-party/codex-0.160.0-LICENSE.txt
-- docs/third-party/codex-0.160.0-NOTICE.txt
+- apps/desktop/src-tauri/resources/agent-runtime-checks/codex.json
 - docs/THIRD_PARTY_NOTICES.md
 - apps/desktop/src/features/embedded-agent/**
 - apps/desktop/src/services/embeddedAgentSession.ts
@@ -337,14 +334,12 @@ code_paths:
 # deliverable's; in native_smoke.rs the agent journey's provider-key intake is.
 - apps/desktop/src/features/workspace/workspaceSession.ts
 - apps/desktop/src-tauri/src/native_smoke.rs
-# The agent's journey fixtures and the tools that qualify the host. tools/agent_supplier_bundle.py
-# is DEL-10-04's.
+# The agent's journey fixtures and the tools that qualify the host.
 - fixtures/embedded_agent/agent-witness-pin.json
 - fixtures/model_operations/agent_w9a_journey.json
 - fixtures/model_operations/agent_m2_component_journey.json
 - fixtures/model_operations/agent_w9a_capture_outcomes.json
 - tools/agent_catalog_resource.py
-- tools/agent_supplier_resource.py
 - tools/agent_supplier_capture.py
 - tools/agent_host_witness.py
 - tools/agent_host_sandbox_probe.rs
@@ -411,7 +406,6 @@ checks:
 - apps/desktop/src-tauri/src/embedded_agent/sandbox.rs
 - apps/desktop/src-tauri/src/embedded_agent/supplier.rs
 - tools/agent_catalog_resource.py
-- tools/agent_supplier_resource_test.py
 - tools/agent_supplier_capture_test.py
 - tools/agent_host_witness_test.py
 - tools/agent_live_session_fixture_test.py

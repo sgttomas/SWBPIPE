@@ -29,6 +29,7 @@ use std::{
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Config {
     state: PathBuf,
+    executable: Option<PathBuf>,
     model: String,
     context_window: u32,
     endpoint: String,
@@ -76,14 +77,6 @@ fn frame(reader: &mut impl BufRead) -> Result<Option<Value>, &'static str> {
     serde_json::from_slice(&raw)
         .map(Some)
         .map_err(|_| "control_json")
-}
-fn resources() -> Result<PathBuf, &'static str> {
-    let exe = std::env::current_exe().map_err(|_| "app_identity")?;
-    let parent = exe.parent().ok_or("app_identity")?;
-    if parent.file_name().and_then(|n| n.to_str()) != Some("MacOS") {
-        return Err("not_bundle");
-    }
-    Ok(parent.parent().ok_or("app_identity")?.join("Resources"))
 }
 fn output(mut child: std::process::Child) -> Result<std::process::Output, &'static str> {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -304,11 +297,14 @@ fn run_inner() -> Result<(), &'static str> {
         .map(Secret::new)
         .transpose()
         .map_err(|_| "credential")?;
+    let executable = config.executable.take().ok_or("missing_selected_executable")?;
+    let inspection = registry.acquire_interactive_ingress(super::supplier::STARTUP_BYTES).map_err(|_| "inspection_admission")?;
+    let selected = super::supplier::SelectedSupplier::open(&executable, Arc::new(inspection)).map_err(|_| "selection_unusable")?;
     let cancel = Arc::new(AtomicBool::new(false));
     let mut live = match Live::start(
         &registry,
         Paths {
-            resources: resources()?,
+            selected,
             state: config.state.clone(),
         },
         config.model,
@@ -411,7 +407,7 @@ fn run_inner() -> Result<(), &'static str> {
                                 let version = open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION;
                                 // The invented summary reports the catalog's own limits, never a copy of them.
                                 let limits = super::catalog::Catalog::load().map_err(|_| "catalog_unavailable")?.limits();
-                                let value = json!({"status":"ok","basis":basis,"message":"Invented qualification model; no operation applied.","data":{"workspaceHandle":"invented-workspace","projectId":"project:invented","schemaVersion":version,"pressureContract":null,"pressureProfileBefore":json!({"schema_version":version}).to_string(),"projectUnits":{"length":"m"},"objectCounts":{"nodes":1},"admittedOperationKinds":["modify/Node/set_field/position"],"componentsAwaitingUserModifiers":{"count":0,"ids":[]},"limits":{"argumentBytes":limits.argument_bytes,"resultBytes":limits.result_bytes,"pageRows":limits.page_rows,"pendingCalls":limits.pending_calls,"proposalOperations":limits.proposal_operations}}});
+                                let value = json!({"status":"ok","basis":basis,"message":"Invented qualification model; no operation applied.","data":{"workspaceHandle":"invented-workspace","projectId":"project:invented","schemaVersion":version,"pressureContract":null,"pressureProfileBefore":json!({"schema_version":version}).to_string(),"projectUnits":{"length":"m"},"objectCounts":{"nodes":1},"admittedOperationKinds":["modify/Node/set_field/position"],"componentsAwaitingUserModifiers":{"count":0,"ids":[]},"loadCases":{"count":0,"ids":[]},"combinations":{"count":0,"ids":[]},"limits":{"argumentBytes":limits.argument_bytes,"resultBytes":limits.result_bytes,"pageRows":limits.page_rows,"pendingCalls":limits.pending_calls,"proposalOperations":limits.proposal_operations}}});
                                 let backing = Arc::new(
                                     registry
                                         .acquire_interactive_ingress(2 * 1024 * 1024)

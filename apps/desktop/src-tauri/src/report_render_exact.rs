@@ -53,6 +53,12 @@
 //! does one with both sections. Euler–Bernoulli pressure-free inputs carry
 //! neither and render as before.
 
+/// The render, facts and member counts by handle (report by handle, plan PR-4):
+/// declared here, not in `lib.rs`; no command of it is registered yet, so
+/// outside the tests nothing calls it until the render wiring registers it.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod by_handle;
+
 use crate::command_ingress::{text_parse_bytes, Args, ArgsDecoding, CommandError, REPORT_PACKAGE_WORKING_MEMORY_FACTOR};
 use crate::exact_source_binding::{self as binding, sections_mismatch, ExactRefusal};
 use crate::memory_pool::Lease;
@@ -281,6 +287,27 @@ fn bind_render_admission(
     lease.grow_to(lease.bytes().saturating_add(growth)).map_err(|refusal| CommandError::Ingress(registry.refuse(refusal)))?;
     // Steps 3-5: parse, the native reading, the result and model digests.
     let bound = binding::read_delivered_source(admission, &digests, result, intake).map_err(refused)?;
+    check_bound_render(input, admission, &digests, &bound, intake.len() as u64, manifest_text, registry, lease, rederive)
+}
+
+/// What the binding checks once the source is bound (steps 3-5 done), for a
+/// render whose texts were resubmitted ([`bind_render_admission`]) and for one
+/// by handle, whose result is the held one ([`by_handle`]): the input
+/// manifest, `rederive`, the standing record, the session's Diagnostics and
+/// the model-input tables. `intake_bytes` is the intake text's length, which
+/// prices the session check.
+#[allow(clippy::too_many_arguments)]
+fn check_bound_render(
+    input: &Value,
+    admission: &Value,
+    digests: &crate::solve_jobs::CustodyDigests,
+    bound: &binding::BoundSource,
+    intake_bytes: u64,
+    manifest_text: &str,
+    registry: &SolveJobRegistry,
+    lease: &mut Lease,
+    rederive: Rederive,
+) -> Result<(), CommandError> {
     // The input manifest, parsed as the save parses its own: its SHA-256 is the
     // binding's, and its model is the bound model.
     let manifest = crate::report_package_save::parse_canonical("input_manifest", manifest_text)
@@ -292,7 +319,7 @@ fn bind_render_admission(
     crate::report_package_save::check_manifest_model(&manifest, &bound.model, &bound.model_sha256)
         .map_err(|_| refused(sections_mismatch("input_manifest.model_basis")))?;
     drop(manifest);
-    rederive(input, &bound.source, &bound.model_sha256, &digests).map_err(|section| refused(sections_mismatch(&section)))?;
+    rederive(input, &bound.source, &bound.model_sha256, digests).map_err(|section| refused(sections_mismatch(&section)))?;
     // DEL-08-01 REQ-024: the standing record the report states is the one the
     // reader derives from the bound result and model, exactly.
     check_numerical_standing(input, &bound.source, &bound.model, &bound.standing).map_err(|section| refused(sections_mismatch(&section)))?;
@@ -302,7 +329,7 @@ fn bind_render_admission(
     // lease grows by the check's provision first; where it cannot, the pool's
     // refusal leaves and the check does not run.
     let provision = crate::report_session_diagnostics::session_check_provision_bytes(
-        intake.len() as u64,
+        intake_bytes,
         crate::report_session_diagnostics::diagnostics_text_bytes(input),
     );
     lease.grow_to(lease.bytes().saturating_add(provision)).map_err(|refusal| CommandError::Ingress(registry.refuse(refusal)))?;

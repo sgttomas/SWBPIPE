@@ -18,6 +18,7 @@ import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
 import { changeFormControl } from "../../test-support/workspaceTestControls";
 import { DisplayUnitsProvider } from "../display-units";
 import { PropertyInspector } from "./PropertyInspector";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 const route = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
 vi.mock("../../services/unitCatalogService", async (original) => ({
@@ -137,7 +138,7 @@ describe("an unedited quantity offers nothing, whatever its stored unit normaliz
     const queue = vi.fn<(intent: EditorOperationIntent) => void>();
     render(
       <DisplayUnitsProvider initialPreference="SI">
-        <PropertyInspector model={demo({ value: 200000000000, unit: " Pa " })} selection={steel} onQueueIntent={queue} onApplyIntent={async () => true} projectSessionGeneration={1} />
+        <PropertyInspector model={demo({ value: 200000000000, unit: " Pa " })} selection={steel} onQueueIntent={queue} onApplyIntent={async () => APPLIED} projectSessionGeneration={1} />
       </DisplayUnitsProvider>
     );
     await waitFor(() => expect(screen.getByTestId("property-unit-catalog-status")).not.toHaveTextContent("loading"));
@@ -163,7 +164,7 @@ describe("an unedited text entry offers nothing, whatever its stored text normal
     const queue = vi.fn<(intent: EditorOperationIntent) => void>();
     render(
       <DisplayUnitsProvider initialPreference="SI">
-        <PropertyInspector model={model} selection={node} onQueueIntent={queue} onApplyIntent={async () => true} projectSessionGeneration={1} />
+        <PropertyInspector model={model} selection={node} onQueueIntent={queue} onApplyIntent={async () => APPLIED} projectSessionGeneration={1} />
       </DisplayUnitsProvider>
     );
     await waitFor(() => expect(screen.getByTestId("property-unit-catalog-status")).not.toHaveTextContent("loading"));

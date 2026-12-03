@@ -35,8 +35,7 @@ DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha25
 # workflow's build jobs to these patterns, and test_documentation_ci.py holds the patterns to the rule.
 DOCUMENT_ROOT = "docs/"
 # Named exceptions: Markdown under docs/ that a build reads. It takes the product route, and the build
-# checkout keeps it. docs/THIRD_PARTY_NOTICES.md ships in the application bundle
-# (tools/agent_supplier_bundle.py, run by tools/release/build_signed_app.py).
+# checkout keeps it. The desktop Tauri configuration ships docs/THIRD_PARTY_NOTICES.md as a bundle resource.
 BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
 BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md",
                          *(f"/{path}" for path in BUILD_INPUT_DOCUMENTS))

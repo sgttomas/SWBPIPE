@@ -4,6 +4,7 @@ import { ModelTree } from "./ModelTree";
 import * as displayQuantityService from "../../services/displayQuantityService";
 import { loadPreviewModel } from "../../services/previewService";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 async function fixture() {
   const model = await loadPreviewModel();
@@ -20,7 +21,7 @@ function editor(row: string, column: string, review = false) {
   return within(table(review)).getByRole("textbox") as HTMLInputElement;
 }
 function order(review = false) { return within(table(review)).getAllByRole("rowheader").map((r) => r.textContent); }
-function props(model: PreviewModel) { return { model, selection: { type: "section" as const, id: "s-a" }, onSelect: vi.fn(), onQueueIntent: vi.fn(), onApplyCellIntent: vi.fn(async (_intent: EditorOperationIntent) => ({ applied: true, messages: [] })) }; }
+function props(model: PreviewModel) { return { model, selection: { type: "section" as const, id: "s-a" }, onSelect: vi.fn(), onQueueIntent: vi.fn(), onApplyCellIntent: vi.fn(async (_intent: EditorOperationIntent) => APPLIED) }; }
 
 describe("Sections through common table", () => {
   beforeEach(() => { vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 400)); });

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchReviewPanel, batchRequiresPreview, operationRequiresPreview, previewSatisfied, PREVIEW_REQUIRED_REASON, type QueuedBatch } from "./BatchReviewPanel";
 import type { OperationBatch, OperationBatchOutcome } from "../../services/operationBatchService";
 import type { EditorOperationIntent, ModelHashEvidence, PreviewModel } from "../../types";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 afterEach(cleanup);
 const hash = { value: "sha256:basis" } as ModelHashEvidence;
@@ -24,7 +25,7 @@ function outcome(batchId: string, over: { mode?: "validate_only" | "apply"; bloc
     initial_model_hash: { value: over.hashValue ?? hash.value } as ModelHashEvidence
   } as unknown as OperationBatchOutcome;
 }
-function renderPanel(batches: QueuedBatch[], outcomes: Record<string, OperationBatchOutcome>, revision = 1, onSelectRef = vi.fn(), onApply = vi.fn()) {
+function renderPanel(batches: QueuedBatch[], outcomes: Record<string, OperationBatchOutcome>, revision = 1, onSelectRef = vi.fn(), onApply = vi.fn(async () => APPLIED)) {
   render(<BatchReviewPanel batches={batches} outcomes={outcomes} receipts={[]} revision={revision} busy={false} message={null}
     onClear={vi.fn()} onValidate={vi.fn()} onApply={onApply} onSelectRef={onSelectRef} />);
   return { onSelectRef, onApply };

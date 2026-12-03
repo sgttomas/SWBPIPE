@@ -1977,10 +1977,26 @@ mod tests {
         assert!(value.find("refuse_user_release_render(&input)?;").unwrap() < value.find("record_render(").unwrap(), "a user-released input is refused before anything is recorded");
         let routes_text = source_file("rendered_report_routes.rs");
         assert_eq!(routes_text.matches("CUSTODY.complete_in(").count(), 1, "the one completion is record_render's");
+        // A render by handle (round one of PR 695): its one completion is complete_held_render's,
+        // called once, by its render, which refuses a user-released input before anything is
+        // recorded and takes its ticket at its entry as the render command does.
+        assert_eq!(routes_text.matches(".complete_held_in(").count(), 1, "the one held completion is complete_held_render's");
+        let by_handle = source_file("report_render_exact/by_handle.rs");
+        let by_handle = &by_handle[..by_handle.find("\n#[cfg(test)]\nmod tests;").expect("its test module")];
+        assert_eq!(by_handle.matches("complete_held_render(").count(), 1);
+        assert_eq!(by_handle.matches("begin_render_in(").count(), 1);
+        let entry = &by_handle[by_handle.find("pub(crate) fn render_calculation_report_by_handle_in(").unwrap()..];
+        assert!(entry[..entry.find("\n}\n").unwrap()].contains("begin_render_in("), "the by-handle render takes its ticket at entry");
+        let render = &by_handle[by_handle.find("fn render_placed(").unwrap()..];
+        let render = &render[..render.find("\n}\n").unwrap()];
+        assert!(render.find("refuse_user_release_render(&placed.input)?;").unwrap() < render.find("complete_held_render(").unwrap(), "a user-released input is refused before anything is recorded");
+        for name in ["complete_held_render(", "begin_render_in("] {
+            assert_eq!(production.matches(name).count(), 0, "lib.rs does not record a held render ({name})");
+        }
         let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../core/reporting/report_package/src");
         for entry in std::fs::read_dir(package).unwrap() {
             let text = std::fs::read_to_string(entry.unwrap().path()).unwrap_or_default();
-            assert!(!text.contains("rendered_report_routes") && !text.contains("record_render"));
+            assert!(!text.contains("rendered_report_routes") && !text.contains("record_render") && !text.contains("complete_held"));
         }
     }
 

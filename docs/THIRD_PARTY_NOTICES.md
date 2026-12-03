@@ -7,21 +7,29 @@ metadata:
 ---
 # Third-party notices
 
-## OpenAI Codex 0.160.0
+## Chirality Engine
 
-The stock supplier executable proposed for the embedded agent is OpenAI Codex
-0.160.0, from [upstream tag rust-v0.160.0](https://github.com/openai/codex/tree/rust-v0.160.0),
-commit `a956835d020762cb2b570053af06f643a11c0ecc`.
+The embedded agent uses the `chirality-engine-embedded` crate from
+[Chirality Engine](https://github.com/sgttomas/chirality-engine/tree/9f2e3906628793b84bc79c06a1f4ad7e28ea328c).
 
-The upstream [LICENSE](https://github.com/openai/codex/blob/a956835d020762cb2b570053af06f643a11c0ecc/LICENSE)
-and [NOTICE](https://github.com/openai/codex/blob/a956835d020762cb2b570053af06f643a11c0ecc/NOTICE)
-are reproduced byte-for-byte in:
+MIT License
 
-- [codex-0.160.0-LICENSE.txt](third-party/codex-0.160.0-LICENSE.txt)
-- [codex-0.160.0-NOTICE.txt](third-party/codex-0.160.0-NOTICE.txt)
+Copyright (c) 2026 Ryan Tufts
 
-The upstream licence is Apache License 2.0. The upstream NOTICE includes the
-Ratatui attribution; its exact wording is retained in the linked file. These
-files must accompany the supplier in the eventual distribution. Resource
-bundling and the complete redistribution review remain unqualified; this index
-does not assert that a desktop bundle currently contains the supplier or notices.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

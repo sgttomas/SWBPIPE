@@ -24,7 +24,7 @@ async function session() {
 type Session = Awaited<ReturnType<typeof session>>;
 async function startRefusal(result: Session) {
   let message = "";
-  await act(async () => { try { await result.current.agent.start("r".repeat(48)); } catch (error) { message = (error as Error).message; } });
+  await act(async () => { try { await result.current.agent.start("r".repeat(48), "observed-codex"); } catch (error) { message = (error as Error).message; } });
   await act(async () => { await result.current.agent.close().catch(() => {}); });
   return message;
 }
@@ -61,7 +61,7 @@ describe("the embedded agent's workspace snapshot", () => {
     let started: Promise<unknown> | null = null;
     act(() => {
       result.current.operations.handleUndoSessionModelEdit();
-      started = result.current.agent.start("r".repeat(48));
+      started = result.current.agent.start("r".repeat(48), "observed-codex");
     });
     const refusal = await started!.then(() => "", (error: Error) => error.message);
     expect(refusal).toBe("AGENT-WORKSPACE-NOT-READY");

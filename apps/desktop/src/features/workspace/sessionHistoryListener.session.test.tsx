@@ -118,7 +118,7 @@ async function applyTipY(result: Harness, value: number, sequenceNumber: number)
   const column: GridColumn = { key: "y", label: "Y", fieldPath: "position.y", objectType: "Node", changeKind: "set_field", dimension: "length", sourceNote: "entered coordinate", unit: () => model.project.units.length, value: () => String(target.position.y) };
   const intent = buildGridOperationIntent({ column, model, row: { id: target.id, label: target.label, type: "node", raw: target, searchText: "" }, sequence: sequenceNumber, value: String(value), interaction: "cell" });
   let applied = false;
-  await act(async () => { applied = await result.current.session.operations.handleApplyIntent(intent); });
+  await act(async () => { applied = (await result.current.session.operations.handleApplyIntent(intent)).kind === "applied"; });
   expect(applied).toBe(true);
   expect(tipOf(result.current.session.model.model!).position.y).toBe(value);
   return intent.operation_id;

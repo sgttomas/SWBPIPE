@@ -41,7 +41,7 @@ describe("condition sets through the session (queue, apply, Undo)", () => {
     // 1. Create through the single-intent route.
     act(() => ops().handleQueueEditorIntent(createConditionSetIntent(SET)));
     let applied = false;
-    await act(async () => { applied = await ops().handleApplyIntent(ops().editorIntents[0]); });
+    await act(async () => { applied = (await ops().handleApplyIntent(ops().editorIntents[0])).kind === "applied"; });
     expect(applied).toBe(true);
     expect(result.current.model.model!.condition_sets).toEqual([SET]);
     hashes.push((await computeModelHash(result.current.model.model!))!.value);
@@ -63,7 +63,7 @@ describe("condition sets through the session (queue, apply, Undo)", () => {
     const sus = result.current.model.model!.load_cases.find((item) => item.id === "SUS")!;
     const use = await conditionUseIntent(canonicalJsonString, sus, { temperature: "OPE1", added_weight: true });
     act(() => ops().handleQueueEditorIntent(use));
-    await act(async () => { applied = await ops().handleApplyIntent(ops().editorIntents[ops().editorIntents.length - 1]); });
+    await act(async () => { applied = (await ops().handleApplyIntent(ops().editorIntents[ops().editorIntents.length - 1])).kind === "applied"; });
     expect(applied).toBe(true);
     expect(result.current.model.model!.load_cases.find((item) => item.id === "SUS")?.condition_use).toEqual({ temperature: "OPE1", added_weight: true });
     expect(ops().undoStack).toHaveLength(3);

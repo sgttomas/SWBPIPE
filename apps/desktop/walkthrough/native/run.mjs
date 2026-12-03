@@ -49,6 +49,11 @@
 //                          and its notice, what the store holds, the autosave line at its next tick, an Inspector change
 //                          tried afterwards and the Apply Operations panel's line, a materials table cell's own Apply,
 //                          and File > Open Model Document… of a placed document in this state.
+//   silent-apply        36  Named alone: an Apply said where it was pressed (DEL-07-11 REQ-002, AC-011): the Inspector,
+//                          a queued row, Apply entire batch, the viewport's Add and a table cell (the reference system,
+//                          placed and opened late) each on an engine refusal, each region's Details opened; then journey
+//                          35's instrument armed for apply_model_operation, and the Inspector and a table cell in the
+//                          window's state.
 //
 // Each launch reads the menu the app built once (`native_smoke_menu_items`, a command of the scripted-run build), and
 // the index records it (`native_menus`). --show-window, off by default, has the app bring its own window to the front
@@ -231,12 +236,21 @@ export const JOURNEYS = Object.freeze({
     // The document File > Open Model Document… opens late in the journey, after the fault (not at its start).
     place: [{ key: "model", at: "chooser/models/exact_pressure_authoring_model.json", from: "fixtures/model_operations/exact_pressure_authoring_model.json" }],
     open: { by: "model-document", file: "model" }
+  },
+  // silent-apply: driver.js's block of the same name; it ends with journey 35's instrument (loseNextReply), so it is named alone.
+  "silent-apply": {
+    number: 36, title: "An Apply said where it was pressed (launched app): the Inspector, a queued row, Apply entire batch, the viewport's Add and a table cell, each on an engine refusal, then the Inspector and a table cell in the window's state",
+    use_case: "none of its own: evidence for DEL-07-11 REQ-002, AC-011 and VER-011 (the silent Apply, Agent 0's decisions): each place on a value the engine refuses, reached without any instrument; the window's state by the scripted-run build's instrument, after the refusals",
+    // The reference system, opened late in the journey for its table cell (the demonstration model has no section a
+    // table's checks pass and the engine refuses).
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" }
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);
 // Named alone: its solve is long, as evidence-journeys.mjs keeps it apart.
-// window-cannot-write breaks its window's IPC on purpose, so it too is named alone.
-export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference", "guard-real-store", "window-cannot-write"]);
+// window-cannot-write breaks its window's IPC on purpose, so it too is named alone; so does silent-apply, at its end.
+export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference", "guard-real-store", "window-cannot-write", "silent-apply"]);
 
 /** The cargo profile a bound build was made in, read from the command its binding record keeps. */
 export const buildProfile = (command) => (Array.isArray(command) && command.includes("--release") ? "release" : "debug");

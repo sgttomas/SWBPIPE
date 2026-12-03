@@ -23,6 +23,17 @@ pub enum Segment {
     Index(usize),
 }
 
+/// A segment serializes as the decisions digest writes it: a name as a JSON string, an index as
+/// a JSON integer.
+impl serde::Serialize for Segment {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Segment::Name(name) => serializer.serialize_str(name),
+            Segment::Index(index) => serializer.serialize_u64(*index as u64),
+        }
+    }
+}
+
 /// A node, as the segments from the root to it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MemberPath {
@@ -174,6 +185,8 @@ impl Segment {
 #[derive(Debug, Default)]
 pub(crate) struct Tracker {
     members: Vec<MemberPath>,
+    /// The current node's location: its segments from the root, as the walk stepped.
+    location: Vec<Segment>,
     /// For each node on the current path, the members whose first `depth` segments are its.
     following: Vec<Vec<usize>>,
 }
@@ -181,7 +194,7 @@ pub(crate) struct Tracker {
 impl Tracker {
     pub(crate) fn new(members: Vec<MemberPath>) -> Self {
         let all = (0..members.len()).collect();
-        Tracker { members, following: vec![all] }
+        Tracker { members, location: Vec::new(), following: vec![all] }
     }
 
     pub(crate) fn members(&self) -> &[MemberPath] {
@@ -195,6 +208,12 @@ impl Tracker {
     /// Starts again at the root.
     pub(crate) fn reset(&mut self) {
         self.following.truncate(1);
+        self.location.clear();
+    }
+
+    /// The current node's location.
+    pub(crate) fn location(&self) -> &[Segment] {
+        &self.location
     }
 
     /// Steps into a child.
@@ -209,10 +228,15 @@ impl Tracker {
             _ => Vec::new(),
         };
         self.following.push(next);
+        self.location.push(match step {
+            Step::Name(name) => Segment::Name(name.to_owned()),
+            Step::Index(index) => Segment::Index(index),
+        });
     }
 
     pub(crate) fn leave(&mut self) {
         self.following.pop();
+        self.location.pop();
     }
 
     /// The member the current node is, if any.
@@ -220,4 +244,41 @@ impl Tracker {
         let depth = self.depth();
         self.following.last()?.iter().copied().find(|member| self.members[*member].segments.len() == depth)
     }
+}
+
+/// The order of two locations (lists of segments), the one the decisions digest sorts by
+/// (`ControlledExport::decisions_sha256`): element by element from the root; an index before a
+/// name; two indices by their numbers; two names by their UTF-16 code units (JavaScript's string
+/// order); and where one list is the other's beginning, the shorter first.
+pub fn location_order(a: &[Segment], b: &[Segment]) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    for (left, right) in a.iter().zip(b) {
+        let order = match (left, right) {
+            (Segment::Index(left), Segment::Index(right)) => left.cmp(right),
+            (Segment::Index(_), Segment::Name(_)) => Ordering::Less,
+            (Segment::Name(_), Segment::Index(_)) => Ordering::Greater,
+            (Segment::Name(left), Segment::Name(right)) => crate::vocab::utf16_cmp(left, right),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// A location as the decisions digest writes it: a JSON array of member names (JSON strings)
+/// and list indices (JSON integers), with no whitespace.
+pub fn location_json(location: &[Segment]) -> String {
+    let mut text = String::from("[");
+    for (index, segment) in location.iter().enumerate() {
+        if index > 0 {
+            text.push(',');
+        }
+        match segment {
+            Segment::Name(name) => text.push_str(&serde_json::to_string(name).expect("a string serialises")),
+            Segment::Index(index) => text.push_str(&index.to_string()),
+        }
+    }
+    text.push(']');
+    text
 }

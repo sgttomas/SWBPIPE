@@ -226,6 +226,8 @@ code_paths:
 # the rendered report's HTML save and print with the render custody that binds them, and the window that
 # shows a held report document.
 - apps/desktop/src-tauri/src/report_render_exact.rs
+# Report by handle: the render, facts and member counts of a held result (not yet registered).
+- apps/desktop/src-tauri/src/report_render_exact/by_handle.rs
 - apps/desktop/src-tauri/src/rendered_report_routes.rs
 - apps/desktop/src-tauri/src/rendered_report_print.rs
 - apps/desktop/src-tauri/src/report_view.rs
@@ -293,6 +295,7 @@ checks:
 - tests/test_headless_runner_contract.py
 - tests/test_report_sections_provenance_records.py
 - apps/desktop/src-tauri/src/report_render_exact_tests.rs
+- apps/desktop/src-tauri/src/report_render_exact/by_handle/tests.rs
 - apps/desktop/src-tauri/src/report_render_pf_timoshenko_tests.rs
 - apps/desktop/src-tauri/src/report_session_diagnostics_tests.rs
 - apps/desktop/src-tauri/src/object_form_tests.rs

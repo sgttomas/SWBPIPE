@@ -47,7 +47,8 @@ DECLARED_TOOL_IDS = {
     'swbpipe_observe_proposal': 'observe', 'swbpipe_solve': 'solve', 'swbpipe_read_results': 'results',
 }
 TOOLS_REFUSALS = frozenset({'request_tools_vector_type', 'request_tools_count', 'request_tools_member_type',
-                           'request_tools_name_type', 'request_tools_name_duplicate', 'request_tools_name_set'})
+                           'request_tools_name_type', 'request_tools_name_duplicate', 'request_tools_name_set',
+                           'request_tools_namespace', 'request_tools_descriptor', 'request_additional_tools'})
 DIAGNOSTIC_MEMBERS = 8
 _MISSING = object()
 CATEGORIES = ('missing', 'null', 'boolean', 'number', 'string', 'array', 'object', 'other')
@@ -116,8 +117,8 @@ class CaptureNative(witness.Native):
     sort_json_keys = True
     ensure_ascii = False
 
-    def configuration(self, model, provider_url, api_key=None):
-        if model != MODEL or api_key is not None:
+    def configuration(self, model, provider_url):
+        if model != MODEL:
             raise Refusal('capture_no_key_fixed_model')
         body = re.search(r'const CONFIG_BODY: &str = r#"(.*?)"#;', MACOS.read_text(), re.S).group(1)
         # The capture directly reaches a no-auth script, not the product's authenticated relay.
@@ -160,6 +161,9 @@ def tools_summary(request, condition):
     if condition not in TOOLS_REFUSALS:
         raise ValueError('unknown tools diagnostic condition')
     vector = request.get('tools', _MISSING) if isinstance(request, dict) else _MISSING
+    if (isinstance(vector, list) and len(vector) == 1 and isinstance(vector[0], dict)
+            and vector[0].get('type') == 'namespace'):
+        vector = vector[0].get('tools', _MISSING)
     sample = vector[:DIAGNOSTIC_MEMBERS] if isinstance(vector, list) else []
     result = {'version': 1, 'condition': condition, 'request_type': category(request), 'vector_type': category(vector),
               'member_count': len(sample), 'count_capped': isinstance(vector, list) and len(vector) > DIAGNOSTIC_MEMBERS,
@@ -250,18 +254,35 @@ class Capture:
             tools = request.get('tools')
             if not isinstance(tools, list):
                 self.refuse_tools('request_tools_vector_type', request)
-            if len(tools) != 7:
+            if len(tools) != 1:
+                self.refuse_tools('request_tools_count', request)
+            namespace = tools[0]
+            if not (isinstance(namespace, dict) and namespace.get('type') == 'namespace'
+                    and namespace.get('name') == witness.NAMESPACE
+                    and namespace.get('description') == witness.NAMESPACE_DESCRIPTION):
+                self.refuse_tools('request_tools_namespace', request)
+            if any(isinstance(item, dict) and item.get('type') == 'additional_tools' for item in request['input']):
+                self.refuse_tools('request_additional_tools', request)
+            tools = namespace.get('tools')
+            if not isinstance(tools, list):
+                self.refuse_tools('request_tools_vector_type', request)
+            if len(tools) != len(DECLARED_TOOL_IDS):
                 self.refuse_tools('request_tools_count', request)
             if any(not isinstance(t, dict) for t in tools):
                 self.refuse_tools('request_tools_member_type', request)
             actual = [t.get('name') for t in tools]
             if any(not isinstance(n, str) for n in actual):
                 self.refuse_tools('request_tools_name_type', request)
-            if len(set(actual)) != 7:
+            if len(set(actual)) != len(actual):
                 self.refuse_tools('request_tools_name_duplicate', request)
-            for t in declarations():
-                if sum(name.endswith(t['name']) for name in actual) != 1:
-                    self.refuse_tools('request_tools_name_set', request)
+            expected = {t['name']: t for t in declarations()}
+            if set(actual) != expected.keys():
+                self.refuse_tools('request_tools_name_set', request)
+            # Codex reduces parameter schemas before sending them. The host
+            # separately enforces each catalog's complete input and output schema.
+            if any(t.get('type') != 'function' or t.get('description') != expected[t['name']]['description']
+                   or not isinstance(t.get('parameters'), dict) for t in tools):
+                self.refuse_tools('request_tools_descriptor', request)
             index = len(self.bodies)
             inputs = request['input']
             last = max(i for i, item in enumerate(inputs) if item.get('role') == 'user')
@@ -371,12 +392,12 @@ def drive(native, capture, outcomes, clock=time.monotonic):
         rpc_inputs.append({'method': method, 'params': params})
         return native.request(method, params, timeout=min(30, capture.deadline - clock()))
     check()
-    request('initialize', {'clientInfo': {'name': 'swbpipe', 'version': client_version()},
+    initialized = request('initialize', {'clientInfo': {'name': 'swbpipe', 'version': client_version()},
                           'capabilities': {'experimentalApi': True}})
     native.send({'method': 'initialized', 'params': {}})
     start = request('thread/start', {'model': MODEL, 'modelProvider': 'swbpipe_relay',
         'cwd': str(native.capture_cwd), 'baseInstructions': instructions(), 'ephemeral': True,
-        'sandbox': 'read-only', 'approvalPolicy': 'never', 'environments': [], 'dynamicTools': declarations()})
+        'sandbox': 'read-only', 'approvalPolicy': 'never', 'environments': [], 'dynamicTools': [witness.tool_namespace(declarations())]})
     thread = identity(start['thread']['id'])
     used_rpc, used_call, records, calls = set(), set(), [], 0
     for turn_index, text in enumerate(TURNS):
@@ -408,7 +429,7 @@ def drive(native, capture, outcomes, clock=time.monotonic):
                 if (frame['method'] != 'item/tool/call' or type(rpc) not in (int, str) or not isinstance(call, str)
                         or len(call) > 160 or (isinstance(rpc, str) and len(rpc) > 160)
                         or rpc in used_rpc or call in used_call or params.get('threadId') != thread
-                        or params.get('turnId') != turn or params.get('namespace') not in (None, '')
+                        or params.get('turnId') != turn or params.get('namespace') != witness.NAMESPACE
                         or calls >= 6 or calls >= len(capture.calls)):
                     raise Refusal('host_call_binding')
                 expected = capture.calls[calls]
@@ -442,7 +463,7 @@ def drive(native, capture, outcomes, clock=time.monotonic):
     check()
     if len(capture.bodies) != 8 or calls != 6:
         raise Refusal('capture_incomplete')
-    return {'calls': records, 'rpcInputs': rpc_inputs}
+    return {'calls': records, 'rpcInputs': rpc_inputs, 'supplierVersion': witness.reported_version(initialized, 'swbpipe')}
 
 
 def run(binary, output, *, initialize=CaptureNative.__init__, provider_factory=CaptureProvider,
@@ -452,14 +473,14 @@ def run(binary, output, *, initialize=CaptureNative.__init__, provider_factory=C
     revision = checkout_selection()
     if any((parent / '.git').exists() for parent in (output.resolve(), *output.resolve().parents)):
         raise Refusal('output_in_checkout')
-    if not binary.is_file() or witness.digest(binary) != witness.BINARY_SHA256 or output.exists():
-        raise Refusal('input_pin_or_output')
+    if not binary.is_file() or output.exists():
+        raise Refusal('input_executable_or_output')
     output.mkdir(mode=0o700)
     capture = Capture(output, started + WORK_SECONDS, clock)
     result = {'captureComplete': False, 'standing': 'scripted_envelope_not_live_model_evidence',
               'inputRevision': revision, 'inputCheckoutClean': True,
-              'supplierSha256': witness.BINARY_SHA256, 'inputs': {str(p.relative_to(PROJECT)): witness.digest(p)
-                  for p in [CATALOG, OUTCOMES, FIXTURE, RUNTIME, MACOS, MANIFEST, Path(__file__),
+              'inputs': {str(p.relative_to(PROJECT)): witness.digest(p)
+                  for p in [CATALOG, OUTCOMES, FIXTURE, RUNTIME, MACOS, MANIFEST, witness.MODEL_METADATA, Path(__file__),
                             PROJECT / 'tools/agent_host_witness.py', PROJECT / 'tools/agent_journey_fixture.py']}}
     native = CaptureNative.__new__(CaptureNative)
     provider = watchdog = None
@@ -476,7 +497,8 @@ def run(binary, output, *, initialize=CaptureNative.__init__, provider_factory=C
         provider = provider_factory(capture)
         provider.__enter__()
         capture.check()
-        initialize(native, binary, runtime, provider.endpoint, MODEL, None)
+        initialize(native, binary, runtime, provider.endpoint, MODEL)
+        result['supplierSha256'] = native.supplier_sha256
         native.capture_cwd = runtime / 'work'
         result['configSha256'] = witness.digest(runtime / 'home/config.toml')
         with (output / 'config.toml').open('xb') as stream:
@@ -560,7 +582,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     try:
-        result = run(args.supplier.resolve(strict=True), args.output)
+        result = run(args.supplier.absolute(), args.output)
         print(json.dumps({'captureComplete': result['captureComplete'], 'cleanupFailures': result['cleanupFailures']}))
         return 0 if result['captureComplete'] else 1
     except Exception:

@@ -17,9 +17,11 @@ needs:
   gating: false
 - from: DEL-00-04
   condition: >-
-    Any change to what a persisted document can contain, including an added optional member,
-    raises at least the minor version of its schema, so that each step of the model document's
-    version follows that rule.
+    The persistence rules state how the model document's version moves: an addition takes no step,
+    while SWBPIPE is finished toward v1.0, only when it is additive and the build before it refuses an
+    addition-bearing document by name before it can be edited or saved; every other change of what a
+    document can contain, or of its meaning, takes a version step, so that each step of the model
+    document's version follows that rule.
   gating: false
 - from: DEL-08-02
   when: Examining a round trip or an undo by its model hash

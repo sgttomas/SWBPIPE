@@ -159,7 +159,7 @@ describe("run sheet reconciliation cost (§3.6), indicative", () => {
       const perRevision: number[] = [];
       let before = builds.count;
       let applied = false;
-      await act(async () => { applied = await handle.session!.operations.handleApplyIntent(intent); });
+      await act(async () => { applied = (await handle.session!.operations.handleApplyIntent(intent)).kind === "applied"; });
       expect(applied, JSON.stringify(Object.values(handle.session!.operations.operationOutcomes).flatMap((outcome) => outcome.diagnostics.map((item) => [item.code, item.message])))).toBe(true);
       perRevision.push(builds.count - before);
       for (let step = 0; step < 20; step += 1) {

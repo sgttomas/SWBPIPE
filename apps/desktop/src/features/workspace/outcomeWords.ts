@@ -23,6 +23,8 @@
 // is never altered and nothing readable before is unreachable (Agent 0, decisions 15, item 1, withdrawing commit 12's
 // wrapper stripping). The first line is ours and clean; the no-backticks rule is for our words only.
 
+import { CLEAR_CONTROLS, reasonsOf, type ApplyFinding, type ApplyOutcome } from "./applyOutcome";
+
 declare const issued: unique symbol;
 
 /** What the band shows of one publication: the first line after the lead (a notice's whole first line), the code
@@ -34,6 +36,12 @@ export type Said = Readonly<{
   details: readonly string[];
   unconfirmed?: Readonly<{ head: string; check: string }>;
 }> & { readonly [issued]: true };
+
+/** An Apply's findings behind Details (round one's second reader, SF2): every occurrence, as many as the first line
+ * counts, a repeat included; only an empty item is left out. */
+function saidEvery(line: string, code: string | null, details: readonly (string | null | undefined)[]): Said {
+  return { line, code, details: details.filter((item): item is string => typeof item === "string" && item.trim() !== "") } as unknown as Said;
+}
 
 function said(line: string, code: string | null, details: readonly (string | null | undefined)[], unconfirmed?: { head: string; check: string }): Said {
   // Word for word: an empty item and an exact repeat (of the first line or of an earlier item) are the only ones left out.
@@ -573,3 +581,134 @@ export const PROGRESS_WORDS: Readonly<Partial<Record<"open" | "save" | "create" 
 
 /** S8: the person chose to keep waiting at the question asked while a project operation ran. */
 export const STILL_OPEN_WAITING = "Still open: waiting";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The outcome of a person's Apply, said at the control that was pressed (the silent Apply; Agent 0's decisions and words,
+// P1 to P6; the owner may reverse any of them). The form is the band's: the first line in a person's words with the code
+// as its last text, the engine's findings word for word behind Details. The first line is BUILT from the field's label
+// as the place shows it and the engine's own remediation; the engine's message is never rewritten or searched (it stays
+// whole behind Details, its path included).
+
+/** Where the Apply was pressed. `label`: the field's label as that place shows it. `what`: the thing, by the identifier
+ * the place shows. */
+export type ApplyPlace =
+  // `moved`: the Property shown changed since the press (round two, A2), so the words name the property it was for.
+  | Readonly<{ at: "change"; label: string; moved?: boolean }>
+  | Readonly<{ at: "batch" }>
+  | Readonly<{ at: "add"; what: string }>
+  | Readonly<{ at: "viewport"; what: string }>;
+
+/** P1's second sentence, only where the session held solve results before the apply (the toolbar's verb, rule 7). */
+const RESULTS_CLEARED = "The solve results were cleared; run the model again.";
+/** A finding behind Details: the engine's own words, whole. */
+const findingText = (item: ApplyFinding) => `${item.code} (${item.severity}): ${item.message}${item.remediation ? ` ${item.remediation}` : ""}${item.affected_refs.length ? ` Affected: ${item.affected_refs.join(", ")}.` : ""}`;
+const remediationOf = (item: ApplyFinding | undefined) => (item?.remediation ? plain(item.remediation) : null);
+
+/** R9 (Agent 0's second form): a preview-gated change sent from a queued row's Apply to batch review, by its panel's name
+ * as shown (`BATCH_REVIEW_PANEL`, BatchReviewPanel.tsx's heading). */
+export const BATCH_REVIEW_PANEL = "Batch review";
+export function routedToBatchReview(changeKind: string, queued: boolean): string {
+  const route = changeKind === "reconnect_pipe_run" ? "Reconnect is applied through batch review" : `${changeKind} is applied through batch review after a preview`;
+  return queued ? `${route}; it has been queued there.` : `${route}; it was not queued there, and ${BATCH_REVIEW_PANEL} says why.`;
+}
+
+/** Round two, A2 (Agent 0's words): at the Inspector, where the Property shown changed since the press, each outcome
+ * names the property it was for, and what was entered for it is no longer in its field (choosing a property clears it). */
+export const MOVED_AGAIN = (label: string) => `Choose ${label} and enter the value again to apply it.`;
+export const movedApplied = (label: string, warnings: number) =>
+  warnings > 0 ? `Applied: the change to ${label}, with ${warnings === 1 ? "1 warning" : `${warnings} warnings`} from the engine.` : `Applied: the change to ${label}.`;
+export const movedFailed = (label: string) => `Not applied: SWBPIPE could not run the change to ${label}, and the model is unchanged. ${MOVED_AGAIN(label)}`;
+export const movedOvertaken = (label: string) => `Not applied: the model changed while the change to ${label} was being checked. ${MOVED_AGAIN(label)}`;
+export const movedCleared = (cleared: string, label: string) => `Not applied: ${cleared} were cleared while the change to ${label} was being applied. ${MOVED_AGAIN(label)}`;
+/** Round two, should-fix 6 (Agent 0's words): the viewport's Clear is counted from its review, made at Add, so a Clear
+ * before or during Apply is said as after the review. */
+export const viewportCleared = (cleared: string) => `Not applied: ${cleared} were cleared after this draft was reviewed. Add again.`;
+
+/** Busy, at every place (Agent 0's second ruling, 3): the table cell's own sentence (EngineeringTable.tsx). */
+export const ANOTHER_RUNNING = "Another operation is running. Apply again when it finishes.";
+/** Busy at the viewport's Add (Agent 0, round one, should-fix 4). */
+export const ANOTHER_RUNNING_ADD = "Another operation is running. Add again when it finishes.";
+/** The table cell's own sentence for a cell whose value changed under its edit; the cell chooses it over P5 by its own
+ * check (Agent 0's second ruling, 4). */
+export const CELL_CHANGED = "This cell or project changed after editing began. Cancel and edit the current value.";
+
+/** P6's short form (Agent 0): the ruled one, `EDIT_CANNOT_WRITE` (it says what to do itself, as PR 689 merged it), no
+ * code element (the band's notice carries the code). Behind Details, the edit's own native sentence word for word and
+ * nothing else, in the band's form, so a keyboard reaches it (Agent 0's ruling on commit 17: no title and no description
+ * attribute carries it). */
+const windowSaid = (sentence: string) => said(EDIT_CANNOT_WRITE, null, [sentence]);
+
+/** The region's words for one outcome at one place; null where the place says nothing (the viewport's overtaken, which
+ * keeps its own V7 and V8, and V2 at Add for a Clear; a precondition, said on the batch's entry as today; a batch's
+ * retired entry, whose notice is the statement, and its cleared one). */
+export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said | null {
+  const adding = place.at === "add";
+  switch (outcome.kind) {
+    case "applied": {
+      const results = outcome.resultsCleared ? RESULTS_CLEARED : null;
+      const count = outcome.warnings.length;
+      // Behind Details: the warnings first, then the info findings, each group in the engine's order and each finding as
+      // the engine gave it; the count is the warnings, so the first lines are the ones it counts (Agent 0, round one B2).
+      const behind = [...outcome.warnings.map(findingText), ...(outcome.info ?? []).map(findingText), outcome.notice];
+      if (place.at === "change" && place.moved) return saidEvery(join(movedApplied(place.label, count), results), null, behind);
+      if (count > 0) return saidEvery(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, behind);
+      return saidEvery(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, behind);
+    }
+    case "refused": {
+      const reasons = reasonsOf(outcome.findings);
+      // Each finding keeps its own step; one whose step is not known has no prefix (round one, should-fix 3).
+      const details = outcome.findings.map((item) => (item.step ? `Step ${item.step}: ${findingText(item)}` : findingText(item)));
+      const one = reasons.length === 1 ? reasons[0] : undefined;
+      if (place.at === "batch") {
+        const step = outcome.step;
+        // Refused as a whole, before any step (Agent 0's second ruling, 1).
+        if (!step) {
+          if (reasons.length > 1) return saidEvery(`Not applied: the engine refused the batch for ${reasons.length} reasons, and none of it was applied.`, null, details);
+          return saidEvery(join("Not applied: the engine refused the batch, and none of it was applied", remediationOf(one)), one?.code ?? null, details);
+        }
+        if (reasons.length > 1) return saidEvery(`Not applied: the engine refused step ${step.number} for ${reasons.length} reasons, and none of the batch was applied.`, null, details);
+        return saidEvery(join(`Not applied: the engine refused step ${step.number}, ${step.label}, and none of the batch was applied`, remediationOf(one)), one?.code ?? null, details);
+      }
+      if (adding) {
+        if (reasons.length > 1) return saidEvery(`Not added: the engine refused the draft for ${reasons.length} reasons.`, null, details);
+        return saidEvery(join(`Not added: the engine refused ${place.what}`, remediationOf(one)), one?.code ?? null, details);
+      }
+      const label = place.at === "change" ? place.label : place.what;
+      if (reasons.length > 1) return saidEvery(`Not applied: the engine refused the change to ${label} for ${reasons.length} reasons.`, null, details);
+      return saidEvery(join(`Not applied: the engine refused the change to ${label}`, remediationOf(one)), one?.code ?? null, details);
+    }
+    case "failed": {
+      const code = failureCode(outcome.failure);
+      if (place.at === "change" && place.moved) return said(movedFailed(place.label), code, [outcome.failure]);
+      const line = adding ? "Not added: SWBPIPE could not check this draft. Add again."
+        : place.at === "batch" ? "Not applied: SWBPIPE could not run this batch, and the model is unchanged. Apply it again."
+          : "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.";
+      return said(line, code, [outcome.failure]);
+    }
+    case "overtaken":
+      // The viewport's Apply overtaken by a Clear (Agent 0's third ruling): the control that ran, by its label's own
+      // words after its verb. At Add, V2 stays (the viewport's own); a change of the model or the selection keeps V7, V8.
+      // An Inspector's or a cell's Apply overtaken by a Clear (Agent 0's fourth ruling): the same words, and Apply again,
+      // since what was entered is still there. (A queued row the Clear removed adds nothing; the row says it.)
+      if (outcome.by === "cleared" && (place.at === "viewport" || place.at === "change")) {
+        const cleared = CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "");
+        if (place.at === "viewport") return said(viewportCleared(cleared), null, []);
+        if (place.moved) return said(movedCleared(cleared, place.label), null, []);
+        return said(`Not applied: ${cleared} were cleared while this was being applied. Apply again.`, null, []);
+      }
+      if (place.at === "add" || place.at === "viewport") return null;
+      // A batch (Agent 0's second ruling, 2): a retired entry's own notice is the statement, and a cleared one is gone.
+      if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;
+      if (place.at === "change" && place.moved) return said(movedOvertaken(place.label), null, []);
+      return said("Not applied: the model changed while this change was being checked. Apply again.", null, []);
+    case "busy":
+      return said(adding ? ANOTHER_RUNNING_ADD : ANOTHER_RUNNING, null, []);
+    case "window":
+      return windowSaid(outcome.sentence);
+    case "routed":
+      return said(routedToBatchReview(outcome.changeKind, outcome.queued), null, []);
+    case "precondition":
+      // Said on the batch's entry as today ("Last apply refused: …", DEL-07-11 AC-002), not again here.
+      return null;
+  }
+}

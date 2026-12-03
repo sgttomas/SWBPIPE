@@ -170,30 +170,19 @@ The packaging checklist for a release candidate:
   with:
 
   ```bash
-  python3 tools/release/build_signed_app.py --execute --supplier-archive <verified-stock-archive>
+  python3 tools/release/build_signed_app.py --execute
   ```
 
-  It requires one explicit `--supplier-archive`, `--supplier-binary` or
-  `--supplier-download` source. The latter is build-time acquisition only; no
-  runtime or first-use download is selected. A private generated resource
-  overlay carries the original pinned supplier, manifest and licence/NOTICE
-  payloads. The wrapper runs `npm run tauri -- build --bundles app --target
-  aarch64-apple-darwin --config <private-resource-overlay>` in `apps/desktop` with
-  `APPLE_SIGNING_IDENTITY="Developer ID Application"`, which names the
-  keychain's certificate by its kind. It first refuses unless the keychain
-  holds exactly one valid Developer ID Application identity, so codesign never
-  meets an ambiguous match, whose diagnostic would list identity names. It
-  removes Tauri's notarization variables from the build environment, and
-  masks identity names, team identifiers and certificate hashes in the output
-  it forwards. No identity, team identifier or certificate enters the
-  repository. `tauri.conf.json` sets `bundle.macOS.hardenedRuntime: true`. The
-  wrapper retains its private preparation until the original build completes,
-  then verifies actual `Contents/Resources` binary and licensing bytes before
-  returning success. Ordinary `bundle.resources` preserve the supplier's
-  original signature/stock digest; no `externalBin` re-signing or new entitlement
-  is selected. See DEL-16-06 for this input
-  contract and remaining compatibility/isolation/distribution duties. The
-  app needs no entitlements: WebKit runs its web content, including the
+  The wrapper runs `npm run tauri -- build --bundles app --target aarch64-apple-darwin`
+  in `apps/desktop` with `APPLE_SIGNING_IDENTITY="Developer ID Application"`.
+  It first requires exactly one valid identity of that kind in the keychain,
+  removes Tauri’s notarization variables, and masks identity names, team
+  identifiers and certificate hashes in build output. Tauri enables the
+  hardened runtime and includes the project’s third-party notices. The wrapper
+  verifies the built notice bytes. The person selects an installed agent
+  executable separately.
+
+  The app needs no entitlements: WebKit runs its web content, including the
   WebAssembly engine, in its own processes. The native smoke's results were
   unchanged against a Developer ID signed, hardened-runtime binary (#1536). Notarize the built bundle
   separately with a notarytool keychain profile:
