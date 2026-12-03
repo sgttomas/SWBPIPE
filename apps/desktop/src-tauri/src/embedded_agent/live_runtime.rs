@@ -431,9 +431,13 @@ impl Live {
             }
         }
     }
-    /// Stops the session after the host decided to, keeping a stated cause the driver had
-    /// already recorded rather than replacing it with a requested stop.
+    /// Stops the session after the host decided to, keeping a stated cause rather than
+    /// replacing it with a requested stop: an offer the relay refused first, as in the poll
+    /// and at startup, then one the driver had already recorded.
     pub fn stop_keeping_cause(&mut self) {
+        if self.offer_refused_now() {
+            return;
+        }
         if !self.stopped {
             if let Some(terminal) = self.driver.as_ref().and_then(SessionDriver::terminal) {
                 if End::told(terminal) {
@@ -687,5 +691,54 @@ mod tests {
         quiet.stop_keeping_cause();
         assert_eq!(quiet.terminal(), Some(End::Requested));
         join(&mut quiet);
+    }
+
+    /// Has the session's own relay refuse a request as a changed offer, as it does for
+    /// anything other than a responses request, and waits until it has recorded that.
+    fn refuse_an_offer(live: &Live) {
+        use std::io::{Read, Write};
+        let scope = live.relay.scope();
+        let wire = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n\r\n{{}}",
+            scope.port(), scope.capability(),
+        );
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", scope.port())).unwrap();
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        stream.write_all(wire.as_bytes()).unwrap();
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response);
+        assert!(response.starts_with(b"HTTP/1.1 400"), "{}", String::from_utf8_lossy(&response));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !live.relay.offer_refused() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// Closing reader (P4 at the host's completion): the relay refused an offer, then the
+    /// supplier closed its pipe and the host's completion failed. The host's stop keeps the
+    /// refused offer as the ending, as the poll and startup do, over a requested stop and
+    /// over a cause the driver recorded.
+    #[test]
+    fn a_host_stop_keeps_an_offer_the_relay_refused() {
+        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).unwrap();
+        let mut ended = live_over(&registry, Vec::new(), 3, None);
+        refuse_an_offer(&ended);
+        ended.stop_keeping_cause();
+        assert_eq!(ended.terminal().and_then(End::failure), Some("supplier_tool_offer_mismatch"));
+        join(&mut ended);
+        let input = b"{\"method\":\"remoteControl/status/changed\",\"params\":{\"status\":\"errored\"}}\n".to_vec();
+        let mut told = live_over(&registry, input, 3, None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while told.driver().unwrap().terminal().is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            let _ = told.driver().unwrap().poll();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        refuse_an_offer(&told);
+        told.stop_keeping_cause();
+        assert_eq!(told.terminal().and_then(End::failure), Some("supplier_tool_offer_mismatch"));
+        join(&mut told);
     }
 }
