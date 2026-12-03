@@ -199,11 +199,13 @@ def _generated(where: str, readme: str | None = None) -> Membership:
 
 
 def _refuted(gen: str, *records: str) -> Membership:
-    """The generator's file set, with the independent refutation records placed after the generator froze its
-    file set; they cite those files' digests and are not listed."""
-    return Membership(_generated(f"generators/{gen}").basis,
-                      unlisted={r: "an independent refutation record, written after the generator froze its file "
-                                   "set; it cites those files' digests" for r in records})
+    """The generator's file set, with the package's independent refutation records beside it, outside SHA256SUMS.
+    The README names each record and the earlier revision whose digests it cites."""
+    return Membership(_generated(f"generators/{gen}",
+                                 readme="names its refutation records, which sit outside SHA256SUMS").basis,
+                      unlisted={r: "an independent refutation record, named in the README; it cites the digests of "
+                                   "the earlier revision it examined, which the README names" for r in records})
+
 
 def _plain(gen: str, *args: str, deliverables: str, members: Membership | None = None, **kw) -> Package:
     """One generator whose default (or named) mode rebuilds in memory and compares byte for byte."""

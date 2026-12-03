@@ -24,6 +24,17 @@ added after it in answer to its findings and survived a bounded refutation
 (no value refuted). No product comparison has been made. Self-consistency establishes
 no product conformance, acceptance or release.
 
+**Refutation records.** They sit beside this README, outside `SHA256SUMS`:
+`REFUTATION.md`, the first independent refutation of the first four cases,
+which examined this package at commit `9a162b5486` of this package's branch
+(`39dc4e63d1` on the deriving branch, the same bytes); and
+`REFUTATION_ADDITION.md`, the bounded refutation of F2B-VAC-LIFT and of the
+relabelling in all three packages, which examined them at `88e20844de`
+(`5df5db49a7` there). The digests they cite are of those revisions. A later
+commit (`e3333d55e5`) aligned the status and the labels text of the three
+packages and changed no value, so this package's `SHA256SUMS` now differs from
+the digests they cite; the commits named hold the bytes each record examined.
+
 ## Independence
 
 `generators/rt_a3_friction_pressure_reference.py` uses only the Python
