@@ -53,46 +53,77 @@ results with".
   for that.
 - **Analyses.** Sustained, expansion, operating, hydrostatic test and static
   seismic, with the others exit criterion 1 lists as standard.
-- **One route.** EX is the product's one route, and PF is retired. The owner
-  decided this on 2026-12-03, asked whether the pressure-free route should be
-  retired from what a person can create: "Yes, retire it." It replaces "EX is
-  extended and PF gets no pressure", under which PF stayed the route of a new
-  blank model. What it means:
-  - A model without pressure is an EX model whose load cases carry no pressure
-    region. Before the owner's first use, a new blank model becomes such a
-    model: it asks the person nothing about pressure, and what EX requires
-    beyond PF is stated in it by default and shown as defaulted.
-  - Nothing new is built on PF. Before release EX admits what PF has that one
-    route should have, a skewed support, operating-condition use and a
-    declared difference basis among them.
+- **One route.** EX is to be the product's one route for static analysis, and
+  PF is being retired from what a person can create. The owner decided this on
+  2026-12-03, asked whether the pressure-free route should be retired from
+  what a person can create: "Yes, retire it." It replaces "EX is extended and
+  PF gets no pressure", under which PF stayed the route of a new blank model.
+  In order:
+  - Today File > New Blank Project makes a PF model unless the person chooses
+    the one set up for internal pressure. Before the owner's first use it
+    makes an EX model and asks nothing about pressure; a case without pressure
+    states an empty region list. How the section and material values EX
+    requires reach the document is decided with that change, under DEL-02-01
+    REQ-015 and `docs/CONTRACT.md` OPS-K-DATA-2: no engineering value is
+    supplied silently.
+  - Nothing new is built on PF. A refusal that exists only on PF (LIM-034,
+    LIM-044) is settled by PF's retirement, not by building on PF.
+  - Before release EX admits what PF has that one route should have: a skewed
+    support, operating-condition use (LIM-046), and the declared difference
+    basis with its held-status subtrahend (LIM-038, LIM-004). DEL-04-03
+    REQ-010 and DEL-05-02 still describe these as undecided or deferred; each
+    is corrected by the change that builds it.
   - Until EX admits what an existing PF document uses, that document opens and
     solves as it does today. After that a PF document is no longer solved as
     such; what a person who opens one is offered is decided with that change.
   - Exit criterion 4 and LIM-016 still say "either route". They are corrected
     with the change that makes the blank model an EX model.
+  - PRD §12.9 has modal analysis, which follows after v1.0, admit both routes.
+    This Direction contradicts it for PF. No v1.0 capability is narrowed by
+    that, and the amendment is the owner's.
 
-  The two routes share one solve. Solving the same models without pressure on
-  both showed EX dearer only in proportion to the rows it publishes for its
-  second section basis; that is not a reason for two routes.
-- **No holes.** Where the product does a thing for the neighbouring cases
-  (another support, load or component kind, another output, a person where the
-  embedded agent is refused, a smaller model) and refuses it for one, the one
-  is built before release, not listed. The owner, on 2026-12-03: "Why not just
-  do it for the 8th? Yes it will take more time, but putting out a product
-  that has holes in it (so to speak) isn't helpful either. The notion for v1.0
-  is that is approximates parity with Caesar II or CAEPIPE." And of the
-  product's outputs: "it ought to be able to report even when things resolve
-  with errors or limitations", so an output of a solved result the product
-  reads states that result's numerical standing and does not refuse on it. A
-  limitation entry is for a capability placed after v1.0 as a whole by a
-  recorded decision, for a deliberate boundary (what the embedded agent may
-  author, what leaves the machine in a released package), or for a statement
-  of what is not verified. Agent 0 judges which a refusal is, and brings to
-  the owner for review the engineering features deferred earlier that parity
-  may call for.
-- **First use.** The owner first uses the product when the use cases of exit
-  criterion 8 complete and the interface scoring gate passes. A hole those use
-  cases do not reach may be closed after that and before release.
+  PF and EX share the ordinary static assembly and the nonlinear loop, and
+  each has paths of its own. On racks solved both ways without pressure, EX
+  published more rows and took more elapsed time and peak memory; the figures
+  are in pull request 694. Agent 0 found in this no reason for a second route.
+- **No holes.** Where the product does a thing for the neighbouring cases of a
+  capability v1.0 has (another support, load or component kind, another
+  output) and refuses it for one, Agent 0 has the missing case built on EX
+  before release and does not declare its refusal acceptable. The owner, on
+  2026-12-03, asked why a limitation stands where the product does the thing
+  for most cases: "Why not just do it for the 8th? Yes it will take more time,
+  but putting out a product that has holes in it (so to speak) isn't helpful
+  either. The notion for v1.0 is that is approximates parity with Caesar II or
+  CAEPIPE." Agent 0 judges whether a refusal is such a hole. It is not one
+  where a recorded decision places the capability after v1.0 as a whole, where
+  the refusal is a deliberate boundary (what the embedded agent may author,
+  what leaves the machine in a released package), where the case is not well
+  posed, or where exit criterion 9 governs: no node count is required, and
+  refactoring for scale is deferred. Every standing refusal stays listed in
+  `docs/RELEASE_LIMITATIONS_v1.0.md` as that document provides; a hole is
+  recorded there as declared not acceptable until the change that builds it
+  withdraws the entry. Agent 0 brings to the owner for review the engineering
+  features deferred earlier that parity may call for.
+- **Outputs.** The owner, on 2026-12-03, of the product's outputs: "it ought
+  to be able to report even when things resolve with errors or limitations."
+  As direction before release, each report, export and comparison of a solved
+  result the product reads states that result's numerical standing, with exit
+  criterion 18's statement that the bound is not verified, and does not refuse
+  on standing alone. A refusal of an unreadable or unsolved result, and the
+  gates of source binding, custody, export context and redaction, are
+  untouched. Until the change that opens an output lands, the scope that
+  governs that output still does, DEL-04-08 REQ-006 (c), DEL-08-01 REQ-024 and
+  DEL-14-04 among them. Whether a rule check gives an outcome for a result
+  that is not numerically eligible (DEL-06-03 AC-004) is not decided here.
+- **First use.** The owner, on 2026-12-03: "First use should be once the nine
+  use cases and interface scoring pass." So the owner first uses the product
+  when File > New Blank Project makes an EX model, the use cases of exit
+  criterion 8 complete in the desktop by its own controls, and the interface
+  gate of exit criterion 8 passes on that revision. The embedded agent's runs
+  of the use cases (DEL-07-06 REQ-016) precede the request for the owner's
+  verdict, not the first use. A hole the use cases do not reach may be closed
+  after first use and before release, and the verdict is asked on the
+  release-bound revision.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
@@ -276,9 +307,9 @@ alone justify relaxing it.
    The analyses are: sustained, operating, expansion as the operating minus
    sustained difference, hydrotest, wind, three-axis static seismic with SRSS
    and absolute-sum combination, seismic anchor movement and hanger sizing.
-   The declared basis of the expansion difference on EX follows after v1.0
-   (LIM-038), as do modal and response-spectrum analysis (Direction,
-   "Seismic").
+   The declared basis of the expansion difference on EX is built before
+   release (Direction, "One route"; LIM-038 and LIM-004 until then). Modal and
+   response-spectrum analysis follow after v1.0 (Direction, "Seismic").
 
    *Owning deliverables:* DEL-04-07 (one route); DEL-03-03 to DEL-03-06 (components); DEL-04-03 and DEL-04-04 (supports); DEL-05-01 and DEL-05-02 (loads, cases, combinations); DEL-04-11 (hanger sizing).
 2. **Benchmarks.** Each analysis in criterion 1 passes closed-form or
