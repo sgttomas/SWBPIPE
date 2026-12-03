@@ -1,13 +1,6 @@
 id: DEL-10-04
 name: Build, packaging, and CI/CD pipeline
 needs:
-- from: DEL-16-06
-  when: Building the supplier resource into the application
-  condition: >-
-    The embedded agent's supplier resource is selected and pinned: a committed pin manifest gives
-    its digest, and its licence and notice payloads are committed beside it, so that a build can
-    verify the resource it is given and the resources in the built bundle.
-  gating: true
 - from: DEL-09-05
   when: Binding a release artifact's authenticity chain
   condition: >-
@@ -91,8 +84,8 @@ code_paths:
 - docs/BUILD_AND_RELEASE.md
 - docs/RELEASE_NOTES_TEMPLATE.md
 - docs/RELEASE_NOTES_v0.1.0_DRAFT.md
-# The supplier bundling step. The supplier's selection, pin manifest and licence payloads are
-# DEL-16-06's; that the build includes and verifies exactly them is this deliverable's.
+# The supplier bundling step, which served REQ-016. This scope no longer has that requirement; the
+# step and its test are listed while their files remain.
 - tools/agent_supplier_bundle.py
 # The public repository: the map from pre-migration commit identities to imported commits, and the
 # private-term scan of the repository candidate.
