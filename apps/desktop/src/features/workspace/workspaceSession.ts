@@ -216,7 +216,7 @@ import {
   validationMatchesSubmission
 } from "../viewport/routeDraft";
 import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "../viewport/routeDraft";
-import { finding, type ApplyOutcome, type ClearControl } from "./applyOutcome";
+import { finding, findingsBySteps, type ApplyOutcome, type ClearControl } from "./applyOutcome";
 import { routedToBatchReview } from "./outcomeWords";
 import { deriveViewportVisibility } from "../viewport/viewportVisibility";
 import { useChromeSessionState } from "./chromeSessionState";
@@ -1325,6 +1325,8 @@ export function useWorkspaceSession() {
   /** The findings that refused an outcome, and its warnings, as the engine gave them. */
   const findingsOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => (diagnostics ?? []).map(finding);
   const warningsOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => findingsOf(diagnostics).filter((item) => item.severity === "warning");
+  // Round one, B2 (Agent 0's word): an applied change's info findings, kept behind Details after its warnings.
+  const infoOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => findingsOf(diagnostics).filter((item) => item.severity === "info");
   // The commit 10 repair (second reader, finding 6; Agent 0: "A notice that says the project shows as edited ends when it
   // no longer does"): a save that sets the basis, or a reopen whose hash is computed, ends it for good.
   const editedNoticeStands = noticeParts(projectStatus.notice).some((part) => part.source === "after-open-edited");
@@ -2972,7 +2974,7 @@ export function useWorkspaceSession() {
         const operation = stopped ? entry.batch.operations[stopped.index] : undefined;
         return said({
           kind: "refused",
-          findings: findingsOf(outcome.diagnostics),
+          findings: findingsBySteps(outcome.diagnostics, outcome.operation_outcomes),
           step: stopped ? { number: stopped.index + 1, label: operation?.change?.field_label || stopped.target_ref } : null,
           ranStep: outcome.operation_outcomes.some((step) => step.simulation_status === "validated_on_temporary_state")
         });
@@ -3044,7 +3046,7 @@ export function useWorkspaceSession() {
         notice = `The viewport did not retire its box gesture: ${nativeFailureText(error)}`;
         setBatchMessage(`${appliedMessage} ${notice}`);
       }
-      return said({ kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice });
+      return said({ kind: "applied", warnings: warningsOf(outcome.diagnostics), info: infoOf(outcome.diagnostics), resultsCleared: resultsHeld, notice });
     } catch (error) {
       if (stillCurrent()) setBatchMessage(editFailureLine("batch", "Batch request failed", error));
       if (nativeFailureText(error).includes(withdrawn) || !stillCurrent()) return said(overtaken(entry.key));
@@ -3092,8 +3094,8 @@ export function useWorkspaceSession() {
       if (currentHash.value !== basisHash.value) return { kind: "overtaken", by: "model" };
       if (!validationMatchesSubmission(frozenSubmission, outcome)) {
         // The engine refused the draft (a blocking finding), or returned a validation that does not match it.
-        const findings = findingsOf(outcome.diagnostics);
         const steps = "operation_outcomes" in outcome ? outcome.operation_outcomes : [];
+        const findings = findingsBySteps(outcome.diagnostics, steps);
         if (findings.some((item) => item.severity !== "info" && item.severity !== "warning") || outcome.validation.diff_preview_status !== "generated") {
           const stopped = steps.find((step) => step.simulation_status === "blocked");
           return { kind: "refused", findings, step: stopped ? { number: stopped.index + 1, label: stopped.target_ref } : null, ranStep: steps.some((step) => step.simulation_status === "validated_on_temporary_state") };
@@ -3161,8 +3163,8 @@ export function useWorkspaceSession() {
     setOperationBusy(true);
     // A result that did not apply: the engine's refusal where it refused; else a result that does not match what was
     // sent, a failure to run (the model is unchanged either way).
-    const notPublished = (result: { validation: { application_status: string }; diagnostics: OperationOutcomeDiagnostic[]; operation_outcomes?: Array<{ index: number; target_ref: string; simulation_status: string }> }): ApplyOutcome => {
-      const findings = findingsOf(result.diagnostics);
+    const notPublished = (result: { validation: { application_status: string }; diagnostics: OperationOutcomeDiagnostic[]; operation_outcomes?: Array<{ index: number; target_ref: string; simulation_status: string; diagnostics?: OperationOutcomeDiagnostic[] }> }): ApplyOutcome => {
+      const findings = findingsBySteps(result.diagnostics, result.operation_outcomes ?? []);
       if (result.validation.application_status !== "applied_to_session_model") {
         const steps = result.operation_outcomes ?? [];
         const stopped = steps.find((step) => step.simulation_status === "blocked");
@@ -3243,7 +3245,7 @@ export function useWorkspaceSession() {
         // Notify: external callbacks, each caught and reported; the published
         // batch is not rolled back.
         const viewportFailure = retireViewportBoxGestureAfterPublication();
-        return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
+        return { kind: "applied", warnings: warningsOf(outcome.diagnostics), info: infoOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
       }
 
       const intent = frozenSubmission.intent;
@@ -3304,7 +3306,7 @@ export function useWorkspaceSession() {
       // Notify: external callbacks, each caught and reported; the published
       // operation is not rolled back.
       const viewportFailure = retireViewportBoxGestureAfterPublication();
-      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
+      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), info: infoOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
     } catch (error) {
       return stillCurrent() ? failedOutcome(error) : overtakenApply();
     } finally {
@@ -3471,7 +3473,7 @@ export function useWorkspaceSession() {
         }
       }
       panelSays(notice ? `${appliedMessage} ${notice}` : appliedMessage);
-      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice, receipt: receipt.receipt_id };
+      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), info: infoOf(outcome.diagnostics), resultsCleared: resultsHeld, notice, receipt: receipt.receipt_id };
     } catch (error) {
       if (!stillCurrent()) return overtakenNow();
       // A queued row's line on the panel, with the edit's own sentence as its title (DEL-07-07's B5) where it is the

@@ -471,8 +471,10 @@ export function PropertyInspector({
     if (!notApplied(outcome)) {
       if (taskGenerationRef.current === taskGeneration) {
         // The engine's warnings on an applied change stay here until dismissed or another change starts (Agent 0's
-        // item 5): the region outlives the task, at the top of the Task view, and takes focus.
-        const said = outcome.kind === "applied" && outcome.warnings.length > 0 ? applyOutcomeSaid(outcome, { at: "change", label }) : null;
+        // item 5): the region outlives the task, at the top of the Task view, and takes focus. So do its info findings
+        // (round one, B2) and a notice of a failure after publication (round one, nit 2): whatever its Details hold.
+        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label }) : null;
+        const said = applied && applied.details.length > 0 ? applied : null;
         setApplyOutcome(said ? shownOutcome(said, false) : null);
         focusAfterApplied.current = said === null;
         setTaskActive(false);
@@ -1172,7 +1174,9 @@ export function PropertyInspector({
       <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0} ref={taskPanelRef}>
         {!taskActive && applyOutcome ? (
           <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
-            control={() => null} fallback={() => startTaskButtonRef.current ?? taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
+            control={() => null} onClose={() => setApplyOutcome(null)}
+            // Round one, nit 1: never a disabled control (Start task is disabled under a multi-selection).
+            fallback={() => { const start = startTaskButtonRef.current; return start && !start.disabled ? start : taskPanelRef.current; }} />
         ) : null}
         {!taskActive ? <div className="inspector-task-empty" data-testid="inspector-task-empty">
           <p>Current selection: <strong>{selection.type}: {selection.id}</strong></p>

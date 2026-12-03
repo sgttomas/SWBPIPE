@@ -12,7 +12,7 @@ import * as previewService from "../../services/previewService";
 import { reconnectModel } from "../../test-support/reconnectModel";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { buildRouteSubmission, type RouteDraft } from "../viewport/routeDraft";
-import type { ApplyOutcome } from "./applyOutcome";
+import { findingsBySteps, type ApplyOutcome } from "./applyOutcome";
 import { buildGridOperationIntent, type GridColumn } from "./table/modelTableAdapter";
 import { useWorkspaceSession } from "./workspaceSession";
 
@@ -235,3 +235,30 @@ describe("round one, B3 and B4: cleared only where a Clear ran; a hash not compu
     expect(outcome).toEqual({ kind: "overtaken", by: "cleared", control: "operations" });
   });
 });
+
+describe("round one, B2 (Agent 0's word): an applied change's info findings come back with it, apart from its warnings", () => {
+  it("info and warning findings on an applied direct change", async () => {
+    const result = await session();
+    const real = operationService.applyModelOperation;
+    vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+      const outcome = await real(...args);
+      return { ...outcome, diagnostics: [...outcome.diagnostics,
+        { code: "OP-WARN", severity: "warning", message: "w", remediation: "", affected_refs: [] },
+        { code: "OP-INFO", severity: "info", message: "i", remediation: "", affected_refs: [] }] } as typeof outcome;
+    });
+    const outcome = await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1));
+    expect(outcome.kind).toBe("applied");
+    if (outcome.kind !== "applied") return;
+    expect(outcome.warnings.map((item) => item.code)).toEqual(["OP-WARN"]);
+    expect(outcome.info?.map((item) => item.code)).toEqual(["OP-INFO"]);
+  });
+});
+
+describe("round one, should-fix 3: a batch's findings each keep the step that names them", () => {
+  it("a finding a step names takes that step; one no step names takes none", () => {
+    const d = (code: string, severity = "blocking") => ({ id: code, source: "engine", code, severity, message: code, remediation: "", affected_refs: ["x"] });
+    const found = findingsBySteps([d("W1", "warning"), d("E2"), d("WHOLE")], [{ index: 0, diagnostics: [d("W1", "warning")] }, { index: 1, diagnostics: [d("E2")] }] as never);
+    expect(found.map((item) => [item.code, item.step ?? null])).toEqual([["W1", 1], ["E2", 2], ["WHOLE", null]]);
+  });
+});
+

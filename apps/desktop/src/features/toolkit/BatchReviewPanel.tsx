@@ -125,7 +125,8 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
     setReceiptOutcome(null);
     let outcome: ApplyOutcome;
     try { outcome = await onApply(entry); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
-    if (outcome.kind === "applied" && outcome.warnings.length > 0) {
+    // Kept above the receipt where the engine's warnings or info findings rode on it (Agent 0's item 5; round one, B2).
+    if (outcome.kind === "applied" && (outcome.warnings.length > 0 || (outcome.info?.length ?? 0) > 0)) {
       const warned = applyOutcomeSaid(outcome, { at: "batch" });
       if (warned) { setReceiptOutcome({ batchId: entry.batch.batch_id, shown: shownOutcome(warned, false) }); return; }
     }

@@ -183,4 +183,18 @@ describe("a table cell's Apply, said at the cell", () => {
     expect(footer.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(region.parentElement).toBe(screen.getByTestId("engineering-table"));
   });
+
+  describe("round one, B2 (Agent 0's word): an applied change's info findings behind Details, after its warnings, never counted", () => {
+    const info = finding("OP-INFO", "Noted for the record.", "", "info");
+    const warn = finding("OP-WARN", "Check the support spacing.", "", "warning");
+    it.each([
+      ["info only", [], [info], "Applied.", ["OP-INFO (info): Noted for the record."]],
+      ["warnings only", [warn], [], "Applied, with 1 warning from the engine.", ["OP-WARN (warning): Check the support spacing."]],
+      ["both", [warn], [info], "Applied, with 1 warning from the engine.", ["OP-WARN (warning): Check the support spacing.", "OP-INFO (info): Noted for the record."]]
+    ] as const)("%s", async (_name, warnings, infos, line, details) => {
+      await press({ ...APPLIED, warnings: [...warnings], info: [...infos] } as ApplyOutcome);
+      expect(screen.getByTestId("table-apply-outcome-line").textContent).toBe(line);
+      expect([...screen.getByTestId("table-apply-outcome-details").querySelectorAll("p")].map((item) => item.textContent)).toEqual(details);
+    });
+  });
 });

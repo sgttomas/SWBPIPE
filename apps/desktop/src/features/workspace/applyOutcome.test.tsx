@@ -64,7 +64,7 @@ describe("P2 and P3: refused by the engine", () => {
     expect(several.details).toHaveLength(3);
   });
   it("a batch, at its step; and refused as a whole (the second ruling)", () => {
-    const step = words(refused([sif], { number: 1, label: "SIF user value" }), { at: "batch" })!;
+    const step = words(refused([{ ...sif, step: 1 }], { number: 1, label: "SIF user value" }), { at: "batch" })!;
     expect(step.line).toBe("Not applied: the engine refused step 1, SIF user value, and none of the batch was applied. Provide a positive value for geometric, modifier, and stiffness quantities.");
     expect(step.code).toBe("OP-VALUE-NOT-POSITIVE");
     expect(step.details[0]).toMatch(/^Step 1: OP-VALUE-NOT-POSITIVE \(blocking\): /);
@@ -73,6 +73,12 @@ describe("P2 and P3: refused by the engine", () => {
     expect(whole.line).toBe("Not applied: the engine refused the batch, and none of it was applied. Regenerate the plan.");
     expect(whole.code).toBe("OP-BATCH-SOURCE-MODEL-HASH-MISMATCH");
     expect(words(refused([sif, other]), { at: "batch" })!.line).toBe("Not applied: the engine refused the batch for 2 reasons, and none of it was applied.");
+  });
+  it("a batch's findings each keep their own step, and one whose step is not known has no prefix (round one, should-fix 3)", () => {
+    const said = words(refused([{ ...warning, step: 1 }, { ...sif, step: 2 }, other], { number: 2, label: "Wall" }), { at: "batch" })!;
+    expect(said.details[0]).toMatch(/^Step 1: OP-WARN \(warning\): /);
+    expect(said.details[1]).toMatch(/^Step 2: OP-VALUE-NOT-POSITIVE \(blocking\): /);
+    expect(said.details[2]).toMatch(/^OP-OTHER \(blocking\): /);
   });
   it("the viewport: at Add, Not added; at Apply, the change to the thing", () => {
     expect(words(refused([sif]), { at: "add", what: "pipe P-900" })!.line).toBe("Not added: the engine refused pipe P-900. Provide a positive value for geometric, modifier, and stiffness quantities.");
@@ -114,10 +120,11 @@ describe("P5, busy and P6", () => {
     expect(words({ kind: "overtaken", by: "model" }, { at: "viewport", what: "pipe P-900" })).toBeNull();
     expect(words({ kind: "overtaken", by: "model" }, { at: "add", what: "pipe P-900" })).toBeNull();
   });
-  it("busy: the cell's own sentence at every place", () => {
-    for (const place of [change, { at: "batch" } as const, { at: "add", what: "x" } as const, { at: "viewport", what: "x" } as const]) {
+  it("busy: the cell's own sentence at every place that applies, and at Add, Add again (round one, should-fix 4)", () => {
+    for (const place of [change, { at: "batch" } as const, { at: "viewport", what: "x" } as const]) {
       expect(words({ kind: "busy" }, place)!.line).toBe("Another operation is running. Apply again when it finishes.");
     }
+    expect(words({ kind: "busy" }, { at: "add", what: "x" })!.line).toBe("Another operation is running. Add again when it finishes.");
   });
   it("the window's state: the ruled short form, no code element, the edit's own native sentence behind Details and nothing else (Agent 0's ruling on commit 17)", () => {
     for (const place of [change, { at: "batch" } as const, { at: "add", what: "x" } as const, { at: "viewport", what: "x" } as const]) {

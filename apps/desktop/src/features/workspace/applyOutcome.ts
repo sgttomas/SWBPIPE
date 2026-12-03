@@ -20,6 +20,9 @@ export type ApplyFinding = Readonly<{
   message: string;
   remediation: string;
   affected_refs: readonly string[];
+  /** For a batch: the step (from 1) the engine's step outcomes give this finding, where they name it; absent where its
+   * step is not known (round one, should-fix 3). */
+  step?: number;
 }>;
 
 /** A refused batch's step, as Batch review shows it: its number from 1 and the operation's own field label. */
@@ -29,8 +32,9 @@ export type ApplyOutcome =
   /** The model holds the change. `warnings`: the engine's warnings that rode on it. `resultsCleared`: the session held
    * solve results before the apply, and they were cleared. `notice`: a failure after publication (the change stands).
    * `receipt`: the applied-operation receipt the session recorded, where the place keeps the warnings on it (the review
-   * panel's ledger entry; Agent 0's item 5). */
-  | Readonly<{ kind: "applied"; warnings: readonly ApplyFinding[]; resultsCleared: boolean; notice: string | null; receipt?: string | null }>
+   * panel's ledger entry; Agent 0's item 5). `info`: the engine's info findings that rode on it, kept behind Details
+   * after the warnings and never counted (Agent 0's word on round one's B2). */
+  | Readonly<{ kind: "applied"; warnings: readonly ApplyFinding[]; info?: readonly ApplyFinding[]; resultsCleared: boolean; notice: string | null; receipt?: string | null }>
   /** The engine refused it; the model is unchanged. `findings`: everything the engine returned. `step`: for a batch, the
    * step the engine stopped at (null for a refusal of the batch as a whole). `ranStep`: for a batch, whether a step was
    * simulated on temporary state before the refusal. */
@@ -62,6 +66,18 @@ export const finding = (item: OperationOutcomeDiagnostic): ApplyFinding => ({
   remediation: item.remediation,
   affected_refs: [...(item.affected_refs ?? [])]
 });
+
+/** Round one, should-fix 3: a batch's findings, each with the step whose own outcome names it (the same code, severity,
+ * message and affected references); a finding no step names keeps no step, and is shown without a prefix. */
+export function findingsBySteps(diagnostics: readonly OperationOutcomeDiagnostic[] | undefined,
+  steps: readonly { index: number; diagnostics?: readonly OperationOutcomeDiagnostic[] }[]): ApplyFinding[] {
+  const same = (a: OperationOutcomeDiagnostic, b: ApplyFinding) => a.code === b.code && a.severity === b.severity && a.message === b.message &&
+    (a.affected_refs ?? []).length === b.affected_refs.length && (a.affected_refs ?? []).every((ref, index) => ref === b.affected_refs[index]);
+  return (diagnostics ?? []).map(finding).map((item) => {
+    const owner = steps.find((step) => (step.diagnostics ?? []).some((candidate) => same(candidate, item)));
+    return owner ? { ...item, step: owner.index + 1 } : item;
+  });
+}
 
 /** The findings that refused it: the blocking ones, or every finding where none is marked blocking. */
 export function reasonsOf(findings: readonly ApplyFinding[]): readonly ApplyFinding[] {

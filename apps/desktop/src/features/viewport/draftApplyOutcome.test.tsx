@@ -88,7 +88,7 @@ describe("the viewport's Add, said in the Route review", () => {
     ["failed to run", { kind: "failed", failure: "Error: x" } as ApplyOutcome, "Not added: SWBPIPE could not check this draft. Add again.", null],
     ["the window's state", WINDOW,
       "This window can no longer check or apply a change to the model. Reload the window or restart SWBPIPE.", null],
-    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Add again when it finishes.", null]
   ])("%s: an alert in the review, what was entered kept, focus back on Add", async (_name, outcome, expected, code) => {
     await add(outcome);
     expect(byId("viewport-draft-outcome").querySelector("[role=alert]")).not.toBeNull();

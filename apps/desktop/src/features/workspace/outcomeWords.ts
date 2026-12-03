@@ -607,6 +607,8 @@ export function routedToBatchReview(changeKind: string, queued: boolean): string
 
 /** Busy, at every place (Agent 0's second ruling, 3): the table cell's own sentence (EngineeringTable.tsx). */
 export const ANOTHER_RUNNING = "Another operation is running. Apply again when it finishes.";
+/** Busy at the viewport's Add (Agent 0, round one, should-fix 4). */
+export const ANOTHER_RUNNING_ADD = "Another operation is running. Add again when it finishes.";
 /** The table cell's own sentence for a cell whose value changed under its edit; the cell chooses it over P5 by its own
  * check (Agent 0's second ruling, 4). */
 export const CELL_CHANGED = "This cell or project changed after editing began. Cancel and edit the current value.";
@@ -626,12 +628,16 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
     case "applied": {
       const results = outcome.resultsCleared ? RESULTS_CLEARED : null;
       const count = outcome.warnings.length;
-      if (count > 0) return said(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, [...outcome.warnings.map(findingText), outcome.notice]);
-      return said(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, [outcome.notice]);
+      // Behind Details: the warnings first, then the info findings, each group in the engine's order and each finding as
+      // the engine gave it; the count is the warnings, so the first lines are the ones it counts (Agent 0, round one B2).
+      const behind = [...outcome.warnings.map(findingText), ...(outcome.info ?? []).map(findingText), outcome.notice];
+      if (count > 0) return said(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, behind);
+      return said(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, behind);
     }
     case "refused": {
       const reasons = reasonsOf(outcome.findings);
-      const details = outcome.findings.map((item) => (outcome.step ? `Step ${outcome.step.number}: ${findingText(item)}` : findingText(item)));
+      // Each finding keeps its own step; one whose step is not known has no prefix (round one, should-fix 3).
+      const details = outcome.findings.map((item) => (item.step ? `Step ${item.step}: ${findingText(item)}` : findingText(item)));
       const one = reasons.length === 1 ? reasons[0] : undefined;
       if (place.at === "batch") {
         const step = outcome.step;
@@ -672,7 +678,7 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
       if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;
       return said("Not applied: the model changed while this change was being checked. Apply again.", null, []);
     case "busy":
-      return said(ANOTHER_RUNNING, null, []);
+      return said(adding ? ANOTHER_RUNNING_ADD : ANOTHER_RUNNING, null, []);
     case "window":
       return windowSaid(outcome.sentence);
     case "routed":

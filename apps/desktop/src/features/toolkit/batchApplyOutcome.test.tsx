@@ -87,7 +87,7 @@ describe("Apply entire batch, said on its entry", () => {
   });
 
   it("the findings word for word behind Details, by step", async () => {
-    await press({ kind: "refused", findings: [sif], step: { number: 1, label: "SIF user value" }, ranStep: false });
+    await press({ kind: "refused", findings: [{ ...sif, step: 1 }], step: { number: 1, label: "SIF user value" }, ranStep: false });
     expect(screen.getByTestId("batch-apply-outcome-a-details")).toHaveTextContent("Step 1: OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.");
   });
 
@@ -138,4 +138,26 @@ describe("B4: what a blocked batch's record says", () => {
         onClear={() => {}} onValidate={() => {}} onApply={async () => APPLIED} />);
       expect(screen.getByText(expected)).toBeInTheDocument();
     });
+});
+
+describe("round one, B2 (Agent 0's word): info findings at the batch entry, and a refusal unchanged by them", () => {
+  const info = finding("OP-INFO", "Noted for the record.", "", "info");
+  const warn = finding("OP-WARN", "Check the support spacing.", "", "warning");
+  it.each([
+    ["info only", [], [info], "Applied.", ["OP-INFO (info): Noted for the record."]],
+    ["warnings only", [warn], [], "Applied, with 1 warning from the engine.", ["OP-WARN (warning): Check the support spacing."]],
+    ["both", [warn], [info], "Applied, with 1 warning from the engine.", ["OP-WARN (warning): Check the support spacing.", "OP-INFO (info): Noted for the record."]]
+  ] as const)("%s: kept above the receipt, warnings first", async (_name, warnings, infos, line, details) => {
+    await press({ ...APPLIED, warnings: [...warnings], info: [...infos] } as ApplyOutcome, "leave");
+    const region = screen.getByTestId("batch-receipt-outcome");
+    expect(region.querySelector("[role=status]")?.textContent).toBe(line);
+    expect([...screen.getByTestId("batch-receipt-outcome-details").querySelectorAll("p")].map((item) => item.textContent)).toEqual(details);
+  });
+  it("a refusal with an info finding: the first line counts the reasons only, and every finding is behind Details as before", async () => {
+    await press({ kind: "refused", findings: [{ ...sif, step: 1 }, { ...info, step: 1 }], step: { number: 1, label: "SIF user value" }, ranStep: false });
+    expect(line()).toBe("Not applied: the engine refused step 1, SIF user value, and none of the batch was applied. Provide a positive value.");
+    expect([...screen.getByTestId("batch-apply-outcome-a-details").querySelectorAll("p")].map((item) => item.textContent)).toEqual([
+      "Step 1: OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.",
+      "Step 1: OP-INFO (info): Noted for the record."]);
+  });
 });

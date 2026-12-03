@@ -12,6 +12,7 @@ import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../.
 import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { APPLIED, expectBroughtIntoViewOnce, expectWindowDetailsByKeyboard, finding, refusedWith, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
+import { entityKey } from "../workspace/selectionState";
 import { PropertyInspector } from "./PropertyInspector";
 
 afterEach(cleanup);
@@ -166,5 +167,30 @@ describe("the property inspector's Apply, said at its footer", () => {
     show("apply");
     expect(screen.queryByTestId("editor-intent-inline-validation")).toBeNull();
     expect(screen.queryByText(/validate-only; no accepted model mutation/)).toBeNull();
+  });
+});
+
+describe("round one: the Inspector's applied outcomes kept, and its Close never on a disabled control", () => {
+  it("B2 (Agent 0's word): info findings only: Applied., kept with them behind Details", async () => {
+    await press({ ...APPLIED, info: [finding("OP-INFO", "Noted for the record.", "", "info")] } as ApplyOutcome);
+    expect(line()).toBe("Applied.");
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-INFO (info): Noted for the record.");
+  });
+  it("nit 2: a notice of a failure after publication is kept with no warnings", async () => {
+    await press({ ...APPLIED, notice: "The viewport did not retire its box gesture: invented." } as ApplyOutcome);
+    expect(line()).toBe("Applied.");
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("The viewport did not retire its box gesture: invented.");
+  });
+  it("nit 1: under a multi-selection, Close returns focus to the Task view, never to the disabled Start task or the body", async () => {
+    const { view, props } = mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    await act(async () => finish({ ...APPLIED, warnings: [finding("OP-W", "Warn", "", "warning")] } as ApplyOutcome));
+    const keyA = entityKey({ type: "node", id: "node:A" });
+    const keyB = entityKey({ type: "node", id: "node:B" });
+    view.rerender(<DisplayUnitsProvider initialPreference="SI"><PropertyInspector {...props}
+      selectionState={{ orderedKeys: [keyA, keyB], primaryKey: keyA, focusKey: keyA, rangeAnchorKey: null, preparationEpoch: 1 }} /></DisplayUnitsProvider>);
+    expect(screen.getByTestId("inspector-start-task")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
+    expect(document.activeElement).toBe(screen.getByTestId("editor-intent-panel"));
   });
 });
