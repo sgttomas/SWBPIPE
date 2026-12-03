@@ -871,7 +871,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **What a user meets:**
   - **The direction.** A hanger's record may carry a direction, the way the hanger pushes the pipe: its cold load (or a constant-effort support's force) acts along the direction's unit vector, and a variable spring acts on the node's motion along it. With no direction, a hanger pushes along the positive axis of its stiffness DOF or single translational restraint. A direction along one global axis, of either sign, is solved on both routes.
   - **An inclined hanger.** A direction with two or more nonzero components has the reach of every skewed restraint (DEL-04-03 REQ-010; LIM-030 for force scaling). It is refused:
-    - on a document with a pressure contract (`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`; LIM-057);
+    - on a document with a pressure contract (`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`); on EX it waits for item 1 (LIM-057);
     - in a model with a nonlinear support (`SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`);
     - in a case that would need force scaling (`SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`).
   - **Sizing.** Sizing a hanger whose record carries a direction is LIM-063.
