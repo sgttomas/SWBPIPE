@@ -4,9 +4,15 @@
 // control that ran), busy, applied with its warnings, whether results were held and its receipt; a batch refused at a
 // step or as a whole; the viewport's Add and Apply. The Apply Operations panel keeps a line only about a change it lists.
 // The session runs the actual wasm engine on an invented inline model.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as hashService from "../../services/hashService";
+import { applyOperationBatch } from "../../services/operationBatchService";
+import { makeRichIntent } from "../rich-authoring/formSupport";
+import { applyOutcomeSaid } from "./outcomeWords";
 import * as operationService from "../../services/operationService";
 import * as previewService from "../../services/previewService";
 import { reconnectModel } from "../../test-support/reconnectModel";
@@ -283,6 +289,33 @@ describe("round one's second reader: SF1 and SF2", () => {
     await act(async () => { outcome = await result.current.operations.handleApplyDraftReview(review); });
     expect(result.current.model.model).toBe(model);
     expect(outcome).toEqual({ kind: "overtaken", by: "cleared", control: "operations" });
+  });
+
+  it("SF2: the real engine's repeated warning keeps every occurrence and its own step (no de-duplication)", async () => {
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
+    const model = JSON.parse(readFileSync(path.join(projectRoot, "fixtures/product_preview/invented_demo_model.json"), "utf8")) as PreviewModel;
+    const target = { object_type: "Element" as const, ref: model.pipe_segments[0].id };
+    const hash = (await hashService.computeModelHash(model))!;
+    const change = (index: number, before: string, value: number) => {
+      const operation = makeRichIntent(target, "set_field", "section.insulation_thickness.value", before, { value, unit: "mm" }, "Insulation thickness");
+      operation.operation_id = `op:sf2-${index}`; operation.change.change_id = `change:sf2-${index}`; operation.change.unit = "mm"; operation.change.dimension = "length";
+      return operation;
+    };
+    const first = change(1, "TBD", 2), second = change(2, "2", 3), wrong = change(3, "98765", 4);
+    // Two changes that apply, each with the engine's mass warning: the count is 2 and Details lists both.
+    const applied = await applyOperationBatch(model, { batch_id: "sf2-applied", operations: [first, second] }, hash);
+    expect(applied.validation.application_status).toBe("applied_to_session_model");
+    const warnings = applied.diagnostics.filter((item) => item.severity === "warning").map((item) => ({ ...item, affected_refs: [...(item.affected_refs ?? [])] }));
+    expect(warnings).toHaveLength(2);
+    const said = applyOutcomeSaid({ kind: "applied", warnings, info: [], notice: null, resultsCleared: false }, { at: "batch" })!;
+    expect(said.line).toContain("2 warnings");
+    expect(said.details).toHaveLength(2);
+    // A third that is refused: the warning on steps 1, 2 and 3 keeps each step.
+    const refused = await applyOperationBatch(model, { batch_id: "sf2-refused", operations: [first, second, wrong] }, hash);
+    expect(refused.validation.application_status).toBe("blocked");
+    const engineSteps = refused.operation_outcomes.flatMap((step) => step.diagnostics.filter((item) => item.severity === "warning").map(() => step.index + 1));
+    expect(engineSteps).toEqual([1, 2, 3]);
+    expect(findingsBySteps(refused.diagnostics, refused.operation_outcomes).filter((item) => item.severity === "warning").map((item) => item.step)).toEqual([1, 2, 3]);
   });
 });
 

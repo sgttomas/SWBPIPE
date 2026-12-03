@@ -37,6 +37,12 @@ export type Said = Readonly<{
   unconfirmed?: Readonly<{ head: string; check: string }>;
 }> & { readonly [issued]: true };
 
+/** An Apply's findings behind Details (round one's second reader, SF2): every occurrence, as many as the first line
+ * counts, a repeat included; only an empty item is left out. */
+function saidEvery(line: string, code: string | null, details: readonly (string | null | undefined)[]): Said {
+  return { line, code, details: details.filter((item): item is string => typeof item === "string" && item.trim() !== "") } as unknown as Said;
+}
+
 function said(line: string, code: string | null, details: readonly (string | null | undefined)[], unconfirmed?: { head: string; check: string }): Said {
   // Word for word: an empty item and an exact repeat (of the first line or of an earlier item) are the only ones left out.
   const kept = details.filter((item, index, all): item is string => typeof item === "string" && item.trim() !== "" && item !== line && all.indexOf(item) === index);
@@ -631,8 +637,8 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
       // Behind Details: the warnings first, then the info findings, each group in the engine's order and each finding as
       // the engine gave it; the count is the warnings, so the first lines are the ones it counts (Agent 0, round one B2).
       const behind = [...outcome.warnings.map(findingText), ...(outcome.info ?? []).map(findingText), outcome.notice];
-      if (count > 0) return said(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, behind);
-      return said(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, behind);
+      if (count > 0) return saidEvery(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, behind);
+      return saidEvery(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, behind);
     }
     case "refused": {
       const reasons = reasonsOf(outcome.findings);
@@ -643,19 +649,19 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
         const step = outcome.step;
         // Refused as a whole, before any step (Agent 0's second ruling, 1).
         if (!step) {
-          if (reasons.length > 1) return said(`Not applied: the engine refused the batch for ${reasons.length} reasons, and none of it was applied.`, null, details);
-          return said(join("Not applied: the engine refused the batch, and none of it was applied", remediationOf(one)), one?.code ?? null, details);
+          if (reasons.length > 1) return saidEvery(`Not applied: the engine refused the batch for ${reasons.length} reasons, and none of it was applied.`, null, details);
+          return saidEvery(join("Not applied: the engine refused the batch, and none of it was applied", remediationOf(one)), one?.code ?? null, details);
         }
-        if (reasons.length > 1) return said(`Not applied: the engine refused step ${step.number} for ${reasons.length} reasons, and none of the batch was applied.`, null, details);
-        return said(join(`Not applied: the engine refused step ${step.number}, ${step.label}, and none of the batch was applied`, remediationOf(one)), one?.code ?? null, details);
+        if (reasons.length > 1) return saidEvery(`Not applied: the engine refused step ${step.number} for ${reasons.length} reasons, and none of the batch was applied.`, null, details);
+        return saidEvery(join(`Not applied: the engine refused step ${step.number}, ${step.label}, and none of the batch was applied`, remediationOf(one)), one?.code ?? null, details);
       }
       if (adding) {
-        if (reasons.length > 1) return said(`Not added: the engine refused the draft for ${reasons.length} reasons.`, null, details);
-        return said(join(`Not added: the engine refused ${place.what}`, remediationOf(one)), one?.code ?? null, details);
+        if (reasons.length > 1) return saidEvery(`Not added: the engine refused the draft for ${reasons.length} reasons.`, null, details);
+        return saidEvery(join(`Not added: the engine refused ${place.what}`, remediationOf(one)), one?.code ?? null, details);
       }
       const label = place.at === "change" ? place.label : place.what;
-      if (reasons.length > 1) return said(`Not applied: the engine refused the change to ${label} for ${reasons.length} reasons.`, null, details);
-      return said(join(`Not applied: the engine refused the change to ${label}`, remediationOf(one)), one?.code ?? null, details);
+      if (reasons.length > 1) return saidEvery(`Not applied: the engine refused the change to ${label} for ${reasons.length} reasons.`, null, details);
+      return saidEvery(join(`Not applied: the engine refused the change to ${label}`, remediationOf(one)), one?.code ?? null, details);
     }
     case "failed": {
       const code = failureCode(outcome.failure);

@@ -67,16 +67,23 @@ export const finding = (item: OperationOutcomeDiagnostic): ApplyFinding => ({
   affected_refs: [...(item.affected_refs ?? [])]
 });
 
-/** Round one, should-fix 3: a batch's findings, each with the step whose own outcome names it (the same code, severity,
- * message and affected references); a finding no step names keeps no step, and is shown without a prefix. */
+/** Round one, should-fix 3, and its second reader's SF2: a batch's findings, each with the step whose own outcome names
+ * it. They are matched by position: each step's own findings, in their order, take the first not yet taken top-level
+ * finding equal to them (the same code, severity, message and affected references), so a finding repeated on three steps
+ * keeps all three steps. A finding no step names keeps no step, and is shown without a prefix. */
 export function findingsBySteps(diagnostics: readonly OperationOutcomeDiagnostic[] | undefined,
   steps: readonly { index: number; diagnostics?: readonly OperationOutcomeDiagnostic[] }[]): ApplyFinding[] {
   const same = (a: OperationOutcomeDiagnostic, b: ApplyFinding) => a.code === b.code && a.severity === b.severity && a.message === b.message &&
     (a.affected_refs ?? []).length === b.affected_refs.length && (a.affected_refs ?? []).every((ref, index) => ref === b.affected_refs[index]);
-  return (diagnostics ?? []).map(finding).map((item) => {
-    const owner = steps.find((step) => (step.diagnostics ?? []).some((candidate) => same(candidate, item)));
-    return owner ? { ...item, step: owner.index + 1 } : item;
-  });
+  const found: ApplyFinding[] = (diagnostics ?? []).map(finding);
+  const taken = new Set<number>();
+  for (const step of steps) {
+    for (const own of step.diagnostics ?? []) {
+      const at = found.findIndex((item, index) => !taken.has(index) && same(own, item));
+      if (at >= 0) { taken.add(at); found[at] = { ...found[at], step: step.index + 1 }; }
+    }
+  }
+  return found;
 }
 
 /** The findings that refused it: the blocking ones, or every finding where none is marked blocking. */
