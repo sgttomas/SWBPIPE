@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CodexInstallation, useCodexInstallation, type StartRefusal } from './CodexInstallation';
+import { CodexInstallation, StartAgentButton, useCodexInstallation, type StartRefusal } from './CodexInstallation';
 import { CSV_PREAMBLE_NOTICE } from '../result-export/csvTable';
 import { EmbeddedAgentSession, type AgentSessionView } from '../../services/embeddedAgentSession';
 
@@ -126,7 +126,7 @@ export function EmbeddedAgentPanel({session,active,onReview}:{session:EmbeddedAg
    </details>
    {saved?.provider?<p>{saved.provider.model} · {saved.provider.contextWindow===null?'context window not entered':`${saved.provider.contextWindow.toLocaleString('en-US')}-token context window`} · {saved.provider.endpoint}</p>:<p>Save a provider and model to begin.</p>}
    <div>
-    <button type="button" disabled={busy||running||!saved?.provider||!runnable} onClick={()=>void perform(start)}>Start agent</button>
+    <StartAgentButton status={status} disabled={busy||running||!saved?.provider||!runnable} onClick={()=>void perform(start)}/>
     <button type="button" disabled={busy||!running||!view.turnActive||view.turnStatus!=='in_progress'} onClick={()=>void perform(()=>session.interrupt())}>Interrupt turn</button>
     <button type="button" disabled={busy||!running} onClick={()=>void perform(()=>session.close())}>Stop agent</button>
     <button type="button" onClick={onReview}>Open Batch review</button>

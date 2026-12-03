@@ -130,6 +130,11 @@ describe('selected Codex installation',()=>{
   if(installation.state==='unusable')expect(statement.textContent?.endsWith('supplier_path_missing')).toBe(true);
   const start=await screen.findByRole('button',{name:'Start agent'});
   expect(start).toHaveProperty('disabled',!mayStart);
+  const reasons:Record<string,string>={none:'Start is unavailable until a Codex program is chosen.',known_bad:'Start is unavailable while this version of Codex is unavailable.',unusable:'Start is unavailable until SWBPIPE can identify the Codex program.'};
+  if(!mayStart){
+   expect(start).toHaveAccessibleDescription(reasons[installation.state]);
+   expect(screen.getByText(reasons[installation.state])).toBeVisible();
+  }else expect(start).not.toHaveAttribute('aria-describedby');
   expect(port.start).not.toHaveBeenCalled();
  });
 
@@ -159,7 +164,9 @@ describe('selected Codex installation',()=>{
  it('disables Start when the selection cannot be read and recovers it through Refresh',async()=>{
   const {session,port}=setup();port.availability.mockRejectedValueOnce(new Error('read failed'));
   render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
-  await screen.findByText(/Selection not confirmed/);expect(screen.getByText('Start agent')).toBeDisabled();
+  await screen.findByText(/Selection not confirmed/);
+  const start=screen.getByRole('button',{name:'Start agent'});expect(start).toBeDisabled();
+  expect(start).toHaveAccessibleDescription('Start is unavailable until the Codex selection is confirmed.');
   fireEvent.click(screen.getByRole('button',{name:'Refresh'}));
   await screen.findByText(/This installation was checked/);
   expect(await screen.findByText('Start agent')).toBeEnabled();expect(port.chooseInstallation).not.toHaveBeenCalled();

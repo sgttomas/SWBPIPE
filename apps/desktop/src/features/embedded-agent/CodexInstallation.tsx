@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { EmbeddedAgentSession } from '../../services/embeddedAgentSession';
 import { nativeFailureText } from '../../services/nativeIngress';
 import { isRawBodyRefusal } from '../workspace/outcomeWords';
@@ -102,14 +102,31 @@ function startRefusalText(refusal:StartRefusal):string {
   `Not started: SWBPIPE could not start the Codex program at ${refusal.path}. Start the agent again; if this returns, choose the Codex program again.`;
 }
 
+const startReasons:Partial<Record<Availability['state']|Installation['state'],string>>={
+ none:'Start is unavailable until a Codex program is chosen.',
+ known_bad:'Start is unavailable while this version of Codex is unavailable.',
+ unusable:'Start is unavailable until SWBPIPE can identify the Codex program.',
+ unconfirmed:'Start is unavailable until the Codex selection is confirmed.',
+};
+
+/** Keep the reason visible next to its disabled control and available to assistive technology. */
+export function StartAgentButton({status,disabled,onClick}:{status:Availability;disabled?:boolean;onClick?:()=>void}){
+ const descriptionId=useId();
+ const state=status.state==='loaded'?status.installation.state:status.state;
+ const reason=startReasons[state];
+ return <>
+  {reason?<p id={descriptionId}>{reason}</p>:null}
+  <button type="button" disabled={disabled||!!reason} aria-describedby={reason?descriptionId:undefined} onClick={onClick}>Start agent</button>
+ </>;
+}
+
 export function CodexInstallation({status,choose,refresh,disabled,refusal}:{
  status:Availability; choose:()=>void; refresh:()=>void; disabled:boolean; refusal:StartRefusal|null;
 }){
  if(status.state==='ingress_refused')return <p role="alert">{status.message}</p>;
  if(status.state==='unconfirmed')return <div>
   <p role="status">Selection not confirmed: SWBPIPE could not read which Codex program is selected. Use Refresh to read it again, or choose the program again.</p>
-  <p>Start is unavailable until the Codex selection is confirmed.</p>
-  <button type="button" disabled>Start agent</button>{' '}
+  <StartAgentButton status={status} disabled/>{' '}
   <button type="button" onClick={refresh} disabled={disabled}>Refresh</button>{' '}
   <button type="button" onClick={choose} disabled={disabled}>Choose…</button>
  </div>;
