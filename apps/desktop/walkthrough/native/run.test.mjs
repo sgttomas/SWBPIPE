@@ -304,6 +304,11 @@ test("journey 36 records F1's and F2's bounds: the buttons row, the region's fir
   assert.match(block, /F1: \$\{footerBoundsSays\(\)\}/);
   assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}/);
   for (const said of ["the buttons row", "the region's first line", "the header", "the edited row"]) assert.ok(block.includes(`"${said}"`) || block.includes(`\`${said}`), said);
+  // The edited row counts as uncovered where the hit is in the row or in the table's editor layer drawn over its cell.
+  assert.match(block, /const ownsRow = \(hit\) => Boolean\(row && \(hit === row \|\| row\.contains\(hit\) \|\| \(layer && layer\.contains\(hit\)\)\)\);/);
+  // The Inspector's Details with focus moved into it, and the Table view's bounds at its Details step.
+  assert.match(block, /focus is in Details/);
+  assert.match(block, /the Table view, with Details open: \$\{tableNow \? tableBoundsSays\(tableNow\)/);
 });
 
 test("the driver acts only through what a person can reach: every click goes through control() or acting()", () => {

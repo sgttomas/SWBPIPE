@@ -2045,14 +2045,15 @@
     };
     // In view, and not drawn over by anything (sticky tabs, a sticky footer, an overlay): what is hit near its top, at its
     // middle and near its bottom, at its start and at its middle, is itself (a line half under the tabs is covered).
-    const uncovered = (element) => {
+    // `owns`: what may be hit there and still count as the element (an edited row's cell editor, drawn over the row).
+    const uncovered = (element, owns = (hit) => hit === element || element.contains(hit)) => {
       if (!element || !wholeInView(element)) return false;
       const box = element.getBoundingClientRect();
       const xs = [box.left + Math.min(4, box.width / 2), (box.left + box.right) / 2];
       const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
-      return xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && (hit === element || element.contains(hit))); }));
+      return xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && owns(hit)); }));
     };
-    const viewSays = (element, name) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
+    const viewSays = (element, name, owns) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element, owns) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
     // The region as the person sees it after their own press: the driver never scrolls it; whether the product brought
     // its first line and its Details control into view is read here.
     const regionInView = (region) => {
@@ -2138,7 +2139,11 @@
       const editor = table.querySelector("input");
       const region = table.querySelector('[data-testid="table-apply-outcome"]');
       const noSpace = [...table.querySelectorAll('[role="alert"], p')].some((item) => /No space is available for table rows/.test(item.textContent ?? "") && visible(item));
-      return [viewSays(header, "the header"), row ? viewSays(row, "the edited row") : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
+      // The edited row counts as uncovered where the hit is the row or anything in it, its cell's editor (drawn over the
+      // row's cell from the table's editor layer) included.
+      const layer = table.querySelector(".engineering-table-editor-layer");
+      const ownsRow = (hit) => Boolean(row && (hit === row || row.contains(hit) || (layer && layer.contains(hit))));
+      return [viewSays(header, "the header"), row ? viewSays(row, "the edited row", ownsRow) : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
         viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
         `the region ${region ? box(region) : "absent"} in a table at ${box(table)}, its measured cap ${table.style.getPropertyValue("--table-outcome-cap") || "(none)"}`,
         noSpace ? "the rail says No space is available for table rows" : "no No-space line"].join("; ");
@@ -2371,7 +2376,10 @@
       }
       const editorNow = byTestId("section-engineering-table")?.querySelector("input");
       const opened = region.querySelector("details");
-      return `${reached}; the Details: ${opened?.open ? revealedSays(opened) : "closed"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}`;
+      // Agent 0 (after the fifth launch): the Table view's bounded table, with Details open, read for its bounds (pictured at
+      // the smallest supported window, 1280 x 800, where the measuring child sets it).
+      const tableNow = byTestId("section-engineering-table");
+      return `${reached}; the Details: ${opened?.open ? revealedSays(opened) : "closed"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}; the window ${window.innerWidth} x ${window.innerHeight}; the Table view, with Details open: ${tableNow ? tableBoundsSays(tableNow) : "no table"}`;
     });
     // Round one, B2: the compact grid (the Model view's tables drawer), where the region is beneath the footer's 28 px
     // rail at full width. The Table view's edit is first cancelled by its own Escape, as a person leaves it.
@@ -2417,9 +2425,13 @@
       acting(summary, "the Inspector's Details").focus();
       const reached = document.activeElement === summary ? "Details took focus" : "Details did not take focus";
       const read = await openDetails(region, "the Inspector's");
+      // Agent 0 (after the fifth launch): focus moved into Details, where it once carried the first line away.
+      acting(summary, "the Inspector's Details").focus();
+      await settle();
+      const inside = region.querySelector("details")?.contains(document.activeElement) ? "focus is in Details" : `focus is on ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? "nothing"}`;
       const attribute = region.hasAttribute("title") || region.hasAttribute("aria-description") || region.querySelector("[title], [aria-description]") ? "a title or description attribute is on the region" : "no title or description attribute is on the region";
       const bound = `the region is ${Math.round(region.getBoundingClientRect().height)} px tall (max-height ${getComputedStyle(region).maxHeight}), ${region.scrollHeight > region.clientHeight ? "scrolling its own content" : "its content within it"}`;
-      return `${reached}; the Details: ${read}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}; F1: ${footerBoundsSays()}`;
+      return `${reached}; the Details: ${read}; ${inside}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}; F1: ${footerBoundsSays()}`;
     });
     await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
       const nodes = await gridTable("nodes", "engineering-table");
