@@ -1,5 +1,9 @@
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalEditLineTitles } from "../workspace/WorkspaceSessionContext";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { notApplied } from "../workspace/applyOutcome";
+import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import type { OperationBatch, OperationBatchOutcome } from "../../services/operationBatchService";
 import type { ModelHashEvidence, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 
@@ -77,7 +81,8 @@ type Props = {
   message: string | null;
   onClear: () => void;
   onValidate: (entry: QueuedBatch) => void;
-  onApply: (entry: QueuedBatch) => void;
+  /** The session's Apply entire batch: its outcome comes back here and is said on the entry (DEL-07-11 REQ-002). */
+  onApply: (entry: QueuedBatch) => Promise<ApplyOutcome>;
   /** Dismiss a retired notice. */
   onDismiss?: (entry: QueuedBatch) => void;
   /** Select an affected ref through the existing selection. */
@@ -88,8 +93,52 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
   // DEL-07-07, round one's B5: the edit's own native sentence behind the line's short form, from the session.
   const lineTitle = useOptionalEditLineTitles()?.batch ?? null;
   const retiredCount = batches.filter((entry) => entry.retired).length;
+  // The silent Apply: the outcome of an entry's Apply entire batch, said on that entry (by its key). An entry that
+  // applied leaves; its receipt and the model are the statement (Agent 0's 5). A retired entry's own notice is the
+  // statement, and a cleared one is gone (Agent 0's second ruling, 2): nothing is added for either.
+  const [entryOutcomes, setEntryOutcomes] = useState<Readonly<Record<string, ShownOutcome>>>({});
+  // An applied batch's warnings stay above its receipt, by its batch id, until dismissed or another entry's Apply entire
+  // batch (Agent 0's item 5).
+  // Round three, R3: the outcome is kept with its own receipt, the one its press added (at the index the receipts list
+  // had at the press; the session runs one apply at a time), never with a later receipt sharing its batch id.
+  const [receiptOutcome, setReceiptOutcome] = useState<Readonly<{ batchId: string; index: number; shown: ShownOutcome }> | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const controls = useRef(new Map<string, HTMLButtonElement>());
+  // An entry whose outcome has no region: focus goes to its Apply once it can take it, its Dismiss when it was retired,
+  // or the panel when it is gone; never the body.
+  const placing = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const key = placing.current;
+    if (key === null) return;
+    const active = document.activeElement;
+    const ours = active === null || active === document.body || active === panel.current;
+    const entry = batches.find((candidate) => candidate.key === key);
+    const target = entry ? controls.current.get(key) ?? null : null;
+    if (target && !target.disabled) {
+      placing.current = null;
+      if (ours) target.focus();
+      return;
+    }
+    if (ours && active !== panel.current) panel.current?.focus();
+    if (!target) placing.current = null;
+  });
+  async function applyEntry(entry: QueuedBatch) {
+    setEntryOutcomes(({ [entry.key]: _earlier, ...rest }) => rest);
+    setReceiptOutcome(null);
+    const receiptAt = receipts.length;
+    let outcome: ApplyOutcome;
+    try { outcome = await onApply(entry); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
+    // Kept above the receipt where the engine's warnings or info findings rode on it (Agent 0's item 5; round one, B2).
+    if (outcome.kind === "applied" && (outcome.warnings.length > 0 || (outcome.info?.length ?? 0) > 0)) {
+      const warned = applyOutcomeSaid(outcome, { at: "batch" });
+      if (warned) { setReceiptOutcome({ batchId: entry.batch.batch_id, index: receiptAt, shown: shownOutcome(warned, false) }); return; }
+    }
+    const said = outcome.kind === "applied" ? null : applyOutcomeSaid(outcome, { at: "batch" });
+    if (said) setEntryOutcomes((current) => ({ ...current, [entry.key]: shownOutcome(said, notApplied(outcome)) }));
+    else placing.current = entry.key;
+  }
   return (
-    <section className="panel" id="batch-review" tabIndex={-1} aria-label="Batch review">
+    <section className="panel" id="batch-review" tabIndex={-1} aria-label="Batch review" ref={panel}>
       <h3>Batch review</h3>
       <p data-testid="batch-review-summary">{batches.length - retiredCount} queued batches; {receipts.length} batches applied this session.{retiredCount ? ` ${retiredCount} withdrawn on a model change.` : ""}</p>
       <p>Validate to preview all steps on temporary state. Apply commits the entire batch once or leaves the model unchanged. Batch drafts and receipts shown here belong to this session.</p>
@@ -110,7 +159,8 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
             <article key={entry.key} data-testid={`batch-${entry.key}`} data-retired="true">
               <h4>{entry.batch.batch_id}</h4>
               <p role="note" data-testid={`retired-batch-${entry.key}`}>{entry.retired}</p>
-              <button type="button" data-testid={`dismiss-batch-${entry.key}`} onClick={() => onDismiss?.(entry)} disabled={!onDismiss}>Dismiss</button>
+              <button type="button" data-testid={`dismiss-batch-${entry.key}`} onClick={() => onDismiss?.(entry)} disabled={!onDismiss}
+                ref={(element) => { if (element) controls.current.set(entry.key, element); }}>Dismiss</button>
             </article>
           );
         }
@@ -127,22 +177,34 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
             <ImportedProposalContext context={entry.importContext} />
             <p>{entry.batch.operations.length} proposed changes. {stale ? reason : "Bound to the model used to prepare this batch."}</p>
             <button type="button" data-testid={`validate-batch-${entry.key}`} disabled={stale || busy} title={reason} onClick={() => onValidate(entry)}>Validate batch</button>
-            <button type="button" data-testid={`apply-batch-${entry.key}`} disabled={stale || busy || gated} title={applyReason} onClick={() => onApply(entry)}>Apply entire batch</button>
+            <button type="button" data-testid={`apply-batch-${entry.key}`} disabled={stale || busy || gated} title={applyReason} onClick={() => { void applyEntry(entry); }}
+              ref={(element) => { if (element) controls.current.set(entry.key, element); }}>Apply entire batch</button>
             {gated && !stale ? <p data-testid={`preview-required-${entry.key}`}>{previewReason}</p> : null}
             {entry.lastApplyRefusal ? <p data-testid={`apply-refused-${entry.key}`}>Last apply refused: {entry.lastApplyRefusal.reason}</p> : null}
+            {entryOutcomes[entry.key] ? (
+              <ApplyOutcomeRegion shown={entryOutcomes[entry.key]} testId={`batch-apply-outcome-${entry.key}`} label={`Outcome of Apply entire batch for ${entry.batch.batch_id}`}
+                control={() => controls.current.get(entry.key) ?? null} fallback={() => panel.current}
+                onClose={() => setEntryOutcomes(({ [entry.key]: _closed, ...rest }) => rest)} />
+            ) : null}
             <details><summary>Submitted changes and source metadata</summary><pre>{JSON.stringify(entry.batch, null, 2)}</pre></details>
             {outcome ? <BatchOutcome outcome={outcome} onSelectRef={onSelectRef} /> : null}
           </article>
         );
       })}
       {receipts.map((receipt, index) => (
-        <details key={`${index}:${receipt.batch.batch_id}`} data-testid="batch-receipt">
+        <Fragment key={`${index}:${receipt.batch.batch_id}`}>
+        {receiptOutcome?.batchId === receipt.batch.batch_id && index === receiptOutcome.index ? (
+          <ApplyOutcomeRegion shown={receiptOutcome.shown} testId="batch-receipt-outcome" label={`Outcome of Apply entire batch for ${receipt.batch.batch_id}`}
+            control={() => null} fallback={() => panel.current} onClose={() => setReceiptOutcome(null)} />
+        ) : null}
+        <details data-testid="batch-receipt">
           <summary>Applied batch: {receipt.batch.batch_id}</summary>
           <AgentProposalContext context={receipt.agentContext} />
           <ImportedProposalContext context={receipt.importContext} />
           <BatchOutcome outcome={receipt.outcome} onSelectRef={onSelectRef} />
           <pre>{JSON.stringify({ submitted: receipt.batch, outcome: receipt.outcome }, null, 2)}</pre>
         </details>
+        </Fragment>
       ))}
     </section>
   );
@@ -185,7 +247,11 @@ function BatchOutcome({ outcome, onSelectRef }: { outcome: OperationBatchOutcome
       <p>{outcome.validation.application_status === "applied_to_session_model"
         ? "Applied as one batch. One session checkpoint was created."
         : outcome.simulation_disposition === "rolled_back_no_model_published"
-          ? "Blocked. Temporary changes were rolled back; the model was not changed."
+          // B4 (Agent 0): the model was not changed, always; temporary changes were rolled back only where a step ran
+          // on temporary state (a batch refused as a whole, or at its first step, made none).
+          ? outcome.operation_outcomes.some((step) => step.simulation_status === "validated_on_temporary_state")
+            ? "Blocked. Temporary changes were rolled back. The model was not changed."
+            : "Blocked. The model was not changed."
           : "Preview only. Temporary state was discarded; no change was applied or accepted."}</p>
       {outcome.diagnostics.map((item, index) => <Diagnostic key={`${index}:${item.code}`} item={item} onSelectRef={onSelectRef} />)}
       {outcome.operation_outcomes.map((step) => (

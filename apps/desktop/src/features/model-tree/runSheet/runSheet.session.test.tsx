@@ -203,27 +203,27 @@ describe("run sheet S2 against the session: injected failures on the single-inte
     const built = buildRouteSubmission(result.current.session.model.model!, [], route(kind), 1, "length=passed");
     if (!built.ok || built.submission.kind !== kind) throw new Error(`expected a ${kind} route submission`);
     let frozen: FrozenDraftReview | null = null;
-    await act(async () => { frozen = await result.current.session.operations.handleAddDraftReview(built.submission, 1); });
+    await act(async () => { frozen = ((added) => (added.kind === "reviewed" ? added.review : null))(await result.current.session.operations.handleAddDraftReview(built.submission, 1)); });
     expect(frozen).not.toBeNull();
     return frozen!;
   }
+  // DEL-07-11 REQ-002: each path's outcome is returned to its control and said there (never only on the Apply
+  // Operations panel, which keeps no line about a change it does not list): `said` is the last one returned.
+  let said: import("../../workspace/applyOutcome").ApplyOutcome | null = null;
   const paths = {
     "single-intent apply": async (result: Harness) => {
-      let applied = false;
-      await act(async () => { applied = await result.current.session.operations.handleApplyIntent(nodeIntent(result.current.session.model.model!)); });
-      return applied;
+      await act(async () => { said = await result.current.session.operations.handleApplyIntent(nodeIntent(result.current.session.model.model!)); });
+      return said!.kind === "applied";
     },
     "draft-review apply (batch)": async (result: Harness) => {
       const frozen = await review(result, "batch");
-      let applied = false;
-      await act(async () => { applied = await result.current.session.operations.handleApplyDraftReview(frozen); });
-      return applied;
+      await act(async () => { said = await result.current.session.operations.handleApplyDraftReview(frozen); });
+      return said!.kind === "applied";
     },
     "draft-review apply (single)": async (result: Harness) => {
       const frozen = await review(result, "single");
-      let applied = false;
-      await act(async () => { applied = await result.current.session.operations.handleApplyDraftReview(frozen); });
-      return applied;
+      await act(async () => { said = await result.current.session.operations.handleApplyDraftReview(frozen); });
+      return said!.kind === "applied";
     },
   } as const;
   /** A sheet batch applied first, so the ledger has a record and the rows a status to keep. */
@@ -240,7 +240,8 @@ describe("run sheet S2 against the session: injected failures on the single-inte
       return realTransition(state, event);
     });
     expect(await paths[path](result)).toBe(false);
-    expect(result.current.session.operations.operationMessage).toMatch(/failed to run: Error: injected staged-transition failure$/);
+    // Before: the panel's "… failed to run: Error: …". Now the outcome said at the control.
+    expect(said).toEqual({ kind: "failed", failure: "Error: injected staged-transition failure" });
     expect(await snapshot(result)).toEqual(before);
     const checkpoints = events.filter((event) => event.startsWith("checkpoint")).length;
     spy.mockRestore();
@@ -258,7 +259,8 @@ describe("run sheet S2 against the session: injected failures on the single-inte
     };
     expect(await paths[path](result)).toBe(true);
     expect(failures).toBe(1);
-    expect(result.current.session.operations.operationMessage).toContain("The viewport did not retire its box gesture: Error: injected viewport failure");
+    // Before: the panel's applied line. Now the applied outcome carries the failure (behind its region's Details).
+    expect(said).toMatchObject({ kind: "applied", notice: "The viewport did not retire its box gesture: Error: injected viewport failure" });
     expect(result.current.session.operations.undoStack).toHaveLength(2);
     expect([result.current.store.state.ledger.cursor, result.current.store.state.ledger.records.at(-1)?.foreign]).toEqual([2, true]);
     expect(statusList(result)).toEqual(["applied", "applied", "applied"]);

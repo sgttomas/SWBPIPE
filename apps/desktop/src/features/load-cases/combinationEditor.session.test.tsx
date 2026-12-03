@@ -65,14 +65,14 @@ describe("the seismic template through the session (queue, apply, Undo)", () => 
     expect(inOrder().map((intent) => intent.target.ref)).toEqual(TEMPLATE_IDS);
 
     let applied = true;
-    await act(async () => { applied = await ops().handleApplyIntent(inOrder()[3]); });
+    await act(async () => { applied = (await ops().handleApplyIntent(inOrder()[3])).kind === "applied"; });
     expect(applied).toBe(false);
     expect(Object.values(ops().operationOutcomes).flatMap((outcome) => outcome.diagnostics.map((item) => item.code))).toContain("OP-COMBINATION-TERM-LOAD-NOT-FOUND");
     expect(ids(result.current.model.model!)).not.toContain("combination:SEISMIC-300");
 
     for (const ref of TEMPLATE_IDS) {
       const intent = inOrder().find((item) => item.target.ref === ref)!;
-      await act(async () => { applied = await ops().handleApplyIntent(intent); });
+      await act(async () => { applied = (await ops().handleApplyIntent(intent)).kind === "applied"; });
       expect(applied).toBe(true);
       hashes.push((await computeModelHash(result.current.model.model!))!.value);
     }

@@ -162,6 +162,10 @@
     await waitFor(`the ${section} section`, () => sectionShown(section), T.ui);
   }
   function setValue(target, value) {
+    // A value is entered only in a field, a list or a text area; anything else is named, never the browser's setter error.
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) {
+      throw new Error(`a value is entered only in a field, a list or a text area, not in ${target?.tagName?.toLowerCase() ?? "nothing"}${target?.getAttribute?.("data-testid") ? ` (${target.getAttribute("data-testid")})` : ""}`);
+    }
     const prototype = target instanceof HTMLSelectElement ? HTMLSelectElement.prototype : target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(target, value);
     target.dispatchEvent(new Event(target instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
@@ -1998,7 +2002,548 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "window-cannot-write": windowCannotWrite };
+  // ------------------------------------------------------------ the silent Apply: each place on a refusal (DEL-07-11)
+
+  // THE JOURNEY. DEL-07-11 REQ-002, AC-011 and VER-011: an Apply's outcome is said at the control that was pressed. The
+  // five places, each on an engine refusal that an invalid value reaches without any instrument (silent-apply,
+  // sentences.md section 5): the Inspector (C-110's SIF user value 0), a queued row's Apply (the same change, Added),
+  // Apply entire batch (that change and a valid one, as one batch), the viewport's Add (a pipe whose y-reference is
+  // parallel to its chord), and a table cell on the reference system (Section RS-S270's Wall 200). Then, with the
+  // window-cannot-write instrument (`loseNextReply`) armed for apply_model_operation, the Inspector and a table cell in
+  // the window's state. Each step reads the region at the pressed control (its line, code, role and Details), where focus
+  // is, the value still entered, and whether the Review changes tab is mounted or in view; each region's Details is
+  // opened in a step of its own, so the findings are pictured word for word. Notes read the window through `seenText`.
+  async function silentApply(journey, plan) {
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const bandSays = () => [
+      shownText("project-outcome-band") ? `the band's statement: ${shownText("project-outcome-band")}` : "no statement in the band",
+      shownText("project-notice-band") ? `the band's notice: ${shownText("project-notice-band")}` : "no notice in the band"
+    ].join("; ");
+    // The Review changes tab: mounted (its section rendered at all) and in view (shown).
+    const reviewSays = () => {
+      const panel = byTestId("operation-apply-panel");
+      return panel ? `the Review changes tab is mounted and ${visible(panel) ? "in view" : "not in view"}` : "the Review changes tab is not mounted";
+    };
+    // The region at a place: its role, first line, code and Details as drawn.
+    const regionSays = (region) => {
+      if (!region) return "no region at the control";
+      const live = region.querySelector('[role="alert"], [role="status"]');
+      const details = region.querySelector("details");
+      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `reveal: ${revealedSays(details)}` : "are closed"}` : "; no Details"}${regionInView(region)}`;
+    };
+    // Whether the whole of `element` lies inside the window and inside every ancestor that clips overflow.
+    const wholeInView = (element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || box.top < 0 || box.left < 0 || box.bottom > window.innerHeight || box.right > window.innerWidth) return false;
+      for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        if (box.top < clip.top || box.bottom > clip.bottom || box.left < clip.left || box.right > clip.right) return false;
+      }
+      return true;
+    };
+    // In view, and not drawn over by anything (sticky tabs, a sticky footer, an overlay): what is hit near its top, at its
+    // middle and near its bottom, at its start and at its middle, is itself (a line half under the tabs is covered).
+    // `owns`: what may be hit there and still count as the element (an edited row's cell editor, drawn over the row).
+    const uncovered = (element, owns = (hit) => hit === element || element.contains(hit)) => {
+      if (!element || !wholeInView(element)) return false;
+      const box = element.getBoundingClientRect();
+      const xs = [box.left + Math.min(4, box.width / 2), (box.left + box.right) / 2];
+      const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
+      return xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && owns(hit)); }));
+    };
+    // A row as wide as its whole table (the compact grid's, moved sideways under a clip) is read across its drawn part:
+    // its height whole in view, and what is hit near its top, middle and bottom, at its drawn start and middle, is the
+    // row. wholeInView's sideways edges would call it NOT in view while its height is drawn whole (picture 3618).
+    const rowSays = (row, name, owns) => {
+      if (!row) return `${name}: not on the page`;
+      const box = row.getBoundingClientRect();
+      let left = Math.max(box.left, 0), right = Math.min(box.right, window.innerWidth);
+      let tall = box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight;
+      for (let node = row.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        if (box.top < clip.top || box.bottom > clip.bottom) tall = false;
+        left = Math.max(left, clip.left); right = Math.min(right, clip.right);
+      }
+      if (!tall || right - left < 1) return `${name} is NOT in view`;
+      const xs = [left + Math.min(4, (right - left) / 2), (left + right) / 2];
+      const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
+      const hits = xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && owns(hit)); }));
+      return `${name} is ${hits ? "in view, uncovered" : "in view but drawn over"} (drawn ${Math.round(left)}-${Math.round(right)} px across, ${Math.round(box.top)}-${Math.round(box.bottom)} px down)`;
+    };
+    const viewSays = (element, name, owns) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element, owns) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
+    // The region as the person sees it after their own press: the driver never scrolls it; whether the product brought
+    // its first line and its Details control into view is read here.
+    const regionInView = (region) => {
+      if (!region) return "";
+      const line = region.querySelector('[role="alert"], [role="status"]');
+      const summary = region.querySelector("details > summary");
+      return `; after the press, ${viewSays(line, "the region's first line")}${summary ? `, ${viewSays(summary, "its Details control")}` : ""}`;
+    };
+    // A person reaches a control before pressing it: scrolled into view, then pressed. `block` "end" puts a pressed Apply
+    // at the bottom edge of its panel (Agent 0: the region as it lands after a press with the control there).
+    const reach = async (element, name, block = "nearest") => {
+      element.scrollIntoView({ block, inline: "nearest" });
+      await sleep(150);
+      acting(element, name).click();
+      await settle();
+    };
+    const pressInView = async (id, block) => reach(await control(id, { timeoutMs: T.ui }), id, block);
+    // What an open Details reveals, read from the page (its text apart from the Details button's own label), and how much
+    // of it is in view: what is drawn can be scrolled within the region or lie below the panel's visible part.
+    // How much of `element`'s height is drawn: its box cut by the window and by every ancestor that clips overflow.
+    const visibleHeight = (element) => {
+      const box = element.getBoundingClientRect();
+      let top = Math.max(box.top, 0), bottom = Math.min(box.bottom, window.innerHeight);
+      for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom);
+      }
+      return { shown: Math.max(0, bottom - top), total: box.height };
+    };
+    const revealedSays = (details) => {
+      const parts = [...details.children].filter((child) => child.tagName !== "SUMMARY");
+      const text = parts.map((child) => (child.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+      if (!text) return "(nothing revealed)";
+      // Partly in view is said as partly, with how much: a paragraph cut by the region's cap, the pane or the window.
+      const heights = parts.map(visibleHeight);
+      const shown = heights.reduce((sum, item) => sum + item.shown, 0), total = heights.reduce((sum, item) => sum + item.total, 0);
+      const line = parseFloat(getComputedStyle(parts[0]).lineHeight) || parseFloat(getComputedStyle(parts[0]).fontSize) * 1.3 || 16;
+      const view = total > 0 && shown >= total - 0.5 ? "all of it in view"
+        : shown <= 0.5 ? "none of it in view"
+          : `partly in view: ${Math.round(shown)} of ${Math.round(total)} px, about ${Math.floor(shown / line)} of ${Math.round(total / line)} lines`;
+      return `"${text}" (${view})`;
+    };
+    // The findings' popover (Agent 0's ruling after the stopped last launch): where the room under a region's cap is short,
+    // Details opens the findings in a popover in the top layer, so only the window and the popover's own scroll cut them.
+    const popoverOf = (region) => region?.querySelector(':scope > [popover][data-open="true"]') ?? null;
+    const popoverSays = (pop) => {
+      const parts = [...pop.querySelectorAll(":scope > p")];
+      const text = parts.map((child) => (child.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+      const frame = pop.getBoundingClientRect();
+      const heights = parts.map((part) => { const b = part.getBoundingClientRect(); return { shown: Math.max(0, Math.min(b.bottom, frame.bottom, window.innerHeight) - Math.max(b.top, frame.top, 0)), total: b.height }; });
+      const shown = heights.reduce((sum, item) => sum + item.shown, 0), total = heights.reduce((sum, item) => sum + item.total, 0);
+      const view = !text ? "nothing in it" : total > 0 && shown >= total - 0.5 ? "all of it in view" : shown <= 0.5 ? "none of it in view" : `partly in view: ${Math.round(shown)} of ${Math.round(total)} px`;
+      return `in the popover at ${box(pop)}, ${Math.round(frame.left)}-${Math.round(frame.right)} px across: "${text}" (${view})`;
+    };
+    const openDetails = async (region, name) => {
+      const details = region?.querySelector("details");
+      if (!details) return "no Details";
+      if (!details.open && !popoverOf(region)) await reach(details.querySelector("summary"), `${name} Details`);
+      const pop = popoverOf(region);
+      if (pop) return popoverSays(pop);
+      return revealedSays(details);
+    };
+    const findingsSays = (region) => {
+      const pop = popoverOf(region);
+      if (pop) return popoverSays(pop);
+      const details = region?.querySelector("details");
+      return !details ? "no Details" : details.open ? `inline, ${revealedSays(details)}` : "Details closed, nothing drawn";
+    };
+    // What each of the last launch's pictures must keep (Agent 0): the region's first line, its Close, the pressed Apply
+    // and, at a table, the edited row, each in view and uncovered; and whether the findings are drawn.
+    const keptSays = (region, apply, edited) => [
+      viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the first line"),
+      viewSays(region?.querySelector(":scope > .apply-outcome-close"), "Close"),
+      viewSays(apply, "Apply"),
+      // In view and unclipped: whole inside every ancestor that clips, the region's own cap included, and the window.
+      viewSays(region?.querySelector(":scope > .apply-outcome-details > summary"), "the Details control"),
+      ...(edited ? [edited.row ? rowSays(edited.row, "the edited row", edited.owns) : "the edited row is not drawn"] : []),
+      `the findings: ${findingsSays(region)}`].join("; ");
+    // The edited row, by the rule commit 54's avoid() uses: the persistent editor's anchor, or, in a table without one (the
+    // compact Node fields), the cell being edited, whose own editor is inside the row. Null only where neither is drawn.
+    const editedRow = (table) => table.querySelector("[data-editor-anchor], .engineering-table-cell.editing")?.closest('[role="row"]') ?? null;
+    const tableKeptSays = (table) => {
+      if (!table) return "no table";
+      const row = editedRow(table);
+      const layer = table.querySelector(".engineering-table-editor-layer");
+      const owns = (hit) => Boolean(row && (hit === row || row.contains(hit) || (layer && layer.contains(hit))));
+      return keptSays(table.querySelector('[data-testid="table-apply-outcome"]'), table.querySelector('button[data-table-action="apply"]'), { row, owns });
+    };
+    // A manual popover has no light dismiss: one left open by the step before is closed as a person closes it, by Escape,
+    // so it covers nothing this step uses; what Escape did is said.
+    const closeFindings = async () => {
+      const pop = document.querySelector('.apply-outcome > [popover][data-open="true"]');
+      if (!pop) return "";
+      const summary = pop.parentElement?.querySelector(":scope > details > summary");
+      pop.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      await settle();
+      return `the popover left open by the step before: Escape ${pop.dataset.open ? "did NOT close it" : "closed it"}, focus ${document.activeElement === summary ? "back on its Details" : `on ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? "nothing"}`}; `;
+    };
+    // The Model stage with the Tables strip on its "Model" tab: an earlier step may have left the strip on "Review
+    // changes" (journey 35's cell-after learned this), and a grid step leaves the Model tab's layout on Grid.
+    const modelStage = async ({ tree }) => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const strip = await control("stage-tab-strip", { timeoutMs: T.ui });
+      const modelTab = [...strip.querySelectorAll("button")].find((button) => button.textContent.trim() === "Model");
+      if (!modelTab) throw new Error("the Tables strip shows no \"Model\" tab");
+      if (modelTab.getAttribute("aria-pressed") !== "true") { acting(modelTab, "Tables: Model").click(); await waitFor("the Model tab chosen", () => modelTab.getAttribute("aria-pressed") === "true", T.ui); await settle(); }
+      const treeMode = byTestId("layout-mode-tree");
+      if (tree && visible(treeMode) && treeMode.getAttribute("aria-pressed") !== "true") await press("layout-mode-tree");
+    };
+    // F1 and F2 (Agent 0's ruling after the fourth launch): the bounds a person must keep, read after the press.
+    const scrollingParent = (element) => { for (let node = element?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node; return null; };
+    const box = (element) => { const r = element.getBoundingClientRect(); return `${Math.round(r.top)}-${Math.round(r.bottom)} px`; };
+    const footerBoundsSays = () => {
+      const footer = byTestId("task-action-footer");
+      const pane = footer ? scrollingParent(footer) : null;
+      if (!footer || !pane) return "no Task footer in a pane";
+      const tabs = pane.querySelector(".inspector-view-tabs");
+      const f = footer.getBoundingClientRect(), p = pane.getBoundingClientRect(), t = tabs?.getBoundingClientRect();
+      const within = f.top >= (t ? t.bottom : p.top) - 0.5 && f.bottom <= p.bottom + 0.5;
+      const buttons = [...footer.querySelectorAll(":scope > button")];
+      const tight = footer.dataset.outcomeTight === "true" ? `the floor did not fit: the tabs ${tabs?.classList.contains("scrolls-with-form") ? "scroll with the form" : "are STILL sticky"}, Close on Details' row, the pane scrolled to ${Math.round(pane.scrollTop)} px` : "the floor fits: the tabs sticky, Close on its own row";
+      return [tight, `the footer at ${box(footer)} in a pane at ${box(pane)}${t ? `, its tabs to ${Math.round(t.bottom)} px` : ""}: ${within ? "within the pane and clear of the tabs" : "NOT within the pane, or under the tabs"}`,
+        `the buttons row ${buttons.every((b) => uncovered(b)) ? "all in view and uncovered" : `NOT all in view and uncovered (${buttons.filter((b) => !uncovered(b)).map((b) => b.textContent.trim()).join(", ")})`}`,
+        viewSays(byTestId("inspector-apply-outcome")?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
+        `the region ${byTestId("inspector-apply-outcome") ? box(byTestId("inspector-apply-outcome")) : "absent"}, its measured cap ${footer.style.getPropertyValue("--inspector-outcome-cap") || "(none)"}`].join("; ");
+    };
+    const tableBoundsSays = (table) => {
+      const header = table.querySelector(".engineering-table-header-clip");
+      const row = editedRow(table);
+      const editor = table.querySelector("input");
+      const region = table.querySelector('[data-testid="table-apply-outcome"]');
+      const noSpace = [...table.querySelectorAll('[role="alert"], p')].some((item) => /No space is available for table rows/.test(item.textContent ?? "") && visible(item));
+      // The edited row counts as uncovered where the hit is the row or anything in it, its cell's editor (drawn over the
+      // row's cell from the table's editor layer) included.
+      const layer = table.querySelector(".engineering-table-editor-layer");
+      const ownsRow = (hit) => Boolean(row && (hit === row || row.contains(hit) || (layer && layer.contains(hit))));
+      return [viewSays(header, "the header"), row ? rowSays(row, "the edited row", ownsRow) : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
+        viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
+        `the region ${region ? box(region) : "absent"} in a table at ${box(table)}, its measured cap ${table.style.getPropertyValue("--table-outcome-cap") || "(none)"}`,
+        noSpace ? "the rail says No space is available for table rows" : "no No-space line"].join("; ");
+    };
+    // The nearest ancestor that scrolls, and how the task's height compares with it.
+    const scroller = (element) => { for (let node = element?.parentElement; node; node = node.parentElement) { const style = getComputedStyle(node); if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node; } return null; };
+    const paneSays = () => {
+      const pane = scroller(byTestId("task-action-footer"));
+      const task = byTestId("editor-intent-panel");
+      return pane && task ? `the task is ${Math.round(task.scrollHeight)} px tall in a pane ${Math.round(pane.clientHeight)} px tall (${task.scrollHeight > pane.clientHeight ? "taller than the pane" : "not taller than the pane"})` : "the Inspector's pane does not scroll";
+    };
+    const inspectorViewSays = () => [viewSays(byTestId("editor-intent-value"), "the value field"), viewSays(byTestId("apply-editor-intent-inline"), "Apply"), paneSays()].join("; ");
+    // `row`: the tree row's test id, or a function finding it; `kind`: the words its tree group is named by.
+    const inspectorTask = async (row, kind) => {
+      await modelStage({ tree: true });
+      const find = typeof row === "function" ? row : () => (visible(byTestId(row)) ? byTestId(row) : null);
+      if (!find()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && item.getAttribute("aria-expanded") !== "true" && kind.test(item.textContent));
+        if (group) await reach(group, group.getAttribute("data-testid"));
+      }
+      const found = await waitFor("the entity's row in the model tree", find, T.ui);
+      await reach(found, found.getAttribute("data-testid"));
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await pressInView("inspector-start-task");
+    };
+    const chooseProperty = async (fieldPath, name) => {
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor(`the ${name} property`, () => list.querySelector(`[role="option"][data-value="${fieldPath}"]`), T.ui);
+      acting(option, name).click();
+      await settle();
+    };
+    const SIF = "modifiers.sif_user_value.value";
+    const C110 = `tree-row-component-${encodeURIComponent("component:C-110")}`;
+    const reviewTab = async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-review");
+      await settle();
+    };
+    const chooseTarget = async (testId, value) => {
+      const picker = await control(testId, { timeoutMs: T.ui });
+      setValue(picker.querySelector('[role="combobox"]'), value);
+      await settle();
+      const option = await waitFor(`${value} in ${testId}`, () => [...picker.querySelectorAll("button")].find((item) => visible(item) && item.textContent.trim().endsWith(value)) ?? null, T.ui);
+      acting(option, `${testId} ${value}`).click();
+      await settle();
+    };
+    // The grid's family, as the grid shows it: its tabs, or in the compact grid (the Model view's tables drawer, where the
+    // tabs are hidden) its Family list.
+    const chooseFamily = async (family) => {
+      const list = byTestId("entity-grid-family");
+      if (visible(list)) {
+        const select = acting(list, "Grid family");
+        if (select.value !== family) { setValue(select, family); await settle(); }
+        return;
+      }
+      await press(`entity-grid-type-${family}`);
+    };
+    const gridTable = async (family, tableId) => {
+      await modelStage({ tree: false });
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      await chooseFamily(family);
+      return control(tableId, { timeoutMs: T.ui });
+    };
+    const cellApply = async (tableEl, cellMatch, value) => {
+      const cell = await waitFor("the cell", () => [...tableEl.querySelectorAll('[data-testid^="table-cell-"]')].find((item) => cellMatch(item.getAttribute("data-testid"))) ?? null, T.ui);
+      const was = (cell.textContent ?? "").trim();
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+      await sleep(150);
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => tableEl.querySelector("input"), T.ui);
+      setValue(input, value);
+      await settle();
+      const apply = await waitFor("the table's Apply", () => [...tableEl.querySelectorAll('button[data-table-action="apply"]')].find(visible) ?? null, T.ui);
+      await reach(apply, "the table's Apply", "end");
+      await waitFor("the table's outcome", () => tableEl.querySelector('[data-testid="table-apply-outcome"], [role="alert"]'), T.step).catch(() => null);
+      await sleep(500);
+      return { was, input: tableEl.querySelector("input")?.value ?? "(the editor is closed)" };
+    };
+
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+
+    // I. The Inspector: C-110's SIF user value 0, its own Apply. OP-VALUE-NOT-POSITIVE is expected, one finding.
+    // Agent 0 rules on the sticky footer from these pictures: two cases, each before and after the refusal, at a task made
+    // taller than the pane (Operation details opened). (A) the edited field in the middle of the pane's visible part;
+    // (B) the field the last thing above the footer, Apply at the pane's bottom edge. For each: whether the value field,
+    // Apply and the region's first line are in view and uncovered (elementFromPoint at each one's middle). Apply is
+    // pressed where it is; nothing is scrolled after a press.
+    const inspectorCaseSays = () => {
+      const footer = byTestId("task-action-footer");
+      const above = footer?.previousElementSibling;
+      const line = byTestId("inspector-apply-outcome")?.querySelector('[role="alert"], [role="status"]');
+      return [viewSays(byTestId("editor-intent-value"), "the value field"), viewSays(byTestId("apply-editor-intent-inline"), "Apply"),
+        line ? viewSays(line, "the region's first line") : "no region", paneSays(),
+        `just above the footer: ${above?.getAttribute("data-testid") ?? above?.className ?? "(nothing)"}`].join("; ");
+    };
+    const pressInspectorApply = async () => {
+      acting(await control("apply-editor-intent-inline", { timeoutMs: T.ui }), "apply-editor-intent-inline").click();
+      await settle();
+      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
+      await sleep(300);
+      return `${inspectorCaseSays()}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    };
+    await journey.step("inspector-before-a", "Case A, before: C-110's SIF user value entered as 0 in the Inspector's Task, Operation details open, the value field in the middle of the pane", async () => {
+      await inspectorTask(C110, /component/i);
+      await chooseProperty(SIF, "SIF user value");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "0");
+      await settle();
+      const more = [...(byTestId("editor-intent-panel")?.querySelectorAll("details.inspector-details > summary") ?? [])].find(visible);
+      if (more && !more.parentElement.open) await reach(more, "Operation details");
+      byTestId("editor-intent-value").scrollIntoView({ block: "center", inline: "nearest" });
+      await sleep(150);
+      return inspectorCaseSays();
+    });
+    await journey.step("inspector-refused-a", "Case A, after: Apply pressed where it is; what the Inspector says by its Apply, and what stays in view", pressInspectorApply);
+    await journey.step("inspector-before-b", "Case B, before: the region closed, then the pane scrolled so the value field is the last thing above the footer and Apply sits at the pane's bottom edge", async () => {
+      const close = byTestId("inspector-apply-outcome-close");
+      if (visible(close)) await reach(close, "the region's Close");
+      byTestId("apply-editor-intent-inline").scrollIntoView({ block: "end", inline: "nearest" });
+      await sleep(150);
+      return inspectorCaseSays();
+    });
+    await journey.step("inspector-refused-b", "Case B, after: Apply pressed where it is; what the Inspector says by its Apply, and what stays in view", pressInspectorApply);
+    await journey.step("inspector-refused-details", "The Inspector's region with its Details open: the engine's finding word for word", async () => `the Details: ${await openDetails(byTestId("inspector-apply-outcome"), "the Inspector's")}`);
+
+    // R. The same change Added to the queue, then the row's own Apply on Review changes.
+    await journey.step("row-refused", "The same change Added (not applied), then its row's Apply on Review changes › Apply Operations: what the row says", async () => {
+      await pressInView("queue-editor-intent");
+      await settle();
+      await reviewTab();
+      const apply = await waitFor("the queued row's Apply", () => [...document.querySelectorAll('[data-testid^="apply-intent-"]')].find(visible) ?? null, T.ui);
+      const key = apply.getAttribute("data-testid").slice("apply-intent-".length);
+      await reach(apply, apply.getAttribute("data-testid"), "end");
+      const region = await waitFor("the row's region", () => byTestId(`operation-apply-outcome-${key}`), T.step).catch(() => null);
+      return `${regionSays(region)}; the row is ${byTestId(`operation-apply-row-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("operation-apply-message") ?? "(nothing)"}`;
+    });
+    await journey.step("row-refused-details", "The row's region with its Details open", async () => `the Details: ${await openDetails(document.querySelector('[data-testid^="operation-apply-outcome-"]'), "the row's")}`);
+
+    // B. A valid second change Added, both reviewed as one batch, Apply entire batch: blocked at step 1.
+    await journey.step("batch-refused", "C-110's flexibility factor 1.2 Added, both queued changes moved to Batch review as one batch, Apply entire batch pressed: what the entry says", async () => {
+      await inspectorTask(C110, /component/i);
+      await chooseProperty("modifiers.flexibility_factor_user_value.value", "flexibility factor");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "1.2");
+      await settle();
+      await pressInView("queue-editor-intent");
+      await settle();
+      await reviewTab();
+      await pressInView("review-all-as-batch");
+      const apply = await waitFor("the batch's Apply entire batch", () => [...document.querySelectorAll('[data-testid^="apply-batch-"]')].find((item) => visible(item) && !item.disabled) ?? null, T.step);
+      const key = apply.getAttribute("data-testid").slice("apply-batch-".length);
+      await reach(apply, apply.getAttribute("data-testid"), "end");
+      const region = await waitFor("the entry's region", () => byTestId(`batch-apply-outcome-${key}`), T.step).catch(() => null);
+      return `${regionSays(region)}; the entry is ${byTestId(`batch-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("batch-review-message") ?? "(nothing)"}`;
+    });
+    await journey.step("batch-refused-details", "The entry's region with its Details open", async () => `the Details: ${await openDetails(document.querySelector('[data-testid^="batch-apply-outcome-"]'), "the entry's")}`);
+
+    // V. The viewport's pipe: N-100 to N-120 with a y-reference parallel to its chord; Add. OP-CONNECT-PIPE-ORIENTATION-DEGENERATE.
+    await journey.step("viewport-add-refused", "The viewport's Pipe tool: P-900 from N-100 to N-120, y-reference (4, 3, 0) parallel to its chord, Add route pressed: what the Route review says", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      await press("command-pipe");
+      await chooseTarget("viewport-create-pipe-from", "node:N-100");
+      // End mode is a fieldset of two radios, not a list: "Existing node" is chosen by its own radio, as a person does.
+      const existing = byTestId("viewport-route-end-mode")?.querySelector('input[type="radio"][value="existing"]');
+      if (!existing) throw new Error("the viewport's End mode shows no Existing node");
+      if (!existing.checked) await reach(existing, "End mode: Existing node");
+      await chooseTarget("viewport-create-pipe-to", "node:N-120");
+      setValue(await control("viewport-create-pipe-id"), "P-900");
+      setValue(await control("viewport-create-pipe-label"), "Walkthrough pipe");
+      await chooseTarget("viewport-create-pipe-material", "material:invented-carbon-steel");
+      setValue(await control("viewport-create-pipe-od"), "0.168");
+      setValue(await control("viewport-create-pipe-wall"), "0.007");
+      // The length unit is a compact select (a button that opens a list): opened, then its "m" option chosen.
+      const unit = await control("viewport-create-pipe-length-unit", { timeoutMs: T.ui });
+      if (unit.getAttribute("data-value") !== "m") {
+        await reach(unit, "viewport-create-pipe-length-unit");
+        const option = await waitFor("the length unit m", () => { const list = unit.getAttribute("aria-controls"); return list ? document.getElementById(list)?.querySelector('[role="option"][data-value="m"]') ?? null : null; }, T.ui);
+        await reach(option, "Length unit: m");
+      }
+      setValue(await control("viewport-create-pipe-yref-x"), "4");
+      setValue(await control("viewport-create-pipe-yref-y"), "3");
+      setValue(await control("viewport-create-pipe-yref-z"), "0");
+      setValue(await control("viewport-create-pipe-provenance"), "walkthrough");
+      await settle();
+      await pressInView("queue-explicit-pipe-intent", "end");
+      const region = await waitFor("the Route review's region", () => byTestId("viewport-draft-outcome"), T.step).catch(() => null);
+      return `${regionSays(region)}; the review's line: ${shownText("viewport-draft-review-message") ?? "(none)"}; the pipe ID still entered: ${byTestId("viewport-create-pipe-id")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}`;
+    });
+    await journey.step("viewport-add-refused-details", "The Route review's region with its Details open", async () => `the Details: ${await openDetails(byTestId("viewport-draft-outcome"), "the Route review's")}`);
+
+    // C. The reference system opened; Section RS-S270's Wall 200 in its table cell, the table's Apply.
+    await journey.step("reference-opened", "File > Open Model Document… of the reference system (Discard chosen for the unsaved changes)", async () => {
+      await closeOverlays();
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const prompt = await waitFor("the question or the open", () => { const asked = byTestId("unsaved-changes-prompt"); return visible(asked) ? asked : (text("local-project-message") ?? "").startsWith("Opened model document") ? "opened" : null; }, T.step);
+      if (prompt !== "opened") await press("unsaved-changes-discard", { root: prompt });
+      const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return now.startsWith("Opened model document") ? now : null; }, T.step).catch(() => null);
+      return `the Project page's line: ${shown ?? "(no outcome seen)"}; ${bandSays()}`;
+    });
+    await journey.step("cell-refused", "Section fields: RS-S270's Wall entered as 200 (wider than half its outside diameter), the table's Apply pressed: what the table says", async () => {
+      const sections = await gridTable("sections", "section-engineering-table");
+      const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
+      return `the cell was ${was}; ${regionSays(sections.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}`;
+    });
+    // Round one, B1: the table's Details reached by keyboard. Tab is sent to the cell's editor as a key event, which the
+    // product's own key handler takes; a key sent by script is untrusted and WebKit opens no summary for it, so Details is
+    // then opened by the click a browser's Enter on a focused summary makes. The record says which control had focus.
+    await journey.step("cell-refused-details", "The table's region's Details reached by keyboard: Tab from the cell's editor, then Enter on Details", async () => {
+      const region = byTestId("table-apply-outcome");
+      const editor = byTestId("section-engineering-table")?.querySelector("input");
+      if (!region || !editor) return `${regionSays(region)}; the cell's editor is ${editor ? "open" : "closed"}`;
+      editor.focus();
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true }));
+      await settle();
+      const summary = region.querySelector("details > summary");
+      const reached = document.activeElement === summary ? "Tab from the cell's editor took focus to Details" : `Tab from the cell's editor left focus on ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? "nothing"}`;
+      if (summary && document.activeElement === summary) {
+        summary.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+        if (!summary.parentElement.open) { acting(summary, "the table's Details").click(); await settle(); }
+      }
+      const editorNow = byTestId("section-engineering-table")?.querySelector("input");
+      const opened = region.querySelector("details");
+      // Agent 0 (after the fifth launch): the Table view's bounded table, with Details open, read for its bounds (pictured at
+      // the smallest supported window, 1280 x 800, where the measuring child sets it).
+      const tableNow = byTestId("section-engineering-table");
+      return `${reached}; the Details: ${opened?.open ? revealedSays(opened) : "closed"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}; the window ${window.innerWidth} x ${window.innerHeight}; the Table view, with Details open: ${tableNow ? tableBoundsSays(tableNow) : "no table"}; kept: ${tableKeptSays(tableNow)}`;
+    });
+    // Round one, B2: the compact grid (the Model view's tables drawer), where the region is beneath the footer's 28 px
+    // rail at full width. The Table view's edit is first cancelled by its own Escape, as a person leaves it.
+    await journey.step("cell-compact-refused", "Model view with its tables drawer open (the compact grid): RS-S270's Wall entered as 200, the table's Apply pressed: the region beneath the footer's rail, its Details open", async () => {
+      const before = await closeFindings();
+      const open = byTestId("section-engineering-table")?.querySelector("input");
+      if (open) { open.focus(); open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })); await settle(); }
+      await modelStage({ tree: false });
+      const modelView = byTestId("view-switch-model");
+      if (modelView && modelView.getAttribute("aria-pressed") !== "true") await press("view-switch-model");
+      const drawer = byTestId("toggle-tree");
+      if (visible(drawer) && drawer.getAttribute("aria-expanded") !== "true") await press("toggle-tree");
+      await press("layout-mode-grid");
+      await chooseFamily("sections");
+      const sections = await control("section-engineering-table", { timeoutMs: T.ui });
+      const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
+      const region = sections.querySelector('[data-testid="table-apply-outcome"]');
+      const rail = sections.querySelector(".table-overflow-rail");
+      const placement = !region ? "no region" : `the region is ${region.closest(".table-overflow-rail") ? "INSIDE" : "outside"} the footer's rail${rail ? `, its top ${Math.round(region.getBoundingClientRect().top - rail.getBoundingClientRect().bottom)} px below the rail's bottom, ${Math.round(region.getBoundingClientRect().width)} px wide in a table ${Math.round(sections.getBoundingClientRect().width)} px wide` : ""}`;
+      const said = regionSays(region);
+      const details = await openDetails(region, "the compact table's");
+      return `${before}the grid is ${sections.classList.contains("compact-table") ? "compact" : "NOT compact"}; the cell was ${was}; ${said}; ${placement}; its Details: ${details}; the value still in the cell's editor: ${input}; ${focusSays()}; F2, with Details open: ${tableBoundsSays(sections)}; kept: ${tableKeptSays(sections)}`;
+    });
+
+    // The window's state: the instrument loses the next reply of apply_model_operation (journey 35's); every later apply
+    // is then refused INGRESS-RAW-BODY-REQUIRED. Inspector first (a node's name), then a cell (a node's X).
+    await journey.step("inspector-window", "The instrument armed for apply_model_operation, then a node's Name changed in the Inspector and its Apply pressed: what the Inspector says", async () => {
+      const before = await closeFindings();
+      await inspectorTask(() => [...document.querySelectorAll('[data-testid^="tree-row-node-"]')].find(visible) ?? null, /node/i);
+      await chooseProperty("label", "Name");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "Walkthrough renamed node");
+      await settle();
+      await log("instrument: the next reply of apply_model_operation is lost on purpose");
+      const lost = loseNextReply("apply_model_operation");
+      await pressInView("apply-editor-intent-inline", "end");
+      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
+      // Agent 0 (after the Inspector-step launch at ef03fe1683): with Details closed, what must be kept, read live.
+      return `${before}the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; kept, Details closed: ${keptSays(region, byTestId("apply-editor-intent-inline"))}; F1: ${footerBoundsSays()}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    });
+    // Agent 0's ruling on commit 17: in the window's state the edit's own native sentence is behind the region's Details,
+    // which a keyboard reaches (its summary takes focus); no title or description attribute carries it. Shown open.
+    await journey.step("inspector-window-details", "The Inspector's region in the window's state: its Details focused, then open, showing the edit's own native sentence", async () => {
+      const region = byTestId("inspector-apply-outcome");
+      const summary = region?.querySelector("details > summary");
+      if (!summary) return `${regionSays(region)}; no Details to reach`;
+      acting(summary, "the Inspector's Details").focus();
+      const reached = document.activeElement === summary ? "Details took focus" : "Details did not take focus";
+      const read = await openDetails(region, "the Inspector's");
+      // Agent 0 (after the fifth launch): focus moved into Details, where it once carried the first line away.
+      acting(summary, "the Inspector's Details").focus();
+      await settle();
+      const inside = region.querySelector("details")?.contains(document.activeElement) ? "focus is in Details" : `focus is on ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? "nothing"}`;
+      const attribute = region.hasAttribute("title") || region.hasAttribute("aria-description") || region.querySelector("[title], [aria-description]") ? "a title or description attribute is on the region" : "no title or description attribute is on the region";
+      const bound = `the region is ${Math.round(region.getBoundingClientRect().height)} px tall (max-height ${getComputedStyle(region).maxHeight}), ${region.scrollHeight > region.clientHeight ? "scrolling its own content" : "its content within it"}`;
+      const apply = byTestId("apply-editor-intent-inline");
+      const kept = keptSays(region, apply);
+      // Focus moved to Close as well: neither the first line nor Apply may be carried out of view (3619, 3620).
+      const close = region.querySelector(":scope > .apply-outcome-close");
+      if (close) { acting(close, "the Inspector region's Close").focus(); await settle(); }
+      const atClose = close ? `with focus on Close: ${keptSays(region, apply)}` : "no Close";
+      if (summary.isConnected) { acting(summary, "the Inspector's Details").focus(); await settle(); }
+      return `${reached}; the Details: ${read}; ${inside}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}; F1: ${footerBoundsSays()}; kept: ${kept}; ${atClose}`;
+    });
+    await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
+      const before = await closeFindings();
+      const nodes = await gridTable("nodes", "engineering-table");
+      const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.001");
+      return `${before}the cell was ${was}; ${regionSays(nodes.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    });
+    // Round two, G1 (Agent 0): the compact Node fields table (the Model view's tables drawer, its grid) has no persistent
+    // editor. An X changed and its Apply pressed in the same window, then its region's Details opened (the findings'
+    // popover where the room is short): the edited row must be in view and uncovered, read from the live layout.
+    await journey.step("cell-window-compact", "Model view with its tables drawer open (the compact grid), Node fields: the first node's X changed and its Apply pressed in the same window, then the table's Details opened: the edited row kept", async () => {
+      const before = await closeFindings();
+      const open = byTestId("engineering-table")?.querySelector("input");
+      if (open) { open.focus(); open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })); await settle(); }
+      await modelStage({ tree: false });
+      const modelView = byTestId("view-switch-model");
+      if (modelView && modelView.getAttribute("aria-pressed") !== "true") await press("view-switch-model");
+      const drawer = byTestId("toggle-tree");
+      if (visible(drawer) && drawer.getAttribute("aria-expanded") !== "true") await press("toggle-tree");
+      await press("layout-mode-grid");
+      await chooseFamily("nodes");
+      const nodes = await control("engineering-table", { timeoutMs: T.ui });
+      const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.002");
+      const region = nodes.querySelector('[data-testid="table-apply-outcome"]');
+      const said = regionSays(region);
+      const details = region ? await openDetails(region, "the Node fields table's") : "no region";
+      return `${before}the grid is ${nodes.classList.contains("compact-table") ? "compact" : "NOT compact"}, ${nodes.querySelector("[data-editor-anchor]") ? "with" : "without"} a persistent editor; the cell was ${was}; ${said}; its Details: ${details}; the value still in the cell's editor: ${input}; the window ${window.innerWidth} x ${window.innerHeight}; kept: ${tableKeptSays(nodes)}`;
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "silent-apply": silentApply, "window-cannot-write": windowCannotWrite };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

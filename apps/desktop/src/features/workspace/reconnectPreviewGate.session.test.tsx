@@ -155,7 +155,7 @@ describe("reconnect preview gate (central, producer-independent)", () => {
     const model = structuredClone(result.current.model.model!);
     const [intent] = (await buildReconnectBatch(model, draft(), "batch:single")).operations;
     let applied = true;
-    await act(async () => { applied = await result.current.operations.handleApplyIntent(intent); });
+    await act(async () => { applied = (await result.current.operations.handleApplyIntent(intent)).kind === "applied"; });
     expect(applied).toBe(false);
     expect(result.current.model.model).toEqual(model);
     expect(result.current.operations.undoStack).toHaveLength(0);
@@ -163,7 +163,7 @@ describe("reconnect preview gate (central, producer-independent)", () => {
     expect(result.current.operations.queuedBatches).toHaveLength(1);
     expect(result.current.operations.queuedBatches[0].requiresPreview).toBe(true);
     expect(result.current.operations.queuedBatches[0].batch.operations).toEqual([intent]);
-    await act(async () => { applied = await result.current.operations.handleApplyIntent(coordinateIntent(model)); });
+    await act(async () => { applied = (await result.current.operations.handleApplyIntent(coordinateIntent(model))).kind === "applied"; });
     expect(applied).toBe(true);
   });
 });
@@ -198,7 +198,7 @@ describe("delete_pipe_run dependents (W-10 §7)", () => {
     await waitFor(() => expect(result.current.model.model).not.toBeNull());
     const basis = structuredClone(result.current.model.model!);
     let applied = true;
-    await act(async () => { applied = await result.current.operations.handleApplyIntent(deletePipe(basis)); });
+    await act(async () => { applied = (await result.current.operations.handleApplyIntent(deletePipe(basis))).kind === "applied"; });
     expect(applied).toBe(false);
     expect(result.current.model.model).toEqual(basis);
     const refusal = Object.values(result.current.operations.operationOutcomes)[0].diagnostics.find((d) => d.code === "OP-PIPE-DELETE-REFERENCED")!;

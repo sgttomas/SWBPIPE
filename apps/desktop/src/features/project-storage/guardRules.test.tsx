@@ -708,7 +708,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     native(true);
     await act(async () => {
       native(false);
-      expect(await session.operations.handleApplyIntent(intent)).toBe(true);
+      expect((await session.operations.handleApplyIntent(intent)).kind === "applied").toBe(true);
       native(true);
       await session.project.handleSaveProject();
     });
@@ -744,7 +744,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     await waitFor(() => expect(held.requested()).toBe(true));
     let applied: Promise<boolean> = Promise.resolve(false);
     native(false);
-    act(() => { applied = session.operations.handleApplyIntent(intent); });
+    act(() => { applied = session.operations.handleApplyIntent(intent).then((outcome) => outcome.kind === "applied"); });
     const didApply = await act(async () => applied);
     native(true);
     await act(async () => { await held.release(); await saving; });

@@ -1,4 +1,9 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { CheckCheck, Layers, PlayCircle, Redo2, SearchCheck, Undo2 } from "lucide-react";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { notApplied } from "../workspace/applyOutcome";
+import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import type { OperationEngineStatus } from "../../services/operationService";
 import { useOptionalEditLineTitles } from "../workspace/WorkspaceSessionContext";
 import type { AppliedOperationReceipt, EditorOperationIntent, OperationOutcome } from "../../types";
@@ -28,7 +33,8 @@ export function OperationApplyPanel({
   message: string | null;
   engineStatus: OperationEngineStatus;
   onValidate: (intent: EditorOperationIntent) => void;
-  onApply: (intent: EditorOperationIntent) => void;
+  /** The session's Apply: its outcome comes back here and is said on the row that was pressed (DEL-07-11 REQ-002). */
+  onApply: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   /** G9: moves the person's queued changes into batch review as one batch. */
   onReviewAllAsBatch?: () => void;
   /** A move to batch review is running: its control is inert until it ends (repair c). */
@@ -38,8 +44,54 @@ export function OperationApplyPanel({
 }) {
   // DEL-07-07, round one's B5: the edit's own native sentence behind the line's short form, from the session.
   const lineTitle = useOptionalEditLineTitles()?.operation ?? null;
+  // The silent Apply: the outcome of a row's Apply, said on that row (by the row's key). A row that applied leaves the
+  // queue; the ledger entry and the model are the statement (Agent 0's 5), and focus goes to this panel.
+  const [rowOutcomes, setRowOutcomes] = useState<Readonly<Record<string, ShownOutcome>>>({});
+  // An applied change's warnings stay on its ledger entry, by the receipt the session recorded, until dismissed or
+  // another row's Apply (Agent 0's item 5).
+  const [ledgerOutcome, setLedgerOutcome] = useState<Readonly<{ receipt: string; shown: ShownOutcome }> | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const applyButtons = useRef(new Map<string, HTMLButtonElement>());
+  const focusAfterLeave = useRef<string | null>(null);
+  // The queue as last rendered: whether a row has really left is read from it, never assumed from an outcome (B4).
+  const latestQueued = useRef(queuedIntents);
+  latestQueued.current = queuedIntents;
+  useLayoutEffect(() => {
+    const key = focusAfterLeave.current;
+    if (key === null || queuedIntents.some((intent) => intentKey(intent) === key)) return;
+    focusAfterLeave.current = null;
+    const active = document.activeElement;
+    if (active === null || active === document.body) panel.current?.focus();
+  });
+  async function applyRow(intent: EditorOperationIntent) {
+    const key = intentKey(intent);
+    // The field by the label its intent carries (the row shows the path; Agent 0's second ruling, 6).
+    const label = intent.change.field_label || intent.change.field_path;
+    setRowOutcomes(({ [key]: _earlier, ...rest }) => rest);
+    setLedgerOutcome(null);
+    let outcome: ApplyOutcome;
+    try { outcome = await onApply(intent); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
+    const said = applyOutcomeSaid(outcome, { at: "change", label });
+    // A Clear empties the queue: a row that has left adds nothing (as for a cleared batch), and focus goes to the panel.
+    // A row still listed says it on the row (round one, B4); focus goes to the panel once it leaves.
+    if (outcome.kind === "overtaken" && outcome.by === "cleared") {
+      focusAfterLeave.current = key;
+      if (!latestQueued.current.some((queued) => intentKey(queued) === key)) return;
+    }
+    if (!notApplied(outcome) && outcome.kind === "applied") {
+      // Kept on its ledger entry where the engine's warnings or info findings rode on it (Agent 0's item 5; round one,
+      // B2: a row applied from the queue is a place, and its info findings are behind Details as elsewhere).
+      if (said && (outcome.warnings.length > 0 || (outcome.info?.length ?? 0) > 0) && outcome.receipt) {
+        setLedgerOutcome({ receipt: outcome.receipt, shown: shownOutcome(said, false) });
+        return;
+      }
+      focusAfterLeave.current = key;
+      return;
+    }
+    if (said) setRowOutcomes((current) => ({ ...current, [key]: shownOutcome(said, notApplied(outcome)) }));
+  }
   return (
-    <section className="panel operation-apply-panel" aria-label="Apply structured operations" data-testid="operation-apply-panel">
+    <section className="panel operation-apply-panel" aria-label="Apply structured operations" data-testid="operation-apply-panel" ref={panel} tabIndex={-1}>
       <div className="panel-title">
         <CheckCheck size={16} aria-hidden="true" />
         Apply Operations
@@ -135,7 +187,8 @@ export function OperationApplyPanel({
                   <button
                     data-testid={`apply-intent-${key}`}
                     disabled={busy}
-                    onClick={() => onApply(intent)}
+                    ref={(element) => { if (element) applyButtons.current.set(key, element); else applyButtons.current.delete(key); }}
+                    onClick={() => { void applyRow(intent); }}
                     title="Validate and apply to the session model"
                     type="button"
                   >
@@ -143,6 +196,11 @@ export function OperationApplyPanel({
                     Apply
                   </button>
                 </div>
+                {rowOutcomes[key] ? (
+                  <ApplyOutcomeRegion shown={rowOutcomes[key]} testId={`operation-apply-outcome-${key}`} label={`Outcome of Apply for ${intent.operation_id}`}
+                    control={() => applyButtons.current.get(key) ?? null} fallback={() => panel.current}
+                    onClose={() => setRowOutcomes(({ [key]: _closed, ...rest }) => rest)} />
+                ) : null}
                 {outcome ? <OutcomeSummary outcome={outcome} testKey={key} /> : null}
               </article>
             );
@@ -166,6 +224,10 @@ export function OperationApplyPanel({
                 {receipt.acceptance.acceptance_is_professional_approval ? "recorded" : "not recorded"}.
               </small>
               <small>model_hash={shortHash(receipt.applied_model_hash)}</small>
+              {ledgerOutcome?.receipt === receipt.receipt_id ? (
+                <ApplyOutcomeRegion shown={ledgerOutcome.shown} testId={`applied-operation-outcome-${receipt.receipt_id}`} label={`Outcome of Apply for ${receipt.operation_id}`}
+                  control={() => null} fallback={() => panel.current} onClose={() => setLedgerOutcome(null)} />
+              ) : null}
             </article>
           ))}
         </div>

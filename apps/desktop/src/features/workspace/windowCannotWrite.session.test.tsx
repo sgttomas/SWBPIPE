@@ -70,7 +70,7 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     g.queueChange(41);
     const intent = h.session.operations.editorIntents.at(-1)!;
     let applied: boolean | undefined;
-    await act(async () => { applied = await h.session.operations.handleApplyIntent(intent); });
+    await act(async () => { applied = (await h.session.operations.handleApplyIntent(intent)).kind === "applied"; });
     expect(applied).toBe(false);
     expect(h.session.operations.operationMessage).toBe(EDIT_CANNOT_WRITE);
     expect(h.session.operations.operationMessage).not.toContain("INGRESS-RAW-BODY-REQUIRED");

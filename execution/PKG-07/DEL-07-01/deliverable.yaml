@@ -110,3 +110,5 @@ checks:
 - apps/desktop/e2e/linear-authoring.spec.ts
 - apps/desktop/e2e/pipe-reconnect.spec.ts
 - tests/test_viewport_editor_contract.py
+# The Route review's Add and Apply said in the review (DEL-07-11 REQ-002).
+- apps/desktop/src/features/viewport/draftApplyOutcome.test.tsx

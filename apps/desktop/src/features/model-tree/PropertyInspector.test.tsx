@@ -8,6 +8,7 @@ import { DisplayUnitsProvider } from "../display-units";
 import { entityKey } from "../workspace/selectionState";
 import { PropertyInspector } from "./PropertyInspector";
 import { ECCENTRIC_OFFSET_CONVENTION } from "../component-creation/eccentricOffsetConvention";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 afterEach(cleanup);
 
@@ -73,7 +74,7 @@ describe("PropertyInspector views", () => {
     const model = inventedModel();
     model.components = [{ id: "component:V", label: "Valve", kind: "valve", node: "node:B", provenance: "invented valve",
       geometry: { rigid_pipe_ref: "pipe:AB", weight: { value: 420, unit: "N" }, center_of_gravity: { x: 120, y: 20, z: 0, unit: "mm" } } }];
-    const { queue } = mount({ type: "component", id: "component:V" }, { onApplyIntent: vi.fn(async () => true) }, model);
+    const { queue } = mount({ type: "component", id: "component:V" }, { onApplyIntent: vi.fn(async () => APPLIED) }, model);
     await catalogSettled();
     startTask();
     changeFormControl(byId("editor-intent-field"), { target: { value: "geometry.center_of_gravity" } });
@@ -210,7 +211,7 @@ describe("PropertyInspector task intents", () => {
   });
 
   it("captures an entered unit for a free-text mass unit and gates Apply on a finite value", async () => {
-    const { queue } = mount({ type: "pipe", id: "pipe:AB" }, { onApplyIntent: vi.fn(async () => true), onValidateIntent: vi.fn() });
+    const { queue } = mount({ type: "pipe", id: "pipe:AB" }, { onApplyIntent: vi.fn(async () => APPLIED), onValidateIntent: vi.fn() });
     await catalogSettled();
     startTask();
     changeFormControl(byId("editor-intent-field"), { target: { value: "section.material_density.value" } });
@@ -250,7 +251,8 @@ describe("PropertyInspector task intents", () => {
 
   it("forwards the displayed intent to Validate and keeps the draft when Apply declines or fails", async () => {
     const validate = vi.fn();
-    const apply = vi.fn<(intent: EditorOperationIntent) => Promise<boolean>>().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("invented failure"));
+    const apply = vi.fn<(intent: EditorOperationIntent) => Promise<import("../workspace/applyOutcome").ApplyOutcome>>()
+      .mockResolvedValueOnce({ kind: "refused", findings: [], step: null, ranStep: false }).mockRejectedValueOnce(new Error("invented failure"));
     const { queue } = mount({ type: "node", id: "node:A" }, { onValidateIntent: validate, onApplyIntent: apply });
     startTask();
     type("editor-intent-value", "Renamed node");

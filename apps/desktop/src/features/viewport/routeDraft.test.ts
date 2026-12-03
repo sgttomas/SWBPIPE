@@ -259,6 +259,23 @@ describe("straight route draft", () => {
     expect(built.errors).toEqual(expect.arrayContaining(["Enter node provenance.", "Enter pipe provenance."]));
   });
 
+  it("a warning rides on a validation and an applied result; only a blocking finding refuses (the silent Apply, Agent 0)", async () => {
+    const model = await loadPreviewModel();
+    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
+    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
+    const warning = { id: "w", code: "OP-WARN", severity: "warning", message: "Check it.", remediation: "Confirm it.", affected_refs: ["pipe:P"], source: "engine" };
+    const validated = singleValidation(built.submission.intent);
+    validated.diagnostics = [warning];
+    expect(validationMatchesSubmission(built.submission, validated)).toBe(true);
+    validated.diagnostics = [{ ...warning, severity: "blocking" }];
+    expect(validationMatchesSubmission(built.submission, validated)).toBe(false);
+    const hash = await computeModelHash(model);
+    if (!hash) throw new Error("expected hash");
+    const complete = await applyModelOperation(model, built.submission.intent, hash);
+    expect(applyResultMatchesSubmission(built.submission, { ...complete, diagnostics: [warning] }, hash)).toBe(true);
+    expect(applyResultMatchesSubmission(built.submission, { ...complete, diagnostics: [{ ...warning, severity: "blocking" }] }, hash)).toBe(false);
+  });
+
   it("accepts only a completely bound successful single apply envelope", async () => {
     const model = await loadPreviewModel();
     const hash = await computeModelHash(model);

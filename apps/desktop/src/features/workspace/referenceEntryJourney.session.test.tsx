@@ -275,7 +275,7 @@ describe("the reference system entered from blank through the desktop's authorin
           </div>
           <BatchReviewPanel onClear={ops.handleClearReviewQueue} batches={ops.queuedBatches} outcomes={ops.batchOutcomes} receipts={ops.batchReceipts}
             revision={session.model.modelRevision.current} busy={ops.operationBusy} message={ops.batchMessage}
-            onValidate={(entry) => void ops.handleRunOperationBatch(entry, false)} onApply={(entry) => void ops.handleRunOperationBatch(entry, true)}
+            onValidate={(entry) => void ops.handleRunOperationBatch(entry, false)} onApply={(entry) => ops.handleRunOperationBatch(entry, true)}
             onDismiss={(entry) => ops.handleDismissRetiredBatch(entry.key)} />
           <OperationApplyPanel queuedIntents={ops.editorIntents} outcomes={ops.operationOutcomes} appliedOperations={ops.appliedOperations} undoCount={ops.undoStack.length}
             redoCount={ops.redoStack.length} busy={ops.operationBusy} message={ops.operationMessage} engineStatus={ops.operationEngineStatus}

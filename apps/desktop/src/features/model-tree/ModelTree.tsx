@@ -10,6 +10,7 @@ import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { VirtualList } from "../workspace/VirtualList";
 import { OverflowRail, TableChromeContext } from "../workspace/table/OverflowRail";
 import { EngineeringTable, TableContextMenuContext, useTableBodyHeight, type TableApplyResult, type TableContextMenuArgs } from "../workspace/table/EngineeringTable";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { isContextMenuKey, keyboardMenuRequest, pointerMenuRequest, type ContextMenuRequest } from "../workspace/contextMenu/ContextMenu";
 import { EntityContextMenu, type EntityCommandEnvironment } from "../workspace/contextMenu/EntityContextMenu";
 import type { ViewportViewCommand } from "../viewport/viewportSelection";
@@ -49,7 +50,7 @@ type Props = {
   onFocusChange?: (key: EntityKey | null) => void;
   onFilterPublication?: (publication: { actionSequence: number; publicationSequence: number; query: string; visibleCount: number; inputAt: number | null; inputEventTimeStamp: number | null; publishedAt: number }) => void;
   onQueueIntent?: (intent: EditorOperationIntent) => void;
-  onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<TableApplyResult>;
+  onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   operationBusy?: boolean;
   /** The viewport's view-command dispatcher, for the context menus' Hide, Isolate, Fit and Show all (B9). */
   viewCommandRef?: { current: ((command: ViewportViewCommand) => void) | null };
@@ -985,7 +986,7 @@ function EntityGrid({
   model: PreviewModel;
   onEntityTypeChange: (entityType: GridEntityType) => void;
   onQueueIntent?: (intent: EditorOperationIntent) => void;
-  onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<TableApplyResult>;
+  onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   operationBusy?: boolean;
   onSelect: (selection: EntityRef) => void;
   selection: EntityRef;
@@ -1090,7 +1091,7 @@ function EntityGrid({
     const identity = crypto.randomUUID();
     intent.operation_id = `op:table-cell-${identity}`;
     intent.change.change_id = `change:table-cell-${identity}`;
-    return onApplyCellIntent(intent);
+    return { outcome: await onApplyCellIntent(intent) };
   }
   const rows = useMemo(() => gridRows(model, entityType), [model, entityType]);
   const columns = useMemo(() => gridColumns(model, entityType, unitCatalogRoute), [model, entityType, unitCatalogRoute]);
@@ -1458,7 +1459,7 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
 }: {
   family: "materials" | "sections"; model: PreviewModel; drafts: Record<string, string>; generation: string; projectSessionGeneration: number; review?: boolean;
   active: boolean; bounded: boolean; compact: boolean; density: "comfortable" | "compact"; filter: string; selection: EntityRef;
-  onSelect: (selection: EntityRef) => void; onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<TableApplyResult>;
+  onSelect: (selection: EntityRef) => void; onApplyCellIntent?: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   operationBusy?: boolean; onDraftStateChange?: (retained: boolean) => void;
   updateCell: (row: GridRow, column: GridColumn, value: string) => void; resetEditsKey: number;
 }) {
@@ -1499,7 +1500,7 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
     if (!row || !column || projectedRows.find((candidate) => candidate.key === captured.rowKey)?.cells[captured.columnKey].readonly) return { applied: false, messages: ["The target cell is unavailable."] };
     const intent = buildGridOperationIntent({ row, column: { ...column, unit: () => captured.unit, value: () => captured.before }, model, sequence: 1, value, interaction: "cell" });
     const identity = crypto.randomUUID(); intent.operation_id = `op:table-cell-${identity}`; intent.change.change_id = `change:table-cell-${identity}`;
-    return onApplyCellIntent(intent);
+    return { outcome: await onApplyCellIntent(intent) };
   }
   const familyLabel = family === "sections" ? "Section" : "Material";
   const common = { label: `${familyLabel} ${review ? "review drafts" : "fields"}`, rowHeader: familyLabel, testIdPrefix: `${familyLabel.toLowerCase()}-`, persistentEditor: true, rows: projectedRows, columns,
