@@ -20,6 +20,10 @@ this phase"):
   the person's own Apply, and adding a load never sets it.
 - **D-2, where it holds.** In a marked case a snubber holds the motion it restrains at
   the position the piping has in that same case without the case's occasional loads.
+  Seismic input, wind and loads of the occasional category are occasional by the kind
+  the person chose. A boundary motion is neither by kind: in a marked case each one
+  carries the person's own statement of whether it is occasional, with no default.
+  This is Agent 0's design decision and is not PRD text.
 - **D-3, two steps.** First a snubber is left out of every static case and each result
   says so, as DEL-04-10 REQ-005 already states. Then the mark is built. Both are
   designed together.
@@ -30,6 +34,7 @@ this phase"):
 |---|---|---|
 | `docs/PRD.md` §7 item 15 | Snubbers only as dynamic-only restraints in response-spectrum analysis | Adds restraints that act only in the static load cases the person marks |
 | `docs/PRD.md` §12.4 | No snubber requirement | Adds the static requirement for v1.0 |
+| `docs/PRD.md` §7 item 15 and §12.9 | "dynamic-only restraints" | "in the dynamic basis", since a snubber now also acts in marked static cases |
 | `docs/PRD.md` header and §2 | Amendments through 2026-11-20 | Adds 2026-12-03 and names SCA-016 |
 | `docs/RELEASE_TARGET_v1.0.md` Direction | Snubbers follow after v1.0 with response spectrum | "Seismic" and "Engineering features" state the static part as v1.0's |
 | `docs/RELEASE_LIMITATIONS_v1.0.md` LIM-036 | Declared acceptable | Declared not acceptable |
@@ -48,7 +53,7 @@ case it holds as D-2 states.
 - a snubber as the source of a friction normal.
 
 **Left to the design that builds it:** which deliverable owns the static law and the
-decomposition revision that places it; the stored form of the mark; which of a case's
+decomposition revision that places it, including amending DEC-069 in place; the stored form of the mark; which of a case's
 loads count as occasional and how the person is shown them; how a marked case with
 nonlinear supports is solved; the revision of DEL-04-10 REQ-005, REQ-007 and AC-003
 and of DEL-04-07 CLM-001, which state today that every static solve leaves a snubber

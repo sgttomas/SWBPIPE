@@ -163,9 +163,9 @@ results with".
     3. friction limited as a resultant in the plane of a rest (LIM-049);
     4. a load case's use of an operating condition, the contents density it
        gives among what the case takes (LIM-046);
-    5. a reducer whose neighbour in a pressure region is an elbow or a tee,
-       refused today by name (`EXACT_PRESSURE_REDUCER_IN_REGION`);
-    6. hanger sizing where the hanger's attachment moves (LIM-008);
+    5. a reducer whose neighbour in a pressure region is an elbow or a tee
+       (LIM-058);
+    6. hanger sizing where the hanger's attachment moves (LIM-061);
     7. lining, refractory and coating weight (LIM-007);
     8. a snubber acting in the load cases the person marks (PRD §12.4;
        SCA-016);
@@ -173,9 +173,12 @@ results with".
     10. wind pressure that varies with elevation.
 
     Items 1 to 9 are built before release. Item 10 is last and the release
-    does not wait for it: one wind case for each band of elevation, summed in
-    a combination, gives the same loads today, and the user guide is to
-    describe that. What "One route" requires of EX and this list does not
+    does not wait for it (LIM-062). One load case carries a wind that steps
+    with elevation today: the person enters each band's intensity as a
+    uniform line load on that band's members, beside the generated wind or
+    instead of it, and a band boundary needs a node. A sum of one case for each band is withheld in a model
+    with a nonlinear or a constant-effort support (DEL-05-02 REQ-011), so the
+    user guide is to describe the one-case form. What "One route" requires of EX and this list does not
     name (LIM-038, LIM-004) is built before release as "One route" says. The
     confirmation of supports that share a degree of freedom (LIM-048) follows
     the confirmation of coupled friction. Until the change that builds an
@@ -186,9 +189,13 @@ results with".
     that's how it's typically modelled?" PRD §7 item 15 and §12.4 were amended
     for it on 2026-12-03 (SCA-016). The engine does not infer that a case is
     seismic: each load case carries the person's mark that snubbers act in it,
-    set only by the person's own Apply and never by adding a load, and in a
+    set only by the person's own Apply and never by adding a load. In a
     marked case a snubber holds at the position the piping has in that case
-    without its occasional loads. DEL-04-10 REQ-005, REQ-007 and AC-003 and
+    without its occasional loads; seismic input, wind and loads of the
+    occasional category are occasional by their kind, and each boundary
+    motion of a marked case carries the person's own statement of whether it
+    is, with no default. These are Agent 0's design decisions, recorded in
+    SCA-016 and not in the PRD. DEL-04-10 REQ-005, REQ-007 and AC-003 and
     DEL-04-07 CLM-001 state today that every static solve leaves a snubber
     out; they govern item 2, and the change that builds item 8 revises them
     with its review. The frozen reference
@@ -209,17 +216,16 @@ results with".
     own (a jacketed, submerged or buried line) is not built for v1.0, and the
     product makes no collapse or buckling check, which is a code check.
   - *Not built for v1.0, by the owner's decision.* Mitre bends ("it can come
-    later, the uses of it are sufficiently rare"; PRD §7 item 18), so the
-    pressure load at a direction change with no bend stays refused
-    (`PRESSURE_REGION_MITRE_UNSUPPORTED`); a one-way support or a gap along
-    an inclined direction; and hinge and gimbal hardware ("Don't change the
-    PRD."; PRD §7 item 19). Agent 0 places after v1.0, and told the owner so:
-    a support connected to another node, cold spring, rod hangers with large
-    rotation, structural steel, harmonic and time-history analysis, and the
-    import of another program's neutral file other than CAEPIPE's model file.
-    The lane that owns each lists in `docs/RELEASE_LIMITATIONS_v1.0.md` any
-    of these that the product refuses by name and that is not listed there
-    yet.
+    later, the uses of it are sufficiently rare"; PRD §7 item 18), so a
+    pressure region still cannot run through a corner that is not a realized
+    bend, and a realized bend's end off tangent stays refused; two regions
+    that end at the corner are admitted (LIM-059). A one-way support or a gap
+    along an inclined direction (LIM-060). Hinge and gimbal hardware ("Don't
+    change the PRD."; PRD §7 item 19, and §12.3 as LIM-062 states). Agent 0
+    places after v1.0, and told the owner so: a support connected to another
+    node, a cold spring tool, rod hangers with large rotation, structural
+    steel, harmonic and time-history analysis, and the import of another
+    program's neutral file other than CAEPIPE's model file (LIM-062).
   - *Entered by the person.* The owner: "For the materials properties and
     piping dimensions keep that as user-entered materials and keep
     user-entered k-factors and SIFs too. Those are all easy for users to refer
