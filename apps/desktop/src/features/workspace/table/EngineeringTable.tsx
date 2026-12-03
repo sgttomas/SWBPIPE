@@ -543,14 +543,23 @@ export function EngineeringTable(props: Props) {
       if (cell) revealColumn(Number(cell.dataset.columnIndex));
       else if (event.target === input.current && edit) revealColumn(columns.findIndex((column) => column.key === edit.captured.columnKey) + 1);
     }}
-    onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && closeInfo(true)) { event.preventDefault(); event.stopPropagation(); } }}
+    onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (closeInfo(true)) { event.preventDefault(); event.stopPropagation(); return; }
+      // The close, R5's regression: Escape pressed anywhere in the table while an edit is open (a header's Sort, a row's
+      // name, the footer) cancels the edit here, before the shell's Escape moves focus out of the table; nothing applies.
+      // The editor, a cell and the outcome region cancel for themselves, and the region's popover takes Escape first (SF5).
+      if (editRef.current && !editRef.current.pending) { event.preventDefault(); event.stopPropagation(); cancel(); }
+    }}
     onBlur={(event) => {
       const destination = event.relatedTarget as HTMLElement | null;
       if (!root.current?.contains(destination)) closeInfo();
       // Round two, should-fix 7, and round three, R5: an open edit not cancelled is applied when focus leaves the table for
       // a place outside it, as moving out of the table from the cell does, whatever control in the table focus passed
       // through (its outcome region's Details or Close, a header's Sort). The editor's own blur applies for itself.
-      // Moving within the table, to its own chrome, or nowhere (B1) does not; Escape cancels the edit first.
+      // Moving within the table, to its own chrome, or nowhere (B1) does not apply here; Escape anywhere in the table
+      // cancels the edit first. (Moving straight from the editor to a header's Sort is the editor's own blur, which
+      // applies: that predates round three and is recorded as remaining.)
       if (edit && !edit.pending && destination && !root.current?.contains(destination) && !ownedChrome(destination)
         && event.target !== input.current) void apply();
     }}

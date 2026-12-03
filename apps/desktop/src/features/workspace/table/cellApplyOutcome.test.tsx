@@ -557,14 +557,19 @@ describe("round three, R5 (Astra): leaving the table commits an open edit from a
     await act(async () => complete({ outcome: APPLIED }));
     expect(cell()).toHaveTextContent("25");
   });
-  it("Escape first cancels the edit, and leaving the table afterwards applies nothing", async () => {
+  it("Escape at the focused Sort cancels the edit before any focus move, and leaving the table afterwards applies nothing", async () => {
+    // The close (the bounded reader): Escape is sent to the element that has focus, the header's Sort, not to Details.
     await press(refusedWith(finding("OP-A", "a", "Do b.")));
     fireEvent.change(input(), { target: { value: "25" } });
     fireEvent.keyDown(input(), { key: "Tab" });
     const sort = screen.getByRole("button", { name: /^Sort Y/ });
     act(() => sort.focus());
-    fireEvent.keyDown(screen.getByTestId("table-apply-outcome-details").querySelector("summary")!, { key: "Escape" });
+    expect(sort).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
     await act(async () => { screen.getByTestId("elsewhere").focus(); });
     expect(applies).toBe(1);
+    expect(cell()).not.toHaveTextContent("25");
   });
 });

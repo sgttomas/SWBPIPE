@@ -202,6 +202,24 @@ it("VER-011, a table cell: a failure to run is said at the cell, the value kept,
   expect(editor()).toHaveValue("0.5");
   saidAt("table-apply-outcome", editor());
 });
+it("the close, R5's regression: Escape at a header's focused Sort cancels the corrected cell edit; the shell's Escape then applies nothing", async () => {
+  vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+  const { table, editor } = await nodeCell("2.625");
+  await within(table).findByTestId("table-apply-outcome", {}, { timeout: 10000 });
+  fireEvent.change(editor(), { target: { value: "3.875" } });
+  fireEvent.keyDown(editor(), { key: "Tab" });
+  expect(within(table).getByTestId("table-apply-outcome-details").querySelector("summary")).toHaveFocus();
+  const sort = within(table).getByRole("button", { name: /^Sort Y/ });
+  act(() => sort.focus());
+  fireEvent.click(sort);
+  expect(sort).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+  expect(operationService.applyModelOperation).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("textbox", { name: "node:N-100 Y [m]" })).toBeNull();
+  expect(screen.getByTestId("table-cell-node:N-100-y")).toHaveTextContent(String(demoModel().nodes.find((node: { id: string }) => node.id === "node:N-100").position.y));
+  expect(screen.getByTestId("table-cell-node:N-100-y")).not.toHaveTextContent("3.875");
+});
 async function routeDraft(pipeId: string) {
   const model = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
   render(<App />);
