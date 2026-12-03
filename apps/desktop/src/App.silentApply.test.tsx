@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as operationService from "./services/operationService";
@@ -62,3 +62,39 @@ it("round one, nit 3: Batch review and Apply Operations start afresh with each p
   expect(source).toMatch(/<OperationApplyPanel\s+key=\{`operation-apply:\$\{projectSessionGeneration\}`\}/);
 });
 
+
+// Round two's readers: an Inspector Apply's real engine reply, held until the test releases it.
+function holdNextReply() {
+  const real = operationService.applyModelOperation;
+  let reachedNow!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { reachedNow = resolve; });
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+    const actual = await real(...args);
+    reachedNow();
+    await held;
+    return actual;
+  });
+  return { reached, release: () => act(async () => { release(); }) };
+}
+
+it("round two, A1: a reply that arrives after a later press here has applied does not overwrite that press's outcome", async () => {
+  const first = holdNextReply();
+  await sifTask("0");
+  await first.reached;
+  // Clear pending changes and batches releases the busy state, so a retry can be pressed before the first reply.
+  fireEvent.click(screen.getByTestId("rail-stage-model"));
+  fireEvent.click(screen.getByTestId("workspace-review"));
+  if (screen.getByTestId("operation-tab-review").getAttribute("aria-pressed") !== "true") fireEvent.click(screen.getByTestId("operation-tab-review"));
+  fireEvent.click(screen.getByTestId("clear-pending-batches"));
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "1.88" } });
+  fireEvent.click(within(inspector()).getByTestId("apply-editor-intent-inline"));
+  await waitFor(() => expect(screen.getByTestId("inspector-task-empty")).toBeInTheDocument(), { timeout: 10000 });
+  expect(screen.getByTestId("session-history-chip")).toHaveTextContent("1 undo");
+  await first.release();
+  // The retry applied 1.88 and closed the task; the first press's refusal arrives later and says nothing over it.
+  expect(screen.queryByTestId("inspector-apply-outcome")).toBeNull();
+  expect(screen.getByTestId("inspector-task-empty")).toBeInTheDocument();
+  expect(screen.getByTestId("session-history-chip")).toHaveTextContent("1 undo");
+});

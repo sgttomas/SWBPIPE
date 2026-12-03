@@ -129,6 +129,7 @@ export function PropertyInspector({
     : undefined;
   const [taskActive, setTaskActive] = useState(false);
   const taskGenerationRef = useRef(0);
+  const latestPress = useRef(0);
   // The silent Apply: the outcome of this task's Apply, said by its footer (an outcome that did not apply; the task and
   // what was entered are kept). Cleared when another change starts here: another field, a new task, Cancel, or Apply.
   const [applyOutcome, setApplyOutcome] = useState<ShownOutcome | null>(null);
@@ -525,6 +526,9 @@ export function PropertyInspector({
 
   async function handleApplyCurrentIntent() {
     if (multiSelection || !operationIntent || !onApplyIntent || unitRefusal) return;
+    // Round two, A1: each press is numbered; only the latest press here may say its outcome. A Clear releases the busy
+    // state, so a retry can be pressed and answered before an earlier press's reply arrives.
+    const press = ++latestPress.current;
     // The task's generation moves with a new task, another field, Cancel or a new target, never with typing (B3').
     const taskGeneration = taskGenerationRef.current;
     const pressedEntry = latestEntry.current;
@@ -538,6 +542,7 @@ export function PropertyInspector({
       // The session returns every outcome; a throw here is the caller's own failure, said as a failure to run.
       outcome = { kind: "failed", failure: String(error) };
     }
+    if (latestPress.current !== press) return;
     // DEL-07-11 REQ-002: an outcome that did not apply is said here, by this Apply, and the task and what was entered
     // are kept. An applied change closes the task: the model showing the value is the statement (Agent 0), and focus
     // goes to a stable control.
