@@ -18,6 +18,7 @@ import * as projectService from "../../services/projectService";
 import type { PreviewModel } from "../../types";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
 import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { saveCsvTableStream } from "../result-export/csvSave";
 import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
 
 const g = guardHarness(invokeMock);
@@ -585,6 +586,34 @@ describe("final repair: New Blank's save first, the copy's id through an enclosi
     const details = statement()!.said.details;
     expect(details.join(" ")).toContain("save_local_project");
     expect(details).toContain(copy);
+  }, 30_000);
+
+  it("item 4: the CSV stream's automatic abort, refused after the notice is closed, leaves it closed", async () => {
+    await g.render();
+    g.native(true);
+    const held = g.deferred<unknown>();
+    let appended = false;
+    let aborts = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command === "begin_local_csv_stream") return { stream_id: "0".repeat(32), sequence: 1 };
+      if (command === "append_local_csv_stream") { appended = true; return held.promise; }
+      if (command === "write_project_autosave") throw RAW(command);
+      if (command === "abort_local_csv_stream") { aborts += 1; throw RAW(command); }
+      return next();
+    });
+    async function* chunks() { yield "\uFEFFnotice,x\r\ntable,results-displacement\r\n\r\nResult id,Value [mm]\r\n"; yield "a,1\r\n"; }
+    const fileName = "swbpipe-results-displacement.csv";
+    const task = saveCsvTableStream({ fileName, jobId: "job:invented", chunks: chunks(), explicitLocalPrivateIntent: true }).catch((error) => error);
+    await waitFor(() => expect(appended).toBe(true));
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    fireEvent.click(await screen.findByTestId("project-notice-band-close"));
+    expect(h.session.project.projectStatus.notice).toBeNull();
+    await act(async () => {
+      held.reject({ code: "WRITE_FAILED", stage: "write", message: "Local result save did not complete.", partial_file_name: fileName, cleanup: "removed" });
+      await task;
+    });
+    expect(aborts).toBe(1);
+    expect(h.session.project.projectStatus.notice).toBeNull();
   }, 30_000);
 });
 
