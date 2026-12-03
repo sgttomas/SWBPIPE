@@ -2880,7 +2880,14 @@ export function useWorkspaceSession() {
     const clearsAtPress = clearCount.current;
     const overtaken = (key: string): ApplyOutcome => {
       const live = batchRegistrations.current.get(key);
-      if (live && live.epoch === batchQueueEpoch.current) return { kind: "overtaken", by: "renamed" };
+      if (live && live.epoch === batchQueueEpoch.current) {
+        // Round two, should-fix 4: a publication moves the model's revision at once and retires stale registrations only
+        // when its render runs (retireStaleBatchRegistrations). In between, a registration on the old basis is classed as
+        // that retirement will class it: kept live only where a rename rebases it, otherwise retired.
+        if (live.entry.basisRevision === modelRevision.current) return { kind: "overtaken", by: "renamed" };
+        const rebase = renameRebase.current && renameRebase.current.to === currentModel.current ? renameRebase.current : null;
+        return rebase && rebase.keep.has(key) ? { kind: "overtaken", by: "renamed" } : { kind: "overtaken", by: "retired" };
+      }
       const withdrawn = registration ? registration.epoch !== batchQueueEpoch.current : !queuedBatchesLive.current.some((candidate) => candidate.key === key && candidate.retired);
       if (!withdrawn) return { kind: "overtaken", by: "retired" };
       // B4: withdrawn by a Clear only where one ran since the press; otherwise by a project's open or creation, a change

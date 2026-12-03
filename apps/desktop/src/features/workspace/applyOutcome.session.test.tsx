@@ -319,3 +319,23 @@ describe("round one's second reader: SF1 and SF2", () => {
   });
 });
 
+
+describe("round two, should-fix 4 (Gemini's probe 4): a batch pressed between a publication and its retirement", () => {
+  it("says retired, as the retirement that follows does, not renamed", async () => {
+    const result = await session();
+    const model = result.current.model.model!;
+    await act(async () => { await result.current.operations.handleQueueOperationBatch({ batch_id: "batch:publication-window", operations: [coordinateIntent(model, "1.5", 1)] }); });
+    const entry = result.current.operations.queuedBatches[0];
+    let outcome: ApplyOutcome | null = null;
+    // Inside one act React does not render, so the publication's retirement of stale registrations has not run when the
+    // batch's Apply is pressed: the window a person meets when the two follow at once.
+    await act(async () => {
+      const other = await result.current.operations.handleApplyIntent(coordinateIntent(model, "2.5", 2));
+      expect(other.kind).toBe("applied");
+      outcome = await result.current.operations.handleRunOperationBatch(entry, true);
+    });
+    expect(outcome).toEqual({ kind: "overtaken", by: "retired" });
+    // Its render retires the entry with its own notice, which is then the statement (Agent 0's second ruling, 2).
+    expect(result.current.operations.queuedBatches.find((item) => item.key === entry.key)?.retired).toBeTruthy();
+  });
+});
