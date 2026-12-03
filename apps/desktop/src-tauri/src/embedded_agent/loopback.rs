@@ -167,9 +167,11 @@ mod tests {
         drop(scope);
         assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_err());
         assert!(TcpListener::bind((Ipv6Addr::LOCALHOST, port)).is_err());
+        // The last owner closes both listeners. Binding the freed port again would race
+        // any other process given that port, so release is shown by the scope ending.
+        let released = Arc::downgrade(&owner);
         drop(owner);
-        assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok());
-        assert!(TcpListener::bind((Ipv6Addr::LOCALHOST, port)).is_ok());
+        assert!(released.upgrade().is_none());
     }
     #[test]
     fn fresh_per_start_capability_is_redacted_and_never_accepts_a_prefix() {

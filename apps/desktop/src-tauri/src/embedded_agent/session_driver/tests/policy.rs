@@ -82,15 +82,26 @@ fn a_reported_tool_outside_the_catalog_ends_the_session_and_says_so() {
         ("item/completed", item(json!({"namespace":"other","tool":ours}))),
         ("item/started", item(json!({"namespace":"swbpipe","tool":"shell"}))),
         ("item/completed", item(json!({"namespace":"swbpipe","tool":"shell"}))),
-        ("item/started", item(json!({"tool":ours}))),
-        ("item/started", item(json!({"namespace":"swbpipe"}))),
-        ("item/started", item(json!({"namespace":"swbpipe","tool":1}))),
     ] {
         let mut h = Harness::new();
         h.active();
         h.input.frame(json!({"method":method,"params":{"threadId":"thread-1","turnId":"turn-1","item":reported}}));
         let o = h.wait(|o| o.terminal.is_some());
         assert_eq!(o.terminal, Some(Terminal::ForeignTool), "{method} {reported}");
+        assert!(o.events.unwrap().events().is_empty());
+    }
+    // A reported call that names no namespace or no tool is tool activity SWBPIPE does not recognise.
+    for (method, reported) in [
+        ("item/started", item(json!({"tool":ours}))),
+        ("item/completed", item(json!({"namespace":"swbpipe"}))),
+        ("item/started", item(json!({"namespace":"swbpipe","tool":1}))),
+        ("item/completed", item(json!({}))),
+    ] {
+        let mut h = Harness::new();
+        h.active();
+        h.input.frame(json!({"method":method,"params":{"threadId":"thread-1","turnId":"turn-1","item":reported}}));
+        let o = h.wait(|o| o.terminal.is_some());
+        assert_eq!(o.terminal, Some(Terminal::UnrecognisedTool), "{method} {reported}");
         assert!(o.events.unwrap().events().is_empty());
     }
     // A call the host is asked to run, for a tool outside the catalog, is told the same way.
@@ -105,6 +116,12 @@ fn a_reported_tool_outside_the_catalog_ends_the_session_and_says_so() {
     h.input.frame(json!({"id":121,"method":"item/tool/call","params":{
         "namespace":"swbpipe","threadId":"thread-1","turnId":"other","callId":"call-y","tool":Tool::Solve.name(),"arguments":{}}}));
     assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
+    // A call request naming no tool is malformed: a protocol failure, not a named tool.
+    let mut h = Harness::new();
+    h.active();
+    h.input.frame(json!({"id":122,"method":"item/tool/call","params":{
+        "namespace":"swbpipe","threadId":"thread-1","turnId":"turn-1","callId":"call-z","arguments":{}}}));
+    assert_eq!(h.wait(|o| o.terminal.is_some()).terminal, Some(Terminal::Protocol));
 }
 
 #[test]
@@ -118,6 +135,7 @@ fn a_turn_summary_is_checked_like_the_item_reports() {
     for (items, expected) in [
         (json!([message, ours]), None),
         (json!([message, {"id":"c","type":"dynamicToolCall","namespace":"other","tool":"shell"}]), Some(Terminal::ForeignTool)),
+        (json!([{"id":"c","type":"dynamicToolCall"}]), Some(Terminal::UnrecognisedTool)),
         (json!([{"id":"x","type":"commandExecution"}]), Some(Terminal::Protocol)),
         (json!("not a list"), Some(Terminal::Protocol)),
     ] {

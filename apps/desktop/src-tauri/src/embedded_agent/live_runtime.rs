@@ -35,6 +35,7 @@ pub(super) enum Error {
     Protocol,
     RemoteControl,
     ForeignTool,
+    UnrecognisedTool,
     Cancelled,
 }
 impl Error {
@@ -63,6 +64,7 @@ impl Error {
             Self::Protocol => "protocol",
             Self::RemoteControl => "supplier_remote_control",
             Self::ForeignTool => "supplier_tool_report",
+            Self::UnrecognisedTool => "supplier_tool_unrecognised",
             Self::Cancelled => "cancelled",
         }
     }
@@ -92,6 +94,7 @@ impl End {
             session_driver::Terminal::Admission => Self::Failure(Error::Admission),
             session_driver::Terminal::RemoteControl => Self::Failure(Error::RemoteControl),
             session_driver::Terminal::ForeignTool => Self::Failure(Error::ForeignTool),
+            session_driver::Terminal::UnrecognisedTool => Self::Failure(Error::UnrecognisedTool),
             _ => Self::Failure(Error::Transport),
         }
     }

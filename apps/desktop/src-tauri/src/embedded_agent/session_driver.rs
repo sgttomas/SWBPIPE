@@ -47,8 +47,10 @@ pub enum Terminal {
     Send,
     /// Codex's remote control was not reported disabled.
     RemoteControl,
-    /// Codex called or reported a tool outside the catalog.
+    /// Codex named a tool outside the catalog.
     ForeignTool,
+    /// Codex reported tool activity naming no tool.
+    UnrecognisedTool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Submission {
@@ -437,6 +439,7 @@ impl SessionDriver {
             self.close(match self.policy.stop() {
                 Some(protocol::Stop::RemoteControl) => Terminal::RemoteControl,
                 Some(protocol::Stop::ForeignTool) => Terminal::ForeignTool,
+                Some(protocol::Stop::UnrecognisedTool) => Terminal::UnrecognisedTool,
                 None => Terminal::Protocol,
             });
             return Ok(None);

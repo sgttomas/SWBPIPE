@@ -88,8 +88,10 @@ pub struct ThreadOptions {
 pub enum Stop {
     /// Codex reported its remote control as anything but disabled.
     RemoteControl,
-    /// Codex called, or reported calling, a tool outside SWBPIPE's catalog.
+    /// Codex named a tool outside SWBPIPE's catalog, in its report or in a call.
     ForeignTool,
+    /// Codex reported a tool call that names no namespace or no tool.
+    UnrecognisedTool,
 }
 struct HeldCall {
     reference: RequestRef,
@@ -134,8 +136,11 @@ impl HostPolicy {
     fn reported_item(&mut self, item: &Value) -> Result<(), ()> {
         match item.get("type").and_then(Value::as_str) {
             Some("userMessage" | "agentMessage" | "reasoning") => Ok(()),
-            Some("dynamicToolCall") if reported_tool_is_ours(item) => Ok(()),
-            Some("dynamicToolCall") => self.refuse(Stop::ForeignTool),
+            Some("dynamicToolCall") => match named_tool(item) {
+                None => self.refuse(Stop::UnrecognisedTool),
+                Some((NAMESPACE, tool)) if Tool::from_name(tool).is_some() => Ok(()),
+                Some(_) => self.refuse(Stop::ForeignTool),
+            },
             _ => Err(()),
         }
     }
@@ -298,7 +303,7 @@ impl HostPolicy {
             },
             // The engine refuses a call for its namespace or tool, its thread or turn, or its
             // bounds. Only the first is a tool outside the catalog.
-            EmbeddedEvent::Refused { method, json, .. } if method == "item/tool/call" && !called_tool_is_ours(&json) => {
+            EmbeddedEvent::Refused { method, json, .. } if method == "item/tool/call" && names_a_foreign_tool(&json) => {
                 return self.refuse(Stop::ForeignTool);
             }
             EmbeddedEvent::Refused { .. }
@@ -343,24 +348,17 @@ impl HostPolicy {
             .collect()
     }
 }
-/// A reported dynamic tool call names our namespace and a catalog tool, or it is foreign.
-fn reported_tool_is_ours(item: &Value) -> bool {
-    item.get("namespace").and_then(Value::as_str) == Some(NAMESPACE)
-        && item
-            .get("tool")
-            .and_then(Value::as_str)
-            .is_some_and(|name| Tool::from_name(name).is_some())
+/// The namespace and tool a reported call or a call request names, when it names both.
+fn named_tool(item: &Value) -> Option<(&str, &str)> {
+    Some((item.get("namespace")?.as_str()?, item.get("tool")?.as_str()?))
 }
-/// A call Codex asked the host to run names our namespace and a catalog tool.
-fn called_tool_is_ours(json: &str) -> bool {
+/// A call request the engine refused names a tool, and it is not one of ours. A request
+/// naming none is malformed, a protocol failure.
+fn names_a_foreign_tool(json: &str) -> bool {
     let Ok(obj) = serde_json::from_str::<Value>(json) else {
         return false;
     };
-    obj.pointer("/namespace").and_then(Value::as_str) == Some(NAMESPACE)
-        && obj
-            .pointer("/tool")
-            .and_then(Value::as_str)
-            .is_some_and(|name| Tool::from_name(name).is_some())
+    named_tool(&obj).is_some_and(|(namespace, tool)| namespace != NAMESPACE || Tool::from_name(tool).is_none())
 }
 fn message(json: &str, path: &str) -> Result<String, ()> {
     let obj: Value = serde_json::from_str(json).map_err(|_| ())?;

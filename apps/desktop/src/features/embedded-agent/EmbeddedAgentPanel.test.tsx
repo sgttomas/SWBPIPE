@@ -258,7 +258,9 @@ it('reports why the host ended the session for remote control or a tool outside 
  act(()=>emit({failure:'supplier_remote_control'}));
  expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex did not report that remote control is off. If this happens again, choose another Codex installation. supplier_remote_control');
  act(()=>emit({failure:'supplier_tool_report'}));
- expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex reported a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report');
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex named a tool that SWBPIPE does not offer. If this happens again, choose another Codex installation. supplier_tool_report');
+ act(()=>emit({failure:'supplier_tool_unrecognised'}));
+ expect(screen.getByRole('alert')).toHaveTextContent('Agent stopped: Codex reported tool activity that SWBPIPE does not recognise. If this happens again, choose another Codex installation. supplier_tool_unrecognised');
 });
 it('reports the reason when the relay stopped an unexpected tool offer',async()=>{
  const {session,emit}=setup();
