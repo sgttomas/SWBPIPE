@@ -349,6 +349,22 @@ describe("the findings' popover at a bounded table (Agent 0's ruling after the s
       expect(input()).toHaveValue("42");
     } finally { restore(); api.restore(); }
   });
+  it("round two, should-fix 5: Escape on the region's Close, focus outside the popover, closes the popover, not the edit", async () => {
+    const api = stubPopoverApi();
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      fireEvent.click(summary());
+      expectFindingsInPopover("table-apply-outcome");
+      act(() => screen.getByTestId("table-apply-outcome-close").focus());
+      fireEvent.keyDown(screen.getByTestId("table-apply-outcome-close"), { key: "Escape" });
+      expectPopoverClosedToDetails("table-apply-outcome");
+      expect(input()).toHaveValue("42");
+      // A second Escape, the popover closed, is the edit's Cancel as before (round one, B1).
+      fireEvent.keyDown(summary(), { key: "Escape" });
+      expect(screen.queryByRole("textbox", { name: "n:0 X [m]" })).toBeNull();
+    } finally { restore(); api.restore(); }
+  });
   it("the compact grid's keyboard: Tab to Details, Enter opens, Escape returns, the edit still open", async () => {
     const api = stubPopoverApi();
     const restore = tableSizes(() => 200);

@@ -245,6 +245,12 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
     event.stopPropagation();
     closePopover(true);
   };
+  // Round two, should-fix 5: while the findings' popover is open, Escape anywhere in the region (its Close included)
+  // closes it and returns focus to Details, and is not the place's own Escape; otherwise the place's keys run.
+  const regionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (popoverOpen && event.key === "Escape") { popoverKeyDown(event); return; }
+    onKeyDown?.(event);
+  };
   const close = () => {
     hidePopover();
     const target = control();
@@ -254,7 +260,7 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
   };
   const { said, alert } = shown;
   return (
-    <section className="apply-outcome" data-alert={alert ? "true" : undefined} data-testid={testId} aria-label={label} ref={region} tabIndex={-1} onKeyDown={onKeyDown}>
+    <section className="apply-outcome" data-alert={alert ? "true" : undefined} data-testid={testId} aria-label={label} ref={region} tabIndex={-1} onKeyDown={regionKeyDown}>
       <p className="apply-outcome-text" role={alert ? "alert" : "status"}>
         <span data-testid={`${testId}-line`}>{said.line}</span>
         {said.code ? <> <span className="apply-outcome-code" data-testid={`${testId}-code`}>{said.code}</span></> : null}

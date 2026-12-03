@@ -571,6 +571,19 @@ describe("the findings' popover at the Inspector (Agent 0's ruling after the sto
       expectPopoverByKeyboard("inspector-apply-outcome");
     } finally { restore(); api.restore(); }
   });
+  it("round two, should-fix 5: Escape on the region's Close, focus outside the popover, closes it and returns to Details", async () => {
+    const api = stubPopoverApi();
+    const restore = at3619(() => 141);
+    try {
+      await pressInPane(several);
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!);
+      expectFindingsInPopover("inspector-apply-outcome");
+      act(() => screen.getByTestId("inspector-apply-outcome-close").focus());
+      fireEvent.keyDown(screen.getByTestId("inspector-apply-outcome-close"), { key: "Escape" });
+      expectPopoverClosedToDetails("inspector-apply-outcome");
+      expect(screen.getByTestId("inspector-apply-outcome")).toBeInTheDocument();
+    } finally { restore(); api.restore(); }
+  });
   it("the popover's Close and Details pressed again each close it and return to Details", async () => {
     const api = stubPopoverApi();
     const restore = at3619(() => 141);
