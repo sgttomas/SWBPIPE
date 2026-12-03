@@ -58,15 +58,45 @@ impl Preload {
     }
 }
 
-/// The unit vector of the direction of a record that carries a hanger, after the
-/// lowering (a single-axis direction is kept for a hanger), or `None`.
+/// The unit vector n of the direction of a record that carries a hanger, after the
+/// lowering (a single-axis direction is kept for a hanger), or `None` without one.
+///
+/// n comes from the one routine the skew basis builds the hanger's stiffness from,
+/// `restraint_basis::SkewDirection` (DEL-04-03 REQ-014): an inclined direction's
+/// canonical d~ = 2^s d (an exact power-of-two scaling, max|d~_i| in [1, 2)) divided
+/// by its correctly rounded norm nu (`scaled_norm`, the norm the basis publishes its
+/// along-direction force with), so that n is the line along which the stiffness
+/// acts at any scale of the authored vector. An axis-aligned direction (the one
+/// nonzero component the lowering reads) is exactly its axis with its sign. A
+/// direction that is zero, not finite or has a subnormal canonical component has no
+/// n: the record rules and the skew admission refuse it by name
+/// (`SUPPORT_DIRECTION_ZERO`, `SUPPORT_DIRECTION_INVALID`,
+/// `SUPPORT_DIRECTION_RANGE_UNSUPPORTED`) before any site here reads it, so it is
+/// never solved as if it had none.
 pub(crate) fn hanger_direction(support: &PreviewSupport) -> Option<[f64; 3]> {
     if support.hanger.is_none() {
         return None;
     }
     let Some(document_members::DirectionInput::Vector(d)) = support.direction else { return None };
-    let norm = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-    (norm.is_finite() && norm > 0.0).then(|| [d[0] / norm, d[1] / norm, d[2] / norm])
+    unit_direction(d)
+}
+
+/// n of an authored direction, as [`hanger_direction`] states it.
+pub(crate) fn unit_direction(d: [f64; 3]) -> Option<[f64; 3]> {
+    use open_pipe_stress_frame_kernel::restraint_basis::{DirectionError, SkewDirection};
+    match SkewDirection::new(d) {
+        Ok(direction) => {
+            let scaled = direction.scaled();
+            let nu = direction.scaled_norm();
+            Some(scaled.map(|component| component / nu))
+        }
+        Err(DirectionError::AxisAligned { axis }) => {
+            let mut n = [0.0; 3];
+            n[axis] = if d[axis] < 0.0 { -1.0 } else { 1.0 };
+            Some(n)
+        }
+        Err(DirectionError::Zero | DirectionError::NonFinite | DirectionError::RangeUnsupported { .. }) => None,
+    }
 }
 
 /// A constant force F along n at a node as ledger terms: with no direction, the one
