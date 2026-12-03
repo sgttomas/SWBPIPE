@@ -45,19 +45,20 @@ export function useMeasuredCap(active: boolean, host: () => HTMLElement | null, 
 }
 /**
  * The floor as the region is drawn now (Agent 0's ruling after the Inspector-step launch at ef03fe1683): never summed from
- * its parts, which a layout does not always stack as they add up. With Details closed, the region's own content height
- * (its scrollHeight) and borders; with Details open, down to the lowest of its first line, Details' button and Close.
- * The caller lifts the region's cap first, so nothing of the floor is clipped while it is read.
+ * its parts, which a layout does not always stack as they add up. The region's own content height (its scrollHeight) and
+ * borders, read with Details closed: an open Details' findings are not floor (round two, should-fix 2), so Details is
+ * closed for the reading and opened again before anything is drawn. The caller lifts the region's cap first, so nothing
+ * of the floor is clipped while it is read.
  */
 export function drawnFloor(region: HTMLElement): number {
   const style = getComputedStyle(region);
   const borders = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
   const details = region.querySelector<HTMLDetailsElement>(":scope > .apply-outcome-details");
-  if (!details?.open) return region.scrollHeight + borders;
-  const top = region.getBoundingClientRect().top - region.scrollTop;
-  const parts = [region.querySelector(":scope > .apply-outcome-text"), details.querySelector(":scope > summary"), region.querySelector(":scope > .apply-outcome-close")];
-  const lowest = Math.max(0, ...parts.filter((part): part is Element => part !== null).map((part) => part.getBoundingClientRect().bottom - top));
-  return lowest + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+  const open = details?.open ?? false;
+  if (details && open) details.open = false;
+  const floor = region.scrollHeight + borders;
+  if (details && open) details.open = true;
+  return floor;
 }
 
 type Box = Readonly<{ top: number; left: number; bottom: number; right: number }>;

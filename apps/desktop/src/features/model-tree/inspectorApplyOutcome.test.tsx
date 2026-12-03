@@ -470,6 +470,39 @@ describe("the Inspector-step launch at ef03fe1683: the floor is read from the re
   });
 });
 
+describe("round two, should-fix 2 (Gemini's probe 2): an open inline Details is not floor", () => {
+  it("a resize with Details open inline keeps the normal form where its floor fits", async () => {
+    // A 250 px pane leaves 250 - 10 - 28 - 52 - 1 = 159 px; the region with Details closed is 98 px; opened inline, its
+    // findings take Close's bottom, and the region's content, to 185 px.
+    const open = () => Boolean(document.querySelector(".apply-outcome > details[open]"));
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const content = open() ? 185 : 98;
+      const height = this.classList.contains("inspector-view-tabs") ? 28 : this.classList.contains("task-action-footer") ? 52 + content
+        : this.classList.contains("apply-outcome") ? content : this.classList.contains("apply-outcome-text") ? 54 : this.tagName === "SUMMARY" ? 18 : 0;
+      const top = this.classList.contains("apply-outcome-close") ? content - 26 : 0;
+      const bottom = this.classList.contains("apply-outcome-close") ? content : height;
+      return { x: 0, y: top, top, left: 0, right: 0, bottom, width: 0, height: bottom - top, toJSON: () => ({}) } as DOMRect;
+    });
+    const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return (this as HTMLElement).dataset?.testid === "inspector-pane" ? 250 : 0;
+    });
+    const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("apply-outcome") ? (open() ? 185 : 98) : 0;
+    });
+    try {
+      await pressInPane(refusedWith(finding("A", "a", "Do b."), finding("B", "b")));
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      // No popover API here: Details opens inline.
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!);
+      expect((screen.getByTestId("inspector-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(cap()).toBe("159px");
+      expect((screen.getByTestId("inspector-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+    } finally { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); }
+  });
+});
+
 describe("Agent 0's condition on 47's reveal: it never scrolls the edited field's label and control both out of view where the pane holds them with Apply", () => {
   // Each element's place is given in the form's own coordinates and drawn at the pane's top (574 px) less its scroll, so
   // the stand-in moves as a scrolled pane does: the field's label at 300-316, its control 318-340, the footer 345-445
