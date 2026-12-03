@@ -296,6 +296,16 @@ test("journey 36 chooses the grid's family as the grid shows it: the Family list
   assert.equal([...block.matchAll(/await chooseFamily\(/g)].length, 2);
 });
 
+test("journey 36 records F1's and F2's bounds: the buttons row, the region's first line, the header and the edited row, each in view and uncovered", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // Uncovered is read at several points, so a line half under the sticky tabs is covered (3620 read it uncovered).
+  assert.match(block, /const ys = \[box\.top \+ Math\.min\(2, box\.height \/ 2\), \(box\.top \+ box\.bottom\) \/ 2, box\.bottom - Math\.min\(2, box\.height \/ 2\)\];/);
+  assert.match(block, /F1: \$\{footerBoundsSays\(\)\}/);
+  assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}/);
+  for (const said of ["the buttons row", "the region's first line", "the header", "the edited row"]) assert.ok(block.includes(`"${said}"`) || block.includes(`\`${said}`), said);
+});
+
 test("the driver acts only through what a person can reach: every click goes through control() or acting()", () => {
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
   // control() and acting() refuse a control that is not shown or lies in a closed section, and record it on the step.

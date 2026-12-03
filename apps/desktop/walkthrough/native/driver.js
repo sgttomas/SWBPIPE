@@ -2043,12 +2043,14 @@
       }
       return true;
     };
-    // In view, and not drawn over by anything (a sticky footer, an overlay): what is hit at its middle is itself.
+    // In view, and not drawn over by anything (sticky tabs, a sticky footer, an overlay): what is hit near its top, at its
+    // middle and near its bottom, at its start and at its middle, is itself (a line half under the tabs is covered).
     const uncovered = (element) => {
       if (!element || !wholeInView(element)) return false;
       const box = element.getBoundingClientRect();
-      const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-      return Boolean(hit && (hit === element || element.contains(hit)));
+      const xs = [box.left + Math.min(4, box.width / 2), (box.left + box.right) / 2];
+      const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
+      return xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && (hit === element || element.contains(hit))); }));
     };
     const viewSays = (element, name) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
     // The region as the person sees it after their own press: the driver never scrolls it; whether the product brought
@@ -2112,6 +2114,34 @@
       if (modelTab.getAttribute("aria-pressed") !== "true") { acting(modelTab, "Tables: Model").click(); await waitFor("the Model tab chosen", () => modelTab.getAttribute("aria-pressed") === "true", T.ui); await settle(); }
       const treeMode = byTestId("layout-mode-tree");
       if (tree && visible(treeMode) && treeMode.getAttribute("aria-pressed") !== "true") await press("layout-mode-tree");
+    };
+    // F1 and F2 (Agent 0's ruling after the fourth launch): the bounds a person must keep, read after the press.
+    const scrollingParent = (element) => { for (let node = element?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node; return null; };
+    const box = (element) => { const r = element.getBoundingClientRect(); return `${Math.round(r.top)}-${Math.round(r.bottom)} px`; };
+    const footerBoundsSays = () => {
+      const footer = byTestId("task-action-footer");
+      const pane = footer ? scrollingParent(footer) : null;
+      if (!footer || !pane) return "no Task footer in a pane";
+      const tabs = pane.querySelector(".inspector-view-tabs");
+      const f = footer.getBoundingClientRect(), p = pane.getBoundingClientRect(), t = tabs?.getBoundingClientRect();
+      const within = f.top >= (t ? t.bottom : p.top) - 0.5 && f.bottom <= p.bottom + 0.5;
+      const buttons = [...footer.querySelectorAll(":scope > button")];
+      return [`the footer at ${box(footer)} in a pane at ${box(pane)}${t ? `, its tabs to ${Math.round(t.bottom)} px` : ""}: ${within ? "within the pane and clear of the tabs" : "NOT within the pane, or under the tabs"}`,
+        `the buttons row ${buttons.every(uncovered) ? "all in view and uncovered" : `NOT all in view and uncovered (${buttons.filter((b) => !uncovered(b)).map((b) => b.textContent.trim()).join(", ")})`}`,
+        viewSays(byTestId("inspector-apply-outcome")?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
+        `the region ${byTestId("inspector-apply-outcome") ? box(byTestId("inspector-apply-outcome")) : "absent"}, its measured cap ${footer.style.getPropertyValue("--inspector-outcome-cap") || "(none)"}`].join("; ");
+    };
+    const tableBoundsSays = (table) => {
+      const header = table.querySelector(".engineering-table-header-clip");
+      const anchor = table.querySelector("[data-editor-anchor]");
+      const row = anchor?.closest('[role="row"]');
+      const editor = table.querySelector("input");
+      const region = table.querySelector('[data-testid="table-apply-outcome"]');
+      const noSpace = [...table.querySelectorAll('[role="alert"], p')].some((item) => /No space is available for table rows/.test(item.textContent ?? "") && visible(item));
+      return [viewSays(header, "the header"), row ? viewSays(row, "the edited row") : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
+        viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
+        `the region ${region ? box(region) : "absent"} in a table at ${box(table)}, its measured cap ${table.style.getPropertyValue("--table-outcome-cap") || "(none)"}`,
+        noSpace ? "the rail says No space is available for table rows" : "no No-space line"].join("; ");
     };
     // The nearest ancestor that scrolls, and how the task's height compares with it.
     const scroller = (element) => { for (let node = element?.parentElement; node; node = node.parentElement) { const style = getComputedStyle(node); if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node; } return null; };
@@ -2362,7 +2392,7 @@
       const placement = !region ? "no region" : `the region is ${region.closest(".table-overflow-rail") ? "INSIDE" : "outside"} the footer's rail${rail ? `, its top ${Math.round(region.getBoundingClientRect().top - rail.getBoundingClientRect().bottom)} px below the rail's bottom, ${Math.round(region.getBoundingClientRect().width)} px wide in a table ${Math.round(sections.getBoundingClientRect().width)} px wide` : ""}`;
       const said = regionSays(region);
       const details = await openDetails(region, "the compact table's");
-      return `the grid is ${sections.classList.contains("compact-table") ? "compact" : "NOT compact"}; the cell was ${was}; ${said}; ${placement}; its Details: ${details}; the value still in the cell's editor: ${input}; ${focusSays()}`;
+      return `the grid is ${sections.classList.contains("compact-table") ? "compact" : "NOT compact"}; the cell was ${was}; ${said}; ${placement}; its Details: ${details}; the value still in the cell's editor: ${input}; ${focusSays()}; F2, with Details open: ${tableBoundsSays(sections)}`;
     });
 
     // The window's state: the instrument loses the next reply of apply_model_operation (journey 35's); every later apply
@@ -2389,7 +2419,7 @@
       const read = await openDetails(region, "the Inspector's");
       const attribute = region.hasAttribute("title") || region.hasAttribute("aria-description") || region.querySelector("[title], [aria-description]") ? "a title or description attribute is on the region" : "no title or description attribute is on the region";
       const bound = `the region is ${Math.round(region.getBoundingClientRect().height)} px tall (max-height ${getComputedStyle(region).maxHeight}), ${region.scrollHeight > region.clientHeight ? "scrolling its own content" : "its content within it"}`;
-      return `${reached}; the Details: ${read}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}`;
+      return `${reached}; the Details: ${read}; ${attribute}; ${bound}; ${regionSays(region)}; ${inspectorViewSays()}; F1: ${footerBoundsSays()}`;
     });
     await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
       const nodes = await gridTable("nodes", "engineering-table");
