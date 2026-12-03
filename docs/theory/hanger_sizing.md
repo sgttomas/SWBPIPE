@@ -393,9 +393,11 @@ full ordinary publication, which the sizing then discards.
 - **The exact pressure route** is sized as the pressure-free route is. Sizing adds no
   pressure mechanics: every pressure effect in a sized value is the derived solves' own.
 - **The model's own solve applies a variable spring's cold load** by the same law,
-  along the positive axis of its stiffness DOF, in every case that does not hold it.
-  A hanger cannot push along a negative axis, and a direction on a hanger is refused
-  (LIM-054).
+  along its line of action, in every case that does not hold it. The line of action is
+  its record's direction, the way the hanger pushes the pipe, or the positive axis of its
+  stiffness DOF where the record has none. Sizing takes only a candidate with no
+  direction, which pushes along that positive axis; an inclined hanger is solved where a
+  skewed restraint is (LIM-054).
 - **No automatic re-sizing:** the user re-runs sizing after applying selections.
 - **The weight case's content** is not checked: every load it carries enters W.
 - **Inherited premises:** a sizing result inherits every premise of the solves it
