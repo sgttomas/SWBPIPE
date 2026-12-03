@@ -19,8 +19,10 @@ Governing text:
   confirmation (REQ-013).
 - `execution/PKG-04/DEL-04-01/ScopeOfWork.md` REQ-016.
 
-**Status: candidate frozen references, derived by their author, not yet
-refuted.** No product comparison has been made. Self-consistency establishes
+**Status: candidate frozen references, derived by their author.** They
+survived an independent refutation (no mechanical solution refuted); the
+relabelling of rejected trials below was made after it, in answer to its
+findings, and changes no value. No product comparison has been made. Self-consistency establishes
 no product conformance, acceptance or release.
 
 ## Independence
@@ -86,6 +88,15 @@ slide−). B's unit-load responses equal A's flexibilities.
 The rest is established first and the shoe is read from it, as the one-way
 package's decided reading provides. Two predicates, written separately, agree
 on every combination.
+
+**Rejected trials.** DEL-04-04 gives the physical normal N = s·R while the
+source is active and s·R > 0, and +0 otherwise. A trial that assumes the rest
+active, where the solve gives s·R ≤ 0, is rejected at the rest; its row reports
+the signed value as `signed trial source reaction s*R_source (not > 0, so the
+physical N is +0)`, and a stick trial's margin with it as `signed trial stick
+margin mu*(s*R_source) - |T|`, not as N or as the stick margin. The values are
+the trials' own; no admitted value depends on them. (The one-way package's records are not changed; the identity
+check compares this generator's own one-way and lift-off records.)
 
 ## Cases
 

@@ -13,8 +13,10 @@ Governing text:
 - `execution/PKG-04/DEL-04-01/ScopeOfWork.md` REQ-016: "An enclosure that
   touches its state's boundary does not establish that state."
 
-**Status: candidate frozen references, derived by their author, not yet
-refuted.** A second agent is to try to refute them before they are relied on.
+**Status: candidate frozen references, derived by their author.** They
+survived an independent refutation (no mechanical solution refuted); the
+relabelling of rejected trials below was made after it, in answer to its
+findings, and changes no value.
 No product comparison has been made. Self-consistency establishes no product
 conformance, acceptance or release.
 
@@ -82,7 +84,17 @@ The rest is established first and the shoe is read from it, as in
 `friction_one_way_normal`'s decided reading. A zero margin is weak: the state
 is not established. A friction state that contradicts its source's state (a
 sticking or sliding shoe on a released rest, an inactive shoe on a bearing
-rest) is inadmissible. Two predicates decide establishment, written
+rest) is inadmissible.
+
+**Rejected trials.** DEL-04-04 gives the physical normal N = s·R while the
+source is active and s·R > 0, and +0 otherwise. A trial that assumes the rest
+active, where the solve gives s·R ≤ 0, is rejected at the rest; its row reports
+the signed value as `signed trial source reaction s*R_source (not > 0, so the
+physical N is +0)`, and a stick trial's margin with it as `signed trial stick
+margin mu*(s*R_source) - |T|`, not as N or as the stick margin. The values are
+the trials' own; no admitted value depends on them.
+
+Two predicates decide establishment, written
 separately (A lists every deciding quantity and its side; B establishes the
 stops first, then the shoe), and they agree on every combination.
 
@@ -199,6 +211,14 @@ both formulations.
 - **The G-2 boundary** is asserted not established; its physical values are
   unique, its state labels are not.
 - **Observed cases** are not asserted of a consumer.
+- **MIX-CLOSED-LIFTED's standing** rests on `friction_one_way_normal`'s
+  decided reading of DEL-04-04's state-law parenthesis (the source's release
+  is established first, and a friction support whose source is established
+  released is inactive). Under the literal text of DEL-04-04's admissibility
+  confirmation ("a friction normal derived from a reaction, which must be
+  established as nonzero") its zero normal is not established and the case
+  would be unconfirmed. The separation and the zero shoe force are the same
+  under both.
 
 ## Reproduce
 

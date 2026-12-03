@@ -4289,7 +4289,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "normal N = s*R_source",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
        "required": "> 0",
        "exact": "-39550924666794582344638888945571172352/9697432771300761681009770698038553",
        "value": -4078.494339640514,
@@ -4297,7 +4297,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "stick margin mu*N - |T|",
+       "quantity": "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)",
        "required": "> 0",
        "exact": "-173516079618689794520071461466889164288/9697432771300761681009770698038553",
        "value": -17892.99123910454,
@@ -4551,7 +4551,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "normal N = s*R_source (the source is active)",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
        "required": "inconsistent: an inactive friction support needs its source released",
        "exact": "-146039331851924846738683165639/41829965282650183092404224",
        "value": -3491.261129793421,
@@ -4585,7 +4585,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "normal N = s*R_source",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
        "required": "> 0",
        "exact": "-146039331851924846738683165639/41829965282650183092404224",
        "value": -3491.261129793421,
@@ -4593,7 +4593,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "stick margin mu*N - |T|",
+       "quantity": "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)",
        "required": "> 0",
        "exact": "-189604762650594877739259178121237/334639722261201464739233792",
        "value": -566593.7126931984,
@@ -4627,7 +4627,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "normal N = s*R_source",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
        "required": "> 0",
        "exact": "-146039331851924846738683165639/41829965282650183092404224",
        "value": -3491.261129793421,
@@ -4669,7 +4669,7 @@
       },
       {
        "support": "shoe S",
-       "quantity": "normal N = s*R_source",
+       "quantity": "signed trial source reaction s*R_source (not > 0, so the physical N is +0)",
        "required": "> 0",
        "exact": "-146039331851924846738683165639/41829965282650183092404224",
        "value": -3491.261129793421,

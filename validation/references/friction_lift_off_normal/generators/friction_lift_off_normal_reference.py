@@ -256,6 +256,16 @@ def states_for(kind):
             "friction": ("inactive", "stick", "slide+", "slide-")}[kind]
 
 
+TRIAL_N = "signed trial source reaction s*R_source (not > 0, so the physical N is +0)"
+TRIAL_MARGIN = "signed trial stick margin mu*(s*R_source) - |T| (the physical N is +0)"
+
+
+def n_label(v, text="normal N = s*R_source"):
+    """DEL-04-04: N = s*R while the source is active and s*R > 0, else +0. A trial whose
+    signed source reaction is not positive reports it under a name that is not N."""
+    return text if v > 0 else TRIAL_N
+
+
 def judge(supports, combo, uR):
     """Formulation-A predicate: every deciding quantity of every support, and its verdict.
 
@@ -286,7 +296,7 @@ def judge(supports, combo, uR):
                 if src_active:
                     # The normal's source is active, so the normal bears and the support cannot be inactive
                     # (at a zero contact the source's own row is weak, and so is this one).
-                    rows.append((s["id"], "normal N = s*R_source (the source is active)", normal,
+                    rows.append((s["id"], n_label(normal, "normal N = s*R_source (the source is active)"), normal,
                                  "weak" if normal == 0 else "inconsistent: an inactive friction support needs its source released"))
                 else:
                     rows.append((s["id"], "normal N (source released)", normal, "= 0"))
@@ -294,11 +304,11 @@ def judge(supports, combo, uR):
                 rows.append((s["id"], "normal N (source released)", normal,
                              "inconsistent: with its source released the normal is 0, so it cannot stick or slide"))
             elif st == "stick":
-                rows.append((s["id"], "normal N = s*R_source", normal, "> 0"))
-                rows.append((s["id"], "stick margin mu*N - |T|", s["mu"] * normal - abs(R), "> 0"))
+                rows.append((s["id"], n_label(normal), normal, "> 0"))
+                rows.append((s["id"], "stick margin mu*N - |T|" if normal > 0 else TRIAL_MARGIN, s["mu"] * normal - abs(R), "> 0"))
             else:
                 d = 1 if st == "slide+" else -1
-                rows.append((s["id"], "normal N = s*R_source", normal, "> 0"))
+                rows.append((s["id"], n_label(normal), normal, "> 0"))
                 rows.append((s["id"], f"slip d*u (d = {d:+d})", d * u, "> 0"))
                 check(f"slide force T = -d*mu*N ({s['id']}, {combo})", R == -d * s["mu"] * normal)
     verdict = "strict"
@@ -450,7 +460,7 @@ def enumerate_case(name, model, supports, loads, flex, dof_of, loads_at, perturb
 def deciding_rows_json(rows):
     out = []
     for sid, quantity, v, side in rows:
-        unit = "N" if ("contact" in quantity or "normal" in quantity or "margin mu" in quantity) else "m"
+        unit = "N" if ("contact" in quantity or "normal" in quantity or "margin mu" in quantity or "source reaction" in quantity) else "m"
         out.append({"support": sid, "quantity": quantity, "required": side, **q(v, unit)})
     return out
 
