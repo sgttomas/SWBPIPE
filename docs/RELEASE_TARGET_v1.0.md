@@ -74,8 +74,10 @@ results with".
     LIM-004). DEL-04-03 REQ-010 still describes skewed records on the exact
     route as undecided, and the reference system's specification
     (`fixtures/reference_system/SPECIFICATION.md`) still states the declared
-    basis as following after v1.0; each is corrected when its capability is
-    built, the specification by its generator.
+    basis as following after v1.0. REQ-010 is corrected when the skewed
+    support is built. The specification's two rows are corrected, with the
+    generator's ledger and the authoring record it writes, in a change of
+    their own that does not wait for the capability.
   - Until EX admits what an existing PF document uses, that document opens and
     solves as it does today. After that a PF document is no longer solved as
     such; what a person who opens one is offered is decided with the change
