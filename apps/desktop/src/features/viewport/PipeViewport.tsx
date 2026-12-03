@@ -2182,7 +2182,7 @@ export function PipeViewport({
 
   function updatePipeDraft(field: keyof PipeDraft, value: string) {
     // Round two, A3: a start the person chooses is theirs, the same node chosen again included; a later publication
-    // withdraws only a start the Apply armed.
+    // withdraws only a start the Apply armed. (Round three, R4: unticking Continue is not a choice of start.)
     if (field === "from") continuedFrom.current = null;
     if (field === "from" || field === "to") clearPointerPlacement();
     invalidateDraftReview();
@@ -3723,7 +3723,7 @@ export function PipeViewport({
               />
             </label>
             <label>
-              <input type="checkbox" data-testid="continue-pipe-after-queue" checked={continuePipe} onChange={(event) => { invalidateDraftReview(); continuedFrom.current = null; setContinuePipe(event.target.checked); }} />
+              <input type="checkbox" data-testid="continue-pipe-after-queue" checked={continuePipe} onChange={(event) => { invalidateDraftReview(); setContinuePipe(event.target.checked); }} />
               Continue from end after Apply; keep the entered material, dimensions, orientation and provenance
             </label>
             <button

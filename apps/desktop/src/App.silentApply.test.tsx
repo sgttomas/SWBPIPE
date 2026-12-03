@@ -307,3 +307,34 @@ it("round three, R1 (Gemini's path C): applied with a warning after the property
   expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("Renamed while pending");
 });
+
+it("round three, R4 (Astra): unticking Continue keeps the automatic start automatic; an Undo withdraws it, never leaving the deleted node's id in From", async () => {
+  const model = demoModel();
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  fireEvent.click(screen.getByTestId("command-pipe"));
+  chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+  fireEvent.click(screen.getByLabelText("New node"));
+  for (const [key, value] of Object.entries({ id: "node:R4-end", label: "R4 end", x: "3.2", y: "0", z: "0", provenance: "R4" })) {
+    fireEvent.change(screen.getByTestId(`viewport-route-end-${key}`), { target: { value } });
+  }
+  chooseVirtualTarget("viewport-create-pipe-material", model.materials[0].id);
+  for (const [key, value] of Object.entries({ id: "pipe:R4", label: "R4 pipe", od: "0.168", wall: "0.007", "yref-x": "0", "yref-y": "0", "yref-z": "1", provenance: "R4" })) {
+    fireEvent.change(screen.getByTestId(`viewport-create-pipe-${key}`), { target: { value } });
+  }
+  if (screen.getByTestId("viewport-create-pipe-length-unit").getAttribute("data-value") !== "m") chooseCompactOption(screen.getByTestId("viewport-create-pipe-length-unit"), "m");
+  fireEvent.click(screen.getByTestId("continue-pipe-after-queue"));
+  fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
+  await waitFor(() => expect(screen.getByTestId("apply-reviewed-draft")).toBeEnabled(), { timeout: 10000 });
+  fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
+  const from = () => screen.getByTestId("viewport-create-pipe-from").querySelector(".virtual-target-picker-current");
+  await waitFor(() => expect(from()).toHaveTextContent("node:R4-end"), { timeout: 10000 });
+  fireEvent.click(screen.getByTestId("continue-pipe-after-queue"));
+  expect(screen.getByTestId("continue-pipe-after-queue")).not.toBeChecked();
+  fireEvent.click(screen.getByTestId("rail-stage-model"));
+  fireEvent.click(screen.getByTestId("workspace-review"));
+  fireEvent.click(screen.getByTestId("undo-session-model-edit"));
+  await waitFor(() => expect(screen.getByTestId("session-history-chip")).toHaveTextContent("0 undo / 1 redo"));
+  expect(from()).not.toHaveTextContent("node:R4-end");
+  expect(from()).toHaveTextContent("No target selected");
+});
