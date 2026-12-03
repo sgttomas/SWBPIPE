@@ -368,6 +368,14 @@ export function certainNotWritten(service: string): Said {
 export function packageCertainBasisKept(basisName: string, service: string): Said {
   return said(join(`${CANNOT_SAVE_OR_EXPORT}, so the handoff package was not written`, basisStaysSaved(basisName)), failureCode(service), [service]);
 }
+/** Round two's B1 (Agent 0's words): the handoff tells the whole command. Its project saved first, that save having
+ * returned confirmed, and then its basis or package refused for certain: the project only, or the project and the basis
+ * state this command saved for it. */
+export function handoffCertainProjectSaved(basisName: string | null, service: string): Said {
+  return said(join(`${CANNOT_SAVE_OR_EXPORT}, so the handoff package was not written`,
+    basisName === null ? "The project was saved first" : `The project was saved first, and the basis state "${basisName}" saved for it stays saved`),
+  failureCode(service), [service]);
+}
 /** S4 (Agent 0, decisions 24): an import whose chosen file or identity file changed or went between review and Adopt;
  * the first line ours, the native sentence behind Details. Null for any other refusal. */
 export const IMPORT_SOURCE_CHANGED = "MBF-IMPORT-SOURCE-CHANGED";

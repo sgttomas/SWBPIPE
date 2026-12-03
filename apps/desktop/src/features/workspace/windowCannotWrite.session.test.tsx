@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from "vitest";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 
-import { guardHarness } from "../../test-support/guardHarness";
+import { guardHarness, OTHER } from "../../test-support/guardHarness";
+import * as projectService from "../../services/projectService";
+import type { PreviewModel } from "../../types";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
 import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
 import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
@@ -290,7 +292,9 @@ describe("round one: a write begun after the state stood, and what the window sa
     const said = h.session.project.projectStatus.statement?.said;
     expect(said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
     expect(said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
-    expect(said?.details).toEqual(["INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes."]);
+    // The service's sentence, then the id the blank asked for (round two's B3).
+    expect(said?.details[0]).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
+    expect(said?.details).toHaveLength(2);
   }, 30_000);
 
   it("B2: a window not bound to a project, whose save met the fault, says on the Project page that it may or may not have been saved", async () => {
@@ -352,6 +356,123 @@ describe("round one: a write begun after the state stood, and what the window sa
     const line = screen.getByTestId("batch-review-message");
     expect(line.getAttribute("title")).toBe(`${EDIT_CANNOT_WRITE} ${validate}`);
     expect(line.getAttribute("aria-description")).toBe(validate);
+  }, 30_000);
+});
+
+// PR 689 round two (Astra's blocking 1–3; Agent 0's rulings). Adapted from the reader's probes.
+describe("round two: the handoff's whole command, the fact by project id, and the identifiers behind Details", () => {
+  const ingress = (command: string) => (NATIVE_INGRESS_COMMANDS as readonly string[]).includes(command);
+  const statement = () => h.session.project.projectStatus.statement!;
+  const settled = () => waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+
+  it("B1: a handoff whose project it saved first, then met a certain basis refusal, says the project was saved first", async () => {
+    await g.render();
+    g.native(true);
+    expect(h.session.project.projectSummary).toBeNull();
+    let saved = false;
+    let fell = false;
+    g.overlayHost(async (command, _args, next) => {
+      if (command === "save_local_project") { const reply = await next(); saved = true; return reply; }
+      if (saved && command === "write_project_backup") fell = true;
+      if (fell && ingress(command)) throw RAW(command);
+      return next();
+    });
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const name = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (name) { fireEvent.change(name, { target: { value: "Invented handoff" } }); fireEvent.click(screen.getByTestId("handoff-save-state-confirm")); }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+    await waitFor(() => expect(statement()?.said.line).toContain("The project was saved first"));
+    expect(statement().lead).toBe("Not saved");
+    expect(statement().said.line).toBe("this window can no longer save or export the model, so the handoff package was not written. The project was saved first.");
+    expect(h.host.saves.length).toBe(1);
+    expect(invokeMock.mock.calls.some(([command]) => command === "save_handoff_package")).toBe(false);
+  }, 30_000);
+
+  it.each([["file.save-local", "file.new-local"], ["file.new-local", "file.save-local"]])("B2: %s then %s, both under the model's own id, keep the unconfirmed form for the second", async (first, second) => {
+    await g.render();
+    g.native(true);
+    const calls: Array<{ command: string; id: string }> = [];
+    let fallen = false;
+    g.overlayHost((command, args, next) => {
+      if (command === "save_local_project" || command === "create_local_project") {
+        calls.push({ command, id: ((args.request as { model?: PreviewModel } | undefined)?.model ?? (args.model as PreviewModel)).project.id });
+        fallen = true;
+      }
+      if (fallen && ingress(command)) throw RAW(command);
+      return next();
+    });
+    g.menu(first);
+    await waitFor(() => expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed"));
+    await settled();
+    g.menu(second);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await settled();
+    expect(calls[1].id).toBe(calls[0].id);
+    expect(statement().lead).toBe("Save not confirmed");
+    expect(statement().said.line).toContain("may or may not have been written");
+  }, 30_000);
+
+  it.each([true, false])("B2 and B3: the conflict prompt's renamed copy (the window already knew: %s)", async (known) => {
+    await g.render();
+    g.native(true);
+    g.collideOnSave();
+    let fallen = false;
+    let id = "";
+    g.overlayHost((command, args, next) => {
+      if (command === "write_project_autosave") fallen = true;
+      if (command === "save_local_project" && (args.request as { model: PreviewModel }).model.project.id.includes(":copy-")) { id = (args.request as { model: PreviewModel }).model.project.id; fallen = true; }
+      if (fallen && ingress(command)) throw RAW(command);
+      return next();
+    });
+    g.menu("file.save-local");
+    const choice = await screen.findByTestId("replace-project-save-as-new");
+    if (known) await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    fireEvent.click(choice);
+    await waitFor(() => expect(id).toContain(":copy-"));
+    await settled();
+    expect(h.session.project.projectStatus.command?.outcome.kind).toBe(known ? "not-done" : "unconfirmed");
+    // The renamed copy's id behind Details either way (round two's B3).
+    expect(statement().said.details).toContain(id);
+    if (!known) {
+      // The copy's id is not this model's: a later Save of this model takes the certain form.
+      g.menu("file.save-local");
+      await waitFor(() => expect(statement()?.lead).toBe("Not saved"));
+      await settled();
+      expect(statement().said.line).toContain("this attempt wrote nothing");
+    }
+  }, 30_000);
+
+  it("B3: New Blank begun after the window knew keeps the id it asked for behind Details", async () => {
+    await g.render();
+    g.native(true);
+    let id = "";
+    g.overlayHost((command, args, next) => {
+      if (command === "create_local_project") id = (args.model as PreviewModel).project.id;
+      if (ingress(command)) throw RAW(command);
+      return next();
+    });
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await settled();
+    expect(id).toBeTruthy();
+    expect(statement().said.line).toContain("this attempt wrote nothing");
+    expect(statement().said.details).toEqual([`INVALID_REQUEST: ${RAW("create_local_project").message}`, id]);
+  }, 30_000);
+
+  it("B3: the recovery export begun after the window knew keeps its target behind Details", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Model document refused: MODEL-FILE-SHAPE at project.units.", OTHER.project.id));
+    g.overlayHost((command, _args, next) => { if (command === "write_project_autosave" || command === "save_stored_model_document_file") throw RAW(command); return next(); });
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(statement()?.said.line).toContain("this attempt wrote nothing"));
+    expect(statement().said.details[0]).toBe(`INVALID_REQUEST: ${RAW("save_stored_model_document_file").message}`);
+    expect(statement().said.details.slice(1).join(" ")).toContain(OTHER.project.id);
   }, 30_000);
 });
 

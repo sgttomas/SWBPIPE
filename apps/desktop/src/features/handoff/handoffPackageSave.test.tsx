@@ -156,7 +156,8 @@ describe("Save Handoff…: adapters", () => {
     expect(projectStatusWords({ operation: "save_handoff_failed", outcome: kept } as never)).toBe("Not saved");
     expect("said" in kept && kept.said).toMatchObject({
       line: "this window can no longer save or export the model, so the handoff package was not written. The basis state \"Basis A\" saved for it stays saved.",
-      code: "INGRESS-RAW-BODY-REQUIRED", details: [sentence]
+      // The basis note stays behind Details, as the unconfirmed form keeps it (round two's B3).
+      code: "INGRESS-RAW-BODY-REQUIRED", details: [sentence, "Saved model state Basis A as the handoff basis; it stays saved."]
     });
     const none = handoffSaveFailed(new WindowCannotWriteRefusal(sentence, true));
     expect("said" in none && none.said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
@@ -168,6 +169,22 @@ describe("Save Handoff…: adapters", () => {
     // The call that met the fault keeps its unconfirmed forms (the sixth form for the basis).
     expect(handoffSaveFailed(new WindowCannotWriteRefusal(sentence, false), "", "write", "Basis A").kind).toBe("unconfirmed");
     expect(handoffBasisFailed(new WindowCannotWriteRefusal(basis, false)).kind).toBe("unconfirmed");
+  });
+
+  // Round two's B1 (Agent 0's words): the handoff tells the whole command, a project it saved first included.
+  it("tells a certain refusal after the project was saved first: the project only, or the project and the basis state", () => {
+    const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes.";
+    const basis = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_state`'s arguments as raw UTF-8 JSON bytes.";
+    const projectOnly = handoffBasisFailed(new WindowCannotWriteRefusal(basis, true), true);
+    expect("said" in projectOnly && projectOnly.said?.line).toBe("this window can no longer save or export the model, so the handoff package was not written. The project was saved first.");
+    const packageAfterProject = handoffSaveFailed(new WindowCannotWriteRefusal(sentence, true), "", "write", null, true);
+    expect("said" in packageAfterProject && packageAfterProject.said?.line).toBe("this window can no longer save or export the model, so the handoff package was not written. The project was saved first.");
+    const both = handoffSaveFailed(new WindowCannotWriteRefusal(sentence, true), "", "write", "Basis A", true);
+    expect(both.kind).toBe("not-done");
+    expect("said" in both && both.said?.line).toBe("this window can no longer save or export the model, so the handoff package was not written. The project was saved first, and the basis state \"Basis A\" saved for it stays saved.");
+    // With no project saved first, the forms of round one stand.
+    const alone = handoffBasisFailed(new WindowCannotWriteRefusal(basis, true));
+    expect("said" in alone && alone.said?.line).toBe("this window can no longer save or export the model, so this attempt wrote nothing.");
   });
 
   it("states every outcome on one status line", () => {
