@@ -1,5 +1,5 @@
 // Outcomes of a person's Apply, as the session returns them to the control (applyOutcome.ts), for tests of the places.
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, screen } from "@testing-library/react";
 import { expect } from "vitest";
 import type { ApplyFinding, ApplyOutcome } from "../features/workspace/applyOutcome";
 
@@ -19,10 +19,12 @@ export const WINDOW: ApplyOutcome = Object.freeze({ kind: "window", failure: `Er
  * reveals is the edit's own native sentence word for word and nothing else; no title or description attribute carries it;
  * the region itself keeps tabIndex -1 (programmatic focus only).
  *
- * jsdom does not move focus on Tab and performs no key's default action, and no keyboard emulator is a dependency here,
- * so, as ProjectOutcomeBand.test.tsx does: the order is read from the document as a browser's sequential navigation takes
- * it (tree order of the focusable elements, none taken out of it), and each key is followed by the click a browser's
- * summary makes of it (Enter on its keydown, Space on its keyup).
+ * What this shows, and what it does not (round one's second reader, SF5): jsdom does not move focus on Tab and performs no
+ * key's default action (a summary's Enter and Space open nothing in it), and no keyboard emulator is a dependency here.
+ * So the order is read from the document as a browser's sequential navigation takes it, as ProjectOutcomeBand.test.tsx
+ * does; each key is sent and must reach the summary with its default action not prevented, by the product or anything
+ * above it; and the opening itself is then made by the click a browser's summary makes of that key (Enter on its keydown,
+ * Space on its keyup). Opening by the key rests on the summary element's native behaviour, which jsdom cannot show.
  */
 export function expectWindowDetailsByKeyboard(testId: string, sentence = WINDOW_SENTENCE) {
   const region = screen.getByTestId(testId);
@@ -45,8 +47,15 @@ export function expectWindowDetailsByKeyboard(testId: string, sentence = WINDOW_
     expect(details.open).toBe(false);
     act(() => summary.focus());
     expect(document.activeElement).toBe(summary);
-    if (key === "Enter") { fireEvent.keyDown(summary, { key }); fireEvent.click(summary); }
-    else { fireEvent.keyDown(summary, { key }); fireEvent.keyUp(summary, { key }); fireEvent.click(summary); }
+    const down = createEvent.keyDown(summary, { key });
+    fireEvent(summary, down);
+    expect(down.defaultPrevented).toBe(false);
+    if (key !== "Enter") {
+      const up = createEvent.keyUp(summary, { key });
+      fireEvent(summary, up);
+      expect(up.defaultPrevented).toBe(false);
+    }
+    fireEvent.click(summary);
     expect(details.open).toBe(true);
     expect(revealed()).toEqual([sentence]);
     expect(details.textContent).toBe(`Details${sentence}`);
