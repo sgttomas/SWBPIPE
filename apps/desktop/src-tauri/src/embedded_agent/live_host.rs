@@ -2374,6 +2374,65 @@ mod tests {
         assert_eq!(shown["installation"]["reason"], "supplier_path_missing");
         fs::remove_dir_all(stage).unwrap();
     }
+    /// The path this pull request exists for, in the panel's order through the host's own
+    /// actions: choose the installation, read the shown ticket, save the provider, Start with
+    /// that ticket, then a published supplier, ready, and a clean close. A refusal the panel
+    /// could swallow fails here. Native smoke only, so the keychain is the build's denying
+    /// stub and no credential is read or written; the provider is never asked anything.
+    #[cfg(feature = "native-smoke")]
+    #[test]
+    #[ignore = "set SWBPIPE_CODEX_EXECUTABLE to the selected installation; starts it contained, with no model request"]
+    fn a_shown_installation_starts_with_its_ticket_and_reaches_ready() {
+        let source = PathBuf::from(std::env::var_os("SWBPIPE_CODEX_EXECUTABLE").expect("selected CLI"));
+        let stage = std::env::temp_dir().join(format!("swb-start-{}", nonce().unwrap()));
+        fs::create_dir(&stage).unwrap();
+        let call = |owner: &mut Owner, action| {
+            let backing = lease(owner);
+            owner.action("main", action, Paths { data: stage.clone() }, backing).unwrap()
+        };
+        let mut owner = registered();
+        let shown = call(&mut owner, Action::SetInstallation { path: source.clone() });
+        assert_eq!(shown["installation"]["path"], json!(source), "{shown}");
+        let ticket = shown["installation"]["identity"].as_str().expect("a shown ticket").to_owned();
+        // The panel reads availability before Start; showing again keeps the held file and ticket.
+        let again = call(&mut owner, Action::Availability);
+        assert_eq!(again["installation"]["identity"], json!(ticket), "{again}");
+        let saved = call(&mut owner, Action::ProviderSave {
+            expected: None, endpoint: "http://127.0.0.1:9/v1".into(), model: "invented-model".into(),
+            context_window: 32768, credential_mode: "no_key".into(), key: None,
+        });
+        assert_eq!(saved["status"], "ok", "{saved}");
+        let revision = saved["snapshot"]["provider"]["revision"].as_str().expect("a saved provider").to_owned();
+        let authority = auth(&owner);
+        let started = call(&mut owner, Action::Start {
+            authority, provider_revision: revision, installation_identity: ticket,
+        });
+        assert_eq!(started["status"], "starting", "{started}");
+        assert!(owner.live.as_ref().and_then(Live::fixture_identity).is_some(), "no supplier was published");
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            owner.tick();
+            let authority = auth(&owner);
+            let poll = call(&mut owner, Action::Poll { authority });
+            if poll["status"] == "ready" {
+                assert!(poll["failure"].is_null() && poll["rejection"].is_null() && poll["closed"] == false, "{poll}");
+                break;
+            }
+            assert!(poll["failure"].is_null() && poll["closed"] == false, "the start was refused: {poll}");
+            assert!(std::time::Instant::now() < deadline, "not ready within 60 s: {poll}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let authority = auth(&owner);
+        assert_eq!(call(&mut owner, Action::Close { authority })["status"], "stopping");
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while owner.live.is_some() {
+            owner.tick();
+            assert!(std::time::Instant::now() < deadline, "not closed within 30 s: stage {}", owner.stage);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(owner.stage, "closed");
+        fs::remove_dir_all(stage).unwrap();
+    }
     #[test]
     fn launch_requires_the_private_owner_before_any_resource_lookup() {
         let mut owner = registered();
