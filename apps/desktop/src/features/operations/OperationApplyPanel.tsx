@@ -79,7 +79,9 @@ export function OperationApplyPanel({
       if (!latestQueued.current.some((queued) => intentKey(queued) === key)) return;
     }
     if (!notApplied(outcome) && outcome.kind === "applied") {
-      if (said && outcome.warnings.length > 0 && outcome.receipt) {
+      // Kept on its ledger entry where the engine's warnings or info findings rode on it (Agent 0's item 5; round one,
+      // B2: a row applied from the queue is a place, and its info findings are behind Details as elsewhere).
+      if (said && (outcome.warnings.length > 0 || (outcome.info?.length ?? 0) > 0) && outcome.receipt) {
         setLedgerOutcome({ receipt: outcome.receipt, shown: shownOutcome(said, false) });
         return;
       }

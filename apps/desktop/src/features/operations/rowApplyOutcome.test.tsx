@@ -118,3 +118,20 @@ describe("round one, B4: the row's early return only when the row has really lef
     expect(screen.getByTestId("operation-apply-outcome-editor-intent-1-line").textContent).toBe("Not applied: the model changed while this change was being checked. Apply again.");
   });
 });
+
+describe("round one, B2 (Agent 0's word): a row applied from the queue keeps its info findings on its ledger entry", () => {
+  const info = finding("OP-INFO", "Noted for the record.", "", "info");
+  const warn = finding("OP-WARN", "Check it.", "", "warning");
+  it.each([
+    ["info only", [], [info], "Applied.", ["OP-INFO (info): Noted for the record."]],
+    ["both", [warn], [info], "Applied, with 1 warning from the engine.", ["OP-WARN (warning): Check it.", "OP-INFO (info): Noted for the record."]]
+  ] as const)("%s: behind Details, warnings first, the first line's count the warnings", async (_name, warnings, infos, line, details) => {
+    await press({ ...APPLIED, warnings: [...warnings], info: [...infos], receipt: "applied-1-editor-intent-1" } as ApplyOutcome);
+    expect(screen.queryByTestId("operation-apply-row-editor-intent-1")).toBeNull();
+    const region = screen.getByTestId("applied-operation-outcome-applied-1-editor-intent-1");
+    expect(region.querySelector("[role=status]")?.textContent).toBe(line);
+    expect([...screen.getByTestId("applied-operation-outcome-applied-1-editor-intent-1-details").querySelectorAll("p")].map((item) => item.textContent)).toEqual(details);
+    expect(document.activeElement).toBe(region);
+  });
+});
+
