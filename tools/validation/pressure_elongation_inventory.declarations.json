@@ -284,6 +284,36 @@
    }
   },
   {
+   "id": "connector_reader_corpus",
+   "paths": [
+    "fixtures/results/pressure_v3_connector_reader_corpus.json"
+   ],
+   "producer": {
+    "kind": "rust_test",
+    "path": "core/product_physics/tests/connector_readers.rs",
+    "write": "shared_connector_reader_corpus_is_current (models from validation/references/t4_i12 and t4_u5b, each case carrying the model document it solved)",
+    "switch_plumbed": false,
+    "switch_route": "copies its model from a committed source: re-produce that source with the switch, then re-run this writer"
+   },
+   "pinned_by": [
+    "tests/test_pressure_connector_readers.py",
+    "tests/test_pressure_elongation_readers.py",
+    "tests/test_o4_text_only_envelope_diff.py",
+    "core/product_physics/tests/exact_route_limitations.rs",
+    "core/reporting/result_export/tests/reader_verdict.rs",
+    "core/reporting/result_export/tests/connector_contract.rs",
+    "core/reporting/result_export/tests/connector_order.rs",
+    "core/reporting/result_export/tests/pressure_elongation_contract.rs",
+    "core/reporting/report_package/tests/exact_sections_parity.rs"
+   ],
+   "anchor": {
+    "kind": "inline",
+    "case_depth": 2,
+    "envelope": "envelope",
+    "mode_member": "solver_mode"
+   }
+  },
+  {
    "id": "combination_reader_corpus",
    "paths": [
     "fixtures/results/pressure_v3_combination_reader_corpus.json"
