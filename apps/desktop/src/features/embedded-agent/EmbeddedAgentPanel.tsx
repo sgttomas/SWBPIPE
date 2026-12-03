@@ -96,7 +96,10 @@ export function EmbeddedAgentPanel({session,active,onReview}:{session:EmbeddedAg
   try{reply=await session.start(saved.provider.revision,runnable.identity);}
   catch(error){if(installation.terminal(error))return;throw error;}
   if(object(reply)&&(reply.status==='installation_changed'||reply.status==='installation_refused')){
-   if(installation.changed(reply.installation))setStartRefusal({state:reply.status,path:runnable.path,...(typeof reply.reason==='string'?{reason:reply.reason}:{})});
+   const refusal:StartRefusal={state:reply.status,path:runnable.path,...(typeof reply.reason==='string'?{reason:reply.reason}:{})};
+   // Start runs nothing when the installation changed; showing it again reads its status.
+   if(reply.installation===undefined){await installation.refresh();setStartRefusal(refusal);}
+   else if(installation.changed(reply.installation))setStartRefusal(refusal);
   }
   if(object(reply)&&reply.status==='credential_error'){setSettingsOpen(true);if(object(reply.error)&&object(reply.error.reenter_key)&&['missing','denied'].includes(String(reply.error.reenter_key.reason)))setCredentialMode('replace');else if(smokeDenied(reply.error))setCredentialMode('no_key');setMessage(settingsError(reply.error));}
  }

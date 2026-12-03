@@ -131,7 +131,7 @@ fn classify(record: &str, target: &str, version: &str, digest: &str) -> Result<S
 
 /// ctime covers in-place edits even if an installer restores mtime and size.
 /// The open fd prevents inode reuse during this selection.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stamp {
     device: u64,
     inode: u64,
@@ -257,16 +257,74 @@ impl SelectedSupplier {
     }
 
     pub(crate) fn recheck(&self) -> Result<(), Error> {
-        let path = fs::canonicalize(&self.selected).map_err(|_| Error::Changed)?;
-        let m = fs::symlink_metadata(&path).map_err(|_| Error::Changed)?;
-        if path != self.resolved
-            || Stamp::from(&m) != self.stamp
-            || Stamp::from(&self.file.metadata().map_err(|_| Error::Changed)?) != self.stamp
-        {
-            return Err(Error::Changed);
-        }
-        Ok(())
+        same_file(&self.selected, &self.resolved, &self.file, &self.stamp)
     }
+
+    /// Keeps the identified file open, with its recorded identity, after its
+    /// status is shown, and gives back the startup reservation.
+    pub(crate) fn hold(self) -> Identified {
+        Identified {
+            selected: self.selected,
+            resolved: self.resolved,
+            file: self.file,
+            stamp: self.stamp,
+            identity: self.identity,
+        }
+    }
+}
+
+/// An installation identified when its status was shown, held open until Start.
+/// Start launches this file: it is not opened, hashed or version-probed again.
+/// It is held for one run of the application; after a restart the installation
+/// is identified again when it is shown.
+pub(crate) struct Identified {
+    selected: PathBuf,
+    resolved: PathBuf,
+    file: File,
+    stamp: Stamp,
+    identity: Identity,
+}
+
+impl Identified {
+    pub(crate) fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    /// The chosen path still names this file, and the file is unchanged.
+    pub(crate) fn recheck(&self) -> Result<(), Error> {
+        same_file(&self.selected, &self.resolved, &self.file, &self.stamp)
+    }
+    /// The held file, checked again and given a startup reservation, for one Start.
+    /// The descriptor is duplicated, so a Start that fails keeps the holding.
+    pub(crate) fn for_start(&self, backing: Arc<Lease>) -> Result<SelectedSupplier, Error> {
+        if backing.bytes() < STARTUP_BYTES || backing.purpose() != LeasePurpose::Ingress {
+            return Err(Error::Admission);
+        }
+        self.recheck()?;
+        let selected = SelectedSupplier {
+            selected: self.selected.clone(),
+            resolved: self.resolved.clone(),
+            file: self.file.try_clone().map_err(|_| Error::Changed)?,
+            stamp: self.stamp,
+            identity: self.identity.clone(),
+            _backing: backing,
+        };
+        selected.recheck()?;
+        Ok(selected)
+    }
+}
+
+/// The chosen path still resolves to the file held open, and its recorded
+/// identity (volume, inode, size, mode, change and modification times) stands.
+fn same_file(selected: &Path, resolved: &Path, file: &File, stamp: &Stamp) -> Result<(), Error> {
+    let path = fs::canonicalize(selected).map_err(|_| Error::Changed)?;
+    let m = fs::symlink_metadata(&path).map_err(|_| Error::Changed)?;
+    if path != resolved
+        || Stamp::from(&m) != *stamp
+        || Stamp::from(&file.metadata().map_err(|_| Error::Changed)?) != *stamp
+    {
+        return Err(Error::Changed);
+    }
+    Ok(())
 }
 
 fn hash(file: &mut File, bytes: u64) -> Result<String, Error> {

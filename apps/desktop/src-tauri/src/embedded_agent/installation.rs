@@ -1,7 +1,9 @@
 //! Bind the chooser's exact path and the supplier observation shown in Settings
-//! to a Start. An update in place (including a retargeted symlink) requires a
-//! new observation. A later observation never changes the running session.
-use super::supplier::{self, Identity, SelectedSupplier, Standing};
+//! to a Start. The file identified when its status is shown is held open and is
+//! the one Start launches. Any change to it, a same-bytes rewrite or reinstall
+//! and a retargeted symlink included, requires a new observation. A later
+//! observation never changes the running session.
+use super::supplier::{self, Identified, Identity, SelectedSupplier, Standing};
 use crate::solve_jobs::SolveJobRegistry;
 use serde::Serialize;
 use std::{
@@ -16,8 +18,8 @@ pub(super) enum Observed {
     Selected { path: PathBuf, identity: Identity },
 }
 impl Observed {
-    /// Start keeps the admitted file handle through exec. A settings read
-    /// releases it as soon as the observation has been presented.
+    /// Opens, hashes and version-probes the file at `path`: identification, done
+    /// when the installation is shown, never by Start.
     pub fn open(path: Option<PathBuf>, registry: &SolveJobRegistry) -> Result<(Self, Option<SelectedSupplier>), ()> {
         let Some(path) = path else { return Ok((Self::None, None)) };
         let lease = registry
@@ -71,13 +73,28 @@ pub(super) enum View<'a> {
 pub(super) struct Shown {
     observation: Observed,
     ticket: String,
+    held: Option<Identified>,
 }
 impl Shown {
-    pub fn new(observation: Observed, ticket: String) -> Self {
-        Self { observation, ticket }
+    pub fn new(observation: Observed, ticket: String, held: Option<Identified>) -> Self {
+        Self { observation, ticket, held }
     }
-    pub fn same_observation(&self, observation: &Observed) -> bool {
-        self.observation == *observation
+    /// The shown installation is the chosen path's, and the file identified for it
+    /// is still held and unchanged, so showing it again needs no new identification.
+    pub fn still_held(&self, path: Option<&Path>) -> bool {
+        matches!(&self.observation, Observed::Selected { path: shown, .. } if Some(shown.as_path()) == path)
+            && self.held.as_ref().is_some_and(|held| held.recheck().is_ok())
+    }
+    /// What Start launches for this ticket: the held file, still the chosen path's
+    /// and unchanged. Anything else is an installation that changed.
+    pub fn held_for(&self, ticket: &str, path: Option<&Path>) -> Option<(&Path, &Identified)> {
+        let shown = self.selection(ticket)?;
+        if Some(shown) != path {
+            return None;
+        }
+        let held = self.held.as_ref()?;
+        held.recheck().ok()?;
+        Some((shown, held))
     }
     pub fn selection(&self, ticket: &str) -> Option<&Path> {
         match &self.observation {
@@ -123,17 +140,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_inspected_path_bytes_and_standing_keep_the_displayed_ticket() {
+    fn only_a_runnable_ticket_selects_and_a_known_bad_version_never_does() {
         let path = "/chosen/codex";
-        let shown = Shown::new(observed(path, 'a', Standing::Unchecked), "prior".into());
+        let shown = Shown::new(observed(path, 'a', Standing::Unchecked), "prior".into(), None);
         assert_eq!(serde_json::to_value(shown.view()).unwrap()["state"], "unchecked");
         assert!(shown.selection("forged").is_none());
         assert!(shown.selection("prior").is_some());
-        assert!(shown.same_observation(&observed(path, 'a', Standing::Unchecked)));
-        assert!(!shown.same_observation(&observed(path, 'b', Standing::Unchecked)));
-        assert!(!shown.same_observation(&observed("/another/codex", 'a', Standing::Unchecked)));
-        assert!(!shown.same_observation(&observed(path, 'a', Standing::Checked)));
-        let blocked = Shown::new(observed(path, 'a', Standing::KnownBad), "blocked".into());
+        // Nothing is held for this observation, so Start has nothing to launch.
+        assert!(shown.held_for("prior", Some(Path::new(path))).is_none());
+        assert!(!shown.still_held(Some(Path::new(path))));
+        let blocked = Shown::new(observed(path, 'a', Standing::KnownBad), "blocked".into(), None);
         let blocked_view = serde_json::to_value(blocked.view()).unwrap();
         assert_eq!(blocked_view["state"], "known_bad");
         assert!(blocked_view.get("identity").is_none());

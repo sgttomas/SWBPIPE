@@ -161,3 +161,49 @@ fn inspect_installed_executable() {
     assert_eq!(identity.target, "aarch64-apple-darwin");
     assert_eq!(identity.standing, Standing::Checked);
 }
+
+/// The file identified when the status was shown is the one Start launches, with no
+/// second open, hash or version probe. A same-bytes rewrite in place and a
+/// byte-identical reinstall are each a different file by its recorded identity.
+#[test]
+fn start_launches_the_file_held_since_it_was_shown_and_refuses_any_replacement() {
+    let fixture = Fixture::new();
+    let path = fixture.executable("codex", 1);
+    let bytes = fs::read(&path).unwrap();
+    let probes = std::cell::Cell::new(0);
+    let shown = SelectedSupplier::open_with(&path, backing(STARTUP_BYTES), |_, _| {
+        probes.set(probes.get() + 1);
+        Ok("0.171.0".into())
+    })
+    .unwrap();
+    let identified = shown.launch_path().unwrap();
+    let held = shown.hold();
+    assert_eq!(probes.get(), 1);
+
+    // Unchanged: Start launches the held file itself, twice if the first Start fails.
+    for _ in 0..2 {
+        let start = held.for_start(backing(STARTUP_BYTES)).unwrap();
+        assert_eq!(start.launch_path().unwrap(), identified);
+        assert_eq!(start.identity(), held.identity());
+    }
+    assert_eq!(probes.get(), 1, "Start never probes");
+    assert_eq!(held.for_start(backing(1)).err(), Some(Error::Admission));
+
+    // The same bytes written again in place: same inode, new change time.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(held.recheck(), Err(Error::Changed));
+    assert_eq!(held.for_start(backing(STARTUP_BYTES)).err(), Some(Error::Changed));
+
+    // A byte-identical reinstall: a new file renamed over the chosen path.
+    let fixture = Fixture::new();
+    let path = fixture.executable("codex", 1);
+    let held = SelectedSupplier::for_launch_test(&path, backing(STARTUP_BYTES)).unwrap().hold();
+    let staged = fixture.0.join("staged");
+    fs::copy(&path, &staged).unwrap();
+    fs::set_permissions(&staged, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(&staged, &path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(held.recheck(), Err(Error::Changed));
+    assert_eq!(held.for_start(backing(STARTUP_BYTES)).err(), Some(Error::Changed));
+}

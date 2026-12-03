@@ -182,6 +182,19 @@ describe('selected Codex installation',()=>{
   expect(port.availability).toHaveBeenCalledTimes(1);
  });
 
+ it('shows the installation again when Start reports it changed without a status',async()=>{
+  const {session,port}=setup();const replacement={...checked,state:'unchecked',version:'0.172.0',identity:'new-ticket'};
+  port.start.mockResolvedValueOnce({status:'installation_changed'});
+  render(<EmbeddedAgentPanel session={session} active onReview={()=>{}}/>);
+  const start=await screen.findByRole('button',{name:'Start agent'});
+  port.availability.mockResolvedValueOnce({available:true,installation:replacement});
+  fireEvent.click(start);
+  await screen.findByText(/Not started: the Codex program/);
+  expect(screen.getByText(/This installation was not checked/)).toHaveTextContent('0.172.0');
+  expect(port.availability).toHaveBeenCalledTimes(2);
+  fireEvent.click(start);await screen.findByText('Ready.');
+  expect(port.start).toHaveBeenLastCalledWith(metadata.revision,replacement.identity);
+ });
  it('requires another explicit Start after an update changes the observed executable',async()=>{
   const {session,port}=setup();const replacement={...checked,state:'unchecked',version:'0.172.0',identity:'new-ticket'};
   port.start.mockResolvedValueOnce({status:'installation_changed',installation:replacement});

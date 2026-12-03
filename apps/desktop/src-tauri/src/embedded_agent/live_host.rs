@@ -445,16 +445,25 @@ impl Owner {
         let keys = NativeKeychain::new(&self.registry).map_err(|_| Error::Unavailable)?;
         Store::open(&root, keys, self.registry.clone()).map_err(|_| Error::Unavailable)
     }
-    fn open_installation(&mut self, store: &Store<NativeKeychain>) -> Result<(&Shown, Option<super::supplier::SelectedSupplier>), Error> {
-        let path = store.installation().map_err(|_| Error::Unavailable)?;
-        let (value, retained) = Observed::open(path, &self.registry).map_err(|_| Error::Admission)?;
-        if !self.installation.as_ref().is_some_and(|shown| shown.same_observation(&value)) {
-            self.installation = Some(Shown::new(value, nonce()?));
-        }
-        Ok((self.installation.as_ref().expect("observed installation"), retained))
-    }
+    /// Shows the chosen installation. A file still held and unchanged since it was
+    /// identified is shown as it was; otherwise the file is identified again (opened,
+    /// hashed, version-probed), held, and given a new ticket.
     fn inspect_installation(&mut self, store: &Store<NativeKeychain>) -> Result<&Shown, Error> {
-        self.open_installation(store).map(|(visible, _)| visible)
+        let path = store.installation().map_err(|_| Error::Unavailable)?;
+        if !self.installation.as_ref().is_some_and(|shown| shown.still_held(path.as_deref())) {
+            let (value, retained) = Observed::open(path, &self.registry).map_err(|_| Error::Admission)?;
+            self.installation = Some(Shown::new(value, nonce()?, retained.map(super::supplier::SelectedSupplier::hold)));
+        }
+        Ok(self.installation.as_ref().expect("observed installation"))
+    }
+    /// Start found the installation changed since it was shown. It runs nothing;
+    /// the next showing identifies the installation again.
+    fn installation_changed(&mut self, reason: Option<&'static str>) -> Value {
+        self.installation = None;
+        match reason {
+            Some(reason) => json!({"status":"installation_changed","reason":reason}),
+            None => json!({"status":"installation_changed"}),
+        }
     }
     fn availability(&mut self, paths: &Paths) -> Result<Value, Error> {
         let visible = if self.live.is_some() {
@@ -799,14 +808,21 @@ impl Owner {
                     return Err(Error::Busy);
                 }
                 let mut store = self.settings(&paths)?;
-                let (shown, retained) = self.open_installation(&store)?;
-                let (Some(executable), Some(selected)) = (shown.selection(&installation_identity), retained) else {
-                    return Ok(json!({"status":"installation_changed","installation":shown.view()}));
+                // Start opens, hashes and probes nothing: it launches the file held since
+                // the installation was shown, if it is still that file.
+                let chosen = store.installation().map_err(|_| Error::Unavailable)?;
+                let Some(executable) = self
+                    .installation
+                    .as_ref()
+                    .and_then(|shown| shown.held_for(&installation_identity, chosen.as_deref()))
+                    .map(|(path, _)| path.to_owned())
+                else {
+                    return Ok(self.installation_changed(None));
                 };
-                let mut config = match store.load_for_installation(&provider_revision, executable) {
+                let mut config = match store.load_for_installation(&provider_revision, &executable) {
                     Ok(config) => config,
                     Err(super::provider_store::Error::InstallationChanged) => {
-                        return Ok(json!({"status":"installation_changed","installation":self.inspect_installation(&store)?.view()}));
+                        return Ok(self.installation_changed(None));
                     }
                     Err(error) => {
                         return Ok(
@@ -816,6 +832,18 @@ impl Owner {
                 };
                 let provider =
                     Provider::new(config.provider.endpoint()).map_err(|_| Error::Input)?;
+                let lease = self
+                    .registry
+                    .acquire_interactive_ingress(super::supplier::STARTUP_BYTES)
+                    .map_err(|_| Error::Admission)?;
+                let held = self
+                    .installation
+                    .as_ref()
+                    .and_then(|shown| shown.held_for(&installation_identity, chosen.as_deref()))
+                    .map(|(_, held)| held.for_start(Arc::new(lease)));
+                let Some(Ok(selected)) = held else {
+                    return Ok(self.installation_changed(None));
+                };
                 let runtime_paths = RuntimePaths {
                     selected,
                     state: private(&paths.data.join("embedded-agent/runtime"))?,
@@ -855,16 +883,18 @@ impl Owner {
                         self.live_index = None;
                         self.stage = "stopping";
                         self.closed_clean();
-                        if matches!(reason, super::live_runtime::Error::Resource(super::macos::Error::Supplier(super::supplier::Error::Changed))) {
-                            self.installation = None;
+                        // The held file changed during launch: nothing more is run, and the
+                        // next showing identifies it again. Otherwise it was refused as held.
+                        let still_held = self
+                            .installation
+                            .as_ref()
+                            .and_then(|shown| shown.held_for(&installation_identity, chosen.as_deref()))
+                            .is_some();
+                        if !still_held {
+                            return Ok(self.installation_changed(Some(reason.class())));
                         }
-                        let refreshed = self.inspect_installation(&store)?;
-                        let status = if refreshed.selection(&installation_identity).is_some() {
-                            "installation_refused"
-                        } else {
-                            "installation_changed"
-                        };
-                        return Ok(json!({"status":status,"reason":reason.class(),"installation":refreshed.view()}));
+                        let shown = self.installation.as_ref().expect("held installation");
+                        return Ok(json!({"status":"installation_refused","reason":reason.class(),"installation":shown.view()}));
                     }
                     Err(StartError::Partial(reason, live)) => {
                         self.failure = Some(reason.class());
@@ -2249,8 +2279,10 @@ mod tests {
         };
         let response = call(&mut reopened, start);
         assert_eq!(response["status"], "installation_changed");
-        assert_eq!(response["installation"], saved["installation"]);
+        // Start identifies nothing; the next showing does.
+        assert!(response.get("installation").is_none());
         assert!(reopened.live.is_none());
+        assert_eq!(call(&mut reopened, Action::Availability), saved);
         fs::remove_dir_all(stage).unwrap();
     }
     #[test]
@@ -2284,9 +2316,11 @@ mod tests {
         };
         let refused = call(&mut reopened, start);
         assert_eq!(refused["status"], "installation_changed");
-        assert_eq!(refused["installation"]["state"], "unusable");
-        assert_eq!(refused["installation"]["reason"], "supplier_path_missing");
+        assert!(refused.get("installation").is_none());
         assert!(reopened.live.is_none());
+        let shown = call(&mut reopened, Action::Availability);
+        assert_eq!(shown["installation"]["state"], "unusable");
+        assert_eq!(shown["installation"]["reason"], "supplier_path_missing");
         fs::remove_dir_all(stage).unwrap();
     }
     #[test]
