@@ -43,7 +43,9 @@ describe("reportFrameStatements", () => {
     }));
     setNativeResultTransportForTests(transport);
     expect(await reportFrameStatements(handle("invented-frame-job-1", PRESSURE_CONTRACT_ID))).toEqual({ ok: true, statements: lines });
-    expect(transport).toHaveBeenCalledWith(NATIVE_VERDICT_COMMAND, { jobId: "invented-frame-job-1", operation: "report_frame_statements", modelJson: "{\"invented\":\"model\"}" });
+    // Read on the person's press of Save Shareable Report Package: the person's act (DEL-07-07), so a refusal in a
+    // window that can no longer write says so again, as the other marked reads do.
+    expect(transport).toHaveBeenCalledWith(NATIVE_VERDICT_COMMAND, { jobId: "invented-frame-job-1", operation: "report_frame_statements", modelJson: "{\"invented\":\"model\"}" }, { act: true });
   });
 
   it("gives none for a pressure-free result, and asks nothing", async () => {

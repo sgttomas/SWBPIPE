@@ -359,15 +359,16 @@ export function decodeNativeFrameStatements(delivered: unknown, jobId: string): 
   return freeze({ ...(delivered as unknown as NativeFrameStatements), frame_statements: freeze([...(delivered.frame_statements as string[])]) });
 }
 /** The held result's frame statements, read natively with the standing's bound texts, cached
- * by them. A refusal (`REPORT-FRAME-STATEMENTS-UNAVAILABLE: ...`) is thrown and not kept. */
-export function readNativeFrameStatements(jobId: string, request: Readonly<{ modelText: string; invocationText: string | null }>): Promise<NativeFrameStatements> {
+ * by them. A refusal (`REPORT-FRAME-STATEMENTS-UNAVAILABLE: ...`) is thrown and not kept.
+ * `options.act`: read for the person's own press (DEL-07-07), as `send`'s other marked reads. */
+export function readNativeFrameStatements(jobId: string, request: Readonly<{ modelText: string; invocationText: string | null }>, options: { act?: true } = {}): Promise<NativeFrameStatements> {
   return cached(jobId, keyOf("report_frame_statements", request.modelText, request.invocationText), async () => {
     const delivered = decodeNativeFrameStatements(await send(NATIVE_VERDICT_COMMAND, {
       jobId,
       operation: "report_frame_statements",
       modelJson: request.modelText,
       ...(request.invocationText != null ? { invocationJson: request.invocationText } : {})
-    }), jobId);
+    }, options), jobId);
     live(jobId); // A late reply cannot resurrect disposed custody.
     return delivered;
   });
