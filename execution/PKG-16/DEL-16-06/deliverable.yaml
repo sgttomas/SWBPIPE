@@ -117,10 +117,11 @@ needs:
 - from: external:chirality-engine
   when: Speaking to a harness and offering it the catalog
   condition: >-
-    The public MIT crate chirality-engine-embedded of sgttomas/chirality-engine, at the pinned git
-    revision, supplies the protocol side for each of Codex, Claude Code and Antigravity, a tool
-    facility bound to one session through which the host offers the catalog and receives calls,
-    and frames whose size and number it bounds.
+    The public MIT repository sgttomas/chirality-engine, at the pinned git revision, supplies the
+    protocol side for each harness: its crate chirality-engine-embedded speaks Codex's app-server
+    protocol over the host's transport, with frames whose size and number it bounds; its engine
+    crate supplies a tool bridge bound to one session, through which the host offers the catalog
+    and receives calls, and the adapters for Claude Code and Antigravity.
   gating: true
 - from: external:codex
   when: Running the embedded agent on Codex
@@ -146,21 +147,24 @@ needs:
   condition: >-
     The supplier publishes the harness at a source of its own with a checksum a download can be
     verified against; where it does not, Codex is offered with the person's own installation
-    only. Whether it does is not yet established.
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
   gating: false
 - from: external:claude-code
   when: Offering a managed installation of Claude Code (REQ-013)
   condition: >-
     The supplier publishes the harness at a source of its own with a checksum a download can be
     verified against; where it does not, Claude Code is offered with the person's own installation
-    only. Whether it does is not yet established.
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
   gating: false
 - from: external:antigravity
   when: Offering a managed installation of Antigravity (REQ-013)
   condition: >-
     The supplier publishes the harness at a source of its own with a checksum a download can be
     verified against; where it does not, Antigravity is offered with the person's own installation
-    only. Whether it does is not yet established.
+    only. Checksum metadata was found published for the versions and targets examined; a complete
+    managed installation is not yet established.
   gating: false
 - from: DEL-07-11
   when: Taking the person to the control a request asks them to use
