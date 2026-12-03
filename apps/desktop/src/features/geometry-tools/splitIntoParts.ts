@@ -227,11 +227,12 @@ export function globalIds(value: unknown, ids = new Set<string>()): Set<string> 
   return ids;
 }
 
-/** Converts many lengths at once through the engine's convert_for_dimension. */
-export type ConvertLengths = (values: readonly number[], from: string, to: string) => Promise<number[]>;
-export const engineConvertLengths: ConvertLengths = async (values, from, to) => {
+/** Converts many lengths at once through the engine's convert_for_dimension. `options.act`: for the person's own press
+ * (Queue), not the live preview (DEL-07-07, round one's S2). */
+export type ConvertLengths = (values: readonly number[], from: string, to: string, options?: { act?: true }) => Promise<number[]>;
+export const engineConvertLengths: ConvertLengths = async (values, from, to, options = {}) => {
   if (values.length === 0) return [];
-  const items = await convertDisplayQuantities(values.map((value, index) => ({ id: String(index), value, from_unit: from, to_unit: to, dimension_id: "length" })));
+  const items = await convertDisplayQuantities(values.map((value, index) => ({ id: String(index), value, from_unit: from, to_unit: to, dimension_id: "length" })), options);
   return values.map((_, index) => {
     const item = items[index];
     if (!item || item.status !== "converted" || item.id !== String(index)) throw new Error(`Cannot convert lengths from ${from} to ${to}: ${item && item.status === "unavailable" ? item.message : "conversion unavailable"}.`);

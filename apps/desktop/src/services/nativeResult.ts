@@ -246,27 +246,29 @@ export type NativeResultCommand =
   | typeof NATIVE_SUMMARY_COMMAND
   | typeof ANALYSIS_RUN_PREVIEW_COMMAND
   | ResultDetailCommand;
-/** Sends a native result command's arguments; returns what Tauri delivers. */
-export type NativeResultInvoke = (command: NativeResultCommand, args: Record<string, unknown>) => Promise<unknown>;
+/** Sends a native result command's arguments; returns what Tauri delivers. `options.act`: read for the person's own
+ * press (a held group's Export CSV), not for a view's showing (DEL-07-07, round one's S2). */
+export type NativeResultInvoke = (command: NativeResultCommand, args: Record<string, unknown>, options?: { act?: true }) => Promise<unknown>;
 
 /** The production transport: the raw-body ingress (`nativeIngress.ts`). */
-export const tauriNativeResultInvoke: NativeResultInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args);
+export const tauriNativeResultInvoke: NativeResultInvoke = (command, args, options = {}) => invokeWithIngress<unknown>(command as NativeIngressCommand, args, options);
 
 let transport: NativeResultInvoke = tauriNativeResultInvoke;
 /** Test support: the transport the access layer uses. */
 export function setNativeResultTransportForTests(next: NativeResultInvoke | null): void {
   transport = next ?? tauriNativeResultInvoke;
 }
-function send(command: NativeResultCommand, args: Record<string, unknown>): Promise<unknown> {
-  return transport(command, args);
+function send(command: NativeResultCommand, args: Record<string, unknown>, options: { act?: true } = {}): Promise<unknown> {
+  return transport(command, args, options);
 }
 /** The byte-response commands' adapter: an ArrayBuffer or a typed array, never text. */
-const bytesInvoke = (command: NativeResultCommand, args: Record<string, unknown>) => send(command, args).then((delivered) => {
+const bytesInvokeAs = (options: { act?: true }) => (command: NativeResultCommand, args: Record<string, unknown>) => send(command, args, options).then((delivered) => {
   if (delivered instanceof ArrayBuffer || ArrayBuffer.isView(delivered)) return delivered as ArrayBuffer | Uint8Array;
   if (Object.prototype.toString.call(delivered) === "[object ArrayBuffer]") return delivered as ArrayBuffer;
   if (typeof delivered === "string") return delivered;
   throw new Error(`NATIVE-RESULT-RESPONSE-KIND: ${command} delivered a ${delivered === null ? "null" : typeof delivered}, not bytes`);
 });
+const bytesInvoke = bytesInvokeAs({});
 
 /* -------------------------------------------------------------------------- *
  * The verdict (a parsed JSON value through Tauri)
@@ -506,6 +508,8 @@ async function page<T>(jobId: string, read: () => Promise<T>): Promise<T> {
   return delivered;
 }
 const detailInvoke = bytesInvoke as unknown as Parameters<typeof queryResultRows>[0];
+/** The same reads for the person's own press (DEL-07-07, round one's S2). */
+const personDetailInvoke = bytesInvokeAs({ act: true }) as unknown as Parameters<typeof queryResultRows>[0];
 
 export function queryNativeRows(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder = "publication", locate: number | null = null): Promise<RowsPage> {
   const { jobId } = nativeCustody(result);
@@ -515,9 +519,9 @@ export function lookupNativeRows(result: NativeResult, request: LookupRequest): 
   const { jobId } = nativeCustody(result);
   return page(jobId, () => lookupResultRows(detailInvoke, jobId, request));
 }
-export function readNativeRowSemantics(result: NativeResult, ordinals: readonly number[]): Promise<readonly RowSemanticsOutcome[]> {
+export function readNativeRowSemantics(result: NativeResult, ordinals: readonly number[], options: { act?: true } = {}): Promise<readonly RowSemanticsOutcome[]> {
   const { jobId } = nativeCustody(result);
-  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, ordinals));
+  return page(jobId, () => readResultRowSemantics(options.act ? personDetailInvoke : detailInvoke, jobId, ordinals));
 }
 /** The results navigator's entity axis under `filter` (the panel's filters without its selected
  * entity), with `probe`'s admission and position when an ordinal is given. */
@@ -802,7 +806,7 @@ export function nativeOrdinalsIn(value: unknown): number[] {
 }
 
 /** The detail adapter's transport for a native result (for `resultRowPages`); checks custody first. */
-export function nativeQueryInvoke(result: NativeResult): Parameters<typeof queryResultRows>[0] {
+export function nativeQueryInvoke(result: NativeResult, options: { act?: true } = {}): Parameters<typeof queryResultRows>[0] {
   live(nativeCustody(result).jobId);
-  return detailInvoke;
+  return options.act ? personDetailInvoke : detailInvoke;
 }

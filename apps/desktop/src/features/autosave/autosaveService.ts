@@ -77,8 +77,10 @@ export function listProjectAutosaves(options: { act?: true } = {}): Promise<Auto
   return invokeWithIngress<AutosaveListOutcome>("list_project_autosaves", {}, options);
 }
 
-export function readProjectAutosave(fileName: string): Promise<AutosaveReadOutcome> {
-  return invokeWithIngress<AutosaveReadOutcome>("read_project_autosave", { fileName }, { act: true });
+/** `act`: read for the person's own act, Recover autosave…'s offer or an offered record's Open, not for the check at a
+ * session's start or after an open (round one's S1). */
+export function readProjectAutosave(fileName: string, options: { act?: true } = {}): Promise<AutosaveReadOutcome> {
+  return invokeWithIngress<AutosaveReadOutcome>("read_project_autosave", { fileName }, options);
 }
 
 /** `act`: as `listProjectAutosaves`'s (the person's Discard, not the product's own after a save). */

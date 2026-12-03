@@ -1,7 +1,7 @@
 {
   "bytesInvoke (the byte responses' delivery guard: bytes or text)": {
-    "sha256": "23b183f92f80812f5bd1b1001d664e6cd6664fa8e1a3cf7e7882072c29cdbf56",
-    "source": "services/nativeResult.ts: bytesInvoke; with services/nativeResult.ts: `send`"
+    "sha256": "cd9faeed4c1a155c35865a796ed9d935227e501f46cef29c719a1b472eda0d28",
+    "source": "services/nativeResult.ts: bytesInvoke; with services/nativeResult.ts: `bytesInvokeAs`; with services/nativeResult.ts: `send`"
   },
   "cached (the reading cache)": {
     "sha256": "aae5d8f02a2c6c6d38ee2ff3d4e272de74a476250c438051d22b913568728328",
@@ -44,8 +44,8 @@
     "source": "features/results/NativeResultsPanel.tsx: from `let read = await readWholePage(result, filter, pageIndex * pageSize, pageSize, sortOrder);` through the line holding `const outcomes = read.rows.length ? await semanticsOf(`, holding `if (read.rows.length === 0 && read.total > 0) {`; with features/results/NativeResultsPanel.tsx: from `const [filterText, setFilterText] = useState(\"\");` through the line holding `}), [filterText, familyFilter, activeFrame, activeCase, kindFilter, selectionOnly, selectionEntityId]);`; with features/results/NativeResultsPanel.tsx: `readWholePage`; with services/nativeResult.ts: `queryNativeRows`; with services/resultDetail.ts: `queryResultRows`; with services/resultDetail.ts: `panelDetailFilter`; with features/results/ResultsPanel.tsx: `ALL_FRAMES`; with features/results/resultsNavigator.ts: `ALL_CASES`"
   },
   "the semantics' recorded-table agreement": {
-    "sha256": "a0bcabc3a2dfca33051b97b8f042b4dccb6dcaa29346e5f62d3fcbecac642c65",
-    "source": "features/results/NativeResultsPanel.tsx: from `const tableAgrees = sameContractBinding(` through the line holding `tableAgrees ? readNativeRowSemantics(result, ordinals)`; with features/results/NativeResultsPanel.tsx: the line holding `recordedTableRead = null`; with features/results/resultReader.ts: `sameContractBinding`; with services/nativeResult.ts: `readNativeRowSemantics`"
+    "sha256": "060310d5bf7f9aa2c427d75e76d239f668ad5df42f71e8856eb77b35651aceab",
+    "source": "features/results/NativeResultsPanel.tsx: from `const tableAgrees = sameContractBinding(` through the line holding `tableAgrees ? readNativeRowSemantics(result, ordinals,`; with features/results/NativeResultsPanel.tsx: the line holding `recordedTableRead = null`; with features/results/resultReader.ts: `sameContractBinding`; with services/nativeResult.ts: `readNativeRowSemantics`"
   },
   "the session gates 1 and 2": {
     "sha256": "f946389be05175803e8f00b14ab2a28a3e53a7cbfd45bde247da4d2865e87611",

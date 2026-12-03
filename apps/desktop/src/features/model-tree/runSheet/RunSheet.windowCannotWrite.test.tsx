@@ -96,4 +96,38 @@ describe("the run sheet's own conversions in a window that can no longer write",
     expect(told.filter((item) => item.command === "validate_model_operation_batch").every((item) => item.refusal.background)).toBe(true);
     expect(status.notice).toBeNull();
   });
+
+  // PR 689 round one's S2 (Astra, Gemini): the person's Queue is the person's act; a closed notice is said again.
+  it("its Queue, pressed after the fault, is the person's act, and a closed notice is said again", async () => {
+    let status: ProjectStatus = INITIAL_PROJECT_STATUS;
+    let seq = 0;
+    const told: Array<{ command: string; refusal: CannotWriteRefusal }> = [];
+    let last = "";
+    subscribeWindowCannotWrite((fact, refusal) => {
+      told.push({ command: last, refusal });
+      status = cannotWriteTold(status, windowCannotWriteNotice(fact.sentence), null, refusal.first, refusal.background, ++seq, 0);
+    });
+    invokeMock.mockImplementation((command: string) => {
+      last = command;
+      throw { code: "INVALID_REQUEST", message: `INGRESS-RAW-BODY-REQUIRED: send \`${command}\`'s arguments as raw UTF-8 JSON bytes.` };
+    });
+    await invokeWithIngress("save_local_project", { request: {} }, { act: true }).catch(() => undefined);
+    status = noticeClosed(status, status.notice!.seq);
+    expect(status.notice).toBeNull();
+    render(<Harness basis={model()} />);
+    fireEvent.change(screen.getByLabelText("Run sheet source"), { target: { value: "invented sheet source" } });
+    const target = cell("r1", "kind");
+    act(() => target.focus());
+    fireEvent.keyDown(target, { key: "f" });
+    type("r1", "node", "node:H");
+    fireEvent.click(screen.getByTestId("run-sheet-add-row"));
+    for (const [column, text] of [["dx", "0.3"], ["od", "0.1143"], ["wall", "0.00602"], ["material", "material:steel"], ["orientation", "0 0 1"]]) type("r2", column, text);
+    const button = screen.getByTestId("run-sheet-queue");
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(told.some((item) => item.command === "validate_model_operation_batch")).toBe(true));
+    expect(told.filter((item) => item.command === "validate_model_operation_batch").every((item) => !item.refusal.background)).toBe(true);
+    expect(status.notice?.source).toBe("cannot-write");
+  });
 });
+

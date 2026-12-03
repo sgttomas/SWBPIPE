@@ -192,8 +192,9 @@ export function NativeResultsPanel({
   // RT-A4 §10.4: the native row semantics are read under the handle's held table; read under any
   // other table they are refused, as `recordedReaderRowSemantics` refuses a binding it does not read.
   const tableAgrees = sameContractBinding(custody.recordedTable ?? null, recordedTableRead);
-  const semanticsOf = (ordinals: readonly number[]): Promise<readonly RowSemanticsOutcome[]> =>
-    tableAgrees ? readNativeRowSemantics(result, ordinals) : Promise.resolve(ordinals.map(() => RECORDED_TABLE_REFUSED));
+  // `byPerson`: read for the person's own Export CSV (DEL-07-07, round one's S2), not for the table's showing.
+  const semanticsOf = (ordinals: readonly number[], byPerson = false): Promise<readonly RowSemanticsOutcome[]> =>
+    tableAgrees ? readNativeRowSemantics(result, ordinals, byPerson ? { act: true } : {}) : Promise.resolve(ordinals.map(() => RECORDED_TABLE_REFUSED));
   const tables = custody.summary.header.tables.results_panel as Json;
   // Issue 588: the page, kind filter and navigator entity are held with this view's identity (the
   // run's stored identity, else this handle's job id), never the run id distinct runs share.
@@ -297,8 +298,9 @@ export function NativeResultsPanel({
     // through the native stream: one page of rows (and its text) held here at a time.
     const groupFilter = { ...filter, family: FAMILY_BY_TITLE[title] ?? "other" };
     const pages = async function* (): AsyncGenerator<readonly ResultRowsCsvRow[]> {
-      for await (const chunk of resultRowPages(nativeQueryInvoke(result), custody.jobId, groupFilter)) {
-        const outcomes = await semanticsOf(chunk.rows.map((entry) => entry.ordinal));
+      // The person's Export CSV reads these before the native stream begins: the person's act (DEL-07-07, round one's S2).
+      for await (const chunk of resultRowPages(nativeQueryInvoke(result, { act: true }), custody.jobId, groupFilter)) {
+        const outcomes = await semanticsOf(chunk.rows.map((entry) => entry.ordinal), true);
         const chunkLabels = labelsOf(chunk.rows, outcomes);
         const rows: ResultRowsCsvRow[] = [];
         for (const { row: item } of chunk.rows) {

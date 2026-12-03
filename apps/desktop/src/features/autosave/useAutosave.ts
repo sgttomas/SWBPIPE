@@ -586,7 +586,7 @@ export function useAutosave(deps: AutosaveDeps) {
     for (const candidate of offered) {
       if (!mounted.current) return;
       // After Open, the working model is the record: nothing else is offered now.
-      if ((await offerRecord(candidate)) === "open") return;
+      if ((await offerRecord(candidate, mode === "all")) === "open") return;
     }
   }
 
@@ -597,13 +597,15 @@ export function useAutosave(deps: AutosaveDeps) {
     }
   }
 
-  async function offerRecord(candidate: RecoveryCandidate): Promise<"open" | "keep" | "discard"> {
+  /** `byPerson`: offered by the person's Recover autosave…, whose read is the person's act; the check at a session's start
+   * or after an open reads on the product's own account (round one's S1). */
+  async function offerRecord(candidate: RecoveryCandidate, byPerson: boolean): Promise<"open" | "keep" | "discard"> {
     const { entry, stored } = candidate;
     const writtenAt = formatAutosaveTime(entry.written_unix_millis);
     let record: AutosaveRecoveryPromptState["record"] = null;
     let unreadable: string | null = null;
     try {
-      const read = await readProjectAutosave(entry.file_name);
+      const read = await readProjectAutosave(entry.file_name, byPerson ? { act: true } : {});
       if (read?.outcome === "read") {
         // The open path's webview checks: the shape check and the validator.
         const shape = modelDocumentShapeDiagnostics(read.document);
