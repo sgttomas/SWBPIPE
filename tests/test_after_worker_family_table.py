@@ -107,7 +107,7 @@ PAGE = "the panel's first page and the empty-page re-read"
 TABLE = "the semantics' recorded-table agreement"
 # Each source a restated row's claim relies on beyond its own passage, mutated: (file, old, new, the rows it must name).
 COVERED = [
-    (family.NATIVE_RESULT, "  return transport(command, args);", "  return transport(command, { ...args });", {BYTES}),
+    (family.NATIVE_RESULT, "  return transport(command, args, options);", "  return transport(command, { ...args }, options);", {BYTES}),
     (family.NATIVE_RESULT, "  if (existing) return existing as Promise<T>;\n", "", {CACHE}),
     (family.NATIVE_RESULT, "  if (job.disposed) throw new Error(`${NATIVE_RESULT_DISPOSED}: ${jobId}'s native custody has ended.`);",
      "  if (job.disposed && false) throw new Error(`${NATIVE_RESULT_DISPOSED}: ${jobId}'s native custody has ended.`);", {CACHE}),
@@ -136,8 +136,8 @@ COVERED = [
     ("features/results/resultsNavigator.ts", 'export const ALL_CASES = "all";', 'export const ALL_CASES = "any";', {PAGE}),
     (family.PANEL, "  recordedTableRead = null,\n", "  recordedTableRead = undefined,\n", {TABLE}),
     ("features/results/resultReader.ts", "return (a ?? null) === null ? (b ?? null) === null :", "return (a ?? null) === null ? true :", {TABLE}),
-    (family.NATIVE_RESULT, "  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, ordinals));",
-     "  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, [...ordinals]));", {TABLE}),
+    (family.NATIVE_RESULT, "  return page(jobId, () => readResultRowSemantics(options.act ? personDetailInvoke : detailInvoke, jobId, ordinals));",
+     "  return page(jobId, () => readResultRowSemantics(options.act ? personDetailInvoke : detailInvoke, jobId, [...ordinals]));", {TABLE}),
     # Shared implementations the judge calls with other inputs than the web: their handling of the difference.
     # panelDetailFilter: the judge omits kind and selectionEntity, the panel passes null; an undefined-only default
     # kind would filter the judge's first page while the panel's stays unfiltered.

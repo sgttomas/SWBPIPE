@@ -404,7 +404,7 @@ describe("13: what the guard reads is current in the same turn the work changed"
     });
     await act(async () => { await session.project.handleSaveProject(); });
     // C (round four): a dispatched save whose reply does not verify says so, never "Saved".
-    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     expect(screen.getByTestId("toolbar-save-not-kept")).toBeInTheDocument();
     expect(note()).toBe("1 queued change not in the model");
   }, 30_000);
@@ -525,7 +525,7 @@ describe("2, rule 1: no memory of earlier writes takes a queued change out of wh
       command === "save_local_project" ? verifiedSaveReply((args.request as { model: PreviewModel }).model, [], "Saved without the queued record.") : base(command, args));
     await act(async () => { await session.project.handleSaveProject(); });
     // Not this write's own (it holds none of the records sent): the third class (PR 644).
-    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
+    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     const id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent(/^1 queued change is not in the model\./);
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));

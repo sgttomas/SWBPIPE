@@ -19,6 +19,9 @@ import type { LibraryOpenRoute } from "../../services/libraryImportService";
 import type { ModelHashEvidence, PreviewModel } from "../../types";
 import { controlRouteExport } from "../redaction-controls/redactionExportControls";
 import { useWorkspaceSession } from "../workspace/workspaceSession";
+import { WindowCannotWriteRefusal } from "../../services/nativeIngress";
+import { projectStatusWords } from "../workspace/projectOutcome";
+import { fromDiagnostics, writerUnconfirmed } from "../workspace/outcomeWords";
 import {
   MODEL_DOCUMENT_SAVE_INTENT_LABEL,
   MODEL_DOCUMENT_SAVE_ROUTE_ID,
@@ -27,6 +30,7 @@ import {
   MODEL_DOC_SAVE_INTENT_REQUIRED,
   MODEL_DOC_SAVE_RECEIPT_INVALID,
   MODEL_DOC_SAVE_VERSION_NOT_CURRENT,
+  modelDocumentSaveFailed,
   modelDocumentSaveMessage,
   modelDocumentSaveRefusalMessage,
   prepareModelDocumentSave,
@@ -303,20 +307,69 @@ describe("Save Model Document…: the native adapter", () => {
     invokeMock.mockImplementation(() => Promise.resolve(answers.shift()));
     const saved = await saveModelDocumentFile(args);
     expect(invokeMock).toHaveBeenCalledWith("save_model_document_file", args);
-    expect(modelDocumentSaveMessage(saved)).toBe(`Saved model document invented-demo-loop-01.json (${args.canonicalText.length} bytes; model hash ${args.claimedModelHash}).`);
-    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args))).toBe("Save model document cancelled; nothing was written.");
-    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args))).toBe("Save model document refused: MODEL-DOC-SAVE-HASH-MISMATCH: m");
+    expect(modelDocumentSaveMessage(saved).message).toBe(`Saved model document invented-demo-loop-01.json (${args.canonicalText.length} bytes; model hash ${args.claimedModelHash}).`);
+    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args)).message).toBe("Save model document cancelled; nothing was written.");
+    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args)).message).toBe("Save model document refused: MODEL-DOC-SAVE-HASH-MISMATCH: m");
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
     // A saved outcome without its warnings list is not read as saved.
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
   });
 
+  // DEL-07-11 REQ-011: the kind comes with the words, from the outcome: a saved file whose durability is uncertain is a
+  // done that raises a notice; a durable one is a plain done; cancelled and refused are cancelled and not done.
+  it("states the kind of each outcome with its words", () => {
+    const saved = { outcome: "saved" as const, file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: false, warnings: [] };
+    expect(modelDocumentSaveMessage({ ...saved, durability: "saved_durability_uncertain" })).toMatchObject({ kind: "done", notice: true });
+    expect(modelDocumentSaveMessage({ ...saved, durability: "durable" })).toEqual({ kind: "done", message: "Saved model document a.json (2 bytes; model hash sha256:h)." });
+    expect(modelDocumentSaveMessage({ outcome: "cancelled" }).kind).toBe("cancelled");
+    expect(modelDocumentSaveMessage({ outcome: "refused", diagnostics: [{ code: "X", path: "", message: "m" }] }).kind).toBe("not-done");
+  });
+
+  // The wording piece's third defect (Agent 0): a file the native save wrote, whose receipt names another hash ("do not
+  // rely on" it), was said "Not saved". It is written without its reply being confirmed: "Save not confirmed", the
+  // service's message the first line, its code in the code element.
+  it("tells an invalid receipt as a save not confirmed, never as not saved", () => {
+    const diagnostic = { code: MODEL_DOC_SAVE_RECEIPT_INVALID, path: "", message: "The saved file's hash sha256:other is not the session's model hash sha256:h; do not rely on a.json." };
+    const outcome = modelDocumentSaveMessage({ outcome: "refused", diagnostics: [diagnostic] });
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the model document", [diagnostic], outcome.message));
+    expect("said" in outcome && outcome.said?.code).toBe(MODEL_DOC_SAVE_RECEIPT_INVALID);
+  });
+
+  // Commit 10 (the second reader's blocking 4; Agent 0's words): a save refused INGRESS-RAW-BODY-REQUIRED may have been
+  // written by its first send: "Save not confirmed", never "Not saved"; its message the native refusal's own sentence.
+  it("tells a save refused INGRESS-RAW-BODY-REQUIRED as not confirmed, never as not saved", () => {
+    const outcome = modelDocumentSaveFailed(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes."));
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect(outcome.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes.");
+    expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("model-document", outcome.message));
+    expect("said" in outcome && outcome.said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+  });
+
+  // Round one, B3 (Agent 0's words): a save begun after the window could no longer write wrote nothing.
+  it("tells a save refused INGRESS-RAW-BODY-REQUIRED and begun after the window knew as not saved, in the certain form", () => {
+    const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes.";
+    const outcome = modelDocumentSaveFailed(new WindowCannotWriteRefusal(sentence, true));
+    expect(outcome.kind).toBe("not-done");
+    expect(projectStatusWords({ operation: "save_model_document_failed", outcome } as never)).toBe("Not saved");
+    expect("said" in outcome && outcome.said).toMatchObject({ line: "this window can no longer save or export the model, so this attempt wrote nothing.", code: "INGRESS-RAW-BODY-REQUIRED", details: [sentence] });
+    // The call that met the fault (ambiguous) keeps the unconfirmed form.
+    expect(modelDocumentSaveFailed(new WindowCannotWriteRefusal(sentence, false)).kind).toBe("unconfirmed");
+  });
+
   it("names uncertain durability", () => {
-    expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] }))
+    expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] }).message)
       .toContain("durability is uncertain");
+    // R4 (Agent 0, decisions 15, finding 11): a sync that timed out may still finish, so it is "not confirmed", never
+    // "did not complete" (the said Details carry this message word for word).
+    const uncertain = modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] });
+    expect(uncertain.message).toContain("The file was saved, but its directory sync was not confirmed; its durability is uncertain.");
+    expect(uncertain.message).not.toContain("did not complete");
     expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: false, durability: "durable",
-      warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] }))
+      warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] }).message)
       .toBe("Saved model document a.json (2 bytes; model hash sha256:h). Warnings: MODEL-LIBRARY-REF-UNRESOLVED at materials[0].provenance_record.library_ref.");
   });
 });

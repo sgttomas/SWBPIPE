@@ -2170,9 +2170,10 @@ describe("SWBPIPE desktop preview", () => {
     expect(storageCapability.telemetry_enabled).toBe(false);
     expect(storageCapability.fts5_available).toBe(false);
     const storageAudit = projectStorageAudit();
+    // DEL-07-11 REQ-011 (Agent 0): the Export MBF… dialog cancelled above is said, under its operation's name.
     expect(
       within(storageAudit).getByTestId("project-storage-summary").textContent,
-    ).toContain("operation=not_started");
+    ).toContain("operation=export_mbf_cancelled");
     expect(
       within(storageAudit).getByTestId("project-storage-summary").textContent,
     ).toContain("pending operations=0");
@@ -2247,7 +2248,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(storagePacket.deliverable_refs).toContain("DEL-12-01");
     expect(storagePacket.scope_items).toContain("SOW-050");
     expect(storagePacket.scope_items).toContain("SOW-029");
-    expect(storagePacket.summary.last_operation).toBe("not_started");
+    expect(storagePacket.summary.last_operation).toBe("export_mbf_cancelled");
     expect(storagePacket.summary.storage_mode).toBe(
       "not_persisted_this_session",
     );

@@ -209,6 +209,6 @@ export async function invokeReportPackageSave(
   prepared: Extract<PreparedReportPackageSave, { route: "ready" }>,
   isCurrent: () => boolean
 ): Promise<ReportPackageSaveRoute> {
-  const receipt = await invokeWithIngress<ReportPackageSaveReceipt>("save_report_package", prepared.args, { stillCurrent: isCurrent });
+  const receipt = await invokeWithIngress<ReportPackageSaveReceipt>("save_report_package", prepared.args, { stillCurrent: isCurrent, act: true });
   return { route: "tauri_report_package_save", receipt };
 }

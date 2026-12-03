@@ -27,6 +27,7 @@ import { canonicalSha256HexCheckedV1, checkedJsonText } from "./hashService";
 import { formatBytes, nativeInvokeError, parseResourceRefusal, parseSolveResourceGrant, ResourceUnavailableError, SOLVE_RESULT_REDUCTION_OPTIONS } from "./memoryPool";
 import { errorCode, isSolveJob, markSolveStage, noteSolveHandle, noteSolveResult, timedSolvePass } from "./solveTimeline";
 import { jsonTextKeepingNegativeZero } from "./jsonText";
+import { readSolveStartRefusal, windowCannotWrite } from "./nativeIngress";
 import {
   createNativeResult,
   forgetNativeJob,
@@ -305,6 +306,12 @@ export function describeResultTooLarge(refusal: ResultTooLarge): string {
   return `The solve finished, but its result is ${size}, above the desktop's display limit of ${limit}. The per-station result detail of this model and its load cases is too large for the desktop to display. No result is shown or kept. A solve covers every load case and combination in the model, so to come under the limit: ${SOLVE_RESULT_REDUCTION_OPTIONS}`;
 }
 
+/** The sizes a withheld stored run is said with: the run's size (its record's, where only that is over) and the limit. */
+export function storedResultWithheldSizes(withheld: StoredResultWithheld): [string, string] {
+  const runOver = withheld.analysis_run_bytes > withheld.limit_bytes && withheld.result_bytes <= withheld.limit_bytes;
+  return sizeAgainstLimit(runOver ? withheld.analysis_run_bytes : withheld.result_bytes, withheld.limit_bytes);
+}
+
 /** Plain-language reading of a project's stored run withheld at open: the
  * sizes, the cause, that the model is open and the stored run unchanged, and
  * what the person can do now. */
@@ -371,7 +378,7 @@ export const SOLVE_JOB_POLL_INTERVAL_MS = 50;
 export async function startPreviewMechanicsJob(
   model?: PreviewModel | null,
   solverMode: PreviewSolverMode = "sparse_interactive",
-  options: { custody?: "webview" | "native" } = {},
+  options: { custody?: "webview" | "native"; act?: true } = {},
 ): Promise<SolveJobStartReceipt> {
   assertPreviewSolverMode(solverMode);
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
@@ -386,6 +393,9 @@ export async function startPreviewMechanicsJob(
   // An uncaptured (unchecked) model is still sent as its JSON text and registers nothing.
   const text = capture ? checkedJsonText(capture.invocation.request.model) : JSON.stringify(model);
   let receipt: Record<string, unknown>;
+  // DEL-07-07: a start refused for its JSON body shows the window can no longer write, as an ingress refusal does
+  // (`readSolveStartRefusal`); `act`: the person's Run, not the agent's solve.
+  const begunAfter = windowCannotWrite() !== null;
   try {
     receipt = await invoke<Record<string, unknown>>(
       "start_preview_mechanics_job",
@@ -393,7 +403,7 @@ export async function startPreviewMechanicsJob(
       { headers: options.custody === "native" ? { [SOLVER_MODE_HEADER]: solverMode, [RESULT_CUSTODY_HEADER]: "native" } : { [SOLVER_MODE_HEADER]: solverMode } },
     );
   } catch (error) {
-    throw nativeInvokeError(error);
+    throw readSolveStartRefusal(error, begunAfter, options.act === true);
   }
   if (typeof receipt?.job_id !== "string" || !receipt.job_id) throw new Error("SOLVE-JOB-RECEIPT-INVALID: the native start receipt names no job.");
   if (capture) jobInvocations.set(receipt.job_id, capture);

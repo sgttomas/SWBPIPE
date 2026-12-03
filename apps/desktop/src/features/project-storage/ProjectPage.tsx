@@ -19,18 +19,25 @@ import { useSessionChrome, useSessionModel, useSessionProject } from "../workspa
  * is the store's latest, as the saved-projects list reads it (so the line and the project's row
  * agree and a refused or failed save never moves it), and a second window saving the same project
  * advances it, while this window still holds the revision it opened or saved. The index names no
- * revision, so the line never says this window's copy is that latest one. */
-export function projectSavedLine({ projectId, projectSummary, modelEdited, savedProjects }: {
+ * revision, so the line never says this window's copy is that latest one. A window not bound to a stored project whose
+ * save of this model as a project may or may not have stored it (round one, B2: the session's `saveUnconfirmed`, set by
+ * a Save or Save as New that met the ambiguous refusal, until the model is replaced) says that, in Agent 0's words; a
+ * bound project keeps its line. */
+export function projectSavedLine({ projectId, projectSummary, modelEdited, savedProjects, saveUnconfirmed = false }: {
   projectId: string;
   projectSummary: LocalProjectSummary | null;
   modelEdited: boolean;
   savedProjects: readonly LocalProjectIndexEntry[] | null;
+  saveUnconfirmed?: boolean;
 }): string {
-  if (projectSummary?.project_id !== projectId) return "Not saved as a project.";
+  if (projectSummary?.project_id !== projectId) return saveUnconfirmed ? SAVE_NOT_CONFIRMED_LINE : "Not saved as a project.";
   const listed = savedProjects?.find((entry) => entry.project_id === projectId);
   const edits = modelEdited ? "Saved project; edited in this window." : "Saved project; no edits in this window.";
   return listed ? `${edits} Latest in store: ${formatAutosaveTime(listed.updated_at_unix * 1000)}.` : edits;
 }
+
+/** Round one, B2 (Agent 0's words). */
+export const SAVE_NOT_CONFIRMED_LINE = "Save not confirmed: this model may or may not have been saved as a project.";
 
 /** The stated reason of a control disabled while a project operation owns the session. */
 const BUSY_REASON = "Another project operation or prompt is in progress.";
@@ -92,7 +99,7 @@ function useRecoverableAutosave(active: boolean, native: boolean, refreshKey: st
 export function ProjectPage({ storageRecord }: { storageRecord: ReactNode }) {
   const { model } = useSessionModel();
   const {
-    projectSummary, modelEdited, projectOperation, projectBusy, handleOpenProject, autosave, openingProject
+    projectSummary, modelEdited, projectOperation, projectBusy, handleOpenProject, autosave, openingProject, saveUnconfirmed
   } = useSessionProject();
   const { projectSessionGeneration: generation } = useSessionModel();
   // The page stays mounted, dormant, once opened; it reads the store only while it is the open page.
@@ -111,7 +118,7 @@ export function ProjectPage({ storageRecord }: { storageRecord: ReactNode }) {
       <section className="project-page-head" aria-label="This project">
         <h3 data-testid="project-page-name">{model.project.name}</h3>
         <p data-testid="project-page-saved-line">
-          {projectSavedLine({ projectId, projectSummary, modelEdited, savedProjects: saved.items })}
+          {projectSavedLine({ projectId, projectSummary, modelEdited, savedProjects: saved.items, saveUnconfirmed })}
         </p>
         {recoverable ? (
           <p className="project-page-recover" data-testid="project-page-recover-line">

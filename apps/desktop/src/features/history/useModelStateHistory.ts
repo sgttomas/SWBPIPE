@@ -58,6 +58,8 @@ import { evaluateModelDocumentLocal } from "../../services/projectService";
 import { RETIRED_PROJECT_RUNS_NOTE } from "../../services/modelSchemaVersion";
 import type { LocalProjectSummary, ModelHashEvidence, PreviewModel, ProjectEnvelopeHashEvidence } from "../../types";
 import { buildModelIndex } from "../workspace/modelIndex";
+import { PROJECT_OPERATION_COMMAND, commandWords, type ProjectCommand, type ProjectOutcome, type StatusReport } from "../workspace/projectOutcome";
+import { withoutContained, type GuardedCommand } from "../workspace/outcomeWords";
 import { enteredWhileAskedRefusal, unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
 
 export type ModelStateHistoryDeps = {
@@ -76,6 +78,9 @@ export type ModelStateHistoryDeps = {
   heldSettled?: (held: readonly number[]) => Promise<boolean | null>;
   /** What a Cancel keeps, for its sentence. */
   keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
+  /** The Project page's own telling of a guarded command's refusal (`guardRefusalOutcome`, with the Save first's own
+   * statement): History's Open State uses it (round two's finding 1). */
+  guardOutcome?: (refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesDecision["outcome"], "proceed"> }, command: GuardedCommand) => ProjectOutcome;
   /** Resolves once the session has rendered what has just changed: a refusal's sentence is composed then (rule b). */
   afterRender?: () => Promise<void>;
   /** Takes the session's project operation as kind "history", so the quit question names it (D F6). */
@@ -99,7 +104,7 @@ export type ModelStateHistoryDeps = {
   /** W-17 recovery export: offers to save a stored document the open refused
    * for lacking `project.units` to a file, as stored (the Save Model Document
    * dialog's intent first). False when nothing was offered (the session is busy). */
-  requestStoredDocumentExport?: (target: StoredDocumentExportTarget, report: (message: string, operation: string) => void) => boolean;
+  requestStoredDocumentExport?: (target: StoredDocumentExportTarget, report: StatusReport) => boolean;
 };
 
 /** Why a received snapshot that does not hash to its state's stored model hash is
@@ -137,7 +142,19 @@ export type ProjectBinding = {
  * the store may hold the write, so nothing says it was not saved; it could not be confirmed. */
 export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean;
   /** C (round four): a copy written and not taken up, named by the id it asked for, with what happened. */
-  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed" } };
+  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed"; sentAt: number } };
+
+/** History's line for a command's whole outcome, in the band's form (Agent 0, decisions 21: round two's findings 1 and 4):
+ * "<lead>: <first line> <CODE>", its Details the statement's paragraphs word for word (a paragraph contained in another
+ * shown once); a cancelled or done outcome without a statement keeps its message. */
+export function historyTold(command: ProjectCommand, outcome: ProjectOutcome): { message: string; details: string | null } {
+  if (outcome.kind === "progress" || outcome.kind === "notice" || !("said" in outcome) || !outcome.said || outcome.kind === "done") return { message: outcome.message, details: null };
+  const said = outcome.said;
+  const lead = commandWords(command, outcome.kind);
+  const message = `${lead ?? ""}${lead && said.line ? ": " : ""}${said.line || (lead ? "." : "")}${said.code ? ` ${said.code}` : ""}`;
+  const details = withoutContained(said.details).join(" ");
+  return { message: message.trim() === "" ? outcome.message : message, details: details === "" ? null : details };
+}
 
 /** The prerequisite save landed but did not leave a confirmed stored copy (its reply did not verify). */
 export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";
@@ -159,10 +176,11 @@ export function copyNotTakenUpSentence(kind: "state" | "run" | "handoff", notTak
     ? `the save sent a new project${named}, and ${COPY_NOT_TAKEN_UP_WHY.unconfirmed}, so this window did not take it up`
     : `the save wrote a new project${named}, and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}`;
   // The hand off's prerequisite save (reader K's note): its refusal opens "Save handoff refused: ", so the clause is bare.
-  if (kind === "handoff") return `${what}; the working model's project still has no stored copy, and no basis state and no package were saved.`;
+  // Agent 0 (decisions 15, finding 7): what is known, the window's own confirmed copy, never the store's.
+  if (kind === "handoff") return `${what}; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.`;
   return kind === "state"
-    ? `Not saved: ${what}; the working model's project still has no stored copy, and the model state was not saved.`
-    : `Not recorded: ${what}; the solved project still has no stored copy, and the run was not recorded.`;
+    ? `Not saved: ${what}; this window holds no confirmed stored copy of the project, so the model state was not saved.`
+    : `Not recorded: ${what}; this window holds no confirmed stored copy of the project, so the run was not recorded.`;
 }
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };
@@ -518,13 +536,19 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const { outcome: guarded, stake, detail, opened, held } = await depsRef.current.confirmReplacingEdits({
+    const decision = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
+    const { outcome: guarded, stake, detail, opened, held } = decision;
     if (guarded !== "proceed") {
       await depsRef.current.afterRender?.();
-      const said = unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail, opened);
-      setHistoryMessage(said);
+      // Round two's finding 1: told as the Project page tells a guarded command (the Save first's own statement, its
+      // code and Details), never the after-dispatch detail alone.
+      const told = depsRef.current.guardOutcome
+        ? historyTold("open", depsRef.current.guardOutcome("Not opened", { ...decision, outcome: guarded }, "open-state"))
+        : { message: unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail, opened), details: null };
+      const said = told.message;
+      setHistoryMessage(said, told.details);
       setHistoryOperation("open_state_cancelled");
       // Repair e: a held change is said as waiting until handed over, then as added or not (while still the message).
       if (guarded === "entered-while-asked") void depsRef.current.heldSettled?.(held ?? []).then((added) => {
@@ -599,8 +623,11 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     const target = refusedStateExport;
     const request = depsRef.current.requestStoredDocumentExport;
     if (!target || !request || target.projectId !== depsRef.current.currentModel.current?.project.id) return false;
-    return request(target, (message, operation) => {
-      setHistoryMessage(message);
+    // The history line is not the project status: the command's ownership of it is not read here.
+    // The whole outcome, not its message (round two's finding 4): an unconfirmed write is said as one.
+    return request(target, (_owner, operation, outcome) => {
+      const told = historyTold(PROJECT_OPERATION_COMMAND[operation], outcome);
+      setHistoryMessage(told.message, told.details);
       setHistoryOperation(operation);
     });
   }

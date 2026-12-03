@@ -12,6 +12,7 @@
 // (`MBF_IMPORT_ASSUMPTIONS`). The engine's message texts and assumption sentences are not carried. Nothing here
 // transmits anything (F-PIP-1).
 import type { ModelFileDiagnostic } from "../model-file/modelDocumentShape";
+import { failureCode } from "../workspace/outcomeWords";
 
 // -- Codes ------------------------------------------------------------------------------------------------------------
 
@@ -442,7 +443,11 @@ export function adoptCapture(reviewed: Extract<MbfImportReviewOutcome, { outcome
 /** A failed invoke as a diagnostic: an ingress code it names, or the import's own failure. */
 export function importFailureDiagnostic(error: unknown): MbfImportDiagnostic {
   const text = error instanceof Error ? error.message : String(error);
-  const code = /\b(INGRESS-[A-Z-]+|MBF-[A-Z0-9-]+)\b/.exec(text)?.[1] ?? MBF_IMPORT_FAILED;
+  // R2: the code read only where the refusal puts it (at its start, after the transport's own prefix), never searched for
+  // in the text; the message stays the product's text for it (`importCodeText`, the boundary `productDiagnostics` keeps).
+  // (The dialog also hands over a bare code, "MBF-IMPORT-WORKER-PROTOCOL": the whole text is then the code.)
+  const read = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/.test(text) ? text : failureCode(text);
+  const code = read && /^(INGRESS-|MBF-)/.test(read) ? read : MBF_IMPORT_FAILED;
   return { code, path: "", message: importCodeText(code) };
 }
 

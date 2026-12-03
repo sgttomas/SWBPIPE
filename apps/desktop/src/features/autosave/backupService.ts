@@ -16,7 +16,7 @@ export type BackupWriteOutcome =
 /** Only the native chooser supplies the folder. Intent covers copying private
  * project models to that local folder; no model or path is sent by the webview. */
 export function configureProjectBackup(enabled: boolean, backupKeep: number | null, explicitLocalPrivateIntent: boolean): Promise<BackupSettingsOutcome> {
-  return invokeWithIngress<BackupSettingsOutcome>("configure_project_backup", { enabled, backupKeep, explicitLocalPrivateIntent });
+  return invokeWithIngress<BackupSettingsOutcome>("configure_project_backup", { enabled, backupKeep, explicitLocalPrivateIntent }, { act: true });
 }
 
 /** Called after a verified Save Local Project response. The native worker reads

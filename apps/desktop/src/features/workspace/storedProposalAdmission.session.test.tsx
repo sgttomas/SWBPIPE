@@ -413,7 +413,11 @@ describe("the notice at the write's commit, while the session moved on (issue 51
     expect((await openLocalProject(model.project.id))!.proposal).toBeNull();
   });
 
-  it("adds the Replace's sentence to a close refused while it was written, and hides neither", async () => {
+  // DEL-07-11 REQ-011 (Agent 0, round three, reader E 1): the write's late outcome is published while its command owns the
+  // status. A close the person kept waiting at, while it was written, is that command's own cancel (no statement), and
+  // does not change the owner: the save's outcome, with the Replace's sentence, replaces "Window not closed: …" as the
+  // status. (Before round three it was added to that line, which stayed as the status after the save had ended.)
+  it("takes the status with the Replace's sentence after a close kept waiting while it was written", async () => {
     const { result } = await readySession();
     const model = await storedWith(result.current.model.model!, "project:issue-519-r2-replace-close", UNADMITTED);
     await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
@@ -436,10 +440,10 @@ describe("the notice at the write's commit, while the session moved on (issue 51
     write.release();
     await act(async () => { await pending; });
     expect((await openLocalProject(model.project.id))!.proposal).toBeNull();
-    expect(result.current.project.projectMessage).toContain(refusal);
+    expect(result.current.project.projectMessage).not.toContain(refusal);
     expect(result.current.project.projectMessage).toContain(storedProposalSentence(notice.notice, "replaced"));
     expect(result.current.project.projectMessage).not.toContain(OPEN_SENTENCE);
-    expect(result.current.project.projectOperation).toBe("close_kept_waiting");
+    expect(result.current.project.projectOperation).toBe("save");
   });
 
   it("is cleared by New Local Project's confirmed Replace that lands after a selection change", async () => {

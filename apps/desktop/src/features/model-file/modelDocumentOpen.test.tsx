@@ -242,10 +242,10 @@ describe("File > Open Model Document…", () => {
       "Open model document refused (request.json): MODEL-FILE-SHAPE at data_boundary: data_boundary is missing (object required)."
     ));
     expect(screen.getByTestId(demoRow)).toBeInTheDocument();
-    const before = screen.getByTestId("local-project-message").textContent;
     fireEvent.click(screen.getByTestId("open-model-document"));
     await waitFor(() => expect(invokeMock.mock.calls.filter(([command]) => command === "open_model_document_file")).toHaveLength(3));
-    expect(screen.getByTestId("local-project-message").textContent).toBe(before);
+    // DEL-07-11 REQ-011 (Agent 0): the chooser's cancel is said; the session is as it was.
+    await waitFor(() => expect(screen.getByTestId("local-project-message").textContent).toBe("Open model document cancelled; nothing was opened."));
     expect(screen.getByTestId(demoRow)).toBeInTheDocument();
   });
 });

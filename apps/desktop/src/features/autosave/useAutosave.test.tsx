@@ -34,6 +34,8 @@ import { formatAutosaveTime } from "./autosaveRecovery";
 import { autosaveSlot, type AutosaveEntry, type AutosaveReadOutcome, type AutosaveSettingsRead, type AutosaveWriteOutcome } from "./autosaveService";
 import type { BackupSettingsOutcome, BackupWriteOutcome } from "./backupService";
 import { AUTOSAVE_OFF_NOTICE, useAutosave, type AutosaveDeps, type AutosaveSession } from "./useAutosave";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
+import { invokeWithIngress, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal } from "../../services/nativeIngress";
 
 const DEMO = demoModel as unknown as PreviewModel;
 const OTHER_ID = "project:invented-autosave-older";
@@ -140,7 +142,7 @@ function Harness({ deps, expose }: { deps: AutosaveDeps; expose: (session: Autos
   );
 }
 
-function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean; unapplied?: string } | null } = {}) {
+function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean; unapplied?: string } | null; lateBackup?: AutosaveDeps["lateBackup"] } = {}) {
   const edited = { current: options.edited ?? true };
   const busy = { current: options.busy ?? false };
   const modelHash = { value: DEMO_HASH } as ModelHashEvidence;
@@ -157,7 +159,8 @@ function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ c
     projectSessionBusy: () => busy.current || (options.blockers ?? []).some((blocker) => blocker.current),
     holdModal: () => { holds.taken += 1; let done = false; return () => { if (!done) { done = true; holds.released += 1; } }; },
     workingModel: () => options.working === undefined ? { name: "Working invented model", edited: true } : options.working,
-    openAutosave
+    openAutosave,
+    ...(options.lateBackup ? { lateBackup: options.lateBackup } : {})
   };
   let session: AutosaveSession | null = null;
   const view = render(<Harness deps={deps} expose={(value) => { session = value; }} />);
@@ -301,6 +304,30 @@ describe("the autosave timer", () => {
     await advance(10_000);
     expect(status()).toHaveTextContent(`Autosaved at ${formatAutosaveTime(WRITTEN + 1000)}.`);
     expect(calls("write_project_autosave")).toHaveLength(3);
+  });
+
+  // DEL-07-07 (Agent 0's decision and words): once the window's IPC has fallen back, its writes are refused
+  // INGRESS-RAW-BODY-REQUIRED; the line takes the short form, and the native sentence stays in its title.
+  it("after the window can no longer write, says the short form with the native sentence in its title, as a background refusal", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const told: CannotWriteRefusal[] = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    native({ write: () => Promise.reject({ code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes." }) });
+    mount();
+    await advance(0);
+    await advance(5 * MINUTE);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(status()).not.toHaveTextContent("INGRESS-RAW-BODY-REQUIRED");
+    // The line gives way in the toolbar (Agent 0's item (d)): its title holds the line whole, then the native sentence.
+    // Word for word, as Details carry the service's sentence (PR 687's R1): the command's name keeps its backticks.
+    expect(status()).toHaveAttribute("title", `${AUTOSAVE_CANNOT_WRITE} INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send \`write_project_autosave\`'s arguments as raw UTF-8 JSON bytes.`);
+    expect(status()).toHaveAttribute("aria-description", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.");
+    expect(windowCannotWrite()?.command).toBe("write_project_autosave");
+    expect(told).toEqual([{ first: true, background: true }]);
+    // Its retry: the same short form, still a background refusal.
+    await advance(5_000);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(told).toEqual([{ first: true, background: true }, { first: false, background: true }]);
   });
 });
 
@@ -1086,7 +1113,9 @@ describe("opt-in backups", () => {
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
     expect(calls("write_project_backup").map(([, args]) => args)).toEqual([{ projectId: DEMO.project.id, expectedModelHash: DEMO_HASH }]);
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup not written: BACKUP-FULL: No space left.");
+    // K5 (Agent 0): the short line; the outcome's file and diagnostics are its title.
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-written"]);
+    expect(screen.getByTestId("backup-status")).toHaveAttribute("title", "Saved. Backup not written: BACKUP-FULL: No space left.");
     expect(calls("save_local_project")).toHaveLength(0);
   });
 
@@ -1108,10 +1137,36 @@ describe("opt-in backups", () => {
     const view = mount();
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup copy not verified: invented.swbpipe-backup.json");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-verified"]);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toContain("Saved. Backup copy not verified: invented.swbpipe-backup.json");
     state.backup = async () => { throw new Error("invented IPC response loss"); };
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup outcome unknown:");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE.unknown);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: invented IPC response loss");
+  });
+
+  // Commit 16 (the lane's decision, under R1): the backup line's title and accessible description carry a native sentence
+  // word for word, its backticks kept.
+  it("the backup line's title keeps a native sentence's backticks", async () => {
+    const state = native({ backup: async () => ({ outcome: "unverified", file_name: "invented.swbpipe-backup.json", model_hash: DEMO_HASH, creation: "created", diagnostics: [] }) });
+    const view = mount();
+    await waitFor(() => expect(view.session().settings).not.toBeNull());
+    state.backup = async () => { throw new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes."); };
+    await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes.");
+  });
+
+  // The wording piece's second defect (Agent 0): a reply with creation "existing" reports a copy already there; its
+  // notice said "was written but could not be verified", which the reply does not report.
+  it("tells an unverified backup that already existed as already there, never as written", async () => {
+    native({ backup: async () => ({ outcome: "unverified", file_name: "invented.swbpipe-backup.json", model_hash: DEMO_HASH, creation: "existing", diagnostics: [{ code: "BACKUP-DURABILITY-UNVERIFIED", path: "", message: "The existing copy is not verified." }] }) });
+    const told: Array<{ line: string; said: ReturnType<typeof backupNotice> }> = [];
+    const view = mount({ lateBackup: (line, said) => { told.push({ line, said }); } });
+    await waitFor(() => expect(view.session().settings).not.toBeNull());
+    await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => false, 1, "Invented loop"); });
+    expect(told).toHaveLength(1);
+    expect(told[0].said).toEqual(backupNotice("already-there", "Invented loop", "BACKUP-DURABILITY-UNVERIFIED", [told[0].line]));
+    expect(told[0].line).not.toMatch(/was written/);
   });
 
   it("preserves and explains a preexisting finite preference without treating it as active retention", async () => {
@@ -1122,5 +1177,43 @@ describe("opt-in backups", () => {
     expect(calls("configure_project_backup")).toHaveLength(0);
     expect(calls("write_project_backup")).toHaveLength(0);
     expect(calls("discard_project_autosave")).toHaveLength(0);
+  });
+});
+
+// DEL-07-07, PR 689 round one's S1 (Astra; Agent 0): the record offered at a session's start is read on the product's
+// own account, so a refusal of that read after the fault leaves a closed notice closed; Recover autosave…'s read is the
+// person's act.
+describe("the recovery read after the window can no longer write", () => {
+  it("is the product's own at the session's start, and the person's act under Recover autosave…", async () => {
+    native({ entries: [entry(DEMO_SLOT, WRITTEN, DEMO_HASH)] });
+    const base = invokeMock.getMockImplementation()!;
+    let release!: (value: unknown) => void;
+    const held = new Promise((resolve) => { release = resolve; });
+    let holdListing = true;
+    invokeMock.mockImplementation((command: string, ...rest: unknown[]) => {
+      if (command === "list_local_projects" && holdListing) { holdListing = false; return held; }
+      if (command === "read_project_autosave") throw { code: "INVALID_REQUEST", message: `INGRESS-RAW-BODY-REQUIRED: send \`${command}\`'s arguments as raw UTF-8 JSON bytes.` };
+      return (base as (...args: unknown[]) => unknown)(command, ...rest);
+    });
+    const told: Array<{ background: boolean; first: boolean }> = [];
+    const view = mount();
+    await waitFor(() => expect(calls("list_local_projects")).toHaveLength(1));
+    // The fault, met by another call while the start's check waits on its listing.
+    invokeMock.mockImplementationOnce(() => { throw { code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes." }; });
+    await invokeWithIngress("save_local_project", { request: {} }, { act: true }).catch(() => undefined);
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    await act(async () => { release([]); });
+    await waitFor(() => expect(calls("read_project_autosave")).toHaveLength(1));
+    await waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toEqual({ first: false, background: true });
+    // The unreadable record is offered; the person keeps it.
+    fireEvent.click(await screen.findByTestId("autosave-recovery-keep"));
+    // Recover autosave…: the person's act.
+    let recovered: Promise<void> = Promise.resolve();
+    act(() => { recovered = view.session().recoverAutosave(); });
+    await waitFor(() => expect(calls("read_project_autosave")).toHaveLength(2));
+    expect(told.at(-1)).toEqual({ first: false, background: false });
+    fireEvent.click(await screen.findByTestId("autosave-recovery-keep"));
+    await act(async () => { await recovered; });
   });
 });

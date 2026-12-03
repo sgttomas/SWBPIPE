@@ -1,8 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { enterModalLayer, holdFocusOnBackdrop } from "./modalLayers";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
-import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { subscribeWindowCannotWriteStore, windowCannotWrite } from "../../services/nativeIngress";
+import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedStakeSentences, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+
+/** Round one's B1 (Agent 0's words): in place of " Its edits since the last save are not saved." where the window can no
+ * longer save. */
+const CANNOT_SAVE_EDITS = " This window can no longer save, so any of its edits not already saved or autosaved cannot be saved from it.";
 
 /** A modal dialog is open: a closed prompt's deferred focus return must not take focus from it. */
 function anotherModalOpen(): boolean {
@@ -67,6 +72,9 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   // per prompt (its `choose` is the same for as long as it is open).
   const choose = prompt?.choose ?? null;
   const opener = prompt?.opener ?? null;
+  // DEL-07-07, round one's B1 (Agent 0): read at each render, so a fault that arrives while the prompt is open changes it.
+  // A window that can no longer write offers no save, and says nothing of what a save would keep.
+  const cannotSave = useSyncExternalStore(subscribeWindowCannotWriteStore, windowCannotWrite, windowCannotWrite) !== null;
   useLayoutEffect(() => {
     if (!choose) return;
     const returnFocus = focusReturn(opener);
@@ -111,13 +119,16 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   // Nothing at stake any longer (work that was at stake went away while the prompt was open): it says so
   // and offers only Cancel and the command itself.
   const nothing = !unapplied && !prompt.edited;
-  const queued = queuedChangesSentence(work.queuedChanges);
-  const refused = work.refused.map((group) => refusedSentence(group));
-  const rows = draftedRowsSentence(work.runSheetRows);
-  const editedRows = editedRowsSentence(work.runSheetEditedRows);
+  // The queued sentence, then one paragraph per reason the reopen will refuse (none in a window that can no longer save,
+  // where the queued sentence counts them: DEL-07-07, round two's S3).
+  const { queued, refused } = queuedStakeSentences(work, true, cannotSave);
+  const rows = draftedRowsSentence(work.runSheetRows, true, cannotSave);
+  const editedRows = editedRowsSentence(work.runSheetEditedRows, cannotSave);
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
-  // drafted row.
-  const offerSave = saveKeepsSomething(prompt.edited, work);
+  // drafted row. Where a save would keep something, the third button keeps its "… without saving" label even when the
+  // window can no longer save (Agent 0), though no save is offered then.
+  const saveWouldKeep = saveKeepsSomething(prompt.edited, work);
+  const offerSave = saveWouldKeep && !cannotSave;
   // What the third button gives up, said in its own paragraph where a save is offered.
   const without = offerSave ? withoutSavingSentence(prompt.edited, work) : "";
   // What a save does not keep is said in its paragraphs, which describe the Save button.
@@ -127,9 +138,11 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   const command = prompt.verb.split(" ")[0];
   const Command = `${command.charAt(0).toUpperCase()}${command.slice(1)}`;
   const third = nothing ? `${prompt.verb.charAt(0).toUpperCase()}${prompt.verb.slice(1)}`
-    : offerSave ? `${Command} without saving`
+    : saveWouldKeep ? `${Command} without saving`
     : `Discard ${one ? "it" : "them"} and ${prompt.verb}`;
   const title = nothing ? "Nothing is at stake now"
+    // Agent 0: wherever the model is edited, in a window that can no longer save.
+    : cannotSave && prompt.edited ? "This window can no longer save"
     : !unapplied ? "The working model has unsaved edits"
     : prompt.edited ? "Unsaved edits, and entered work not yet in the model"
     : "Entered work is not yet in the model";
@@ -146,9 +159,9 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
       >
         <h2 id="unsaved-changes-title">{title}</h2>
         <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
-          <p>{effect}{prompt.edited ? " Its edits since the last save are not saved." : nothing ? " Nothing entered would be lost." : ""}</p>
+          <p>{effect}{prompt.edited ? (cannotSave ? CANNOT_SAVE_EDITS : " Its edits since the last save are not saved.") : nothing ? " Nothing entered would be lost." : ""}</p>
           {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
-          {refused.map((sentence, index) => <p key={sentence} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
+          {refused.map((sentence, index) => <p key={`refused-${index}`} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
           {rows ? <p id="unsaved-changes-rows" data-testid="unsaved-changes-rows">{rows}</p> : null}
           {editedRows ? <p id="unsaved-changes-edited-rows" data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
           {without ? <p data-testid="unsaved-changes-without">{without}</p> : null}

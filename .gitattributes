@@ -13,3 +13,7 @@ validation/evidence/reproduction/REPRO_DEL0904_*/stderr/*.txt -diff -merge -text
 
 # Shipped startup diagnostic fixtures bind generated P7 hashes to committed bytes.
 validation/platform/windows_runner_startup_probe/fixtures/*.json -text
+
+# Owner-supplied validation references are bound by SHA-256 in their README
+# and in validation/qualification/capability_inventory.json.
+docs/references/validation-programme/*_plan.md -text

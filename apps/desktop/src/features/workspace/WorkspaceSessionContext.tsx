@@ -42,6 +42,13 @@ export function useOptionalSessionResults(): WorkspaceSession["results"] | null 
   return useContext(WorkspaceSessionContext)?.results ?? null;
 }
 
+/** The native sentence behind an edit line's short form (DEL-07-07, round one's B5), for the line's title and accessible
+ * description: the Apply Operations panel's and the batch review's; null outside a session (a panel rendered on its own). */
+export function useOptionalEditLineTitles(): Readonly<{ operation: string | null; batch: string | null }> | null {
+  const operations = useContext(WorkspaceSessionContext)?.operations;
+  return operations ? { operation: operations.operationMessageTitle, batch: operations.batchMessageTitle } : null;
+}
+
 export function useSessionOperations(): WorkspaceSession["operations"] {
   return useWorkspaceSessionContext().operations;
 }

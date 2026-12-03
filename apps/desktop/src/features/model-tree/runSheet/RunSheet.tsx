@@ -323,7 +323,8 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
       const model = basis;
       const hash = await computeModelHash(model);
       if (!hash) throw new Error("The current model hash is unavailable.");
-      const outcome = await validateOperationBatch(model, build.batch, hash);
+      // The person's Queue (DEL-07-07: the person's act); the sheet's timed check is the product's own.
+      const outcome = await validateOperationBatch(model, build.batch, hash, { act: true });
       if (outcome.validation.batch_validation_status !== "passed" || outcome.simulation_disposition === "rolled_back_no_model_published") {
         store.update((current) => applySessionEvent(current, { type: "refused", batchId, key: "", outcome }));
         const refusedRow = build.rows.find((row) => mapOutcomeToRows(outcome, build).get(row.key)?.status === "refused");

@@ -228,7 +228,7 @@ describe("Rule 1, attacked: a queued change that exists is asked about, whatever
       overlayHost(async (command, args, next) => command === "save_local_project" ? { ...(await next() as object), editor_intents: [], project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } } : next());
       await save();
       // C (round four): a dispatched write whose reply does not verify is never said to be saved.
-      expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+      expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     } },
     { name: "after a save by another writer (the store holds none of it)", prepare: async () => {
       queueChange(1);
@@ -660,7 +660,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     await save();
     // Not this write's own (its records are not the two sent): the third class (PR 644; the sentence for changes "not
     // confirmed saved" was removed, reached by no write).
-    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
+    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
   }, 30_000);
 
   it("F7: the storage-conflict dialog opened from a cell editor: Cancel returns focus to the cell, never the body", async () => {

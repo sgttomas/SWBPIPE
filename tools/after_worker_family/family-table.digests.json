@@ -1,7 +1,7 @@
 {
   "bytesInvoke (the byte responses' delivery guard: bytes or text)": {
-    "sha256": "23b183f92f80812f5bd1b1001d664e6cd6664fa8e1a3cf7e7882072c29cdbf56",
-    "source": "services/nativeResult.ts: bytesInvoke; with services/nativeResult.ts: `send`"
+    "sha256": "cd9faeed4c1a155c35865a796ed9d935227e501f46cef29c719a1b472eda0d28",
+    "source": "services/nativeResult.ts: bytesInvoke; with services/nativeResult.ts: `bytesInvokeAs`; with services/nativeResult.ts: `send`"
   },
   "cached (the reading cache)": {
     "sha256": "aae5d8f02a2c6c6d38ee2ff3d4e272de74a476250c438051d22b913568728328",
@@ -24,7 +24,7 @@
     "source": "services/previewService.ts: nativeRegistrationHolds; with services/previewService.ts: `hasNativeMechanicsInvocation`; with services/nativeResult.ts: `isNativeResult`"
   },
   "readNativeFreshResult (its order of reads)": {
-    "sha256": "0d9dbeeae8ed3a2fba5ab1c891d6362ac0ea59acfc9caa716cc359a4c3ca8525",
+    "sha256": "1163a72f94f39c9a31bbc029acec66010398ba831f9604fdc091dda78e53f60f",
     "source": "services/previewService.ts: readNativeFreshResult; with services/nativeResult.ts: `readNativeRouteHeader`; with services/previewService.ts: `readNativeStanding`; with services/previewService.ts: `presentedStanding`; with services/nativeResult.ts: `queryNativeRecovery`; with services/resultDetail.ts: `queryResultSourceRecovery`; with services/nativeIngress.ts: `invokeWithIngress`"
   },
   "readNativeSummary's text refusal": {
@@ -44,8 +44,8 @@
     "source": "features/results/NativeResultsPanel.tsx: from `let read = await readWholePage(result, filter, pageIndex * pageSize, pageSize, sortOrder);` through the line holding `const outcomes = read.rows.length ? await semanticsOf(`, holding `if (read.rows.length === 0 && read.total > 0) {`; with features/results/NativeResultsPanel.tsx: from `const [filterText, setFilterText] = useState(\"\");` through the line holding `}), [filterText, familyFilter, activeFrame, activeCase, kindFilter, selectionOnly, selectionEntityId]);`; with features/results/NativeResultsPanel.tsx: `readWholePage`; with services/nativeResult.ts: `queryNativeRows`; with services/resultDetail.ts: `queryResultRows`; with services/resultDetail.ts: `panelDetailFilter`; with features/results/ResultsPanel.tsx: `ALL_FRAMES`; with features/results/resultsNavigator.ts: `ALL_CASES`"
   },
   "the semantics' recorded-table agreement": {
-    "sha256": "a0bcabc3a2dfca33051b97b8f042b4dccb6dcaa29346e5f62d3fcbecac642c65",
-    "source": "features/results/NativeResultsPanel.tsx: from `const tableAgrees = sameContractBinding(` through the line holding `tableAgrees ? readNativeRowSemantics(result, ordinals)`; with features/results/NativeResultsPanel.tsx: the line holding `recordedTableRead = null`; with features/results/resultReader.ts: `sameContractBinding`; with services/nativeResult.ts: `readNativeRowSemantics`"
+    "sha256": "060310d5bf7f9aa2c427d75e76d239f668ad5df42f71e8856eb77b35651aceab",
+    "source": "features/results/NativeResultsPanel.tsx: from `const tableAgrees = sameContractBinding(` through the line holding `tableAgrees ? readNativeRowSemantics(result, ordinals,`; with features/results/NativeResultsPanel.tsx: the line holding `recordedTableRead = null`; with features/results/resultReader.ts: `sameContractBinding`; with services/nativeResult.ts: `readNativeRowSemantics`"
   },
   "the session gates 1 and 2": {
     "sha256": "f946389be05175803e8f00b14ab2a28a3e53a7cbfd45bde247da4d2865e87611",
@@ -64,7 +64,7 @@
     "source": "features/workspace/workspaceSession.ts: from `if (jsonTextKeepingNegativeZero(manifest.manifest.model_basis.model_payload) !== nativeCustody(output).binding.standingModelText) {` to the end of its block, holding `SOLVE-NATIVE-STANDING-MODEL-MISMATCH`"
   },
   "validateNativeReaders": {
-    "sha256": "c0ca702150da72c370b21e2d5d07d8829d7dafbd1bb01d2780aad1bdd3c33deb",
+    "sha256": "59da148b6f791550669b72f2d48838310a8d3b285a18c33a550f1c8ef3191a8f",
     "source": "services/previewService.ts: validateNativeReaders; with services/nativeResult.ts: `readNativeValidation`; with services/nativeIngress.ts: `invokeWithIngress`"
   }
 }

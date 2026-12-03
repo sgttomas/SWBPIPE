@@ -705,7 +705,9 @@ button:focus-visible {
   flex-direction: column;
   gap: 10px;
   width: min(760px, calc(100vw - 36px));
-  max-height: min(720px, calc(100vh - 120px));
+  /* Its top reaches up to the toolbar's foot at most; never over the outcome band beneath it, measured to the band's foot
+     (DEL-07-11 REQ-011; the toolbar's foot when no band is shown). */
+  max-height: min(720px, calc(100vh - 120px + var(--layout-toolbar) - var(--layout-outcome-band-bottom, var(--layout-toolbar))));
   overflow: auto;
   padding: 12px;
   border: 1px solid #aeb9b3;
@@ -4282,6 +4284,46 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-toolbar-identity > .shell-project-name { flex-shrink: 1; min-width: 4em; }
 .app-shell .shell-toolbar-identity > .shell-autosave-status { flex-shrink: 1; min-width: 2em; }
 .app-shell .shell-project-status { flex: 0 1 auto; min-width: 2em; max-width: 260px; color: var(--ui-text); }
+/* DEL-07-11 REQ-011 (Agent 0's item (d)): the status beside the name is a short word and is never cut; the name and the
+   autosave line give way to it (the launch at 1280 drew "Save not c…" in 84 px of 106, and "Saved" in 28 of 32). A
+   command's own sentence shown while it runs keeps the 260 px bound and its title. */
+.app-shell .shell-toolbar-identity > .shell-project-status { flex-shrink: 0; }
+/* DEL-07-11 REQ-011: an outcome not done or not confirmed reads in the error ink beside the project's name. */
+.app-shell .shell-project-outcome[data-outcome="not-done"], .app-shell .shell-project-outcome[data-outcome="unconfirmed"] { color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
+/* The band under the toolbar: across the window, in the page's flow (it pushes the page down and never covers the
+   inspector or the view controls); its sentence wraps at any width. */
+.app-shell .shell-outcome-band {
+  flex: 0 0 auto; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4); color: var(--ui-text); background: var(--ui-info-surface);
+  border-bottom: 1px solid var(--ui-info-border); font-size: var(--type-size-body);
+}
+.app-shell .shell-outcome-band[data-alert="true"] { background: var(--ui-error-surface); border-bottom-color: var(--ui-error-border); }
+.app-shell .shell-outcome-band-text { flex: 1 1 32ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
+/* DEL-07-11 REQ-011 (repair 5): a notice joined beneath a notice of a write, in the same region, on its own line. */
+.app-shell .shell-outcome-band-part { display: block; }
+/* Repair 6: the notice region's bound. Six lines of body text and the band's own padding and border (117px): three parts
+   of up to two lines each show without scrolling at 1280 wide; beyond that the region scrolls within it, its Close held
+   in view at the top. The band's foot, which the overlays below the toolbar measure, is then at most the toolbar's foot
+   plus the statement plus this bound. */
+.app-shell .shell-outcome-band[data-testid="project-notice-band"] {
+  max-height: calc(6 * var(--type-lineHeight-body) + 2 * var(--space-2) + 1px);
+  overflow-y: auto;
+}
+.app-shell .shell-outcome-band[data-testid="project-notice-band"] > .shell-outcome-band-close { position: sticky; top: 0; }
+.app-shell .shell-outcome-band[data-testid="project-notice-band"]:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.app-shell .shell-outcome-band-lead { color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
+/* The refusal's code at the end of the first line: plain, selectable text, quieter than the sentence (Agent 0). */
+.app-shell .shell-outcome-band-code { color: var(--ui-muted); font-size: var(--type-size-caption); user-select: text; white-space: nowrap; }
+.app-shell .shell-outcome-band-details { flex: 0 1 auto; min-width: 0; max-width: 100%; order: 1; }
+/* The commit 13 repair (launched at 1280, N1 with Details open): an open Details takes a row of its own BELOW, so Close
+   keeps its place on the first row, beside the first line, and its sticky top holds it inside the region's visible box
+   at every scroll position. Before, Close wrapped below Details, outside the bounded region, where sticky could not
+   reach it. */
+.app-shell .shell-outcome-band-details[open] { flex: 1 0 100%; order: 3; }
+.app-shell .shell-outcome-band-details > summary { cursor: pointer; }
+.app-shell .shell-outcome-band-details > p { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
+.app-shell .shell-outcome-band-close { order: 2; align-self: flex-start; flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-control); color: var(--ui-text); background: var(--ui-surface); cursor: pointer; }
+.app-shell .shell-outcome-band-close:focus-visible, .app-shell .shell-outcome-band-details > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .app-shell .shell-toolbar-identity > .shell-at-stake { flex: 0 0 auto; min-width: auto; max-width: none; text-overflow: clip; }
 .app-shell .shell-toolbar-palette { flex: 0 1 220px; min-width: 120px; display: flex; }
 .app-shell .shell-toolbar-palette .toolkit-palette { flex: 1 1 auto; }
@@ -4807,7 +4849,8 @@ body { min-width: 760px; min-height: 540px; }
   gap: var(--space-3);
   box-sizing: border-box;
   width: min(420px, calc(100vw - 2 * var(--space-5)));
-  max-height: min(60vh, 520px);
+  /* Never so tall that its top rises over the toolbar or the outcome band beneath it (DEL-07-11 REQ-011). */
+  max-height: min(60vh, 520px, calc(100vh - var(--layout-outcome-band-bottom, var(--layout-toolbar)) - var(--layout-statusBar) - var(--space-4) - var(--space-5)));
   overflow: hidden;
   padding: var(--space-4) var(--space-5);
   color: var(--ui-text);
@@ -4819,7 +4862,8 @@ body { min-width: 760px; min-height: 540px; }
 }
 /* An ended card is short enough, even with its Details open (its body then scrolls), to clear the
    foot of the Key results card above it at the product's window sizes. */
-.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px); }
+/* Finished: shorter, and still never over the toolbar or the outcome band (DEL-07-11 REQ-011). */
+.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px, calc(100vh - var(--layout-outcome-band-bottom, var(--layout-toolbar)) - var(--layout-statusBar) - var(--space-4) - var(--space-5))); }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
 .solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }
@@ -4863,17 +4907,19 @@ body { min-width: 760px; min-height: 540px; }
 .context-menu-separator { height: 1px; margin: var(--space-2) var(--space-1); background: var(--ui-divider, var(--border-hairline)); }
 
 /* Key results (A6; DEL-07-05 Design `key-results-panel.md` §5): a raised card over the
-   workspace's top-right corner, below the toolbar, clear of the solve progress card. */
+   workspace's top-right corner, below the toolbar and the outcome band (DEL-07-11 REQ-011: the band's
+   foot, which it publishes on the shell; the toolbar's when no band is shown), clear of the solve progress card. */
 .key-results-panel {
   position: fixed;
   z-index: 54;
-  top: calc(var(--layout-toolbar) + var(--space-5));
+  top: calc(var(--layout-outcome-band-bottom, var(--layout-toolbar)) + var(--space-5));
   right: var(--space-5);
   display: grid;
   gap: var(--space-3);
   box-sizing: border-box;
   width: min(340px, calc(100vw - 2 * var(--space-5)));
-  max-height: min(56vh, 560px);
+  /* Moved down by the band, it is shortened by the same, so that its foot stays where it was, clear of the solve progress card. */
+  max-height: min(calc(56vh + var(--layout-toolbar) - var(--layout-outcome-band-bottom, var(--layout-toolbar))), 560px);
   overflow: auto;
   padding: var(--space-4) var(--space-5);
   color: var(--ui-text);

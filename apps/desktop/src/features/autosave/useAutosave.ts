@@ -53,8 +53,11 @@ import {
   readProjectAutosave,
   setAutosaveSettings,
   writeProjectAutosave,
+  type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice, failureCode, isRawBodyRefusal, type Said } from "../workspace/outcomeWords";
+import { plainFailureText } from "../../services/nativeReopen";
 
 /** Item (a): the notice shown while autosave is off. */
 export const AUTOSAVE_OFF_NOTICE = "Autosave is off: a crash can lose unsaved work.";
@@ -105,6 +108,11 @@ export type AutosaveDeps = {
   workingModel: () => { name: string; edited: boolean; unapplied?: string } | null;
   /** Runs the guard, then reads the record verified and adopts it. */
   openAutosave: (fileName: string, writtenAt: string) => Promise<void>;
+  /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (not verified, refused, or
+   * unknown) of the save `of`. The session tells it as a notice wherever its line did not take the toolbar (`lineStood`
+   * false: a later backup, or a backup settings change, displaced it) or that save no longer stands as the status (the
+   * toolbar's backup line says it while both hold). */
+  lateBackup?: (line: string, said: Said, of: number, lineStood: boolean) => void;
 };
 
 type Scope = { projectId: string; storedHash: string | null } | null;
@@ -123,18 +131,47 @@ const IDLE_POLL_MS = 250;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 
+export type BackupNoticeKind = "not-written" | "not-verified" | "already-there" | "unknown";
+
+/** DEL-02-05 REQ-035 under DEL-07-11 REQ-011, in Agent 0's words: a backup outcome told as a notice names its project,
+ * so that it is not read as another project's once one has been opened. A backup is made only after a verified save of
+ * its own write (`replyIsOfThisWrite` in the session), so "The project itself was saved." is true of every one. One
+ * sentence for both unknown forms (a reply that cannot tell whether the copy was created names its file in `details`;
+ * a call that failed names none). The toolbar's own backup line is unchanged. */
+export function backupNoticeSentence(kind: BackupNoticeKind, projectName: string, details: string): string {
+  const said = details.replace(/[\s.]+$/, "");
+  switch (kind) {
+    case "not-written": return `The backup of "${projectName}" was not written: ${said}. The project itself was saved.`;
+    case "not-verified": return `The backup of "${projectName}" was written but could not be verified: ${said}. The project itself was saved.`;
+    // A reply with creation "existing" reports a copy already there, not a write of this attempt (the wording piece's
+    // second defect, Agent 0's words): it is never said to have been written.
+    case "already-there": return `A backup of "${projectName}" already existed and could not be verified: ${said}. The project itself was saved.`;
+    case "unknown": return `Whether the backup of "${projectName}" was written is not known: ${said}. The project itself was saved.`;
+  }
+}
+
 export function useAutosave(deps: AutosaveDeps) {
   const depsRef = useRef(deps);
   depsRef.current = deps;
   const [settings, setSettings] = useState<AutosaveSettings | null>(null);
-  const [backupStatusLine, setBackupStatusLine] = useState<string | null>(null);
+  // The backup line, and (DEL-07-11 REQ-011) the save whose line it is: a line of a save is one statement with that
+  // save's outcome, shown only while that outcome stands (`AutosaveStatus`, `standingSave`). Null for a settings line.
+  // `title`: what the line's title and accessible description say (a save's backup line: its file and diagnostics, K1 to
+  // K7 under Agent 0's words); a settings line is its own title.
+  const [backupStatus, setBackupStatus] = useState<{ line: string | null; title: string | null; of: number | null }>({ line: null, title: null, of: null });
+  const backupStatusLine = backupStatus.line;
+  const setBackupStatusLine = (line: string | null) => setBackupStatus({ line, title: line, of: null });
   /** A backup configuration whose native outcome is unknown (its response was
    * lost): it may have committed, so Turn backups off stays available until a
    * later definite outcome. */
   const [backupSettingsUncertain, setBackupSettingsUncertain] = useState(false);
   const settingsInFlight = useRef(false);
   const backupSequence = useRef(0);
-  const [statusLine, setStatusLine] = useState<string | null>(null);
+  // The status line, and its title where the line is a short form of a longer sentence (a window that can no longer write:
+  // the native sentence); otherwise the line is its own title.
+  const [status, setStatus] = useState<{ line: string | null; title: string | null }>({ line: null, title: null });
+  const statusLine = status.line;
+  const setStatusLine = (line: string | null) => setStatus({ line, title: line });
   // Moves each time an autosave record may have been written or removed, so a view of the
   // records (the Project page's Recover line) reads them again; it carries no other meaning.
   const [recordsRevision, setRecordsRevision] = useState(0);
@@ -299,7 +336,11 @@ export function useAutosave(deps: AutosaveDeps) {
           setStatusLine(`Autosave not written: ${diagnosticsText(outcome.diagnostics)}`);
         }
       } catch (error) {
-        if (sameSession(state.generation)) setStatusLine(`Autosave not written: ${nativeFailureText(error)}`);
+        // DEL-07-07 (Agent 0's words): after the window's IPC fell back, the short form; the band's notice carries the rest,
+        // and the native sentence stays in the line's title, word for word (PR 687's R1: nothing rewrites the service's
+        // text), as Details carry it.
+        const failure = nativeFailureText(error);
+        if (sameSession(state.generation)) setStatus(isRawBodyRefusal(failure) ? { line: AUTOSAVE_CANNOT_WRITE, title: plainFailureText(error) ?? failure } : { line: `Autosave not written: ${failure}`, title: null });
       }
     })();
     inFlight.current = run;
@@ -402,28 +443,55 @@ export function useAutosave(deps: AutosaveDeps) {
   /** Independent of autosave cleanup and never awaited by the successful save.
    * Native settings are authoritative even if this window's settings are stale.
    * A later session/save cannot inherit the completion's status. */
-  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean): Promise<void> {
+  /** `isCurrent`: whether this backup's line may stand in the toolbar (its save is the latest write in its own project
+   * session). An outcome the person must be told is told by its own write's number `of`, whatever writes, settings
+   * changes or project sessions followed (DEL-02-05 REQ-035 under DEL-07-11 REQ-011, rule 5). `projectName`: the saved
+   * project's name, which the notice names (it may be read after another project is opened). */
+  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null, projectName: string = projectId): Promise<void> {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
-    const publish = (message: string) => {
-      if (mounted.current && sequence === backupSequence.current && isCurrent()) setBackupStatusLine(message);
+    /** `line`: the toolbar's short line (Agent 0's K words); `full`: the outcome's own sentence, its file and diagnostics,
+     * which the line's title and accessible description carry. `told`: an outcome the person must be told, as the notice
+     * says it (`backupNoticeSentence`, the project line's words; `backupNotice`, the band's); null for one that says
+     * nothing beyond the toolbar's line. */
+    const publish = (line: string, full: string, told: { kind: BackupNoticeKind; code: string | null; details: string } | null = null) => {
+      if (!mounted.current) return;
+      // The settings sequence still keeps a stale line from standing (a later backup, or a backup settings change).
+      const lineStood = sequence === backupSequence.current && isCurrent();
+      // The title and accessible description carry the outcome's sentence word for word, the native one included (the lane's
+      // decision for commit 16, under R1: nothing rewrites a service's text; the error's own message, `plainFailureText`).
+      if (lineStood) setBackupStatus({ line, title: full, of });
+      // Not gated by a later write, a later backup, a settings change or a later project session: the session says it as
+      // a notice, naming its project, wherever its line did not stand, or its own save no longer stands (Agent 0, repair 4;
+      // DEL-02-05 REQ-035). A backup that succeeded is said only on its line, under the line's own gate.
+      if (told && of !== null) {
+        const sentence = backupNoticeSentence(told.kind, projectName, told.details);
+        depsRef.current.lateBackup?.(sentence, backupNotice(told.kind, projectName, told.code, [sentence]), of, lineStood);
+      }
     };
+    const firstCode = (diagnostics: AutosaveDiagnostic[]) => diagnostics[0]?.code ?? null;
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);
       if (outcome.outcome === "written") {
-        publish(`Saved. Backup written: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
+        publish(BACKUP_LINE.written, `Saved. Backup written: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
       } else if (outcome.outcome === "unchanged") {
-        publish(`Saved. Backup already holds this model: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
+        publish(BACKUP_LINE.unchanged, `Saved. Backup already holds this model: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
       } else if (outcome.outcome === "unverified") {
-        publish(`Saved. Backup copy ${outcome.creation === "unknown" ? "outcome unknown" : "not verified"}: ${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`);
+        const details = `${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`;
+        const unknown = outcome.creation === "unknown";
+        publish(unknown ? BACKUP_LINE.unknown : BACKUP_LINE["not-verified"], `Saved. Backup copy ${unknown ? "outcome unknown" : "not verified"}: ${details}`,
+          { kind: unknown ? "unknown" : outcome.creation === "existing" ? "already-there" : "not-verified", code: firstCode(outcome.diagnostics), details });
       } else if (outcome.outcome === "refused") {
-        publish(`Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`);
+        publish(BACKUP_LINE["not-written"], `Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`,
+          { kind: "not-written", code: firstCode(outcome.diagnostics), details: diagnosticsText(outcome.diagnostics) });
       } else {
-        publish("Saved. Backups are off.");
+        publish(BACKUP_LINE.off, BACKUP_LINE.off);
       }
     } catch (error) {
-      publish(`Saved. Backup outcome unknown: ${nativeFailureText(error)}`);
+      // Word for word (R1): the service's sentence is not cleaned, in the notice or in the toolbar line's title (`publish`).
+      const failure = plainFailureText(error) ?? nativeFailureText(error);
+      publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: failureCode(failure), details: failure });
     }
   }
 
@@ -479,7 +547,10 @@ export function useAutosave(deps: AutosaveDeps) {
   }
 
   async function recoveryCheck(scope: Scope, mode: CheckMode): Promise<void> {
-    const listed = await listProjectAutosaves();
+    // Only Recover autosave…'s listing is the person's act; the check at a session's start and the one after an open are
+    // the product's own (DEL-07-07, PR 689 round two's S2: only what a refusal of the window's writes says again depends
+    // on it).
+    const listed = await listProjectAutosaves(mode === "all" ? { act: true } : {});
     if (!mounted.current) return;
     if (listed?.outcome !== "listed") {
       setStatusLine(`Autosave recovery unavailable: ${listed?.outcome === "refused" ? diagnosticsText(listed.diagnostics) : "AUTOSAVE-LIST-RESPONSE: the listing response is not a listing"}`);
@@ -516,7 +587,7 @@ export function useAutosave(deps: AutosaveDeps) {
     for (const candidate of offered) {
       if (!mounted.current) return;
       // After Open, the working model is the record: nothing else is offered now.
-      if ((await offerRecord(candidate)) === "open") return;
+      if ((await offerRecord(candidate, mode === "all")) === "open") return;
     }
   }
 
@@ -527,13 +598,15 @@ export function useAutosave(deps: AutosaveDeps) {
     }
   }
 
-  async function offerRecord(candidate: RecoveryCandidate): Promise<"open" | "keep" | "discard"> {
+  /** `byPerson`: offered by the person's Recover autosave…, whose read is the person's act; the check at a session's start
+   * or after an open reads on the product's own account (round one's S1). */
+  async function offerRecord(candidate: RecoveryCandidate, byPerson: boolean): Promise<"open" | "keep" | "discard"> {
     const { entry, stored } = candidate;
     const writtenAt = formatAutosaveTime(entry.written_unix_millis);
     let record: AutosaveRecoveryPromptState["record"] = null;
     let unreadable: string | null = null;
     try {
-      const read = await readProjectAutosave(entry.file_name);
+      const read = await readProjectAutosave(entry.file_name, byPerson ? { act: true } : {});
       if (read?.outcome === "read") {
         // The open path's webview checks: the shape check and the validator.
         const shape = modelDocumentShapeDiagnostics(read.document);
@@ -591,7 +664,7 @@ export function useAutosave(deps: AutosaveDeps) {
       setStatusLine(`Autosave kept for later (written ${writtenAt}); it is offered again at the next start or open of its project.`);
     } else if (choice === "discard") {
       try {
-        const discarded = await discardProjectAutosave(entry.file_name);
+        const discarded = await discardProjectAutosave(entry.file_name, { act: true });
         if (!mounted.current) return choice;
         recordsChanged();
         setStatusLine(discarded.outcome === "refused"
@@ -615,7 +688,13 @@ export function useAutosave(deps: AutosaveDeps) {
     recordsRevision,
     settingBusy,
     statusLine,
+    /** The status line's title and accessible description: the line itself, or the longer sentence of a short form. */
+    statusTitle: status.title,
     backupStatusLine,
+    /** The backup line's title and accessible description (its file and diagnostics). */
+    backupStatusTitle: backupStatus.title,
+    /** The save whose backup line `backupStatusLine` is; null for a settings line. */
+    backupStatusOf: backupStatus.of,
     backupSettingsUncertain,
     recoveryPrompt,
     chooseInterval,

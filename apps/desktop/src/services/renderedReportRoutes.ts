@@ -158,7 +158,7 @@ async function send<T>(
     };
   }
   try {
-    const receipt = await invokeWithIngress<T>(command, routeArgs(request), { stillCurrent });
+    const receipt = await invokeWithIngress<T>(command, routeArgs(request), { stillCurrent, act: true });
     return { kind: "done", receipt };
   } catch (error) {
     if (error instanceof IngressRequestRetiredError) return { kind: "retired" };
@@ -288,7 +288,7 @@ export async function openRenderedReportView(
     const receipt = await invokeWithIngress<RenderedReportViewReceipt>(
       "open_rendered_report_view",
       { sha256Hex: request.sha256Hex, source: { incarnation: request.source.incarnation, sequence: request.source.sequence } },
-      { stillCurrent }
+      { stillCurrent, act: true }
     );
     return { kind: "done", receipt };
   } catch (error) {

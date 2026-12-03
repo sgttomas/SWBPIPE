@@ -29,7 +29,7 @@
 // Nothing here transmits anything or records telemetry (F-PIP-1). A save never
 // changes the session's model, hash or solve standing.
 import { canonicalJsonString, canonicalSha256Hex } from "../../services/hashService";
-import { invokeWithIngress, nativeFailureText } from "../../services/nativeIngress";
+import { invokeWithIngress, nativeFailureText, refusalIsCertain } from "../../services/nativeIngress";
 import { isTauriRuntime } from "../../services/nativeMenu";
 import { trimLikeRust } from "../../services/rustTrim";
 import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
@@ -43,6 +43,9 @@ import {
 } from "../redaction-controls/redactionExportControls";
 import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelFileDiagnostic } from "./modelDocumentShape";
 import { listedItems } from "./diagnosticList";
+import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
+import { certainNotWritten, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { plainFailureText } from "../../services/nativeReopen";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
 export const MODEL_DOCUMENT_SAVE_INTENT_LABEL =
@@ -511,7 +514,7 @@ export async function saveModelDocumentFile(args: ModelDocumentSaveArgs): Promis
   if (!isTauriRuntime()) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_DESKTOP_ONLY, path: "", message: "Saving a model document file needs the desktop app." }] };
   }
-  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args));
+  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args, { act: true }));
   if (outcome.outcome === "saved" && outcome.model_hash !== args.claimedModelHash) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID, path: "", message: `The saved file's hash ${outcome.model_hash} is not the session's model hash ${args.claimedModelHash}; do not rely on ${outcome.file_name}.` }] };
   }
@@ -523,16 +526,50 @@ export function modelDocumentSaveRefusalMessage(diagnostics: ReadonlyArray<Model
   return `Save model document refused: ${listedItems(diagnostics, 8, true)}`;
 }
 
-/** The status line for a native outcome. */
-export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): string {
-  if (outcome.outcome === "cancelled") return "Save model document cancelled; nothing was written.";
-  if (outcome.outcome === "refused") return modelDocumentSaveRefusalMessage(outcome.diagnostics);
-  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync did not complete; its durability is uncertain.";
+/** The person's Cancel of the Save Model Document… dialog: the chooser's cancelled sentence. */
+export const MODEL_DOCUMENT_SAVE_CANCELLED = "Save model document cancelled; nothing was written.";
+
+/** The status line for a native outcome, with its kind (DEL-07-11 REQ-011): saved is done (raising a notice when its
+ * durability is uncertain), refused is not done, cancelled is cancelled. The band's words: rule 3 for a refusal (the
+ * model document has no file name before the chooser), Agent 0's N5 for an uncertain durability. */
+export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): ProjectOutcome {
+  if (outcome.outcome === "cancelled") return cancelled(MODEL_DOCUMENT_SAVE_CANCELLED);
+  if (outcome.outcome === "refused") return modelDocumentSaveRefused(outcome.diagnostics);
+  const uncertain = outcome.durability !== "durable";
+  const durability = uncertain ? " The file was saved, but its directory sync was not confirmed; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listedItems(outcome.warnings, 4, false)}.` : "";
-  return `Saved model document ${outcome.file_name} (${outcome.byte_count} bytes; model hash ${outcome.model_hash}).${durability}${warnings}`;
+  const message = `Saved model document ${outcome.file_name} (${outcome.byte_count} bytes; model hash ${outcome.model_hash}).${durability}${warnings}`;
+  return done(message, uncertain ? notSafelyOnDisk("model-document", outcome.file_name, message) : null);
+}
+
+/** A refused model document save (rule 3), in the project line's words and the band's. An invalid receipt is not a
+ * refusal (the wording piece's third defect, Agent 0): the native save may have written the file and the service says
+ * not to rely on it, so it is written without its reply being confirmed: unconfirmed, its message the reason. */
+export function modelDocumentSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>): ProjectOutcome {
+  const message = modelDocumentSaveRefusalMessage(diagnostics);
+  const said = fromDiagnostics("the model document", diagnostics, message);
+  return diagnostics.some((item) => item.code === MODEL_DOC_SAVE_RECEIPT_INVALID) ? unconfirmed(message, said) : notDone(message, said);
 }
 
 /** The status line for a failed save (an invoke error, a memory-pool refusal). */
 export function modelDocumentSaveFailureMessage(error: unknown): string {
   return `Save model document failed: ${nativeFailureText(error)}`;
+}
+
+/** A failed model document save (rule 4, or rule 2 where the failure carries a code). */
+export function modelDocumentSaveFailed(error: unknown): ProjectOutcome {
+  // The commit 10 repair (second reader's finding 4; Agent 0's words): a save refused INGRESS-RAW-BODY-REQUIRED may have
+  // been written by its first send; it is not confirmed, never "Not saved", and its message is the native refusal's own
+  // sentence (as a project save's, the ninth commit).
+  const native = nativeFailureText(error);
+  if (isRawBodyRefusal(native)) {
+    // Word for word (R1): nothing is cleaned out of a service's sentence.
+    // The error's own message (no thrown object's class name), nothing cleaned out of it.
+    const sentence = plainFailureText(error) ?? native;
+    // Round one, B3: begun after the window could no longer write, no file was written.
+    if (refusalIsCertain(error)) return notDone(sentence, certainNotWritten(sentence));
+    return unconfirmed(sentence, writerUnconfirmed("model-document", sentence));
+  }
+  const message = modelDocumentSaveFailureMessage(error);
+  return notDone(message, failed(nativeFailureText(error), couldNot("the model document", "written"), message));
 }

@@ -64,7 +64,7 @@ export async function validateModelOperation(
       model,
       intent,
       claimedModelHash: modelHash ?? null
-    });
+    }, { act: true });
   }
   return runWasmOperation(model, intent, modelHash, "validate_only");
 }
@@ -79,7 +79,7 @@ export async function applyModelOperation(
       model,
       intent,
       claimedModelHash: modelHash ?? null
-    });
+    }, { act: true });
   }
   return runWasmOperation(model, intent, modelHash, "apply");
 }

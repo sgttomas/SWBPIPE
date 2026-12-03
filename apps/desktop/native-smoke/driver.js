@@ -102,6 +102,20 @@
   }
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
   const message = () => text("local-project-message") ?? "";
+  // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED (a solve's start PREVIEW-SOLVE-RAW-BODY-REQUIRED); the band
+  // says it with that code in a code field, the statement's or a notice's, whatever command met it first (an autosave
+  // included). PR 689 round one's S4: only the code fields are read, every notice's included (a coded notice of an earlier
+  // write may come first), never the message's text, which can hold a name the person chose. Null while the window can
+  // write.
+  const RAW_BODY_CODES = ["INGRESS-RAW-BODY-REQUIRED", "PREVIEW-SOLVE-RAW-BODY-REQUIRED"];
+  const codeFields = () => ["project-outcome-band-code", "project-notice-band-code"]
+    .flatMap((id) => [...document.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`)].map((element) => element.textContent?.trim() ?? ""));
+  const windowCannotWrite = (now = message()) => {
+    const code = codeFields().find((field) => RAW_BODY_CODES.includes(field));
+    return code ? `the window can no longer write (${code}): ${text("project-notice-band-message") ?? now}` : null;
+  };
+  const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   // Choosing the page that is already open closes it (View menu), so the command
   // is sent only when the section is not shown; then the wait is for it to show.
   // Sending it regardless raced: right after a second choice of an open page the
@@ -168,11 +182,14 @@
       try {
         shown = await waitFor(`${label}: saved`, () => {
           const now = message();
+          // PR 689's final repair, item 5: the model document's refusal is the native sentence, so the fault is read from
+          // the code fields, as the other waits read it, and ends the wait at once.
+          failIfCannotWrite(now);
           return now !== before && (now.startsWith("Saved model document ") || now.startsWith("Save model document")) ? now : null;
         }, attempt === 0 ? 120000 : 10000);
       } catch (error) {
-        // A repeated refusal leaves the same status line in place.
-        if (pendingAgain() && attempt < 20) continue;
+        // A repeated refusal leaves the same status line in place; the fault, met on a retry, ends it.
+        if (!error?.hard && pendingAgain() && attempt < 20) continue;
         throw error;
       }
       await log(`${label}: ${shown}`);
@@ -592,6 +609,7 @@
     await menu("file.new-local");
     const shown = await waitFor(`save ${projectId}`, () => {
       const now = message();
+      failIfCannotWrite(now);
       if (now !== before && now.startsWith("Create failed")) throw new Error(now);
       return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
     });
@@ -624,6 +642,8 @@
       : command === "file.new-local" ? "Created local SQLite project snapshot" : "Saved current project model snapshot";
     prompt.message = await waitFor(`${label}: ${choice}`, () => {
       const now = message();
+      // The expected refusal is the store's; a window that can no longer write is not it.
+      failIfCannotWrite(now);
       if (refused) return now !== before && /^(Create|Save) failed/.test(now) ? now : null;
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (choice === "cancel" ? now.startsWith(wanted) : now.includes(wanted)) ? now : null;
@@ -643,6 +663,7 @@
     const shown = await waitFor(`${label}: saved in place`, () => {
       if (byTestId("replace-project-prompt")) { prompted = true; click("replace-project-cancel"); }
       const now = message();
+      failIfCannotWrite(now);
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (now.includes("Saved current project model snapshot") || now.startsWith("Not saved")) ? now : null;
     });
@@ -744,6 +765,8 @@
     timed("export clicked");
     const status = await waitFor("export saved", () => {
       const now = text("result-export-link-native-save-status") ?? "";
+      // The fault is read first: where both arrive, the window's state is the cause (round one's S4).
+      failIfCannotWrite(message());
       if (now.startsWith("Save failed")) throw new Error(now);
       return now.startsWith("Saved ") ? now : null;
     }, 60000).catch((error) => {
@@ -896,7 +919,8 @@
   }
   // After Create: the blank's project id, once it is the session.
   function awaitBlankProject(previousId, timeoutMs = 120000) {
-    return waitFor(`blank project in the tree in place of ${previousId}`, blankInstalled(previousId), timeoutMs).catch((error) => {
+    const installed = blankInstalled(previousId);
+    return waitFor(`blank project in the tree in place of ${previousId}`, () => { failIfCannotWrite(message()); return installed(); }, timeoutMs).catch((error) => {
       throw Object.assign(new Error(`${error.message}; message="${message()}"; tree projects=${JSON.stringify(projectRowIds())}`), { hard: error.hard });
     });
   }
@@ -1242,7 +1266,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
+    Object.assign(testHooks, { saveModelDocument, waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, saveAsProject, saveInPlace, windowCannotWrite, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
     return;
   }
 

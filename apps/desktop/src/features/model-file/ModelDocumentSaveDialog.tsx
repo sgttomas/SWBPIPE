@@ -77,7 +77,7 @@ export function ModelDocumentSaveDialog({ request }: { request: ModelDocumentSav
             <p id="model-document-save-detail" data-testid="model-document-save-detail">
               Not opened: {request.recovery.refusal} You can save {request.recovery.description} to a file you choose,
               exactly as the local store holds it, starting in your Documents folder. Add project.units to the file, then
-              open it with Open Model Document…. It holds your private project data. Nothing is sent anywhere, the store
+              use File &gt; Open Model Document… to open it. It holds your private project data. Nothing is sent anywhere, the store
               is opened read-only and is not changed, and the session's model and results are unchanged.
             </p>
           </>
@@ -86,8 +86,8 @@ export function ModelDocumentSaveDialog({ request }: { request: ModelDocumentSav
             <h2 id="model-document-save-title">Save Model Document</h2>
             <p id="model-document-save-detail" data-testid="model-document-save-detail">
               Saves the model document of "{request.projectName}" as its canonical JSON (RFC 8785) to a file you
-              choose, starting in your Documents folder. The file's SHA-256 is the session's model hash, and the file
-              opens again with Open Model Document…. It holds your private project data. Nothing is sent anywhere, and
+              choose, starting in your Documents folder. The file's SHA-256 is the session's model hash, and File &gt;
+              Open Model Document… opens the file again. It holds your private project data. Nothing is sent anywhere, and
               the session's model and results are unchanged.
             </p>
           </>

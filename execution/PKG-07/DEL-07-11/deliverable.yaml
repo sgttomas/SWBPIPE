@@ -121,8 +121,19 @@ code_paths:
 - apps/desktop/src/test-support/workLossHost.ts
 # The mounted application and its held host replies, shared by the guard's family tests.
 - apps/desktop/src/test-support/guardHarness.tsx
+# The session over the solve replay, the wasm applier and the store's fakes (DEL-02-05's), which the withheld run's
+# caption case also reads through (REQ-011).
+- apps/desktop/src/test/storedRunGuardSession.tsx
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/e2e/b3a-session-status.spec.ts
+# What the outcome of a project command (REQ-011) is shown through outside the workspace: the band's
+# and the status's styles (styles.css is DEL-07-06's); the backup line, one statement with a save's
+# done, and the late backup outcome told as a notice (the autosave display and state are DEL-02-05's);
+# the MBF export dialog, which hands each save attempt's ending to the session (DEL-17-04's).
+- apps/desktop/src/styles.css
+- apps/desktop/src/features/autosave/AutosaveStatus.tsx
+- apps/desktop/src/features/autosave/useAutosave.ts
+- apps/desktop/src/features/caepipe-mbf/MbfExportDialog.tsx
 # The suggested file name of every export (REQ-009) and the rule's shared cases.
 - apps/desktop/src/features/fileNames.ts
 - fixtures/file_names/suggested_name_cases.json
@@ -189,3 +200,26 @@ checks:
 - apps/desktop/src/features/fileNames.observed.test.tsx
 # Rust unit tests for REQ-009 and VER-007 (suggested_package_name against suggested_name_cases.json).
 - apps/desktop/src-tauri/src/handoff_package.rs
+# VER-010: the outcome of a project command as the rendered shell shows it, the band alone, and the four downloaded
+# packets that carry the last operation; who owns the status (the ownership table); a guarded command's refusal read
+# whole. The build's half (no publication without its kind, nor without the command's ownership) is the type check.
+- apps/desktop/src/features/workspace/projectOutcome.shell.test.tsx
+- apps/desktop/src/features/workspace/shell/ProjectOutcomeBand.test.tsx
+- apps/desktop/src/features/workspace/projectOutcome.packets.test.tsx
+- apps/desktop/src/features/workspace/projectOwnership.shell.test.tsx
+- apps/desktop/src/features/project-storage/guardRefusalOutcome.test.ts
+- apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
+- apps/desktop/src/features/workspace/shell/outcomeBandOverlays.test.tsx
+- apps/desktop/src/features/workspace/projectStatus.invariants.test.ts
+# REQ-011's words (Agent 0's, the wording piece): the module that builds what the band says of a project command's
+# outcome (its first line, code and Details: a `Said` is made only there), the backup line's and the Results item's
+# words; the status words beside the name stay in projectOutcome.ts. Its test holds each of its sentences once; it
+# scans the files importing it for a literal sentence passed as the first argument of asSaid, join, sentence,
+# alsoBehind or carrying (not the other builders, and not other arguments), and checks that the band never reads
+# `.message`. The controls test looks up, in the rendered shell and the native File menu's table, every menu path the
+# module's sentences name, each matched exactly to a sentence boundary, and those named by the sentences outside it
+# that it reads (the session, the guard, History, the recovery export and the save dialog); and the recover control's
+# label and place, and the place a saved state is listed.
+- apps/desktop/src/features/workspace/outcomeWords.ts
+- apps/desktop/src/features/workspace/outcomeWords.test.ts
+- apps/desktop/src/features/workspace/outcomeWords.controls.test.tsx

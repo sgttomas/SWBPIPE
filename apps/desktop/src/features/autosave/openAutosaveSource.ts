@@ -11,7 +11,8 @@ export function openAutosaveSource(fileName: string, writtenAt: string): ModelDo
   return {
     action: "Opening an autosave",
     read: async () => {
-      const read = await readProjectAutosave(fileName);
+      // The person chose Open on an offered record (DEL-07-07: the person's act).
+      const read = await readProjectAutosave(fileName, { act: true });
       if (read.outcome === "refused") return { outcome: "refused", file_name: fileName, diagnostics: read.diagnostics };
       // The native read admitted only a current model document.
       return checkNativeOutcome({ outcome: "opened", file_name: fileName, byte_count: read.byte_count, schema_status: "current", document: read.document, warnings: [] });

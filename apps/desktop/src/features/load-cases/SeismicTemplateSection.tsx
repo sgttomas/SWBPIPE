@@ -104,7 +104,7 @@ export function SeismicTemplateSection(props: Props) {
         const refs = new Set(intents.map((intent) => intent.target.ref));
         const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
         if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
-        const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
+        const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model), { act: true });
         const current = latest.current;
         const why = attempt.stands();
         if (why) { attempt.notQueued(why); return; }

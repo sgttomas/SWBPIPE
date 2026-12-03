@@ -302,6 +302,22 @@ Back up the store folder like any other private data. A copy of it is a backup,
 not a way to move a project to another machine (`docs/RELEASE_LIMITATIONS_v1.0.md`
 LIM-045). Nothing in it is sent anywhere: the product is local-only.
 
+SWBPIPE can also keep backups: turn on Backups after Save Local Project, in
+Appearance on the toolbar, and choose a folder. After each Save Local Project,
+SWBPIPE copies the project's saved model to that folder, unless the project's
+newest backup already holds the same model. File > Save as New Local Project and
+File > New Blank Project do not write a backup; the next Save Local Project
+does. A backup holds the model only, not queued batches, proposals, review
+context or solve results. Each backup SWBPIPE writes also leaves, in the backup
+folder, the temporary copy it was made from, named
+`.swbpipe-backup-<letters and digits>.tmp`; a backup that is refused or fails
+partway can leave one too. SWBPIPE's backups delete nothing: remove old backups,
+and these copies, yourself when you no longer need them. A backup is made by
+cloning that temporary copy, which not every drive can do. Choosing a folder on
+a drive that cannot is refused, and the backup setting stays as it was. If a
+folder already in use stops being able to, each backup is refused at Save Local
+Project and SWBPIPE says so.
+
 For project storage:
 
 - keep the SCA-003 local SQLite-backed project store/index in a
@@ -386,9 +402,10 @@ In the desktop app the workflow is:
    After Create, the new blank opens once it has been stored, usually at
    once. If you change the model on screen before then (an applied edit,
    undo or redo) or enter work (a queued change, a run sheet value), your
-   change is kept and the blank is not opened. The status line then shows
-   `NEW-BLANK-SUPERSEDED` with the blank's name and id. The blank is stored:
-   open it from File › Open Local Project…. Selecting, or typing into a form
+   change is kept and the blank is not opened. The band under the toolbar then
+   says so with the blank's name, and ends its line with the code
+   `NEW-BLANK-SUPERSEDED`; the blank's id is behind its Details. The blank is
+   stored: use File › Open Local Project… to open it. Selecting, or typing into a form
    other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy

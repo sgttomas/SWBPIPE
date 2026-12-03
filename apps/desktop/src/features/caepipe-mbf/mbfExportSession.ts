@@ -56,7 +56,9 @@ export type MbfExportRequestRetirement = {
 
 export type MbfExportRetirementOwner = {
   /** Opens a request: its retirement becomes the session's one retirement until it has been sent. */
-  openRequest: (onClosedSave: (report: ClosedMbfSaveReport) => void) => MbfExportRequestRetirement;
+  /** `onNothingWritten`: a save still unsettled when the request was retired settled having written nothing (DEL-07-11
+   * REQ-011: the session says that attempt as a cancel). */
+  openRequest: (onClosedSave: (report: ClosedMbfSaveReport) => void, onNothingWritten?: () => void) => MbfExportRequestRetirement;
   /** The project session ended (a new generation, or the workspace unmounting): one retirement, the open request's if
    * there is one. */
   sessionEnded: () => void;
@@ -105,7 +107,7 @@ function closedSaveReport(settled: { outcome: MbfExportSaveOutcome } | { error: 
 export function mbfExportRetirementOwner(retireSession: () => Promise<MbfCancelReceipt | null>): MbfExportRetirementOwner {
   let open: (() => void) | null = null;
   return {
-    openRequest(onClosedSave) {
+    openRequest(onClosedSave, onNothingWritten) {
       let retired = false;
       let released = false;
       let pending: Promise<MbfStarted<MbfExportSaveOutcome>> | null = null;
@@ -121,6 +123,7 @@ export function mbfExportRetirementOwner(retireSession: () => Promise<MbfCancelR
         const report = (closed: ClosedMbfSaveReport | null) => {
           settled = true;
           if (closed) onClosedSave(closed);
+          else onNothingWritten?.();
         };
         void save.then(
           (started) => report(closedSaveReport({ outcome: started.outcome })),

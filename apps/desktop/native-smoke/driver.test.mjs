@@ -44,7 +44,11 @@ function load({ shown = {}, record = null, pool = null, poolError = null, projec
       },
       querySelectorAll: (selector) => {
         const prefix = byPrefix(selector);
-        return prefix === undefined ? [] : rowElements().filter((row) => row.getAttribute("data-testid").startsWith(prefix));
+        if (prefix !== undefined) return rowElements().filter((row) => row.getAttribute("data-testid").startsWith(prefix));
+        // An exact test id: every element shown with it (a value given as a list is several elements).
+        const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+        const value = id === undefined ? undefined : shown[id];
+        return value === undefined ? [] : (Array.isArray(value) ? value : [value]).map((textContent) => ({ textContent, getAttribute: () => null }));
       }
     },
     setTimeout,
@@ -624,11 +628,11 @@ test("printShownReport takes no record after a refused print, and still closes",
 const TIMED = (label, what) => new RegExp(`^${label} export timing: ${what} at \\d+ ms after the Exports page was asked for$`);
 /** The export panel in a fake window. `line` is the empty line's state, or null for none;
  * `later` changes it after `at` ms (its state, held reason and words). */
-function exportWindow({ linkAt = 0, line = null, later = null, clock } = {}) {
-  const status = { textContent: "", getAttribute: () => null };
+function exportWindow({ linkAt = 0, line = null, later = null, clock, shown = {}, statusText = "" } = {}) {
+  const status = { textContent: statusText, getAttribute: () => null };
   const intent = { checked: false, click() { this.checked = true; } };
   const link = { disabled: false, textContent: "Local result JSON", getAttribute: () => null, click() { setTimeout(() => { status.textContent = "Saved demo.json"; }, 50); } };
-  const loaded = load({ clock });
+  const loaded = load({ clock, shown });
   const { elements } = loaded;
   elements.set("workspace-section-exports", { textContent: "", getAttribute: () => null, offsetParent: {} });
   elements.set("result-export-link-local-private-intent", intent);
@@ -647,6 +651,13 @@ function exportWindow({ linkAt = 0, line = null, later = null, clock } = {}) {
   else if (linkAt > 0) setTimeout(() => elements.set("result-export-link", link), linkAt);
   return loaded;
 }
+
+// PR 689 round one's S4 (Astra): where the export's own "Save failed" and the window's fault arrive together, the fault is
+// the cause it reports.
+test("an export that meets a window that can no longer write reports the fault before its own Save failed", { timeout: 5000 }, async () => {
+  const { hooks } = exportWindow({ shown: { "project-notice-band-code": "INGRESS-RAW-BODY-REQUIRED" }, statusText: "Save failed (invoke); cleanup=unknown" });
+  await assert.rejects(hooks.exportResult("demo"), /the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\)/);
+});
 
 test("the export step prints the time of each of its states, from the Exports page asked for to the save done", async () => {
   const { hooks, logs } = exportWindow();
@@ -918,4 +929,105 @@ test("a starved wait is named with the time its largest gap ended, not the time 
   assert.equal(polls, 3);
   await hooks.reportStarvedWaits();
   assert.deepEqual(logs, ["waits with a gap above 5 s: result export packet 40000 ms, ended 00:00:30Z"]);
+});
+
+// DEL-07-07: a smoke that meets a window that can no longer write fails at once and says so. On that path a save's or a
+// create's message is the native refusal's sentence (the wording piece's ninth commit), never "Create failed" or "Save
+// failed", so the earlier catches waited out their timeout; and a fault met first by another command (an autosave)
+// shows only the band's notice.
+const RAW_SENTENCE = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+const NOTICE = { "project-notice-band-code": "INGRESS-RAW-BODY-REQUIRED", "project-notice-band-message": "This window can no longer save. INGRESS-RAW-BODY-REQUIRED" };
+// The save's own statement, its code in the statement's code field.
+const STATEMENT = { "local-project-message": RAW_SENTENCE, "project-outcome-band-code": "INGRESS-RAW-BODY-REQUIRED" };
+
+test("a save or a create that meets a window that can no longer write ends its wait at once, saying so", { timeout: 5000 }, async () => {
+  for (const [what, shown] of [["the statement", STATEMENT], ["the band's notice", { "local-project-message": "Opened the demonstration model.", ...NOTICE }]]) {
+    for (const wait of ["saveInPlace", "saveAsProject"]) {
+      const { hooks } = load({ shown, onMenu: () => {} });
+      const started = Date.now();
+      await assert.rejects(hooks[wait]("invented"), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true, `${wait}, by ${what}`);
+      assert.ok(Date.now() - started < 1000, `${wait}, by ${what}`);
+    }
+    const { hooks } = load({ shown, projectRows: ["project:invented"] });
+    await assert.rejects(hooks.awaitBlankProject("project:invented", 3000), /the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\)/);
+  }
+});
+
+test("a window that can still write is not taken for one that cannot", () => {
+  const { hooks } = load({ shown: { "local-project-message": "Saved current project model snapshot.", "project-notice-band-code": "OTHER-CODE" } });
+  assert.equal(hooks.windowCannotWrite(), null);
+});
+
+// PR 689 round one's S4 (Astra): the code fields only, every notice's included; never the message's text, which can hold
+// a name the person chose.
+test("the fault is read from the code fields, any notice's, and never from a name in the message", () => {
+  const named = load({ shown: { "local-project-message": "Saved project \"INGRESS-RAW-BODY-REQUIRED plan\".", "project-outcome-band-code": "OTHER-CODE" } });
+  assert.equal(named.hooks.windowCannotWrite(), null);
+  const second = load({ shown: { "local-project-message": "Saved.", "project-notice-band-code": ["DURABILITY-UNCERTAIN", "INGRESS-RAW-BODY-REQUIRED"] } });
+  assert.match(second.hooks.windowCannotWrite(), /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /);
+  const solve = load({ shown: { "project-notice-band-code": "PREVIEW-SOLVE-RAW-BODY-REQUIRED" } });
+  assert.match(solve.hooks.windowCannotWrite(), /^the window can no longer write \(PREVIEW-SOLVE-RAW-BODY-REQUIRED\): /);
+});
+
+// PR 689's final repair, item 5 (Astra's round-three probe): the model document's save, refused after the fault, shows the
+// native sentence and no "Save model document" line, so its wait reads the fault from the code fields and ends at once.
+test("driver.js's model document save ends its wait at once in a window that can no longer write", async () => {
+  let now = 0;
+  let failed = false;
+  const field = (selector) => {
+    const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+    if (id === "local-project-message") return { textContent: failed ? "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes." : "Earlier line" };
+    if (id === "project-outcome-band-code") return failed ? { textContent: "INGRESS-RAW-BODY-REQUIRED" } : null;
+    if (id === "project-notice-band-code" || id === "project-notice-band-message") return null;
+    return { textContent: "", disabled: false, checked: false, click: () => { if (id === "model-document-save-confirm") failed = true; }, closest: () => null };
+  };
+  const hooks = {};
+  const context = {
+    __SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__: hooks, CSS: { escape: (value) => value }, Promise,
+    __TAURI_INTERNALS__: { invoke: async () => null },
+    document: { querySelector: field, querySelectorAll: (selector) => (field(selector) ? [field(selector)] : []), activeElement: null },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { now += ms; queueMicrotask(callback); }
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  await assert.rejects(hooks.saveModelDocument("invented", "Model Document"), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true);
+  assert.ok(failed);
+  assert.ok(now < 10000, `ended after ${now} ms of the page's clock`);
+});
+
+// PR 689's final reader (its nit, inside item 5): a save retried after MODEL-DOC-SAVE-HASH-PENDING, whose retry meets the
+// fault while the status line still reads the pending refusal, ends at that retry; the hard error is not taken for
+// another pending refusal and retried.
+test("driver.js's retried model document save ends at the retry that meets the fault, with no further attempt", async () => {
+  let now = 0;
+  let confirms = 0;
+  let line = "Earlier line";
+  let code = null;
+  const field = (selector) => {
+    const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+    if (id === "local-project-message") return { textContent: line };
+    if (id === "project-notice-band-code") return code ? { textContent: code } : null;
+    if (id === "project-notice-band-message") return code ? { textContent: "This window can no longer save or export the model." } : null;
+    if (id === "project-outcome-band-code") return null;
+    return {
+      textContent: "", disabled: false, checked: false, closest: () => null,
+      click: () => {
+        if (id !== "model-document-save-confirm") return;
+        confirms += 1;
+        if (confirms === 1) line = "Save model document refused: MODEL-DOC-SAVE-HASH-PENDING: invented.";
+        else code = "INGRESS-RAW-BODY-REQUIRED";
+      }
+    };
+  };
+  const hooks = {};
+  const context = {
+    __SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__: hooks, CSS: { escape: (value) => value }, Promise,
+    __TAURI_INTERNALS__: { invoke: async () => null },
+    document: { querySelector: field, querySelectorAll: (selector) => (field(selector) ? [field(selector)] : []), activeElement: null },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { now += ms; queueMicrotask(callback); }
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  await assert.rejects(hooks.saveModelDocument("invented", "Model Document"), (error) => /INGRESS-RAW-BODY-REQUIRED/.test(error.message) && error.hard === true);
+  assert.equal(confirms, 2);
 });

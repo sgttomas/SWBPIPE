@@ -464,7 +464,8 @@ describe("Import MBF… with unsaved edits", () => {
     const prompt = await screen.findByTestId("unsaved-changes-prompt");
     expect(prompt).toHaveTextContent("Importing a model batch file");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Not opened"));
+    // DEL-07-11 REQ-011 (Agent 0): an import that does not adopt is said in the import's words.
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Not imported"));
     expect(host.count("adopt_mbf_import")).toBe(0);
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
     expect(toolbarProject()).toHaveTextContent(demoModel.project.name);

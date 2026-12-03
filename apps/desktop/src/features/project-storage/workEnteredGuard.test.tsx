@@ -17,6 +17,7 @@ import { makeRichIntent } from "../rich-authoring/formSupport";
 import { useModelledVisibility } from "../../test-support/modelledVisibility";
 import { computeModelHash } from "../../services/hashService";
 import { deferred, installWorkLossHost, storedEnvelope, type WorkLossHost } from "../../test-support/workLossHost";
+import { PROGRESS_WORDS } from "../workspace/outcomeWords";
 
 // DEL-07-11 REQ-006, AC-006, VER-006: no entered work is lost without the person having been
 // asked. The prompt opens for every replacing command and window close while anything is at stake
@@ -416,7 +417,7 @@ describe("A: a save chosen in the prompt goes ahead only when its reply was veri
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(host.saves).toHaveLength(1);
     // C (round four): the reply's hashes did not verify, so the save could not be confirmed and the store may hold it.
-    expect(projectMessage()).toBe("Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and its unsaved edits were kept.");
+    expect(projectMessage()).toBe("Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and its unsaved edits were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
   }, 30_000);
 });
@@ -611,7 +612,9 @@ describe("4: what a save says, and where", () => {
     native(true);
     host.pendingOpen = deferred();
     menu("file.open-local");
-    expect(await screen.findByTestId("toolbar-opening-status")).toHaveTextContent("Opening the most recent local project…");
+    // S2 (Agent 0): the short word, the open's own sentence as the title.
+    expect(await screen.findByTestId("toolbar-opening-status")).toHaveTextContent(PROGRESS_WORDS.open!);
+    expect(screen.getByTestId("toolbar-opening-status")).toHaveAttribute("title", "Opening the most recent local project…");
     await act(async () => { host.pendingOpen!.resolve(storedEnvelope(OTHER)); });
     await waitFor(() => expect(screen.queryByTestId("toolbar-opening-status")).not.toBeInTheDocument());
   }, 30_000);
@@ -675,7 +678,7 @@ describe("5, rule 1: every queued change is asked about, whatever an earlier sav
     await act(async () => { await session.project.handleSaveProject(); });
     expect(projectMessage()).not.toContain("1 queued change saved");
     // C (round four): a dispatched save whose reply does not verify says so, never "Saved".
-    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     const id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));

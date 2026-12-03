@@ -758,7 +758,7 @@ describe("project handlers: a landed write records snapshot verification even wh
     // the store, so the stored blank is kept.
     const storedBlank = (createRequest!.model as PreviewModel).project;
     expect(projectMessage()).toHaveTextContent(
-      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from File > Open Local Project….`);
+      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: File > Open Local Project… lists it.`);
     const commands = invokeMock.mock.calls.map(([command]) => String(command));
     const afterCreate = commands.slice(commands.indexOf("create_local_project") + 1);
     // Reads are not writes: the autosave settings read and listing (D5) match
@@ -931,18 +931,19 @@ describe("Save Handoff: a stale state-list response is dropped", () => {
 
   // Codex #1643 round 1: the open is refused and adopts nothing, so the model,
   // its hash and the busy state are as they were when the listing started.
-  it("keeps the refused open's recovery message when the earlier listing rejects after the recovery prompt is cancelled", async () => {
+  // DEL-07-11 REQ-011 (Agent 0): the recovery export's Cancel is said, as cancelled, in the product's sentence for it.
+  it("keeps the recovery export's cancel when the earlier listing rejects after the recovery prompt is cancelled", async () => {
     const { pendingList } = await pendingStateList();
     act(() => nativeMenuCommand("file.open-local"));
     const dialog = await screen.findByTestId("model-document-save-dialog");
     fireEvent.click(within(dialog).getByTestId("model-document-save-cancel"));
     await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).not.toBeInTheDocument());
-    const refused = "Open failed: Model document refused: MODEL-FILE-SHAPE at project.units";
-    expect(projectMessage()).toHaveTextContent(refused);
+    const cancelled = "Save of the stored project `project:invented-handler-open` cancelled; nothing was written.";
+    expect(projectMessage()).toHaveTextContent(cancelled);
     await rejectList(pendingList, "Invented stale state-list failure");
-    expect(projectMessage()).toHaveTextContent(refused);
+    expect(projectMessage()).toHaveTextContent(cancelled);
     expect(projectMessage()).not.toHaveTextContent("Save handoff failed");
-    expect(lastProjectOperation()).toBe("open_failed");
+    expect(lastProjectOperation()).toBe("export_stored_document_cancelled");
   });
 
   it("keeps a completed List Local Projects result when the earlier listing rejects", async () => {

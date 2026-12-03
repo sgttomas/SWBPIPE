@@ -145,6 +145,43 @@ range fixtures are mechanics differences between result states; they are not
 fatigue checks, allowable comparisons, code compliance checks, or professional
 approval records.
 
+**Listed external sources.** The two reports under
+[references/validation-programme](references/validation-programme/README.md)
+list published problem sets, open test cases, vendor verification material
+and methods. The owner, on 2 December 2026: "Use the Root repo for sources
+that ought not be made public. You may use any of those sources as
+references."
+
+- Any listed source may serve as the reference of a comparison.
+- Material taken from a listed source is a model built from its published
+  problem, a value transcribed from it, a file copied from it and a comparison
+  made against its values. This repository carries such material only where
+  the source's own evidence meets the rule above and
+  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) sections 2 to 4. A
+  citation of a source, or a description of it in this project's own words,
+  is not material taken from it.
+- A reference whose problem and derivation are both authored here takes
+  nothing from a source. It is original work and is carried here as before.
+- Material taken from any other listed source is kept in the private Root
+  repository (`sgttomas/chirality`) and not here. A comparison made against it
+  is private evaluation, and no public text states its agreement.
+- CAEPIPE is excepted from the bullet above. Its evaluation stays in the owner's
+  private exchange folder, outside Git, as
+  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) section 6.2 provides, and
+  [RELEASE_TARGET_v1.0.md](RELEASE_TARGET_v1.0.md) ("Benchmark method")
+  governs what is published of it. Both are unchanged.
+- A source whose rights are uncertain is treated as one that ought not be made
+  public. Bringing such a source or material taken from it into this
+  repository is a licence decision and stays the owner's.
+- Where a scope holds a source for the owner's review of its rights, as
+  DEL-04-09 REQ-009 does for its published benchmarks, that hold stands as
+  the scope words it until the scope is amended. This paragraph does not lift
+  it.
+- The two reports are carried here as the owner supplied them, by the owner's
+  decision of 2 December 2026. What they quote from a source is not a fixture
+  or a reference of this repository; VAL-REF-02 section 2.3 quotes four
+  figures of Code_Aster's SSLX102 case with its citation.
+
 The public benchmark source acceptance workflow remains `TBD`. Until it is
 settled, source/provenance records are review evidence only and must not be
 treated as legal clearance or final public benchmark acceptance.

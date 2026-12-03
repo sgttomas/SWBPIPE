@@ -173,7 +173,9 @@ function FullResultsPanel({
    * nothing else: no standing, admission or use of the result changes with it. */
   supportModel?: PreviewModel | null;
 }) {
-  const displayResolver = useDisplayQuantityResolver();
+  // Read only by the group's and the endpoint pair's Export CSV, which convert for the person's press (DEL-07-07, PR 689's
+  // final repair, item 3): the person's act. The view's readouts convert through their own.
+  const exportResolver = useDisplayQuantityResolver({ act: true });
   const [filterText, setFilterText] = useState("");
   const [selectionOnly, setSelectionOnly] = useState(false);
   const [frameFilter, setFrameFilter] = useState<string>(ALL_FRAMES);
@@ -286,7 +288,7 @@ function FullResultsPanel({
       location: item.metadata?.location ?? "summary",
       frame: frameLabel(resultFrame(item)),
       quantity,
-      display: await displayResolver.resolve(quantity)
+      display: await exportResolver.resolve(quantity)
     };
   }));
   const exportGroup = async (title: string) => {
@@ -295,7 +297,7 @@ function FullResultsPanel({
     const rows = await csvRows(allGroups.find((group) => group.title === title)?.items ?? []);
     return resultGroupCsv({
       title, rows, provenance: await csvProvenance(), softwareVersion: CSV_SOFTWARE_VERSION,
-      unitBasis: await displayConversionBasis({ preference: displayResolver.preference, rows, convertRaw: displayResolver.convertRaw }),
+      unitBasis: await displayConversionBasis({ preference: exportResolver.preference, rows, convertRaw: exportResolver.convertRaw }),
       caseOrFilter: `group: ${title}; ${csvFilters}`,
       caseQualifier: activeCase !== ALL_CASES ? activeCase : undefined
     });
@@ -511,12 +513,12 @@ function FullResultsPanel({
             const rows = await Promise.all(values.map(async (item) => {
               const row = result?.results.find((candidate) => candidate.id === item.result_id) ?? null;
               const quantity = row ? { value: row.value, unit: row.unit, dimension_id: semanticDimension(row, result ?? undefined, recordedTableRead) ?? "unknown" } : null;
-              return { location: item.location, resultId: item.result_id, fallback: item.value_label, quantity, display: quantity ? await displayResolver.resolve(quantity) : null };
+              return { location: item.location, resultId: item.result_id, fallback: item.value_label, quantity, display: quantity ? await exportResolver.resolve(quantity) : null };
             }));
             const held = rows.flatMap((row) => (row.quantity && row.display ? [{ quantity: row.quantity, display: row.display }] : []));
             return endpointPairCsv({
               rows, provenance: await csvProvenance(), softwareVersion: CSV_SOFTWARE_VERSION,
-              unitBasis: await displayConversionBasis({ preference: displayResolver.preference, rows: held, convertRaw: displayResolver.convertRaw }),
+              unitBasis: await displayConversionBasis({ preference: exportResolver.preference, rows: held, convertRaw: exportResolver.convertRaw }),
               caseOrFilter: `endpoint pair of ${interpretation?.result_id ?? "the selected result"}`
             });
           }} />

@@ -28,6 +28,8 @@
 // Called only by the session (`useWorkspaceSession`).
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
+import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
+import { RAW_BODY_REQUIRED, carrying, checkSentence, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said, type UnconfirmedWrite } from "../workspace/outcomeWords";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -97,11 +99,13 @@ export function unappliedWorkPhrase(work: UnappliedWork): string {
   return list(parts);
 }
 
-/** What the prompt says of queued changes (Agent 0's words). */
-export function queuedChangesSentence(count: number): string {
+/** What the prompt says of queued changes (Agent 0's words). `cannotSave`: the window can no longer save (DEL-07-07, round
+ * one's B1), so nothing is said of what a save would keep. */
+export function queuedChangesSentence(count: number, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${plural(count, "queued change")} ${one ? "is" : "are"} not in the model. A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening.`;
+  const what = `${plural(count, "queued change")} ${one ? "is" : "are"} not in the model.`;
+  return cannotSave ? what : `${what} A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening.`;
 }
 
 /** What the prompt's third button gives up, where a save is offered: said in its own paragraph. */
@@ -117,7 +121,8 @@ export function withoutSavingSentence(edited: boolean, work: UnappliedWork): str
 /** What the prompt says of queued changes the reopen will refuse for one reason: one paragraph,
  * with the requeue rule's own reason and remedy, as the reopen will say them. In a question (`inQuestion`),
  * what Cancel lets the person do follows what the records can do (`standing`): apply them only where the
- * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. */
+ * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. Not said in a window that can
+ * no longer save (`queuedStakeSentences`). */
 export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true): string {
   const one = group.count === 1;
   const it = one ? "it" : "them";
@@ -129,24 +134,38 @@ export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true):
 }
 
 /** What the prompt says of drafted run sheet rows; empty when there is none. Outside a question (the
- * toolbar's text) no Cancel is named. */
-export function draftedRowsSentence(count: number, inQuestion = true): string {
+ * toolbar's text) no Cancel is named. `cannotSave` (round one's B1, Agent 0's words): a window that can no longer write
+ * cannot queue them either. */
+export function draftedRowsSentence(count: number, inQuestion = true, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
+  if (cannotSave) return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, and cannot be queued in this window.`;
   return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, so no save keeps ${one ? "it" : "them"}.${inQuestion ? ` Cancel to go back and queue ${one ? "it" : "them"}.` : ""}`;
 }
 
-/** What the prompt says of applied run sheet rows with an edit not applied; empty when there is none. */
-export function editedRowsSentence(count: number): string {
+/** What the prompt says of applied run sheet rows with an edit not applied; empty when there is none. `cannotSave` (round
+ * one's B1, Agent 0): nothing is said of a save. */
+export function editedRowsSentence(count: number, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${count === 1 ? "1 applied run sheet row has an edit" : `${count} applied run sheet rows have edits`} not applied. The sheet cannot queue ${one ? "it" : "them"}, so no save keeps ${one ? "it" : "them"}.`;
+  const what = `${count === 1 ? "1 applied run sheet row has an edit" : `${count} applied run sheet rows have edits`} not applied. The sheet cannot queue ${one ? "it" : "them"}`;
+  return cannotSave ? `${what}.` : `${what}, so no save keeps ${one ? "it" : "them"}.`;
+}
+
+/** What the prompt and the toolbar's text say of queued changes: the queued sentence, then one paragraph per reason the
+ * reopen will refuse. `cannotSave` (DEL-07-07, PR 689 round two's S3, Agent 0): no save is offered and no remedy can be
+ * carried out, so no paragraph is said of the refused groups, and the queued sentence's count includes their changes. */
+export function queuedStakeSentences(work: UnappliedWork, inQuestion = true, cannotSave = false): { queued: string; refused: string[] } {
+  if (cannotSave) return { queued: queuedChangesSentence(work.queuedChanges + work.enterAgainChanges, true), refused: [] };
+  return { queued: queuedChangesSentence(work.queuedChanges), refused: work.refused.map((group) => refusedSentence(group, inQuestion)) };
 }
 
 /** The sentences for the work at stake (not the model's edits), one per kind and reason: the prompt's
- * (`inQuestion`, the default), or, for the toolbar's text with no question open, without any Cancel. */
-export function atStakeSentences(work: UnappliedWork, inQuestion = true): string[] {
-  return [queuedChangesSentence(work.queuedChanges), ...work.refused.map((group) => refusedSentence(group, inQuestion)), draftedRowsSentence(work.runSheetRows, inQuestion), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
+ * (`inQuestion`, the default), or, for the toolbar's text with no question open, without any Cancel. `cannotSave`: in a
+ * window that can no longer save, the prompt's sentences for that state (DEL-07-07). */
+export function atStakeSentences(work: UnappliedWork, inQuestion = true, cannotSave = false): string[] {
+  const { queued, refused } = queuedStakeSentences(work, inQuestion, cannotSave);
+  return [queued, ...refused, draftedRowsSentence(work.runSheetRows, inQuestion, cannotSave), editedRowsSentence(work.runSheetEditedRows, cannotSave)].filter(Boolean);
 }
 
 /** The toolbar's one-line form of what is at stake ("2 queued changes not in the model · 1 drafted row
@@ -189,11 +208,14 @@ export function savedWorkSentence(saved: SavedQueue, work: UnappliedWork, withdr
   return parts.length ? ` ${parts.join(" ")}` : "";
 }
 
-/** Queued batches withdrawn when the project was saved as a new project (they bind the old project's model). */
-export function withdrawnSentence(batchIds: readonly string[]): string {
+/** Queued batches withdrawn when the project was saved as a new project (they bind the old project's model). `cannotSave`
+ * (DEL-07-07, PR 689 round two, Agent 0): a window that can no longer write cannot prepare them again, so that clause is
+ * not said. */
+export function withdrawnSentence(batchIds: readonly string[], cannotSave = false): string {
   if (batchIds.length === 0) return "";
   const one = batchIds.length === 1;
-  return `Withdrawn when the project was saved as a new project: queued batch${one ? "" : "es"} ${list(batchIds)}, prepared on the old project's model; prepare ${one ? "it" : "them"} again.`;
+  const what = `Withdrawn when the project was saved as a new project: queued batch${one ? "" : "es"} ${list(batchIds)}, prepared on the old project's model`;
+  return cannotSave ? `${what}.` : `${what}; prepare ${one ? "it" : "them"} again.`;
 }
 
 export type UnsavedChangesPromptState = UnsavedChangesRequest & {
@@ -222,7 +244,12 @@ export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "ent
  * `detail`. */
 /** `opened`: the project the window is on after the save, where it is not the one the command was chosen on (a copy
  * the save took up), named in the refusal (repair e). */
-export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string };
+/** `written` (DEL-07-11 REQ-011), on a save that did not confirm: what the save left in the store, which decides the
+ * outcome's kind (a value, never the words): a write in place or a copy whose reply could not be verified, or a copy
+ * whose reply verified and that this window did not take up. */
+export type SaveWritten = "in-place-unverified" | "copy-unverified" | "copy-verified";
+/** `copy`: the copy a Save first wrote or sent and did not take up, by the name and id it asked for (the words name it). */
+export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> };
 
 /** What was at stake when the person decided: the working model (as the session identifies it
  * across a rename), whether it had unsaved edits, the queued changes at stake (by registration: each
@@ -253,10 +280,12 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 
 /** The guard's answer, with the stake the command compares at adoption. */
 /** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
- * command stopped for them says what became of these, and of nothing else. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[] }>;
+ * command stopped for them says what became of these, and of nothing else. `savedFirst`: the command goes on after the
+ * person's Save first, whose save returned confirmed (PR 689's final repair: New Blank says it, as the handoff does). */
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }>; savedFirst?: true }>;
 
-export type QuitWhileBusyChoice = "wait" | "quit";
+/** `dismissed`: the question closed without the person's choice (the operation ended, or another prompt took the window). */
+export type QuitWhileBusyChoice = "wait" | "quit" | "dismissed";
 
 /** What the busy-quit prompt asks about. */
 export type QuitWhileBusyRequest = {
@@ -323,7 +352,7 @@ export const HAND_OVER_BUSY = "a change is still being added to the review queue
 export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }, detail?: string, opened?: string): string {
   if (outcome === "busy") return `${refused}: ${PROJECT_SESSION_BUSY}`;
   if (outcome === "hand-over") return `${refused}: ${HAND_OVER_BUSY}`;
-  if (outcome === "entered-during-save") return `${refused}: work was entered while the save ran. It was kept, and nothing was closed or replaced.`;
+  if (outcome === "entered-during-save") return `${refused}: ${ENTERED_WHILE_SAVING}. It was kept, and nothing was closed or replaced.`;
   if (outcome === "entered-while-asked") return enteredWhileAskedRefusal(refused, "waiting");
   const work = unappliedWorkPhrase(kept.unapplied);
   const what = kept.edited
@@ -337,6 +366,77 @@ export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "p
   if (outcome === "not-kept" && opened) return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed. The window is now on the saved copy, ${opened}, and ${what}`;
   if (outcome === "not-kept") return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed or replaced, and ${what}`;
   return `${refused}: the local project was not saved, so ${what}`;
+}
+
+/** DEL-07-11 REQ-011: how a person sees whether an unconfirmed write is in the store. A write in place: the store's
+ * listing (File > Open Local Project…, which lists the store each time it opens) says when the project was last saved. */
+export const CHECK_LAST_SAVED = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
+/** A blank or a copy, under an id of its own: it is listed there, or not. */
+/** The guard's words for work entered while its Save first ran (also beside a copy's possible write, round two's
+ * finding 9). */
+export const ENTERED_WHILE_SAVING = "work was entered while the save ran";
+export const LOOK_FOR_IT = "To see whether it does, use File > Open Local Project… to look for it.";
+
+/** DEL-07-11 REQ-011: a guarded command that did not go ahead, its words and kind together, from the guard's outcome
+ * and what its save left (values, never the words). The person's Cancel is cancelled; a save-first whose reply did not
+ * confirm is unconfirmed, unless the copy it wrote verified (then the command is not done); every other is not done. A
+ * write in place says how to read whether the store holds it, a copy how to look for it; each after the words that
+ * the store may hold it (Agent 0), which a save's `detail` already says and which are then not said twice. A reply
+ * that did not confirm everything (no write named) has no antecedent for either, and none is added.
+ *
+ * The message is the guard's own sentence (the project line's, word for word); the band's words come from the words
+ * module (Agent 0's form): `command` names what did not happen (rule 5), and `saveFirst`, the Save first's own refusal
+ * where it made one, is carried by a not-saved refusal (its code, and its first line and sentence behind Details). */
+export function guardRefusalOutcome(
+  outcome: Exclude<UnsavedChangesOutcome, "proceed">,
+  refused: string,
+  kept: { edited: boolean; unapplied: UnappliedWork },
+  decision: { detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> } = {},
+  command: GuardedCommand = "quit",
+  saveFirst: { lead: string | null; said: Said; message: string } | null = null
+): ProjectOutcome {
+  const { detail, opened, written, copy } = decision;
+  const words = unsavedChangesRefusal(outcome, refused, kept, detail, opened);
+  const own = () => fromService(words, [refused]);
+  switch (outcome) {
+    case "cancelled": return cancelled(words);
+    case "not-confirmed": {
+      if (written === "copy-verified") return notDone(words, own());
+      // The commit 10 repair (both readers, Agent 0: repaired where the statement is built): the Save first's own
+      // sentence, its code (whatever it is) and its Details stay with the guarded command's statement.
+      const save = (message: string): UnconfirmedWrite => ({ message, failure: saveFirst?.message ?? null, code: saveFirst?.said.code ?? null, also: saveFirst?.said.details ?? [] });
+      // The wording piece's ninth commit (Agent 0): a Save first refused INGRESS-RAW-BODY-REQUIRED. The window can no
+      // longer save, so the guard's sentence carries the native refusal's own sentence in place of the save's
+      // after-dispatch detail, and says nothing of a next save or of how to check in this window.
+      if (saveFirst?.said.code === RAW_BODY_REQUIRED && (written === "in-place-unverified" || written === "copy-unverified")) {
+        const native = saveFirst.message.replace(/\.$/, "");
+        const message = unsavedChangesRefusal(outcome, refused, kept, written === "copy-unverified" && copy
+          ? `${native}; a copy was sent to be saved as a new local project, "${copy.name}" (${copy.id}), and the store may hold it${copy.entered ? `; ${ENTERED_WHILE_SAVING}` : ""}`
+          : native);
+        return unconfirmed(message, written === "copy-unverified" && copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
+      }
+      if (written === "in-place-unverified") {
+        const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
+        return unconfirmed(message, projectUnconfirmed(save(message), command));
+      }
+      if (written === "copy-unverified") {
+        // A copy's check is by its name and save time (Agent 0): the source and the copy share their name.
+        const message = `${words}${detail ? "" : " The store may hold this copy."} ${copy ? checkSentence(copy.name, copy.sentAt) : LOOK_FOR_IT}`;
+        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
+      }
+      return unconfirmed(words, notAllConfirmed(command, words));
+    }
+    case "not-saved": {
+      if (!saveFirst || saveFirst.lead !== "Not saved") return notDone(words, own());
+      // B13 (Agent 0): the Save first's refusal, carried: its code at the end of the line, its first line and its own
+      // sentence behind Details, with the rest of its Details whole (PR 689's final repair, item 2: a renamed copy's id).
+      const base = own();
+      const first = saveFirst.said.line ? `${saveFirst.lead ?? ""}${saveFirst.lead ? ": " : ""}${saveFirst.said.line}` : saveFirst.lead ?? "";
+      return notDone(words, carrying(base, saveFirst.said.code, [first, saveFirst.message, ...saveFirst.said.details.filter((item) => item !== saveFirst.message), words]));
+    }
+    case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
+      return notDone(words, own());
+  }
 }
 
 /** Repair e: a command stopped for a change submitted while its question was open. The change waits at the gate
@@ -498,8 +598,8 @@ export function useUnsavedChangesGuard(deps: {
     // A submission waiting since the question (`asked`) is said as such, not as work entered during the
     // save; a save that did not land, keep or confirm is said first.
     if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake, held };
-    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}) };
-    return { outcome: "proceed", stake };
+    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}), ...(after.written ? { written: after.written } : {}), ...(after.copy ? { copy: after.copy } : {}) };
+    return { outcome: "proceed", stake, savedFirst: true };
   }
 
   const [quitWhileBusyPrompt, setQuitWhileBusyPrompt] = useState<QuitWhileBusyPromptState | null>(null);
@@ -526,7 +626,7 @@ export function useUnsavedChangesGuard(deps: {
 
   /** The operation finished first: the prompt closes as Keep waiting. */
   function dismissQuitWhileBusy() {
-    quitWhileBusyChoose.current?.("wait");
+    quitWhileBusyChoose.current?.("dismissed");
   }
 
   return { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, workInHand, heldSettled, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy };

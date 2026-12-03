@@ -110,6 +110,15 @@ describe("the Project page", () => {
     expect(projectSavedLine({ projectId: PROJECT, projectSummary: SUMMARY, modelEdited: true, savedProjects: [OTHER] })).toBe("Saved project; edited in this window.");
   });
 
+  // Round one, B2 (Agent 0's words): a window not bound to a project whose save of this model met the ambiguous refusal
+  // says it may or may not have been saved; a bound project keeps its line.
+  it("says a save not confirmed for an unbound window whose save may have stored it, and keeps a bound project's line", () => {
+    expect(projectSavedLine({ projectId: PROJECT, projectSummary: null, modelEdited: true, savedProjects: [THIS], saveUnconfirmed: true }))
+      .toBe("Save not confirmed: this model may or may not have been saved as a project.");
+    expect(projectSavedLine({ projectId: PROJECT, projectSummary: SUMMARY, modelEdited: true, savedProjects: [THIS], saveUnconfirmed: true }))
+      .toBe(projectSavedLine({ projectId: PROJECT, projectSummary: SUMMARY, modelEdited: true, savedProjects: [THIS] }));
+  });
+
   it("marks a row open only when the session is bound to that stored project", async () => {
     // A model file or a recovered autosave with a stored project's id is not that stored project.
     listed.projects = [THIS];

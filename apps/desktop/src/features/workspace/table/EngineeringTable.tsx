@@ -33,6 +33,9 @@ type Props = Readonly<{
   rowHeader?: string;
   testIdPrefix?: string;
   persistentEditor?: boolean;
+  /** The footer's sentence when a requested quantity sort cannot be made, where its cause has its own words (a window
+   * that can no longer write, DEL-07-07); otherwise the table's own sentence. */
+  sortUnavailableText?: string;
   bounded?: boolean;
   compact?: boolean;
   active?: boolean;
@@ -505,7 +508,7 @@ export function EngineeringTable(props: Props) {
     <div className="engineering-table-footer" ref={footer} role="group" aria-label={`${label} footer`} tabIndex={-1}>
       <OverflowRail enabled={Boolean(props.compact)} name="table status" owner={ownerId}>
       {edit ? <><span>Editing {columns.find((column) => column.key === edit.captured.columnKey)?.label} · {edit.captured.row.label}</span><button type="button" data-table-action="apply" onPointerDown={(event) => event.preventDefault()} disabled={edit.pending || busy} onClick={() => void apply(undefined, true)} title={review ? "Keep draft (Enter)" : "Apply (Enter)"}>{review ? "Keep draft" : "Apply"}</button><button type="button" data-table-action="cancel" onPointerDown={(event) => event.preventDefault()} disabled={edit.pending} onClick={cancel} title="Cancel (Escape)">Cancel</button></> : <span>{matchingRows.length} of {rows.length} rows</span>}
-      {sortUnavailable ? <span role="status">Quantity sort unavailable; showing input order while values or units cannot be converted.</span> : null}
+      {sortUnavailable ? <span role="status">{props.sortUnavailableText ?? "Quantity sort unavailable; showing input order while values or units cannot be converted."}</span> : null}
       {sort ? <button type="button" onClick={() => setSort(null)}>{sortUnavailable ? "Requested sort" : "Sorted"} by {columns.find((column) => column.key === sort.columnKey)?.label} · Clear</button> : null}
       {edit && !rows.some((row) => row.key === edit.captured.rowKey) ? <span role="alert">The edited row was removed. This retained draft cannot be applied; Cancel to return to the current model.</span>
         : edit && !matchingRows.some((row) => row.key === edit.captured.rowKey) ? <span>Editing row retained outside the filter.</span> : null}
@@ -518,7 +521,7 @@ export function EngineeringTable(props: Props) {
       <button type="button" data-table-chrome-owner={ownerId} onClick={() => closeInfo(true)}>Close Info</button>
       <p>{matchingRows.length} of {rows.length} rows.</p>
       {edit ? <p>Editing {column?.label} · {edit.captured.row.label}</p> : null}
-      {sortUnavailable ? <p>Quantity sort unavailable; showing input order while values or units cannot be converted.</p> : null}
+      {sortUnavailable ? <p>{props.sortUnavailableText ?? "Quantity sort unavailable; showing input order while values or units cannot be converted."}</p> : null}
       {sort ? <p>{sortUnavailable ? "Requested sort" : "Sorted"} by {columns.find((column) => column.key === sort.columnKey)?.label}.</p> : null}
       {edit && !rows.some((row) => row.key === edit.captured.rowKey) ? <p>The edited row was removed. This retained draft cannot be applied; Cancel to return to the current model.</p>
         : edit && !matchingRows.some((row) => row.key === edit.captured.rowKey) ? <p>Editing row retained outside the filter.</p> : null}

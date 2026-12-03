@@ -254,7 +254,8 @@ describe("connected supported-subset MBF App round trip (mocked native host)", (
     fireEvent.click(within(dialog).getByTestId("mbf-import-adopt"));
     await screen.findByTestId("unsaved-changes-prompt");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
-    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent("Not opened"));
+    // DEL-07-11 REQ-011 (Agent 0): an import that does not adopt is said in the import's words.
+    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent("Not imported"));
     expect(host.named("adopt_mbf_import")).toHaveLength(0);
     expect(validated).toHaveLength(0);
     await waitFor(() => expect(host.named("cancel_mbf_import")).toHaveLength(before + 1));

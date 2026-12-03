@@ -25,7 +25,9 @@ import {
 import { DisabledReason } from "./DisabledReason";
 import { solveWithheldReason } from "../solveGates";
 import { AutosaveSettingsControl, AutosaveStatus } from "../../autosave";
-import { useEffect, useReducer } from "react";
+import { projectStatusTitle, projectStatusWords, type StatusCommand } from "../projectOutcome";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
+import { subscribeWindowCannotWriteStore, windowCannotWrite } from "../../../services/nativeIngress";
 
 const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box, both: Columns2 };
 
@@ -39,7 +41,7 @@ const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box
  */
 export function ShellToolbar({ children }: { children: ReactNode }) {
   const { model } = useSessionModel();
-  const { projectSummary, modelEdited, autosave, openingStatus } = useSessionProject();
+  const { projectSummary, modelEdited, autosave, projectStatus } = useSessionProject();
   const { undoStack, redoStack, operationBusy, historyFailure, handleUndoSessionModelEdit, handleRedoSessionModelEdit } = useSessionOperations();
   const { running, solveGate, handleRun, handleCancelRun } = useSessionResults();
   // A withheld Solve stays in the tab order with its reason; pressing it names the findings in Model checks.
@@ -66,6 +68,9 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
   // The save state is not shown: the session holds no cell that says whether the
   // model changed since the last save, so "saved" or "edited" could not be told truthfully.
   const projectName = projectSummary?.project_name ?? model?.project.name ?? "";
+  // The save whose done is the standing outcome, whose backup line belongs to it (null otherwise).
+  const standingSave = projectStatus.command?.outcome.kind === "done" ? projectStatus.backupOf : null;
+  const backupStands = standingSave !== null && Boolean(autosave.backupStatusLine) && autosave.backupStatusOf === standingSave;
 
   return (
     <header className="shell-toolbar workspace-toolbar" data-testid="workspace-toolbar" aria-label="Toolbar">
@@ -74,10 +79,12 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
         {/* The name gives way by ellipsis; "Edited", a status beside it, is never cut. */}
         <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}>{projectName}</p>
         {modelEdited ? <span className="shell-project-edited" data-testid="project-edited" aria-label="Unsaved model edits">Edited</span> : null}
-        <AutosaveStatus autosave={autosave} />
-        {/* Said where the person is, on every stage: an open while it reads, and what the last
-            save did not keep, for as long as that is true. */}
-        {openingStatus ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={openingStatus}>{openingStatus}</p> : null}
+        {/* DEL-07-11 REQ-011: the outcome of the last project command, said where the person is, on every
+            page. A save's backup line is one statement with that save's done: it says "Saved. …" in place of
+            the status's own word while that save's outcome stands, and goes with it. */}
+        <ProjectCommandStatus command={projectStatus.command} replacedByBackup={backupStands} />
+        <AutosaveStatus autosave={autosave} standingSave={standingSave} />
+        {/* What the last save did not keep, for as long as that is true. */}
         <AtStakeNote />
       </div>
       <div className="shell-toolbar-group" role="group" aria-label="Editing tools">
@@ -179,14 +186,35 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
   );
 }
 
+/** The status beside the project's name (DEL-07-11 REQ-011): a short word while the last project command runs, with
+ * its own sentence as the title and accessible description (Agent 0), else the words of its outcome. Not done and not
+ * confirmed are announced by the band's alert, so this status is not announced again; done and cancelled are announced
+ * here. */
+function ProjectCommandStatus({ command, replacedByBackup }: { command: StatusCommand | null; replacedByBackup: boolean }) {
+  const words = projectStatusWords(command);
+  if (!command || !words || replacedByBackup) return null;
+  const title = projectStatusTitle(command) ?? words;
+  const description = title !== words ? title : undefined;
+  const kind = command.outcome.kind;
+  if (kind === "progress") {
+    return <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={title} aria-description={description}>{words}</p>;
+  }
+  const alerted = kind === "not-done" || kind === "unconfirmed";
+  return (
+    <p className="shell-autosave-status shell-project-status shell-project-outcome" data-testid="toolbar-project-status" data-outcome={kind}
+      role="status" aria-live={alerted ? "off" : undefined} title={title} aria-description={description}>{words}</p>
+  );
+}
+
 /** What a quit or a replacing command would ask about now, in one short line ("1 queued change not
  * saved"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
- * with the session, and again whenever the run sheet's open editor changes. */
+ * with the session, and again whenever the run sheet's open editor changes or the window can no longer save (DEL-07-07). */
 function AtStakeNote() {
   const { atStakeNote, subscribeEnteredWork } = useSessionProject();
   const [, rerender] = useReducer((value: number) => value + 1, 0);
   useEffect(() => subscribeEnteredWork(rerender), [subscribeEnteredWork]);
-  const note = atStakeNote();
+  const cannotSave = useSyncExternalStore(subscribeWindowCannotWriteStore, windowCannotWrite, windowCannotWrite) !== null;
+  const note = atStakeNote(cannotSave);
   if (!note) return null;
   return (
     <p className="shell-autosave-status shell-project-status shell-at-stake" data-testid="toolbar-save-not-kept" role="status" title={note.full}>

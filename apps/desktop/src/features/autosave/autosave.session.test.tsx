@@ -16,6 +16,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { formatAutosaveTime } from "./autosaveRecovery";
 import type { BackupWriteOutcome } from "./backupService";
 import { autosaveSlot, type AutosaveEntry } from "./autosaveService";
+import { BACKUP_LINE } from "../workspace/outcomeWords";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -200,7 +201,8 @@ describe("Save Local Project to backup connecting path", () => {
     await waitFor(() => expect(screen.queryByTestId("project-edited")).toBeNull());
     expect(called("save_local_project")).toHaveLength(1);
     await act(async () => { finish({ outcome: "refused", diagnostics: [{ code: "BACKUP-NO-SPACE", path: "", message: "Folder is full." }] }); });
-    expect(await screen.findByTestId("backup-status")).toHaveTextContent("Saved. Backup not written: BACKUP-NO-SPACE: Folder is full.");
+    expect(await screen.findByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-written"]);
+    expect(screen.getByTestId("backup-status")).toHaveAttribute("title", "Saved. Backup not written: BACKUP-NO-SPACE: Folder is full.");
     expect(projectMessage()).toHaveTextContent("Saved current project model snapshot");
     expect(screen.queryByTestId("project-edited")).toBeNull();
     expect(called("save_local_project")).toHaveLength(1);
