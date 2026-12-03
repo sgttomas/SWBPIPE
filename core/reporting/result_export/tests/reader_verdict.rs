@@ -623,10 +623,18 @@ fn pressure_1_dispatches_to_its_reader_and_ordinary_standing() {
             assert_eq!(d["binding"], json!({"id": sc::PRESSURE_ID, "sha256": rv::binding("pressure")["sha256"]}), "{label}");
             assert_eq!(rv::validate("pressure", raw, None, None), json!({"ok": true}), "{label}");
             // The standing is the reader's verdict plus the ordinary checks of
-            // `numerical_quality` against the model's cases.
+            // `numerical_quality` against the model's cases, read with the case's own
+            // model where the corpus carries it (the arc and connector corpora): a
+            // stand-in holding only the cases is not the model a document with a
+            // variable spring's applied-load rows was solved from, and the reader binds
+            // those rows to the model's applying springs. The straight corpus carries no
+            // document; its stand-in is its cases.
             let cases: Vec<Value> = raw["numerical_quality"]["cases"].as_array().unwrap().iter()
                 .map(|c| json!({"id": c["basis_ref"]["ref_id"]})).collect();
-            let model = json!({"load_cases": cases});
+            let model = match case["document"]["model"].is_object() {
+                true => case["document"]["model"].clone(),
+                false => json!({"load_cases": cases}),
+            };
             let s = standing(raw, Some(&model));
             let passed = raw["numerical_quality"]["status"] == "checks_passed";
             assert_eq!(findings(&s).is_empty(), passed, "{label}: {s}");
@@ -652,11 +660,16 @@ fn pressure_1_dispatches_to_its_reader_and_ordinary_standing() {
             assert_eq!(route(&bare), rv::UNSUPPORTED, "{label}");
         }
     }
-    // The arc corpus carries its documents: their models pass G2.
-    let arc = read("fixtures/results/pressure_v3_arc_reader_corpus.json");
-    for case in arc["cases"].as_array().unwrap() {
-        let model = &case["document"]["model"];
-        assert_eq!(rv::validate("pressure", &case["envelope"], Some(model), None), json!({"ok": true}), "{}", case["label"]);
+    // The arc and connector corpora carry their documents: every case's model passes G2
+    // and, where the case publishes a variable spring's applied load, its binding to the
+    // model's applying springs.
+    for corpus in ["arc", "connector"] {
+        let corpus = read(&format!("fixtures/results/pressure_v3_{corpus}_reader_corpus.json"));
+        for case in corpus["cases"].as_array().unwrap() {
+            let model = &case["document"]["model"];
+            assert!(model.is_object(), "{}: the corpus carries the case's model", case["label"]);
+            assert_eq!(rv::validate("pressure", &case["envelope"], Some(model), None), json!({"ok": true}), "{}", case["label"]);
+        }
     }
 }
 
