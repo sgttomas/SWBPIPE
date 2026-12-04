@@ -402,7 +402,12 @@ fn supports_findings(supports: &[SupportView<'_>], found: &mut MemberFindings) {
         let one = dofs.as_ref().filter(|dofs| dofs.len() == 1).map(|dofs| dofs[0]);
         // A snubber is admitted with exactly one restraint, any stiffness being on that DOF.
         let snubber_shape = !snubber || support.restraints.len() == 1;
-        if !admitted_family {
+        // DEL-04-03 REQ-014, DEL-04-11 REQ-014: a record that carries a hanger, of
+        // either hanger family, takes a direction, the line along which the hanger
+        // pushes the pipe; it is admitted as a line_stop or spring record is, under the
+        // same nonlinear and one-DOF rules. A hanger-family record with no hanger member
+        // keeps the family's words.
+        if !admitted_family && !support.hanger {
             found.push(refuse(SUPPORT_DIRECTION_RECORD_UNSUPPORTED, "is admitted only on an explicit line_stop, spring or snubber family"));
         } else if support.nonlinear {
             found.push(refuse(SUPPORT_DIRECTION_RECORD_UNSUPPORTED, "is not admitted on a support with a nonlinear member"));
@@ -908,11 +913,16 @@ pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnosti
 /// §2.1: an exactly axis-aligned direction takes today's path, byte for byte. It is
 /// removed, and when its axis is not the record's DOF axis, the record's DOF tokens
 /// (its single restraint and its stiffness DOF) are set to `UX`, `UY` or `UZ` for it.
+/// A record that carries a hanger keeps its direction, whose sign is the side the
+/// hanger pushes the pipe toward (DEL-04-03 REQ-014): `{0, 0, -1}` pushes along -Z. Its
+/// DOF tokens are set as for any record, and it is not skewed, so it takes the axis path.
 pub(crate) fn lower_axis_aligned_directions(model: &mut PreviewModel) {
     for support in &mut model.supports {
         let Some(DirectionInput::Vector(d)) = support.direction else { continue };
         let Some(axis) = single_axis(d) else { continue };
-        support.direction = None;
+        if support.hanger.is_none() {
+            support.direction = None;
+        }
         let token = TRANSLATION_TOKENS[axis];
         let differs = |dof: &str| dof_axis(dof).is_some_and(|(_, current)| current != axis);
         for restraint in &mut support.restraints {

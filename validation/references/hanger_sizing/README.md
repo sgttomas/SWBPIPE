@@ -456,6 +456,69 @@ python3 validation/references/hanger_sizing/generate_preload.py          # write
 python3 validation/references/hanger_sizing/generate_preload.py --check  # exit 1 if the frozen file differs
 ```
 
+# Directed hanger reference (D-A)
+
+`generate_preload_directed.py` writes `preload_directed.json`. The cases are closed
+forms for a hanger whose record carries a direction (DEL-04-03 REQ-014; DEL-04-11
+REQ-014). n, the unit vector of the record's direction, is the direction in which the
+hanger pushes the pipe. A variable spring hanger is a spring of rate k along n plus
+its cold load as a constant force F_cold·n on the pipe at its node, in every load
+case. Its **published force** is Fs = F_cold − k·n·(u − g·n), acting on the pipe
+along n, with global components Fs·n. A constant-effort hanger is its force F·n with
+no stiffness. With no direction, n is the positive axis of the stiffness DOF, as in
+`preload.json`, which this package leaves unchanged.
+
+- **Basis:** the owner's reversal as Agent 0 approved it (a direction on a hanger
+  record is accepted; inclined hangers are required), the two scopes above and the
+  brief. The beam and section are P-A's: an 8 m span along +X, nodes N1..N5 2 m
+  apart, rigid UZ at N1 and N5, UX at N1 only, UY at both ends and RX at N1, the
+  hanger H-3 at N3. The frame is solved in the X–Z plane with axial deformation.
+  Every published force is the force on the pipe, by global component.
+- **Closed form:** with the bending flexibility of the simply supported span f(x, a)
+  as above and the axial flexibility from the restraint at N1,
+  a(x, a) = min(x, a)/(E·A), the hanger's one equation along n is
+  Fs·(1 + k·(n_x²·a(4, 4) + n_z²·f(4, 4))) = F_cold − k·(n_x·u_x0 + n_z·u_z0) + k·g,
+  where (u_x0, u_z0) is the node's motion under the loads alone. Every node then
+  follows from the flexibilities with the hanger's force Fs·n added; S-1 and S-5
+  follow by moments and G-1's X force by the X sum.
+
+  | Case | Hanger | Loads | Exercises |
+  |---|---|---|---|
+  | DA-INCLINED (a) | spring, n = (1, 0, 1)/√2, k = 150000 N/m, F_cold = 6000 N | F-A −5000 N at N2, F-B −7000 N at N4, along Z | an inclined spring hanger: its cold load along n, its X part carried axially |
+  | DA-DOWN (b) | spring, direction {0, 0, −1}, k = 150000 N/m, F_cold = 6000 N | F-A +5000 N at N2, F-B +7000 N at N4 | an axis-aligned hanger pushing along −Z: n·u = −u_z |
+  | DA-CE (c) | constant effort, n = (3, 0, 4)/5, F = 6000 N | as (a) | a directed constant force with no stiffness |
+  | DA-ACROSS (d) | as (a) | Q = 20000 N at N3 along m = (1, 0, −1)/√2, across n | the node moves across n; only n·u loads the spring |
+
+- **Rows per case:** every node's UX and UZ, the hanger's force along n and its
+  global components, the applied force along n (the cold load or the
+  constant-effort force), n·u and the motion across n (m·u, m = (n_z, 0, −n_x)), and
+  the support forces of S-1 and S-5 (Fz) and G-1 (Fx).
+- **Precision:** arithmetic is exact in Q(√2) over rationals. Values containing E·A
+  or E·I contain π. Every value is computed at rational lower and upper bounds of π
+  (Machin's formula) and of √2 (120 digits) and emitted as the nearest binary64,
+  which is the same at every bound.
+- **Self-checks, on every run:**
+  - every closed form, at the hanger and at every node, agrees exactly with an
+    exact stiffness solve written in the generator, whose spring is the block
+    k·n·nᵀ on the node's (ux, uz) and whose cold load is the vector F_cold·n;
+  - every solve balances along X and Z;
+  - each case is re-solved as a plain spring of rate k along n plus a separate force
+    F_cold·n, and the displacements and support forces are identical;
+  - (b)'s n·u is −u_z and its force is positive; (c)'s force is exactly F; (d)'s
+    motion across n is not zero, and its force is F_cold − k·n·u.
+- **What it does not cover:** a held directed hanger, the exact route's refusal of an
+  inclined hanger, and sizing (DEL-04-11 refuses a sizing candidate with a skew
+  direction). Every case lies in the X–Z plane, so a direction with a Y component is
+  not covered by this reference. g appears in the closed form but is zero in every
+  case, so a moved base is not covered either.
+- **Independence:** as for the other packages; it shares no code with any other
+  generator. **Invented data:** every value is invented.
+
+```sh
+python3 validation/references/hanger_sizing/generate_preload_directed.py          # writes preload_directed.json
+python3 validation/references/hanger_sizing/generate_preload_directed.py --check  # exit 1 if the frozen file differs
+```
+
 # Checksum list
 
 `SHA256SUMS` lists every file of this package except itself. It is regenerated last, after any

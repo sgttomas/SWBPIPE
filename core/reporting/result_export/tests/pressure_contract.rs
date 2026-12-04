@@ -282,8 +282,17 @@ fn the_pressure_1_table_is_the_physical_family_plus_the_connector_rows() {
         r
     };
     assert!(rows.iter().all(|r| r["combination_algebra"].is_string()));
-    let split = rows.iter().position(|r| r["kind"].as_str().unwrap().starts_with("connector_")).unwrap();
-    let (physical, rest) = rows.split_at(split);
+    // DEL-04-11 REQ-014: the variable spring hanger's applied load is the last row (an
+    // assembled-load review row, signed linear, N, no basis), pressure-2's own: the source
+    // table does not carry it, since a model with a variable spring hanger gets no source
+    // recovery publication.
+    let (rows_before_spring, spring) = rows.split_at(rows.len() - 1);
+    assert_eq!(spring[0]["kind"], "variable_spring_hanger_applied_load", "{}", spring[0]);
+    assert!(spring[0]["unit"] == "N" && spring[0]["combination_algebra"] == "signed_linear"
+        && spring[0]["category"] == "assembled_load_review" && spring[0].get("source_basis").is_none(), "{}", spring[0]);
+    assert!(!source_rows_kinds(&q).contains(&"variable_spring_hanger_applied_load".to_string()), "pressure-2's own");
+    let split = rows_before_spring.iter().position(|r| r["kind"].as_str().unwrap().starts_with("connector_")).unwrap();
+    let (physical, rest) = rows_before_spring.split_at(split);
     // pressure-2's own section stress, toroidal and directional
     // signatures follow the connector rows; each is a stress signature naming its
     // recovery token and section basis (the source family does not carry them).
@@ -368,9 +377,10 @@ fn the_pressure_1_table_is_the_physical_family_plus_the_connector_rows() {
     // T4-U5b: + the tie-rod force (097), a new kind; T4-U4b (§2.2): + 22 (six kinds,
     // both section bases, 098-107) -> 129 rows over 66 kinds; W-7: + the six global
     // end-action signatures (108-113), two new kinds -> 135 over 68; RT-A3 increment 1:
-    // + the branch intensified signature on both bases (114), a new kind -> 137 over 69.
-    assert_eq!(rows.len(), 137);
-    assert_eq!(p["source_kind_count"], 69);
+    // + the branch intensified signature on both bases (114), a new kind -> 137 over 69;
+    // DEL-04-11 REQ-014: + the variable spring hanger's applied load (115), a new kind -> 138 over 70.
+    assert_eq!(rows.len(), 138);
+    assert_eq!(p["source_kind_count"], 70);
     // Signature ids are identities, not positions: stable and ascending, and
     // removed rows are not renumbered: B3's three retired rows (008, 020, 021),
     // E14's retired parity signature (037) and H-4's joint and thrust rows (038-042).

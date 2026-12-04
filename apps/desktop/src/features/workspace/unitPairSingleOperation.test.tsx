@@ -49,7 +49,7 @@ describe.each(FAMILY_MEMBERS)("single operation: $name ($fieldPath)", (member) =
     const session = await open();
     const before = structuredClone(session.current.model.model!);
     let applied: boolean | undefined;
-    await act(async () => { applied = await session.current.operations.handleApplyIntent(bare(member, "apply-bare")); });
+    await act(async () => { applied = (await session.current.operations.handleApplyIntent(bare(member, "apply-bare"))).kind === "applied"; });
     expect(applied).toBe(false);
     expect(blocking(session)).toContain(MISMATCH);
     expect(session.current.model.model).toEqual(before);
@@ -65,7 +65,7 @@ describe("history around a refused edit (material elastic modulus, the issue 382
   it("a refusal after an applied pair keeps the one checkpoint; undo and redo restore whole pairs", async () => {
     const session = await open();
     let applied: boolean | undefined;
-    await act(async () => { applied = await session.current.operations.handleApplyIntent(paired(member, "pair")); });
+    await act(async () => { applied = (await session.current.operations.handleApplyIntent(paired(member, "pair"))).kind === "applied"; });
     expect(applied).toBe(true);
     expect(member.read(session.current.model.model!)).toEqual({ value: 210, unit: "GPa" });
     expect(history(session)).toEqual([1, 0]);
@@ -75,7 +75,7 @@ describe("history around a refused edit (material elastic modulus, the issue 382
     const stale = familyOperation(member, "200000000000", "Pa", member.dimension, "bare-old-unit") as unknown as EditorOperationIntent;
     (stale.change as { before: string }).before = "210";
     expect(refusedOnUnit(session)).toBe(false);
-    await act(async () => { applied = await session.current.operations.handleApplyIntent(stale); });
+    await act(async () => { applied = (await session.current.operations.handleApplyIntent(stale)).kind === "applied"; });
     expect(applied).toBe(false);
     expect(refusedOnUnit(session)).toBe(true);
     expect(member.read(session.current.model.model!)).toEqual({ value: 210, unit: "GPa" });
@@ -87,7 +87,7 @@ describe("history around a refused edit (material elastic modulus, the issue 382
 
     // A refused edit between undo and redo leaves the redo stack as it was: the issue's own bare
     // 210 with unit GPa against the restored 200000000000 Pa.
-    await act(async () => { applied = await session.current.operations.handleApplyIntent(bare(member, "bare-between")); });
+    await act(async () => { applied = (await session.current.operations.handleApplyIntent(bare(member, "bare-between"))).kind === "applied"; });
     expect(applied).toBe(false);
     expect(refusedOnUnit(session)).toBe(true);
     expect(member.read(session.current.model.model!)).toEqual({ value: 200000000000, unit: "Pa" });

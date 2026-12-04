@@ -5,6 +5,7 @@ import * as displayQuantityService from "../../services/displayQuantityService";
 import { loadPreviewModel } from "../../services/previewService";
 import { DisplayUnitSelector, DisplayUnitsProvider } from "../display-units";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 async function fixture() {
   const model = await loadPreviewModel();
@@ -22,7 +23,7 @@ function editor(row: string, column: string, review = false) {
   return within(table(review)).getByRole("textbox") as HTMLInputElement;
 }
 function order(review = false) { return within(table(review)).getAllByRole("rowheader").map((r) => r.textContent); }
-function props(model: PreviewModel) { return { model, selection: { type: "material" as const, id: "m-a" }, onSelect: vi.fn(), onQueueIntent: vi.fn(), onApplyCellIntent: vi.fn(async (_intent: EditorOperationIntent) => ({ applied: true, messages: [] })) }; }
+function props(model: PreviewModel) { return { model, selection: { type: "material" as const, id: "m-a" }, onSelect: vi.fn(), onQueueIntent: vi.fn(), onApplyCellIntent: vi.fn(async (_intent: EditorOperationIntent) => APPLIED) }; }
 
 describe("Materials through shared direct/review table", () => {
   // jsdom has no layout. Supply a visible allocation for the persistent editor;

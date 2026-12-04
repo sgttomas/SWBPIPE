@@ -1194,9 +1194,11 @@ def test_contract_tables_state_the_unit_factor_sum_rule(table):
     policy = json.loads((PROJECT / f"fixtures/results/semantic_contract_v0_3_{table}.json").read_text(encoding="utf-8"))["combination_policy"]
     (gate,) = [g for g in policy["mechanics_gates"] if g["code"] == "CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE"]
     # RT-A4 (DEL-05-02 Design absolute-sum-srss-combinations.md §10.2): the rule reads the combination's
-    # fixed-load count κ, which over load cases is the exact sum of the binary64 factors.
+    # fixed-load count κ, which over load cases is the exact sum of the binary64 factors. DEL-04-11 REQ-014: a
+    # variable spring's applied cold load is a fixed load beside constant effort's force, under the same code.
     assert gate["condition"] == (
-        "the model has a consuming constant-effort support and the combination's own \u03ba is undefined or "
+        "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that "
+        "applies its cold load in a solved case) and the combination's own \u03ba is undefined or "
         "|\u03ba - 1| > 64*epsilon, compared exactly and not scaled by sum(|factors|); over load cases \u03ba is the "
         "exact sum of the binary64 factors, and a non-finite factor leaves it undefined"
     )

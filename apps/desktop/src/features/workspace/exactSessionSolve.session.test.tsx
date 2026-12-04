@@ -58,7 +58,7 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Mode = "sparse_interactive" | "dense_scrutiny";
 const root = resolve(__dirname, "../../../../../");
 const json = (path: string) => JSON.parse(readFileSync(resolve(root, path), "utf8"));
-const PRESSURE_1 = { id: "openpipestress.result_semantics/0.3.0/pressure-3", sha256: "757e5b18e97b5f5c5dcca235a682abfb25768d6af6c70bc81cb10813998200d9" };
+const PRESSURE_1 = { id: "openpipestress.result_semantics/0.3.0/pressure-3", sha256: "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117" };
 /** The three surfaces the owner opened (ruling 10A). */
 /** Epoch 8's three opened surfaces and W-11's two (owner, 2026-10-26). */
 const OPENED: readonly string[] = ["result-export", "stress-neutral", "rule-check", "rendered-report", "report-package"];

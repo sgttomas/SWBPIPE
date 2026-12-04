@@ -229,8 +229,19 @@ fn validate_required_collections(model: &PreviewModel, diagnostics: &mut Vec<Dia
         return;
     }
     let model_loads_every_case = model_loads_every_case(model);
+    // A variable spring hanger that applies its cold load (DEL-04-11 REQ-014)
+    // and a constant-effort support whose force the solve consumes (DEC-049)
+    // load every case that does not hold them, so a case whose only load is
+    // such a force is solved on both routes. A case that holds them is a
+    // hydrostatic test case: refused on the pressure-free route
+    // (`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`), and on the exact route
+    // refused without a pressure region (`LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED`),
+    // so it is never judged empty here; this rule is unchanged for it. A model
+    // with no load case at all is refused as before.
+    let support_force_acts = !model.load_cases.is_empty()
+        && (crate::spring_preload::fixed_load_source(model) || crate::constant_effort_force_applies(model));
     let all_cases_empty = if model_loads_every_case {
-        model.load_cases.iter().all(|case| {
+        !support_force_acts && model.load_cases.iter().all(|case| {
             case.primitive_loads.is_empty()
                 && case.equivalent_static.is_none()
                 && case.pressure_regions.is_none()
@@ -268,10 +279,13 @@ fn validate_required_collections(model: &PreviewModel, diagnostics: &mut Vec<Dia
 /// support, or an objective connector with a preload — K q_ref ≠ 0, decided
 /// exactly as the kernel's `ObjectiveConnector::stress_free` decides it, or a
 /// tie rod with a nonzero reference extension. A `q_ref` in K's null space
-/// loads nothing (K may be positive semidefinite).
+/// loads nothing (K may be positive semidefinite). A variable spring hanger
+/// that applies its cold load (DEL-04-11 REQ-014, `spring_preload`) loads
+/// every case too.
 pub(crate) fn model_loads_every_case(model: &PreviewModel) -> bool {
     model.supports.iter().any(crate::is_constant_effort_support)
         || model.components.iter().any(connector_preloads)
+        || crate::spring_preload::fixed_load_source(model)
 }
 
 fn connector_preloads(component: &crate::PreviewComponent) -> bool {
@@ -1051,7 +1065,7 @@ fn validate_variable_spring_hanger(
             "hanger.installed_load,hanger.cold_load,hanger.hot_load",
             "SPRING_HANGER_LOAD_MISSING",
             "blocking",
-            "variable spring hanger requires finite positive installed, cold, and hot load metadata; no preload or operating-load default is supplied",
+            "variable spring hanger requires finite positive installed, cold, and hot loads; the installed and hot loads are review data; no preload or operating-load default is supplied",
         ));
     }
     if !positive_optional_quantity(&hanger.travel_range)
@@ -1082,33 +1096,14 @@ fn validate_variable_spring_hanger(
             "hanger",
             "SPRING_HANGER_USER_DATA_REVIEWED",
             "info",
-            "variable spring hanger carries explicit user-entered stiffness, installed/cold/hot load metadata, travel metadata, and source reference under DEC-049; no catalog/default values are supplied",
+            "variable spring hanger carries explicit user-entered stiffness, installed, cold and hot loads, travel and a source reference under DEC-049; the installed and hot loads and the travel are review data; no catalog/default values are supplied",
         ));
-        // §8.30 correction 3 (RT-S3): only the stiffness is consumed; each
-        // entered load is review evidence and is never applied as preload.
-        for (field, name, quantity) in [
-            ("hanger.installed_load", "installed load", &hanger.installed_load),
-            ("hanger.cold_load", "cold load", &hanger.cold_load),
-            ("hanger.hot_load", "hot load", &hanger.hot_load),
-        ] {
-            if quantity.as_ref().is_some_and(|value| value.value != 0.0) {
-                diagnostics.push(spring_hanger_diag(
-                    support_id,
-                    field,
-                    SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD,
-                    "warning",
-                    &format!("variable spring hanger {support_id}: its {name} ({field}) is not applied as preload; results treat the hanger as a linear spring from zero load, whose force is its stiffness times the displacement at its DOF, and the entered load remains review evidence only"),
-                ));
-            }
-        }
+        // DEL-04-11 REQ-014: whether the cold load is applied differs by case,
+        // so this once-per-support message does not say; each case's applied-load
+        // row or not-applied warning does (`spring_preload`). An installed load
+        // that differs from it warns there, on normalized values.
     }
 }
-
-/// §8.30 correction 3 (RT-S3): a variable spring hanger's entered installed,
-/// cold or hot load is not applied as preload (one warning per support and
-/// field). Hanger sizing (RT-A11) and preload (RT-S3) lift it.
-pub(crate) const SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD: &str =
-    "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
 
 fn validate_constant_effort_support(
     support_id: &str,

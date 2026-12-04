@@ -130,6 +130,14 @@ const INTENSIFIED_KINDS: [&str; 3] = [
 fn fail(code: &str) -> String {
     format!("SOURCE_PHYSICS_COMBINATION_{code}")
 }
+/// A failure that carries its words: `text` is the code-colon-text form (the code is its leading token).
+fn require_with_text(ok: bool, text: &str) -> Check {
+    if ok {
+        Ok(())
+    } else {
+        Err(text.to_string())
+    }
+}
 fn require(ok: bool, code: &str) -> Check {
     if ok {
         Ok(())
@@ -678,6 +686,8 @@ fn modulus_key(operand: &Value) -> Result<Option<String>, String> {
 /// The producer's applied-load sign convention
 /// (PP `CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION`), re-derived whole.
 const APPLIED_LOAD_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along the positive axis of the single declared translational restraint DOF in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
+/// A directed support's (PP `CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+const DIRECTED_APPLIED_LOAD_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along its record's direction, the direction in which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
 
 /// One consuming constant-effort support as the producer resolves it: its id,
 /// its model node, the normalized name of its one translational DOF (the
@@ -692,6 +702,8 @@ struct ConstantEffortSupport<'a> {
     source: &'a str,
     manufacturer: &'a str,
     load_side_review: &'a str,
+    /// Whether the record carries a direction (DEL-04-03 REQ-014).
+    directed: bool,
 }
 
 impl ConstantEffortSupport<'_> {
@@ -713,12 +725,19 @@ impl ConstantEffortSupport<'_> {
             "metadata": {
                 "component": APPLIED_LOAD,
                 "coordinate_system": "global",
-                "location": format!("{}:{} applied load", self.node, self.dof),
-                "basis": format!(
-                    "support_family=constant_effort_support;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
-                    self.dof, self.source, self.manufacturer, self.load_side_review
-                ),
-                "sign_convention": APPLIED_LOAD_SIGN_CONVENTION,
+                "location": if self.directed { format!("{}:direction applied load", self.node) } else { format!("{}:{} applied load", self.node, self.dof) },
+                "basis": if self.directed {
+                    format!(
+                        "support_family=constant_effort_support;consumed_direction=record_direction;source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
+                        self.source, self.manufacturer, self.load_side_review
+                    )
+                } else {
+                    format!(
+                        "support_family=constant_effort_support;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve;dec_ref=DEC-049",
+                        self.dof, self.source, self.manufacturer, self.load_side_review
+                    )
+                },
+                "sign_convention": if self.directed { DIRECTED_APPLIED_LOAD_SIGN_CONVENTION } else { APPLIED_LOAD_SIGN_CONVENTION },
             },
         })
     }
@@ -755,6 +774,9 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
             }
             let force = crate::physics_source::normalized_quantity(load, Dimension::Force).ok().filter(|f| f.is_finite() && *f > 0.0)?;
             let mut translational = Vec::new();
+            // DEL-04-03 REQ-014: an exactly axis-aligned direction sets the record's DOF
+            // tokens to its axis, as the producer's lowering does.
+            let direction = crate::spring_preload::record_direction(support);
             for dof in items(&support["restraints"]) {
                 match dof.as_str()? {
                     "UX" | "Ux" | "ux" => translational.push("UX"),
@@ -765,6 +787,7 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
                 }
             }
             let [dof] = translational[..] else { return None };
+            let dof = direction.flatten().unwrap_or(dof);
             let id = support["id"].as_str()?;
             let node = support["node"].as_str().filter(|n| nodes.contains(n))?;
             Some(ConstantEffortSupport {
@@ -775,6 +798,7 @@ fn consuming_constant_effort(model: &Value) -> Vec<ConstantEffortSupport<'_>> {
                 source: reference(support, "source_reference", "source_reference_missing")?,
                 manufacturer: reference(support, "manufacturer_reference", "manufacturer_reference_missing")?,
                 load_side_review: reference(support, "load_side_review_reference", "load_side_review_reference_missing")?,
+                directed: direction.is_some(),
             })
         })
         .collect()
@@ -794,6 +818,8 @@ fn gate(
     evidence: &Value,
     nonlinear: bool,
     constant_effort: bool,
+    // DEL-04-11 REQ-014: a variable spring's cold load, gate 4's other fixed-load source.
+    springs: bool,
 ) -> Result<Option<(&'static str, String, Vec<String>)>, String> {
     let mut named: Vec<(&str, &str)> = Vec::new();
     for operand in operands {
@@ -860,14 +886,16 @@ fn gate(
     if installed_reference(&evidence["connector"]) && fixed_load_withholding().is_some() {
         return gated(if basis == "mechanics" { INSTALLED_REFERENCE } else { INSTALLED_REFERENCE_UNSIGNED });
     }
-    if constant_effort {
+    if constant_effort || springs {
         if let Some(withholding) = fixed_load_withholding() {
             use open_pipe_stress_load_case_algebra::FixedLoadWithholding as W;
-            return gated(match withholding {
+            let code = match withholding {
                 W::UnitFactorSum => CONSTANT_EFFORT,
                 W::OperandUndefined => CONSTANT_EFFORT_OPERAND_MIXED,
                 W::UnsignedOperand => CONSTANT_EFFORT_UNSIGNED,
-            });
+            };
+            // The text names the actual source (PP `spring_preload::fixed_load_gate_message`).
+            return Ok(Some((code, crate::spring_preload::fixed_load_gate_message(code, constant_effort, springs, gate_message(code)), vec![id.to_string()])));
         }
     }
     Ok(None)
@@ -1232,6 +1260,9 @@ pub(crate) fn validate(source: &Value) -> Check {
     // `model_checks` binds those rows, case by case, to the model's DEC-049
     // decision, so with the captured model the gate is decided by the model.
     let constant_effort = case_rows_present(&[APPLIED_LOAD]);
+    // DEL-04-11 REQ-014: an applying spring publishes its applied-load row in every
+    // solved case; `model_checks` binds those rows to the model's decision.
+    let springs = case_rows_present(&[crate::spring_preload::APPLIED_LOAD]);
 
     let mut expected_rows: Vec<Value> = Vec::new();
     // Each expected diagnostic whole (id, code, severity, message, source and
@@ -1290,7 +1321,7 @@ pub(crate) fn validate(source: &Value) -> Check {
                 "source": DIAGNOSTIC_SOURCE, "affected_refs": [id],
             }));
         }
-        let reason = gate(id, &expression, &operand_ids, &combination_graph, &modulus, &withheld_combinations, evidence, nonlinear, constant_effort)?;
+        let reason = gate(id, &expression, &operand_ids, &combination_graph, &modulus, &withheld_combinations, evidence, nonlinear, constant_effort, springs)?;
         require(bit_equal(&record["gate"], &json!({"withheld": reason.is_some(), "reason": reason.as_ref().map(|r| r.0)})), "GATE")?;
         if !graph::term_basis(expression.basis()) {
             // DEC-068 item 1: each load-case operand's solve basis, in authored order
@@ -1469,7 +1500,119 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
             require(bit_equal(row, &support.applied_load_row(id, position)), "MODEL_CONSTANT_EFFORT")?;
         }
     }
+    // DEL-04-11 REQ-014, the same binding for the other fixed-load source: every solved
+    // case publishes exactly the model's applying springs' applied-load rows, in model
+    // order, each the producer's whole row, and nothing else of that kind. A hydrostatic
+    // test case that holds springs applies no held spring's cold load, so, as for
+    // constant effort, its set excludes the springs it holds (the same held set).
+    let applying = applying_springs(model)?;
+    // A result solved before the preload law (PR #688) is refused in words that tell the person to
+    // solve again, only where the marker holds: the model has an applying spring, the result
+    // publishes no spring applied-load row at all, and it carries the warning that law retired.
+    // A fresh result never carries that warning. Spring applied-load rows that otherwise differ from the
+    // model's cold loads are refused below as MODEL_SPRING_PRELOAD, in its words; the binding compares the
+    // applied-load rows only, so a spring's rate edited after the solve is not detected.
+    if !applying.is_empty() && solved_before_preload(source) {
+        return Err(crate::semantic_contract::SOURCE_SPRING_PRELOAD_RETIRED_TEXT.into());
+    }
+    for (position, case) in items(&source["contract_evidence"]["exact_cases"]).iter().enumerate() {
+        let id = case["load_case_id"].as_str().ok_or_else(|| fail("MODEL_SPRING_PRELOAD"))?;
+        let held = cases.iter().find(|c| c["id"] == id).map(|c| crate::reader_verdict::held_supports(model, c)).unwrap_or_default();
+        let springs: Vec<&SpringRow<'_>> = applying.iter().filter(|spring| !held.contains(&spring.preload.id)).collect();
+        let published: Vec<&Value> = results
+            .iter()
+            .filter(|r| r["kind"] == crate::spring_preload::APPLIED_LOAD && r["basis_ref"]["ref_type"] == "load_case" && r["basis_ref"]["ref_id"] == id)
+            .collect();
+        require_with_text(published.len() == springs.len(), crate::semantic_contract::MODEL_SPRING_PRELOAD_TEXT)?;
+        for (row, spring) in published.iter().zip(springs) {
+            require_with_text(bit_equal(row, &spring_applied_load_row(spring, id, position)), crate::semantic_contract::MODEL_SPRING_PRELOAD_TEXT)?;
+        }
+    }
     Ok(())
+}
+
+/// The marker of a result solved before the preload law: no spring applied-load row, and the
+/// retired warning among its diagnostics.
+fn solved_before_preload(source: &Value) -> bool {
+    let no_rows = !items(&source["results"]).iter().any(|r| r["kind"] == crate::spring_preload::APPLIED_LOAD);
+    let retired = items(&source["diagnostics"]).iter().any(|d| d["code"] == crate::semantic_contract::RETIRED_SPRING_PRELOAD_WARNING);
+    no_rows && retired
+}
+
+/// The producer's applied-load sign convention for a variable spring
+/// (PP `spring_preload::APPLIED_SIGN_CONVENTION`), re-derived whole.
+const SPRING_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along the positive axis of its translational stiffness DOF in this load case; the spring keeps its entered rate, and its published support force is this cold load minus the rate times the displacement relative to its base; no catalog or default value is supplied";
+/// A directed spring's (PP `spring_preload::DIRECTED_APPLIED_SIGN_CONVENTION`), re-derived whole.
+const SPRING_DIRECTED_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered cold load of the variable spring hanger, applied as a constant force on the pipe along its record's direction, the direction in which it pushes the pipe, in this load case; the spring keeps its entered rate along that direction, and its published support force, along that direction, is this cold load minus the rate times the displacement along that direction relative to its base; no catalog or default value is supplied";
+
+/// An applying spring with its hanger references as its applied-load row states them.
+struct SpringRow<'a> {
+    preload: crate::spring_preload::SpringPreload<'a>,
+    source: &'a str,
+    manufacturer: &'a str,
+    load_side_review: &'a str,
+}
+
+/// The model's applying springs (`crate::spring_preload::applying`, the cold load
+/// normalized to newtons by the units authority, as for a constant-effort force), in
+/// model order, with their references; a reference that is neither text nor absent
+/// is refused.
+fn applying_springs(model: &Value) -> Result<Vec<SpringRow<'_>>, String> {
+    let normalized = |cold: &Value| crate::physics_source::normalized_quantity(cold, Dimension::Force).ok();
+    let supports = items(&model["supports"]);
+    crate::spring_preload::applying(model, normalized)
+        .into_iter()
+        .map(|preload| {
+            let support = supports.iter().find(|s| s["id"] == preload.id).ok_or_else(|| fail("MODEL_SPRING_PRELOAD"))?;
+            let reference = |field: &str, missing: &'static str| -> Result<&str, String> {
+                match &support["hanger"][field] {
+                    Value::Null => Ok(missing),
+                    Value::String(text) => Ok(if text.trim().is_empty() { missing } else { text.as_str() }),
+                    _ => Err(fail("MODEL_SPRING_PRELOAD")),
+                }
+            };
+            Ok(SpringRow {
+                source: reference("source_reference", "source_reference_missing")?,
+                manufacturer: reference("manufacturer_reference", "manufacturer_reference_missing")?,
+                load_side_review: reference("load_side_review_reference", "load_side_review_reference_missing")?,
+                preload,
+            })
+        })
+        .collect()
+}
+
+/// The applied-load row the producer publishes for an applying spring in the solved
+/// case at `position` (PP `spring_preload::append_results`), every field, with the
+/// first case's id kept and every later case's qualified, as for a constant-effort row.
+fn spring_applied_load_row(spring: &SpringRow<'_>, case: &str, position: usize) -> Value {
+    let p = &spring.preload;
+    let tail = format!("spring-hanger:{}:applied-load", stable_suffix(p.id));
+    let id = if position == 0 { format!("result:{tail}") } else { format!("result:loadcase:{}:{tail}", stable_suffix(case)) };
+    json!({
+        "id": id,
+        "kind": crate::spring_preload::APPLIED_LOAD,
+        "value": p.force,
+        "unit": "N",
+        "entity_ref": p.id,
+        "basis_ref": {"ref_type": "load_case", "ref_id": case},
+        "metadata": {
+            "component": crate::spring_preload::APPLIED_LOAD,
+            "coordinate_system": "global",
+            "location": if p.directed { format!("{}:direction applied load", p.node) } else { format!("{}:{} applied load", p.node, p.dof) },
+            "basis": if p.directed {
+                format!(
+                    "support_family=variable_spring_hanger;consumed_direction=record_direction;source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049",
+                    spring.source, spring.manufacturer, spring.load_side_review
+                )
+            } else {
+                format!(
+                    "support_family=variable_spring_hanger;consumed_dof={};source={};manufacturer={};load_side_review={};mechanics_consumption=assembled_solve_cold_load;dec_ref=DEC-049",
+                    p.dof, spring.source, spring.manufacturer, spring.load_side_review
+                )
+            },
+            "sign_convention": if p.directed { SPRING_DIRECTED_APPLIED_SIGN_CONVENTION } else { SPRING_APPLIED_SIGN_CONVENTION },
+        },
+    })
 }
 
 #[cfg(test)]

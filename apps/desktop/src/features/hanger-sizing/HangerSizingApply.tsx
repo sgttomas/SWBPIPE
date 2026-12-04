@@ -25,7 +25,6 @@ import {
   HANGER_SIZING_LIBRARY_UNAVAILABLE_TEXT,
   HANGER_SIZING_MODEL_CHANGED_TEXT,
   HANGER_SIZING_MODEL_NOT_HASHABLE_TEXT,
-  HANGER_SIZING_PRELOAD_PENDING_TEXT,
   hangerSizingApplyOffers,
   hangerSizingLibraryBound,
   hangerSizingSelectedCount,
@@ -206,7 +205,6 @@ export function HangerSizingApply({ document, library, currentLibrary, readStore
             <pre data-testid="hanger-sizing-apply-after">{currentReview.batch.operations[0].change.after}</pre>
           </details>
           <p data-testid="hanger-sizing-apply-source-note">{currentReview.batch.operations[0].change.source_note}</p>
-          {currentReview.variable ? <p data-testid="hanger-sizing-apply-preload-pending">{HANGER_SIZING_PRELOAD_PENDING_TEXT}</p> : null}
           <button type="button" disabled={busy || pending} onClick={() => { onQueueBatch(currentReview.batch, { precondition: currentReview.precondition }); setReview(null); }}>
             Queue sized selection for review
           </button>
@@ -242,8 +240,6 @@ export function HangerSizingApply({ document, library, currentLibrary, readStore
               <p>{HANGER_SIZING_RUN_UNCHANGED_TEXT}</p>
             </>
           ) : null}
-          {currentRunReview.changed.some((change) => change.family === "variable_spring")
-            ? <p data-testid="hanger-sizing-apply-run-preload-pending">{HANGER_SIZING_PRELOAD_PENDING_TEXT}</p> : null}
           <p>Previous top-level stiffness and nonlinear settings of each changed support will be removed. Review each support's complete before and after configuration and the source of each sized value.</p>
           {currentRunReview.batch.operations.filter((operation) => operation.change.field_path === "configuration").map((operation) => (
             <details open key={operation.change.change_id} data-testid={`hanger-sizing-apply-run-${operation.target.ref}`}>

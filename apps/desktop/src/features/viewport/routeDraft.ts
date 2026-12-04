@@ -61,6 +61,21 @@ export type FrozenDraftReview = {
   outcome: DraftValidationOutcome;
 };
 
+/** What the viewport's Add came to (DEL-07-11 REQ-002): a review to apply, or the outcome said at Add. */
+export type AddDraftResult = Readonly<{ kind: "reviewed"; review: FrozenDraftReview }> | import("../workspace/applyOutcome").ApplyOutcome;
+
+/** The thing a draft creates, by the identifier the Route review's form shows (Agent 0's second ruling, 6): "node N-200",
+ * "pipe P-900", or "pipe P-900 and node N-200" for a route with a new end. */
+export function submissionWhat(submission: DraftSubmission): string {
+  const intents = submission.kind === "single" ? [submission.intent] : submission.batch.operations;
+  // An identifier that already begins with its kind is shown as it is ("node:N-150"), as the inspector's heading shows
+  // one (typedIdentityText); any other follows its kind ("node N-200").
+  const named = (kind: string, ref: string) => (ref.startsWith(`${kind}:`) ? ref : `${kind} ${ref}`);
+  const pipes = intents.filter((intent) => intent.change.change_kind === "connect_pipe_run").map((intent) => named("pipe", intent.target.ref));
+  const nodes = intents.filter((intent) => intent.change.change_kind === "create_node").map((intent) => named("node", intent.target.ref));
+  return [...pipes, ...nodes].join(" and ");
+}
+
 export type DraftBuildResult =
   | { ok: true; submission: DraftSubmission }
   | { ok: false; errors: string[] };
@@ -202,7 +217,7 @@ export function validationMatchesSubmission(
   submission: DraftSubmission,
   outcome: DraftValidationOutcome
 ): boolean {
-  if (outcome.mode !== "validate_only" || hasWarningOrBlockingDiagnostic(outcome.diagnostics)) return false;
+  if (outcome.mode !== "validate_only" || hasBlockingDiagnostic(outcome.diagnostics)) return false;
   if (submission.kind === "single") {
     if (!("operation_id" in outcome)) return false;
     return outcome.operation_id === submission.intent.operation_id &&
@@ -228,7 +243,7 @@ export function validationMatchesSubmission(
       step.change_id === submission.batch.operations[index]?.change.change_id &&
       step.simulation_status === "validated_on_temporary_state" &&
       diffPreviewMatchesIntent(step.diff_preview, submission.batch.operations[index]) &&
-      !hasWarningOrBlockingDiagnostic(step.diagnostics)
+      !hasBlockingDiagnostic(step.diagnostics)
     );
 }
 
@@ -398,7 +413,7 @@ function auditBoundaryMatches(value: unknown, batch: boolean): boolean {
 function cleanDiagnostics(value: unknown): boolean {
   return Array.isArray(value) && value.every((diagnostic) =>
     isRecord(diagnostic) &&
-    diagnostic.severity === "info" &&
+    (diagnostic.severity === "info" || diagnostic.severity === "warning") &&
     nonemptyString(diagnostic.id) &&
     nonemptyString(diagnostic.code) &&
     nonemptyString(diagnostic.message) &&
@@ -604,8 +619,10 @@ function validUnit(value: string): boolean {
   return Boolean(value.trim() && value.trim() !== "TBD");
 }
 
-function hasWarningOrBlockingDiagnostic(diagnostics: Array<{ severity: string }>): boolean {
-  return diagnostics.some((diagnostic) => diagnostic.severity === "warning" || diagnostic.severity === "blocking");
+/** A finding that refuses. A warning rides on a validation or an applied result and is shown, never refused (Agent 0,
+ * the silent Apply: the viewport stops refusing a draft or a result that carries only warnings). */
+function hasBlockingDiagnostic(diagnostics: Array<{ severity: string }>): boolean {
+  return diagnostics.some((diagnostic) => diagnostic.severity !== "info" && diagnostic.severity !== "warning");
 }
 
 function safeToken(value: string): string {

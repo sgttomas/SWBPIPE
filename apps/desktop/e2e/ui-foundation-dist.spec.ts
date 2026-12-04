@@ -51,7 +51,8 @@ async function inspectBundledReference(page: Page) {
   const reference = page.getByRole("region", { name: "Bundled reference — not a solve for the current model", exact: true });
   await expect(reference).toBeVisible();
   // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (841 -> 837).
-  await expect(reference.getByTestId("result-filter-summary")).toHaveText("837 of 837 results match filter");
+  // DEL-04-11 REQ-014: SH-140's applied-load row in each of the two cases (837 -> 839).
+  await expect(reference.getByTestId("result-filter-summary")).toHaveText("839 of 839 results match filter");
   await expect(page.getByTestId("comparison-summary")).toHaveCount(0);
   return reference;
 }

@@ -34,7 +34,7 @@ it("checkpoint Undo/Redo restores the previous units map and hash; a stale chang
   const set = await setProjectUnitIntent(canonicalJsonString, result.current.model.model!, "force", "lbf");
   const stale = await setProjectUnitIntent(canonicalJsonString, result.current.model.model!, "force", "kN");
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(set)).toBe(true);
+    expect((await result.current.operations.handleApplyIntent(set)).kind === "applied").toBe(true);
   });
   expect(result.current.model.model!.project.units).toEqual({ ...originalUnits, force: "lbf" });
   const authored = JSON.stringify(result.current.model.model);
@@ -42,7 +42,7 @@ it("checkpoint Undo/Redo restores the previous units map and hash; a stale chang
   expect(authoredHash).not.toEqual(originalHash);
 
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(stale)).toBe(false);
+    expect((await result.current.operations.handleApplyIntent(stale)).kind === "applied").toBe(false);
   });
   expect(JSON.stringify(result.current.model.model)).toBe(authored);
   expect(result.current.operations.undoStack).toHaveLength(1);
@@ -64,7 +64,7 @@ it("checkpoint Undo/Redo restores the previous units map and hash; a stale chang
   const moment = await setProjectUnitIntent(canonicalJsonString, result.current.model.model!, "moment", "N*m");
   expect(moment.change.before).toBe("not_present");
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(moment)).toBe(true);
+    expect((await result.current.operations.handleApplyIntent(moment)).kind === "applied").toBe(true);
   });
   expect(result.current.model.model!.project.units.moment).toBe("N*m");
   act(() => result.current.operations.handleUndoSessionModelEdit());

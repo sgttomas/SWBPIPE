@@ -18,6 +18,7 @@ import { changeFormControl, expectFormControlValue } from "../../test-support/wo
 import { DisplayUnitsProvider } from "../display-units";
 import { ModelTree } from "./ModelTree";
 import { PropertyInspector } from "./PropertyInspector";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 const route = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
 vi.mock("../../services/unitCatalogService", async (original) => ({
@@ -52,7 +53,7 @@ function mount(document: PreviewModel, selection: EntityRef) {
   const validate = vi.fn<(intent: EditorOperationIntent) => void>();
   render(
     <DisplayUnitsProvider initialPreference="SI">
-      <PropertyInspector model={document} selection={selection} onQueueIntent={queue} onValidateIntent={validate} onApplyIntent={vi.fn(async () => true)}
+      <PropertyInspector model={document} selection={selection} onQueueIntent={queue} onValidateIntent={validate} onApplyIntent={vi.fn(async () => APPLIED)}
         // The New component form is opened as the command box's Components opens it.
         taskRequest={{ sequence: 1, target: selection, view: "properties", focusTestId: "create-component-kind" }} />
     </DisplayUnitsProvider>

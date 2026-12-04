@@ -34,13 +34,13 @@ it("checkpoint Undo/Redo restores an authored empty model_settings and its hash;
   const set = await setNodeProximityToleranceIntent(canonicalJsonString, result.current.model.model!, "2", "mm");
   const stale = await setNodeProximityToleranceIntent(canonicalJsonString, result.current.model.model!, "3", "mm");
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(set)).toBe(true);
+    expect((await result.current.operations.handleApplyIntent(set)).kind === "applied").toBe(true);
   });
   const authored = JSON.stringify(result.current.model.model);
   const authoredHash = await computeModelHash(result.current.model.model!);
 
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(stale)).toBe(false);
+    expect((await result.current.operations.handleApplyIntent(stale)).kind === "applied").toBe(false);
   });
   expect(JSON.stringify(result.current.model.model)).toBe(authored);
   expect(result.current.operations.undoStack).toHaveLength(1);
@@ -59,7 +59,7 @@ it("checkpoint Undo/Redo restores an authored empty model_settings and its hash;
 
   const clear = await clearNodeProximityToleranceIntent(canonicalJsonString, result.current.model.model!);
   await act(async () => {
-    expect(await result.current.operations.handleApplyIntent(clear)).toBe(true);
+    expect((await result.current.operations.handleApplyIntent(clear)).kind === "applied").toBe(true);
   });
   expect(result.current.model.model).not.toHaveProperty("model_settings");
   act(() => result.current.operations.handleUndoSessionModelEdit());

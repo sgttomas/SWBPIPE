@@ -87,8 +87,8 @@ describe("the pressure-free Timoshenko identity on the desktop", () => {
     expect(FRESH_SEMANTIC_CONTRACT_IDS).toContain(PREVIEW_PHYSICS_TIMOSHENKO_CONTRACT_ID);
     expect(REPORT_PACKAGE_ADMITTED_CONTRACT_IDS).toContain(PREVIEW_PHYSICS_TIMOSHENKO_CONTRACT_ID);
     expect(timoshenkoTable.semantic_contract_id).toBe(PREVIEW_PHYSICS_TIMOSHENKO_CONTRACT_ID);
-    expect(PREVIEW_PHYSICS_TIMOSHENKO_CONTRACT_SHA256).toBe("8a0abaeac93729b5d6ee6c922f2a60f0caf9332948622bb8b5896747ce41442d");
-    expect(PREVIEW_PHYSICS_CONTRACT_SHA256).toBe("16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729");
+    expect(PREVIEW_PHYSICS_TIMOSHENKO_CONTRACT_SHA256).toBe("78a4bbcf1ba7f7efed4dda769668dd3ace39c60fed73ef135e880fa8cbd55d60");
+    expect(PREVIEW_PHYSICS_CONTRACT_SHA256).toBe("93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f");
   });
 
   it("the Rust reader binds each identity's own table, and mixed arrays read unsupported", () => {

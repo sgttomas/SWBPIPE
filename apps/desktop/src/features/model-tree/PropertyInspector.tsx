@@ -64,6 +64,10 @@ import {
   type ComponentDraft,
   type CreatableComponentKind
 } from "../component-creation/componentIntent";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { notApplied } from "../workspace/applyOutcome";
+import { ApplyOutcomeRegion, drawnFloor, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import "./modelTree.css";
 
 export function PropertyInspector({
@@ -88,7 +92,8 @@ export function PropertyInspector({
   model: PreviewModel;
   onQueueIntent: (intent: EditorOperationIntent) => void;
   onValidateIntent?: (intent: EditorOperationIntent) => void;
-  onApplyIntent?: (intent: EditorOperationIntent) => Promise<boolean>;
+  /** The session's Apply: its outcome comes back here and is said at this Apply (DEL-07-11 REQ-002). */
+  onApplyIntent?: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   /** Selects a resolved node or material reference through the host's ordinary selection route. Without it, references are text. */
   onSelectReference?: (entity: EntityRef) => void;
   /** Opens Bulk change on the selection (B2), as the context menu's Change selected… does. */
@@ -124,6 +129,86 @@ export function PropertyInspector({
     : undefined;
   const [taskActive, setTaskActive] = useState(false);
   const taskGenerationRef = useRef(0);
+  const latestPress = useRef(0);
+  // The silent Apply: the outcome of this task's Apply, said by its footer (an outcome that did not apply; the task and
+  // what was entered are kept). Cleared when another change starts here: another field, a new task, Cancel, or Apply.
+  const [applyOutcome, setApplyOutcome] = useState<ShownOutcome | null>(null);
+  const applyButtonRef = useRef<HTMLButtonElement>(null);
+  const startTaskButtonRef = useRef<HTMLButtonElement>(null);
+  const taskPanelRef = useRef<HTMLElement>(null);
+  // F1 (Agent 0's rulings after the fourth and fifth launches): the footer region's cap is taken from the Inspector's
+  // pane, not the window: what the pane's scrollport leaves after its own top padding and the Properties/Task tabs (where
+  // they sit unscrolled), and the footer's own padding, gap and buttons row (the footer's height less the region's),
+  // less 1 px for heights that are not whole pixels. So the buttons row with Apply is never displaced, the footer neither
+  // starts under the tabs nor runs past the pane, and in a pane too short for all of it the buttons win and the region
+  // keeps what is left (styles.css: its first line does not scroll; Details does).
+  //
+  // Agent 0's ruling after the stopped last launch: the region is never capped below its floor (its first line, Details
+  // and Close). Where the floor does not fit what the pane leaves it, it is taken from the form's scrolling area: while
+  // the region is shown, the tabs scroll with the form (their height goes to the region) and Close sits at the end of
+  // Details' row. Decided from the measured pane on every measure, never from the window's size.
+  //
+  // The relaunch at e94b243977: the web view holds a sticky box inside the pane's content box (its padding inset, top and
+  // bottom: the footer stood at the pane's bottom less 10 px at f545f2624b, and 9 px under the tabs at the fifth launch),
+  // and leaves one taller than that box where it lies. So the room is measured within the content box, both paddings
+  // taken off, and the footer is held at the pane's bottom wherever its floor fits.
+  //
+  // The Inspector-step launch at ef03fe1683: the tight form's floor was summed from its parts before that form was drawn,
+  // and drew 7 px taller than the cap it set, clipping Details and Close. So each floor is read from the region as drawn
+  // in its own form, its cap lifted for the reading (drawnFloor): the normal form's when it is drawn, and the tight form's
+  // once the tight form is drawn (the measure runs again when it is). The normal floor read for this outcome decides
+  // whether the tight form is needed.
+  const taskFooterRef = useRef<HTMLElement>(null);
+  const [outcomeTight, setOutcomeTight] = useState(false);
+  const normalFloor = useRef<{ seq: number; floor: number } | null>(null);
+  useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
+    const footer = taskFooterRef.current;
+    const region = footer?.querySelector<HTMLElement>(":scope > .apply-outcome");
+    const pane = footer ? scrollParent(footer) : null;
+    if (!footer || !region || !pane || !applyOutcome) return null;
+    footer.style.removeProperty("--inspector-outcome-cap");
+    const drawnTight = footer.dataset.outcomeTight === "true";
+    const floor = drawnFloor(region);
+    if (!drawnTight) normalFloor.current = { seq: applyOutcome.seq, floor };
+    const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
+    const tabsHeight = tabs?.getBoundingClientRect().height ?? 0;
+    const footerChrome = footer.getBoundingClientRect().height - region.getBoundingClientRect().height;
+    const paneStyle = getComputedStyle(pane);
+    const available = pane.clientHeight - (parseFloat(paneStyle.paddingTop) || 0) - (parseFloat(paneStyle.paddingBottom) || 0) - tabsHeight - footerChrome - 1;
+    const normal = normalFloor.current?.seq === applyOutcome.seq ? normalFloor.current.floor : null;
+    // Drawn tight for an outcome whose normal floor is unread: drawn normal first, then decided.
+    if (normal === null) { setOutcomeTight(false); return available; }
+    const tight = normal > available;
+    setOutcomeTight(tight);
+    // Until the tight form is drawn its floor is unread: the room with the tabs' height, measured again once it is drawn.
+    return tight ? Math.max(available + tabsHeight, drawnTight ? floor : 0) : available;
+  }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq, outcomeTight], () => {
+    // Apply is never left below the pane (commit 47), and only where the floor is not held (round two, should-fix 3):
+    // in the tight form, where even the floor may be taller than the pane's content box leaves (a pane too short to edit
+    // in, as at the smallest window), the footer is not held at the pane's bottom and lies where the form puts it; the
+    // form then scrolls just far enough to bring the buttons row inside the pane. After every measure, a resize included.
+    const footer = taskFooterRef.current;
+    const pane = footer ? scrollParent(footer) : null;
+    const apply = applyButtonRef.current;
+    if (!footer || !pane || !apply || footer.dataset.outcomeTight !== "true") return;
+    const below = apply.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pane).borderBottomWidth) || 0));
+    if (below > 0) pane.scrollTop += Math.ceil(below);
+  });
+  useEffect(() => { if (applyOutcome === null || !taskActive) setOutcomeTight(false); }, [applyOutcome, taskActive]);
+  // On opening the region in that state, the form scrolls by at most the tabs' own height, so the tabs leave the
+  // pane's top and nothing lies over the first line; closing it moves nothing.
+  useLayoutEffect(() => {
+    const footer = taskFooterRef.current;
+    const pane = footer ? scrollParent(footer) : null;
+    if (!pane || applyOutcome === null) return;
+    const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
+    if (outcomeTight && tabs) {
+      const tabsHeight = tabs.getBoundingClientRect().height;
+      if (pane.scrollTop < tabsHeight) pane.scrollTop += Math.min(tabsHeight, tabsHeight - pane.scrollTop);
+    }
+  }, [outcomeTight, applyOutcome?.seq]);
+  // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
+  const focusAfterApplied = useRef(false);
   const [propertiesTarget, setPropertiesTarget] = useState<EntityRef>(() => ({ ...selection }));
   const [draftTarget, setDraftTarget] = useState<EntityRef>(() => ({ ...selection }));
   // While the Support tool is armed, New support follows the node picks its instruction asks for.
@@ -222,6 +307,14 @@ export function PropertyInspector({
   const selectedField = editableFields.find((field) => field.fieldPath === selectedFieldPath) ?? editableFields[0];
   const proposedValue = enteredValue ?? fieldEntryValue(selectedField);
   const proposedUnit = chosenUnit ?? selectedField?.unit ?? "";
+  // B3' (round one's second reader; Agent 0): what the person has entered, as last rendered. An Apply's outcome belongs to
+  // its press: typing since does not drop it, and what was typed since stays.
+  const latestEntry = useRef("");
+  latestEntry.current = JSON.stringify([proposedValue, proposedUnit, rationale]);
+  // Round three, R1 and R2: each choice in the Property selector is counted. A press records the count, and the property
+  // has moved since the press if the count moved: back to the pressed property included, since the choice cleared what
+  // was entered for it.
+  const fieldChoices = useRef(0);
   // Choosing a unit is an edit of the entry: the digits shown beside it at that moment are
   // recorded as entered, so nothing the person did not see can later stand beside their unit.
   const chooseProposedUnit = (unit: string) => {
@@ -299,6 +392,7 @@ export function PropertyInspector({
     setSectionDraft(defaultSectionDraft(model, queuedIntents));
     setInspectorView("properties");
     setTaskActive(false);
+    setApplyOutcome(null);
     setCreationRequest(null);
   }, [projectSessionGeneration]);
 
@@ -336,6 +430,7 @@ export function PropertyInspector({
       setChosenUnit(null);
       setRationale("user_entered_preview_change");
       setTaskActive(true);
+      setApplyOutcome(null);
     } else if (!multiSelection) {
       setPropertiesTarget({ ...taskRequest.target });
     }
@@ -389,8 +484,20 @@ export function PropertyInspector({
     propertiesPanelRef.current?.focus();
   }
 
+  useLayoutEffect(() => {
+    if (taskActive || !focusAfterApplied.current) return;
+    focusAfterApplied.current = false;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const target = startTaskButtonRef.current && !startTaskButtonRef.current.disabled ? startTaskButtonRef.current : taskPanelRef.current;
+    target?.focus();
+  }, [taskActive]);
+
   function handleFieldChange(fieldPath: string) {
-    taskGenerationRef.current += 1;
+    // Round two, A2: another property is another change starting here, so an earlier outcome goes; a pending press's
+    // reply is still said by its Apply, naming the property it was for (the task's generation does not move).
+    setApplyOutcome(null);
+    fieldChoices.current += 1;
     const nextField = editableFields.find((field) => field.fieldPath === fieldPath);
     setSelectedFieldPath(fieldPath);
     setEnteredValue(null);
@@ -408,6 +515,7 @@ export function PropertyInspector({
     setRationale("user_entered_preview_change");
     setInspectorView("task");
     setTaskActive(true);
+    setApplyOutcome(null);
   }
 
   function cancelPropertyTask() {
@@ -418,6 +526,7 @@ export function PropertyInspector({
     setChosenUnit(null);
     setRationale("user_entered_preview_change");
     setTaskActive(false);
+    setApplyOutcome(null);
   }
 
   function handleQueueIntent() {
@@ -427,13 +536,51 @@ export function PropertyInspector({
 
   async function handleApplyCurrentIntent() {
     if (multiSelection || !operationIntent || !onApplyIntent || unitRefusal) return;
+    // Round two, A1: each press is numbered; only the latest press here may say its outcome. A Clear releases the busy
+    // state, so a retry can be pressed and answered before an earlier press's reply arrives.
+    const press = ++latestPress.current;
+    // The task's generation moves with a new task, another field, Cancel or a new target, never with typing (B3').
     const taskGeneration = taskGenerationRef.current;
+    const pressedEntry = latestEntry.current;
+    const pressedChoices = fieldChoices.current;
+    // The field by its label as the Property list shows it (Agent 0: the first line is built from it).
+    const label = selectedFieldLabel;
+    setApplyOutcome(null);
+    let outcome: ApplyOutcome;
     try {
-      if (await onApplyIntent(operationIntent) && taskGenerationRef.current === taskGeneration) setTaskActive(false);
-    } catch {
-      // The App publishes operation failure detail. Keep this exact frozen
-      // draft active so the user can inspect, revise, or retry it.
+      outcome = await onApplyIntent(operationIntent);
+    } catch (error) {
+      // The session returns every outcome; a throw here is the caller's own failure, said as a failure to run.
+      outcome = { kind: "failed", failure: String(error) };
     }
+    if (latestPress.current !== press) return;
+    // DEL-07-11 REQ-002: an outcome that did not apply is said here, by this Apply, and the task and what was entered
+    // are kept. An applied change closes the task: the model showing the value is the statement (Agent 0), and focus
+    // goes to a stable control.
+    if (!notApplied(outcome)) {
+      if (taskGenerationRef.current === taskGeneration) {
+        const moved = fieldChoices.current !== pressedChoices;
+        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label, moved }) : null;
+        // B3': the person typed since the press. The change pressed is applied; what they typed since stays, so the task
+        // stays open with it, and its Apply says the applied outcome where it was pressed, findings and all. Round three,
+        // R1: where the property moved since the press, always so, whatever was typed (A2-4, Agent 0).
+        if (moved || latestEntry.current !== pressedEntry) {
+          setApplyOutcome(applied ? shownOutcome(applied, false) : null);
+          return;
+        }
+        // The engine's warnings on an applied change stay here until dismissed or another change starts (Agent 0's
+        // item 5): the region outlives the task, at the top of the Task view, and takes focus. So do its info findings
+        // (round one, B2) and a notice of a failure after publication (round one, nit 2): whatever its Details hold.
+        const said = applied && applied.details.length > 0 ? applied : null;
+        setApplyOutcome(said ? shownOutcome(said, false) : null);
+        focusAfterApplied.current = said === null;
+        setTaskActive(false);
+      }
+      return;
+    }
+    if (taskGenerationRef.current !== taskGeneration) return;
+    const said = applyOutcomeSaid(outcome, { at: "change", label, moved: fieldChoices.current !== pressedChoices });
+    setApplyOutcome(said ? shownOutcome(said, true) : null);
   }
 
   function handleQueueSupportIntent() {
@@ -569,7 +716,7 @@ export function PropertyInspector({
   return (
     <div className="panel inspector" data-testid="property-inspector" role="region" aria-label="Property inspector">
       <h2>{aggregateProperties ? `${aggregateRefs.length} selected items` : <>{entityLabel(model, inspectorTarget)} <span className="typed-identity">— {typedIdentityText(inspectorTarget)}</span></>}</h2>
-      <div className="inspector-view-tabs" role="tablist" aria-label="Inspector views">
+      <div className={`inspector-view-tabs${outcomeTight ? " scrolls-with-form" : ""}`} role="tablist" aria-label="Inspector views">
         <button aria-controls="inspector-properties-view" aria-selected={inspectorView === "properties"} onClick={() => setInspectorView("properties")} role="tab" type="button">Properties</button>
         <button aria-controls="inspector-task-view" aria-selected={inspectorView === "task"} onClick={() => setInspectorView("task")} role="tab" type="button">Task</button>
       </div>
@@ -1121,10 +1268,16 @@ export function PropertyInspector({
       </details>
       </> : null}
       </div>
-      <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0}>
+      <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0} ref={taskPanelRef}>
+        {!taskActive && applyOutcome ? (
+          <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
+            control={() => null} onClose={() => setApplyOutcome(null)}
+            // Round one, nit 1: never a disabled control (Start task is disabled under a multi-selection).
+            fallback={() => { const start = startTaskButtonRef.current; return start && !start.disabled ? start : taskPanelRef.current; }} />
+        ) : null}
         {!taskActive ? <div className="inspector-task-empty" data-testid="inspector-task-empty">
           <p>Current selection: <strong>{selection.type}: {selection.id}</strong></p>
-          <button type="button" data-testid="inspector-start-task" disabled={multiSelection} aria-describedby={multiSelection ? "multi-selection-task-reason" : undefined} onClick={beginPropertyTaskFromSelection}>Start task from current selection</button>
+          <button type="button" ref={startTaskButtonRef} data-testid="inspector-start-task" disabled={multiSelection} aria-describedby={multiSelection ? "multi-selection-task-reason" : undefined} onClick={beginPropertyTaskFromSelection}>Start task from current selection</button>
           {multiSelection ? <p id="multi-selection-task-reason" role="status">Property mutation is unavailable for multi-selection. Reduce the selection to one typed entity before starting a task.</p> : null}
         </div> : <>
         <div className="inspector-task-target">
@@ -1155,10 +1308,7 @@ export function PropertyInspector({
                   aria-label={`New ${selectedFieldLabel.toLowerCase()}`}
                   data-testid="editor-intent-value"
                   inputMode={selectedField?.valueKind === "quantity" ? "decimal" : "text"}
-                  onChange={(event) => {
-                    taskGenerationRef.current += 1;
-                    setEnteredValue(event.target.value);
-                  }}
+                  onChange={(event) => setEnteredValue(event.target.value)}
                   value={proposedValue}
                 />
               </label>
@@ -1167,17 +1317,11 @@ export function PropertyInspector({
                   <span>Unit</span>
                   {selectedField.fieldPath.match(/^section\.(material_density|contents_density|insulation_thickness|insulation_density)\.value$/) ? <input
                     aria-label="Proposed editor unit" data-testid="editor-intent-unit" list="mass-unit-options" placeholder="Enter a unit"
-                    value={proposedUnit} onChange={(event) => {
-                      taskGenerationRef.current += 1;
-                      chooseProposedUnit(event.target.value);
-                    }}
+                    value={proposedUnit} onChange={(event) => chooseProposedUnit(event.target.value)}
                   /> : <CompactSelect
                     aria-label="Proposed editor unit"
                     data-testid="editor-intent-unit"
-                    onValueChange={(value) => {
-                      taskGenerationRef.current += 1;
-                      chooseProposedUnit(value);
-                    }}
+                    onValueChange={(value) => chooseProposedUnit(value)}
                     value={proposedUnit || selectedField.unit}
                     options={selectedFieldUnitOptions.map((option) => ({ value: option.symbol, label: option.label }))}
                   />}
@@ -1185,7 +1329,16 @@ export function PropertyInspector({
                 </label>
               ) : null}
               {unitRefusal ? <p role={unitRefusal.hardLock ? "alert" : "status"} data-testid="editor-intent-missing-project-unit" data-key={selectedField?.missingProjectUnit?.key}>{unitRefusal.text}</p> : null}
-              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer">
+              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer" ref={taskFooterRef}
+                data-outcome-tight={outcomeTight ? "true" : undefined}>
+                {/* The outcome of this task's Apply, inside the sticky footer directly above its buttons, so it is in view
+                    whenever Apply is and the field stays where it is (Agent 0's ruling on the region in view); its height
+                    is bounded with its own scroll (styles.css), so an opened Details cannot cover the task. */}
+                {applyOutcome ? (
+                  <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
+                    control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)}
+                    capProperty="--inspector-outcome-cap" avoid={() => Array.from(taskFooterRef.current?.querySelectorAll(":scope > button") ?? [])} />
+                ) : null}
                 <button
                   data-testid="queue-editor-intent"
                   disabled={multiSelection || !fieldChanged || Boolean(unitRefusal)}
@@ -1208,6 +1361,7 @@ export function PropertyInspector({
                   Review
                 </button>
                 <button
+                  ref={applyButtonRef}
                   data-testid="apply-editor-intent-inline"
                   disabled={multiSelection || !currentIntentComplete || operationBusy || !onApplyIntent}
                   onClick={() => { void handleApplyCurrentIntent(); }}
@@ -1226,10 +1380,7 @@ export function PropertyInspector({
                 <input
                   aria-label="Editor intent rationale"
                   data-testid="editor-intent-rationale"
-                  onChange={(event) => {
-                    taskGenerationRef.current += 1;
-                    setRationale(event.target.value);
-                  }}
+                  onChange={(event) => setRationale(event.target.value)}
                   value={rationale}
                 />
               </label>
@@ -3198,7 +3349,8 @@ function matchingInlineValidationOutcome(
   outcome: OperationOutcome | undefined,
   intent: EditorOperationIntent
 ): OperationOutcome | null {
-  if (!outcome) return null;
+  // An Apply's outcome is said by the Apply's own region (DEL-07-11 REQ-002); this preview shows a validation only.
+  if (!outcome || outcome.mode !== "validate_only") return null;
   if (outcome.operation_id !== intent.operation_id || outcome.change_id !== intent.change.change_id) return null;
   if (outcome.target_ref !== intent.target.ref || outcome.target_object_type !== intent.target.object_type) return null;
   if (outcome.change_kind !== intent.change.change_kind) return null;

@@ -121,7 +121,7 @@ function DirectionFields({ value, onChange }: { value: DirectionText; onChange: 
   const noteId = useId();
   return <fieldset aria-describedby={noteId} data-testid="support-direction-fields">
     <legend>Direction (x, y, z)</legend>
-    <p id={noteId}>Optional. A pure direction in global axes, with no unit, written exactly as entered and never normalized. Leave all three blank for none. The operation engine admits it only on an explicit Line stop or Spring acting on exactly one translational DOF (UX, UY or UZ), with no nonlinear behavior; that DOF then only marks the support as translational. The engine checks it when the creation is queued and shows any refusal here by name.</p>
+    <p id={noteId}>Optional. A pure direction in global axes, with no unit, written exactly as entered and never normalized. Leave all three blank for none. A direction is taken on a record that acts on exactly one translational DOF, has no nonlinear behavior, and is an explicit Line stop or Spring or carries a hanger; that DOF then only marks the support as translational. On a hanger it is the way the hanger pushes the pipe. A direction off the global axes is refused where the document has a pressure contract and, when the model is solved, where the model has a nonlinear support and in a case that needs force scaling. The engine checks it when the creation is queued and shows a refusal from that check here by name.</p>
     {DIRECTION_AXES.map(axis => <label key={axis}>{axis}<input
       aria-label={`Direction ${axis}`}
       inputMode="decimal"

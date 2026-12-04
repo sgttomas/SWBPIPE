@@ -103,7 +103,7 @@ async function queuedValidatedIntent(result: Session) {
 
 async function applyIntent(result: Session, intent: Parameters<Session["current"]["operations"]["handleApplyIntent"]>[0], owned?: { current?: Readonly<OperationOutcome> }) {
   let applied = false;
-  await act(async () => { applied = await result.current.operations.handleApplyIntent(intent, owned); });
+  await act(async () => { applied = (await result.current.operations.handleApplyIntent(intent, owned)).kind === "applied"; });
   return applied;
 }
 
@@ -212,23 +212,23 @@ async function frozenReview(result: Session, kind: DraftSubmission["kind"]) {
   const built = buildRouteSubmission(result.current.model.model!, [], routeDraft(kind === "single" ? "existing" : "new"), 1, "length=passed");
   if (!built.ok || built.submission.kind !== kind) throw new Error(`expected a ${kind} route submission`);
   let review: FrozenDraftReview | null = null;
-  await act(async () => { review = await result.current.operations.handleAddDraftReview(built.submission, 1); });
+  await act(async () => { review = ((added) => (added.kind === "reviewed" ? added.review : null))(await result.current.operations.handleAddDraftReview(built.submission, 1)); });
   expect(review).not.toBeNull();
   return review!;
 }
 
+// DEL-07-11 REQ-002: the viewport's Apply returns its outcome to the Route review, which says it; the Apply Operations
+// panel keeps no line about a change it does not list.
+let lastDraftOutcome: import("./applyOutcome").ApplyOutcome | null = null;
 async function applyDraft(result: Session, review: FrozenDraftReview) {
-  let applied = false;
-  await act(async () => { applied = await result.current.operations.handleApplyDraftReview(review); });
-  return applied;
+  await act(async () => { lastDraftOutcome = await result.current.operations.handleApplyDraftReview(review); });
+  return lastDraftOutcome!.kind === "applied";
 }
 
 const hasPipeS = (model: PreviewModel) => model.pipe_segments.some((pipe) => pipe.id === "pipe:S");
-const DRAFT_BATCH_APPLIED = "Applied the reviewed route as one atomic batch; one undo checkpoint is available.";
-const DRAFT_SINGLE_APPLIED = (operationId: string) => `Applied reviewed ${operationId}; previous solve results were cleared.`;
 const expected = {
-  batch: { message: () => DRAFT_BATCH_APPLIED, selection: { type: "node", id: "node:E" }, receipts: 1 },
-  single: { message: (review: FrozenDraftReview) => DRAFT_SINGLE_APPLIED(review.submission.kind === "single" ? review.submission.intent.operation_id : ""), selection: { type: "pipe", id: "pipe:S" }, receipts: 0 }
+  batch: { selection: { type: "node", id: "node:E" }, receipts: 1 },
+  single: { selection: { type: "pipe", id: "pipe:S" }, receipts: 0 }
 } as const;
 
 describe.each(["batch", "single"] as const)("draft-review apply (%s): Prepare -> Publish -> Notify", (kind) => {
@@ -242,14 +242,15 @@ describe.each(["batch", "single"] as const)("draft-review apply (%s): Prepare ->
     expect(await applyDraft(result, review)).toBe(false);
 
     expect(snapshot(result)).toEqual(before);
-    expect(result.current.operations.operationMessage).toBe(`Draft apply failed to run: ${PREPARE_FAILURE}`);
+    // Before: the panel's "Draft apply failed to run: …". Now the outcome, said at the Route review.
+    expect(lastDraftOutcome).toEqual({ kind: "failed", failure: PREPARE_FAILURE });
 
     failure.mockRestore();
     expect(await applyDraft(result, review)).toBe(true);
     expect(hasPipeS(result.current.model.model!)).toBe(true);
     expect(result.current.operations.undoStack).toHaveLength(1);
     expect(result.current.operations.redoStack).toHaveLength(0);
-    expect(result.current.operations.operationMessage).toBe(expected[kind].message(review));
+    expect(lastDraftOutcome).toMatchObject({ kind: "applied", notice: null });
   });
 
   it("a review kept after a failed preparation is refused once another edit has changed the model", async () => {
@@ -286,7 +287,8 @@ describe.each(["batch", "single"] as const)("draft-review apply (%s): Prepare ->
     expect(operations.appliedOperations).toHaveLength(before.appliedOperations.length + 1);
     expect(operations.batchReceipts).toHaveLength(before.batchReceipts.length + expected[kind].receipts);
     expect(result.current.selection.selection).toEqual(expected[kind].selection);
-    expect(operations.operationMessage).toBe(`${expected[kind].message(review)} ${VIEWPORT_FAILURE}`);
+    // Before: the panel's applied line with the viewport's failure. Now the applied outcome carries it, behind Details.
+    expect(lastDraftOutcome).toMatchObject({ kind: "applied", notice: VIEWPORT_FAILURE });
   });
 
   it("a normal apply adds one undo checkpoint, clears redo, selects the route and the review is used once", async () => {
@@ -305,7 +307,7 @@ describe.each(["batch", "single"] as const)("draft-review apply (%s): Prepare ->
     expect(operations.appliedOperations).toHaveLength(before.appliedOperations.length + 1);
     expect(operations.batchReceipts).toHaveLength(before.batchReceipts.length + expected[kind].receipts);
     expect(result.current.selection.selection).toEqual(expected[kind].selection);
-    expect(operations.operationMessage).toBe(expected[kind].message(review));
+    expect(lastDraftOutcome).toMatchObject({ kind: "applied", notice: null });
     const applied = snapshot(result);
     expect(await applyDraft(result, review)).toBe(false);
     expect(snapshot(result)).toEqual(applied);

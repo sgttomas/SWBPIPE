@@ -362,7 +362,7 @@ describe("undo and the restore forms", () => {
       const hash = (await computeModelHash(result.current.model.model!))!.value;
       act(() => ops().handleQueueEditorIntent(intent));
       let applied = false;
-      await act(async () => { applied = await ops().handleApplyIntent(ops().editorIntents[0]); });
+      await act(async () => { applied = (await ops().handleApplyIntent(ops().editorIntents[0])).kind === "applied"; });
       expect(applied).toBe(true);
       expect(ids(result.current.model.model!)).not.toContain(record.id);
       act(() => ops().handleUndoSessionModelEdit());

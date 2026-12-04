@@ -57,7 +57,7 @@ fn fixture(mode: PreviewSolverMode) -> Fixture {
 }
 
 fn rendered() -> Rendered {
-    Rendered { preview_cases: Vec::new(), nonlinear: false, consuming_constant_effort: false }
+    Rendered { preview_cases: Vec::new(), nonlinear: false, consuming_constant_effort: false, applying_spring_cold_load: false }
 }
 
 /// The combination rows and the combination-reader diagnostics for `fixture`.

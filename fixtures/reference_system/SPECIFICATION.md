@@ -298,10 +298,12 @@ Each hanger's `hanger_type` is its support's family, and, as §2 states, its `so
 cites `invented user value, DEL-09-01`.
 A `variable_spring_hanger` must carry entered installed, cold and hot loads and a travel range
 or movement limit (`SPRING_HANGER_LOAD_MISSING`, `SPRING_HANGER_TRAVEL_MISSING`). The
-intended system applies each spring's cold load as its preload; until the preload law of
-DEL-04-11 REQ-014 lands, the solve consumes only the stiffness, each entered load warns
-`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, and each spring acts as a linear spring from zero
-load (§10).
+solve applies each spring's entered cold load as a constant force on the pipe along +Z, its
+stiffness axis, in every case that does not hold it (RS-HYD holds both), and publishes it as
+its own applied-load row; the spring's support force is that cold load less its rate times its
+upward displacement (DEL-04-03 and DEL-04-11 REQ-014). The installed and hot loads are review
+data. The springs' `mechanics_consumption` text is published as authored; the solve does not
+read it.
 
 The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs. The loads are
 taken from a sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN; each
@@ -627,14 +629,11 @@ from it. Whether the exact route admits a pending family is a matter for the del
 that owns it under exit criterion 1.
 
 **The fixture is interim.** It holds the arrangement of §6 without RS-FR1 and RS-G1, with
-RS-FR1V linear, and without wind, seismic and the hanger sizing request. Until the preload
-law applies each spring's cold load, RS-VS1 and RS-VS2 act as linear springs from zero load
-and carry almost nothing in the cases that do not hold them. RS-SUS and RS-OPE therefore load
-nozzle C and the valve-run rest RS-FR1V far more than the system as specified does. The
-fixture's results are evidence about the product's solve of the fixture; they are not the
-system's design values. The last regeneration adopts the remaining rows together: wind,
-seismic and their combinations, RS-FR1 and RS-G1 with RS-FR1V one-way, the springs' cold load
-and the sizing request.
+RS-FR1V linear, and without wind, seismic and the hanger sizing request. Each spring
+applies its entered cold load in every case that does not hold it (§3). The fixture's results
+are evidence about the product's solve of the fixture; they are not the system's design
+values. The last regeneration adopts the remaining rows together: wind, seismic and their
+combinations, RS-FR1 and RS-G1 with RS-FR1V one-way, and the sizing request.
 
 | Family or analysis | State | Identities | What the fixture shows |
 |---|---|---|---|
@@ -644,8 +643,8 @@ and the sizing request.
 | Expansion joint with tie rods, pressurized | in tranche 1 | — | solved |
 | Pressure (five regions, shared terminals `transfers_to_wall`) | in tranche 1 | — | solved |
 | Anchors, guides, vertical supports | in tranche 1 | — | solved |
-| Variable springs RS-VS1 and RS-VS2 as user-stiffness springs | in tranche 1 | `support:RS-VS1`, `support:RS-VS2` | solved as linear springs from zero load |
-| The variable springs' cold load (preload) | pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464) | — | absent: each entered load warns `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD` |
+| Variable springs RS-VS1 and RS-VS2 as user-stiffness springs | in tranche 1 | `support:RS-VS1`, `support:RS-VS2` | solved as springs of their entered rate |
+| The variable springs' cold load (preload) | in tranche 1: the solve applies each entered cold load (DEL-04-11 REQ-014) | — | solved; each spring's cold load applied and published in every case that does not hold it |
 | Tee RS-T1 with user SIFs | in tranche 1 | `component:RS-T1` | solved, with KR-05's rows present |
 | Eccentric reducer RS-R1 in region RG-R | in tranche 1 | `component:RS-R1` | solved; RS-P150 is its body, in its own region RG-R |
 | Constant-effort support RS-CE1 | in tranche 1 | `support:RS-CE1` | solved; its 9.3 kN applied and published in every case that does not hold it |

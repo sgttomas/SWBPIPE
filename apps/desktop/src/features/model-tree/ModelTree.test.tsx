@@ -6,6 +6,7 @@ import { DisplayUnitsProvider } from "../display-units";
 import { entityKey, setSelectionFocus, singletonSelection } from "../workspace/selectionState";
 import { ModelTree } from "./ModelTree";
 import { PropertyInspector } from "./PropertyInspector";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 function largeModel(): PreviewModel {
   const nodes = Array.from({ length: 160 }, (_, index) => ({
@@ -421,9 +422,9 @@ describe("ModelTree virtual typed selection", () => {
   it("closes a frozen Task only after its apply route confirms acceptance", async () => {
     const target = { type: "node", id: "n/0" } as const;
     const apply = vi.fn()
-      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce({ kind: "refused", findings: [], step: null, ranStep: false })
       .mockRejectedValueOnce(new Error("invented rejection"))
-      .mockResolvedValueOnce(true);
+      .mockResolvedValueOnce(APPLIED);
     render(<DisplayUnitsProvider initialPreference="SI"><PropertyInspector
       model={largeModel()}
       onApplyIntent={apply}

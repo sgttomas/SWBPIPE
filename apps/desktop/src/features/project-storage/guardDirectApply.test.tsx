@@ -44,12 +44,12 @@ describe("L1, part 1: every route to the direct Apply is accounted in one place"
     const calls = (text: string) => [...text.matchAll(/\bhandleApplyIntent\b(?!\()|handleApplyIntent\(/g)].length;
     // App.tsx: the destructuring, the table and tree cells (onApplyCellIntent), the review panel (onApply) and the
     // property inspector (onApplyIntent).
-    expect(app).toMatch(/const applied = await handleApplyIntent\(intent, owned\);/);
+    expect(app).toMatch(/onApplyCellIntent=\{handleApplyIntent\}/);
     expect(app).toMatch(/onApply=\{handleApplyIntent\}/);
     expect(app).toMatch(/onApplyIntent=\{handleApplyIntent\}/);
     expect(calls(app)).toBe(4);
-    // The session: its definition, Apply next (handleApplyNextQueuedIntent, which nothing calls) and the export.
-    expect(calls(session)).toBe(3);
+    // The session: its definition and the export (Apply next, which nothing called, is removed: the silent Apply).
+    expect(calls(session)).toBe(2);
   });
 });
 
@@ -84,7 +84,7 @@ describe("L1, part 2: an Apply in flight, against every entry; nothing replaces 
     const before = nodeY();
     const pending = g.holdNextHash();
     let applied: Promise<boolean> = Promise.resolve(false);
-    act(() => { applied = h.session.operations.handleApplyIntent(intent); });
+    act(() => { applied = h.session.operations.handleApplyIntent(intent).then((outcome) => outcome.kind === "applied"); });
     await waitFor(() => expect(pending.requested()).toBe(true));
     expect(h.session.project.handOvers.active()).toBe(true);
     if (entry.reload) {
@@ -122,7 +122,7 @@ describe("L1, part 2: an Apply in flight, against every entry; nothing replaces 
     const intent = h.session.operations.editorIntents.at(-1)!;
     const pending = g.holdNextHash();
     let applied: Promise<boolean> = Promise.resolve(true);
-    act(() => { applied = h.session.operations.handleApplyIntent(intent); });
+    act(() => { applied = h.session.operations.handleApplyIntent(intent).then((outcome) => outcome.kind === "applied"); });
     await waitFor(() => expect(pending.requested()).toBe(true));
     await act(async () => { pending.fail(); expect(await applied).toBe(false); });
     expect(h.session.project.handOvers.active()).toBe(false);

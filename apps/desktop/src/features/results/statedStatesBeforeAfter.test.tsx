@@ -19,6 +19,17 @@
 // Every case of a committed document whose record the reader does not find eligible is already sensitive
 // or unresolved, so the rule changes the state of none of them; it changes the given documents C2 and M
 // (`healthOneRule.test.tsx`), which no committed document is.
+// The documents the spring preload law re-solved (`fixtures/results/preload_law_moved_documents.json`, one list
+// read also by the native twin) are read instead against a second capture,
+// `fixtures/results/stated_states_after_preload_law.json`, written by this file with
+// STATED_STATES_AFTER_PRELOAD_WRITE=1 CI=1 at their bytes after the law: it records this branch's reading of
+// them, not an independent derivation, and each must differ from its capture at main.
+// A corpus document committed after the baseline has no reading at main: the documents of
+// `fixtures/results/stated_states_added_after_baseline.json` (each its path, the commit that added it and why;
+// one list, read also by the native twin) are read instead against their own capture,
+// `fixtures/results/stated_states_added_after_baseline_readings.json`, written by this file with
+// STATED_STATES_ADDED_WRITE=1 CI=1, as strictly as a moved document's. Every corpus document is in exactly one of
+// the baseline and that list, and a baseline document can never be listed.
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,9 +56,20 @@ afterEach(() => { cleanup(); saved.length = 0; });
 
 const ROOT = resolve(__dirname, "../../../../..");
 const BASELINE = resolve(ROOT, "fixtures/results/stated_states_before_req023.json");
+const AFTER_PRELOAD = resolve(ROOT, "fixtures/results/stated_states_after_preload_law.json");
+const ADDED_READINGS = resolve(ROOT, "fixtures/results/stated_states_added_after_baseline_readings.json");
+const ADDED = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/stated_states_added_after_baseline.json"), "utf8")) as { documents: { path: string; commit: string; reason: string }[] };
+const ADDED_PATHS = ADDED.documents.map((entry) => entry.path);
 type Binding = { id: string; sha256: string };
 type Entry = { result: string; model: { path: string; pointer: string } | null; set?: Record<string, unknown>; recorded_binding?: Binding };
 const CORPUS = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/numerical_reading_corpus.json"), "utf8")) as { documents: Entry[] };
+/** The documents whose captured reading the preload law changed (one list, read also by the native twin), with its
+ * criterion, recorded in the list itself: "The preload law changed this document's captured reading when its model
+ * was re-solved with an applied cold load; the capture's reading of it is of the bytes at 4c6b3fff4e." The list is
+ * the exception to DEL-07-05 VER-007's baseline comparison that the preload law (DEL-04-11 REQ-014) made, decided by
+ * Agent 0. Each must be a corpus document, and is read against the capture after the law; every other document is
+ * read against the capture at main, so each document is read against exactly one of the two. */
+const MOVED = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/preload_law_moved_documents.json"), "utf8")) as { criterion: string; documents: string[] };
 
 function pointer(value: unknown, path: string): unknown {
   return path === "" ? value : path.slice(1).split("/").reduce((at, token) => (at as Record<string, unknown>)[token.replace(/~1/g, "/").replace(/~0/g, "~")], value);
@@ -129,11 +151,20 @@ async function stated(result: MechanicsResult, model: PreviewModel, health: Nume
 }
 
 describe("every state the Results stage states of a committed document, read both ways, is main's", () => {
-  const write = process.env.STATED_STATES_BEFORE_WRITE === "1";
+  const writeAfter = process.env.STATED_STATES_AFTER_PRELOAD_WRITE === "1";
+  const writeAdded = process.env.STATED_STATES_ADDED_WRITE === "1";
+  const writeBefore = process.env.STATED_STATES_BEFORE_WRITE === "1";
+  const write = writeBefore || writeAfter || writeAdded;
   const before = write ? null : JSON.parse(readFileSync(BASELINE, "utf8")) as { readings: Record<string, unknown> };
+  const after = write ? null : JSON.parse(readFileSync(AFTER_PRELOAD, "utf8")) as { readings: Record<string, unknown> };
+  const added = write ? null : JSON.parse(readFileSync(ADDED_READINGS, "utf8")) as { readings: Record<string, unknown> };
   const readings: Record<string, unknown> = {};
+  const selected = (entry: Entry) => writeAfter ? MOVED.documents.includes(entry.result)
+    : writeAdded ? ADDED_PATHS.includes(entry.result)
+    : writeBefore ? !ADDED_PATHS.includes(entry.result)
+    : true;
 
-  it.each(CORPUS.documents)("$result", async (entry) => {
+  it.each(CORPUS.documents.filter(selected))("$result", async (entry) => {
     const { result, model } = load(entry);
     const binding = entry.recorded_binding ?? null;
     const verdict = read(result, binding, model);
@@ -145,18 +176,58 @@ describe("every state the Results stage states of a committed document, read bot
       reopened: await stated(result, model, standaloneNumericalHealth(result, binding), true, binding)
     };
     if (write) { readings[entry.result] = now; return; }
+    if (ADDED_PATHS.includes(entry.result)) {
+      // Added after the baseline: read against its own capture, exactly.
+      expect(now).toEqual(added!.readings[entry.result]);
+      return;
+    }
+    if (MOVED.documents.includes(entry.result)) {
+      // Listed: moved by the preload law, so read against the capture after it, which must differ from main's.
+      expect(after!.readings[entry.result], `${entry.result} is listed as moved but its capture after the law reads as at main`).not.toEqual(before!.readings[entry.result]);
+      expect(now).toEqual(after!.readings[entry.result]);
+      return;
+    }
     expect(now).toEqual(before!.readings[entry.result]);
   }, 120_000);
 
-  it("names every corpus document in the baseline", () => {
+  it("names every corpus document in exactly one of the baseline and the added-after list", () => {
+    if (writeAdded) {
+      writeFileSync(ADDED_READINGS, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_added_after_baseline_readings",
+        note: "What the Results stage states of each document of stated_states_added_after_baseline.json (committed after the baseline at main 4c6b3fff4e, so with no reading there), read with its model and reopened: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_ADDED_WRITE=1 CI=1. It records this branch's reading of them, not an independent derivation.",
+        readings }, null, 1)}\n`);
+      return;
+    }
+    if (writeAfter) {
+      writeFileSync(AFTER_PRELOAD, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_after_preload_law",
+        note: "What the Results stage states of each document of preload_law_moved_documents.json, read with its model and reopened, at its bytes after the spring preload law (DEL-04-11 REQ-014): written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against stated_states_before_req023.json.",
+        readings }, null, 1)}\n`);
+      return;
+    }
     if (write) {
       writeFileSync(BASELINE, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_before_req023",
         note: "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 4c6b3fff4e before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
         readings }, null, 1)}\n`);
       return;
     }
-    expect(Object.keys(before!.readings).sort()).toEqual(CORPUS.documents.map((e) => e.result).sort());
+    const corpus = CORPUS.documents.map((e) => e.result);
+    // Exactly one of the two: the baseline names every corpus document not listed as added after it, and the
+    // list names only corpus documents, each once, none of them a baseline or a moved document.
+    expect(Object.keys(before!.readings).sort()).toEqual(corpus.filter((path) => !ADDED_PATHS.includes(path)).sort());
+    expect(ADDED_PATHS.filter((path) => !corpus.includes(path))).toEqual([]);
+    expect(new Set(ADDED_PATHS).size).toBe(ADDED_PATHS.length);
+    expect(ADDED_PATHS.filter((path) => MOVED.documents.includes(path))).toEqual([]);
+    expect(ADDED.documents.map((entry) => Object.keys(entry).sort())).toEqual(ADDED.documents.map(() => ["commit", "path", "reason"]));
+    expect(Object.keys(added!.readings).sort()).toEqual([...ADDED_PATHS].sort());
+    // The moved list names only corpus documents, each once, and the capture after the law holds exactly them.
+    expect(MOVED.documents.filter((path) => !CORPUS.documents.some((e) => e.result === path))).toEqual([]);
+    expect(new Set(MOVED.documents).size).toBe(MOVED.documents.length);
+    expect(Object.keys(after!.readings).sort()).toEqual([...MOVED.documents].sort());
   });
+});
+
+it("a baseline document can never be listed as added after the baseline", () => {
+  const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as { readings: Record<string, unknown> };
+  expect(ADDED_PATHS.filter((path) => path in baseline.readings)).toEqual([]);
 });
 
 // The pressure-source route, reopened: the argument and the browser's flag are set for every reopened run

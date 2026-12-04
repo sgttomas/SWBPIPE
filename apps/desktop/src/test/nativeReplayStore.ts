@@ -23,6 +23,9 @@
  *    (`node scripts/native-replay-merge.mjs <dir>`, which only adds), write the replies (step 5),
  *    and begin again at step 1 with a new empty directory. Never run `--replace` on a directory
  *    that holds a key the requests file lacks: the merge refuses it and writes nothing.
+ * 2a. A request whose recorded source_sha256 is not the current digest of the file it names can never be
+ *    recorded again, and step 5 refuses it. Remove exactly those requests, by that criterion, listing each
+ *    key, before step 3. No other request is removed by hand.
  * 3. On a pass that met none, account for every key of `native_replay_requests.json` that the
  *    directory lacks. A test that fails or times out sends nothing after its failure: run each file
  *    the log lists as failed again alone, into the same directory

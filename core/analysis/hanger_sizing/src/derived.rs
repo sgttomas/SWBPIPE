@@ -397,7 +397,7 @@ fn candidate_message(code: &str) -> &'static str {
         "HANGER_SIZING_CANDIDATE_DUPLICATE" => "each support may be named only once as a candidate",
         "HANGER_SIZING_CANDIDATE_UNKNOWN" => "the named support is not a support of the model",
         "HANGER_SIZING_CANDIDATE_SKEW_UNSUPPORTED" =>
-            "the support has a skew direction; a candidate acts along the global X, Y or Z axis",
+            "the support's record carries a direction; a candidate acts along the positive axis of its degree of freedom, with no direction",
         "HANGER_SIZING_CANDIDATE_FAMILY_UNSUPPORTED" =>
             "the support is nonlinear, a snubber or an anchor; a candidate is a linear support",
         "HANGER_SIZING_CANDIDATE_REFERENCED" =>

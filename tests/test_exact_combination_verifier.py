@@ -430,3 +430,69 @@ def test_the_model_binding_binds_every_field_of_the_applied_load_rows():
     forged = _ce_source()
     forged["results"].append(deepcopy(forged["results"][0]))
     assert refused in _model_code(forged, model)
+
+
+# DEL-04-11 REQ-014 (PR #688): the mirror of the reader's refusal of a result solved before the preload law
+# (`core/reporting/result_export/tests/spring_preload_retired.rs`), on the same inputs, with the same outcomes.
+RETIRED_TEXT = ("SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is "
+                "no longer read. Solve the model again.")
+SPRING_ROW = "variable_spring_hanger_applied_load"
+BINDING_TEXT = ("SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD: The model's variable spring hangers differ from those this "
+                "result was solved with. Solve the model again.")
+
+
+def connector_case():
+    case = json.loads((ROOT / "fixtures/results/pressure_v3_connector_reader_corpus.json").read_text(encoding="utf-8"))["cases"][0]
+    assert case["label"] == "U3-SYS-DEMO-CONNECTOR-001 sparse_interactive"
+    return deepcopy(case["envelope"]), deepcopy(case["document"]["model"])
+
+
+def without_spring_rows(source):
+    stripped = deepcopy(source)
+    stripped["results"] = [r for r in stripped["results"] if r.get("kind") != SPRING_ROW]
+    return stripped
+
+
+def with_retired_warning(source):
+    marked = deepcopy(source)
+    marked["diagnostics"].append({"id": "diagnostic:support:SH-1:spring-load-not-applied-as-preload",
+                                  "code": "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD", "severity": "warning",
+                                  "message": "the spring's entered load is not applied as preload", "entity_refs": []})
+    return marked
+
+
+def test_a_result_stored_before_the_preload_law_is_refused_in_words_as_the_reader_refuses_it():
+    stored = json.loads((ROOT / "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json").read_text(encoding="utf-8"))
+    _, model = connector_case()
+    assert combinations.RETIRED_SPRING_PRELOAD_WARNING == "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD"
+    assert combinations.SOURCE_SPRING_PRELOAD_RETIRED_TEXT == RETIRED_TEXT
+    outcome = rv.validate("pressure", stored, model)
+    assert outcome["error"] == {"code": "SOURCE_SPRING_PRELOAD_RETIRED", "detail": RETIRED_TEXT}
+    assert rv.standing(stored, model)["findings"] == [RETIRED_TEXT]
+
+
+def test_the_retired_words_need_the_whole_marker_as_the_reader_does():
+    source, model = connector_case()
+    assert code(source, model) is None, "a fresh result with a variable spring is admitted"
+    assert rv.validate("pressure", without_spring_rows(source), model)["error"] == {
+        "code": "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD", "detail": BINDING_TEXT}
+    assert code(with_retired_warning(source), model) is None, "the warning alone does not refuse"
+    assert rv.validate("pressure", with_retired_warning(without_spring_rows(source)), model)["error"]["detail"] == RETIRED_TEXT
+
+
+def test_a_spring_that_differs_from_the_solved_one_is_refused_in_words_as_the_reader_refuses_it():
+    source, model = connector_case()
+    assert combinations.MODEL_SPRING_PRELOAD_TEXT == BINDING_TEXT
+    assert code(source, model) is None, "as solved"
+    edited = deepcopy(model)
+    for s in edited["supports"]:
+        if (s.get("hanger") or {}).get("hanger_type") == "variable_spring_hanger":
+            s["hanger"]["cold_load"]["value"] *= 2.0
+    assert rv.validate("pressure", source, edited)["error"] == {"code": "SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD", "detail": BINDING_TEXT}
+    assert rv.standing(source, edited)["findings"] == [BINDING_TEXT]
+    changed = deepcopy(source)
+    for r in changed["results"]:
+        if r.get("kind") == SPRING_ROW:
+            r["value"] += 1.0
+    assert rv.validate("pressure", changed, model)["error"]["detail"] == BINDING_TEXT
+    assert rv.validate("pressure", without_spring_rows(source), model)["error"]["detail"] == BINDING_TEXT

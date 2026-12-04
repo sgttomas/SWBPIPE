@@ -96,7 +96,8 @@ describe("words, part 2: Apply's routing through batch review says what the queu
     vi.spyOn(hashService, "computeModelHash").mockRejectedValueOnce(new Error("invented reconnect hash failure"));
     await act(async () => { await h.session.operations.handleApplyIntent(reconnect(121)); });
     expect(h.session.operations.queuedBatches).toHaveLength(0);
-    expect(h.session.operations.operationMessage).toBe("Reconnect is applied through batch review; it was not queued there, and Pending batches says why.");
+    // R9's second form (Agent 0): the batch panel by its name as shown; "Pending batches" named no place.
+    expect(h.session.operations.operationMessage).toBe("Reconnect is applied through batch review; it was not queued there, and Batch review says why.");
     expect(h.session.operations.batchMessage).toMatch(/invented reconnect hash failure/);
   }, 30_000);
 });

@@ -57,6 +57,10 @@ const RESULT = { ...structuredClone(resultJson), model_ref: KNOWN.id } as unknow
 
 const slugOf = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 const MODEL_ID = RESULT.model_ref;
+/** The local FEA handoff's name, drawn from the result's own summary (its governing stress element and its largest
+ * displacement's node), not written: the spring preload law (DEL-04-11 REQ-014) moved which element governs. */
+const regionToken = (id: string) => id.toLowerCase().replace(/[^a-z0-9]+/gu, "-");
+const LOCAL_FEA_NAME = `local-fea-handoff-${regionToken(RESULT.summary.max_open_formula_stress!.location_ref!)}-${regionToken(RESULT.summary.max_displacement!.location_ref!)}.json`;
 const IDENTITY = [KNOWN.name, KNOWN.id, KNOWN.id.replace(/^project:/, ""), MODEL_ID];
 const FORBIDDEN = [...new Set([...IDENTITY, ...IDENTITY.map(slugOf)].map((text) => text.toLowerCase()))];
 
@@ -379,7 +383,7 @@ describe("the names the panels show for the known project", () => {
 
   it("the local FEA handoff's qualifier is its region, drawn from the model's own entity ids", () => {
     const name = localFeaHandoffFileName(buildLocalFeaHandoffPacket({ model: MODEL, result: RESULT, analysisRun }));
-    expect(name).toBe("local-fea-handoff-pipe-p-100-node-n-140.json");
+    expect(name).toBe(LOCAL_FEA_NAME);
     expect(outOfConvention(name)).toEqual([]);
   });
 
@@ -396,7 +400,7 @@ describe("the names the panels show for the known project", () => {
     ["external prover", "features/external-prover/ExternalProverBoundaryPanel.tsx", () => <ExternalProverBoundaryPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["externalProver"]],
     ["handoff", "features/handoff/HandoffPanel.tsx", () => <HandoffPanel model={MODEL} knowledge={null} result={RESULT} analysisRun={analysisRun} comparison={null} editorIntents={[SAMPLE_INTENT]} proposal={null} selectedReviewTarget={null} />, ["handoff"]],
     ["headless runner", "features/headless-runner/HeadlessRunnerPanel.tsx", () => <HeadlessRunnerPanel model={MODEL} result={RESULT} analysisRun={analysisRun} solveJob={SOLVE_JOB} />, ["headlessRunner"]],
-    ["local FEA handoff", "features/local-fea-handoff/LocalFeaHandoffPanel.tsx", () => <LocalFeaHandoffPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["localFeaHandoff"], { expectedNames: ["local-fea-handoff-pipe-p-100-node-n-140.json"] }],
+    ["local FEA handoff", "features/local-fea-handoff/LocalFeaHandoffPanel.tsx", () => <LocalFeaHandoffPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["localFeaHandoff"], { expectedNames: [LOCAL_FEA_NAME] }],
     ["missing data", "features/missing-data/MissingDataBlockingPanel.tsx", () => <MissingDataBlockingPanel model={MODEL} result={RESULT} />, ["missingData"]],
     ["native package", "features/native-package/NativePackagePanel.tsx", () => <NativePackagePanel analysisRun={analysisRun} editorIntents={[SAMPLE_INTENT]} model={MODEL} modelHash={null} projectSummary={null} proposal={null} result={RESULT} selectedReviewTarget={null} storageCapability={null} />, ["nativePackage"]],
     [

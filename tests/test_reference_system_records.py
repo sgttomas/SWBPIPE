@@ -218,11 +218,10 @@ FAMILY_PRESENT = {
     "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs": lambda m: len(
         _supports(m, "variable_spring_hanger")) >= 2 and all(
         s.get("hanger", {}).get("stiffness") for s in _supports(m, "variable_spring_hanger")),
-    # The preload law is a solve rule, not a record: the fixture "holds" it once a spring's entered cold load is
-    # consumed as preload rather than recorded as review metadata (mechanics_consumption names the user stiffness).
-    "The variable springs' cold load (preload)": lambda m: any(
-        s.get("hanger", {}).get("mechanics_consumption") not in (None, "linear_spring_primitive_user_stiffness")
-        for s in _supports(m, "variable_spring_hanger")),
+    # The preload law is a solve rule (DEL-04-11 REQ-014): the solve applies every entered cold load, whatever the
+    # authored mechanics_consumption says, so the fixture holds the preload where each spring enters its cold load.
+    "The variable springs' cold load (preload)": lambda m: len(_supports(m, "variable_spring_hanger")) >= 2 and all(
+        s.get("hanger", {}).get("cold_load") for s in _supports(m, "variable_spring_hanger")),
     "Tee RS-T1 with user SIFs": lambda m: bool(_components(m, "tee")) and all(
         {"branch_header_sif_user_value", "branch_branch_sif_user_value"} <= set(c.get("modifiers", {}))
         for c in _components(m, "tee")),
@@ -1503,8 +1502,8 @@ FLIP = {
         "terminals"][0].__setitem__("closure_transfer", "separately_supported_or_compensated"),
     "Anchors, guides, vertical supports": _keep("supports", lambda s: s.get("family") != "guide"),
     "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs": _keep("supports", lambda s: s["id"] != "support:RS-VS2"),
-    "The variable springs' cold load (preload)": lambda m: _supports(m, "variable_spring_hanger")[0]["hanger"].__setitem__(
-        "mechanics_consumption", "preloaded_spring"),
+    "The variable springs' cold load (preload)": lambda m: _supports(m, "variable_spring_hanger")[0]["hanger"].pop(
+        "cold_load"),
     "Tee RS-T1 with user SIFs":
         lambda m: [c["modifiers"].pop("branch_header_sif_user_value") for c in _components(m, "tee")],
     "Eccentric reducer RS-R1 in region RG-R": _keep("components", lambda c: c.get("kind") != "reducer"),

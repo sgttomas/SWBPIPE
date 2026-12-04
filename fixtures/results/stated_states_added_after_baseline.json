@@ -1,0 +1,11 @@
+{
+ "document_kind": "swbpipe.desktop.stated_states_added_after_baseline",
+ "note": "Corpus documents (numerical_reading_corpus.json) committed after the stated-states baseline at main 4c6b3fff4e, so with no reading there. Each is read against its own capture (stated_states_added_after_baseline_readings.json, native_summary_corpus_added_after_baseline.json), written by its test, and is in exactly one of the baseline and this list. Each entry names its path, the commit that added it, and why it has no reading at the baseline.",
+ "documents": [
+  {
+   "path": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json",
+   "commit": "0e6ebd0f15",
+   "reason": "Added by PR #688: main's stored exact-route result from before the spring preload law, which the reader refuses as SOURCE_SPRING_PRELOAD_RETIRED; it is a recorded copy of a result, committed after the baseline."
+  }
+ ]
+}

@@ -263,6 +263,92 @@ test("native surfaces: the menu bar's reading recorded but not as the menu bar d
   assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /The native menu bar, as the app built it/);
 });
 
+test("a value is set only in a field, a list or a text area, and journey 36 chooses the End mode by its radio and the length unit by its option", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  // setValue names an element that takes no value (the launch at 1263ba3384 stopped on the browser's setter error).
+  assert.match(driver, /function setValue\(target, value\) \{\n\s+\/\/[^\n]*\n\s+if \(!\(target instanceof HTMLInputElement \|\| target instanceof HTMLSelectElement \|\| target instanceof HTMLTextAreaElement\)\)/);
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The End mode is a fieldset of radios and the length unit a compact select: neither is given a value.
+  assert.doesNotMatch(block, /setValue\((mode|unit)\b/);
+  assert.match(block, /input\[type="radio"\]\[value="existing"\]/);
+  assert.match(block, /\[role="option"\]\[data-value="m"\]/);
+});
+
+test("journey 36's reader reads what an open Details reveals, not the Details button's label", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The revealed text is every child but the summary, read from the page; whether it is in view is said apart from it.
+  assert.match(block, /const revealedSays = \(details\) => \{\n\s+const parts = \[\.\.\.details\.children\]\.filter\(\(child\) => child\.tagName !== "SUMMARY"\);/);
+  assert.match(block, /const openDetails = async[\s\S]*?return revealedSays\(details\);/);
+  assert.doesNotMatch(block, /seenText\((details|region\.querySelector\("details"\))\)/);
+  // Partly in view is said as partly, with how much (the third launch read a cut paragraph as none of it in view).
+  assert.match(block, /`partly in view: \$\{Math\.round\(shown\)\} of \$\{Math\.round\(total\)\} px, about/);
+  assert.match(block, /const visibleHeight = \(element\) => \{/);
+});
+
+test("journey 36's last relaunch: each picture says whether the first line, Close, Apply and the edited row are kept and the findings drawn, in the popover or inline", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The popover is in the top layer: only the window and its own frame cut what it draws, never the region it sits in.
+  assert.match(block, /const popoverOf = \(region\) => region\?\.querySelector\(':scope > \[popover\]\[data-open="true"\]'\) \?\? null;/);
+  assert.match(block, /Math\.min\(b\.bottom, frame\.bottom, window\.innerHeight\) - Math\.max\(b\.top, frame\.top, 0\)/);
+  assert.match(block, /const keptSays = \(region, apply, edited\) => \[\n\s+viewSays\(region\?\.querySelector\('\[role="alert"\], \[role="status"\]'\), "the first line"\),\n\s+viewSays\(region\?\.querySelector\(":scope > \.apply-outcome-close"\), "Close"\),\n\s+viewSays\(apply, "Apply"\),/);
+  // The three pictures Agent 0 named: the Table view, the compact grid, the Inspector with Details open.
+  assert.match(block, /the Table view, with Details open: [^\n]*kept: \$\{tableKeptSays\(tableNow\)\}`/);
+  assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}; kept: \$\{tableKeptSays\(sections\)\}`/);
+  assert.match(block, /F1: \$\{footerBoundsSays\(\)\}; kept: \$\{kept\}; \$\{atClose\}`/);
+  // The Inspector in three states, each read for the first line, Close, Apply and the Details control, in view and
+  // unclipped (Agent 0, after the Inspector-step launch at ef03fe1683): Details closed, focus on Details, focus on Close.
+  assert.match(block, /viewSays\(region\?\.querySelector\(":scope > \.apply-outcome-details > summary"\), "the Details control"\)/);
+  assert.match(block, /kept, Details closed: \$\{keptSays\(region, byTestId\("apply-editor-intent-inline"\)\)\}/);
+  assert.match(block, /const atClose = close \? `with focus on Close: \$\{keptSays\(region, apply\)\}`/);
+  assert.match(block, /tableKeptSays = \(table\) => \{[\s\S]*?button\[data-table-action="apply"\][\s\S]*?\{ row, owns \}\);/);
+  // A manual popover has no light dismiss: the step after each picture closes one left open by Escape and says so.
+  // The steps after each picture that may leave a popover open: the compact grid, the Inspector, the cell, and (round
+  // two, G1) the compact Node fields.
+  assert.equal([...block.matchAll(/const before = await closeFindings\(\);/g)].length, 4);
+  // Round two, G1: the compact Node fields table (the drawer's grid, no persistent editor), its Details opened, the
+  // edited row kept.
+  assert.match(block, /journey\.step\("cell-window-compact"[\s\S]*?await chooseFamily\("nodes"\);[\s\S]*?kept: \$\{tableKeptSays\(nodes\)\}`;/);
+  assert.match(block, /pop\.dispatchEvent\(new KeyboardEvent\("keydown", \{ key: "Escape"/);
+});
+
+test("journey 36 chooses the grid's family as the grid shows it: the Family list in the compact grid, else its tab", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // The compact grid hides its family tabs and shows a Family list (entity-grid-family); the launch at 62c45b9e37 stopped
+  // pressing a hidden tab there.
+  assert.match(block, /const chooseFamily = async \(family\) => \{\n(?:\s*\/\/[^\n]*\n)*\s+const list = byTestId\("entity-grid-family"\);/);
+  assert.doesNotMatch(block, /press\(["`]entity-grid-type-(sections|\$\{family\})["`]\)[^\n]*\n\s+(?:return control|const sections)/);
+  // gridTable's, the compact sections grid's and (round two, G1) the compact Node fields grid's.
+  assert.equal([...block.matchAll(/await chooseFamily\(/g)].length, 3);
+});
+
+test("journey 36 records F1's and F2's bounds: the buttons row, the region's first line, the header and the edited row, each in view and uncovered", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const block = driver.slice(driver.indexOf("async function silentApply("), driver.indexOf("const JOURNEYS = {"));
+  // Uncovered is read at several points, so a line half under the sticky tabs is covered (3620 read it uncovered).
+  assert.match(block, /const ys = \[box\.top \+ Math\.min\(2, box\.height \/ 2\), \(box\.top \+ box\.bottom\) \/ 2, box\.bottom - Math\.min\(2, box\.height \/ 2\)\];/);
+  assert.match(block, /F1: \$\{footerBoundsSays\(\)\}/);
+  assert.match(block, /F2, with Details open: \$\{tableBoundsSays\(sections\)\}/);
+  for (const said of ["the buttons row", "the region's first line", "the header", "the edited row"]) assert.ok(block.includes(`"${said}"`) || block.includes(`\`${said}`), said);
+  // The edited row counts as uncovered where the hit is in the row or in the table's editor layer drawn over its cell.
+  assert.match(block, /const ownsRow = \(hit\) => Boolean\(row && \(hit === row \|\| row\.contains\(hit\) \|\| \(layer && layer\.contains\(hit\)\)\)\);/);
+  // The edited row is read across its drawn part: the compact grid's row is as wide as the table, moved sideways under a
+  // clip, so its sideways edges never lie in view while its height is drawn whole (picture 3618).
+  assert.match(block, /rowSays\(row, "the edited row", ownsRow\)/);
+  // Round two's relaunch at 6784754260: a table without a persistent editor (the compact Node fields) has no
+  // [data-editor-anchor]; its edited row is found by the cell being edited, as commit 54's avoid() finds it, in both
+  // readings, and "not drawn" is said only where neither is drawn.
+  assert.match(block, /const editedRow = \(table\) => table\.querySelector\("\[data-editor-anchor\], \.engineering-table-cell\.editing"\)\?\.closest\('\[role="row"\]'\) \?\? null;/);
+  assert.equal([...block.matchAll(/const row = editedRow\(table\);/g)].length, 2);
+  assert.doesNotMatch(block, /querySelector\("\[data-editor-anchor\]"\)\??\.closest/);
+  assert.match(driver, /const rowSays = \(row, name, owns\) => \{[\s\S]*?left = Math\.max\(left, clip\.left\); right = Math\.min\(right, clip\.right\);/);
+  // The Inspector's Details with focus moved into it, and the Table view's bounds at its Details step.
+  assert.match(block, /focus is in Details/);
+  assert.match(block, /the Table view, with Details open: \$\{tableNow \? tableBoundsSays\(tableNow\)/);
+});
+
 test("the driver acts only through what a person can reach: every click goes through control() or acting()", () => {
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
   // control() and acting() refuse a control that is not shown or lies in a closed section, and record it on the step.
@@ -272,6 +358,19 @@ test("the driver acts only through what a person can reach: every click goes thr
   for (const name of fromControl) assert.match(driver, new RegExp(`const ${name} = await control\\(`));
   assert.match(driver, /details:not\(\[open\]\)/);
   assert.match(driver, /record\.acted_on = acted/);
+});
+
+test("no driver helper that takes a second parameter is handed bare to an array method, which would pass it the index", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  // every, some, filter, map, forEach and find call back with (item, index, array): a helper's optional second
+  // parameter would receive the index (commit 34's uncovered(element, owns) got 0 for owns, and the launch stopped).
+  const declared = [...driver.matchAll(/(?:const|let) ([\w$]+) = (?:async )?\(([^)]*)\)\s*=>|function ([\w$]+)\(([^)]*)\)/g)]
+    .map((match) => ({ name: match[1] ?? match[3], params: match[2] ?? match[4] }));
+  const several = new Set(declared.filter(({ params }) => params.includes(",")).map(({ name }) => name));
+  assert.ok(several.has("uncovered") && several.has("viewSays"), "the scan finds the helpers that take a second parameter");
+  const bare = [...driver.matchAll(/\.(?:every|some|filter|map|flatMap|forEach|find|findIndex|findLast|reduce)\(\s*([\w$]+)\s*\)/g)]
+    .map((match) => match[1]).filter((name) => several.has(name));
+  assert.deepEqual(bare, []);
 });
 
 test("records become screens: counts and the snapshot's facts kept, a stop and the steps after it as recorded", () => {
@@ -2002,6 +2101,14 @@ test("the instrument is in the scripted-run driver only: no product source names
   assert.doesNotMatch(features.replace(/^native-smoke = \[\]$/m, ""), /native-smoke/);
   assert.doesNotMatch(features, /^default\s*=/m);
   assert.match(readFileSync(path.join(desktopRoot, "src-tauri", "src", "native_smoke.rs"), "utf8"), /SWBPIPE_NATIVE_SMOKE_DRIVER/);
+});
+
+test("silent-apply is numbered 36, named alone, places the reference system, and runs the driver's journey of that name", () => {
+  assert.equal(JOURNEYS["silent-apply"].number, 36);
+  assert.ok(SEPARATE_JOURNEYS.includes("silent-apply"));
+  assert.ok(!DEFAULT_JOURNEYS.includes("silent-apply"));
+  assert.deepEqual(JOURNEYS["silent-apply"].place.map((item) => item.from), ["fixtures/reference_system/reference_system.json"]);
+  assert.match(driverText, /"silent-apply": silentApply, /);
 });
 
 test("window-cannot-write is numbered 35, named alone, and runs the driver's journey of that name", () => {
