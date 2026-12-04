@@ -1043,6 +1043,25 @@ fn prepare_sources(
         )?,
         None => vec![0.0; member_count],
     };
+    // DEL-04-11 REQ-014: each applying variable spring hanger adds the live
+    // ledger's terms (`spring_preload::add_loads`: one, or one per component of
+    // F_cold n for a directed record), and its support row below carries the same
+    // constant at its DOF: F_cold n_dof - k·u.
+    let mut preloads: HashMap<&str, Vec<(usize, f64)>> = HashMap::new();
+    for (support, disposition) in crate::spring_preload::dispositions(input.model) {
+        let Ok(preload) = disposition else { continue };
+        for (dof, value) in preload.terms() {
+            if dof >= n {
+                return Err(mismatch("spring preload DOF"));
+            }
+            folded_force.push(&support.id, dof, value);
+            identity.name(&support.id, budget)?;
+            identity.indices([dof]);
+            identity.scalars([value]);
+            force_terms.push(exact::ForceContribution { source: support.id.clone(), dof, value });
+            preloads.entry(support.id.as_str()).or_default().push((dof, value));
+        }
+    }
     let folded_force = folded_force
         .finish(n)
         .map_err(|_| mismatch("complete ordered load fold differs from actual force"))?;
@@ -1582,6 +1601,9 @@ fn prepare_sources(
                     dof,
                     products: vec![vec![-spring.stiffness.value]],
                 });
+                if let Some(&(_, cold)) = preloads.get(id.as_str()).and_then(|terms| terms.iter().find(|(at, _)| *at == dof)) {
+                    row.offset.push(vec![cold]);
+                }
             }
             descriptors.push(row);
         }

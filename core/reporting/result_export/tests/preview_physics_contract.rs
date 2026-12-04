@@ -58,11 +58,15 @@ fn derive(raw: &Value) -> Result<Value, String> {
     d::derive_document(base, &json!({"project":{"id":model}}), raw, origin, None)
 }
 
-// The governing maximum. On the certified basis of the now Passed invented
-// cases P-100's and P-120's
-// maxima are equal, and the identity tie-break publishes P-100's.
-const MAX_A: &str = "result:elastic-maximum:10:load:L-100:10:pipe:P-100";
-const MAX_B: &str = "result:elastic-maximum:10:load:L-200:10:pipe:P-100";
+// The governing maximum of the invented cases: P-120's in L-100. Since PR 688 the
+// variable spring hanger SH-140's 430 N cold load acts along +Z at N-140 in every
+// case; before it, P-100's and P-120's maxima were equal and the identity tie-break
+// published P-100's. The headline test checks by value that MAX_A governs, and builds
+// both of its ties from it: across cases (MAX_B, P-120's in L-200) and, within L-100,
+// with TWIN, P-100's, whose smaller entity id wins a tie.
+const MAX_A: &str = "result:elastic-maximum:10:load:L-100:10:pipe:P-120";
+const MAX_B: &str = "result:elastic-maximum:10:load:L-200:10:pipe:P-120";
+const TWIN: &str = "result:elastic-maximum:10:load:L-100:10:pipe:P-100";
 const CE: &str = "support:CE-120";
 const COMB: &str = "combination:C-OPER-ALT";
 
@@ -229,6 +233,19 @@ fn headline_must_govern_with_identity_ties_and_complete_coverage() {
         json!({"value":value,"unit":"Pa","location_ref":"pipe:P-110","result_ref":smaller});
     refused(&raw, "HEADLINE_BINDING");
 
+    // MAX_A governs the unmodified document, checked here by value: it is the strict
+    // maximum of the cases' pipe maxima, and the producer's headline names it.
+    let mut governing = invented();
+    let kind = row(&mut governing, MAX_A)["kind"].clone();
+    let top = row(&mut governing, MAX_A)["value"].as_f64().unwrap();
+    for r in rows(&mut governing).iter().filter(|r| r["kind"] == kind && r["id"] != MAX_A) {
+        if r["basis_ref"]["ref_type"] == "load_case" {
+            assert!(r["value"].as_f64().unwrap() < top, "{} does not stay below MAX_A", r["id"]);
+        }
+    }
+    assert_eq!(governing["summary"]["max_open_formula_stress"]["result_ref"], MAX_A);
+    s::for_source(&governing).unwrap();
+
     // Tie: equal values in both cases; the smaller load-case id wins.
     let mut tie = invented();
     let a = row(&mut tie, MAX_A).clone();
@@ -263,6 +280,25 @@ fn headline_must_govern_with_identity_ties_and_complete_coverage() {
     let mut wrong_tie = tie.clone();
     wrong_tie["summary"]["max_open_formula_stress"]["result_ref"] = json!(MAX_B);
     refused(&wrong_tie, "HEADLINE_BINDING");
+
+    // Tie within one case: TWIN (P-100's) made equal to MAX_A (P-120's) in L-100, its
+    // extrema bounds included; the identity tie-break publishes the smaller entity id, so
+    // a headline naming MAX_A is refused and one naming TWIN is read.
+    let mut identity = invented();
+    let a = row(&mut identity, MAX_A).clone();
+    row(&mut identity, TWIN)["value"] = a["value"].clone();
+    let extrema = case(&mut identity, "load:L-100")["pipe_stress_extrema"].as_array_mut().unwrap();
+    let a_extrema = extrema.iter().find(|e| e["result_id"] == MAX_A).unwrap().clone();
+    for e in extrema.iter_mut().filter(|e| e["result_id"] == TWIN) {
+        for k in ["value_lower_pa", "value_upper_pa", "global_upper_bound_pa", "certified_gap_pa"] {
+            e[k] = a_extrema[k].clone();
+        }
+    }
+    refused(&identity, "HEADLINE_BINDING");
+    let twin = row(&mut identity, TWIN).clone();
+    identity["summary"]["max_open_formula_stress"] =
+        json!({"value": twin["value"], "unit": twin["unit"], "location_ref": twin["entity_ref"], "result_ref": TWIN});
+    s::for_source(&identity).unwrap();
 
     // Incomplete coverage: the headline must be withheld.
     let mut incomplete = invented();

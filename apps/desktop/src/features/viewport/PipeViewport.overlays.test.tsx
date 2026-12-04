@@ -98,8 +98,12 @@ describe("PipeViewport result overlays", () => {
     expect(focus).toHaveTextContent("support:S-100");
     const fz = source.results.find((row) => row.id === "result:support-action:10:load:L-100:13:support:S-100:Fz")!;
     expect(fz.value).toBeLessThan(0);
-    // W-15: C-130's scale redistributes the demo's support actions (was −116.6 N unscaled).
-    expect(within(focus).getByTestId("viewport-reaction-focus-force")).toHaveTextContent(/Fz \u2212120\s?N/u);
+    // The readout states the result's own Fz for the selected support, to the digits it shows (derived from the
+    // row above, not a written number: the spring preload law, DEL-04-11 REQ-014, moved the demo's support actions).
+    const shown = /Fz (\u2212?\d+(?:\.(\d+))?)\s?N/u.exec(within(focus).getByTestId("viewport-reaction-focus-force").textContent ?? "");
+    expect(shown).not.toBeNull();
+    expect(shown![1].startsWith("\u2212")).toBe(fz.value < 0);
+    expect(Math.abs(Number(shown![1].replace("\u2212", "-")) - fz.value)).toBeLessThanOrEqual(0.5 * 10 ** -(shown![2]?.length ?? 0));
     // Colour stays off: the reaction legend alone.
     expect(screen.queryByTestId("viewport-result-colour-legend")).toBeNull();
   });

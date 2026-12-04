@@ -8,7 +8,6 @@ import type { DisplayQuantityRequest, DisplayQuantityResult } from "../../servic
 import { DisplayUnitsProvider } from "../display-units";
 import { overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
 import type { MechanicsResult, PreviewModel } from "../../types";
-import { HANGER_LOAD_NOT_APPLIED_AS_PRELOAD } from "./hangerPreload";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import { ResultsHeadline } from "./ResultsHeadline";
 import { ResultsPanel, standaloneNumericalHealth } from "./ResultsPanel";
@@ -32,8 +31,7 @@ const standing: ResultOverlayStanding = (() => {
 const reactions: Row[] = (["Fx", "Fy", "Fz", "Mx", "My", "Mz"] as const).map((component, index) =>
   row(`r:SH-1:${component}`, "support_reaction_component_v2", "support:SH-1", index === 2 ? -661.6 : 0, index < 3 ? "N" : "N*m",
     { basis_ref: L1, metadata: { component, coordinate_system: "global", location: "node", basis: "invented", sign_convention: SIGN } }));
-const preload = (field: string) => ({ diagnostic_id: `d:${field}`, code: HANGER_LOAD_NOT_APPLIED_AS_PRELOAD, severity: "warning", message: "invented", affected_refs: ["support:SH-1", field] });
-const result = { ...overlayResult(reactions), diagnostics: [preload("hanger.installed_load"), preload("hanger.cold_load")] } as unknown as MechanicsResult;
+const result = { ...overlayResult(reactions), diagnostics: [] } as unknown as MechanicsResult;
 
 describe("the first screen's support values", () => {
   it("are labelled as global components and carry their own row's sign convention", () => {
@@ -128,7 +126,7 @@ describe("a headline that compares nothing", () => {
 });
 
 describe("the support load summary a headline leads to", () => {
-  it("marks the chosen row, states the chosen value's unit in its cell, and shows the preload warning", () => {
+  it("marks the chosen row, states the chosen value's unit in its cell", () => {
     render(<SupportLoadSummaryPanel model={model()} result={result} standing={standing} focusSupportId="support:SH-1" focusCell={{ supportId: "support:SH-1", caseKey: "load_case:load:L-1", column: "Fz" }} />);
     const chosen = screen.getByTestId("support-load-row-load_case:load:L-1");
     expect(chosen).toHaveAttribute("aria-current", "true");
@@ -137,7 +135,6 @@ describe("the support load summary a headline leads to", () => {
     expect(cell).toHaveAttribute("data-focused", "true");
     expect(cell.textContent).toBe("-661.6 N");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fx").textContent).toBe("0");
-    expect(screen.getByTestId("support-load-hanger-preload").textContent).toBe("This hanger's entered installed and cold load is not applied as preload: these values treat it as a linear spring from zero load.");
   });
 });
 

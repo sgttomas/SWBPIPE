@@ -2272,7 +2272,7 @@
         ]
       },
       "core/reporting/result_export/tests/preview_physics_contract.rs": {
-        "sha256": "0d80b01711db571339fc1ad58f6bccb8e47e789570ac96abc80f246110654e2b",
+        "sha256": "418e831923ec09c80912dd43c7b507805ee65d5a60883016cfd766a45da1bbcf",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
@@ -2314,7 +2314,7 @@
         ]
       },
       "core/reporting/result_export/tests/reader_verdict.rs": {
-        "sha256": "7e211a4c3ad663d5ea7d7c327fe658829f9090bcaee27f9eab57cd12d64b338d",
+        "sha256": "3383638a0b5a4e83461986315f82065942080e85cb8349d29e5ef7116067e6b9",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
@@ -2473,6 +2473,42 @@
             "base": "project",
             "files": [
               "fixtures/model_operations/precision_connected_ui_model.json"
+            ]
+          }
+        ]
+      },
+      "core/reporting/result_export/tests/spring_preload_retired.rs": {
+        "sha256": "aae4c91ac0712093dd29b4defb14ca2dea7a3476ae7f936e63fb644f9502df2d",
+        "source_trees": [
+          "core/reporting/result_export/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "fixtures/product_preview/invented_demo_model.json",
+            "base": "project",
+            "files": [
+              "fixtures/product_preview/invented_demo_model.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",
+            "base": "project",
+            "files": [
+              "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/pressure_v3_connector_reader_corpus.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/pressure_v3_connector_reader_corpus.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json"
             ]
           }
         ]
@@ -6031,7 +6067,7 @@
         }
       },
       "core/product_physics/src/silent_drop_unit_tests.rs": {
-        "sha256": "9b641a77a548e20b14c5a354d4674b09d5172eab5386a3cd6d302c99c9582d6d",
+        "sha256": "7397683f7c11787b3528cd99b26068a4aae0477849d2cc7ff0d3eb40ce813326",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",

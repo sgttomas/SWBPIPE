@@ -184,6 +184,8 @@ mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod preview_physics;
+// DEL-04-03 REQ-014, DEL-04-11 REQ-014: the variable spring hanger preload law.
+mod spring_preload;
 mod pf_timoshenko;
 mod retained_product;
 mod retained_receipt;
@@ -2143,6 +2145,8 @@ fn force_scaling_admission(
         .any(|(_, disposition)| disposition.is_ok())
     {
         Some("constant_effort_support")
+    } else if spring_preload::fixed_load_source(model) {
+        Some(spring_preload::W2_FAMILY)
     } else if !force.terms().iter().all(term_is_authored_nodal) {
         Some("non_nodal_load_term")
     } else if force.terms().iter().any(|term| {
@@ -3810,6 +3814,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     let built = built.expect("build_model returns Some when no blocking diagnostics were added");
     append_constant_effort_consumption_diagnostics(&model, &mut diagnostics);
+    spring_preload::append_model_diagnostics(&model, &mut diagnostics);
     topology::append_topology_diagnostics(&model, &built, &mut diagnostics);
 
     let boundary = prepare_boundary(built.nodes.len(), &built.supports);
@@ -5742,6 +5747,9 @@ fn solve_prepared_load_case(
         None => imposed_motion::case_spring_ground(model, load_case, spring_entries, diagnostics),
     };
     certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground);
+    // DEL-04-11 REQ-014: each applying variable spring hanger's cold load, a
+    // constant force in the case's force before every solve path reads it.
+    spring_preload::add_loads(&mut ledger, model);
     if let Some(observer) = product.as_deref_mut() {
         observer.case_source(model, built, materials, load_case, restrained_dofs, spring_entries,
             &load_application, &thermal_loads);
@@ -6075,7 +6083,7 @@ fn solve_prepared_load_case(
             // evaluated through K2b's orchestrator, then published or refused
             // per case. Every other failure is main's.
             let trigger = ordinary_range_trigger(&failure)
-                .filter(|_| built.nonlinear_supports.is_empty()); if trigger.is_some() && built.skew.is_some() { diagnostics.push(skew::force_scaled_refusal(&load_case.id, "ordinary range trigger")); return Ok(skew::blocked_case(&load_case.id)); }
+                .filter(|_| built.nonlinear_supports.is_empty()); if trigger.is_some() && skew::has_skewed_record(model) { diagnostics.push(skew::force_scaled_refusal(&load_case.id, "ordinary range trigger")); return Ok(skew::blocked_case(&load_case.id)); }
             match (trigger, failure) {
                 (Some(trigger), _) => match force_scaling_attempt(
                     model,
@@ -6609,7 +6617,7 @@ fn solve_prepared_load_case(
                 // DEC-049: use the same normalized consumption as the case's load ledger.
                 // The ideal device has no restraint, spring or nonlinear reaction entry.
                 if let Ok(application) = classify_constant_effort_consumption(model, support) {
-                    vector[dof_index(application.dof)] = application.force_newtons;
+                    vector = application.vector();
                 }
             } else {
             if let Some(linear) = built
@@ -6636,11 +6644,13 @@ fn solve_prepared_load_case(
                     // a moved base publishes -k·(u - g); an unmoved one (g
                     // equal to zero, of either sign) keeps -k·u.
                     let ground = spring_ground[spring_index];
-                    vector[global % DOF_PER_NODE] = match &w2_publication {
+                    // DEL-04-11 REQ-014: an applying variable spring hanger
+                    // publishes F_cold - k·(u - g).
+                    vector[global % DOF_PER_NODE] = spring_preload::with_cold_load(model, support, global % DOF_PER_NODE, match &w2_publication {
                         Some(publication) => publication.spring_actions[spring_index].value,
                         None if ground == 0.0 => -spring.stiffness.value * displacements[global],
                         None => -spring.stiffness.value * (displacements[global] - ground),
-                    };
+                    });
                 }
             }
             if let Some(nonlinear) = built
@@ -6657,7 +6667,11 @@ fn solve_prepared_load_case(
                     vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
                 }
             }
-            } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { vector = [attributed.global[0], attributed.global[1], attributed.global[2], 0.0, 0.0, 0.0]; }
+            } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
+                // DEL-04-03 REQ-014: a skewed spring hanger's cold load joins its published force.
+                let (global, _) = spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along);
+                vector = [global[0], global[1], global[2], 0.0, 0.0, 0.0];
+            }
             if let Some(action) = source_action.filter(|_| !pressure_runtime::is_exact(model)) {
                 for (component, name) in ["Fx", "Fy", "Fz", "Mx", "My", "Mz"].iter().enumerate() {
                     results.push(ResultItem { component_body: None,
@@ -6691,7 +6705,17 @@ fn solve_prepared_load_case(
             require_finite_mechanics(vector)?;
             if let Some(record) = preview_record.as_mut() {
                 record.support_vectors.push((support.id.clone(), vector));
-                if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or(attributed.along))); } if let Some(rows) = &certified_support {
+                if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or_else(|| spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1))); }
+                else if document_members::is_skewed_record(support) {
+                    // DEL-04-03 REQ-014 and §7.1: a skewed constant-effort hanger never enters the
+                    // basis (it has no stiffness), but it is a skewed record and its force on the
+                    // pipe is its constant force along its line of action, so it publishes that force
+                    // as its along-direction row, as every skewed record does (the reader requires it).
+                    if let Ok(application) = classify_constant_effort_consumption(model, support) {
+                        if application.direction.is_some() { record.along_directions.push((support.id.clone(), application.force_newtons)); }
+                    }
+                }
+                if let Some(rows) = &certified_support {
                     let force_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified force norm",value:f64::NAN })?.published;
                     let moment_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[3..]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified moment norm",value:f64::NAN })?.published;
                     record.certified_support_norms.push((support.id.clone(),[force_norm,moment_norm]));
@@ -6761,6 +6785,7 @@ fn solve_prepared_load_case(
         &published_displacements,
         load_case,
     );
+    spring_preload::append_results(&mut results, diagnostics, model, load_case);
 
     // S11-G R-b' (section 4): (member, end, q, B) of each straight member end
     // published from the formed K_e * u, decided after the loop.
@@ -15255,11 +15280,10 @@ fn append_spring_hanger_user_input_results(
                     "variable_spring_hanger_stiffness",
                     &format!("{} stiffness", stiffness.dof),
                     &stiffness.value,
-                    &format!(
-                        "support_family=variable_spring_hanger;user_entered_dof={};source={source_reference};manufacturer={manufacturer_reference};mechanics_consumption={mechanics_consumption};dec_ref=DEC-049",
-                        stiffness.dof
-                    ),
-                    "positive value is user-entered variable spring hanger stiffness consumed by the preview linear spring primitive; no catalog/default value is supplied",
+                    // DEL-04-11 REQ-014: the author's member under the author's key, and
+                    // what the solve consumed under the product's (`spring_preload`).
+                    &spring_preload::review_basis(model, support, None, source_reference, manufacturer_reference, load_side_review),
+                    &spring_preload::stiffness_sign_convention(model, support),
                 );
                 appended += 1;
             }
@@ -15301,10 +15325,8 @@ fn append_spring_hanger_user_input_results(
                     component,
                     field,
                     quantity,
-                    &format!(
-                        "support_family=variable_spring_hanger;field={field};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption={mechanics_consumption};dec_ref=DEC-049"
-                    ),
-                    "positive value is user-entered variable spring hanger input evidence; load-side and travel review remain human-reviewed preview metadata",
+                    &spring_preload::review_basis(model, support, Some(field), source_reference, manufacturer_reference, load_side_review),
+                    &spring_preload::review_sign_convention(model, support, field),
                 );
                 appended += 1;
             }
@@ -15342,7 +15364,12 @@ fn append_spring_hanger_user_input_results(
                     &format!(
                         "support_family=constant_effort_support;field={field};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption={mechanics_consumption};dec_ref=DEC-049"
                     ),
-                    "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along the positive axis of that DOF, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row",
+                    if spring_preload::hanger_direction(support).is_some() {
+                        // DEL-04-03 REQ-014: a directed record's force acts along its direction.
+                        "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along its record's direction, the direction in which it pushes the pipe, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row"
+                    } else {
+                        "positive value is user-entered constant-effort support input evidence; a support meeting the DEC-049 consumption conditions (exactly one declared translational restraint DOF and a finite positive constant load) is consumed by the assembled solve as a constant nodal force along the positive axis of that DOF, recorded per load case in constant_effort_support_applied_load rows; a support not meeting those conditions stays review-only with a non-blocking warning; no nonlinear behavior and no catalog/default value is claimed by this preview row"
+                    },
                 );
                 appended += 1;
             }
@@ -15450,6 +15477,8 @@ fn positive_finite(value: f64) -> bool {
 /// result rows and in the hand-calc witness
 /// `validation/hand_calcs/mechanics/constant_effort_support_applied_load.md`.
 const CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along the positive axis of the single declared translational restraint DOF in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
+/// A directed constant-effort support's applied row (DEL-04-03 REQ-014).
+pub(crate) const CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION: &str = "positive value is the user-entered constant support force applied along its record's direction, the direction in which it pushes the pipe, in every solved load case; the ideal constant-effort element contributes zero stiffness and adds no solve restraint row; no gravity coupling, catalog/default value, or inferred direction is supplied";
 
 /// One consuming constant-effort support resolved against the preview model
 /// (DEC-049 assembled-solve consumption; ideal constant-effort element).
@@ -15458,6 +15487,35 @@ struct ConstantEffortApplication {
     node_index: usize,
     dof: FrameDof,
     force_newtons: f64,
+    /// The unit vector of the record's direction (DEL-04-03 REQ-014), or `None`: the
+    /// force then acts along the positive axis of `dof`.
+    direction: Option<[f64; 3]>,
+}
+
+impl ConstantEffortApplication {
+    /// The force on the pipe by global component (F n; F at `dof` with no direction).
+    fn vector(&self) -> [f64; 6] {
+        let mut vector = [0.0; 6];
+        match self.direction {
+            None => vector[dof_index(self.dof)] = self.force_newtons,
+            Some(n) => (0..3).filter(|&c| n[c] != 0.0).for_each(|c| vector[c] = self.force_newtons * n[c]),
+        }
+        vector
+    }
+
+    /// The ledger's terms: one with no direction, one per nonzero component with one.
+    fn terms(&self) -> Vec<(usize, f64)> {
+        spring_preload::direction_terms(self.node_index, self.node_index * DOF_PER_NODE + dof_index(self.dof), self.force_newtons, self.direction)
+    }
+
+    /// The node's displacement along the force's line (its DOF's with no direction).
+    fn displacement_along(&self, displacements: &[f64]) -> f64 {
+        let base = self.node_index * DOF_PER_NODE;
+        match self.direction {
+            None => displacements[base + dof_index(self.dof)],
+            Some(n) => (0..3).map(|c| n[c] * displacements[base + c]).sum(),
+        }
+    }
 }
 
 /// Why a constant-effort support stays review-only (data-driven opt-in:
@@ -15539,6 +15597,7 @@ fn classify_constant_effort_consumption(
                 node_index,
                 dof: *dof,
                 force_newtons: constant_load.value,
+                direction: spring_preload::hanger_direction(support),
             })
         }
         many => Err(ConstantEffortNonConsumption::MultipleTranslationalRestraintDofs(many.len())),
@@ -15565,6 +15624,13 @@ fn constant_effort_solve_dispositions<'a>(
             )
         })
         .collect()
+}
+
+/// Whether a constant-effort support's force enters the assembled solve: some
+/// support meets the DEC-049 consumption conditions, so its force is a load of
+/// every case that does not hold it ([`add_constant_effort_support_loads`]).
+pub(crate) fn constant_effort_force_applies(model: &PreviewModel) -> bool {
+    constant_effort_solve_dispositions(model).iter().any(|(_, disposition)| disposition.is_ok())
 }
 
 /// One non-blocking warning per non-consuming constant-effort support,
@@ -15599,12 +15665,11 @@ fn append_constant_effort_consumption_diagnostics(
 fn add_constant_effort_support_loads(ledger: &mut LoadLedger, model: &PreviewModel) {
     for (support, disposition) in constant_effort_solve_dispositions(model) {
         if let Ok(application) = disposition {
-            // One term per application (S11 section 4.2).
-            ledger.push(
-                &support.id,
-                application.node_index * DOF_PER_NODE + dof_index(application.dof),
-                application.force_newtons,
-            );
+            // One term per application (S11 section 4.2), per component when the
+            // record carries a direction (DEL-04-03 REQ-014).
+            for (dof, value) in application.terms() {
+                ledger.push(&support.id, dof, value);
+            }
         }
     }
 }
@@ -15646,6 +15711,7 @@ fn append_constant_effort_support_results(
             .unwrap_or("load_side_review_reference_missing");
         let suffix = stable_suffix(&support.id);
         let acting_dof = dof_name(application.dof);
+        let directed = application.direction.is_some();
         results.push(ResultItem { component_body: None,
             id: format!("result:constant-effort-support:{suffix}:applied-load"),
             kind: "constant_effort_support_applied_load".to_string(),
@@ -15657,16 +15723,19 @@ fn append_constant_effort_support_results(
             metadata: Some(ResultMetadata {
                 component: "constant_effort_support_applied_load".to_string(),
                 coordinate_system: "global".to_string(),
-                location: format!("{}:{acting_dof} applied load", support.node),
-                basis: format!(
-                    "support_family=constant_effort_support;consumed_dof={acting_dof};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049"
-                ),
-                sign_convention: CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION.to_string(),
+                location: if directed { format!("{}:direction applied load", support.node) } else { format!("{}:{acting_dof} applied load", support.node) },
+                basis: if directed {
+                    format!("support_family=constant_effort_support;consumed_direction=record_direction;source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049")
+                } else {
+                    format!(
+                        "support_family=constant_effort_support;consumed_dof={acting_dof};source={source_reference};manufacturer={manufacturer_reference};load_side_review={load_side_review};mechanics_consumption=assembled_solve;dec_ref=DEC-049"
+                    )
+                },
+                sign_convention: if directed { CONSTANT_EFFORT_DIRECTED_APPLIED_SIGN_CONVENTION } else { CONSTANT_EFFORT_APPLIED_SIGN_CONVENTION }.to_string(),
             }),
         });
 
-        let computed =
-            displacements[application.node_index * DOF_PER_NODE + dof_index(application.dof)];
+        let computed = application.displacement_along(displacements);
         for (field_suffix, field_label, quantity) in [
             (
                 "movement-limit",
@@ -21206,10 +21275,10 @@ mod tests {
     #[test]
     fn valid_invented_model_exposes_global_displacement_components() {
         // T0R (B-1): the fixture's nonlinear supports gate every mechanics
-        // combination; its linear companion keeps the combination algebra tested.
+        // combination; on its linear companion the demo's combination is withheld (factor sum 1.5) and its factor-sum-one twin keeps the algebra tested.
         let mut input = mechanical_fixture_for_test(request(), "tests::valid_invented_model_exposes_global_displacement_components");
         input.model.supports.retain(|support| support.nonlinear.is_none());
-        let result = run_linear_static_preview(input);
+        let (result, unit) = spring_preload::tests::c_oper_alt_withheld_and_its_unit_twin(input);
         let result_ids = result
             .results
             .iter()
@@ -21227,10 +21296,10 @@ mod tests {
                 assert!(result_ids.contains(format!("result:disp:{node}:{tail}").as_str()));
                 assert!(result_ids
                     .contains(format!("result:loadcase:load-L-200:disp:{node}:{tail}").as_str()));
-                assert!(result_ids.contains(
-                    format!("result:combination:combination-C-OPER-ALT:disp:{node}:{tail}")
-                        .as_str()
-                ));
+                let combined = format!("result:combination:combination-C-OPER-ALT:disp:{node}:{tail}");
+                assert!(!result_ids.contains(combined.as_str()), "{combined} is withheld");
+                assert!(unit.results.iter().any(|item| item.id == combined), "{combined} in the twin");
+                // (the demo's combination is withheld whole; its twin publishes every row)
             }
         }
 
@@ -21278,15 +21347,15 @@ mod tests {
         assert!(((ux * ux + uy * uy + uz * uz).sqrt() - magnitude).abs() < 5.0e-6);
 
         // Component rows join the explicit user combination algebra exactly
-        // like other supported scalar rows.
-        let default_uy = result_value(&result, "result:disp:node-N-140:uy");
-        let alternate_uy = result_value(&result, "result:loadcase:load-L-200:disp:node-N-140:uy");
-        let combined_uy = result
+        // like other supported scalar rows (in the twin: factors 0.5 and 0.5).
+        let default_uy = result_value(&unit, "result:disp:node-N-140:uy");
+        let alternate_uy = result_value(&unit, "result:loadcase:load-L-200:disp:node-N-140:uy");
+        let combined_uy = unit
             .results
             .iter()
             .find(|item| item.id == "result:combination:combination-C-OPER-ALT:disp:node-N-140:uy")
             .expect("combination displacement component row should be emitted");
-        assert_eq!(combined_uy.value, default_uy + 0.5 * alternate_uy);
+        assert_eq!(combined_uy.value, 0.5 * default_uy + 0.5 * alternate_uy);
         assert_eq!(
             combined_uy
                 .metadata
@@ -21684,9 +21753,11 @@ mod tests {
             "variable_spring_hanger_stiffness"
         );
         assert_eq!(variable_metadata.coordinate_system, "support_local_preview");
+        // DEL-04-11 REQ-014: the author's member under the author's key, and what the
+        // solve consumed under the product's.
         assert!(variable_metadata
             .basis
-            .contains("mechanics_consumption=linear_spring_primitive_user_stiffness"));
+            .contains("authored_mechanics_consumption=linear_spring_primitive_user_stiffness;mechanics_consumption=assembled_solve_spring_rate;"));
         assert!(variable_metadata.basis.contains("dec_ref=DEC-049"));
         assert!(variable_metadata
             .sign_convention
@@ -22355,10 +22426,10 @@ mod tests {
     #[test]
     fn valid_invented_model_exposes_explicit_load_combination_results() {
         // T0R (B-1): the fixture's nonlinear supports gate every mechanics
-        // combination; its linear companion keeps the combination algebra tested.
+        // combination; on its linear companion the demo's combination is withheld (factor sum 1.5) and its factor-sum-one twin, read below, keeps the algebra tested.
         let mut input = mechanical_fixture_for_test(request(), "tests::valid_invented_model_exposes_explicit_load_combination_results");
         input.model.supports.retain(|support| support.nonlinear.is_none());
-        let result = run_linear_static_preview(input);
+        let (_, result) = spring_preload::tests::c_oper_alt_withheld_and_its_unit_twin(input);
         let combination_id = "result:combination:combination-C-OPER-ALT:force:pipe-P-120:axial";
         let alternate_load_case_id = "result:loadcase:load-L-200:force:pipe-P-120:axial";
         let quarter_combination_id =
@@ -22439,14 +22510,14 @@ mod tests {
 
     #[test]
     fn combination_stress_summary_rows_are_skipped_with_diagnostics() {
-        // T0R: maxima are never combined. The fixture's mechanics combination is
-        // gated by its nonlinear supports, so drop them to reach an admitted one.
+        // T0R: maxima are never combined. The fixture's mechanics combination is gated by its nonlinear
+        // supports, so drop them; it is then withheld for its factor sum (1.5), and its factor-sum-one twin is admitted.
         let mut input = mechanical_fixture_for_test(
             request(),
             "tests::combination_stress_summary_rows_are_skipped_with_diagnostics",
         );
         input.model.supports.retain(|support| support.nonlinear.is_none());
-        let result = run_linear_static_preview(input);
+        let (_, result) = spring_preload::tests::c_oper_alt_withheld_and_its_unit_twin(input);
         assert_eq!(result.status.mechanics, "MECHANICS_SOLVED", "{:?}", result.diagnostics);
         assert!(result
             .results
@@ -23999,6 +24070,10 @@ mod tests {
         for case in &mut request.model.load_cases {
             case.primitive_loads.clear();
         }
+        // A load-free model: SH-140's cold load is a load of every case it is
+        // not held in (DEL-04-11 REQ-014; a case whose only load is it is
+        // solved), and CE-120's force a load of every case, so both go.
+        request.model.supports.retain(|support| support.id != "support:SH-140" && support.id != "support:CE-120");
 
         let result = run_linear_static_preview(request);
 

@@ -283,11 +283,17 @@ fn review_1_two_sliders_with_one_slip_reversed_contradict_the_node_row() {
 /// freedom, by statics at the tip node: the nonlinear supports' total (support on
 /// pipe) is the member's end force on the element less the applied load less the
 /// linear support's own force on the pipe, each from the published rows and the
-/// model; the gate's node total must equal it. A spring and a variable spring hanger
-/// act with their stiffness (force −k·u); a consumed constant-effort support with its
-/// constant load along its DOF. The 6 m cantilever's tip bears, 500 N up, on a gap
-/// closing at +2 mm, so every term is not zero (the beam's end force, the linear
-/// support's force at 2 mm, the load).
+/// model; the gate's node total must equal it. A spring acts with its stiffness
+/// (force −k·u); a variable spring hanger with its stiffness and its cold load, a
+/// constant force on the pipe along the positive axis of its DOF (DEL-04-03 REQ-014,
+/// DEL-04-11 REQ-014), so its force on the pipe is F_cold − k·u: here
+/// 430 − 42,000·u, which at the closed gap's u = 0.002 m is 430 − 84 = 346 N; a
+/// consumed constant-effort support with its constant load along its DOF. The cold
+/// load and the constant-effort force are loads in the case's force, so the residual
+/// at the tip's UZ, which the gate reads, is the gap's own force. The 6 m
+/// cantilever's tip bears, 500 N up, on a gap closing at +2 mm, so every term is not
+/// zero (the beam's end force, the linear support's force at 2 mm, the load); the
+/// hanger's 430 N acts up with the load, so its gap closes too.
 #[test]
 fn review_linear_supports_sharing_a_dof_hand_checks() {
     let hanger = |k: f64| json!({"id": "hanger", "node": "tip", "family": "variable_spring_hanger", "restraints": [], "provenance": PROVENANCE,
@@ -306,7 +312,7 @@ fn review_linear_supports_sharing_a_dof_hand_checks() {
     let kinds: Vec<(&str, Value, Box<dyn Fn(f64) -> f64>, f64)> = vec![
         ("spring 125 N/m", spring(125.0), Box::new(|u| -125.0 * u), 500.0),
         ("spring 1e6 N/m", spring(1e6), Box::new(|u| -1e6 * u), 5000.0),
-        ("variable spring hanger 42 kN/m", hanger(42_000.0), Box::new(|u| -42_000.0 * u), 500.0),
+        ("variable spring hanger 42 kN/m, cold load 430 N", hanger(42_000.0), Box::new(|u| 430.0 - 42_000.0 * u), 500.0),
         ("constant-effort support 375 N", constant(375.0), Box::new(|_| 375.0), 500.0),
     ];
     for (label, linear, force_on_pipe, load) in &kinds {
@@ -378,12 +384,58 @@ fn review_linear_supports_sharing_a_dof_pins() {
                 // open. With the constant-effort support (whose 20 N load the lane's statics
                 // do not model) by a hand step: the shoe then holds 520 N, inside its
                 // 3,000 N, so sticking is still the one lawful state (Agent 0's ruling (c)).
+                // With the variable spring hanger, whose 430 N cold load acts up on the pipe
+                // (DEL-04-11 REQ-014), by the same hand step: sticking holds the tip at
+                // u = 0, where the hanger's force is 430 − 125·0 = 430 N, so the shoe holds
+                // 500 + 430 = 930 N, inside its 3,000 N; sticking is still the one lawful state.
                 assert_eq!((value(&out, STATE, "shoe"), value(&out, STATE, "stop")), (2.0, 0.0), "{label}");
                 let (out, calls) = run(&shared(linear.clone(), exact), mode, Some(Box::new(|rows, reactions| impossible_group(rows, reactions, ("stop", "shoe", "tip"), ("Fz", 8), 2.0, 3000.0))));
                 refused(&out, &label);
                 assert!(calls[0].laws.contains(&Law::GroupInfeasible), "{label}: {:?}", calls[0].laws);
             }
         }
+    }
+}
+
+/// A variable spring hanger beside a one-way support on one DOF, on the pressure-free
+/// route, through the gate, against the frozen independent reference
+/// `validation/references/kd5_nonlinear_preload/u1_preload_oracle.json` (its generator
+/// imports no product code): the request `u1_preload_request.json`, case
+/// PRESSED-PRELOAD (−1000 N at C on UZ; SH-C k = 100 kN/m, F_cold = 430 N). The
+/// oracle's one admissible state has the one-way support active with reaction 570 N
+/// (= 1000 − 430, the hanger's cold load carrying 430 N of the load at u_C = 0) and
+/// SH-C's force 430 N. The gate's node total at C's UZ is the nonlinear support's own
+/// force, since the hanger's rate is in the stiffness and its cold load in the loads:
+/// it must be the oracle's 570 N, as the one-way support's published reaction is,
+/// and the hanger's published force the oracle's 430 N. Both modes.
+#[test]
+fn a_preloaded_hanger_beside_a_one_way_support_matches_the_frozen_preload_oracle_through_the_gate() {
+    const REQUEST: &str = include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_request.json");
+    const ORACLE: &str = include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_oracle.json");
+    let oracle: Value = serde_json::from_str(ORACLE).unwrap();
+    let state = &oracle["cases"]["load:PRESSED-PRELOAD"]["strict_states"][0];
+    assert_eq!(state["states"]["support:NL-U"], "active");
+    let pair = |v: &Value| (v[0].as_f64().unwrap(), v[1].as_f64().unwrap());
+    let (r_lo, r_hi) = pair(&state["margins"]["support:NL-U"]["value"]);
+    let (h_lo, h_hi) = pair(&state["hanger_force"]["support:SH-C"]["value"]);
+    assert_eq!((r_lo, r_hi, h_lo, h_hi), (570.0, 570.0, 430.0, 430.0), "the oracle's exact values");
+    let request: Value = serde_json::from_str(REQUEST).unwrap();
+    let mut doc = json!({"model": request["model"].clone(), "materials": request.get("materials").cloned().unwrap_or(json!([]))});
+    doc["model"]["schema_version"] = json!(crate::MODEL_SCHEMA_VERSION);
+    doc["model"]["load_cases"].as_array_mut().unwrap().retain(|c| c["id"] == "load:PRESSED-PRELOAD");
+    doc["model"]["combinations"] = json!([]);
+    for mode in MODES {
+        let (out, calls) = run(&doc, mode, None);
+        published(&out, "u1 preload");
+        assert_eq!(calls.len(), 1, "{mode:?}");
+        assert!(calls[0].laws.is_empty(), "{mode:?}: {:?}", calls[0].laws);
+        assert_eq!(value(&out, STATE, "support:NL-U"), 1.0, "{mode:?}: the one-way support is active");
+        let total = calls[0].totals.iter().find(|(node, dof, _)| node == "node:C" && *dof == "UZ").unwrap_or_else(|| panic!("{mode:?}: {:?}", calls[0].totals)).2.expect("formed");
+        assert!((total - r_lo).abs() <= 1e-9 * r_lo, "{mode:?}: gate total {total} against the oracle's {r_lo}");
+        assert!((value(&out, FORCE, "support:NL-U") - r_lo).abs() <= 1e-9 * r_lo, "{mode:?}: published reaction");
+        let hanger = out["results"].as_array().unwrap().iter()
+            .find(|r| r["kind"] == COMPONENT && r["entity_ref"] == "support:SH-C" && r["metadata"]["component"] == "Fz").unwrap()["value"].as_f64().unwrap();
+        assert!((hanger - h_lo).abs() <= 1e-9 * h_lo, "{mode:?}: hanger force {hanger} against the oracle's {h_lo}");
     }
 }
 

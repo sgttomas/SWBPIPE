@@ -226,9 +226,11 @@ def test_the_verifier_is_independent_and_test_only():
                 (pending.append(imported.lstrip(".")) if imported.startswith(".") else external.add(imported))
     assert external <= stdlib | {"sys"}, external
     # RT-A4: its absolute sums, SRSS and fixed-load counts live in the sibling tests/verifiers/combination_graph.py,
-    # standard library only.
-    assert _imports(VERIFIER.with_name("exact_combinations.py")) <= stdlib | {"sys", ".section_basis", ".units", ".combination_graph"}
+    # standard library only. DEL-04-11 REQ-014 (PR #688): a variable spring's applied-load rows are re-derived by the
+    # sibling tests/verifiers/spring_preload.py, standard library only too.
+    assert _imports(VERIFIER.with_name("exact_combinations.py")) <= stdlib | {"sys", ".section_basis", ".units", ".combination_graph", ".spring_preload"}
     assert _imports(VERIFIER.with_name("combination_graph.py")) <= stdlib
+    assert _imports(VERIFIER.with_name("spring_preload.py")) <= stdlib
     assert _imports(VERIFIER.with_name("units.py")) <= stdlib
     assert _imports(VERIFIER.with_name("section_basis.py")) <= stdlib | {".component_body"}
     assert _imports(VERIFIER.with_name("u4b.py")) <= stdlib

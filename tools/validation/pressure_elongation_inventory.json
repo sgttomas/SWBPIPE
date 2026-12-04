@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 586,
+  "files": 589,
   "claimed_by": {
-   "group": 147,
-   "in_code": 72,
-   "exemption": 367
+   "group": 148,
+   "in_code": 73,
+   "exemption": 368
   }
  },
  "counts": {
@@ -95,6 +95,11 @@
    "files": 1,
    "documents": 4,
    "pressurised_load_cases": 4
+  },
+  "connector_reader_corpus": {
+   "files": 1,
+   "documents": 2,
+   "pressurised_load_cases": 2
   },
   "combination_reader_corpus": {
    "files": 1,
@@ -243,8 +248,8 @@
    "files": 1,
    "documents": 0,
    "pressurised_load_cases": 0,
-   "held_documents": 76,
-   "held_pressurised_load_cases": 96
+   "held_documents": 80,
+   "held_pressurised_load_cases": 100
   },
   "desktop_analysis_run_v03_cases": {
    "files": 1,
@@ -3448,6 +3453,51 @@
    ]
   },
   {
+   "id": "connector_reader_corpus",
+   "group": "connector_reader_corpus",
+   "path": "fixtures/results/pressure_v3_connector_reader_corpus.json",
+   "producer": {
+    "kind": "rust_test",
+    "path": "core/product_physics/tests/connector_readers.rs",
+    "write": "shared_connector_reader_corpus_is_current (models from validation/references/t4_i12 and t4_u5b, each case carrying the model document it solved)",
+    "switch_plumbed": false,
+    "switch_route": "copies its model from a committed source: re-produce that source with the switch, then re-run this writer"
+   },
+   "pinned_by": [
+    "tests/test_pressure_connector_readers.py",
+    "tests/test_pressure_elongation_readers.py",
+    "tests/test_o4_text_only_envelope_diff.py",
+    "core/product_physics/tests/exact_route_limitations.rs",
+    "core/reporting/result_export/tests/reader_verdict.rs",
+    "core/reporting/result_export/tests/connector_contract.rs",
+    "core/reporting/result_export/tests/connector_order.rs",
+    "core/reporting/result_export/tests/pressure_elongation_contract.rs",
+    "core/reporting/report_package/tests/exact_sections_parity.rs"
+   ],
+   "anchor": {
+    "kind": "inline",
+    "case_depth": 2,
+    "envelope": "envelope",
+    "mode_member": "solver_mode"
+   },
+   "documents": [
+    {
+     "pointer": "/cases/2/document/model",
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "load:U5A"
+     ]
+    },
+    {
+     "pointer": "/cases/6/document/model",
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "load:U5A"
+     ]
+    }
+   ]
+  },
+  {
    "id": "combination_reader_corpus",
    "group": "combination_reader_corpus",
    "path": "fixtures/results/pressure_v3_combination_reader_corpus.json",
@@ -4388,7 +4438,7 @@
      ]
     },
     {
-     "pointer": "/requests/7/args/model",
+     "pointer": "/requests/10/args/model",
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
       "case:closed-pressure"
@@ -4429,7 +4479,7 @@
    },
    "documents": [
     {
-     "pointer": "/requests/7/args/model",
+     "pointer": "/requests/10/args/model",
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
       "case:closed-pressure"
@@ -6500,179 +6550,7 @@
    "documents": [],
    "held_documents": [
     {
-     "pointer": "/requests/60/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/70/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/97/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/111/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/150/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/195/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/195/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/216/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/219/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/233/args/inputManifest/canonical_bytes",
-     "text_pointers": [
-      "/model_basis/model_payload"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "load:RS-SUS"
-     ]
-    },
-    {
-     "pointer": "/requests/260/args/inputManifest/canonical_bytes",
-     "text_pointers": [
-      "/model_basis/model_payload"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/301/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/301/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/335/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/349/args/invocationJson",
-     "text_pointers": [
-      "/request/model"
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/353/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/357/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/378/args/modelJson",
+     "pointer": "/requests/8/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6682,27 +6560,18 @@
      ]
     },
     {
-     "pointer": "/requests/384/args/modelJson",
+     "pointer": "/requests/59/args/modelJson",
      "text_pointers": [
       ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
-      "case:ordinary-pressure"
+      "case:cold-pressure",
+      "case:hot-pressure"
      ]
     },
     {
-     "pointer": "/requests/385/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/385/args/invocationJson",
+     "pointer": "/requests/69/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6712,18 +6581,17 @@
      ]
     },
     {
-     "pointer": "/requests/395/args/modelJson",
+     "pointer": "/requests/99/args/modelJson",
      "text_pointers": [
       ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
+      "case:ordinary-pressure"
      ]
     },
     {
-     "pointer": "/requests/408/args/invocationJson",
+     "pointer": "/requests/112/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6733,40 +6601,7 @@
      ]
     },
     {
-     "pointer": "/requests/412/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/424/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/449/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/476/args/invocationJson",
+     "pointer": "/requests/153/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6776,18 +6611,7 @@
      ]
     },
     {
-     "pointer": "/requests/495/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/512/args/modelJson",
+     "pointer": "/requests/198/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6797,17 +6621,57 @@
      ]
     },
     {
-     "pointer": "/requests/549/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/198/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/218/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/221/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/266/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
-      "case:ordinary-pressure"
+      "case:closed-pressure"
      ]
     },
     {
-     "pointer": "/requests/594/args/modelJson",
+     "pointer": "/requests/302/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "load:RS-SUS"
+     ]
+    },
+    {
+     "pointer": "/requests/307/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6817,7 +6681,17 @@
      ]
     },
     {
-     "pointer": "/requests/607/args/modelJson",
+     "pointer": "/requests/307/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/343/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6827,17 +6701,7 @@
      ]
     },
     {
-     "pointer": "/requests/633/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:ordinary-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/633/args/invocationJson",
+     "pointer": "/requests/356/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6847,7 +6711,28 @@
      ]
     },
     {
-     "pointer": "/requests/640/args/modelJson",
+     "pointer": "/requests/360/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/363/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/389/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6857,7 +6742,132 @@
      ]
     },
     {
-     "pointer": "/requests/645/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/390/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/390/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/400/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/411/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/414/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/426/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/452/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/480/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/494/args/inputManifest/canonical_bytes",
+     "text_pointers": [
+      "/model_basis/model_payload"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/499/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/514/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/544/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/553/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6867,13 +6877,73 @@
      ]
     },
     {
-     "pointer": "/requests/652/args/modelJson",
+     "pointer": "/requests/597/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/600/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "load:RS-SUS"
+     ]
+    },
+    {
+     "pointer": "/requests/611/args/modelJson",
      "text_pointers": [
       ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
       "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/638/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/638/args/invocationJson",
+     "text_pointers": [
+      "/request/model"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/644/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/649/args/inputManifest/canonical_bytes",
+     "text_pointers": [
+      "/model_basis/model_payload"
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
      ]
     },
     {
@@ -6883,12 +6953,22 @@
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/660/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
       "case:cold-pressure",
       "case:hot-pressure"
      ]
     },
     {
-     "pointer": "/requests/672/args/modelJson",
+     "pointer": "/requests/675/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6898,7 +6978,7 @@
      ]
     },
     {
-     "pointer": "/requests/677/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/679/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6908,7 +6988,7 @@
      ]
     },
     {
-     "pointer": "/requests/700/args/modelJson",
+     "pointer": "/requests/702/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6919,7 +6999,7 @@
      ]
     },
     {
-     "pointer": "/requests/718/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/721/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6929,7 +7009,7 @@
      ]
     },
     {
-     "pointer": "/requests/732/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/737/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6940,7 +7020,7 @@
      ]
     },
     {
-     "pointer": "/requests/739/args/modelJson",
+     "pointer": "/requests/744/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6950,7 +7030,7 @@
      ]
     },
     {
-     "pointer": "/requests/739/args/invocationJson",
+     "pointer": "/requests/744/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6960,62 +7040,9 @@
      ]
     },
     {
-     "pointer": "/requests/760/args/modelJson",
+     "pointer": "/requests/747/args/inputManifest/canonical_bytes",
      "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/765/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/770/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/779/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/780/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/793/args/modelJson",
-     "text_pointers": [
-      ""
+      "/model_basis/model_payload"
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
@@ -7023,7 +7050,18 @@
      ]
     },
     {
-     "pointer": "/requests/797/args/modelJson",
+     "pointer": "/requests/767/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/772/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7033,19 +7071,51 @@
      ]
     },
     {
-     "pointer": "/requests/811/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/776/args/modelJson",
      "text_pointers": [
-      "/model_basis/model_payload"
+      ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
-      "case:ordinary-pressure"
+      "case:closed-pressure"
      ]
     },
     {
-     "pointer": "/requests/825/args/modelJson",
+     "pointer": "/requests/785/args/modelJson",
      "text_pointers": [
       ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/786/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/802/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/813/args/inputManifest/canonical_bytes",
+     "text_pointers": [
+      "/model_basis/model_payload"
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
@@ -7063,7 +7133,7 @@
      ]
     },
     {
-     "pointer": "/requests/850/args/modelJson",
+     "pointer": "/requests/831/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7073,7 +7143,7 @@
      ]
     },
     {
-     "pointer": "/requests/887/args/modelJson",
+     "pointer": "/requests/853/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7083,7 +7153,7 @@
      ]
     },
     {
-     "pointer": "/requests/889/args/modelJson",
+     "pointer": "/requests/857/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7093,7 +7163,7 @@
      ]
     },
     {
-     "pointer": "/requests/891/args/modelJson",
+     "pointer": "/requests/875/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7103,7 +7173,7 @@
      ]
     },
     {
-     "pointer": "/requests/896/args/modelJson",
+     "pointer": "/requests/891/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7113,13 +7183,23 @@
      ]
     },
     {
-     "pointer": "/requests/921/args/modelJson",
+     "pointer": "/requests/894/args/modelJson",
      "text_pointers": [
       ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
-      "load:RS-SUS"
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/897/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:ordinary-pressure"
      ]
     },
     {
@@ -7133,7 +7213,7 @@
      ]
     },
     {
-     "pointer": "/requests/975/args/invocationJson",
+     "pointer": "/requests/973/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -7143,7 +7223,7 @@
      ]
     },
     {
-     "pointer": "/requests/986/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/984/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -7154,7 +7234,7 @@
      ]
     },
     {
-     "pointer": "/requests/1045/args/modelJson",
+     "pointer": "/requests/1044/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7165,7 +7245,7 @@
      ]
     },
     {
-     "pointer": "/requests/1048/args/modelJson",
+     "pointer": "/requests/1046/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7175,7 +7255,7 @@
      ]
     },
     {
-     "pointer": "/requests/1065/args/modelJson",
+     "pointer": "/requests/1064/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7196,7 +7276,7 @@
      ]
     },
     {
-     "pointer": "/requests/1090/args/modelJson",
+     "pointer": "/requests/1091/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7207,7 +7287,7 @@
      ]
     },
     {
-     "pointer": "/requests/1095/args/modelJson",
+     "pointer": "/requests/1097/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7218,7 +7298,7 @@
      ]
     },
     {
-     "pointer": "/requests/1118/args/invocationJson",
+     "pointer": "/requests/1119/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -7228,7 +7308,7 @@
      ]
     },
     {
-     "pointer": "/requests/1119/args/modelJson",
+     "pointer": "/requests/1120/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7238,7 +7318,7 @@
      ]
     },
     {
-     "pointer": "/requests/1136/args/modelJson",
+     "pointer": "/requests/1137/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7259,7 +7339,17 @@
      ]
     },
     {
-     "pointer": "/requests/1146/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/1144/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/1149/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -7269,7 +7359,7 @@
      ]
     },
     {
-     "pointer": "/requests/1151/args/modelJson",
+     "pointer": "/requests/1156/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -11660,7 +11750,7 @@
    ],
    "expectations": "no_response_value",
    "cases_named": "all",
-   "detail": "the committed shared_terminal_junction request (case:pressure named) with its closures set to transfer and a hanger added; it asserts the SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings and messages only"
+   "detail": "the committed shared_terminal_junction request (case:pressure named) with its closures set to transfer and a hanger added (installed load 460 N, cold load 430 N); on it the test asserts only the SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD warning and its message, the absence of the retired SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD, and the applied-force row equal to the entered 430 N cold load; its pressure-free cantilever is checked by closed-form statics, outside this inventory"
   },
   {
    "paths": [
@@ -11688,6 +11778,15 @@
    "expectations": "reference_file",
    "cases_named": "some",
    "detail": "named: the closed-form line (case:A/B/C, setting in the builder) against the w16_exact_combinations frozen references, and the committed mixed request; unnamed: a_pressurized_arc_in_a_non_default_case_combines_with_its_recovery copies the frozen I7 L line, whose combined toroidal and wall rows are checked only against the product's own case rows (combined = 1.3 x the pressurised case's, plus exact zeros)"
+  },
+  {
+   "paths": [
+    "core/product_physics/tests/spring_preload_references.rs"
+   ],
+   "reference": "validation/references/hanger_sizing/preload.json",
+   "expectations": "reference_file",
+   "cases_named": "none",
+   "detail": "hanger_sizing/preload.json frozen references (generate_preload.py); its pressurised documents are the two test-condition cases PA-HT and PA-HT-NONE, solved on EX in both modes at the reference's 6 MPa test pressure; unnamed by design: the run's axial end N5 is free, so the pressure moves none of the UZ displacements, +Z support forces or applied forces it compares (the module's comment)"
   },
   {
    "paths": [
@@ -12162,6 +12261,7 @@
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
     "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
+    "core/product_physics/tests/common/spring_preload_model.rs",
     "core/product_physics/tests/common/w15c_bench.rs",
     "core/product_physics/tests/connector_pp_paths.rs",
     "core/product_physics/tests/elastic_extrema_runtime.rs",
@@ -12202,6 +12302,7 @@
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
     "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
+    "core/product_physics/tests/common/spring_preload_model.rs",
     "core/product_physics/tests/common/w15c_bench.rs",
     "core/product_physics/tests/connector_pp_paths.rs",
     "core/product_physics/tests/elastic_extrema_runtime.rs",

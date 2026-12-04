@@ -5,8 +5,11 @@
 //! published with no diagnostic (all-zero rows marked
 //! NUMERICAL_INTEGRITY_CHECKS_PASSED for the refused ones). Every model goes through the desktop's value entry, in both
 //! solver modes.
-use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
+use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
+
+#[path = "common/spring_preload_model.rs"]
+mod model;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 
@@ -373,5 +376,77 @@ fn a_null_space_reference_is_not_a_preload() {
         assert_eq!(blocking(&v), ["LOAD_INPUT_MISSING"], "{:?}", diagnostics(&v));
         let v = envelope(&loaded, mode);
         assert!(blocking(&v).is_empty(), "{:?}", diagnostics(&v));
+    }
+}
+
+/// A case whose only load is a constant-effort support's force is solved on
+/// both routes, as a case whose only load is a variable spring hanger's cold
+/// load is. The model is the preload reference's P-A span
+/// (`validation/references/hanger_sizing/preload.json`: 8 m, simply supported
+/// at N1 and N5 in the X-Z plane) with its hanger SH-3 replaced by a
+/// constant-effort support CE-3 at N3 of F = 6000 N on UZ, and its case
+/// PA-EMPTY, which has no load of its own: one case, no primitive. Expected
+/// values are the reference's own closed form with no spring rate:
+/// u(x) = F b x (L^2 - b^2 - x^2) / (6 E I L) with a = b = 4 m (x <= a,
+/// symmetric), and end forces on the pipe of -F/2 each by statics. The two
+/// routes publish the same UZ, Fz and applied force; the same document with
+/// no load case is still refused.
+#[test]
+fn a_case_whose_only_load_is_a_constant_effort_force_is_solved_alone_on_both_routes() {
+    let force = 6000.0;
+    let reference = model::reference();
+    let (p_a, _) = model::model_of(&reference, "PA-EMPTY");
+    let section = &p_a["section"];
+    let (od, t, e) = (section["outside_diameter_m"].as_f64().unwrap(), section["wall_thickness_m"].as_f64().unwrap(), section["elastic_modulus_pa"].as_f64().unwrap());
+    let i = std::f64::consts::PI / 64.0 * (od.powi(4) - (od - 2.0 * t).powi(4));
+    let (l, b) = (8.0, 4.0);
+    let u = |x: f64| force * b * x * (l * l - b * b - x * x) / (6.0 * e * i * l);
+    let expected_u = [("N1", 0.0), ("N2", u(2.0)), ("N3", u(4.0)), ("N4", u(2.0)), ("N5", 0.0)];
+    let constant_effort = json!({"id": "CE-3", "node": "N3", "family": "constant_effort_support", "restraints": ["UZ"],
+        "hanger": {"hanger_type": "constant_effort_support", "constant_load": model::q(force, "N"), "travel_range": model::q(0.05, "m"),
+            "source_reference": "invented constant-effort control", "manufacturer_reference": "invented_no_catalog",
+            "load_side_review_reference": "invented_review"},
+        "provenance": model::PROV});
+    for mode in MODES {
+        let mut by_route = Vec::new();
+        for route in model::ROUTES {
+            let what = format!("CE-3 alone {route:?} {mode:?}");
+            let mut document = model::document("PA-EMPTY", route, MODEL_SCHEMA_VERSION);
+            let supports = document["model"]["supports"].as_array_mut().unwrap();
+            supports.retain(|s| s["id"] != "SH-3");
+            supports.push(constant_effort.clone());
+            let cases = document["model"]["load_cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 1, "{what}");
+            assert!(cases[0]["primitive_loads"].as_array().unwrap().is_empty(), "{what}");
+            let v = envelope(&document, mode);
+            assert_eq!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", diagnostics(&v));
+            assert!(blocking(&v).is_empty(), "{what}: {:?}", diagnostics(&v));
+            for (node, expected) in expected_u {
+                model::assert_close(model::uz(&v, node), expected, &format!("{what} u {node}"));
+            }
+            for support in ["S-1", "S-5"] {
+                model::assert_close(model::fz(&v, support), -force / 2.0, &format!("{what} {support}"));
+            }
+            let applied = model::rows(&v, "constant_effort_support_applied_load", "CE-3", None);
+            assert_eq!(applied.len(), 1, "{what}");
+            model::assert_close(applied[0]["value"].as_f64().unwrap(), force, &format!("{what} applied"));
+            by_route.push(v);
+        }
+        let (pf, ex) = (&by_route[0], &by_route[1]);
+        for (node, _) in expected_u {
+            model::assert_close(model::uz(pf, node), model::uz(ex, node), &format!("PF against EX {mode:?} u {node}"));
+        }
+        for support in ["S-1", "S-5", "CE-3"] {
+            model::assert_close(model::fz(pf, support), model::fz(ex, support), &format!("PF against EX {mode:?} {support}"));
+        }
+        for route in model::ROUTES {
+            let mut document = model::document("PA-EMPTY", route, MODEL_SCHEMA_VERSION);
+            let supports = document["model"]["supports"].as_array_mut().unwrap();
+            supports.retain(|s| s["id"] != "SH-3");
+            supports.push(constant_effort.clone());
+            document["model"]["load_cases"] = json!([]);
+            let v = envelope(&document, mode);
+            assert!(blocking(&v).contains(&"LOAD_INPUT_MISSING".to_string()), "no case {route:?} {mode:?}: {:?}", diagnostics(&v));
+        }
     }
 }

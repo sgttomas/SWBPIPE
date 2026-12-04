@@ -489,6 +489,50 @@ fn a_rebound_model_with_the_same_mass_passes() {
     assert_failed(&r.mass, "SUPPORT_DIRECTION_INVALID", "null direction on the anchor");
 }
 
+/// A direction on a record that carries a hanger, of either hanger family, is admitted
+/// as the producer admits it (`supports_findings`, DEL-04-03 REQ-014): a hanger adds no
+/// mass and frees its DOF, so the bound mass is the model's without it, whatever the
+/// direction's sign. A skewed direction is admitted statically but refused by modal-1
+/// (MODAL_DOCUMENT_SKEW_RESTRAINT_UNSUPPORTED), as every skewed record is. A
+/// hanger-family record with no hanger member keeps the family refusal.
+#[test]
+fn a_direction_on_a_record_that_carries_a_hanger_is_admitted_as_the_producer_admits_it() {
+    let stiffness = json!({"dof": "UY", "value": {"unit": "N/m", "value": 1e6}});
+    let variable = json!({"hanger_type": "variable_spring_hanger", "stiffness": stiffness, "cold_load": {"unit": "N", "value": 1000.0}});
+    let constant = json!({"hanger_type": "constant_effort_support", "constant_load": {"unit": "N", "value": 1000.0}});
+    let records = [
+        ("variable spring hanger on the spring family", json!({"family": "spring", "restraints": [], "hanger": variable})),
+        ("variable spring hanger on its own family", json!({"family": "variable_spring_hanger", "restraints": [], "hanger": variable})),
+        ("variable spring hanger on the spring_hanger family", json!({"family": "spring_hanger", "restraints": [], "hanger": variable})),
+        ("constant-effort hanger on its own family", json!({"family": "constant_effort_support", "restraints": ["UY"], "hanger": constant})),
+        ("constant-effort hanger on the line_stop family", json!({"family": "line_stop", "restraints": ["UY"], "hanger": constant})),
+    ];
+    let with = |record: &Value, direction: &Value| {
+        let mut record = record.clone();
+        record["id"] = json!("h");
+        record["node"] = json!("a");
+        record["direction"] = direction.clone();
+        record
+    };
+    for (what, record) in &records {
+        for direction in [json!({"x": 0, "y": 1, "z": 0}), json!({"x": 0, "y": -1, "z": 0})] {
+            let record = with(record, &direction);
+            let what = format!("{what}, direction {direction}");
+            let r = request_case(BODY, &what, |r| r["model"]["supports"].as_array_mut().unwrap().push(record.clone()));
+            assert_eq!(r.mass.status, ModalReadStatus::Passed, "{what}: {:?}", r.mass);
+        }
+        let record = with(record, &json!({"x": 1, "y": 1, "z": 0}));
+        let r = request_case(BODY, what, |r| r["model"]["supports"].as_array_mut().unwrap().push(record.clone()));
+        assert_failed(&r.mass, "MODAL_DOCUMENT_SKEW_RESTRAINT_UNSUPPORTED", what);
+    }
+    // Control: a hanger-family record with no hanger member is told its family, as before.
+    for family in ["variable_spring_hanger", "constant_effort_support"] {
+        let record = json!({"id": "h", "node": "a", "family": family, "restraints": ["UY"], "direction": {"x": 0, "y": 1, "z": 0}});
+        let r = request_case(BODY, family, |r| r["model"]["supports"].as_array_mut().unwrap().push(record.clone()));
+        assert_failed(&r.mass, "is on a family other than line_stop, spring or snubber (SUPPORT_DIRECTION_RECORD_UNSUPPORTED)", family);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Outside the rounding model (review of 3599a206b): undecidable entries are
 // unresolved one by one, and every other comparison is still made.

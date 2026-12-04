@@ -67,7 +67,11 @@ results with".
     pipe's corrosion allowance and mill tolerance are prefilled with zero,
     shown as a default and written by the person's Apply; no engineering value
     is supplied silently.
-  - Nothing new is built on PF. A refusal that exists only on PF (LIM-016,
+  - Nothing new is built on PF. One exception stands, by Agent 0's decision of
+    2026-12-03: pull request 688, written before this Direction, admits a
+    hanger along an inclined direction on PF with a skewed restraint's reach.
+    It is kept, and EX admits it with the skewed support ("Engineering
+    features", item 1). A refusal that exists only on PF (LIM-016,
     LIM-034, LIM-044) is settled by PF's retirement, not by building on PF.
   - Before release EX admits what PF has that one route should have, including
     a skewed support (LIM-057), operating-condition use (LIM-046), and the
@@ -156,8 +160,9 @@ results with".
     item, and the owner agreed ('I agree with your approach "instead of
     arguing item by item".'). Agent 0 keeps the order and may change it as
     sizes and dependencies become known. The engine's part of it, in order:
-    1. a skewed support on EX (LIM-057), with a skewed support beside a
-       nonlinear support and the skewed guide;
+    1. a skewed support on EX (LIM-057), a hanger along an inclined
+       direction among them, with a skewed support beside a nonlinear support
+       and the skewed guide;
     2. a snubber left out of every static case, with each result saying so
        (LIM-036; DEL-04-10 REQ-005);
     3. friction limited as a resultant in the plane of a rest (LIM-049);
@@ -169,7 +174,7 @@ results with".
     7. lining, refractory and coating weight (LIM-007);
     8. a snubber acting in the load cases the person marks (PRD §12.4;
        SCA-016);
-    9. hanger sizing for an inclined hanger (LIM-063);
+    9. hanger sizing for a hanger whose record carries a direction (LIM-063);
     10. wind pressure that varies with elevation.
 
     Items 1 to 9 are built before release. Item 10 is last and the release

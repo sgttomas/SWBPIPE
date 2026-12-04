@@ -63,7 +63,7 @@ fn derive(raw: &Value) -> Result<Value, String> {
 fn the_timoshenko_table_is_pinned_and_preview_physics_2_is_unchanged() {
     assert_eq!(sha256(TIMOSHENKO_TABLE), s::PREVIEW_PHYSICS_TIMOSHENKO_SHA256);
     assert_eq!(sha256(PREVIEW_TABLE), s::PREVIEW_PHYSICS_SHA256);
-    assert_eq!(s::PREVIEW_PHYSICS_SHA256, "16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729");
+    assert_eq!(s::PREVIEW_PHYSICS_SHA256, "93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f");
     let (eb, ti) = (s::preview_physics_contract(), s::preview_physics_timoshenko_contract());
     let differing: Vec<&String> =
         eb.as_object().unwrap().keys().filter(|k| eb[k.as_str()] != ti[k.as_str()]).collect();

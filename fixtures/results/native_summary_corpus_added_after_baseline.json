@@ -1,0 +1,42 @@
+{
+  "document_kind": "swbpipe.desktop.native_summary_corpus_added_after_baseline",
+  "note": "The native summary command's replies for the documents of stated_states_added_after_baseline.json (committed after the baseline at main 4c6b3fff4e, so with no reading there), read with its model and reopened: written by result_summary_tests.rs with NATIVE_SUMMARY_CORPUS_ADDED_WRITE=1. It records this branch's reading of them, not an independent derivation.",
+  "readings": [
+    {
+      "digest": {
+        "numbers": {
+          "count": 452,
+          "sha256": "ceda3e062c16178ab8014127897b6af81f2f12c4780018d247d93b998412065f"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "3882653e8134d5f119972b346c259b2f2686df36bcccc1895aa2a6cb564f1766",
+        "strings": {
+          "count": 1748,
+          "sha256": "5cc889e5349a408b6101d5364fd0c53367b698caa6daf22b66a4feb352f160e6"
+        }
+      },
+      "reading": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 56,
+          "sha256": "33c6acb481b4187b038d4ab7ee60833bbd78877b8c4d75cf3511d985aff1b77f"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "3882653e8134d5f119972b346c259b2f2686df36bcccc1895aa2a6cb564f1766",
+        "strings": {
+          "count": 209,
+          "sha256": "d8dcd1c311d89331fef284e7b44ee412eb60fccc546981e75948be26306a2806"
+        }
+      },
+      "reading": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json, reopened"
+    }
+  ]
+}

@@ -47,9 +47,9 @@ The specified system with its pending rows (spec §6, §8.1, §8.2), beside the 
 writes one model document to <path> and nothing else. It is the fixture with the pending rows the specification states
 in full added: the friction support RS-FR1 and the gap RS-G1, RS-FR1V as the one-way rest §6 gives it, the wind case
 RS-WIN, the static seismic cases RS-EQX, RS-EQY and RS-EQZ, and the combinations RS-dWIN, RS-dEQX, RS-dEQY, RS-dEQZ,
-RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS and RS-OCC-ABS. It holds no spring preload (the preload law of DEL-04-11 REQ-014 is
-not on main: the two variable springs act from zero load), no hanger sizing request, no modal or spectrum request, no
-snubber and no RS-EXP difference basis (§10). W of each added case is the captured W of RS-SUS, whose weight request
+RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS and RS-OCC-ABS. Its two variable springs carry their entered cold loads, which the
+solve applies (DEL-04-11 REQ-014), as the fixture's do. It holds no hanger sizing request, no modal or spectrum request,
+no snubber and no RS-EXP difference basis (§10). W of each added case is the captured W of RS-SUS, whose weight request
 differs from theirs only in the case's identity (the same gravity, members and model inputs): each primitive's
 identity and its recorded request provenance are those of its own case, and its payload and mass evidence are the
 capture's unchanged. The solve's own lineage check of applied self-weight (`self_weight.rs`, which regenerates each
@@ -227,8 +227,9 @@ SUPPORTS = [
     ("RS-G2", "RS-170", "guide", ["UX", "UZ"], "Guide G2"),
     ("RS-V200", "RS-200", "vertical_support", ["UZ"], "Vertical support V200"),
 ]
-# §6 the variable springs: UZ stiffness (N/m) and their entered loads (N), review metadata on main: never applied as
-# preload until the preload law of DEL-04-11 REQ-014 lands (§10); travel range (mm).
+# §6 the variable springs: UZ stiffness (N/m) and their entered loads (N): the solve applies the cold load along +Z in
+# every case that does not hold the spring (DEL-04-11 REQ-014), and the installed and hot loads are review data;
+# travel range (mm).
 SPRINGS = {
     "RS-VS1": {"stiffness_N_m": 40000.0, "installed_load": 7200.0, "cold_load": 7200.0, "hot_load": 7100.0},
     "RS-VS2": {"stiffness_N_m": 40000.0, "installed_load": 7400.0, "cold_load": 7400.0, "hot_load": 7000.0},
@@ -350,11 +351,10 @@ LEDGER = [
     ("Pressure (five regions, shared terminals `transfers_to_wall`)", "in tranche 1", "—", "—"),
     ("Anchors, guides, vertical supports", "in tranche 1", "—", "—"),
     ("Variable springs RS-VS1 and RS-VS2 as user-stiffness springs", "in tranche 1", "—",
-     "solved as linear springs from zero load"),
+     "solved as springs of their entered rate"),
     ("The variable springs' cold load (preload)",
-     "pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464)", "DEL-04-11 REQ-014",
-     "the entered loads are review metadata, not applied as preload; the springs carry almost nothing in the cases "
-     "that do not hold them"),
+     "in tranche 1: the solve applies each entered cold load (DEL-04-11 REQ-014)", "—",
+     "solved; each spring's cold load applied and published in every case that does not hold it"),
     ("Tee RS-T1 with user SIFs", "in tranche 1", "—", "—"),
     ("Eccentric reducer RS-R1 in region RG-R", "in tranche 1", "—", "—"),
     ("Constant-effort support RS-CE1", "in tranche 1", "—", "—"),

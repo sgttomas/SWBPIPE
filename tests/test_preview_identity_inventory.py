@@ -23,7 +23,7 @@ NEEDLES = {
     "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
     "table": "semantic_contract_v0_3_preview_physics_2",
     "profile": "product_preview_mechanics_v1",
-    "hash": "16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729",
+    "hash": "93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f",
     "lim0": "Small-displacement, linear-elastic Euler-Bernoulli frame preview",
 }
 BOTH = "admits both identities"
@@ -93,7 +93,9 @@ LITERAL_SITES = {
         "not yet registered: at #1663's D3 turn the table joins REVIEWED_INPUTS and its cache is priced (design "
         "§6). Adding it before then would make the registered retained profile Stale", None, None),
     "core/product_physics/src/retained_memory.rs": (
-        {"table", "hash"}, EB_ONLY, "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them)", None, None),
+        {"table"}, EB_ONLY, "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them); "
+        "not the table's current digest: the registered profile pins the table's pre-688 digest; memory pricing is suspended "
+        "for v1.0, so no registration is re-priced and engine source is not written around the pricing tool", None, None),
     "tools/validation/qualification_gate.py": (
         {"id", "table", "hash"}, EB_ONLY, "the qualification gate's closed dispatch over committed Euler-Bernoulli witness carriers", None, None),
     "core/reporting/result_export/src/recorded_tables.rs": (

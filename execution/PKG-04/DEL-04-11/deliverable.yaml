@@ -108,11 +108,11 @@ needs:
     The analysis-run record admits a hanger-sizing run kind that binds the sizing request.
   gating: true
 - from: DEL-04-08
-  when: Examining the retained route's pricing and its refusal of derived solves
+  when: Examining the retained route's refusal of derived solves, and its pricing when pricing resumes
   condition: >-
-    The retained-precision entry refuses any invocation it was not admitted for, and the memory-
-    pricing law prices the actual source, the preload term included, against the registered
-    profile.
+    The retained-precision entry refuses any invocation it was not admitted for. Pricing of the
+    actual source, the preload term included, against a registered profile applies when memory
+    pricing resumes after v1.0 (DEL-04-08, "Memory-pricing law").
   gating: true
 - from: DEL-10-05
   when: Examining AC-001 at the headless runner
@@ -164,6 +164,9 @@ code_paths:
 - validation/references/kd5_nonlinear_preload/**
 - validation/references/t4_i12_preload/**
 - validation/references/w16_nonlinear_motion_preload/**
+# A result recorded before the preload law, and the reader's refusal of it (REQ-014, Diagnostics).
+- fixtures/results/recorded_pre_688/**
+- core/reporting/result_export/tests/spring_preload_retired.rs
 - apps/desktop/src/features/results/HangerSizing*
 - apps/desktop/src/features/results/hangerSizingResult.ts
 - apps/desktop/src/features/results/hangerSizingView.ts
@@ -180,6 +183,7 @@ checks:
 - core/analysis/hanger_sizing/tests/*.rs
 - tests/test_hanger_sizing_*.py
 - core/runner/headless/tests/size_hangers_cli.rs
+- core/reporting/result_export/tests/spring_preload_retired.rs
 - apps/desktop/src/features/results/HangerSizingPanel.test.tsx
 - apps/desktop/src/features/results/hangerSizing*.test.ts
 - apps/desktop/src-tauri/src/hanger_sizing_job_tests.rs

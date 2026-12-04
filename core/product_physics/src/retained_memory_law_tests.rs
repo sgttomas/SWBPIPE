@@ -521,7 +521,15 @@ fn audited_reader_sources() -> [(&'static str, Option<AuditedTestRegion>); 5] {
             // byte-identical to main 21fdbd94b; the change is the inspection-only token, detector and
             // standing logic in the inspected production (lines 1001-1053); no include, path module,
             // static or OnceLock entered the suffix.
-            complete_suffix_sha256: "e9a27502bfe6702e0f24de7aebe2410fc9f07c79666f05865e3b7c6e37b23b79",
+            // Re-audited for DEL-04-11 REQ-014 (the spring preload law), by its author, against main
+            // 7e5986cfd0's e9a27502…: the suffix now starts at line 416 (main 415) and changed only in
+            // 897f57479b, inside the closed `b7b_current_table_tests` module: pressure-3's row count
+            // 137 -> 138 and two comments (the applied-load row, and that the source route cannot
+            // publish it). The inspected production after the resume and E14 are byte-identical to
+            // main's; no include, path module, static or production code entered the suffix. The
+            // suffix was hashed at 7e5986cfd0, 93108a4019 (both e9a27502…), 897f57479b and the head
+            // (both de16e165…). The pull request's independent readers re-audit it.
+            complete_suffix_sha256: "de16e165a57e971f4eed0fca08ec7e0cddc171dc0d71c2a064ae9670e684ef3b",
             production_resume: Some("/// Header dispatch only; canonical envelopes have no raw rows. This does not"),
             trailing_test: Some(SEMANTIC_E14_TEST_ITEM),
         })),

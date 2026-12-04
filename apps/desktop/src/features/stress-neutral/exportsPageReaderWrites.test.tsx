@@ -1,7 +1,7 @@
 /** The Exports page's three result panels write the whole result as JSON text a number of
  * times that does not grow with the result's rows. A COUNT, not a clock: the result reader
  * writes a value's JSON text on every dispatch (so that a changed value is read as changed),
- * so a reader made for each row writes the whole result once a row or more. At 837 rows the
+ * so a reader made for each row writes the whole result once a row or more. At 839 rows the
  * stress-neutral panel's per-row readers kept the page busy for over half a minute in the
  * launched application.
  *
@@ -15,7 +15,8 @@
  * are counted. There are two sizes:
  * - 89 rows: the preview replay (`createNativeMechanicsReplay`, profile `preview`,
  *   preview-physics-2, one load case), sparse then dense;
- * - 837 rows: the demonstration model and its committed sparse and dense results
+ * - 839 rows: the demonstration model and its committed sparse and dense results (837 before the spring
+ *   preload law, DEL-04-11 REQ-014, added SH-140's applied cold load in each of its two load cases)
  *   (`fixtures/product_preview/invented_demo_*`, preview-physics-2, two load cases), solved
  *   through the same native transport replay (`createSolveJobTransport`).
  * Each result is Current: it carries the live native invocation of the model rendered, and
@@ -90,8 +91,10 @@ import { loadDesignKnowledge } from "../../services/previewService";
 
 afterEach(() => { cleanup(); writes.on = false; writes.lengths = []; writes.views = 0; vi.mocked(invoke).mockReset(); delete (window as any).__TAURI_INTERNALS__; });
 
-type Size = "preview-89" | "demo-837";
-const SIZES: readonly Size[] = ["preview-89", "demo-837"];
+/** DEL-04-11 REQ-014: the spring preload law adds to the demo SH-140's applied cold load in each load case, named here. */
+const PRELOAD_APPLIED_ROWS = ["result:spring-hanger:support-SH-140:applied-load", "result:loadcase:load-L-200:spring-hanger:support-SH-140:applied-load"];
+type Size = "preview-89" | "demo-839";
+const SIZES: readonly Size[] = ["preview-89", "demo-839"];
 
 /** A Current solve of the session's model in `mode`, with the desktop's own manifest and run record. */
 async function solve(size: Size, mode: PreviewSolverMode) {
@@ -107,7 +110,8 @@ async function solve(size: Size, mode: PreviewSolverMode) {
   const analysisRun = await buildAnalysisRunPreview(result, { inputManifest });
   vi.mocked(invoke).mockReset();
   expect(hasNativeMechanicsInvocation(result, model, mode)).toBe(true);
-  expect(result.results.length).toBe(size === "preview-89" ? 89 : 837);
+  expect(result.results.length).toBe(size === "preview-89" ? 89 : 837 + PRELOAD_APPLIED_ROWS.length);
+  if (size === "demo-839") for (const id of PRELOAD_APPLIED_ROWS) expect(result.results.some(row => row.id === id), id).toBe(true);
   return { model, result, analysisRun, inputManifest, whole: jsonTextKeepingNegativeZero(result).length };
 }
 type Props = Awaited<ReturnType<typeof solve>>;
@@ -122,18 +126,18 @@ const PANELS: readonly Panel[] = [
   // precision summary, the notices), 8 by the effect's two live-binding checks, 4 by the intent
   // click's check, and 24 by one build with its document check (6 more by the replaced
   // result's extra render). The build reads the route once per LoadCase load basis
-  // (`exactLoadCase`): two in the demonstration, one in the preview, hence one more at 837 rows.
+  // (`exactLoadCase`): two in the demonstration, one in the preview, hence one more at 839 rows.
   // That is a per-case read, not a per-row one.
-  { name: "result export", link: "result-export-link", exact: { "preview-89": { first: 48, second: 54 }, "demo-837": { first: 49, second: 55 } }, element: p => <ResultExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} inputManifest={p.inputManifest} /> },
+  { name: "result export", link: "result-export-link", exact: { "preview-89": { first: 48, second: 54 }, "demo-839": { first: 49, second: 55 } }, element: p => <ResultExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} inputManifest={p.inputManifest} /> },
   // 71 (78 replaced): 14 by two renders (the live binding's four reads, the output refusal, the
   // precision summary, the notices; 7 more by the replaced result's extra render), 8 by the
   // effect's two live-binding checks, 4 by the intent click's check, 41 by one build and its
   // two validation passes (the builder's self-check, and the link's check of the document),
   // each reading the source's rows through one row reader and one contract, and 4 by the link's
   // check comparing, at its completion, the live binding it checked against the one it was made for.
-  { name: "stress-neutral", link: "stress-neutral-export-link", exact: { "preview-89": { first: 71, second: 78 }, "demo-837": { first: 71, second: 78 } }, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
+  { name: "stress-neutral", link: "stress-neutral-export-link", exact: { "preview-89": { first: 71, second: 78 }, "demo-839": { first: 71, second: 78 } }, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
   // 2: the notices and the load/reference output gate. The packet's own reads write no whole text.
-  { name: "local FEA handoff", link: "local-fea-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: p => <LocalFeaHandoffPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
+  { name: "local FEA handoff", link: "local-fea-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-839": { first: 2, second: 2 } }, element: p => <LocalFeaHandoffPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
 ];
 const ceiling = (panel: Panel) => Math.max(...SIZES.flatMap(size => [panel.exact[size].first, panel.exact[size].second]));
 
@@ -172,7 +176,7 @@ it.each(PANELS)("the $name panel writes the whole result a number of times that 
 /** One validation pass of a stress-neutral document runs its source-annotation pass
  * (`validateRetainedSourceAnnotations`, on every route), which reads the rows through one
  * metadata view (`{...header, run_id}`, without the rows) and one reader of it: the reader
- * writes the view's text once. A view made for each row writes it once a row (89 and 837 here,
+ * writes the view's text once. A view made for each row writes it once a row (89 and 839 here,
  * measured with the view made per row by hand). The view is far shorter than the whole result,
  * so the counts above do not see it; this counts its writes alone, at both sizes. */
 it("the stress-neutral annotation pass writes its metadata view once, whatever the rows", async () => {
@@ -185,7 +189,7 @@ it("the stress-neutral annotation pass writes its metadata view once, whatever t
     writes.on = false;
     views[size] = writes.views;
   }
-  expect(views).toStrictEqual({ "preview-89": 1, "demo-837": 1 });
+  expect(views).toStrictEqual({ "preview-89": 1, "demo-839": 1 });
 }, 60_000);
 
 /* -------------------------------------------------------------------------- *
@@ -375,9 +379,9 @@ type ReportCounts = Record<Size, Counts>;
  * rendered report as shown, not through Render or the package save, reads it once (its
  * load/reference output gate). None reads a row in these states. */
 const REPORT_PANELS: ReadonlyArray<{ name: string; ready: string; offered?: string; exact: ReportCounts; element: (props: Props, knowledge: Awaited<ReturnType<typeof loadDesignKnowledge>>) => ReactElement }> = [
-  { name: "report", ready: "report-panel", offered: "report-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: (p, knowledge) => <ReportPanel model={p.model} knowledge={knowledge} result={p.result} analysisRun={p.analysisRun} comparison={null} editorIntents={[]} projectOperation="idle" projectSummary={null} proposal={null} selectedReviewTarget={null} storageCapability={null} /> },
-  { name: "comparisons", ready: "comparison-panel", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <ComparisonPanel comparison={null} result={p.result} onSelectResult={() => {}} /> },
-  { name: "rendered report", ready: "rendered-report-render", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <RenderedReportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} projectSummary={null} inputManifest={p.inputManifest} /> },
+  { name: "report", ready: "report-panel", offered: "report-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-839": { first: 2, second: 2 } }, element: (p, knowledge) => <ReportPanel model={p.model} knowledge={knowledge} result={p.result} analysisRun={p.analysisRun} comparison={null} editorIntents={[]} projectOperation="idle" projectSummary={null} proposal={null} selectedReviewTarget={null} storageCapability={null} /> },
+  { name: "comparisons", ready: "comparison-panel", exact: { "preview-89": { first: 1, second: 1 }, "demo-839": { first: 1, second: 1 } }, element: p => <ComparisonPanel comparison={null} result={p.result} onSelectResult={() => {}} /> },
+  { name: "rendered report", ready: "rendered-report-render", exact: { "preview-89": { first: 1, second: 1 }, "demo-839": { first: 1, second: 1 } }, element: p => <RenderedReportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} projectSummary={null} inputManifest={p.inputManifest} /> },
 ];
 
 it.each(REPORT_PANELS)("the $name panel writes the whole result a number of times that does not grow with its rows, for a first result and for the same session's second", async (panel) => {

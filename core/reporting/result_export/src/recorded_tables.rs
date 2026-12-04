@@ -374,13 +374,28 @@ mod tests {
                 (Some("supported-source-082"), Some("along_direction"), Some("N"), Some("signed_linear")));
             Value::Array(rows.iter().filter(|r| r["kind"] != "support_reaction_along_direction_v1").cloned().collect())
         };
-        assert_eq!(VARIANTS[0].table()["rows"], without_sk1(crate::semantic_contract::preview_physics_contract()));
-        assert_eq!(VARIANTS[1].table()["rows"], without_sk1(crate::semantic_contract::preview_physics_timoshenko_contract()));
-        assert_eq!(VARIANTS[2].table()["rows"], without_sk1(crate::semantic_contract::preview_physics_retained_contract()));
-        assert_eq!(VARIANTS[3].table()["rows"], crate::semantic_contract::physics_retained_contract()["rows"]);
-        assert_eq!(VARIANTS[4].table()["rows"], crate::semantic_contract::physics_retained_contract()["rows"]);
-        assert_eq!(VARIANTS[5].table()["rows"], crate::semantic_contract::physics_retained_contract()["rows"]);
-        assert_eq!(VARIANTS[12].table()["rows"], crate::semantic_contract::physics_retained_contract()["rows"]);
+        // DEL-04-11 REQ-014 added exactly one signature to each current table, the variable spring
+        // hanger's applied load, last of the rows a table shares with its base (the preview retained
+        // table's own mode-basis row stays after it), without moving any other row; it is pinned here
+        // and the older rows are compared exactly.
+        let without_spring = |rows: Value, id: &str| -> Value {
+            let rows = rows.as_array().unwrap();
+            let added: Vec<&Value> = rows.iter().filter(|r| r["kind"] == "variable_spring_hanger_applied_load").collect();
+            assert_eq!(added.len(), 1, "DEL-04-11 REQ-014 adds one row");
+            assert_eq!((added[0]["signature_id"].as_str(), added[0]["unit"].as_str(), added[0]["combination_algebra"].as_str()),
+                (Some(id), Some("N"), Some("signed_linear")));
+            let shared: Vec<&Value> = rows.iter().filter(|r| r["kind"] != "retained_precision_requested_mode_basis").collect();
+            assert_eq!(shared.last().map(|r| &r["kind"]), Some(&json!("variable_spring_hanger_applied_load")), "the spring row is last of the shared rows");
+            Value::Array(rows.iter().filter(|r| r["kind"] != "variable_spring_hanger_applied_load").cloned().collect())
+        };
+        let physics_retained = || without_spring(crate::semantic_contract::physics_retained_contract()["rows"].clone(), "supported-source-115");
+        assert_eq!(VARIANTS[0].table()["rows"], without_spring(without_sk1(crate::semantic_contract::preview_physics_contract()), "supported-source-083"));
+        assert_eq!(VARIANTS[1].table()["rows"], without_spring(without_sk1(crate::semantic_contract::preview_physics_timoshenko_contract()), "supported-source-083"));
+        assert_eq!(VARIANTS[2].table()["rows"], without_spring(without_sk1(crate::semantic_contract::preview_physics_retained_contract()), "supported-source-083"));
+        assert_eq!(VARIANTS[3].table()["rows"], physics_retained());
+        assert_eq!(VARIANTS[4].table()["rows"], physics_retained());
+        assert_eq!(VARIANTS[5].table()["rows"], physics_retained());
+        assert_eq!(VARIANTS[12].table()["rows"], physics_retained());
         assert!(VARIANTS[0].table()["supported_profile_limitations"] != crate::semantic_contract::preview_physics_contract()["supported_profile_limitations"]);
     }
 

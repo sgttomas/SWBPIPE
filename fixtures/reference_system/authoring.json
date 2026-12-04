@@ -1643,7 +1643,7 @@
         "support:RS-VS1",
         "support:RS-VS2"
       ],
-      "expected_until_then": "solved as linear springs from zero load",
+      "expected_until_then": "solved as springs of their entered rate",
       "family": "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs",
       "in_tranche_1": true,
       "row_lane": "—",
@@ -1651,11 +1651,11 @@
     },
     {
       "entities": [],
-      "expected_until_then": "the entered loads are review metadata, not applied as preload; the springs carry almost nothing in the cases that do not hold them",
+      "expected_until_then": "solved; each spring's cold load applied and published in every case that does not hold it",
       "family": "The variable springs' cold load (preload)",
-      "in_tranche_1": false,
-      "row_lane": "DEL-04-11 REQ-014",
-      "state": "pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464)"
+      "in_tranche_1": true,
+      "row_lane": "—",
+      "state": "in tranche 1: the solve applies each entered cold load (DEL-04-11 REQ-014)"
     },
     {
       "entities": [
