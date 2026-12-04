@@ -11,7 +11,7 @@ use serde_json::Value;
 
 #[path = "../tests/common/spring_preload_model.rs"]
 mod model;
-use model::{compare_block, document, model_of, reference, Route, ROUTES, UNHELD};
+use model::{compare_block, document, model_of, reference, ROUTES, UNHELD};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 
