@@ -8,7 +8,8 @@ import type { EntityRef, PreviewModel } from "../../types";
 import { VirtualMultiTargetPicker } from "../workspace/VirtualTargetPicker";
 import { carriedShearModel, DEFAULT_SHEAR_MODEL, documentShearModel, isPressureV3, isShearModel, PRESSURE_V3, pressureProfileTarget, SHEAR_MODEL_CHOICES, shearModelClause, SHEAR_MODEL_LABEL, type ShearModel } from "./pressureContract";
 import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
-import { CASE_NO_PRESSURE_FACT, PRESSURE_PROFILE_LEAD } from "../../services/exactModelWords";
+import { CASE_NO_PRESSURE_FACT, POISSON_RATIO_REFUSAL, PRESSURE_PROFILE_LEAD } from "../../services/exactModelWords";
+import { derivedShearModulusText, enteredPoissonRatio, poissonRatioAdmitted } from "./exactMaterialEntry";
 import { CopyFromCase } from "../load-cases/BulkFillControls";
 import { copyPressureRegions } from "../load-cases/bulkFill";
 
@@ -24,13 +25,18 @@ function blankAlphaAbsent(draft: DraftRecord): DraftRecord {
   const blank = (v: unknown) => v === undefined || String(v).trim() === "";
   return blank(alpha.value) && blank(alpha.unit) ? setMember(draft, "thermal_expansion_coefficient", undefined) : draft;
 }
+/** A draft member's entered text ("" where nothing is entered). */
+const enteredText = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : "";
 function checkedMaterial(draft: DraftRecord) {
+  // ν first, from the entered text: a cleared or unadmitted ν takes the ruled sentence (C8), never the parser's.
+  if (enteredPoissonRatio(enteredText(record(draft.poisson_ratio).value)) === null) throw new Error(POISSON_RATIO_REFUSAL);
   const after = record(parseQuantities(blankAlphaAbsent(draft)));
   requireText(after.provenance, "Material provenance");
   if (after.constitutive_basis !== "homogeneous_isotropic_E_nu_v1") throw new Error("Select the explicit E/nu constitutive basis.");
   if (typeof record(after.elastic_modulus).value !== "number" || Number(record(after.elastic_modulus).value) <= 0) throw new Error("Explicit positive elastic modulus is required.");
+  // The ruled sentence (C8) for a missing or unadmitted ν; a ν whose unit is not 1 is refused by the engine by name.
   const nu = record(after.poisson_ratio);
-  if (nu.unit !== "1" || typeof nu.value !== "number" || nu.value <= -1 || nu.value >= 0.5) throw new Error("Poisson ratio requires unit 1 and -1 < nu < 0.5.");
+  if (typeof nu.value !== "number" || !poissonRatioAdmitted(nu.value)) throw new Error(POISSON_RATIO_REFUSAL);
   return after;
 }
 function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: string, value: unknown) => void }) {
@@ -38,6 +44,7 @@ function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: s
     <TextField label="Constitutive basis" value={draft.constitutive_basis} choices={["homogeneous_isotropic_E_nu_v1"]} onChange={v => update("constitutive_basis", v)} />
     <QuantityField label="Elastic modulus E" dimension="stress" value={draft.elastic_modulus} onChange={v => update("elastic_modulus", v)} />
     <QuantityField label="Poisson ratio nu" dimension="dimensionless; unit 1; -1 < nu < 0.5" value={draft.poisson_ratio} onChange={v => update("poisson_ratio", v)} />
+    <p data-testid="exact-material-derived-shear">{derivedShearModulusText(enteredText(record(draft.elastic_modulus).value), enteredText(record(draft.poisson_ratio).value), enteredText(record(draft.elastic_modulus).unit))}</p>
     <QuantityField label="Thermal expansion coefficient" dimension="thermal expansion coefficient (1/temperature); optional, absent when left blank" value={draft.thermal_expansion_coefficient} onChange={v => update("thermal_expansion_coefficient", v)} />
     <p>A material-level coefficient is recorded on the material. Thermal states that name an expansion law or their own coefficient use those instead.</p>
     <TextField label="Constitutive provenance" value={draft.provenance} onChange={v => update("provenance", v)} />

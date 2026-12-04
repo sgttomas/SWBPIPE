@@ -56,7 +56,7 @@ describe("the Materials grid on the exact-route blank", () => {
     const poisson = exactMaterialGridColumns.poisson();
     const derived = exactMaterialGridColumns.derivedShear();
     expect(poisson.value(row(model))).toBe("0.3");
-    expect([derived.value(row(model)), derived.unit(row(model)), derived.readonly]).toEqual(["76.9230769231", "GPa", true]);
+    expect([derived.value(row(model)), derived.unit(row(model)), derived.readonly]).toEqual(["76.9230769231 GPa", "GPa", true]);
     const intent = buildGridOperationIntent({ column: poisson, model, row: row(model), sequence: 1, value: "0.25", interaction: "cell" });
     expect(intent.change).toMatchObject({ change_kind: "set_field", field_path: "constitutive_properties", unit: "none", dimension: "dimensionless" });
     const outcome = await applyModelOperation(model, intent, await computeModelHash(model));

@@ -50,6 +50,15 @@ describe("the pipe tool's corrosion allowance and mill tolerance on an exact-rou
     expect(byId("viewport-create-pipe-mill-tolerance-label")).toHaveTextContent(/^Mill tolerance \(mm\)$/);
   });
 
+  it("their accessible names carry the same unit as the visible labels (PR 703 round one)", async () => {
+    await mount(buildBlankModelDocument(new Date("2026-01-01T00:00:00Z")));
+    expect(byId("viewport-create-pipe-corrosion-allowance")).toHaveAttribute("aria-label", "New pipe corrosion allowance (m)");
+    expect(byId("viewport-create-pipe-mill-tolerance")).toHaveAttribute("aria-label", "New pipe mill tolerance (m)");
+    changeFormControl(byId("viewport-create-pipe-length-unit"), { target: { value: "mm" } });
+    await waitFor(() => expect(byId("viewport-create-pipe-corrosion-allowance")).toHaveAttribute("aria-label", "New pipe corrosion allowance (mm)"));
+    expect(byId("viewport-create-pipe-mill-tolerance")).toHaveAttribute("aria-label", "New pipe mill tolerance (mm)");
+  });
+
   it("are not offered on a document without the exact contract", async () => {
     await mount(JSON.parse(readFileSync(path.join(projectRoot, "fixtures/product_preview/invented_demo_model.json"), "utf8")) as PreviewModel);
     expect(screen.queryByTestId("viewport-create-pipe-corrosion-allowance")).toBeNull();

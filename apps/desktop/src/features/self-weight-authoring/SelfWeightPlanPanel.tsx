@@ -5,14 +5,18 @@ import { computeModelHash } from "../../services/hashService";
 import { generateSelfWeightPlan, SELF_WEIGHT_SCOPES, type SelfWeightOperationPlan } from "../../services/selfWeightPlanService";
 import { draftIntent, usePreparation, type WorkflowProps } from "../offline-proposal-intake/workflowSupport";
 import { VirtualMultiTargetPicker } from "../workspace/VirtualTargetPicker";
+import { makeRichIntent } from "../rich-authoring/formSupport";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
 
-export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: string): OperationBatch {
+/** `exactRoute`: the plan is for an exact-route document, where a case the plan creates also states its empty
+ * pressure-region list, in the same batch (one Apply, one Undo), as New case does (cleanup C1). */
+export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: string, exactRoute = false): OperationBatch {
   if (plan.source_model_hash !== sourceHash || !(SELF_WEIGHT_SCOPES as readonly string[]).includes(plan.scope_label) || !plan.changes.length)
     throw new Error("The self-weight plan does not match the current model or supported scope. Generate it again.");
   return {
     batch_id: `batch:self-weight:${crypto.randomUUID()}`,
     source_model_hash: sourceHash,
-    operations: plan.changes.map(change => {
+    operations: plan.changes.flatMap(change => {
       const { operation_kind: operationKind, change_kind: changeKind } = change;
       const creation = operationKind === "create" &&
         (changeKind === "create_load_case" || changeKind === "create_primitive_load");
@@ -20,7 +24,7 @@ export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: s
         change.field_path === "generated_self_weight" && change.unit === "none" && change.dimension === "dimensionless";
       if (change.object_type !== "Load" || (!creation && !refresh))
         throw new Error("The generator returned an unsupported operation. No batch was queued.");
-      return draftIntent({
+      const operation = draftIntent({
         operation_kind: operationKind,
         target: { object_type: change.object_type, ref: change.target_ref },
         change: {
@@ -31,6 +35,9 @@ export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: s
         },
         rationale: refresh ? "User-requested reconciliation of existing generated self-weight; preserve the reviewed manual overrides." : "User-requested self-weight plan for the selected pipes, with any mapped component's own weight."
       });
+      return exactRoute && changeKind === "create_load_case"
+        ? [operation, makeRichIntent({ object_type: "Load", ref: change.target_ref }, "update_load", "pressure_regions", "not_present", [], "Pressure regions")]
+        : [operation];
     })
   };
 }
@@ -84,7 +91,7 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
     return handOver((attempt) => state.run(async () => {
       const hash = await computeModelHash(props.model);
       if (!hash) throw new Error("Model hash is unavailable.");
-      return selfWeightPlanBatch(review.plan, hash.value);
+      return selfWeightPlanBatch(review.plan, hash.value, isExactPressureContract(props.model));
     }, async batch => {
       // The sink's result is read, within this hand-over: a refusal is never said as queued.
       const registered = await attempt.within(() => props.onQueueBatch(batch));

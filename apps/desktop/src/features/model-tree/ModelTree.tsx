@@ -17,9 +17,9 @@ import type { ViewportViewCommand } from "../viewport/viewportSelection";
 import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
 import { isExactPressureContract } from "../pressure-authoring/pressureContract";
 import { materialProjection } from "../pressure-authoring/PressureAuthoringPanel";
-import { derivedShearModulus, poissonRatioAdmitted, shownNumber } from "../pressure-authoring/exactMaterialEntry";
+import { derivedShearModulus, enteredPoissonRatio, poissonRatioAdmitted, shownNumber } from "../pressure-authoring/exactMaterialEntry";
 import { stableJson } from "../model-data/modelDataIntents";
-import { DERIVED_SHEAR_COLUMN_TITLE, POISSON_COLUMN_TITLE } from "../../services/exactModelWords";
+import { DERIVED_SHEAR_COLUMN_TITLE, POISSON_COLUMN_TITLE, POISSON_RATIO_REFUSAL } from "../../services/exactModelWords";
 import { buildGridOperationIntent, materialTableColumns, sectionTableColumns, nodeTableColumns, type GridColumn, type GridRow } from "../workspace/table/modelTableAdapter";
 import { quantityCellKey, useQuantitySortProjection } from "../workspace/table/quantitySortProjection";
 import { EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE } from "../workspace/outcomeWords";
@@ -1174,6 +1174,12 @@ function EntityGrid({
       setQueuedMessage(unitRefusal);
       return;
     }
+    // A column's own refusal of its entered value (an exact-route material's Poisson's ratio), said as ruled.
+    const valueRefusal = changedCells.map(({ column, value }) => column.refuse?.(value) ?? null).find((refusal) => refusal !== null);
+    if (valueRefusal) {
+      setQueuedMessage(valueRefusal);
+      return;
+    }
     changedCells.forEach(({ column, row, value }, index) => {
       onQueueIntent(
         buildGridOperationIntent({
@@ -2075,10 +2081,12 @@ function poissonGridColumn(): GridColumn {
       const nu = (gridRow.raw as { poisson_ratio?: { value?: unknown } }).poisson_ratio?.value;
       return typeof nu === "number" ? String(nu) : "TBD";
     },
+    // An empty or unadmitted entry is refused with the ruled sentence before anything is queued; it never becomes 0.
+    refuse: (value) => enteredPoissonRatio(value) === null ? POISSON_RATIO_REFUSAL : null,
     structured: (gridRow, value) => {
       const current = materialProjection(gridRow.raw as object);
-      const entered = Number(value.trim());
-      return { before: stableJson(current), after: stableJson({ ...current, poisson_ratio: { value: Number.isFinite(entered) ? entered : value.trim(), unit: "1" } }) };
+      const entered = enteredPoissonRatio(value);
+      return { before: stableJson(current), after: stableJson({ ...current, poisson_ratio: { value: entered ?? (value.trim() || "TBD"), unit: "1" } }) };
     }
   };
 }
@@ -2094,7 +2102,9 @@ function derivedShearGridColumn(): GridColumn {
     value: (gridRow) => {
       const material = gridRow.raw as { elastic_modulus?: { value?: unknown }; poisson_ratio?: { value?: unknown } };
       const e = material.elastic_modulus?.value, nu = material.poisson_ratio?.value;
-      return typeof e === "number" && typeof nu === "number" && e > 0 && poissonRatioAdmitted(nu) ? shownNumber(derivedShearModulus(e, nu)) : "TBD";
+      // The value with its unit, in the cell and its accessible name (E's unit; the column holds no stored quantity).
+      const unit = (gridRow.raw as { elastic_modulus?: { unit?: string } }).elastic_modulus?.unit ?? "";
+      return typeof e === "number" && typeof nu === "number" && e > 0 && poissonRatioAdmitted(nu) ? `${shownNumber(derivedShearModulus(e, nu))} ${unit}`.trim() : "TBD";
     }
   };
 }

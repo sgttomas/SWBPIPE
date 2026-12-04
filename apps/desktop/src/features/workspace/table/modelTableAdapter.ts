@@ -26,6 +26,8 @@ export type GridColumn = {
    * itself (unit none, dimensionless), as an exact-route material's Poisson's ratio does through the material's
    * constitutive properties (cleanup C1). */
   structured?: (row: GridRow, value: string) => { before: string; after: string };
+  /** The refusal of an entered value before anything is queued (the ruled sentence), or null where it may be queued. */
+  refuse?: (value: string) => string | null;
 };
 
 export type GridRow = {

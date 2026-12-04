@@ -3672,7 +3672,7 @@ export function PipeViewport({
                 <label>
                   <span data-testid="viewport-create-pipe-corrosion-allowance-label">{withLengthUnit(CORROSION_ALLOWANCE_LABEL, pipeDraft.lengthUnit)}</span>
                   <input
-                    aria-label={`New pipe ${CORROSION_ALLOWANCE_LABEL.toLowerCase()}`}
+                    aria-label={`New pipe ${withLengthUnit(CORROSION_ALLOWANCE_LABEL, pipeDraft.lengthUnit).toLowerCase()}`}
                     data-testid="viewport-create-pipe-corrosion-allowance"
                     inputMode="decimal"
                     onChange={(event) => updatePipeDraft("corrosionAllowance", event.target.value)}
@@ -3682,7 +3682,7 @@ export function PipeViewport({
                 <label>
                   <span data-testid="viewport-create-pipe-mill-tolerance-label">{withLengthUnit(MILL_TOLERANCE_LABEL, pipeDraft.lengthUnit)}</span>
                   <input
-                    aria-label={`New pipe ${MILL_TOLERANCE_LABEL.toLowerCase()}`}
+                    aria-label={`New pipe ${withLengthUnit(MILL_TOLERANCE_LABEL, pipeDraft.lengthUnit).toLowerCase()}`}
                     data-testid="viewport-create-pipe-mill-tolerance"
                     inputMode="decimal"
                     onChange={(event) => updatePipeDraft("millTolerance", event.target.value)}
