@@ -637,7 +637,8 @@ export function PropertyInspector({
     setMaterialDraft((current) => ({
       ...current,
       [key]: value,
-      ...(key === "thermalExpansionUnit" ? { thermalExpansionUnitSource: "user" as const } : {})
+      ...(key === "thermalExpansionUnit" ? { thermalExpansionUnitSource: "user" as const } : {}),
+      ...(key === "poissonRatio" ? { poissonEntered: true as const } : {})
     }));
   }
 
@@ -865,7 +866,7 @@ export function PropertyInspector({
                   value={materialDraft.poissonRatio}
                 />
               </label>
-              {materialDraft.poissonRatio.trim() && enteredPoissonRatio(materialDraft.poissonRatio) === null ? (
+              {(materialDraft.poissonRatio.trim() || materialDraft.poissonEntered) && enteredPoissonRatio(materialDraft.poissonRatio) === null ? (
                 <p role="alert" className="muted" data-testid="create-material-poisson-refusal">{POISSON_RATIO_REFUSAL}</p>
               ) : null}
               <p className="muted" data-testid="create-material-derived-shear">
@@ -1603,6 +1604,8 @@ type MaterialDraft = {
   shearModulus: string;
   /** Asked on an exact-route document (cleanup C1): ν, unit 1. */
   poissonRatio: string;
+  /** The person has typed in ν, so a cleared ν is refused in place (PR 703 round two); a fresh form says nothing. */
+  poissonEntered?: true;
   thermalExpansionUnit: string;
   /** "default" follows the project's composed default; "user" is an explicit choice. */
   thermalExpansionUnitSource: "default" | "user";

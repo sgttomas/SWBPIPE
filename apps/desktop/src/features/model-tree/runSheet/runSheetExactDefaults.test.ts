@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import fixtureJson from "../../../../../../fixtures/model_operations/run_sheet_authoring.json";
 import type { PreviewModel } from "../../../types";
 import { BLANK_PRESSURE_CONTRACT } from "../../../services/projectService";
-import { CORROSION_ALLOWANCE_SHEET_REFUSAL, MILL_TOLERANCE_SHEET_REFUSAL } from "../../../services/exactModelWords";
+import { CORROSION_ALLOWANCE_SHEET_REFUSAL, MILL_TOLERANCE_SHEET_REFUSAL, RUN_SHEET_EXACT_SOURCE_NOTE } from "../../../services/exactModelWords";
 import { initialRunSheetState, type RunSheetState } from "./runSheetLedger";
 import { assignIds, originText, setCell, sheetView, type SheetColumnKey } from "./runSheetView";
-import { pipeRecord } from "./runSheetBatch";
+import { buildRunSheetBatch, pipeRecord } from "./runSheetBatch";
 import {
   DEFAULT_NUMBERING, assignRowNumber, initialIdState, modelIds, resolveRunSheet, SECTION_ALLOWANCE_COLUMNS,
   type RunSheetIdState, type RunSheetInput
@@ -112,6 +112,41 @@ describe("the run sheet's corrosion allowance and mill tolerance on an exact-rou
     expect(row.refusals.map((finding) => finding.message)).toContain(RULED[column]);
     // An untouched row below still shows the stated default.
     expect(view.rows[2].resolved.cells[column]).toMatchObject({ value: { value: 0 }, origin: { kind: "default" } });
+  });
+
+  // PR 703 round two (Astra's 1b; Gemini): an F or P row accepts these cells and carries them down, so a clear or `-`
+  // there is refused on that row, as on a pipe row, and never reaches the next pipe as the default.
+  it.each(SECTION_ALLOWANCE_COLUMNS.flatMap((column) => [[column, "-"], [column, ""]] as const))(
+    "%s %j on the starting F row is refused on that row", (column, value) => {
+      const rows = sheet.rows.map((row, index) => index === 0 ? { ...row, [column]: value } : row);
+      const resolved = resolve({ ...sheet, rows }, basis(true));
+      expect(resolved.rows[0].refusals).toContainEqual(expect.objectContaining({ rule: "section-allowance", message: RULED[column] }));
+      expect(resolved.queueable).toBe(false);
+    });
+
+  it("a value entered on the starting F row carries to the next pipe (control)", () => {
+    const rows = sheet.rows.map((row, index) => index === 0 ? { ...row, corrosionAllowance: "0.001" } : row);
+    const resolved = resolve({ ...sheet, rows }, basis(true));
+    expect(resolved.rows[0].refusals).toEqual([]);
+    expect(resolved.rows[1].cells.corrosionAllowance).toEqual({ value: { value: 0.001, unit: "m" }, origin: { kind: "inherited", row: 1 } });
+  });
+
+  // PR 703 round two (Astra's 1c): the default on an applied row is the value its pipe holds, so a row below that
+  // clears an override takes it, as it takes an entered value.
+  it.each(SECTION_ALLOWANCE_COLUMNS)("a cleared %s under an applied row's 0 takes that 0 and is not refused", (column) => {
+    const rows = sheet.rows.map((row, index) => index === 1 ? { ...row, storedPipeId: "pipe:applied-1" } : index === 2 ? { ...row, [column]: "" } : row);
+    const resolved = resolve({ ...sheet, rows }, basis(true));
+    expect(resolved.rows[1].cells[column]).toEqual({ value: { value: 0, unit: "m" }, origin: { kind: "stored", pipe: "pipe:applied-1" } });
+    expect(resolved.rows[2].cells[column]).toEqual({ value: { value: 0, unit: "m" }, origin: { kind: "stored", pipe: "pipe:applied-1" } });
+    expect(resolved.rows[2].refusals.map((finding) => finding.rule)).not.toContain("section-allowance");
+  });
+
+  // PR 703 round two (Astra's 5): the stored source note is true of what the sheet wrote.
+  it("each operation's stored source note names the default on an exact-route document; elsewhere it is unchanged", async () => {
+    const exact = await buildRunSheetBatch(resolve(sheet, basis(true)));
+    expect(new Set(exact.batch.operations.map((operation) => operation.change.source_note))).toEqual(new Set([RUN_SHEET_EXACT_SOURCE_NOTE]));
+    const free = await buildRunSheetBatch(resolve(sheet, basis(false)));
+    expect(new Set(free.batch.operations.map((operation) => operation.change.source_note))).toEqual(new Set(["Run-sheet row values as entered or shown inherited; no value is suggested or defaulted."]));
   });
 
   it("supplies nothing on a document without the exact contract, where blank and `-` keep their meaning", () => {

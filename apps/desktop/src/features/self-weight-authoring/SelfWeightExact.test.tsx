@@ -42,12 +42,19 @@ describe("the self-weight case on an exact-route document", () => {
     enter("Self-weight provenance", P); chooseVirtualMultiTarget("self-weight-pipes", "pipe:W4-1");
     fireEvent.click(screen.getByRole("button", { name: "Generate self-weight plan" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Queue complete self-weight plan" })).toBeEnabled());
+    const counted = screen.getByText(/proposed changes for/).textContent;
+    const listed = JSON.parse(screen.getByText(/"change_kind"/).textContent!) as Array<{ change_kind: string; target_ref: string; field_path: string }>;
     fireEvent.click(screen.getByRole("button", { name: "Queue complete self-weight plan" }));
     await waitFor(() => expect(queue).toHaveBeenCalledOnce());
     const batch = queue.mock.calls[0][0];
     const kinds = batch.operations.map((operation) => [operation.change.change_kind, operation.target.ref, operation.change.field_path]);
     expect(kinds.slice(0, 2)).toEqual([["create_load_case", CASE, "load_cases"], ["update_load", CASE, "pressure_regions"]]);
     expect(batch.operations[1].change).toMatchObject({ before: "not_present", after: "[]" });
+
+    // PR 703 round two (Astra's should-fix): the preview listed and counted what is queued, the region list included.
+    expect(counted).toBe(`${batch.operations.length} proposed changes for 1 selected pipes.`);
+    expect(listed.map((change) => [change.change_kind, change.target_ref, change.field_path]))
+      .toEqual(batch.operations.map((operation) => [operation.change.change_kind, operation.target.ref, operation.change.field_path]));
 
     const applied = await applyOperationBatch(model, batch, await computeModelHash(model));
     expect(applied.validation.application_status, JSON.stringify(applied.diagnostics)).toBe("applied_to_session_model");

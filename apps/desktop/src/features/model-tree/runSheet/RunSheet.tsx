@@ -49,7 +49,8 @@ export const RUN_SHEET_TIMING = { engineCheckDelayMs: 250 };
 const ORIGIN_GLYPH: Readonly<Record<string, string>> = { inherited: "↑", stored: "⤷" };
 const isPrintable = (event: ReactKeyboardEvent) => event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
 type Address = Readonly<{ rowKey: string; column: SheetColumnKey }>;
-type Editing = Readonly<{ rowKey: string; column: SheetColumnKey; text: string }>;
+/** `typed`: the person changed the editor's text, so leaving it empty is a clear even where the cell had no text. */
+type Editing = Readonly<{ rowKey: string; column: SheetColumnKey; text: string; typed?: true }>;
 
 /** The view command of "Fit row in viewport": a Fit Selection of the row's own entity, or of none
  * (the view then moves nothing). */
@@ -458,7 +459,8 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     if (!current) return;
     setEditing(null);
     const original = typedText(viewRow(current.rowKey), current.column);
-    if (current.text !== original) commit(current.rowKey, current.column, current.text);
+    // An edit that ends empty after typing is a clear, as Delete on the cell is (PR 703 round two).
+    if (current.text !== original || (current.typed && current.text === "")) commit(current.rowKey, current.column, current.text);
     const address = { rowKey: current.rowKey, column: current.column };
     if (next === "fast") advance(address);
     else if (next === "stay") moveFocus(address);
@@ -674,7 +676,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
                         onKeyDown={(event) => { if (!isEditing) cellKeyDown(event, address); }}>
                         {isEditing ? (
                           <input autoFocus aria-label={name} aria-describedby={descId} value={editing.text}
-                            onChange={(event) => setEditing({ ...editing, text: event.target.value })}
+                            onChange={(event) => setEditing({ ...editing, text: event.target.value, typed: true })}
                             onKeyDown={editorKeyDown}
                             onBlur={() => finishEdit(null)} />
                         ) : (

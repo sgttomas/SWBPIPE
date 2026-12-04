@@ -24,12 +24,13 @@ export function derivedShearModulus(elasticModulus: number, poissonRatio: number
   return elasticModulus / (2 * (1 + poissonRatio));
 }
 
-/** The line a form shows under E and ν: the derived G with E's unit once both are entered, else that it will be. */
+/** The line a form shows under E and ν: the derived G with E's unit once E (a value and its unit) and ν are entered,
+ * else that it will be. */
 export function derivedShearModulusText(elasticModulusText: string, poissonRatioText: string, unit: string): string {
   const e = Number(elasticModulusText.trim());
   const nu = enteredPoissonRatio(poissonRatioText);
-  if (!elasticModulusText.trim() || !Number.isFinite(e) || e <= 0 || nu === null) return DERIVED_SHEAR_MODULUS_PENDING;
-  return derivedShearModulusLine(`${shownNumber(derivedShearModulus(e, nu))} ${unit}`);
+  if (!elasticModulusText.trim() || !Number.isFinite(e) || e <= 0 || nu === null || !unit.trim()) return DERIVED_SHEAR_MODULUS_PENDING;
+  return derivedShearModulusLine(`${shownNumber(derivedShearModulus(e, nu))} ${unit.trim()}`);
 }
 
 /** A derived value as a person reads it: twelve significant figures, without binary64 noise. */

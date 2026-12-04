@@ -1,11 +1,13 @@
 // Cleanup C1 (PR 703 round one, Astra's finding 4): the alternate exact-material editor ("Create explicit E/nu
 // material", whose inputs also serve the Inspector's constitutive editor) uses the ruled C8 sentences: the derived-G
-// line, the pending line and the Poisson's ratio refusal. Every value is invented test input.
+// line, the pending line and the Poisson's ratio refusal, shown exactly, without "Error:"; a ν given a unit other than
+// 1 is refused in place, before queueing; the derived line waits for E's unit (PR 703 round two). Every value is
+// invented test input.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBlankModelDocument } from "../../services/projectService";
 import { DERIVED_SHEAR_MODULUS_PENDING, POISSON_RATIO_REFUSAL } from "../../services/exactModelWords";
-import { PressureAuthoringPanel } from "./PressureAuthoringPanel";
+import { MaterialConstitutiveForm, PressureAuthoringPanel } from "./PressureAuthoringPanel";
 
 afterEach(cleanup);
 
@@ -31,13 +33,50 @@ describe("the alternate exact-material editor", () => {
     expect(details).toHaveTextContent("Shear modulus G = E / (2(1 + ν)): 76.9230769231 GPa, derived from E and ν; not entered.");
   });
 
-  it.each([["out of range", "0.5"], ["cleared", ""]])("refuses a %s ν with the ruled sentence and queues nothing", async (_case, value) => {
-    const { details, change, queue } = mountForm();
-    change("Elastic modulus E value", "200"); change("Elastic modulus E unit", "GPa");
-    change("Poisson ratio nu value", value); change("Poisson ratio nu unit", "1");
-    fireEvent.click(screen.getByRole("button", { name: "Queue exact material" }));
-    await waitFor(() => expect(details).toHaveTextContent(POISSON_RATIO_REFUSAL));
-    expect(details).not.toHaveTextContent("Poisson ratio requires unit 1");
-    expect(queue).not.toHaveBeenCalled();
+  it.each([["out of range", "0.5", "1"], ["cleared", "", "1"], ["given a stress unit", "0.25", "MPa"], ["given no unit", "0.25", ""]])(
+    "refuses a %s ν in place with exactly the ruled sentence and queues nothing", async (_case, value, unit) => {
+      const { details, change, queue } = mountForm();
+      change("Elastic modulus E value", "200"); change("Elastic modulus E unit", "GPa");
+      change("Poisson ratio nu value", value); change("Poisson ratio nu unit", unit);
+      fireEvent.click(screen.getByRole("button", { name: "Queue exact material" }));
+      await waitFor(() => expect(details.querySelector('[role="alert"]')?.textContent).toBe(POISSON_RATIO_REFUSAL));
+      expect(queue).not.toHaveBeenCalled();
+    });
+
+  it("keeps the pending line while E has no unit", () => {
+    const { details, change } = mountForm();
+    change("Elastic modulus E value", "200"); change("Poisson ratio nu value", "0.25"); change("Poisson ratio nu unit", "1");
+    expect(screen.getByTestId("exact-material-derived-shear")).toHaveTextContent(DERIVED_SHEAR_MODULUS_PENDING);
+    change("Elastic modulus E unit", "GPa");
+    expect(details).toHaveTextContent("Shear modulus G = E / (2(1 + ν)): 80 GPa, derived from E and ν; not entered.");
+  });
+});
+
+describe("the Inspector's constitutive editor for an exact-route material", () => {
+  function mountEditor() {
+    const model = buildBlankModelDocument(new Date("2026-12-04T00:00:00Z"));
+    model.materials = [{ id: "material:C1", label: "Invented", constitutive_basis: "homogeneous_isotropic_E_nu_v1",
+      elastic_modulus: { value: 200, unit: "GPa" }, poisson_ratio: { value: 0.3, unit: "1" }, provenance: "invented" }];
+    const queue = vi.fn();
+    render(<MaterialConstitutiveForm model={model} selection={{ type: "material", id: "material:C1" }} onQueueIntent={queue} />);
+    const section = screen.getByRole("region", { name: "Exact material constitutive inputs" });
+    const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    return { section, change, queue };
+  }
+
+  it.each([["given a stress unit", "0.25", "MPa"], ["cleared", "", "1"]])(
+    "refuses a %s ν in place with exactly the ruled sentence and queues nothing", async (_case, value, unit) => {
+      const { section, change, queue } = mountEditor();
+      change("Poisson ratio nu value", value); change("Poisson ratio nu unit", unit);
+      fireEvent.click(screen.getByRole("button", { name: "Queue constitutive properties" }));
+      await waitFor(() => expect(section.parentElement!.querySelector('[role="alert"]')?.textContent).toBe(POISSON_RATIO_REFUSAL));
+      expect(queue).not.toHaveBeenCalled();
+    });
+
+  it("keeps the pending line once E's unit is cleared", () => {
+    const { change } = mountEditor();
+    expect(screen.getByTestId("exact-material-derived-shear")).toHaveTextContent("76.9230769231 GPa");
+    change("Elastic modulus E unit", "");
+    expect(screen.getByTestId("exact-material-derived-shear")).toHaveTextContent(DERIVED_SHEAR_MODULUS_PENDING);
   });
 });

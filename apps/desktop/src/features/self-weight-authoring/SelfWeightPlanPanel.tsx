@@ -35,11 +35,27 @@ export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: s
         },
         rationale: refresh ? "User-requested reconciliation of existing generated self-weight; preserve the reviewed manual overrides." : "User-requested self-weight plan for the selected pipes, with any mapped component's own weight."
       });
-      return exactRoute && changeKind === "create_load_case"
-        ? [operation, makeRichIntent({ object_type: "Load", ref: change.target_ref }, "update_load", "pressure_regions", "not_present", [], "Pressure regions")]
-        : [operation];
+      return exactRoute && changeKind === "create_load_case" ? [operation, regionListIntent(change.target_ref)] : [operation];
     })
   };
+}
+/** The new case's explicit empty pressure-region list on an exact-route document. */
+const regionListIntent = (caseRef: string) =>
+  makeRichIntent({ object_type: "Load", ref: caseRef }, "update_load", "pressure_regions", "not_present", [], "Pressure regions");
+type PlanChange = SelfWeightOperationPlan["changes"][number];
+/** The changes the preview lists and counts: the plan's, with each new case's region list where the batch carries it,
+ * so that the preview lists what is queued (PR 703 round two). */
+export function selfWeightProposedChanges(plan: SelfWeightOperationPlan, exactRoute: boolean): PlanChange[] {
+  return plan.changes.flatMap((change): PlanChange[] => {
+    if (!exactRoute || change.change_kind !== "create_load_case") return [change];
+    const regions = regionListIntent(change.target_ref);
+    return [change, {
+      operation_kind: regions.operation_kind, object_type: "Load", target_ref: change.target_ref,
+      change_kind: regions.change.change_kind, field_label: regions.change.field_label, field_path: regions.change.field_path,
+      before: regions.change.before, after: regions.change.after, unit: regions.change.unit, dimension: regions.change.dimension,
+      source_note: regions.change.source_note
+    }];
+  });
 }
 export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: readonly string[] }) {
   const [input, setInput] = useState({ mode: "create" as "create" | "refresh", preserveModified: false,
@@ -59,6 +75,7 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
   const current = review && review.revision === state.revision && review.model === props.model && review.inputs === input &&
     review.selectionId === props.selection.id && review.selectionType === props.selection.type &&
     review.requestEpoch === props.requestEpoch && !props.busy;
+  const proposed = review ? selfWeightProposedChanges(review.plan, isExactPressureContract(props.model)) : [];
   async function generate() {
     setReview(null);
     await state.run(async () => {
@@ -143,15 +160,15 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
     {state.error && <p role="alert">{state.error}</p>}
     {current && review && <div>
       <p>{review.plan.scope_label === SELF_WEIGHT_SCOPES[1]
-        ? `${review.plan.changes.length} proposed changes for ${review.plan.source_evidence.length} generated loads. A component's weight replaces its mapped member's distributed self-weight; each evidence record names the component and the omitted member.`
-        : `${review.plan.changes.length} proposed changes for ${review.plan.source_evidence.length} selected pipes.`}</p>
+        ? `${proposed.length} proposed changes for ${review.plan.source_evidence.length} generated loads. A component's weight replaces its mapped member's distributed self-weight; each evidence record names the component and the omitted member.`
+        : `${proposed.length} proposed changes for ${review.plan.source_evidence.length} selected pipes.`}</p>
       {review.plan.warnings?.length ? <ul aria-label="Self-weight warnings" data-testid="self-weight-plan-warnings">
         {review.plan.warnings.map((warning) => <li key={warning.id}>{warning.code}: {warning.message}</li>)}
       </ul> : null}
       <p>Review the source evidence, then queue the complete plan as one batch.</p>
       <pre aria-label="Self-weight source evidence">{JSON.stringify(review.plan.source_evidence, null, 2)}</pre>
       <details><summary>Proposed changes and model basis</summary><p>{review.plan.source_model_hash}</p>
-        <pre>{JSON.stringify(review.plan.changes, null, 2)}</pre></details>
+        <pre>{JSON.stringify(proposed, null, 2)}</pre></details>
       <button type="button" disabled={state.pending} aria-describedby={disabledReason ? "self-weight-plan-disabled-reason" : undefined} title={disabledReason} onClick={() => void queue()}>Queue complete self-weight plan</button>
     </div>}
     {review && !current && <p role="status">This plan is stale. Generate it again against the current model and inputs.</p>}

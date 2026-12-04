@@ -27,16 +27,19 @@ function blankAlphaAbsent(draft: DraftRecord): DraftRecord {
 }
 /** A draft member's entered text ("" where nothing is entered). */
 const enteredText = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : "";
+/** What the editors show of a refusal: its sentence, as entered words are shown elsewhere, without "Error:". */
+const refusalText = (e: unknown): string => e instanceof Error ? e.message : String(e);
 function checkedMaterial(draft: DraftRecord) {
-  // ν first, from the entered text: a cleared or unadmitted ν takes the ruled sentence (C8), never the parser's.
-  if (enteredPoissonRatio(enteredText(record(draft.poisson_ratio).value)) === null) throw new Error(POISSON_RATIO_REFUSAL);
+  // ν first, from the entered text: a cleared or unadmitted ν, or one given a unit other than 1 (ν is a pure number),
+  // takes the ruled sentence (C8) in place, never the parser's or the engine's.
+  const enteredNu = record(draft.poisson_ratio);
+  if (enteredPoissonRatio(enteredText(enteredNu.value)) === null || enteredText(enteredNu.unit).trim() !== "1") throw new Error(POISSON_RATIO_REFUSAL);
   const after = record(parseQuantities(blankAlphaAbsent(draft)));
   requireText(after.provenance, "Material provenance");
   if (after.constitutive_basis !== "homogeneous_isotropic_E_nu_v1") throw new Error("Select the explicit E/nu constitutive basis.");
   if (typeof record(after.elastic_modulus).value !== "number" || Number(record(after.elastic_modulus).value) <= 0) throw new Error("Explicit positive elastic modulus is required.");
-  // The ruled sentence (C8) for a missing or unadmitted ν; a ν whose unit is not 1 is refused by the engine by name.
   const nu = record(after.poisson_ratio);
-  if (typeof nu.value !== "number" || !poissonRatioAdmitted(nu.value)) throw new Error(POISSON_RATIO_REFUSAL);
+  if (typeof nu.value !== "number" || !poissonRatioAdmitted(nu.value) || nu.unit !== "1") throw new Error(POISSON_RATIO_REFUSAL);
   return after;
 }
 function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: string, value: unknown) => void }) {
@@ -61,7 +64,7 @@ function ExistingMaterialEditor(props: RichFormProps & { material: NonNullable<R
   const state = useRichQueue(props);
   async function submit() { try {
     await state.queue({ object_type: "Material", ref: props.material.id }, "set_field", "constitutive_properties", materialProjection(props.material), checkedMaterial(draft), "Constitutive properties");
-  } catch (e) { state.setError(String(e)); } }
+  } catch (e) { state.setError(refusalText(e)); } }
   return <section aria-label="Exact material constitutive inputs"><h3>Exact material E/nu</h3><fieldset disabled={state.busy}>
     <MaterialInputs draft={draft} update={(k, v) => setDraft(current => setMember(current, k, v))} />
     <button type="button" onClick={() => void submit()}>Queue constitutive properties</button>
@@ -79,7 +82,7 @@ function CreateExactMaterial(props: RichFormProps) {
     const id = requireText(after.id, "Material ID"); requireText(after.label, "Material label");
     if (props.model.materials?.some(m => m.id === id)) throw new Error("Material ID already exists.");
     await state.queue({ object_type: "Material", ref: id }, "create_material", "materials", undefined, after, "Exact E/nu material", true);
-  } catch (e) { state.setError(String(e)); } }
+  } catch (e) { state.setError(refusalText(e)); } }
   return <details><summary>Create explicit E/nu material</summary><fieldset disabled={state.busy}>
     <TextField label="Exact material ID" value={draft.id} onChange={v => update("id", v)} />
     <TextField label="Exact material label" value={draft.label} onChange={v => update("label", v)} />

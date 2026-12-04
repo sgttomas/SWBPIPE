@@ -15,6 +15,8 @@ import { realizationProjection, realizedBendAfter } from "../../bend-authoring/B
 import { canonicalJsonString } from "../../../services/hashService";
 import type { OperationBatch, OperationBatchOutcome } from "../../../services/operationBatchService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../../types";
+import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
+import { RUN_SHEET_EXACT_SOURCE_NOTE } from "../../../services/exactModelWords";
 import { MESSAGES, OPTIONAL_SECTION_COLUMNS, QUANTITY_COLUMNS, normalizeZero, type ResolvedRunSheet, type ResolvedRunSheetRow } from "./runSheetModel";
 
 export const RUN_SHEET_SOURCE = {
@@ -22,6 +24,9 @@ export const RUN_SHEET_SOURCE = {
   source_channel: "local_desktop_preview",
   source_role: "gui_editor",
 } as const;
+/** The stored source note of each operation the sheet builds; on an exact-route document it also names the
+ * allowance default (`RUN_SHEET_EXACT_SOURCE_NOTE`). */
+export const RUN_SHEET_SOURCE_NOTE = "Run-sheet row values as entered or shown inherited; no value is suggested or defaulted.";
 /** The form's labels for a bend's records (§3.2, `InsertBendAtCornerForm`). */
 export const BEND_LABELS = { start: "Bend start", end: "Bend end", arc: "Bend arc", component: "Bend" } as const;
 
@@ -55,7 +60,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 function intent(input: {
   rowKey: string; index: number; operationKind: EditorOperationIntent["operation_kind"];
   objectType: EditorOperationIntent["target"]["object_type"]; ref: string;
-  changeKind: string; fieldLabel: string; fieldPath: string; before: string; after: unknown; unit: string; dimension: string;
+  changeKind: string; fieldLabel: string; fieldPath: string; before: string; after: unknown; unit: string; dimension: string; sourceNote: string;
 }): EditorOperationIntent {
   return {
     operation_id: `op:run-sheet:${input.rowKey}:${input.index}`,
@@ -73,7 +78,7 @@ function intent(input: {
       after: JSON.stringify(input.after),
       unit: input.unit,
       dimension: input.dimension,
-      source_note: "Run-sheet row values as entered or shown inherited; no value is suggested or defaulted.",
+      source_note: input.sourceNote,
     },
     validation: {
       schema_validation: "not_run",
@@ -140,10 +145,11 @@ export async function buildRunSheetBatch(resolved: ResolvedRunSheet): Promise<Ru
   const operations: EditorOperationIntent[] = [];
   const rows: RunSheetRowBuild[] = [];
   const counters = new Map<string, number>();
-  const push = (row: ResolvedRunSheetRow, made: Omit<Parameters<typeof intent>[0], "rowKey" | "index">) => {
+  const sourceNote = isExactPressureContract(resolved.basis) ? RUN_SHEET_EXACT_SOURCE_NOTE : RUN_SHEET_SOURCE_NOTE;
+  const push = (row: ResolvedRunSheetRow, made: Omit<Parameters<typeof intent>[0], "rowKey" | "index" | "sourceNote">) => {
     const index = counters.get(row.key) ?? 0;
     counters.set(row.key, index + 1);
-    const op = intent({ ...made, rowKey: row.key, index });
+    const op = intent({ ...made, rowKey: row.key, index, sourceNote });
     operations.push(op);
     rows.find((item) => item.key === row.key)!.operationIds.push(op.operation_id);
   };

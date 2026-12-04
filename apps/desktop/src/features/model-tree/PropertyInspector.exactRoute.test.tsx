@@ -55,6 +55,20 @@ describe("Create Material on an exact-route document", () => {
     expect(after).not.toHaveProperty("shear_modulus");
   });
 
+  // PR 703 round two (Astra's finding 4): a ν the person clears is refused in place, as in the grid and the editors;
+  // a fresh form, where nothing is entered yet, says nothing.
+  it("a cleared ν shows the ruled refusal in place and Queue stays disabled; a fresh form shows none", async () => {
+    mount({ type: "project", id: "project" });
+    await waitFor(() => expect(byId("create-material-id")).toHaveValue("material:M-1"));
+    expect(screen.queryByTestId("create-material-poisson-refusal")).toBeNull();
+    type("create-material-elastic", "200000");
+    type("create-material-poisson", "0.3");
+    expect(byId("queue-create-material-intent")).toBeEnabled();
+    type("create-material-poisson", "");
+    expect(byId("create-material-poisson-refusal").textContent).toBe(POISSON_RATIO_REFUSAL);
+    expect(byId("queue-create-material-intent")).toBeDisabled();
+  });
+
   it("Create Section says a shared section holds OD and wall, and where the allowance is entered", () => {
     mount({ type: "project", id: "project" });
     expect(byId("create-section-allowance-note")).toHaveTextContent(SHARED_SECTION_ALLOWANCE_NOTE);

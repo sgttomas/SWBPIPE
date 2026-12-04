@@ -58,6 +58,10 @@ export const SECTION_ALLOWANCE_SHEET_NOTE =
  * never zeroed and never absent (Agent 0's ruling, PR 703 round one). */
 export const CORROSION_ALLOWANCE_SHEET_REFUSAL = "Enter a corrosion allowance, 0 for none.";
 export const MILL_TOLERANCE_SHEET_REFUSAL = "Enter a mill tolerance, 0 for none.";
+/** The run sheet's stored source note on an exact-route document's operations (PR 703 round two); a document without
+ * the exact contract keeps `RUN_SHEET_SOURCE_NOTE` (runSheetBatch.ts), which stays true there. */
+export const RUN_SHEET_EXACT_SOURCE_NOTE =
+  "Run-sheet row values as entered or shown inherited; a corrosion allowance or mill tolerance not entered is the product's default, 0, as shown; no other value is suggested or defaulted.";
 export const SHARED_SECTION_ALLOWANCE_NOTE =
   "A shared section holds outside diameter and wall thickness. Corrosion allowance and mill tolerance belong to each pipe and are entered where the pipe is made, starting at 0.";
 

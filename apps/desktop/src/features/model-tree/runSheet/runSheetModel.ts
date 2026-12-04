@@ -659,20 +659,28 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
     // Cleanup C1: on an exact-route document a pipe's corrosion allowance and mill tolerance start at the product's
     // default, zero in the column's unit, wherever the sheet has no value for them; a typed value replaces it. They
     // are never zeroed and never absent by the person's hand: `-`, or a cell the person cleared with nothing above it
-    // (no value but the default), is refused (PR 703 round one). A cleared cell under a value takes that value.
+    // (no value but a draft row's default), is refused on the row that holds it, a starting F or P row included, since
+    // those rows carry their values down (PR 703 rounds one and two). A cleared cell under a value takes that value; a
+    // default on an applied row is a value, the one its pipe holds.
     if (exactRoute) {
+      const appliedPipe = text(raw.storedPipeId);
       for (const column of SECTION_ALLOWANCE_COLUMNS) {
         const typed = enteredValue(column);
         const cleared = accepts && raw[column] !== undefined && !typed;
         const nothingAbove = cells[column].value === undefined || cells[column].origin.kind === "default";
         if (typed === "-" || (cleared && nothingAbove)) {
           const label = QUANTITY_COLUMNS[column].label;
-          cells[column] = { origin: { kind: "entered" }, error: { rule: "section-allowance", column: label, message: SECTION_ALLOWANCE_REFUSALS[column] } };
+          const error: RunSheetFinding = { rule: "section-allowance", column: label, message: SECTION_ALLOWANCE_REFUSALS[column] };
+          cells[column] = { origin: { kind: "entered" }, error };
+          // A pipe row gathers its section cells' errors below; any other row that accepts the cell refuses it here.
+          if (!isPipeRowKind(kind)) refusals.push(error);
           continue;
         }
         const cell = cells[column];
         const unit = columnUnit(column);
-        if (cell.value === undefined && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin: { kind: "default" } };
+        const origin: CellOrigin = appliedPipe ? { kind: "stored", pipe: appliedPipe } : { kind: "default" };
+        if (cell.value === undefined && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin };
+        else if (appliedPipe && cell.origin.kind === "default") cells[column] = { ...cell, origin };
       }
     }
     const materialTyped = enteredValue("material");
