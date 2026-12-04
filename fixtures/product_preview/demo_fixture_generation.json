@@ -161,7 +161,7 @@
     "core/product_physics/src/sparse_loop_memory_tests.rs": "8501e76001d6beff24cca15538d049242f51dc8939e4b7cfd1c7e721ff33fd60",
     "core/product_physics/src/spectra.rs": "b1ed575817c3d9ffd4edd16fcfefc1f8e9029c13c2985c9219e868d3e3f69060",
     "core/product_physics/src/spring_preload.rs": "d67d87ed96f4fa46a7f3b3413cdb5454662c5da73783e7260ccc79459b3f25e3",
-    "core/product_physics/src/spring_preload_tests.rs": "fafa64a2ebcae80ddfc07fa437a68fe33ddf9fc9c44e9bd61b3e08a3588acc11",
+    "core/product_physics/src/spring_preload_tests.rs": "0098c7d3ac293615f3f41df42196c0dc804e1b1354af78e392f499c5860bcd07",
     "core/product_physics/src/support_law_gate.rs": "1abd71cc3b22b2ed60090fab83cda046bb6b612b2699d439f8167c2cd724f029",
     "core/product_physics/src/support_law_gate_tests.rs": "105036d552fe7dd8191f4ac71b6c91d7d21dd74bb79059994bc0be4ce3a7a55f",
     "core/product_physics/src/support_law_review_tests.rs": "d9272358410e0dc0f868edd163fec950cb825824fc4bdaecd0fd1d2396fc1d58",
@@ -869,7 +869,7 @@
     "core/product_physics/src/sparse_loop_memory_tests.rs": "8501e76001d6beff24cca15538d049242f51dc8939e4b7cfd1c7e721ff33fd60",
     "core/product_physics/src/spectra.rs": "b1ed575817c3d9ffd4edd16fcfefc1f8e9029c13c2985c9219e868d3e3f69060",
     "core/product_physics/src/spring_preload.rs": "d67d87ed96f4fa46a7f3b3413cdb5454662c5da73783e7260ccc79459b3f25e3",
-    "core/product_physics/src/spring_preload_tests.rs": "fafa64a2ebcae80ddfc07fa437a68fe33ddf9fc9c44e9bd61b3e08a3588acc11",
+    "core/product_physics/src/spring_preload_tests.rs": "0098c7d3ac293615f3f41df42196c0dc804e1b1354af78e392f499c5860bcd07",
     "core/product_physics/src/support_law_gate.rs": "1abd71cc3b22b2ed60090fab83cda046bb6b612b2699d439f8167c2cd724f029",
     "core/product_physics/src/support_law_gate_tests.rs": "105036d552fe7dd8191f4ac71b6c91d7d21dd74bb79059994bc0be4ce3a7a55f",
     "core/product_physics/src/support_law_review_tests.rs": "d9272358410e0dc0f868edd163fec950cb825824fc4bdaecd0fd1d2396fc1d58",
@@ -1431,7 +1431,7 @@
     "schemas/viewport_editor.schema.yaml": "d23ce086b82ff6196edec81319257515bf5aa12dee3e2b79ae0c17246a56fcb3",
     "tools/serialization/generate_product_preview_mechanics.mjs": "a5bdbab5b10c4d127574cf91da1693b919bc5fdf6db9801a853608eea4b265a4"
   },
-  "inventory_json_sha256": "cccdfb2a669ef74639dd3417e179bab01ef3828eb5ba2edf9ee0ff510a907c27",
+  "inventory_json_sha256": "268a810c2622835db642b725642d887bb8773f53b88a3580dacfc84adf49040b",
   "dependencies": [
     {
       "name": "block-buffer",
