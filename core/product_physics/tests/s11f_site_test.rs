@@ -815,6 +815,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("PP/lib.rs", "compute_pipe_mass_per_length", 2, "declared formation: same-sign mass terms (section 2.2, as self_weight)"),
     ("PP/lib.rs", "curved_bend_section_resultants", 1, "formed transform: chord frame back to global (section 2.2); E11 is the terms API call"),
     ("PP/lib.rs", "debit", 2, "integer: budget charge"),
+    ("PP/lib.rs", "displacement_along", 1, "formed transform (section 2.2, as SP's transform_global_displacements_to_local): a directed constant-effort support's node displacement along its record's unit direction, n·u over the three translations; read for the movement-limit warning, forms no load"),
     ("PP/lib.rs", "recover_curved_bend_local_forces", 1, "formed transform: the end tangent rotation after the E8/E9 exact sums"),
     ("PP/lib.rs", "reserve_publication", 2, "integer: budget charge"),
     ("PP/lib.rs", "run_linear_static_preview_observed_inner", 1, "integer per-case component-stress-modifier count; H-4 C1–C3 deleted the retired, always-zero pressure-thrust count; F1b: the spring diagonals moved into the kernel's sparse assembly (`assemble_basis_stiffness`)"),
