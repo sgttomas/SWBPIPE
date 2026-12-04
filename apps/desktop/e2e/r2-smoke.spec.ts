@@ -1759,7 +1759,7 @@ async function applyReviewedDraft(
   const outcome = page.getByTestId("viewport-draft-outcome");
   await expect(outcome.getByRole("status")).toBeVisible();
   await expect(outcome.getByTestId("viewport-draft-outcome-line")).toHaveText(
-    new RegExp(`^Applied: ${expectation.publishedId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.`)
+    new RegExp(`^Applied: ${expectation.publishedId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.(?: The solve results were cleared; run the model again\\.)?$`)
   );
   await expect(
     applyPanel.getByTestId(`applied-operation-applied-viewport-draft-review-${expectation.reviewSequence}`).locator("strong")
