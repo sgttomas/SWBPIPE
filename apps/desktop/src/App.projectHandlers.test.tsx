@@ -813,7 +813,7 @@ describe("project handlers: a landed write records snapshot verification even wh
   }
 
   function expectBlankInstalled(blank: PreviewModel, previousId: string) {
-    expect(projectMessage()).toHaveTextContent("Created blank local model document without fixture entities or external file copies.");
+    expect(projectMessage()).toHaveTextContent("Created blank local model document without fixture entities, engineering values or external file copies.");
     fireEvent.click(screen.getByTestId("layout-mode-tree"));
     const row = screen.getByTestId(`tree-row-project-${encodeURIComponent(blank.project.id)}`);
     // A clean install selects the new project.

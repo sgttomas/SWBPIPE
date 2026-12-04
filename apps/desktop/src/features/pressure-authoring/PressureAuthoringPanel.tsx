@@ -8,6 +8,8 @@ import type { EntityRef, PreviewModel } from "../../types";
 import { VirtualMultiTargetPicker } from "../workspace/VirtualTargetPicker";
 import { carriedShearModel, DEFAULT_SHEAR_MODEL, documentShearModel, isPressureV3, isShearModel, PRESSURE_V3, pressureProfileTarget, SHEAR_MODEL_CHOICES, shearModelClause, SHEAR_MODEL_LABEL, type ShearModel } from "./pressureContract";
 import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
+import { CASE_NO_PRESSURE_FACT, POISSON_RATIO_REFUSAL, PRESSURE_PROFILE_LEAD } from "../../services/exactModelWords";
+import { derivedShearModulusText, enteredPoissonRatio, poissonRatioAdmitted } from "./exactMaterialEntry";
 import { CopyFromCase } from "../load-cases/BulkFillControls";
 import { copyPressureRegions } from "../load-cases/bulkFill";
 
@@ -23,13 +25,21 @@ function blankAlphaAbsent(draft: DraftRecord): DraftRecord {
   const blank = (v: unknown) => v === undefined || String(v).trim() === "";
   return blank(alpha.value) && blank(alpha.unit) ? setMember(draft, "thermal_expansion_coefficient", undefined) : draft;
 }
+/** A draft member's entered text ("" where nothing is entered). */
+const enteredText = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : "";
+/** What the editors show of a refusal: its sentence, as entered words are shown elsewhere, without "Error:". */
+const refusalText = (e: unknown): string => e instanceof Error ? e.message : String(e);
 function checkedMaterial(draft: DraftRecord) {
+  // ν first, from the entered text: a cleared or unadmitted ν, or one given a unit other than 1 (ν is a pure number),
+  // takes the ruled sentence (C8) in place, never the parser's or the engine's.
+  const enteredNu = record(draft.poisson_ratio);
+  if (enteredPoissonRatio(enteredText(enteredNu.value)) === null || enteredText(enteredNu.unit).trim() !== "1") throw new Error(POISSON_RATIO_REFUSAL);
   const after = record(parseQuantities(blankAlphaAbsent(draft)));
   requireText(after.provenance, "Material provenance");
   if (after.constitutive_basis !== "homogeneous_isotropic_E_nu_v1") throw new Error("Select the explicit E/nu constitutive basis.");
   if (typeof record(after.elastic_modulus).value !== "number" || Number(record(after.elastic_modulus).value) <= 0) throw new Error("Explicit positive elastic modulus is required.");
   const nu = record(after.poisson_ratio);
-  if (nu.unit !== "1" || typeof nu.value !== "number" || nu.value <= -1 || nu.value >= 0.5) throw new Error("Poisson ratio requires unit 1 and -1 < nu < 0.5.");
+  if (typeof nu.value !== "number" || !poissonRatioAdmitted(nu.value) || nu.unit !== "1") throw new Error(POISSON_RATIO_REFUSAL);
   return after;
 }
 function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: string, value: unknown) => void }) {
@@ -37,6 +47,7 @@ function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: s
     <TextField label="Constitutive basis" value={draft.constitutive_basis} choices={["homogeneous_isotropic_E_nu_v1"]} onChange={v => update("constitutive_basis", v)} />
     <QuantityField label="Elastic modulus E" dimension="stress" value={draft.elastic_modulus} onChange={v => update("elastic_modulus", v)} />
     <QuantityField label="Poisson ratio nu" dimension="dimensionless; unit 1; -1 < nu < 0.5" value={draft.poisson_ratio} onChange={v => update("poisson_ratio", v)} />
+    <p data-testid="exact-material-derived-shear">{derivedShearModulusText(enteredText(record(draft.elastic_modulus).value), enteredText(record(draft.poisson_ratio).value), enteredText(record(draft.elastic_modulus).unit), enteredText(record(draft.poisson_ratio).unit))}</p>
     <QuantityField label="Thermal expansion coefficient" dimension="thermal expansion coefficient (1/temperature); optional, absent when left blank" value={draft.thermal_expansion_coefficient} onChange={v => update("thermal_expansion_coefficient", v)} />
     <p>A material-level coefficient is recorded on the material. Thermal states that name an expansion law or their own coefficient use those instead.</p>
     <TextField label="Constitutive provenance" value={draft.provenance} onChange={v => update("provenance", v)} />
@@ -53,7 +64,7 @@ function ExistingMaterialEditor(props: RichFormProps & { material: NonNullable<R
   const state = useRichQueue(props);
   async function submit() { try {
     await state.queue({ object_type: "Material", ref: props.material.id }, "set_field", "constitutive_properties", materialProjection(props.material), checkedMaterial(draft), "Constitutive properties");
-  } catch (e) { state.setError(String(e)); } }
+  } catch (e) { state.setError(refusalText(e)); } }
   return <section aria-label="Exact material constitutive inputs"><h3>Exact material E/nu</h3><fieldset disabled={state.busy}>
     <MaterialInputs draft={draft} update={(k, v) => setDraft(current => setMember(current, k, v))} />
     <button type="button" onClick={() => void submit()}>Queue constitutive properties</button>
@@ -71,7 +82,7 @@ function CreateExactMaterial(props: RichFormProps) {
     const id = requireText(after.id, "Material ID"); requireText(after.label, "Material label");
     if (props.model.materials?.some(m => m.id === id)) throw new Error("Material ID already exists.");
     await state.queue({ object_type: "Material", ref: id }, "create_material", "materials", undefined, after, "Exact E/nu material", true);
-  } catch (e) { state.setError(String(e)); } }
+  } catch (e) { state.setError(refusalText(e)); } }
   return <details><summary>Create explicit E/nu material</summary><fieldset disabled={state.busy}>
     <TextField label="Exact material ID" value={draft.id} onChange={v => update("id", v)} />
     <TextField label="Exact material label" value={draft.label} onChange={v => update("label", v)} />
@@ -86,9 +97,9 @@ function CreateExactMaterial(props: RichFormProps) {
 export function pressureProfileLine(model: RichFormProps["model"]): string | null {
   if (!isPressureV3(model)) return null;
   const selected = documentShearModel(model);
-  if (!selected) return "Pressure is activated.";
+  if (!selected) return PRESSURE_PROFILE_LEAD;
   const clause = shearModelClause(selected);
-  return `Pressure is activated. ${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
+  return `${PRESSURE_PROFILE_LEAD} ${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
 }
 /** What an activated document still lacks before it will solve, from the facts the activation gate (a corrosion
  * allowance on every section), the regions editor (a case's pressure_regions, an explicit [] included) and the
@@ -119,7 +130,7 @@ export function pressureRegionsCountLine(model: RichFormProps["model"]): string 
 export function pressureRegionsFact(loadCase: RichFormProps["model"]["load_cases"][number]): string {
   const regions = loadCase.pressure_regions;
   if (regions === undefined) return "This case has not been given pressure regions.";
-  if (regions.length === 0) return "This case has no pressure regions.";
+  if (regions.length === 0) return CASE_NO_PRESSURE_FACT;
   return `${regions.length} pressure region${regions.length === 1 ? "" : "s"}.`;
 }
 export const PRESSURE_REGION_DEFINITION = "A region is one unbranched, equal-bore run of pipe (and any inline expansion-joint connector) between its two terminals, changing direction only at realized bends.";

@@ -5,7 +5,7 @@
 // Invented fixtures only.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";
 import type { ViewportViewCommand } from "../viewport/viewportSelection";

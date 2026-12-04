@@ -150,6 +150,10 @@ code_paths:
 - apps/desktop/src/features/rule-packs/**
 - apps/desktop/src/features/material-temperature/**
 - apps/desktop/src/features/pressure-authoring/**
+# The sentences of the one blank and of what the exact route asks where a model is authored (cleanup C1): a
+# material's E and Poisson's ratio, a pipe's zero-prefilled corrosion allowance and mill tolerance (REQ-010) and a
+# new case's empty region list. Shared with DEL-02-05, whose new-document builder reads the blank's words.
+- apps/desktop/src/services/exactModelWords.ts
 - apps/desktop/src/features/rich-authoring/**
 - apps/desktop/src/features/bend-authoring/**
 # Shared with DEL-03-05 (RigidDraftFields.tsx, eccentricOffsetConvention.ts) and DEL-03-06

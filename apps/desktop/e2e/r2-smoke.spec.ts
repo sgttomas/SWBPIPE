@@ -1,4 +1,4 @@
-import { selectCompactOption, expectNotOfferedByView } from "./workspace-driver";
+import { applyQueuedBatch, selectCompactOption, expectNotOfferedByView } from "./workspace-driver";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -867,7 +867,7 @@ test("R2 from-blank GUI journey authors the A12 rehearsal script", async ({ page
   await projectCommand(page, "new-blank");
   await confirmProjectUnits(page);
   await expect(page.getByTestId("local-project-message")).toContainText(
-    "Created blank local model document without fixture entities or external file copies."
+    "Created blank local model document without fixture entities, engineering values or external file copies."
   );
   await expect(page.getByTestId("app-menu-bar")).toBeVisible();
   await expectStatusChip(page, "status-pill-mechanics", "MODEL_INCOMPLETE", "Solver · Model incomplete");
@@ -920,7 +920,10 @@ test("R2 from-blank GUI journey authors the A12 rehearsal script", async ({ page
   await page.getByTestId("create-material-id").fill(material.id);
   await page.getByTestId("create-material-label").fill(material.label);
   await page.getByTestId("create-material-elastic").fill(String(material.elastic_modulus.value));
-  await page.getByTestId("create-material-shear").fill(String(material.shear_modulus.value));
+  // Cleanup C1: the blank is an exact-route document, whose material form asks for Poisson's ratio, not G. The
+  // rehearsal (a pressure-free record until C2 converts it) gives E and G; nu is the one they give, E/(2G) - 1.
+  await expect(page.getByTestId("create-material-shear")).toHaveCount(0);
+  await page.getByTestId("create-material-poisson").fill(String(material.elastic_modulus.value / (2 * material.shear_modulus.value) - 1));
   await page.getByTestId("create-material-provenance").fill(material.provenance);
   await page.getByTestId("queue-create-material-intent").click();
   await applyQueuedIntent(page, 1, 3, material.id);
@@ -983,8 +986,10 @@ test("R2 from-blank GUI journey authors the A12 rehearsal script", async ({ page
   await page.getByTestId("load-manager-create-load-kind").fill(loadCase.kind);
   await page.getByTestId("load-manager-create-load-status").fill(loadCase.status);
   await page.getByTestId("load-manager-create-load-provenance").fill(loadCase.provenance);
+  // On an exact-route document a new case is one batch (its create and its empty region list), applied once.
   await page.getByTestId("queue-create-load-case-intent").click();
-  await applyQueuedIntent(page, 4, 7, loadCase.id);
+  await applyQueuedBatch(page);
+  await expect(page.getByTestId("operation-apply-summary")).toContainText("0 queued; 7 applied");
 
   const primitive = stepPayload("create_primitive_load", "load:R2-L-100-FY");
   await openWorkspaceSection(page, "loads");
@@ -999,7 +1004,7 @@ test("R2 from-blank GUI journey authors the A12 rehearsal script", async ({ page
   await page.getByTestId("load-manager-create-primitive-magnitude").fill(String(primitive.magnitude.value));
   await page.getByTestId("load-manager-create-primitive-provenance").fill(primitive.provenance);
   await page.getByTestId("queue-create-primitive-intent").click();
-  await applyQueuedIntent(page, 5, 8, primitive.id);
+  await applyQueuedIntent(page, 4, 8, primitive.id);
 
   const combination = stepPayload("create_combination", "combination:R2-C-100");
   await openWorkspaceSection(page, "loads");
@@ -1012,7 +1017,7 @@ test("R2 from-blank GUI journey authors the A12 rehearsal script", async ({ page
   await page.getByTestId("load-manager-create-combination-provenance").fill(combination.provenance);
   await page.getByTestId("load-manager-create-combination-rationale").fill("A8 GUI replay of the A12 invented rehearsal.");
   await page.getByTestId("queue-create-combination-intent").click();
-  await applyQueuedIntent(page, 6, 9, combination.id);
+  await applyQueuedIntent(page, 5, 9, combination.id);
 
   await openWorkspaceSection(page, "loads");
   await expect(page.getByTestId("load-case-manager-summary")).toContainText(

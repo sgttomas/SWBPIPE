@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import { changeFormControl } from "../../test-support/workspaceTestControls";
 import type { EntityRef, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";

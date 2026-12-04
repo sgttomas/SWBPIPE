@@ -25,6 +25,7 @@
 // member is absent a contextual note states the default and the earlier behaviour; while
 // it is present a line names every pressurised case it does not include.
 import { useHandOver } from "../workspace/handOvers";
+import { SHEAR_MODEL_EXACT_NOTE } from "../../services/exactModelWords";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -61,8 +62,8 @@ export { SHEAR_MODEL_CHOICES, SHEAR_MODEL_LABEL };
 export const SHEAR_MODEL_UNSTATED = "Not included (Euler–Bernoulli). This document does not state a choice.";
 export const SHEAR_MODEL_NOTE =
   "Applies to every straight member, tee leg, valve, flange or other rigid component, and geometry-only bend; realized arcs stay Euler–Bernoulli. The shear factor is the energy-matched one for an annular section, and Poisson's ratio is E/(2G) − 1 from each case's moduli, not an entered value.";
-export const SHEAR_MODEL_EXACT_NOTE =
-  "This model's beam theory is set with its pressure profile: Loads › Analysis settings.";
+/** Where an exact-route document's beam theory is changed (words: exactModelWords). */
+export { SHEAR_MODEL_EXACT_NOTE };
 /** The one line a document with a pressure contract shows here: its theory as the contract states it (read by
  * `documentShearModel`), never the pressure-free setting, which such a document does not hold. */
 export function shearModelExactLine(theory: ShearModel | null): string {

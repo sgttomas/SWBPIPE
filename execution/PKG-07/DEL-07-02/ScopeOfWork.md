@@ -58,7 +58,7 @@ The tree and inspector show what the model document holds and collect what the u
 - **REQ-001** — The tree and tables let the user navigate lines, nodes, elements, components, supports, load cases, states and analysis runs. They hold no copy of the model: what they show is read from the model document (SOW-020; PRD FR-GUI-002).
 - **REQ-002** — Selecting an entity shows its editable typed properties, units, provenance, warnings and dependencies, for every property family of PRD §14.3 (SOW-021; PRD FR-GUI-003).
 - **REQ-003** — A unit-bearing value is shown and edited with its unit, and a value of the wrong dimension is refused with a finding that names the field.
-- **REQ-004** — A value that a solve or a rule check needs and the model lacks is shown as a finding on the entity that lacks it. Nothing in the tree, tables, inspector, run sheet or bulk change supplies it (PRD §5.5).
+- **REQ-004** — A value that a solve or a rule check needs and the model lacks is shown as a finding on the entity that lacks it. Nothing in the tree, tables, inspector, run sheet or bulk change supplies it, except a default DEL-07-03 REQ-010 admits, which the run sheet shows in its row and the person's Apply writes (PRD §5.5).
 - **REQ-005** — The source, provenance and redistribution or private status of materials, sections, components and rule-pack references are shown wherever those records are shown.
 - **REQ-006** — Every edit is a structured operation that the engine validates before it changes the model, applied on the user's Apply where it is made (a direct cell edit is applied by its Apply, by Enter, or by moving to another cell or out of the table; Escape cancels it), or queued for review when the user chooses to queue it. Selection, expansion, filters, drafts and focus are transient (PRD §5.3; decomposition AB-00-05).
 - **REQ-007** — A diagnostic shown on an entity keeps the class, severity, source and remediation it had in its envelope, and no text states or implies certification, approval or code compliance (PRD §21.2).
@@ -118,7 +118,7 @@ The tree and inspector show what the model document holds and collect what the u
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *Faster entry of a correct model.* Better is less time and fewer keystrokes to enter the reference system, measured by the walkthrough time, with 30 minutes as the aim. Speed is never bought by inferring, inheriting or defaulting an engineering value, by applying a change the user has not reviewed, or by weakening a refusal.
+- **AX-001** — *Faster entry of a correct model.* Better is less time and fewer keystrokes to enter the reference system, measured by the walkthrough time, with 30 minutes as the aim. Speed is never bought by inferring, inheriting or defaulting an engineering value beyond a default DEL-07-03 REQ-010 admits, by applying a change the user has not reviewed, or by weakening a refusal.
 - **AX-002** — *Missing stays visible.* Better is fewer places where an absent or unsourced value can pass unnoticed, measured by the stored members the surfaces do not show and the findings not reachable from their entity. A tidier screen never hides a finding or shows an absent value as a number.
 - **AX-003** — *Leave untouched data alone.* An edit changes what the user edited. Convenience in a form never justifies rewriting, normalizing or dropping a member the user did not touch.
 

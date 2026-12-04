@@ -12,7 +12,7 @@ import fixture from "../../../../fixtures/model_operations/agent_w9a_journey.jso
 import type { PreviewModel } from "../types";
 import { stampAgentOperations, ADMITTED_OPERATION_KINDS } from "./embeddedAgentSession";
 import { applyOperationBatch, validateOperationBatch } from "./operationBatchService";
-import { buildBlankLocalModelDocument } from "./projectService";
+import { buildBlankLocalModelDocument } from "../test-support/pressureFreeBlank";
 import { computeModelHash } from "./hashService";
 
 const routes = ["PF", "EX"] as const;

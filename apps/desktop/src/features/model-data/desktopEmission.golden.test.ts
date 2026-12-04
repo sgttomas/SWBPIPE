@@ -1,7 +1,7 @@
 // TP-PMM-GUIEMIT-001: the desktop
 // emission golden. Under a fixed clock this drives each authoring path through
 // the desktop's own intent builders and the wasm applier — the blank project
-// and the blank load/reference project; node, material, section, pipe,
+// (an exact-route document since cleanup C1); node, material, section, pipe,
 // support, load and combination creation; and every model-data slot (tags,
 // notes, provenance records, lines, assumptions and open issues, constraints,
 // equipment interfaces and a rule-pack reference) — and records each emitted
@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
-import { buildBlankLoadStateModelDocument, buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankModelDocument } from "../../services/projectService";
 import { applyModelOperation } from "../../services/operationService";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
@@ -86,9 +86,8 @@ async function emit(): Promise<Array<{ path: string; document: PreviewModel }>> 
   const entries: Array<{ path: string; document: PreviewModel }> = [];
   const record = (name: string, document: PreviewModel) => entries.push({ path: name, document: structuredClone(document) });
 
-  let model = buildBlankLocalModelDocument(FIXED_CLOCK);
+  let model = buildBlankModelDocument(FIXED_CLOCK);
   record("blank_project", model);
-  record("blank_load_reference_project", buildBlankLoadStateModelDocument(FIXED_CLOCK));
 
   // Nodes (viewport node creation).
   for (const [index, x] of [[1, "0"], [2, "3.2"], [3, "3.2"]] as const) {
@@ -99,7 +98,8 @@ async function emit(): Promise<Array<{ path: string; document: PreviewModel }>> 
 
   // Material and section (inspector creation).
   const { defaultMaterialDraft, buildCreateMaterialIntent, defaultSectionDraft, buildCreateSectionIntent, defaultSupportDraft, buildCreateSupportIntent } = inspectorAuthoringPaths;
-  const material = { ...defaultMaterialDraft(model, []), elasticModulus: "200000000000", shearModulus: "77000000000", thermalExpansion: "0.000012" };
+  // Cleanup C1: on the exact-route blank Create Material asks for E and Poisson's ratio; G is derived, not stored.
+  const material = { ...defaultMaterialDraft(model, []), elasticModulus: "200000000000", poissonRatio: "0.3", thermalExpansion: "0.000012" };
   model = await apply(model, buildCreateMaterialIntent(material, model, null));
   record("material_creation", model);
   const section = { ...defaultSectionDraft(model, []), outsideDiameter: "0.168", wallThickness: "0.007" };
@@ -111,7 +111,8 @@ async function emit(): Promise<Array<{ path: string; document: PreviewModel }>> 
     const draft = {
       startNodeId: from, endMode: "existing" as const, existingEndNodeId: to,
       newEnd: { id: "", label: "", x: "", y: "", z: "", coordinateUnit: "m", provenance: "" },
-      pipe: { id, label: `Pipe ${id}`, materialId: material.id, outsideDiameter: "0.168", wallThickness: "0.007", lengthUnit: "m",
+      // The route tool's corrosion allowance and mill tolerance, applied as prefilled (the product's default, 0).
+      pipe: { id, label: `Pipe ${id}`, materialId: material.id, outsideDiameter: "0.168", wallThickness: "0.007", corrosionAllowance: "0", millTolerance: "0", lengthUnit: "m",
         yReferenceX: "0", yReferenceY: "0", yReferenceZ: "1", provenance: "user_entered_local_preview" }
     };
     model = await apply(model, single(buildRouteSubmission(model, [], draft, 10, "passed")));
@@ -124,8 +125,9 @@ async function emit(): Promise<Array<{ path: string; document: PreviewModel }>> 
   record("support_creation", model);
 
   // Load case and a primitive load, then a combination (Load Case Manager).
-  const { defaultLoadCaseDraft, buildCreateLoadCaseIntent, defaultPrimitiveLoadDraft, buildCreatePrimitiveLoadIntent, defaultCombinationDraft, buildCreateCombinationIntent } = loadCaseAuthoringPaths;
-  model = await apply(model, buildCreateLoadCaseIntent({ model, draft: defaultLoadCaseDraft("load:L-1") }));
+  const { defaultLoadCaseDraft, buildCreateLoadCaseIntent, newExactLoadCaseBatch, defaultPrimitiveLoadDraft, buildCreatePrimitiveLoadIntent, defaultCombinationDraft, buildCreateCombinationIntent } = loadCaseAuthoringPaths;
+  // New case on an exact-route document: its create and its empty region list, one batch, applied in its order.
+  for (const operation of newExactLoadCaseBatch(buildCreateLoadCaseIntent({ model, draft: defaultLoadCaseDraft("load:L-1") })).operations) model = await apply(model, operation);
   model = await apply(model, buildCreatePrimitiveLoadIntent({ model, draft: { ...defaultPrimitiveLoadDraft(model, "load:L-1"), targetNode: "node:N-2" }, unitCatalogRoute: null }));
   record("load_creation", model);
   // The person enters the term: the draft proposes no case and no factor.
@@ -167,7 +169,8 @@ async function emit(): Promise<Array<{ path: string; document: PreviewModel }>> 
   model = await apply(model, await recordIntent(canonicalize, RECORD_FAMILIES.rulePackRef, "create", rulePackReferenceFromDocument(pack)));
   record("rule_pack_ref", model);
   // W-17: one library-applied entity (an E/ν record with no stored G inserted
-  // through the Library Manager's builder; public invented provenance).
+  // through the Library Manager's builder; public invented provenance). On the exact-route
+  // document no G is written (cleanup C1).
   model = await apply(model, (await buildMaterialInsert({
     model, document: INVENTED_MATERIAL_LIBRARY, recordId: "mat.invented.emission", newId: "material:library-emission", mode: "e_nu", catalog: EMISSION_CATALOG
   })).batch.operations[0]);
@@ -219,7 +222,7 @@ describe("TP-PMM-GUIEMIT-001 desktop emission golden", () => {
     const committed = readFileSync(GOLDEN, "utf8");
     expect(text === committed, "fresh emission differs from fixtures/model_document/desktop_emitted.json; regenerate with DESKTOP_EMISSION_UPDATE=1 and review the diff").toBe(true);
     expect(entries.map((entry) => entry.path)).toEqual([
-      "blank_project", "blank_load_reference_project", "node_creation", "material_creation", "section_creation",
+      "blank_project", "node_creation", "material_creation", "section_creation",
       "pipe_creation", "support_creation", "load_creation", "combination_creation", "project_tags_and_notes",
       "entity_tags_and_notes", "provenance_records", "line", "assumptions_and_open_issues",
       "constraints_and_equipment_interfaces", "rule_pack_ref", "library_material_insert", "reducer_eccentric_offset"

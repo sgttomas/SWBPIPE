@@ -10,6 +10,8 @@
 // stored record, or derived by a stated rule (ids, labels, readouts).
 import { convertDisplayQuantities, type DisplayQuantityRequest } from "../../../services/displayQuantityService";
 import { trimLikeRust } from "../../../services/rustTrim";
+import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
+import { CORROSION_ALLOWANCE_SHEET_REFUSAL, MILL_TOLERANCE_SHEET_REFUSAL } from "../../../services/exactModelWords";
 import type { PreviewModel } from "../../../types";
 import type { ComponentDraft } from "../../component-creation/componentIntent";
 import { SIF_PAIR_REFUSAL, directionalPair } from "../../bend-authoring/BendAuthoringForms";
@@ -47,6 +49,12 @@ export const QUANTITY_COLUMNS: Readonly<Record<QuantityColumn, { label: string; 
 export const OPTIONAL_SECTION_COLUMNS = [
   "insulationThickness", "insulationDensity", "contentsDensity", "materialDensity", "millTolerance", "corrosionAllowance",
 ] as const satisfies readonly QuantityColumn[];
+/** The section members an exact-route document's pipe carries from the product's default (cleanup C1). */
+export const SECTION_ALLOWANCE_COLUMNS = ["millTolerance", "corrosionAllowance"] as const satisfies readonly QuantityColumn[];
+export type SectionAllowanceColumn = typeof SECTION_ALLOWANCE_COLUMNS[number];
+const SECTION_ALLOWANCE_REFUSALS: Record<SectionAllowanceColumn, string> = {
+  millTolerance: MILL_TOLERANCE_SHEET_REFUSAL, corrosionAllowance: CORROSION_ALLOWANCE_SHEET_REFUSAL,
+};
 /** §2.1 The cells that inherit. */
 export const INHERITING_CELLS = ["section", "od", "wall", "material", "conditionSet", "orientation", ...OPTIONAL_SECTION_COLUMNS, "bendRadius"] as const;
 export type InheritingCell = typeof INHERITING_CELLS[number];
@@ -152,6 +160,9 @@ export type CellOrigin =
   | { kind: "inherited"; row: number }
   | { kind: "stored"; pipe: string }
   | { kind: "derived"; rule: string }
+  /** Cleanup C1: the product's default (zero) for a pipe's corrosion allowance and mill tolerance on an
+   * exact-route document, shown in the cell and written by the person's Apply (DEL-07-03 REQ-010). */
+  | { kind: "default" }
   | { kind: "blank" };
 /** A resolved cell. `absent` marks an optional member ended by `-`. */
 export type ResolvedCell<T> = { value?: T; absent?: true; origin: CellOrigin; error?: RunSheetFinding };
@@ -176,7 +187,7 @@ export type RunSheetRule =
   | "no-current-node" | "zero-length" | "below-resolution" | "both-forms" | "coincident" | "near-coincident"
   | "missing-material" | "missing-section" | "missing-orientation" | "parallel-orientation" | "invalid-code"
   | "increment-not-number" | "quantity-without-unit" | "quantity-not-number" | "support" | "bend" | "ids"
-  | "component" | "unknown-node" | "source" | "length-unit" | "numbering" | "incomplete" | "condition-set";
+  | "component" | "unknown-node" | "source" | "length-unit" | "numbering" | "incomplete" | "condition-set" | "section-allowance";
 export type RunSheetFinding = { rule: RunSheetRule; message: string; column?: string; detail?: string };
 
 export type BendIds = { start: string; end: string; arc: string; component: string };
@@ -532,6 +543,7 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
   const numberingFinding = numberingProblem(numbering);
   if (numberingFinding) blockers.push({ rule: "numbering", message: numberingFinding });
 
+  const exactRoute = isExactPressureContract(model);
   const columnUnit = (column: QuantityColumn): string =>
     text(input.columnUnits?.[column]) || text(model.project?.units?.[QUANTITY_COLUMNS[column].dimension]);
   const storedNodes = new Map(model.nodes.map((node) => [node.id, node]));
@@ -643,6 +655,40 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
     for (const column of OPTIONAL_SECTION_COLUMNS) {
       const typed = quantity(column, true);
       if (typed) cells[column] = typed;
+    }
+    // Cleanup C1: on an exact-route document a pipe's corrosion allowance and mill tolerance start at the product's
+    // default, zero in the column's unit, wherever the sheet has no value for them; a typed value replaces it. They
+    // are never zeroed and never absent by the person's hand: `-`, or a cell the person cleared with nothing above it
+    // (no value but a draft row's default), is refused on the row that holds it, a starting F or P row included, since
+    // those rows carry their values down (PR 703 rounds one and two). A cleared cell under a value takes that value; a
+    // default on an applied row is a value, the one its pipe holds. Text the cell does not accept (`2mm`, or a value
+    // with no column unit) keeps the parse error a pipe row shows, and is refused on the row that holds it too: a
+    // blank cell below takes no value from it, so it would otherwise reach the next pipe as the default (PR 703 round
+    // three).
+    if (exactRoute) {
+      const appliedPipe = text(raw.storedPipeId);
+      for (const column of SECTION_ALLOWANCE_COLUMNS) {
+        const typed = enteredValue(column);
+        const cleared = accepts && raw[column] !== undefined && !typed;
+        const nothingAbove = cells[column].value === undefined || cells[column].origin.kind === "default";
+        if (typed === "-" || (cleared && nothingAbove)) {
+          const label = QUANTITY_COLUMNS[column].label;
+          const error: RunSheetFinding = { rule: "section-allowance", column: label, message: SECTION_ALLOWANCE_REFUSALS[column] };
+          cells[column] = { origin: { kind: "entered" }, error };
+          // A pipe row gathers its section cells' errors below; any other row that accepts the cell refuses it here.
+          if (!isPipeRowKind(kind)) refusals.push(error);
+          continue;
+        }
+        const cell = cells[column];
+        if (cell.error) {
+          if (!isPipeRowKind(kind)) refusals.push(cell.error);
+          continue;
+        }
+        const unit = columnUnit(column);
+        const origin: CellOrigin = appliedPipe ? { kind: "stored", pipe: appliedPipe } : { kind: "default" };
+        if (cell.value === undefined && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin };
+        else if (appliedPipe && cell.origin.kind === "default") cells[column] = { ...cell, origin };
+      }
     }
     const materialTyped = enteredValue("material");
     if (materialTyped) cells.material = { value: materialTyped, origin: { kind: "entered" } };

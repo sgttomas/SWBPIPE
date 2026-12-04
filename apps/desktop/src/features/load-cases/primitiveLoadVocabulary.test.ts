@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import type { PreviewModel } from "../../types";
 import {
   defaultPrimitiveLoadDirection,

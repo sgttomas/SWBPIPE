@@ -3,8 +3,8 @@ import {
   PROJECT_UNIT_KEYS,
   SI_PROJECT_UNITS,
   US_CUSTOMARY_PROJECT_UNITS,
-  buildBlankLoadStateModelDocument,
-  buildBlankLocalModelDocument,
+  BLANK_PRESSURE_CONTRACT,
+  buildBlankModelDocument,
   type ProjectUnitMap
 } from "../../services/projectService";
 import { convertDisplayQuantities } from "../../services/displayQuantityService";
@@ -38,22 +38,23 @@ const PREVIEW: UnitCatalogRoute = { route: "unavailable_browser_preview", diagno
 const SIX_KEY_BLANK_SHA256 = "ed3a25c9c76a62b483a8d264644ad3c3f284d232bf753fbec78b5e56424841e0";
 
 function withUnits(units: Record<string, string>): PreviewModel {
-  const model = buildBlankLocalModelDocument(AT);
+  const model = buildBlankModelDocument(AT);
   model.project.units = units;
   return model;
 }
 
 describe("blank builders take a project unit map", () => {
   it("default to SI: today's six-key set plus angle rad, and nothing else changes", async () => {
-    const blank = buildBlankLocalModelDocument(AT);
+    const blank = buildBlankModelDocument(AT);
     expect(blank.project.units).toEqual({ length: "m", force: "N", moment: "N*m", pressure: "Pa", stress: "Pa", temperature: "degC", angle: "rad" });
-    expect(buildBlankLocalModelDocument(AT, SI_PROJECT_UNITS)).toEqual(blank);
-    // The blank states its shear model (timoshenko_annulus_energy_v1), and its diagnostic says so; the
-    // historical controls predate that record, that message and angle, so they are given the former ones.
-    expect(blank.model_settings).toEqual({ shear_model: "timoshenko_annulus_energy_v1" });
+    expect(buildBlankModelDocument(AT, SI_PROJECT_UNITS)).toEqual(blank);
+    // The blank is an exact-route document whose contract states its shear model (cleanup C1), and its
+    // diagnostic says where it is changed; the historical controls predate that contract, that message and
+    // angle, so they are given the former ones. Nothing else differs from the former blank.
+    expect(blank.pressure_contract).toEqual(BLANK_PRESSURE_CONTRACT);
     const withoutAngle = structuredClone(blank);
     delete withoutAngle.project.units.angle;
-    delete withoutAngle.model_settings;
+    delete withoutAngle.pressure_contract;
     for (const diagnostic of withoutAngle.diagnostics)
       diagnostic.message = "Blank local model document is intentionally incomplete; no fixture entities, hidden loads, or engineering defaults were inserted.";
     // S1 changes only the current model token; the frozen 0.8.0 control
@@ -64,8 +65,8 @@ describe("blank builders take a project unit map", () => {
 
   it("give exactly the seven keys, each a canonical catalog symbol for its dimension, for each preset", () => {
     for (const preset of PROJECT_UNIT_PRESETS) {
-      for (const build of [buildBlankLocalModelDocument, buildBlankLoadStateModelDocument]) {
-        const units = build(AT, preset.units).project.units;
+      {
+        const units = buildBlankModelDocument(AT, preset.units).project.units;
         expect(Object.keys(units).sort()).toEqual([...PROJECT_UNIT_KEYS].sort());
         for (const key of PROJECT_UNIT_KEYS) {
           expect(canonicalCatalogEntry(CATALOG.catalog, units[key], PROJECT_UNIT_DIMENSIONS[key]), `${preset.id} ${key}=${units[key]}`).not.toBeNull();
@@ -79,9 +80,9 @@ describe("blank builders take a project unit map", () => {
 
   it("write a custom map as given and refuse an incomplete one", () => {
     const custom: ProjectUnitMap = { ...SI_PROJECT_UNITS, length: "mm", pressure: "MPa", stress: "MPa" };
-    expect(buildBlankLoadStateModelDocument(AT, custom).project.units).toEqual(custom);
+    expect(buildBlankModelDocument(AT, custom).project.units).toEqual(custom);
     const incomplete = { ...SI_PROJECT_UNITS, angle: "" };
-    expect(() => buildBlankLocalModelDocument(AT, incomplete)).toThrow("PROJECT-UNITS-INCOMPLETE: a new project needs project.units.angle");
+    expect(() => buildBlankModelDocument(AT, incomplete)).toThrow("PROJECT-UNITS-INCOMPLETE: a new project needs project.units.angle");
   });
 
   it("name the preset a map matches, else Custom", () => {

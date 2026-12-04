@@ -183,7 +183,7 @@ test("after New Blank's Create, the blank's id is read only once the blank has r
   // The create is still in flight: the tree shows the previous project.
   await new Promise((resolve) => setTimeout(resolve, 300));
   // The create's status line can be seen before the tree's next paint.
-  status.textContent = "Created blank local model document without fixture entities or external file copies.";
+  status.textContent = "Created blank local model document without fixture entities, engineering values or external file copies.";
   await new Promise((resolve) => setTimeout(resolve, 300));
   projectRows.splice(0, projectRows.length, blank);
   assert.equal(await waited, blank);

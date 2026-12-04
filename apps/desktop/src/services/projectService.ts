@@ -4,6 +4,7 @@ import { invokeWithIngress, type IngressOptions } from "./nativeIngress";
 import { computeProjectEnvelopeHash } from "./hashService";
 import { MODEL_SCHEMA_VERSION, RETIRED_MODEL_SCHEMA_VERSIONS, RETIRED_PROJECT_RUNS_NOTE } from "./modelSchemaVersion";
 import { loadWasmEngine } from "./wasmEngine/loadWasmEngine";
+import { BLANK_CREATED_MESSAGE, BLANK_PROJECT_MESSAGE, BLANK_PROJECT_NAME } from "./exactModelWords";
 import { modelDocumentSlotValidation, projectUnitsShapeRefusal } from "../features/model-file/modelDocumentShape";
 import type {
   AgentProposal,
@@ -446,13 +447,18 @@ export const US_CUSTOMARY_PROJECT_UNITS: Readonly<ProjectUnitMap> = Object.freez
   length: "in", force: "lbf", moment: "lbf*in", pressure: "psi", stress: "psi", temperature: "degF", angle: "deg"
 });
 
-/** The blank's one diagnostic. It names the one engineering setting a blank states, its shear model. */
-export const BLANK_PROJECT_MESSAGE =
-  "Blank local model document is intentionally incomplete; no fixture entities, hidden loads or engineering values were inserted. Its one stated setting is shear deformation in straight members, included (Timoshenko), which the person can change.";
-/** The shear model a new pressure-free document states (owner D-6). */
-export const NEW_DOCUMENT_SHEAR_MODEL = "timoshenko_annulus_energy_v1";
+/** The blank's one diagnostic and its create message (one place for both: exactModelWords). */
+export { BLANK_PROJECT_MESSAGE, BLANK_CREATED_MESSAGE };
+/** The pressure contract a new document states: the current exact contract, with shear deformation in
+ * straight members included (Timoshenko, owner D-6), which Loads › Analysis settings changes. */
+export const BLANK_PRESSURE_CONTRACT = { version: "3.0.0", mode: "exact_pressure_v3", shear_model: "timoshenko_annulus_energy_v1" } as const;
 
-export function buildBlankLocalModelDocument(
+/** The one blank (cleanup C1): an ordinary exact-route document, the current model version with the exact
+ * pressure contract and no engineering content. It carries no `model_settings.shear_model` (the contract
+ * states the shear model) and no `reference_configurations` (it is not a load/reference-state document until
+ * the person adds one). What the exact route asks of its content is asked where that content is made: a
+ * material's Poisson's ratio, a pipe's corrosion allowance and each case's pressure regions. */
+export function buildBlankModelDocument(
   createdAt: Date = new Date(),
   units: Readonly<ProjectUnitMap> = SI_PROJECT_UNITS
 ): PreviewModel {
@@ -461,6 +467,7 @@ export function buildBlankLocalModelDocument(
   const projectId = `project:blank-local-${token}`;
   return {
     schema_version: MODEL_SCHEMA_VERSION,
+    pressure_contract: { ...BLANK_PRESSURE_CONTRACT },
     document_kind: "openpipestress.product_preview.model",
     data_boundary: {
       public_examples_policy: "blank_user_created_local_document_no_bundled_engineering_values",
@@ -470,7 +477,7 @@ export function buildBlankLocalModelDocument(
     },
     project: {
       id: projectId,
-      name: "Blank Local Model",
+      name: BLANK_PROJECT_NAME,
       description:
         "User-created local blank model document. Add explicit nodes, pipe runs, supports, materials, loads, and combinations through structured editors before solving.",
       units: Object.fromEntries(PROJECT_UNIT_KEYS.map((key) => {
@@ -484,10 +491,6 @@ export function buildBlankLocalModelDocument(
       rule_check: "RULE_INPUTS_INCOMPLETE",
       professional_acceptance: "NOT_PROVIDED"
     },
-    // A new document states shear deformation in straight members as included (owner D-6):
-    // Timoshenko, which Model settings changes. A document that states no choice reads as
-    // Euler–Bernoulli; nothing writes this into an existing document.
-    model_settings: { shear_model: NEW_DOCUMENT_SHEAR_MODEL },
     materials: [],
     sections: [],
     nodes: [],
@@ -506,32 +509,6 @@ export function buildBlankLocalModelDocument(
         message: BLANK_PROJECT_MESSAGE
       }
     ]
-  };
-}
-
-/** T1 WP3 (D3): a blank document for load/reference-state work, beside the unchanged
- * blank path. B7b: it is the current model version with the exact contract the load/reference-state
- * group requires, the current 3.0.0/exact_pressure_v3 (since T4-U8 with the authoring
- * default timoshenko_annulus_energy_v1, D-6/O3), and an empty
- * reference-configuration list; it carries no materials, sections, cases or reference
- * values, and no document is upgraded to produce it. */
-export const BLANK_LOAD_STATE_MODEL_SCHEMA_VERSION = MODEL_SCHEMA_VERSION;
-export const BLANK_LOAD_STATE_PRESSURE_CONTRACT = { version: "3.0.0", mode: "exact_pressure_v3", shear_model: "timoshenko_annulus_energy_v1" } as const;
-export function buildBlankLoadStateModelDocument(
-  createdAt: Date = new Date(),
-  units: Readonly<ProjectUnitMap> = SI_PROJECT_UNITS
-): PreviewModel {
-  // The exact contract holds this document's shear model (the authoring default), so the
-  // pressure-free selection is not carried: no document holds both.
-  const { schema_version: blankVersion, model_settings: freeSelection, ...blank } = buildBlankLocalModelDocument(createdAt, units);
-  void blankVersion;
-  void freeSelection;
-  return {
-    schema_version: BLANK_LOAD_STATE_MODEL_SCHEMA_VERSION,
-    pressure_contract: { ...BLANK_LOAD_STATE_PRESSURE_CONTRACT },
-    reference_configurations: [],
-    ...blank,
-    project: { ...blank.project, name: `Blank Local Load/reference Model ${MODEL_SCHEMA_VERSION}` }
   };
 }
 

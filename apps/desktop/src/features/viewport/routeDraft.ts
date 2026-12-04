@@ -27,6 +27,10 @@ export type RouteDraft = {
     materialId: string;
     outsideDiameter: string;
     wallThickness: string;
+    /** On an exact-route document (cleanup C1) the pipe's corrosion allowance and mill tolerance, in the pipe's
+     * length unit, prefilled with 0 and written as the person leaves them; absent on any other document. */
+    corrosionAllowance?: string;
+    millTolerance?: string;
     lengthUnit: string;
     yReferenceX: string;
     yReferenceY: string;
@@ -457,6 +461,14 @@ function createNodeIntent(
   });
 }
 
+/** An entered quantity's value: its number, or the text as entered ("TBD" when blank) for the engine to refuse. */
+function enteredQuantityValue(raw: string): number | string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "TBD";
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : trimmed;
+}
+
 function connectPipeIntent(draft: RouteDraft, sequence: number, unitValidation: string): EditorOperationIntent {
   const id = draft.pipe.id.trim();
   const unit = draft.pipe.lengthUnit.trim();
@@ -476,7 +488,10 @@ function connectPipeIntent(draft: RouteDraft, sequence: number, unitValidation: 
       to: routeEndNodeId(draft),
       section: {
         outside_diameter: { value: Number(draft.pipe.outsideDiameter), unit },
-        wall_thickness: { value: Number(draft.pipe.wallThickness), unit }
+        wall_thickness: { value: Number(draft.pipe.wallThickness), unit },
+        // A blank entry is sent as entered ("TBD"), which the engine refuses by name; it never becomes zero.
+        ...(draft.pipe.millTolerance === undefined ? {} : { mill_tolerance: { value: enteredQuantityValue(draft.pipe.millTolerance), unit } }),
+        ...(draft.pipe.corrosionAllowance === undefined ? {} : { corrosion_allowance: { value: enteredQuantityValue(draft.pipe.corrosionAllowance), unit } })
       },
       material: draft.pipe.materialId.trim(),
       y_reference: {

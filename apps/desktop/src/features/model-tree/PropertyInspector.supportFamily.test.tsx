@@ -5,7 +5,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import { changeFormControl, compactOptionRecords, expectFormControlValue } from "../../test-support/workspaceTestControls";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { DisplayUnitsProvider } from "../display-units";

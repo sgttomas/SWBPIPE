@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { ProjectUnitsSection } from "./ProjectUnitsSection";
 
