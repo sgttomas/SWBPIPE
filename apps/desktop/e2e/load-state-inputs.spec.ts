@@ -255,8 +255,15 @@ test("blank load/reference model: author support motion, a thermal state and a m
   await selectCompactOption(inspector.getByTestId("editor-intent-field"), "section.corrosion_allowance.value");
   await inspector.getByTestId("editor-intent-value").fill("0");
   await inspector.getByTestId("apply-editor-intent-inline").click();
+  // The silent Apply (PR 693, DEL-07-11 REQ-002): an Inspector Apply that applies closes its task and says nothing at
+  // the Inspector; the Review panel keeps a line only for a change it lists. The applied change is the ledger's newest
+  // receipt, under its operation id.
+  await expect(inspector.getByTestId("inspector-task-empty")).toBeVisible();
+  await expect(inspector.getByTestId("inspector-apply-outcome")).toHaveCount(0);
   await openWorkspaceSection(page, "operations");
-  await expect(page.getByTestId("operation-apply-message")).toContainText("Applied op:editor-intent-pipe-pipe:WP3-section.corrosion_allowance.value");
+  const appliedReceipt = page.getByTestId("operation-applied-ledger").locator('[data-testid^="applied-operation-applied-"]').first();
+  await expect(appliedReceipt.locator("strong")).toHaveText("op:editor-intent-pipe-pipe:WP3-section.corrosion_allowance.value");
+  await expect(appliedReceipt.locator('[data-testid^="applied-operation-route-"]')).toContainText("Applied through local_wasm_engine");
   await closeWorkspacePanels(page);
   // LOAD_STATE_MATERIAL_BASIS_REQUIRED (a later stage, met once the two above clear): the
   // element state's material needs the explicit homogeneous_isotropic_E_nu_v1 basis. The
