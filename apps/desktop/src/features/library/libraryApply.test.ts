@@ -591,4 +591,30 @@ describe("material insert on an exact-route document", () => {
     await expect(buildMaterialInsert({ model, document: materialLibrary([E(), G()]), recordId: "mat.invented.steel", newId: "material:ex", mode: "e_nu", catalog }))
       .rejects.toThrow("E/ν mode needs poisson_ratio (ν), and the record has none. Choose a record that provides ν, or enter the material's E and ν in Create Material.");
   });
+
+  // PR 703 round three (Astra's 3): the route derives G from E and ν when it solves, so a ν it does not admit is
+  // refused before the plan is shown, with the refusal a record without G got before this PR; G is not stored.
+  const NU_HALF = () => property("poisson_ratio", 0.5, "unit:one");
+  const NOT_DERIVABLE = "LIBRARY-APPLY-MEMBER-MISSING: G cannot be derived from E and ν (E/ν requires finite E > 0 and -1 < ν < 0.5). Check the record's E and ν values, or choose a record that provides G.";
+
+  it.each([["without G", () => [E(), NU_HALF()]], ["with a stored G", () => [E(), NU_HALF(), G()]]])(
+    "refuses to insert a record %s whose ν is 0.5, before the plan is shown", async (_case, properties) => {
+      const model = await exactBlank();
+      await expect(buildMaterialInsert({ model, document: materialLibrary(properties()), recordId: "mat.invented.steel", newId: "material:ex", mode: "e_nu", catalog }))
+        .rejects.toThrow(NOT_DERIVABLE);
+    });
+
+  it("refuses to apply a record whose ν is 0.5 onto a material, and applies the corrected record through the engine", async () => {
+    const model = await exactBlank();
+    model.materials = [{ id: "material:C1", label: "Invented", constitutive_basis: "homogeneous_isotropic_E_nu_v1",
+      elastic_modulus: { value: 200, unit: "GPa" }, poisson_ratio: { value: 0.3, unit: "1" }, provenance: "invented" }];
+    await expect(buildMaterialApply({ model, document: materialLibrary([E(), NU_HALF()]), recordId: "mat.invented.steel", targetId: "material:C1", mode: "e_nu", replace: "all", catalog }))
+      .rejects.toThrow(NOT_DERIVABLE);
+    const corrected = materialLibrary([E(), property("poisson_ratio", 0.49, "unit:one")]);
+    const next = await apply(model, await buildMaterialApply({ model, document: corrected, recordId: "mat.invented.steel", targetId: "material:C1", mode: "e_nu", replace: "all", catalog }));
+    const material = next.materials!.find((item) => item.id === "material:C1")!;
+    expect(material.elastic_modulus).toEqual({ value: 2.0e11, unit: "Pa" });
+    expect(material.poisson_ratio).toEqual({ value: 0.49, unit: "1" });
+    expect(material.shear_modulus).toBeUndefined();
+  });
 });

@@ -391,7 +391,19 @@ function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: Materi
     members.constitutive_basis = "homogeneous_isotropic_E_nu_v1";
     members.poisson_ratio = nu!.value;
     used.push(nu!);
+    const eValue = e!.value as { value: number; unit: string };
+    const nuValue = (nu!.value as { value: number }).value;
+    // The applier's derivation, bit for bit the exact route's: E in Pa
+    // through the unit catalog, then E / (2 × (1 + ν)); stored in Pa.
+    const deriveG = () => {
+      const derived = JSON.parse(derivedG(eValue.value, eValue.unit, nuValue)) as { value?: number; unit?: string; error?: string };
+      if (derived.error || derived.value === undefined) refuse("LIBRARY-APPLY-MEMBER-MISSING", `G cannot be derived from E and ν (${derived.error ?? "no value"}). Check the record's E and ν values, or choose a record that provides G.`);
+      return derived.value!;
+    };
     if (exact) {
+      // The route derives G from this pair when it solves, so the pair is checked here, before the plan is shown, by
+      // the same derivation the pressure-free branch stores; its value is not stored (PR 703 round three).
+      deriveG();
       if (g || storedG) notes.push(LIBRARY_G_NOT_COPIED);
     } else if (g) {
       // A stored G is used as stored and never overwritten.
@@ -401,13 +413,7 @@ function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: Materi
     } else {
       // The record stores a G it cannot copy: G is never derived in its place.
       if (storedG) refuse("LIBRARY-APPLY-MEMBER-BLOCKED", `The record stores G but it cannot be copied (${describeStored(storedG)}), and G is never derived when the record stores one. Fix or re-import the record's G, or choose a different record.`);
-      const eValue = e!.value as { value: number; unit: string };
-      const nuValue = (nu!.value as { value: number }).value;
-      // The applier's derivation, bit for bit the exact route's: E in Pa
-      // through the unit catalog, then E / (2 × (1 + ν)); stored in Pa.
-      const derived = JSON.parse(derivedG(eValue.value, eValue.unit, nuValue)) as { value?: number; unit?: string; error?: string };
-      if (derived.error || derived.value === undefined) refuse("LIBRARY-APPLY-MEMBER-MISSING", `G cannot be derived from E and ν (${derived.error ?? "no value"}). Check the record's E and ν values, or choose a record that provides G.`);
-      members.shear_modulus = { value: derived.value, unit: "Pa" };
+      members.shear_modulus = { value: deriveG(), unit: "Pa" };
       notes.push(
         `shear_modulus: derived from E and ν (isotropic), G = E/(2(1+ν)) with E in Pa, from elastic_modulus ${e!.source} ` +
           `(${eValue.value} ${eValue.unit}) and poisson_ratio ${nu!.source} (${nuValue} 1).`
