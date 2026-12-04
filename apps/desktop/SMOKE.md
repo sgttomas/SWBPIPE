@@ -153,11 +153,11 @@ Open the Vite URL printed by the command, normally
 27. Confirm the model context selects `pipe:P-130` and the property inspector
    (`aria-label="Property inspector"`) shows `Tie-in rise`.
 28. Knowledge renders `data-testid="knowledge-panel"` and includes computed
-   context for `result:loadcase:load-L-200:disp:node-N-140` (the largest
-   displacement) and `result:force:pipe-P-120:axial`.
+   context for `result:disp:node-N-140` and
+   `result:force:pipe-P-120:axial`.
 29. Report packet renders `data-testid="report-panel"` and
    `data-testid="report-packet-body"` with selected result refs including
-   `result:loadcase:load-L-200:disp:node-N-140`, `result:force:pipe-P-120:axial`, and
+   `result:disp:node-N-140`, `result:force:pipe-P-120:axial`, and
    `result:force:pipe-P-120:axial:end-j`,
    `result:force:pipe-P-120:midspan:axial`,
    `result:force:pipe-P-120:quarter-1:shear-y`,
