@@ -1983,9 +1983,9 @@ fn the_review_r7_repro_in_scratch_copies() {
     }
 }
 
-/// Code review r7 at #1682: the consumers' in-repository build scripts are
-/// `src-tauri`'s, pinned, and `product_physics`'s, whose package depends on
-/// no reporting crate; a build script in a package that depends on one is a
+/// Code review r7 at #1682: the consumers' only in-repository build script is
+/// `src-tauri`'s, pinned (`product_physics`'s left with the retained route,
+/// R-1); a build script in a package that depends on a reporting crate is a
 /// finding, on scratch packages Cargo reads.
 #[test]
 fn the_in_repository_build_scripts_are_known() {
@@ -1995,7 +1995,7 @@ fn the_in_repository_build_scripts_are_known() {
     let consumers: Vec<std::path::PathBuf> = CONSUMERS.iter().map(|(_, manifest, _)| project.join(manifest)).collect();
     let scripts = in_repo_build_scripts(&consumers, &expected).unwrap();
     let found: BTreeSet<(String, bool)> = scripts.iter().map(|script| (script.package.clone(), script.reaches_reporting)).collect();
-    assert_eq!(found, BTreeSet::from([("openpipestress-desktop".to_string(), true), ("open_pipe_stress_product_physics".to_string(), false)]), "{scripts:#?}");
+    assert_eq!(found, BTreeSet::from([("openpipestress-desktop".to_string(), true)]), "{scripts:#?}");
     let shell = std::fs::canonicalize(project.join(CONSUMERS[0].1)).unwrap();
     assert!(build_script_findings(&scripts, &shell).is_empty());
     // A consumer whose path dependency runs a build script and depends on
