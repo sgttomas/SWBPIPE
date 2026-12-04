@@ -25,11 +25,13 @@ export function derivedShearModulus(elasticModulus: number, poissonRatio: number
 }
 
 /** The line a form shows under E and ν: the derived G with E's unit once E (a value and its unit) and ν are entered,
- * else that it will be. */
-export function derivedShearModulusText(elasticModulusText: string, poissonRatioText: string, unit: string): string {
+ * else that it will be. A form whose ν has its own unit field passes that unit: ν is a pure number, so G is derived
+ * only while it is "1" (PR 703 round three); a form whose ν unit is fixed at 1 passes none. */
+export function derivedShearModulusText(elasticModulusText: string, poissonRatioText: string, unit: string, poissonRatioUnit?: string): string {
   const e = Number(elasticModulusText.trim());
   const nu = enteredPoissonRatio(poissonRatioText);
-  if (!elasticModulusText.trim() || !Number.isFinite(e) || e <= 0 || nu === null || !unit.trim()) return DERIVED_SHEAR_MODULUS_PENDING;
+  const nuUnitAdmitted = poissonRatioUnit === undefined || poissonRatioUnit.trim() === "1";
+  if (!elasticModulusText.trim() || !Number.isFinite(e) || e <= 0 || nu === null || !nuUnitAdmitted || !unit.trim()) return DERIVED_SHEAR_MODULUS_PENDING;
   return derivedShearModulusLine(`${shownNumber(derivedShearModulus(e, nu))} ${unit.trim()}`);
 }
 

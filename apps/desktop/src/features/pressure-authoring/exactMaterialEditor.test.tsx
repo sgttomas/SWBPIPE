@@ -1,8 +1,8 @@
 // Cleanup C1 (PR 703 round one, Astra's finding 4): the alternate exact-material editor ("Create explicit E/nu
 // material", whose inputs also serve the Inspector's constitutive editor) uses the ruled C8 sentences: the derived-G
 // line, the pending line and the Poisson's ratio refusal, shown exactly, without "Error:"; a ν given a unit other than
-// 1 is refused in place, before queueing; the derived line waits for E's unit (PR 703 round two). Every value is
-// invented test input.
+// 1 is refused in place, before queueing; the derived line waits for E's unit (PR 703 round two) and for ν's unit to
+// be 1 (round three). Every value is invented test input.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBlankModelDocument } from "../../services/projectService";
@@ -50,6 +50,17 @@ describe("the alternate exact-material editor", () => {
     change("Elastic modulus E unit", "GPa");
     expect(details).toHaveTextContent("Shear modulus G = E / (2(1 + ν)): 80 GPa, derived from E and ν; not entered.");
   });
+
+  // PR 703 round three (Astra's 2; Gemini): ν is a pure number, so no G is shown for a ν whose unit is not 1; the form
+  // refuses that pair on Queue, and the line does not report a value for it meanwhile.
+  it.each([["no unit", ""], ["a stress unit", "MPa"]])("keeps the pending line while ν has %s, and derives G once it is 1", (_case, unit) => {
+    const { change } = mountForm();
+    change("Elastic modulus E value", "200"); change("Elastic modulus E unit", "GPa");
+    change("Poisson ratio nu value", "0.25"); change("Poisson ratio nu unit", unit);
+    expect(screen.getByTestId("exact-material-derived-shear").textContent).toBe(DERIVED_SHEAR_MODULUS_PENDING);
+    change("Poisson ratio nu unit", "1");
+    expect(screen.getByTestId("exact-material-derived-shear").textContent).toBe("Shear modulus G = E / (2(1 + ν)): 80 GPa, derived from E and ν; not entered.");
+  });
 });
 
 describe("the Inspector's constitutive editor for an exact-route material", () => {
@@ -72,6 +83,14 @@ describe("the Inspector's constitutive editor for an exact-route material", () =
       await waitFor(() => expect(section.parentElement!.querySelector('[role="alert"]')?.textContent).toBe(POISSON_RATIO_REFUSAL));
       expect(queue).not.toHaveBeenCalled();
     });
+
+  it.each([["no unit", ""], ["a stress unit", "MPa"]])("keeps the pending line while ν has %s (PR 703 round three)", (_case, unit) => {
+    const { change } = mountEditor();
+    change("Elastic modulus E value", "200"); change("Poisson ratio nu value", "0.25"); change("Poisson ratio nu unit", unit);
+    expect(screen.getByTestId("exact-material-derived-shear").textContent).toBe(DERIVED_SHEAR_MODULUS_PENDING);
+    change("Poisson ratio nu unit", "1");
+    expect(screen.getByTestId("exact-material-derived-shear").textContent).toBe("Shear modulus G = E / (2(1 + ν)): 80 GPa, derived from E and ν; not entered.");
+  });
 
   it("keeps the pending line once E's unit is cleared", () => {
     const { change } = mountEditor();

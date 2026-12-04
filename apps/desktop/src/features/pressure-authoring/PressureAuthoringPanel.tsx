@@ -47,7 +47,7 @@ function MaterialInputs({ draft, update }: { draft: DraftRecord; update: (key: s
     <TextField label="Constitutive basis" value={draft.constitutive_basis} choices={["homogeneous_isotropic_E_nu_v1"]} onChange={v => update("constitutive_basis", v)} />
     <QuantityField label="Elastic modulus E" dimension="stress" value={draft.elastic_modulus} onChange={v => update("elastic_modulus", v)} />
     <QuantityField label="Poisson ratio nu" dimension="dimensionless; unit 1; -1 < nu < 0.5" value={draft.poisson_ratio} onChange={v => update("poisson_ratio", v)} />
-    <p data-testid="exact-material-derived-shear">{derivedShearModulusText(enteredText(record(draft.elastic_modulus).value), enteredText(record(draft.poisson_ratio).value), enteredText(record(draft.elastic_modulus).unit))}</p>
+    <p data-testid="exact-material-derived-shear">{derivedShearModulusText(enteredText(record(draft.elastic_modulus).value), enteredText(record(draft.poisson_ratio).value), enteredText(record(draft.elastic_modulus).unit), enteredText(record(draft.poisson_ratio).unit))}</p>
     <QuantityField label="Thermal expansion coefficient" dimension="thermal expansion coefficient (1/temperature); optional, absent when left blank" value={draft.thermal_expansion_coefficient} onChange={v => update("thermal_expansion_coefficient", v)} />
     <p>A material-level coefficient is recorded on the material. Thermal states that name an expansion law or their own coefficient use those instead.</p>
     <TextField label="Constitutive provenance" value={draft.provenance} onChange={v => update("provenance", v)} />
