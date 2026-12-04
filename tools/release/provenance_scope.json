@@ -209,7 +209,7 @@
     },
     {
       "path": "fixtures/model_document/desktop_emitted.json",
-      "sha256": "4e1009280d7d2cd6c5f78480cc269b0e6514ccb971584931f8458610ecb08653",
+      "sha256": "cdd48ed18d04417481a3f94fc3be8b014096cb7c8b15d5c1b771c3bd7ede4383",
       "labels": [
         [
           "\"invented_non_engineering_example\"",
