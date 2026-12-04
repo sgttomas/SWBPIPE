@@ -28,10 +28,10 @@
    ".json",
    ".jsonl"
   ],
-  "files": 587,
+  "files": 588,
   "claimed_by": {
    "group": 148,
-   "in_code": 72,
+   "in_code": 73,
    "exemption": 367
   }
  },
@@ -11429,6 +11429,15 @@
   },
   {
    "paths": [
+    "core/product_physics/src/o4_reference_tests.rs"
+   ],
+   "reference": "validation/references/o4_retained_source",
+   "expectations": "reference_file",
+   "cases_named": "all",
+   "detail": "o4 frozen references; the committed J2 source fixtures it re-authors keep their named cases (SETTING removes that block from the text only to hash it against the frozen bytes; it names nothing). Its tests solve no pressurised case: the binding parses the re-authored requests without solving, and the R-A gating test and the ignored source-work censuses build their own documents with empty region lists"
+  },
+  {
+   "paths": [
     "core/product_physics/src/pressure_runtime.rs"
    ],
    "expectations": "closed_form",
@@ -12821,7 +12830,7 @@
    ]
   },
   {
-   "reason": "o4 reference cases in the reference's own shape, every region list empty",
+   "reason": "o4 reference cases in the reference's own shape, every region list empty; o4_reference_tests.rs builds the product documents (claimed)",
    "paths": [
     "validation/references/o4_retained_source/cases.json",
     "validation/references/o4_retained_source/source_twins_cases.json"
