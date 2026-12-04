@@ -47,10 +47,6 @@ const PRODUCT: &[Source] = &[
         text: include_str!("../src/lib.rs"),
     },
     Source {
-        name: "PP/retained_product.rs",
-        text: include_str!("../src/retained_product.rs"),
-    },
-    Source {
         name: "PP/source_recovery.rs",
         text: include_str!("../src/source_recovery.rs"),
     },
@@ -838,23 +834,6 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("PP/pressure_runtime.rs", "finish_source_groups", 1, "max fold of the pressure-RHS screen magnitude"),
     ("PP/pressure_runtime.rs", "traverse_region", 2, "integer: reindex the two arc-junction member positions by subtracting counts of removed virtual joint edges; no load formation"),
     ("PP/pressure_runtime.rs", "collinear_run", 1, "geometry: chord projection (section 2.5; T4-U2 moved it from traverse_region, unchanged)"),
-    // ---- PP/retained_product.rs (B1 SQ, RR "RV109 passes SP in RV-P round 2; …", ruling 3: E-12)
-    ("PP/retained_product.rs", "check_support_maps", 1, "integer: one support's spring-map count"),
-    // B4/D1 (b): the scan attributes this fold (and `load_case_solves` to the `_inner`
-    // function that holds it) since the legacy-source records left the scanned files.
-    ("PP/retained_product.rs", "pending_error_bytes", 1, "integer: the parked association errors' byte capacity"),
-    // B2-P's combination Call (lane P), met by B1 SQ's table at J0a's merge.
-    ("PP/retained_product.rs", "combination_call", 1, "integer: the next attempt ordinal"),
-    ("PP/retained_product.rs", "selected_attempts", 1, "integer: the selected attempts' bit set (T-12's detail)"),
-    // T4-U6 (D-5): W1-E binds nominal rows only; these count the reduced twins
-    // passed, mapping a published row to its bound row index.
-    ("PP/retained_product.rs", "bound_row_indices", 1, "integer: the reduced twins passed (D-5 published-to-bound row index)"),
-    ("PP/retained_product.rs", "apply_prepared_overlay", 1, "integer: the reduced twins passed (D-5 published-to-bound row index)"),
-    // the not-covered derived rows' formation; no f64 accumulation.
-    ("PP/retained_product.rs", "prepared_not_covered", 2, "integer: the pending not-covered rows' count and the published-to-bound row index"),
-    // O4 (DEL-04-08 Design `o4-source-extension.md` §4.5): locating a recipe's nth bound row
-    // (a distinct-basis member's maximum on its reduced section); no f64 accumulation.
-    ("PP/retained_product.rs", "prepared_row_index_nth", 1, "integer: the matching recipes passed (the nth bound row of a recipe)"),
     // ---- PP/self_weight.rs
     ("PP/self_weight.rs", "stable_mass_per_length", 2, "declared formation: same-sign mass (section 2.2)"),
     // ---- PP/source_recovery.rs
@@ -881,7 +860,6 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
 const RULE8_FILES: &[&str] = &[
     "PP/lib.rs",
     "PP/pressure_runtime.rs",
-    "PP/retained_product.rs",
     "PP/self_weight.rs",
     "PP/source_recovery.rs",
     "PP/source_receipt.rs",
@@ -2209,8 +2187,13 @@ fn t8_every_case_force_producer_is_classified() {
     // load-source-factored load is a formed RoundedProduct term (not
     // self-equilibrated) carrying its NodalProduct summand, and only that
     // branch attaches closure metadata.
-    let certified = code_of(PRODUCT[11].text);
-    assert_eq!(PRODUCT[11].name, "PP/certified_loads.rs");
+    let certified = code_of(
+        PRODUCT
+            .iter()
+            .find(|s| s.name == "PP/certified_loads.rs")
+            .expect("PP/certified_loads.rs is a scanned source")
+            .text,
+    );
     let nodal = items(&certified)
         .into_iter()
         .find(|i| i.name == "nodal")

@@ -11,7 +11,7 @@ use serde_json::Value;
 
 #[path = "../tests/common/spring_preload_model.rs"]
 mod model;
-use model::{compare_block, document, model_of, reference, Route, ROUTES, UNHELD};
+use model::{compare_block, document, model_of, reference, ROUTES, UNHELD};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 
@@ -111,31 +111,6 @@ fn each_not_applied_reason_has_its_fixed_token() {
     }
     // No payload enters the token.
     assert_eq!(N::RotationalDof(FrameDof::Rx).token(), N::RotationalDof(FrameDof::Rz).token());
-}
-
-/// The retained sub-route declines a model with a variable spring hanger by the supports
-/// rule's hanger reason (D1, `AdmissionLaw::domain`), forms no successor, and publishes
-/// the ordinary result byte for byte, which carries the preload (P-A's SH-3 applies the
-/// reference's 6000 N).
-#[test]
-fn the_retained_sub_route_declines_a_hanger_by_its_hanger_reason() {
-    use crate::retained_memory::{AdmissionRefusal, D1Clause, FamilyFact};
-    let hanger = Some(AdmissionRefusal::Family(D1Clause::Supports, FamilyFact::Hanger));
-    let document = document("PA-WT", Route::PressureFree, crate::MODEL_SCHEMA_VERSION);
-    for mode in MODES {
-        let ordinary = crate::run_linear_static_preview_value_with_mode(document.clone(), mode).unwrap();
-        let retained = crate::run_linear_static_preview_value_with_retained_direct(document.clone(), mode, crate::RetainedByteLimit::new(12_884_901_888)).unwrap();
-        let law = retained.admission().expect("the census ran").law();
-        assert_eq!(law.domain, hanger, "{mode:?}: the request is outside D1 for its hanger");
-        if matches!(law.refusal, Some(AdmissionRefusal::Family(..))) {
-            assert_eq!(law.refusal, hanger, "{mode:?}");
-        }
-        assert!(law.refusal.is_some(), "{mode:?}: admitted");
-        assert!(retained.successor().is_none(), "{mode:?}");
-        assert_eq!(serde_json::to_vec(retained.envelope()).unwrap(), serde_json::to_vec(&ordinary).unwrap(), "{mode:?}");
-        let ordinary = serde_json::to_value(&ordinary).unwrap();
-        model::assert_close(model::applied(&ordinary, "SH-3"), 6000.0, &format!("{mode:?}"));
-    }
 }
 
 /// The demo's one combination, `combination:C-OPER-ALT` (mechanics, `load:L-100`

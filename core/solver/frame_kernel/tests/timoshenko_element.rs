@@ -8,10 +8,6 @@
 //! here. None is computed through the production element. Invented inputs
 //! only; no pipe table or code value.
 use open_pipe_stress_frame_kernel::shear::{annulus_energy_shear_factor, shear_area, ShearFactorError};
-use open_pipe_stress_frame_kernel::structural::retained_api::{
-    RetainedMemberRefusal, StraightMember, TimoshenkoLeaf, TimoshenkoLeafError,
-    RETAINED_TIMOSHENKO_REFUSAL,
-};
 use open_pipe_stress_frame_kernel::{
     assemble_global_stiffness, local_stiffness, reduce_system, solve_dense, BeamTheory,
     ForceScale, ForceScaleCensus, FrameElement, FrameKernelError, FrameNode, FrameProperties,
@@ -953,37 +949,3 @@ fn timoshenko_k2b_census_uses_the_actual_phi_exponents() {
     assert_eq!(census_span(&short), (-40, 43));
 }
 
-// --------------------------------------------- the W1 retained assembler
-
-/// Design §3.6 and O4 §4.2 (DEL-04-08 `o4-source-extension.md`):
-/// `StraightMember::from_frame` refuses a Timoshenko leaf by name; the
-/// retained Timoshenko member is formed only with its sidecar entry
-/// (`from_frame_with_leaf`), and the text stays the association refusal.
-#[test]
-fn retained_member_refuses_a_timoshenko_leaf_by_name() {
-    let eb = FrameSection::new(2.0, 1.0, 3.0, 4.0, 5.0, 6.0).unwrap();
-    let frame = element(3, 7, [0.0; 3], [1.0, 2.0, 3.0], eb, [0.0, 0.0, 1.0]);
-    let member = StraightMember::from_frame(9, &frame).unwrap();
-    assert_eq!(
-        (member.id, member.node_i, member.node_j, member.elastic_modulus, member.shear_modulus),
-        (9, 3, 7, 2.0, 1.0)
-    );
-    assert_eq!(
-        (member.area, member.second_moment_y, member.second_moment_z, member.torsion_constant),
-        (3.0, 4.0, 5.0, 6.0)
-    );
-    assert_eq!(member.y_reference, [0.0, 0.0, 1.0]);
-    let ts = FrameSection::timoshenko(2.0, 1.0, 3.0, 4.0, 5.0, 6.0, 1.5).unwrap();
-    let frame = element(3, 7, [0.0; 3], [1.0, 2.0, 3.0], ts, [0.0, 0.0, 1.0]);
-    assert_eq!(StraightMember::from_frame(9, &frame), Err(RetainedMemberRefusal::Timoshenko));
-    assert_eq!(RetainedMemberRefusal::Timoshenko.reason(), RETAINED_TIMOSHENKO_REFUSAL);
-    let (with_leaf, leaf) = StraightMember::from_frame_with_leaf(9, &frame).unwrap();
-    assert_eq!(with_leaf, member);
-    assert_eq!(leaf, Some(TimoshenkoLeaf { member: 9, shear_area: 1.5 }));
-    assert_eq!(TimoshenkoLeafError::MissingMember(9).reason(), RETAINED_TIMOSHENKO_REFUSAL);
-    assert_eq!(
-        RETAINED_TIMOSHENKO_REFUSAL,
-        "timoshenko_annulus_energy_v1 straight members are not a retained-source formulation"
-    );
-    let _ = (RY, UZ, UX);
-}

@@ -4,7 +4,9 @@
 //! desktop's own solve request (`{"model": <model>, "materials": []}`, built in
 //! `apps/desktop/src-tauri/src/lib.rs::solve_preview_mechanics_with_mode`) and the
 //! public entry it calls, it publishes the milestone's protected ordinary bytes.
-use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
+use open_pipe_stress_product_physics::{
+    run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -12,9 +14,9 @@ const REQUEST: &str = include_str!("../../../fixtures/product_preview/rf_skew_t_
 const DESKTOP_MODEL: &str =
     include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-/// The milestone's protected ordinary bytes, by value. The pin is private: it lives in
-/// `src/retained_wire_tests.rs` as `ORDINARY_SHA256` (a `#[cfg(test)]` module), and
-/// `copied_pin_matches_its_source` keeps this copy equal to it.
+/// The milestone's protected ordinary bytes, by value. This is the pin: its former private
+/// source, `src/retained_wire_tests.rs`, left the build with the retained-precision route (R-1),
+/// with the values unchanged.
 /// K-D5 (DEL-04-01 kd5-member-relative-bound.md §§3.2, 3.4, 6) re-pinned both
 /// modes: the milestone case stays Sensitive (K-D5's estimate), and against main
 /// the bytes differ only by the two linear limitation sentences, the current
@@ -48,15 +50,6 @@ fn sha(bytes: &[u8]) -> String {
 }
 fn desktop_model() -> Value {
     serde_json::from_str(DESKTOP_MODEL).unwrap()
-}
-
-#[test]
-fn copied_pin_matches_its_source() {
-    let source = include_str!("../src/retained_wire_tests.rs");
-    for (name, len, digest) in ORDINARY_SHA256 {
-        let row = format!("(\"{name}\", {len}, \"{digest}\")");
-        assert!(source.contains(&row), "{name}: retained_wire_tests.rs ORDINARY_SHA256 no longer holds {row}");
-    }
 }
 
 #[test]
@@ -106,4 +99,37 @@ fn desktop_model_adds_only_display_fields() {
     }
 
     assert_eq!(variant, request["model"], "the variant differs from the request only by the display fields");
+}
+
+fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+    let suffix = &s[s.find(start).unwrap()..];
+    &suffix[..suffix.find(end).unwrap()]
+}
+/// The legacy native and typed call graphs stay on the ordinary entry (kept by R-1 from the
+/// deleted `tests/retained_precision_admission.rs`, where it said they "cannot acquire retained
+/// admission"). From the value entry through its finalization check (`source_finalization_failed`),
+/// the captured solve runs once and no admission hook appears; the typed
+/// entry passes no capture; the desktop's native facade calls the value entry with the requested
+/// mode, and its capped worker (DEL-04-07) calls that facade with its mode. The typed milestone
+/// solve publishes no `retained_precision` member.
+#[test]
+fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
+    let pp = include_str!("../src/lib.rs");
+    let value = section(pp, "pub fn run_linear_static_preview_value_with_mode(", "fn run_linear_static_preview_captured(");
+    assert_eq!(value.matches("run_linear_static_preview_captured(").count(), 1);
+    for forbidden in ["ProductCapture::", "prepare_observed(", "project_candidate(", "retained_memory::", "admission", "admit(", "permit"] {
+        assert!(!value.contains(forbidden), "{forbidden}");
+    }
+    let typed = section(pp, "pub fn run_linear_static_preview_with_mode(", "pub fn run_linear_static_preview_value_with_mode(");
+    assert!(typed.contains("run_linear_static_preview_captured(request, solver_mode, None,"));
+    let native = include_str!("../../../apps/desktop/src-tauri/src/lib.rs");
+    let worker = include_str!("../../../apps/desktop/src-tauri/src/solve_worker.rs");
+    assert!(native.contains("run_linear_static_preview_value_with_mode(request, solver_mode)"));
+    assert!(worker.contains("crate::solve_preview_mechanics_with_mode(model, mode)"));
+    for source in [native, worker] {
+        assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
+    }
+    let typed: LinearStaticPreviewRequest = serde_json::from_str(REQUEST).unwrap();
+    let output = run_linear_static_preview_with_mode(typed, PreviewSolverMode::SparseInteractive);
+    assert!(serde_json::to_value(output).unwrap().get("retained_precision").is_none());
 }

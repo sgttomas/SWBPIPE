@@ -1044,8 +1044,7 @@ const FORMATION_ENTRY_POINTS: &[&str] = &[
 
 /// The non-test source of the crate rooted at `src_dir`. The module tree is
 /// walked from `lib.rs` through every `mod name;` declaration (honouring
-/// `#[path]`, `mod.rs` and enclosing inline modules, as the product's
-/// test-only `retained_tests_hooks` declares `grant2`). A module is a test
+/// `#[path]`, `mod.rs` and enclosing inline modules). A module is a test
 /// module when it is declared under `#[cfg(test)]` (the declaration
 /// disappears under `strip_cfg_test`) or declared inside a test module:
 /// `s11k_tests`, `kd5_tests` and its `kd5_models`, and the product crate's
@@ -1353,7 +1352,7 @@ fn kd5_nonlinear_sources_name_no_formation_check_entry_point() {
     let wrapper_compact=wrapper.split_whitespace().collect::<String>();
     let selection="letload_case=load_state.map_or(load_case,|state|&state.effective_case);";
     let preparation="letexact_pressure=pressure_runtime::build_pressure_case_with_members(model,built,materials,load_case,load_state.map(|state|&state.pairs),diagnostics,);";
-    let delegation="solve_prepared_load_case(model,built,materials,stiffness,restrained_dofs,spring_entries,load_case,modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics,product,role)";
+    let delegation="solve_prepared_load_case(model,built,materials,stiffness,restrained_dofs,spring_entries,load_case,modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics,role)";
     assert_eq!(wrapper_compact.matches(selection).count(),1);
     assert_eq!(wrapper_compact.matches(preparation).count(),1);
     assert_eq!(wrapper_compact.matches(delegation).count(),1);
@@ -2263,9 +2262,6 @@ const F1B_PRODUCT_SITES: &[(&str, &str, &str, usize)] = &[
         "force_scaled_spring_action",
         1,
     ),
-    // B7a's failed-ordinary ruling (5): CX-F's closed wire translation of K2b's named
-    // refusal reads `ForceScaleReason` only; it reaches no force-scaled entry.
-    ("retained_wire.rs", "fn force_refusal", "ForceScale", 4),
     // S-K1 §2.2 item 10 (DEL-04-03 skew-restraints.md): the skew refusal names
     // `SkewCode::ForceScaledUnsupported` only; it reaches no force-scaled entry.
     ("skew.rs", "fn force_scaled_refusal", "ForceScale", 1),

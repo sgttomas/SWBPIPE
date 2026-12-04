@@ -221,9 +221,6 @@ def test_repin_leaves_the_registered_profile_record_unchanged():
     assert kept == 2
     assert updated == f'pin: "{new}",\n    reviewed_inputs: "v1;Cargo.lock={old};x={old}",\n    other: "{new}"\n'
     assert tool.replace_unprotected("core/product_physics/src/lib.rs", text, old, new) == (text.replace(old, new), 0)
-    # The actual record is matched exactly once.
-    source = (PROJECT / "core/product_physics/src/retained_memory.rs").read_text(encoding="utf-8")
-    assert len(tool.PROTECTED["core/product_physics/src/retained_memory.rs"].findall(source)) == 1
 
 
 def test_timoshenko_table_is_preview_physics_2_with_its_identity_profile_and_limitation_0():

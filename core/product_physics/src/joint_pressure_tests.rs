@@ -363,7 +363,6 @@ fn reader_control_for(mode: PreviewSolverMode, anchored: bool) -> Value {
         None,
         Some(case.exact),
         &mut diagnostics,
-        None,
         crate::held_status::CaseRole::Own(None),
     )
     .unwrap();

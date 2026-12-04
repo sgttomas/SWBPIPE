@@ -9,18 +9,15 @@
 //! - A discriminating control that passes is listed, never dropped, and a
 //!   failing one is counted (a constructed case: every committed
 //!   discriminating control fails).
-//! - RV21-2 (RV21's drafted tests; plan §5.2 and §6.4): a wrong observation of
-//!   a sub-range row fails, never an absolute-range pass; an `Overflow` row
-//!   fails through the lane's own observation (RV21's mutants H6 and H4).
-use open_pipe_stress_frame_kernel::structural::retained_api::{
-    Binary64Outcome, Kind, PublishedRow, QuantityId, RowClass,
-};
-use piping_numerical_robustness::cases::{cases_dir, load_family, parse_case, Target};
+//! - RV21-2 (RV21's drafted tests; plan §6.4): a wrong observation of a
+//!   sub-range row fails, never an absolute-range pass (RV21's mutant H6). The
+//!   `Overflow` row's check (mutant H4) judged the retained kernel's published
+//!   rows and left the build with them (R-1).
+use piping_numerical_robustness::cases::{cases_dir, parse_case};
 use piping_numerical_robustness::compare::{judge, Observed, Tally, Verdict};
 use piping_numerical_robustness::exact::{self, Exact};
-use piping_numerical_robustness::lane::{observe, value_controls};
+use piping_numerical_robustness::controls::value_controls;
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 #[test]
 fn the_comparison_scale_is_exps_magnitude_never_obss() {
@@ -100,40 +97,5 @@ fn a_wrong_value_on_a_sub_range_row_fails() {
             let v = judge(&Observed::Value(obs), &exp, &scale, true);
             assert!(matches!(v, Verdict::Fail(_)), "{r} {obs:e}: {v:?}");
         }
-    }
-}
-
-/// RV21-2 (plan §5.2): an `Overflow` row fails through the lane's own
-/// observation.
-#[test]
-fn an_overflowed_published_row_fails() {
-    let case = load_family("RF-CHAIN")
-        .into_iter()
-        .find(|c| c.id == "RF-CHAIN-T-n03-r1e-04")
-        .unwrap();
-    let model = case.model.as_ref().unwrap();
-    let row = case.rows.iter().find(|r| r.key.starts_with("th.")).unwrap();
-    let target = model.resolve(&row.key).unwrap();
-    let Target::Displacement(d) = target else {
-        panic!("{target:?}")
-    };
-    let id = QuantityId::Displacement(d);
-    let mut rows = BTreeMap::new();
-    for negative in [false, true] {
-        rows.insert(
-            id,
-            PublishedRow {
-                id,
-                kind: Kind::Rotation,
-                body: 0,
-                value: Binary64Outcome::Overflow { negative },
-                class: RowClass::Unpublishable,
-            },
-        );
-        let obs = observe(target, &rows, model);
-        assert!(matches!(obs, Observed::Unavailable(_)), "{obs:?}");
-        let exp = Exact::parse_decimal(&row.expected).unwrap();
-        let scale = Exact::parse_decimal(case.scale_of(row)).unwrap();
-        assert!(matches!(judge(&obs, &exp, &scale, true), Verdict::Fail(_)));
     }
 }

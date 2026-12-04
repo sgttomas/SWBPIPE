@@ -1,15 +1,11 @@
 //! The committed case files and everything decided from R1's references alone
 //! (no kernel solve): their sha256, the counts, R1's key map, the exact engine
-//! against Python's Fractions, the floor check against the committed list, C1,
-//! the discrimination of the value controls, and V-K's S* against K4's
-//! exported functions.
-use open_pipe_stress_frame_kernel::structural::retained_api::{
-    body_extent as k4_body_extent, coupled_scales as k4_coupled_scales, FLOOR_RATIO_BITS,
-};
+//! against Python's Fractions, the floor check against the committed list, C1
+//! and the discrimination of the value controls.
 use piping_numerical_robustness::cases::{cases_dir, load_all, Case, Target, FAMILY_FILES};
+use piping_numerical_robustness::controls::value_controls;
 use piping_numerical_robustness::exact::{self, Exact};
 use piping_numerical_robustness::floor;
-use piping_numerical_robustness::lane::value_controls;
 use piping_numerical_robustness::sha256::sha256_hex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,7 +170,6 @@ fn the_rows_outside_binary64s_range_are_cont_n10000s_five() {
 
 #[test]
 fn the_floor_check_reproduces_the_committed_not_covered_list() {
-    assert_eq!(floor::R_BITS, FLOOR_RATIO_BITS);
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for c in ci().filter(|c| !c.rows.is_empty()) {
         let model = c.model.as_ref().unwrap();
@@ -227,24 +222,6 @@ fn the_floor_check_reproduces_the_committed_not_covered_list() {
         .flat_map(|c| c.not_covered.iter().map(|k| (c.id.clone(), k.clone())))
         .collect();
     assert_eq!(listed_set, case_set);
-}
-
-#[test]
-fn v_ks_s_star_equals_k4s_exported_functions_bit_for_bit() {
-    for c in ci().filter(|c| !c.rows.is_empty()) {
-        let model = c.model.as_ref().unwrap();
-        let ext = floor::body_extent(&model.nodes);
-        assert_eq!(
-            ext.to_bits(),
-            k4_body_extent(&model.nodes).to_bits(),
-            "{}",
-            c.id
-        );
-        let s = floor::maxima(c.rows.iter().map(|r| (r.kind(), r.expected.as_str())));
-        let mine = floor::couple(s, ext);
-        let theirs = k4_coupled_scales(s, ext);
-        assert_eq!(mine.map(f64::to_bits), theirs.map(f64::to_bits), "{}", c.id);
-    }
 }
 
 /// ROOT's C1 ruling: the pre-scaled k_t and k_a equal §4.10's formula bit for

@@ -1,8 +1,6 @@
 use super::*;
 use open_pipe_stress_primitive_loads::LoadApplication;
 
-/// The owner-adopted per-invocation default, 12 GiB: the registered profile's qualified M.
-const RETAINED_LIMIT: crate::RetainedByteLimit = crate::RetainedByteLimit::new(12_884_901_888);
 fn raw() -> Value {
     json!({"model":serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap()})
 }
@@ -517,10 +515,9 @@ fn retired_legacy_pressure_label_is_refused_on_the_ordinary_route() {
 }
 
 /// U3 (D-2 A1; RV127 N-6): a zero-valued legacy pressure primitive in a 0.1.0
-/// document is refused on the ordinary route and on the retained entry, which
-/// publishes the ordinary refusal byte for byte and never a successor.
+/// document is refused on the ordinary route.
 #[test]
-fn zero_legacy_pressure_primitive_is_refused_on_the_ordinary_route_and_the_retained_entry() {
+fn zero_legacy_pressure_primitive_is_refused_on_the_ordinary_route() {
     let mut value = raw();
     value["model"]["load_cases"][0]["primitive_loads"]
         .as_array_mut()
@@ -545,57 +542,6 @@ fn zero_legacy_pressure_primitive_is_refused_on_the_ordinary_route_and_the_retai
         // B7b A5: the re-author diagnostic names the current contract.
         assert!(refusal.message.contains("3.0.0/exact_pressure_v3"), "{}", refusal.message);
         assert!(!refusal.message.contains("exact_straight_pressure_v2"));
-        let ordinary = serde_json::to_vec(&envelope).unwrap();
-        let direct = crate::run_linear_static_preview_value_with_retained_direct(value.clone(), mode, RETAINED_LIMIT).unwrap();
-        assert!(direct.retained().is_none());
-        match direct.into_publication() {
-            crate::RetainedPublication::Ordinary(published) => {
-                assert_eq!(serde_json::to_vec(&published).unwrap(), ordinary)
-            }
-            crate::RetainedPublication::Successor(_) => panic!("a successor for a refused document"),
-        }
-    }
-}
-
-/// U3 (D-2 A1), the retained route: the labelled document is outside D1 (D1.3), so the
-/// retained entry publishes the ordinary route's refusal and never a successor.
-#[test]
-fn retired_legacy_pressure_label_is_refused_on_the_retained_entry() {
-    use crate::retained_memory::{AdmissionRefusal, D1Clause};
-    // B7b: the retired v2 label is refused by the same name beside the legacy one.
-    for label in [
-        json!({"version":"1.0.0","mode":"legacy_pressure_v1"}),
-        json!({"version":"2.0.0","mode":"exact_straight_pressure_v2"}),
-    ] {
-    let mut value = exact_raw();
-    value["model"]["pressure_contract"] = label;
-    value["model"]["load_cases"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("pressure_regions");
-    for mode in [
-        PreviewSolverMode::DenseScrutiny,
-        PreviewSolverMode::SparseInteractive,
-    ] {
-        let ordinary = serde_json::to_vec(&run_linear_static_preview_value_with_mode(value.clone(), mode).unwrap()).unwrap();
-        let direct = crate::run_linear_static_preview_value_with_retained_direct(value.clone(), mode, RETAINED_LIMIT).unwrap();
-        assert!(matches!(
-            direct.admission().unwrap().law().domain,
-            Some(AdmissionRefusal::Family(D1Clause::Namespace, _))
-        ));
-        assert!(direct.retained().is_none());
-        assert!(direct
-            .envelope()
-            .diagnostics
-            .iter()
-            .any(|d| d.code == "PRESSURE_MODEL_REAUTHOR_REQUIRED" && d.affected_refs == ["pressure_contract"]));
-        match direct.into_publication() {
-            crate::RetainedPublication::Ordinary(envelope) => {
-                assert_eq!(serde_json::to_vec(&envelope).unwrap(), ordinary)
-            }
-            crate::RetainedPublication::Successor(_) => panic!("a successor for a refused document"),
-        }
-    }
     }
 }
 
@@ -745,4 +691,33 @@ fn constant_effort_supports_never_enter_a_plan() {
             assert!(!found.iter().any(|f| f == CE), "{at}: {found:?}");
         }
     }
+}
+
+/// U3 N9's custody, the part that outlives the retained route (kept by R-1 from the deleted
+/// `retained_facade_tests.rs`): the typed request that runs and the captured invocation C7 binds
+/// are the two halves of one `CapturedInvocation::parse`. The capture is not `Clone`, `parse` is
+/// its only constructor, and the ordinary value entry is the only production parse site, whose
+/// capture feeds the captured solve. A second parse in `lib.rs` fails here even when every
+/// result byte is unchanged.
+#[test]
+fn u3_n9_single_parse_custody() {
+    const PARSE: &str = "CapturedInvocation::parse(";
+    let lib = include_str!("../lib.rs");
+    let section = |start: &str, end: &str| {
+        let suffix = &lib[lib.find(start).unwrap()..];
+        &suffix[..suffix.find(end).unwrap()]
+    };
+    assert_eq!(lib.matches(PARSE).count(), 1, "lib.rs has one parse site");
+    let entry = section("pub fn run_linear_static_preview_value_with_mode(", "fn source_finalization_failed(");
+    assert!(entry.contains("let (request, capture) = source_receipt::CapturedInvocation::parse(actual_request, solver_mode)"));
+    assert!(entry.contains("run_linear_static_preview_captured(request, solver_mode, Some(&capture), &mut budget)"));
+    let receipt = include_str!("../source_receipt.rs");
+    assert!(receipt.contains("#[derive(Debug)]\npub(super) struct CapturedInvocation {"), "not Clone");
+    assert_eq!(receipt.matches("impl CapturedInvocation {").count(), 1);
+    assert!(!receipt.contains("for CapturedInvocation") && !lib.contains("for CapturedInvocation"), "no trait constructor or Clone");
+    let block = &receipt[receipt.find("\nimpl CapturedInvocation {\n").unwrap()..];
+    let block = &block[..block.find("\n}\n").unwrap()];
+    assert_eq!(block.matches("Self {").count(), 1, "parse's literal is the only constructor");
+    assert_eq!(block.matches("-> Result<(LinearStaticPreviewRequest, Self), ReceiptError>").count(), 1);
+    assert!(!block.contains("-> Self"));
 }

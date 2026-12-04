@@ -1079,7 +1079,6 @@ pub(crate) const TARGETS: [(&str, &[(&str, &str, &str)]); 5] = [
             ("test", "preview_physics_admission", "headless/tests/preview_physics_admission.rs"),
             ("test", "reader_cli", "headless/tests/reader_cli.rs"),
             ("test", "refused_package_ids", "headless/tests/refused_package_ids.rs"),
-            ("test", "retained_precision_admission", "headless/tests/retained_precision_admission.rs"),
             ("test", "s11g_zero_work_receipt", "headless/tests/s11g_zero_work_receipt.rs"),
             ("test", "size_hangers_cli", "headless/tests/size_hangers_cli.rs"),
             ("test", "tied_joint_references", "headless/tests/tied_joint_references.rs"),

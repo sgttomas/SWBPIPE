@@ -63,9 +63,9 @@ code_paths:
 # criteria. restraint_basis.rs is the kernel's reduction for a restraint along an authored direction,
 # examined under DEL-04-03's criteria.
 # Not decided, as the scope's Ontology states: which deliverable's criteria govern exact_sum.rs and
-# exact_sum/** (the exact accumulator), and structural/retained/**, structural/retained_resource.rs and
-# structural/exact_boundary** (the retained-precision lanes and exact boundary DEL-04-08 and DEL-05-02
-# read).
+# exact_sum/** (the exact accumulator), and structural/retained/** (the wide arithmetic, the exact wide
+# sum and the work total that the formation check, the certified recovery and the exact boundary use)
+# and structural/exact_boundary** (the exact boundary DEL-04-08 and DEL-05-02 read).
 - core/solver/frame_kernel/**
 - core/solver/sparse_direct/**
 # The curved-bend element: DEL-03-03's definition, examined under its criteria; the kernel assembles
@@ -80,8 +80,8 @@ code_paths:
 # DEL-04-04/AC-010 and DEL-04-07/AC-002), and the curved-bend element (t4_i6, examined under DEL-03-03's
 # criteria). The known-limitation witness of the inverse-norm premise (inverse_norm_witness, REQ-015's
 # OUT-001 row) is a witness and not a reference of a criterion. The exact cases of the inverse-norm
-# certificate arithmetic (inverse_norm_certificate) test structural/inverse_certificate.rs, which no
-# production code calls yet.
+# certificate arithmetic (inverse_norm_certificate) are kept as a reference; the arithmetic they tested,
+# structural/inverse_certificate.rs, which no production code called, left the build (R-1).
 - validation/references/inverse_norm_certificate/**
 - validation/references/inverse_norm_witness/**
 - validation/references/kd5_member_bound/**

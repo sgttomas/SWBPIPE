@@ -77,7 +77,8 @@ CI_READS = ('core/product_physics/src/**', 'core/solver/*/src/**', 'core/loads/*
 # 39 -> 38 (the spring preload law, DEL-04-11 REQ-014): the unsure SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD
 # is retired; its successors SPRING_HANGER_COLD_LOAD_NOT_APPLIED and ..._INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD
 # are classified with no doubt (Agent 0).
-UNSURE_PIN = 38
+# 38 -> 37 (R-1): kernel_refused left the build with the retained-precision serializer.
+UNSURE_PIN = 37
 # 52 -> 56 (review of d776be92e): LIM-003 and LIM-004 name their codes only partially, so those two count as
 # unnamed (finding F6); EXACT_COMBINATION_SOURCE_RECOVERY_EXCLUDED is reclassified an absent capability (F4);
 # HANGER_SIZING_INPUT_TOO_LARGE is newly found and classed one (F2). No refusal changed; the count was low.

@@ -133,7 +133,7 @@ fn run_pre_formation(request: LinearStaticPreviewRequest) -> PreFormation {
     let model = request.model;
     let request_materials_supplied = !request.materials.is_empty();
     let materials = if request.materials.is_empty() { model.materials.clone() } else { request.materials };
-    pre_formation(model, materials, request_materials_supplied, &mut |_, _| {})
+    pre_formation(model, materials, request_materials_supplied)
 }
 
 /// The step `blocked_envelope` applies to a blocked document's diagnostics on

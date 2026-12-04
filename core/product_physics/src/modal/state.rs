@@ -374,7 +374,6 @@ pub(crate) fn solve_modal_state_case(prepared: &Prepared, mode: PreviewSolverMod
         &mut scratch_budget,
         prepared.state_resolution.as_ref(),
         &mut diagnostics,
-        None,
         crate::held_status::CaseRole::Own(None),
     );
     let solve = match solved {

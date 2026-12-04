@@ -25,17 +25,11 @@ fn committed_vectors_match_their_recorded_sha256() {
         ("sum_differential_sample.txt", DIFF_SAMPLE),
         ("streams.txt", STREAMS),
         ("streams_sample.txt", STREAMS_SAMPLE),
-        ("ledger.txt", include_str!("ledger.txt")),
-        ("formation.txt", include_str!("formation.txt")),
-        ("models.txt", include_str!("models.txt")),
-        ("r1_cases.txt", include_str!("r1_cases.txt")),
-        ("classification.txt", include_str!("classification.txt")),
-        ("o8_states.txt", include_str!("o8_states.txt")),
-        ("encodings.txt", include_str!("encodings.txt")),
         ("declared.txt", include_str!("declared.txt")),
         ("member_recovery.txt", include_str!("member_recovery.txt")),
         ("member_maximum.txt", include_str!("member_maximum.txt")),
         ("member_maximum_capacity.txt", include_str!("member_maximum_capacity.txt")),
+        ("ledger.txt", LEDGER),
     ];
     for (name, text) in files {
         let line = SHA256SUMS
@@ -678,4 +672,386 @@ fn checked_work_persistent_clone_delta_preserves_later_loss() {
     );
     assert_eq!(source.work().checked_lme().exact(), Ok(u64::MAX - 7));
     assert_eq!(ctx.work().checked_lme(16).exact(), Ok(0));
+}
+
+// ---- R-1: route-independent checks of the kept arithmetic, from the deleted K4 test modules.
+// The retained kernel method's modules left the build (R-1); these tests exercised only code that
+// stays (`exact_sum::ExactAccumulator`, this module's `ExactWideSum` and `CloneWork`, and
+// `wide::multi::WideContext`), so they move here unchanged from `ledger_tests.rs`,
+// `adaptive_tests.rs`, `bound_tests.rs` and `publication_tests.rs`.
+
+// From ledger_tests.rs: the `exact_sum.rs` accessor against the generator's ledger vectors.
+use crate::exact_sum::ExactAccumulator;
+use super::super::wide::multi::Binary64Outcome;
+
+const LEDGER: &str = include_str!("ledger.txt");
+
+struct Row {
+    values: Vec<f64>,
+    net: (bool, Vec<u64>, i64),
+    rounded: Vec<(u32, String)>,
+    round: Option<u64>,
+}
+
+fn rows() -> Vec<Row> {
+    LEDGER
+        .lines()
+        .map(|line| {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            let n: usize = f[1].parse().unwrap();
+            let values = f[2..2 + n].iter().map(|h| f64_bits(h)).collect();
+            let mut k = 2 + n;
+            assert_eq!(f[k], "net");
+            let net_tok = f[k + 1];
+            let negative = net_tok.starts_with('-');
+            let (hex, e) = net_tok[1..].split_once('@').unwrap();
+            let mut mag = hex_limbs(hex);
+            while mag.len() > 1 && mag.last() == Some(&0) {
+                mag.pop();
+            }
+            if mag == [0] {
+                mag.clear();
+            }
+            k += 2;
+            let mut rounded = Vec::new();
+            while f[k] != "round" {
+                rounded.push((f[k][1..].parse().unwrap(), f[k + 1].to_string()));
+                k += 2;
+            }
+            let round = match f[k + 1] {
+                "R" => None,
+                h => Some(u64::from_str_radix(h, 16).unwrap()),
+            };
+            Row {
+                values,
+                net: (negative, mag, e.parse().unwrap()),
+                rounded,
+                round,
+            }
+        })
+        .collect()
+}
+
+fn accumulate(values: &[f64]) -> ExactAccumulator {
+    let mut acc = ExactAccumulator::new();
+    for &v in values {
+        acc.add(v).unwrap();
+    }
+    acc
+}
+
+/// The accessor's (negative, magnitude at 2^-2148) in canonical odd form.
+fn canonical(negative: bool, magnitude: &[u64], exponent: i64) -> (bool, Vec<u64>, i64) {
+    let Some(low) = magnitude.iter().position(|&l| l != 0) else {
+        return (false, Vec::new(), 0);
+    };
+    let shift = low * 64 + magnitude[low].trailing_zeros() as usize;
+    let mut out = shr(magnitude, shift);
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    (negative, out, exponent + shift as i64)
+}
+
+fn rounded_at<const L: usize>(p: u32, negative: bool, magnitude: &[u64], exponent: i64) -> String
+where
+    Wide<L>: SupportedWidth,
+{
+    tok(&ctx::<L>(p)
+        .from_integer(negative, magnitude, exponent)
+        .unwrap())
+}
+
+#[test]
+fn the_accessor_nets_once_with_the_quantum_and_a_zero_is_plus_zero() {
+    let rows = rows();
+    assert!(rows.len() > 400);
+    let mut cancelled = 0;
+    for row in &rows {
+        let acc = accumulate(&row.values);
+        let (negative, magnitude, exponent) = acc.net_parts();
+        assert_eq!(exponent, -2148, "the 2^-2148 quantum");
+        assert_eq!(magnitude.len(), 68);
+        let got = canonical(negative, &magnitude, exponent);
+        assert_eq!(got, row.net, "{:?}", row.values);
+        if magnitude.iter().all(|&l| l == 0) {
+            assert!(!negative, "a zero is (+, 0)");
+            cancelled += 1;
+        }
+        // Netting agrees with the accumulator's own sign.
+        assert_eq!(
+            acc.signum(),
+            if magnitude.iter().all(|&l| l == 0) {
+                0
+            } else if negative {
+                -1
+            } else {
+                1
+            }
+        );
+    }
+    assert!(cancelled >= 3, "{cancelled}");
+}
+
+#[test]
+fn the_projection_matches_the_fraction_oracle_at_every_precision() {
+    for row in rows() {
+        let (negative, magnitude, exponent) = accumulate(&row.values).net_parts();
+        for (p, expect) in &row.rounded {
+            let got = match *p {
+                53 | 128 | 192 | 256 => rounded_at::<4>(*p, negative, &magnitude, exponent),
+                320 | 512 => rounded_at::<8>(*p, negative, &magnitude, exponent),
+                _ => rounded_at::<16>(*p, negative, &magnitude, exponent),
+            };
+            assert_eq!(&got, expect, "p {p} {:?}", row.values);
+        }
+    }
+}
+
+#[test]
+fn the_projection_at_p53_gives_round_on_normal_results_and_the_exact_projection_everywhere() {
+    let mut normal = 0;
+    let mut exact_checked = 0;
+    for row in rows() {
+        let acc = accumulate(&row.values);
+        let (negative, magnitude, exponent) = acc.net_parts();
+        let rounded = acc.round();
+        // p = 53: wherever round() is a normal binary64 (or zero), the bits agree.
+        let at53 = ctx::<4>(53)
+            .from_integer(negative, &magnitude, exponent)
+            .unwrap();
+        if let Ok(r) = rounded {
+            if r == 0.0 || r.is_normal() {
+                let v = at53.to_binary64();
+                match v {
+                    Binary64Outcome::Normal(x) => {
+                        assert_eq!(x.to_bits(), r.to_bits(), "{:?}", row.values);
+                        normal += 1;
+                    }
+                    other => panic!("{other:?} {:?}", row.values),
+                }
+            }
+        }
+        // The exact form: where the net spans at most 1024 bits, its projection
+        // at p = 1024 is exact and its conversion equals round(), subnormal
+        // results included; overflow and underflow map to `NonRepresentable`
+        // and +0.0.
+        let span = match (
+            magnitude.iter().position(|&l| l != 0),
+            bit_length(&magnitude),
+        ) {
+            (Some(low), top) => top - (low * 64 + magnitude[low].trailing_zeros() as usize),
+            (None, _) => 0,
+        };
+        if span > 1024 {
+            continue;
+        }
+        exact_checked += 1;
+        let exact = ctx::<16>(1024)
+            .from_integer(negative, &magnitude, exponent)
+            .unwrap();
+        match (exact.to_binary64(), rounded, row.round) {
+            (Binary64Outcome::Normal(x), Ok(r), Some(bits)) => {
+                assert_eq!(x.to_bits(), r.to_bits());
+                assert_eq!(r.to_bits(), bits);
+            }
+            (Binary64Outcome::Subnormal { value, .. }, Ok(r), Some(bits)) => {
+                assert_eq!(value.to_bits(), r.to_bits());
+                assert_eq!(r.to_bits(), bits);
+            }
+            (Binary64Outcome::Underflow { .. }, Ok(r), Some(0)) => assert_eq!(r.to_bits(), 0),
+            (Binary64Outcome::Overflow { .. }, Err(_), None) => {}
+            other => panic!("{other:?} {:?}", row.values),
+        }
+    }
+    assert!(normal > 300, "{normal}");
+    assert!(exact_checked > 200, "{exact_checked}");
+}
+
+#[test]
+fn cancelling_contributions_are_exact_per_dof() {
+    // RF-CANCEL's authored orders and V1's check L: the net is exact in every
+    // order (the ledger's granularity is one term per contribution).
+    for g in [1e5, 1e6, 1e7, 1e8] {
+        for order in [[g, 0.3, -g], [g, -g, 0.3], [0.3, g, -g]] {
+            let net = accumulate(&order).round().unwrap();
+            assert_eq!(net, 0.3, "{order:?}");
+        }
+    }
+    for order in [
+        [1e80, 1e-8, -1e80],
+        [1e80, -1e80, 1e-8],
+        [1e-8, 1e80, -1e80],
+    ] {
+        assert_eq!(accumulate(&order).round().unwrap(), 1e-8, "{order:?}");
+    }
+}
+
+// From adaptive_tests.rs.
+
+#[test]
+fn a_sums_rounding_charges_the_limbs_it_rounds() {
+    // from_integer's input length is charged: a one-limb net against a net
+    // spanning 1,075 bits (at least 17 limbs).
+    let rounded = |terms: &[f64]| {
+        let mut sum = super::super::wide_sum::ExactWideSum::new();
+        for &t in terms {
+            sum.add_binary64(t, false).unwrap();
+        }
+        let mut c = WideContext::<4>::new(128).unwrap();
+        let before = sum.work().rounded_limbs;
+        let _ = sum.round(&mut c).unwrap();
+        sum.work().rounded_limbs - before
+    };
+    let narrow = rounded(&[1.0, 2.0]);
+    let wide = rounded(&[1.0, f64::from_bits(1)]);
+    assert!(narrow <= 2, "{narrow}");
+    assert!((17..=20).contains(&wide), "{wide}");
+}
+
+#[test]
+fn k4s_files_call_no_binary64_transcendental_or_fused_function() {
+    // The lexer's self-control: names in comments and strings are ignored,
+    // calls in code are found.
+    let control = "// x.powi(2)\n/* y.sin() */ let s = \"z.exp()\"; let c = '('; let a = b.hypot(c); f.mul_add(1.0, 2.0);";
+    assert_eq!(
+        forbidden_calls(&code_only(control)),
+        vec!["hypot", "mul_add"]
+    );
+    // R-1: of K4's files only `wide_sum.rs` stays in the build; the others left with the method.
+    let files = [
+        include_str!("../../src/structural/retained/wide_sum.rs"),
+    ];
+    for (k, text) in files.iter().enumerate() {
+        let code = code_only(text);
+        let found = forbidden_calls(&code);
+        assert!(found.is_empty(), "file {k}: {found:?}");
+        assert!(code.len() > 1000);
+    }
+}
+
+/// Strips comments, string and character literals (a small Rust lexer).
+fn code_only(src: &str) -> String {
+    let b: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == '/' && i + 1 < b.len() && b[i + 1] == '/' {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '/' && i + 1 < b.len() && b[i + 1] == '*' {
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == '*' && b[i + 1] == '/') {
+                i += 1;
+            }
+            i += 2;
+            continue;
+        }
+        if c == '"' {
+            i += 1;
+            while i < b.len() && b[i] != '"' {
+                if b[i] == '\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push_str("\"\"");
+            continue;
+        }
+        if c == '\'' && i + 2 < b.len() && (b[i + 2] == '\'' || b[i + 1] == '\\') {
+            let mut j = i + 1;
+            if b[j] == '\\' {
+                j += 1;
+            }
+            while j < b.len() && b[j] != '\'' {
+                j += 1;
+            }
+            i = j + 1;
+            out.push_str("' '");
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+const FORBIDDEN: [&str; 26] = [
+    "powi", "powf", "exp", "exp2", "exp_m1", "ln", "ln_1p", "log", "log2", "log10", "sin", "cos",
+    "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+    "hypot", "cbrt", "mul_add",
+];
+
+fn forbidden_calls(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = code.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_alphabetic() || chars[i] == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            let called = chars[i..].iter().find(|c| !c.is_whitespace()) == Some(&'(');
+            if called && FORBIDDEN.contains(&word.as_str()) {
+                out.push(word);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+// From bound_tests.rs.
+#[test]
+fn the_product_of_two_exact_sums_is_exact() {
+    // a·b for signed multi-limb sums, against schoolbook integers.
+    let mut rng = support::SplitMix64(support::seed_of("K4PRD5A3"));
+    for _ in 0..200 {
+        let na = (rng.next() % 5 + 1) as usize;
+        let nb = (rng.next() % 5 + 1) as usize;
+        let ma: Vec<u64> = (0..na).map(|_| rng.next()).collect();
+        let mb: Vec<u64> = (0..nb).map(|_| rng.next()).collect();
+        let (ea, eb) = (
+            (rng.next() % 200) as i64 - 100,
+            (rng.next() % 200) as i64 - 100,
+        );
+        let (sa, sb) = (rng.next() & 1 == 1, rng.next() & 1 == 1);
+        let mut a = ExactWideSum::new();
+        a.add_integer(sa, &ma, ea).unwrap();
+        let mut b = ExactWideSum::new();
+        b.add_integer(sb, &mb, eb).unwrap();
+        let mut got = ExactWideSum::new();
+        got.add_product_of(&a, &mut b, false).unwrap();
+        let mut want = ExactWideSum::new();
+        want.add_integer(sa != sb, &support::big_mul(&ma, &mb), ea + eb)
+            .unwrap();
+        // got − want = 0 exactly.
+        got.add_scaled(&want, true, 1, 0).unwrap();
+        assert_eq!(got.signum().unwrap(), 0);
+    }
+}
+
+// From publication_tests.rs.
+#[test]
+fn clone_counter_delta_never_bills_inherited_work() {
+    let mut source = ExactWideSum::new();
+    source.add_binary64(1.0, false).unwrap();
+    let inherited = source.work().checked_lme().exact().unwrap();
+    let mut clone = CloneWork::new(&source);
+    let (sign, sign_work) = clone.signum();
+    assert_eq!(sign.unwrap(), 1);
+    assert_eq!(sign_work.checked_lme().exact().unwrap(), 2);
+    let mut ctx = WideContext::<16>::new(1024).unwrap();
+    let (rounded, round_work) = clone.round(&mut ctx);
+    assert_eq!(rounded.unwrap(), Wide::<16>::ONE);
+    assert_eq!(round_work.checked_lme().exact().unwrap(), 6);
+    assert_eq!(source.work().checked_lme().exact().unwrap(), inherited);
 }
