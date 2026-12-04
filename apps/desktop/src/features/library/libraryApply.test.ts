@@ -593,9 +593,17 @@ describe("material insert on an exact-route document", () => {
   });
 
   // PR 703 round three (Astra's 3): the route derives G from E and ν when it solves, so a ν it does not admit is
-  // refused before the plan is shown, with the refusal a record without G got before this PR; G is not stored.
+  // refused before the plan is shown; G is not stored. After the bounded reading, the refusal ends as Agent 0 ruled
+  // for an exact-route document, where a record's G is not used; a pressure-free document keeps its ending.
   const NU_HALF = () => property("poisson_ratio", 0.5, "unit:one");
-  const NOT_DERIVABLE = "LIBRARY-APPLY-MEMBER-MISSING: G cannot be derived from E and ν (E/ν requires finite E > 0 and -1 < ν < 0.5). Check the record's E and ν values, or choose a record that provides G.";
+  const NOT_DERIVABLE = "LIBRARY-APPLY-MEMBER-MISSING: G cannot be derived from E and ν (E/ν requires finite E > 0 and -1 < ν < 0.5). Check the record's E and ν values, or choose a different record.";
+  const NOT_DERIVABLE_PF = "LIBRARY-APPLY-MEMBER-MISSING: G cannot be derived from E and ν (E/ν requires finite E > 0 and -1 < ν < 0.5). Check the record's E and ν values, or choose a record that provides G.";
+
+  it("keeps the pressure-free ending on a pressure-free document, where a record's G is used", async () => {
+    const model = await demo();
+    await expect(buildMaterialInsert({ model, document: materialLibrary([E(), NU_HALF()]), recordId: "mat.invented.steel", newId: "material:pf", mode: "e_nu", catalog }))
+      .rejects.toThrow(NOT_DERIVABLE_PF);
+  });
 
   it.each([["without G", () => [E(), NU_HALF()]], ["with a stored G", () => [E(), NU_HALF(), G()]]])(
     "refuses to insert a record %s whose ν is 0.5, before the plan is shown", async (_case, properties) => {

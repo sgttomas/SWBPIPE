@@ -397,7 +397,11 @@ function materialMembers(ctx: Context, catalog: UnitCatalog | null, mode: Materi
     // through the unit catalog, then E / (2 × (1 + ν)); stored in Pa.
     const deriveG = () => {
       const derived = JSON.parse(derivedG(eValue.value, eValue.unit, nuValue)) as { value?: number; unit?: string; error?: string };
-      if (derived.error || derived.value === undefined) refuse("LIBRARY-APPLY-MEMBER-MISSING", `G cannot be derived from E and ν (${derived.error ?? "no value"}). Check the record's E and ν values, or choose a record that provides G.`);
+      if (derived.error || derived.value === undefined) refuse(
+          "LIBRARY-APPLY-MEMBER-MISSING",
+          // On an exact-route document a record's G is not used, so its ending does not offer one (Agent 0's ruling).
+          `G cannot be derived from E and ν (${derived.error ?? "no value"}). Check the record's E and ν values, or ${exact ? "choose a different record" : "choose a record that provides G"}.`
+        );
       return derived.value!;
     };
     if (exact) {
