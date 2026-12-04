@@ -1901,12 +1901,15 @@
       const reviewShown = visible(byTestId("operation-apply-summary"));
       return `the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 240) ?? "(not shown)"}; the Review changes tab ${reviewShown ? "is in view" : "is not in view"}${(byTestId("operation-apply-summary")?.textContent ?? "") !== before ? "" : " and its summary did not change"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
     });
-    await journey.step("edit-after-review", "The Apply Operations panel, on the Review changes tab: the line the refused Apply left", async () => {
+    // The silent Apply (DEL-07-11 REQ-002): the Inspector's own Apply is said by the Inspector's region; the Review panel
+    // keeps a line only for a change it lists, so it is not expected to hold one for this Apply.
+    await journey.step("edit-after-review", "The Apply Operations panel, on the Review changes tab, after the Inspector's refused Apply: the panel's own line, if any (the refusal is said at the Inspector)", async () => {
+      const atInspector = [text("inspector-apply-outcome-line"), text("inspector-apply-outcome-code")].filter(Boolean).join(" ") || null;
       await closeOverlays();
       await showSection("operations");
       const tab = [...document.querySelectorAll('[role="tab"]')].find((item) => visible(item) && /^Review/.test(item.textContent.trim()));
       if (tab && tab.getAttribute("aria-selected") !== "true") { acting(tab, "Review changes tab").click(); await settle(); }
-      return `the panel says: ${shownText("operation-apply-message") ?? shownText("operation-apply-panel")?.slice(0, 300) ?? "(not shown)"}; ${bandSays()}`;
+      return `the Inspector's region (read from the page before this tab was shown, not in the picture): ${atInspector ?? "(no region)"}; the panel's line: ${shownText("operation-apply-message") ?? "(none)"}; ${bandSays()}`;
     });
     // A table cell's own Apply, by this head's route: the Model stage in Table view, Grid, Materials, the first
     // material's Elastic cell edited in place and its table's Apply pressed.
