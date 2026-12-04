@@ -21,13 +21,17 @@ SWBPIPE does not establish code compliance or professional approval.
 
 ## Development status
 
-SWBPIPE is under development toward its first publication-ready **v1.0**.
+Development toward the first publication-ready **v1.0** stopped in December
+2026. SWBPIPE is being rebuilt from a new product definition before any
+release; the code here is the line that stopped, and the rest of this section
+describes it.
 The release baseline is **macOS 15 or later on Apple silicon**; Windows development does
 not yet establish a qualified Windows release. Source builds and passing CI
 are development evidence, not a released or accepted engineering product.
 
-The [v1.0 release target](docs/RELEASE_TARGET_v1.0.md) defines the required
-capabilities and exit criteria; it is not a list of features already delivered.
+The [v1.0 release target](docs/RELEASE_TARGET_v1.0.md) is no longer in force.
+It records the capabilities and exit criteria that line aimed at; it is not a
+list of features delivered.
 The [release limitations](docs/RELEASE_LIMITATIONS_v1.0.md) record each
 remaining refusal and whether Agent 0 has declared it acceptable. Package version strings and older
 0.1.0 documentation do not change the v1.0 publication target.

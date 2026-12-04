@@ -21,7 +21,8 @@ stopped, and the opening duty in `docs/RELEASE_TARGET_v1.0.md` does not apply.
 Development toward the v1.0 release target stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, by the owner's decision of
 2026-12-04: "This is the high water mark for development along this 'branch'
-(pun intended)." Later commits on `main` change governing text only.
+(pun intended)." Later commits on `main` are limited to what the list below
+allows.
 
 The owner is taking SWBPIPE apart and rebuilding it from a newly authored PRD:
 "tearing this project down to parts and rebuilding from a new PRD." The owner
@@ -48,9 +49,17 @@ Until the new PRD is accepted:
   no object while that target is withdrawn. Where this file speaks of the
   posture or its grant, none is in force, and what it would have let an agent
   decide is the owner's. The standing delegations to HELP_HUMAN stay as
-  written. Where a scope or release text records a decision made under the
+  written and apply only to a change this list allows. Where a scope or
+  release text records a decision made under the
   grant in `AGENTS.md` ("Posture for this phase"), that is the section this
   one replaced; its text is in Git at the commit above.
+- These stay the owner's, as they were: publishing a release; licence, legal
+  and professional sign-off; spending money; credentials; repository
+  protections and settings; acceptance, issuance and release; and the verdict
+  on the product. Agents do not amend `docs/PRD.md`. The PRD that replaces it
+  is written with the owner and accepted by the owner. The release target's
+  section "Reserved to the owner" still states what is reserved, though the
+  target is not in force.
 - No one writes an account of the old line's state for the rebuild to read.
   The owner: "what we want is the future version of yourself to discover
   through searching and understanding what has to be transferred." What the

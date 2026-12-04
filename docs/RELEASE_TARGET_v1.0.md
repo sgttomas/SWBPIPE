@@ -12,7 +12,10 @@ commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. The owner is rebuilding
 SWBPIPE from a newly authored PRD, and of this target said: "it's rewritten
 with the PRD (but would serve as inspiration for the new target)." The text
 below is kept as the account of what the stopped line aimed at. Its opening
-duty and its exit criteria bind no one; `AGENTS.md` ("Present state") governs.
+duty and its exit criteria bind no one, and what it lets Agent 0 decide under
+the grant in `AGENTS.md` is no longer Agent 0's; `AGENTS.md` ("Present state")
+governs. One part still binds: "Reserved to the owner". Nothing in this notice
+gives an agent what that section reserves.
 
 **Status:** PRD companion (`docs/PRD.md` §24 V1). It is the target for the
 first publication-ready release, accepted by the owner on 2026-10-28. It

@@ -14,8 +14,9 @@ This document is governed by [CONTRACT.md](CONTRACT.md); is governed by [RELEASE
 
 This guide defines the provider-neutral build, packaging, and release-evidence
 skeleton for SWBPIPE. It gives maintainers a reproducible local path for
-collecting software-quality evidence. The current publication goal is the
-[v1.0 release target](RELEASE_TARGET_v1.0.md). Earlier v0.1 packaging decisions
+collecting software-quality evidence. The publication goal it was written for was the
+[v1.0 release target](RELEASE_TARGET_v1.0.md), which is no longer in force:
+SWBPIPE is being rebuilt from a new product definition. Earlier v0.1 packaging decisions
 below retain their historical basis; they do not establish a published release.
 Publication and signing retain their owner-controlled gates.
 

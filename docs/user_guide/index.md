@@ -8,7 +8,8 @@ metadata:
 
 # SWBPIPE User Guide
 
-SWBPIPE is under development toward the [v1.0 release target](../RELEASE_TARGET_v1.0.md).
+Development toward the [v1.0 release target](../RELEASE_TARGET_v1.0.md) has
+stopped, and SWBPIPE is being rebuilt from a new product definition.
 This guide retains versioned implementation descriptions, including the 0.1.0
 desktop basis below; it is not evidence of a published release or completion of
 the target. Consult the [release limitations](../RELEASE_LIMITATIONS_v1.0.md)
