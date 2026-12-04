@@ -218,7 +218,7 @@ def test_run_monitor_checks_at_admission_ready_exit_and_success_use_owned_cleanu
     executable.touch(mode=0o700)
     run_root = root / "run"
     run_root.mkdir()
-    args = SimpleNamespace(mode="live", executable=executable, app=bundle / "MacOS" / "app", model="invented",
+    args = SimpleNamespace(mode="live", scenario="w9a", executable=executable, app=bundle / "MacOS" / "app", model="invented",
         context_window=32768, endpoint="unused", turn_timeout=1, deadline=10, release_grace=0,
         process_probe=root / "unused-probe", cancel_file=root / "cancel", memory_heartbeat=root / "heartbeat.json")
     app = FakeApp()
