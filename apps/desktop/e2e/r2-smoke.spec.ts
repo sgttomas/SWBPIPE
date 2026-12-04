@@ -1759,9 +1759,16 @@ async function applyReviewedDraft(
     `0 queued; ${expectation.appliedSequence - 1} applied`
   );
   await apply.click();
-  await expect(applyPanel.getByTestId("operation-apply-message")).toContainText(
-    `Applied reviewed ${expectation.operationId}`
+  // The silent Apply (PR 693, DEL-07-11 REQ-002): the viewport's Apply says its outcome at the viewport, as a status
+  // naming what was applied; the applied receipt holds the operation id.
+  const outcome = page.getByTestId("viewport-draft-outcome");
+  await expect(outcome.getByRole("status")).toBeVisible();
+  await expect(outcome.getByTestId("viewport-draft-outcome-line")).toHaveText(
+    new RegExp(`^Applied: ${expectation.publishedId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.(?: The solve results were cleared; run the model again\\.)?$`)
   );
+  await expect(
+    applyPanel.getByTestId(`applied-operation-applied-viewport-draft-review-${expectation.reviewSequence}`).locator("strong")
+  ).toHaveText(expectation.operationId);
   await expectTreeEntity(page, expectation.publishedType, expectation.publishedId, expectation.publishedText);
   await expect(applyPanel.getByTestId("operation-apply-summary")).toContainText(
     `0 queued; ${expectation.appliedSequence} applied`

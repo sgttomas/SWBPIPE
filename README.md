@@ -22,7 +22,7 @@ SWBPIPE does not establish code compliance or professional approval.
 ## Development status
 
 SWBPIPE is under development toward its first publication-ready **v1.0**.
-The release baseline is **macOS on Apple Silicon**; Windows development does
+The release baseline is **macOS 15 or later on Apple silicon**; Windows development does
 not yet establish a qualified Windows release. Source builds and passing CI
 are development evidence, not a released or accepted engineering product.
 

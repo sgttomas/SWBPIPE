@@ -296,8 +296,9 @@ results with".
   engineer would go through, and puts the desktop through them thoroughly
   before the owner is asked (exit criterion 8). The owner gets actual user
   testing after that.
-- **Release path.** Straight to v1.0, on macOS first. Windows is revisited
-  immediately after.
+- **Release path.** Straight to v1.0, on macOS first: macOS 15 or later on
+  Apple silicon (the owner: "minimum MacOS version 15 (M1 chip era)" and
+  "apple silicon only"). Windows is revisited immediately after.
 - **Licence.** MIT.
 - **Benchmarks.** Agent 0 first screens the results with the tolerance profile
   and flags anything of merit; the owner then reviews the full record.

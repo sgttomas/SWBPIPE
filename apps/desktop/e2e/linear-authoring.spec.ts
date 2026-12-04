@@ -268,8 +268,15 @@ test("compact blank-to-straight authoring keeps the canvas and exact Add/Apply r
   await selectCompactOption(inspector.getByTestId("editor-intent-field"), "primitive_loads.0.magnitude.value");
   await inspector.getByTestId("editor-intent-value").fill("500");
   await inspector.getByTestId("apply-editor-intent-inline").click();
+  // The silent Apply (PR 693, DEL-07-11 REQ-002): an Inspector Apply that applies closes its task and says nothing at
+  // the Inspector; the Review panel keeps a line only for a change it lists. The applied change is the ledger's newest
+  // receipt, under its operation id.
+  await expect(inspector.getByTestId("inspector-task-empty")).toBeVisible();
+  await expect(inspector.getByTestId("inspector-apply-outcome")).toHaveCount(0);
   await openWorkspaceSection(page, "operations");
-  await expect(page.getByTestId("operation-apply-message")).toContainText("Applied op:editor-intent-load-load:UI-A-primitive_loads.0.magnitude.value");
+  const appliedReceipt = page.getByTestId("operation-applied-ledger").locator('[data-testid^="applied-operation-applied-"]').first();
+  await expect(appliedReceipt.locator("strong")).toHaveText("op:editor-intent-load-load:UI-A-primitive_loads.0.magnitude.value");
+  await expect(appliedReceipt.locator('[data-testid^="applied-operation-route-"]')).toContainText("Applied through local_wasm_engine");
   await openWorkspaceSection(page, "results");
   await expect(page.getByTestId("historical-run-context")).toHaveCount(0);
   await expect.poll(() => currentModelHash(page)).not.toBe(baseline350Hash);

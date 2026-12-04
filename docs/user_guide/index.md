@@ -240,8 +240,8 @@ The two files for version `0.1.0` are named:
   `shasum` format (the 64-character hexadecimal digest, two spaces, the zip's
   file name).
 
-**Requirements.** A Mac with Apple silicon. There is no Intel, Windows or Linux
-build for v0.1.
+**Requirements.** The v1.0 requirement, set after `DEC-057`: macOS 15 or later
+on Apple silicon. There is no Intel, Windows or Linux build for v0.1.
 
 **1. Verify the checksum before opening anything.** Put both files in one
 folder, then in Terminal:
