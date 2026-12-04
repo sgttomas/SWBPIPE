@@ -7134,7 +7134,7 @@ describe("SWBPIPE desktop preview", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("local-project-message")).toHaveTextContent(
-        "Created blank local model document without fixture entities or external file copies.",
+        "Created blank local model document without fixture entities, engineering values or external file copies.",
       ),
     );
     expect(screen.getByText("Blank Local Model", { selector: ".titlebar p" })).toBeInTheDocument();

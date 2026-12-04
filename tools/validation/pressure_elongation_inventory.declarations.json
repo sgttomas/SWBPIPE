@@ -1810,6 +1810,7 @@
     "apps/desktop/src/features/native-package/NativePackagePanel.tsx",
     "apps/desktop/src/features/pressure-authoring/PressureAuthoringPanel.tsx",
     "apps/desktop/src/features/project-validation/ProjectValidationPanel.tsx",
+    "apps/desktop/src/features/self-weight-authoring/SelfWeightPlanPanel.tsx",
     "apps/desktop/src/services/embeddedAgentSession.ts",
     "apps/desktop/src/services/projectService.ts",
     "apps/desktop/src/types.ts"
@@ -1828,6 +1829,8 @@
     "apps/desktop/src/features/native-package/NativePackagePanel.test.ts",
     "apps/desktop/src/features/pressure-authoring/PressureAuthoringPanel.test.tsx",
     "apps/desktop/src/features/pressure-authoring/b7bAdmission.test.tsx",
+    "apps/desktop/src/features/self-weight-authoring/SelfWeightExact.test.tsx",
+    "apps/desktop/src/features/workspace/exactBlankAuthoring.session.test.tsx",
     "apps/desktop/src/features/workspace/referenceEntryJourney.session.test.tsx"
    ]
   },
@@ -2068,6 +2071,7 @@
     "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json",
     "core/runner/headless/tests/t4_u5b_requests/MO-F.request.json",
     "core/runner/headless/tests/t4_u5b_requests/MO-T.request.json",
+    "fixtures/model_document/desktop_emitted.json",
     "fixtures/model_operations/contract_corpus/case_8[234]_*.json",
     "fixtures/operating_conditions/preview_parity.json",
     "fixtures/persistence/recorded_pre_rt_a4_pf/physics_retained_1/*/retained_precision_exact_successor_sparse_interactive.json",

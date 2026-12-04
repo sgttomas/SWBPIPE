@@ -1,6 +1,9 @@
 import type { EntityRef, PreviewComponent, PreviewModel } from "../../types";
 import { combinationTermsText } from "../load-cases/combinationOperands";
 import { STORED_DIRECTION_NOTE, storedDirectionText } from "../support-configuration/supportDirection";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { derivedShearModulus, poissonRatioAdmitted, shownNumber } from "../pressure-authoring/exactMaterialEntry";
+import { DERIVED_SHEAR_MODULUS_LABEL, DERIVED_SHEAR_MODULUS_PENDING, POISSON_RATIO_LABEL } from "../../services/exactModelWords";
 
 export function defaultSelection(model: PreviewModel): EntityRef {
   return { type: "project", id: model.project.id };
@@ -48,7 +51,13 @@ function selectedPropertyValues(model: PreviewModel, selection: EntityRef): Arra
     return [
       ["ID", material.id],
       ["Elastic modulus", quantityDisplay(material.elastic_modulus, "stress")],
-      ["Shear modulus", quantityDisplay(material.shear_modulus, "stress")],
+      // Cleanup C1: on an exact-route document a material is read by E and ν, and G is shown as derived.
+      ...(isExactPressureContract(model)
+        ? ([
+            [POISSON_RATIO_LABEL, material.poisson_ratio ? String(material.poisson_ratio.value) : "TBD"],
+            [DERIVED_SHEAR_MODULUS_LABEL, derivedShearModulusReadout(material)]
+          ] as Array<[string, PropertyValue]>)
+        : ([["Shear modulus", quantityDisplay(material.shear_modulus, "stress")]] as Array<[string, PropertyValue]>)),
       [
         "Thermal expansion",
         material.thermal_expansion_coefficient
@@ -308,6 +317,15 @@ function selectedPropertyValues(model: PreviewModel, selection: EntityRef): Arra
     return rows;
   }
   return [["Selection", selection.id]];
+}
+
+/** An exact-route material's G, derived from its E and ν in E's unit, as read; not stored (cleanup C1). */
+function derivedShearModulusReadout(material: NonNullable<PreviewModel["materials"]>[number]): PropertyValue {
+  const e = material.elastic_modulus?.value;
+  const nu = material.poisson_ratio?.value;
+  if (typeof e !== "number" || typeof nu !== "number" || e <= 0 || !poissonRatioAdmitted(nu)) return DERIVED_SHEAR_MODULUS_PENDING;
+  const g = Number(shownNumber(derivedShearModulus(e, nu)));
+  return { text: `${g} ${material.elastic_modulus.unit}`, quantities: [{ value: g, unit: material.elastic_modulus.unit, dimension_id: "stress" }] };
 }
 
 function quantityDisplay(quantity: { value: number | string; unit: string } | undefined, dimension: string): PropertyValue {

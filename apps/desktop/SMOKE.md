@@ -4253,7 +4253,8 @@ each apply, expect the apply summary to show
    status `engine_route=tauri_backend_apply; engine_state=ready`, and local
    project status containing `network=false` and `telemetry=false`.
 2. **New blank.** Click `New blank`. Expect "Created blank local model
-   document without fixture entities or external file copies."; then open
+   document without fixture entities, engineering values or external file
+   copies."; then open
    the `Load Cases` section and expect Load Cases
    summary `0 load cases; 0 primitive loads; 0 combinations`.
 3. **Node 1** (viewport explicit-node form): id `node:R2-100`, label

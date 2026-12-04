@@ -1,4 +1,7 @@
 import type { OperationBatch } from "../../services/operationBatchService";
+import { makeRichIntent } from "../rich-authoring/formSupport";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { CASE_NO_PRESSURE_SUMMARY, CASE_REGIONS_NOT_GIVEN_SUMMARY } from "../../services/exactModelWords";
 import { PressureAuthoringPanel, PressureRegionsEditor, type QueueBatchResult } from "../pressure-authoring/PressureAuthoringPanel";
 import { LoadReferenceStateInputs } from "./LoadReferenceStateInputs";
 import { ConditionUseControl, describeUse } from "../condition-sets/ConditionUseControl";
@@ -1383,7 +1386,11 @@ function LoadCaseManagerPanelForDocument({
                   disabled={!createLoadCaseIntent}
                   onClick={() => {
                     if (!createLoadCaseIntent) return;
-                    onQueueIntent(createLoadCaseIntent);
+                    // Cleanup C1: on an exact-route document a new case is made with its empty region list, as one
+                    // batch (one Apply, one undo checkpoint), so the case states that it carries no pressure.
+                    const batch = isExactPressureContract(model) && onQueueBatch ? newExactLoadCaseBatch(createLoadCaseIntent) : null;
+                    if (batch) void onQueueBatch!(batch);
+                    else onQueueIntent(createLoadCaseIntent);
                     setCaseFormOpen(false);
                   }}
                   title="Queue load-case creation operation"
@@ -2188,6 +2195,14 @@ function isCombinationTermDraftReady(model: PreviewModel, draft: CombinationTerm
       parseFiniteNumber(draft.factor) !== null &&
       draft.rationale.trim()
   );
+}
+
+/** A new case on an exact-route document (cleanup C1): its create, then `update_load` stating an empty
+ * pressure-region list, as one batch the person applies once and undoes once. */
+function newExactLoadCaseBatch(create: EditorOperationIntent): OperationBatch {
+  const id = create.target.ref;
+  const regions = makeRichIntent({ object_type: "Load", ref: id }, "update_load", "pressure_regions", "not_present", [], "Pressure regions");
+  return { batch_id: `batch:new-load-case:${id}`, operations: [create, regions] };
 }
 
 function buildCreateLoadCaseIntent({
@@ -3323,8 +3338,8 @@ function safeToken(value: string): string {
 /** What the case's pressure-region declaration holds, for the Pressure section's summary. */
 function pressureSummary(loadCase: LoadCase): string {
   const regions = loadCase.pressure_regions;
-  if (regions === undefined) return "none";
-  return regions.length ? plural(regions.length, "region", "regions") : "none (declared empty)";
+  if (regions === undefined) return CASE_REGIONS_NOT_GIVEN_SUMMARY;
+  return regions.length ? plural(regions.length, "region", "regions") : CASE_NO_PRESSURE_SUMMARY;
 }
 
 /** What the case's load/reference state holds, for its section's summary. */
@@ -3374,6 +3389,7 @@ function primitiveTargetLabel(load: PrimitiveLoad): string {
 export const loadCaseAuthoringPaths = {
   defaultLoadCaseDraft,
   buildCreateLoadCaseIntent,
+  newExactLoadCaseBatch,
   defaultPrimitiveLoadDraft,
   buildCreatePrimitiveLoadIntent,
   defaultCombinationDraft,

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBlankLocalModelDocument } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import type { DisplayQuantityResult } from "../../services/displayQuantityService";
 import { LoadCaseManagerPanel } from "./LoadCaseManagerPanel";
 

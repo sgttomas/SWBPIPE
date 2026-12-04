@@ -5,7 +5,7 @@ import { RETIRED_PROJECT_RUNS_NOTE } from "./modelSchemaVersion";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 import {
-  buildBlankLocalModelDocument,
+  buildBlankModelDocument,
   createLocalProject,
   findLocalProject,
   evaluateModelDocumentLocal,
@@ -159,7 +159,7 @@ describe("projectService model-document version evidence (DEL-02-05 CLM-003, bro
   });
 
   it("builds and persists an explicit blank local authoring document", async () => {
-    const blank = buildBlankLocalModelDocument(new Date("2026-06-12T00:00:00Z"));
+    const blank = buildBlankModelDocument(new Date("2026-06-12T00:00:00Z"));
     expect(blank.schema_version).toBe(MODEL_SCHEMA_VERSION);
     expect(blank.project.id).toBe("project:blank-local-20260612t000000z");
     expect(blank.project.name).toBe("Blank Local Model");

@@ -149,7 +149,7 @@ describe("routes to the review queue", () => {
       "features/geometry-tools/batchFormSupport.tsx": 2, "features/hanger-selection/HangerSelectionPanel.tsx": 1,
       "features/hanger-sizing/HangerSizingApply.tsx": 4, "features/hanger-sizing/HangerSizingForm.tsx": 5,
       "features/library/LibraryApplySection.tsx": 2, "features/library/LibraryManagerPanel.tsx": 5,
-      "features/load-cases/LoadCaseManagerPanel.tsx": 4,
+      "features/load-cases/LoadCaseManagerPanel.tsx": 6,
       "features/offline-proposal-intake/OfflineProposalIntakePanel.tsx": 1, "features/offline-proposal-intake/workflowSupport.ts": 1,
       "features/pressure-authoring/PressureAuthoringPanel.tsx": 4,
       "features/self-weight-authoring/SelfWeightPlanPanel.tsx": 1,

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SI_PROJECT_UNITS, US_CUSTOMARY_PROJECT_UNITS, buildBlankLocalModelDocument, type ProjectUnitMap } from "../../services/projectService";
+import { SI_PROJECT_UNITS, US_CUSTOMARY_PROJECT_UNITS, type ProjectUnitMap } from "../../services/projectService";
+import { buildBlankLocalModelDocument } from "../../test-support/pressureFreeBlank";
 import { computeModelHash } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { UnitCatalogRoute } from "../../services/unitCatalogService";

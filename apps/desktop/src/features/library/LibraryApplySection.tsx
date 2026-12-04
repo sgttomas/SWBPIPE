@@ -5,6 +5,8 @@
 // Standard claim fence applies (F-PIP-2; claims taxonomy per DEC-081):
 // "Source review" describes source-data review only.
 import { useMemo, useRef, useState } from "react";
+import { isExactPressureContract } from "../pressure-authoring/pressureContract";
+import { LIBRARY_E_NU_OPTION, SHARED_SECTION_ALLOWANCE_NOTE } from "../../services/exactModelWords";
 import type { OperationBatch } from "../../services/operationBatchService";
 import type { LibraryKind } from "../../services/libraryImportService";
 import type { UnitCatalog } from "../../services/unitCatalogService";
@@ -53,7 +55,9 @@ export function LibraryApplySection(props: {
     ? (model[COLLECTION[kind]] as Array<{ id: string }> | undefined)?.find((entity) => entity.id === selectedTarget)
     : undefined;
   const [mode, setMode] = useState<MaterialMode | null>(null);
-  const effectiveMode: MaterialMode = mode ?? (action === "apply" && kind === "material"
+  // Cleanup C1: on an exact-route document only E/ν applies (G is derived by the route, not stored).
+  const exactRoute = isExactPressureContract(model);
+  const effectiveMode: MaterialMode = exactRoute ? "e_nu" : mode ?? (action === "apply" && kind === "material"
     ? defaultMaterialMode(targetEntity as Parameters<typeof defaultMaterialMode>[0]) : "e_nu");
   const [replace, setReplace] = useState<ReplaceOption>("none");
   // A plan belongs to the inputs it was prepared from: the model, the opened
@@ -135,11 +139,14 @@ export function LibraryApplySection(props: {
         <label>Material mode
           <select data-testid="library-apply-mode" value={effectiveMode} disabled={disabled}
             onChange={(event) => { setMode(event.target.value as MaterialMode); reset(); }}>
+            {exactRoute ? <option value="e_nu">{LIBRARY_E_NU_OPTION}</option> : <>
             <option value="e_nu">E/ν: E, ν and G with the isotropic E/ν basis (G stored, or derived as E/(2(1+ν)))</option>
             <option value="e_g">E/G: E and G, no basis (refused when the record holds ν)</option>
+            </>}
           </select>
         </label>
       ) : null}
+      {kind === "section" && exactRoute ? <p className="muted" data-testid="library-apply-section-allowance-note">{SHARED_SECTION_ALLOWANCE_NOTE}</p> : null}
       {action === "apply" ? (
         <label>Values the record does not supply
           <select data-testid="library-apply-replace" value={replace} disabled={disabled}

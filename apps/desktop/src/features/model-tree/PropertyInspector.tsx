@@ -3,7 +3,9 @@ import { QuantityReadout } from "../display-units";
 import { FAMILIES as SUPPORT_FAMILIES, SupportConfigurationForm } from "../support-configuration/SupportConfigurationForm";
 import { MaterialTemperatureForm } from "../material-temperature/MaterialTemperatureForm";
 import { BendRealizationForm, GEOMETRY_ONLY_BANNER, InsertBendAtCornerForm } from "../bend-authoring/BendAuthoringForms";
-import { isPressureV3 } from "../pressure-authoring/pressureContract";
+import { isExactPressureContract, isPressureV3 } from "../pressure-authoring/pressureContract";
+import { EXACT_MATERIAL_BASIS, derivedShearModulusText, enteredPoissonRatio } from "../pressure-authoring/exactMaterialEntry";
+import { POISSON_RATIO_LABEL, POISSON_RATIO_REFUSAL, SHARED_SECTION_ALLOWANCE_NOTE } from "../../services/exactModelWords";
 import { currentLibraryRefFindings, usePublishedLibraryRefFindings } from "../library/libraryRefFindings";
 import { JointPressureModelEditor } from "../pressure-authoring/JointPressureModelEditor";
 import { WindExposureForm } from "../wind-exposure/WindExposureForm";
@@ -243,6 +245,8 @@ export function PropertyInspector({
     return ref ? [ref] : [];
   }) ?? [selection];
   const multiSelection = aggregateRefs.length > 1;
+  // Cleanup C1: an exact-route document asks a new material for E and Poisson's ratio, with G shown as derived.
+  const exactRoute = isExactPressureContract(model);
   // Default-sourced composed units follow the current project's rule on every render
   // (W-17 §2.4), so a replaced project, a project-unit change or a catalog that arrives
   // later never leaves an inherited unit in place. Explicit choices are kept.
@@ -633,7 +637,8 @@ export function PropertyInspector({
     setMaterialDraft((current) => ({
       ...current,
       [key]: value,
-      ...(key === "thermalExpansionUnit" ? { thermalExpansionUnitSource: "user" as const } : {})
+      ...(key === "thermalExpansionUnit" ? { thermalExpansionUnitSource: "user" as const } : {}),
+      ...(key === "poissonRatio" ? { poissonEntered: true as const } : {})
     }));
   }
 
@@ -804,6 +809,7 @@ export function PropertyInspector({
             Queue section
           </button>
         </div>
+        {exactRoute ? <p className="muted" data-testid="create-section-allowance-note">{SHARED_SECTION_ALLOWANCE_NOTE}</p> : null}
         {sectionCreateIntent ? <OperationIntentPreview intent={sectionCreateIntent} /> : null}
       </section>
       ))}
@@ -848,6 +854,26 @@ export function PropertyInspector({
               value={materialDraft.elasticModulus}
             />
           </label>
+          {exactRoute ? (
+            <>
+              <label>
+                <span>{POISSON_RATIO_LABEL}</span>
+                <input
+                  aria-label={`New material ${POISSON_RATIO_LABEL}`}
+                  data-testid="create-material-poisson"
+                  inputMode="decimal"
+                  onChange={(event) => updateMaterialDraft("poissonRatio", event.target.value)}
+                  value={materialDraft.poissonRatio}
+                />
+              </label>
+              {(materialDraft.poissonRatio.trim() || materialDraft.poissonEntered) && enteredPoissonRatio(materialDraft.poissonRatio) === null ? (
+                <p role="alert" className="muted" data-testid="create-material-poisson-refusal">{POISSON_RATIO_REFUSAL}</p>
+              ) : null}
+              <p className="muted" data-testid="create-material-derived-shear">
+                {derivedShearModulusText(materialDraft.elasticModulus, materialDraft.poissonRatio, materialDraft.stressUnit)}
+              </p>
+            </>
+          ) : (
           <label>
             <span>Shear modulus ({stressBasis.label})</span>
             <input
@@ -858,6 +884,7 @@ export function PropertyInspector({
               value={materialDraft.shearModulus}
             />
           </label>
+          )}
           <label>
             <span>Thermal expansion unit</span>
             <CompactSelect
@@ -1573,7 +1600,12 @@ type MaterialDraft = {
   label: string;
   stressUnit: string;
   elasticModulus: string;
+  /** Asked on a document without a pressure contract; on an exact-route document G is derived, never entered. */
   shearModulus: string;
+  /** Asked on an exact-route document (cleanup C1): ν, unit 1. */
+  poissonRatio: string;
+  /** The person has typed in ν, so a cleared ν is refused in place (PR 703 round two); a fresh form says nothing. */
+  poissonEntered?: true;
   thermalExpansionUnit: string;
   /** "default" follows the project's composed default; "user" is an explicit choice. */
   thermalExpansionUnitSource: "default" | "user";
@@ -2064,7 +2096,9 @@ function editorFieldOptions(model: PreviewModel, selection: EntityRef, route: Un
         "set_field",
         true
       ),
-      quantityField(
+      // On an exact-route document G is derived from E and ν, not entered (cleanup C1); ν is edited with E in the
+      // material's E/ν form.
+      ...(isExactPressureContract(model) ? [] : [quantityField(
         "Shear modulus",
         "shear_modulus.value",
         material.shear_modulus?.value ?? "TBD",
@@ -2073,7 +2107,7 @@ function editorFieldOptions(model: PreviewModel, selection: EntityRef, route: Un
         material.shear_modulus?.unit ?? "TBD",
         "set_field",
         true
-      ),
+      )]),
       quantityField(
         "Thermal expansion",
         "thermal_expansion_coefficient.value",
@@ -3183,17 +3217,19 @@ function buildCreateMaterialIntent(
   unitCatalogRoute: UnitCatalogRoute | null
 ): EditorOperationIntent {
   const materialId = draft.id.trim();
+  // On an exact-route document the material states its E/ν basis and ν; G is derived by the route, not stored.
+  const exact = isExactPressureContract(model);
   const payload: Record<string, unknown> = {
     id: materialId,
     label: draft.label.trim(),
+    ...(exact ? { constitutive_basis: EXACT_MATERIAL_BASIS } : {}),
     elastic_modulus: {
       value: Number(draft.elasticModulus),
       unit: draft.stressUnit
     },
-    shear_modulus: {
-      value: Number(draft.shearModulus),
-      unit: draft.stressUnit
-    },
+    ...(exact
+      ? { poisson_ratio: { value: Number(draft.poissonRatio), unit: "1" } }
+      : { shear_modulus: { value: Number(draft.shearModulus), unit: draft.stressUnit } }),
     provenance: draft.provenance.trim()
   };
   if (draft.thermalExpansion.trim()) {
@@ -3401,6 +3437,7 @@ function defaultMaterialDraftWithReserved(model: PreviewModel, queuedIntents: Ed
     stressUnit: stressUnit(model),
     elasticModulus: "",
     shearModulus: "",
+    poissonRatio: "",
     thermalExpansionUnit: thermalExpansionUnit(model, route),
     thermalExpansionUnitSource: "default",
     thermalExpansion: "",
@@ -3502,7 +3539,7 @@ function isMaterialDraftValid(model: PreviewModel, draft: MaterialDraft): boolea
     Boolean(draft.id.trim() && draft.label.trim() && draft.provenance.trim()) &&
     draft.stressUnit !== "TBD" &&
     isPositiveInput(draft.elasticModulus) &&
-    isPositiveInput(draft.shearModulus) &&
+    (isExactPressureContract(model) ? enteredPoissonRatio(draft.poissonRatio) !== null : isPositiveInput(draft.shearModulus)) &&
     (!thermalProvided || (draft.thermalExpansionUnit !== "TBD" && draft.thermalExpansionUnit !== "" && isFiniteInput(draft.thermalExpansion))) &&
     !(model.materials ?? []).some((material) => material.id === draft.id.trim())
   );

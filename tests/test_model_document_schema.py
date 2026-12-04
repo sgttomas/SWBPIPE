@@ -564,8 +564,9 @@ def test_frozen_coverage_includes_every_retired_version_and_json_lines():
 
 
 
+# Cleanup C1: one blank, an exact-route document, so the golden records no separate load/reference blank.
 DESKTOP_EMISSION_PATHS = [
-    "blank_project", "blank_load_reference_project", "node_creation", "material_creation", "section_creation",
+    "blank_project", "node_creation", "material_creation", "section_creation",
     "pipe_creation", "support_creation", "load_creation", "combination_creation", "project_tags_and_notes",
     "entity_tags_and_notes", "provenance_records", "line", "assumptions_and_open_issues",
     "constraints_and_equipment_interfaces", "rule_pack_ref", "library_material_insert",
@@ -577,7 +578,7 @@ DESKTOP_EMISSION_PATHS = [
 def test_tp_pmm_guiemit_001_desktop_emission_golden_validates_against_the_desktop_profile():
     """TP-PMM-GUIEMIT-001 (§5.2): every document the desktop emission golden records — one per authoring path,
     written by `desktopEmission.golden.test.ts` under a fixed clock — validates against `$defs/DesktopDocument`
-    and against the format root, and the paths cover the blank projects, entity creation and every §3 slot."""
+    and against the format root, and the paths cover the blank project, entity creation and every §3 slot."""
     golden = strict_json(ROOT / DESKTOP_EMISSION_GOLDEN)
     assert golden["document_kind"] == "openpipestress.test.desktop_emission_golden"
     assert [entry["path"] for entry in golden["entries"]] == DESKTOP_EMISSION_PATHS

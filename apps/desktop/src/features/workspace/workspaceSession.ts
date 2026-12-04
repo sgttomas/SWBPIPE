@@ -80,8 +80,8 @@ import type { C2FullResult } from "../results/C2ResultGate";
 import { beginSolveTimeline, markSolveCommittedAndPaint, traceNativeReaderAwait } from "../../services/solveTimeline";
 import { IngressRequestRetiredError, nativeFailureText, refusalIsCertain, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite } from "../../services/nativeIngress";
 import {
-  buildBlankLocalModelDocument,
-  buildBlankLoadStateModelDocument,
+  buildBlankModelDocument,
+  BLANK_CREATED_MESSAGE,
   browserPreviewStoreHoldsProjects,
   createLocalProject,
   findLocalProject,
@@ -95,7 +95,7 @@ import {
   wellFormedEnvelopeHashClaim,
   type ProjectUnitMap
 } from "../../services/projectService";
-import type { BlankProjectKind, BlankProjectUnitsRequest } from "../project-units/ProjectUnitsDialog";
+import type { BlankProjectUnitsRequest } from "../project-units/ProjectUnitsDialog";
 import { MODEL_DOCUMENT_FILE_SOURCE, OPEN_MODEL_DOCUMENT_CANCELLED, checkNativeOutcome, modelFileRefusalMessage, modelFileWarningSuffix, type ModelDocumentSource } from "../../services/modelDocumentFile";
 import { checkModelLibraryRefs, modelLibraryRefs } from "../../services/libraryImportService";
 import {
@@ -203,7 +203,6 @@ import {
   diagnosticResultRefs,
   resolveEntitySelection
 } from "../results/resultInterpretation";
-import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
 import type { RuleCheckRunBasis } from "../rule-check/RuleCheckRunPanel";
 import { batchRequiresPreview, operationRequiresPreview, previewSatisfied, PREVIEW_REQUIRED_REASON, type QueuedBatch } from "../toolkit/BatchReviewPanel";
 import { SUPPORT_HANGER_WRITE_REFUSED_TEXT, writesSupportHangerSelection } from "../hanger-selection/hangerSelection";
@@ -4630,9 +4629,9 @@ export function useWorkspaceSession() {
   }
 
   /** W-17 §3: New (the Project page) and `file.new-blank` open the one "New blank project"
-   * dialog: the starting model (`initialKind` selected, the ordinary blank by default) and the
-   * project units. Create builds the chosen kind with the chosen map; Cancel creates nothing. */
-  function requestBlankProject(initialKind: BlankProjectKind = "local") {
+   * dialog: the project units. Create builds the one blank, an exact-route document, with the
+   * chosen map; Cancel creates nothing. */
+  function requestBlankProject() {
     // A project operation in flight refuses a blank, as the create itself would.
     if (projectSessionBusy()) return;
     // DEL-07-11 REQ-011: New Blank begins here, at its first act; its guard, its units dialog and its create continue it.
@@ -4655,13 +4654,12 @@ export function useWorkspaceSession() {
       const close = () => { projectUnitsDialogOpenRef.current = false; setBlankProjectUnitsRequest(null); };
       projectUnitsDialogOpenRef.current = true;
       setBlankProjectUnitsRequest({
-        kind: initialKind,
         opener,
         // DEL-07-11 REQ-011: the person's Cancel is said.
         cancel: () => { close(); publish(status, "create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
-        create: (units, chosenKind = initialKind) => {
+        create: (units) => {
           close();
-          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status, savedFirst) : handleCreateBlankProject(units, decided, status, savedFirst));
+          void handleCreateBlankProject(units, decided, status, savedFirst);
         }
       });
     };
@@ -4672,7 +4670,7 @@ export function useWorkspaceSession() {
     }
     guardedCommand.current = status;
     void confirmReplacingEdits({
-      action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
+      action: "Creating a new blank project",
       verb: "create it"
     }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy, savedFirst }) => {
       if (outcome !== "proceed") {
@@ -4684,15 +4682,10 @@ export function useWorkspaceSession() {
     });
   }
 
-  /** Creates the blank at once with `units` (SI when omitted); the UI reaches it through requestBlankProject. */
+  /** Creates the one blank (an exact-route document; projectService `buildBlankModelDocument`) at once with
+   * `units` (SI when omitted); the UI reaches it through requestBlankProject. */
   async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
-    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun, savedFirst);
-  }
-
-  /** T1 WP3: a blank load/reference-state document (B7b: the current model version with the exact
-   * pressure contract, no engineering content) through the same create path as New Blank. */
-  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
-    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun, savedFirst);
+    return createBlankProjectFrom(() => buildBlankModelDocument(new Date(), units), BLANK_CREATED_MESSAGE, decided, begun, savedFirst);
   }
 
   /** `begun`: New Blank's command, begun when it was chosen; a create called directly begins here. */
@@ -7828,7 +7821,6 @@ export function useWorkspaceSession() {
       projectBusy,
       handleCreateProject,
       handleCreateBlankProject,
-      handleCreateBlankLoadStateProject,
       requestBlankProject,
       blankProjectUnitsRequest,
       handleOpenProject,

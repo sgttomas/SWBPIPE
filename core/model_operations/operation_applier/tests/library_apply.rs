@@ -530,9 +530,11 @@ fn emission_golden_library_version_is_the_records_rfc8785_sha256() {
         material["provenance_record"]["library_ref"]["library_version"],
         json!(format!("sha256:{}", sha256_hex(&canonical_json(&record))))
     );
-    // The golden's derived G is the native derivation's, bit for bit.
-    assert_eq!(material["shear_modulus"]["value"].as_f64().unwrap().to_bits(),
-        open_pipe_stress_operation_applier::derived_shear_modulus_pa(2.0e11, "Pa", 0.3).unwrap().to_bits());
+    // Cleanup C1: the golden's document is exact-route, where a library material is applied by E and nu with its
+    // basis and no G is stored (the route derives G; the test above holds that derivation to the native bits).
+    assert_eq!(material["constitutive_basis"], json!("homogeneous_isotropic_E_nu_v1"));
+    assert_eq!(material["poisson_ratio"], json!({"value": 0.3, "unit": "1"}));
+    assert!(material.get("shear_modulus").is_none(), "no G is stored on an exact-route document: {material}");
 }
 
 /// HELP_HUMAN, 2026-10-23: "Each refusal must tell the user how to proceed".

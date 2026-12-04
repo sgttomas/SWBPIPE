@@ -1034,7 +1034,9 @@ mod tests {
                 saved += 1;
             }
         }
-        assert_eq!(saved, 36); // 0.8.0 adds a reducer's eccentric offset to each golden
+        // 0.8.0 adds a reducer's eccentric offset to each golden; cleanup C1 leaves one blank, an exact-route
+        // document, so the desktop golden no longer records a separate load/reference blank.
+        assert_eq!(saved, 35);
         fs::remove_dir_all(root).unwrap();
     }
 

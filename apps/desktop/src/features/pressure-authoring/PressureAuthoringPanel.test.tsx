@@ -102,7 +102,7 @@ it("says on a document carrying the profile that pressure is activated, with its
   const v3 = structuredClone(model); v3.pressure_contract = V3;
   const view = render(<PressureAuthoringPanel model={v3} selection={{ type: "load", id: model.load_cases[0].id }} loadCaseId={model.load_cases[0].id} onQueueIntent={vi.fn()} />);
   expect(screen.getByTestId("pressure-profile-line").textContent).toBe(
-    "Pressure is activated. Shear deformation in straight members is included (Timoshenko).");
+    "Load cases can carry pressure regions. Shear deformation in straight members is included (Timoshenko).");
   // A complete document lists nothing open.
   expect(screen.queryByTestId("pressure-profile-open")).toBeNull();
   // No enumeration of families and no outputs sentence anywhere in the panel.
@@ -146,7 +146,7 @@ it("preserves a document's shear selection on re-queue unless the user changes i
   render(<PressureAuthoringPanel model={eb} selection={{ type: "load", id: model.load_cases[0].id }} onQueueIntent={vi.fn()} />);
   expect((screen.getByLabelText("Shear deformation in straight members") as HTMLSelectElement).value).toBe("euler_bernoulli");
   expect(screen.getByTestId("pressure-profile-line").textContent).toBe(
-    "Pressure is activated. Shear deformation in straight members is not included (Euler–Bernoulli).");
+    "Load cases can carry pressure regions. Shear deformation in straight members is not included (Euler–Bernoulli).");
   cleanup();
   expect(await queuedProfile(eb)).toEqual({ schema_version: "0.9.0", pressure_contract: V3_EB });
   expect(eb.pressure_contract).toEqual(V3_EB);
@@ -160,9 +160,9 @@ it("preserves a document's shear selection on re-queue unless the user changes i
   for (const contract of [{ version: "3.0.0", mode: "exact_pressure_v3" }, { ...V3, shear_model: "cowper" }]) {
     const current = withContract(contract);
     // The line says only that pressure is activated, and the open items say the choice is missing.
-    expect(pressureProfileLine(current)).toBe("Pressure is activated.");
+    expect(pressureProfileLine(current)).toBe("Load cases can carry pressure regions.");
     const view = render(<PressureAuthoringPanel model={current} selection={{ type: "load", id: model.load_cases[0].id }} onQueueIntent={vi.fn()} />);
-    expect(screen.getByTestId("pressure-profile-line").textContent).toBe("Pressure is activated.");
+    expect(screen.getByTestId("pressure-profile-line").textContent).toBe("Load cases can carry pressure regions.");
     expect(within(screen.getByTestId("pressure-profile-open")).getAllByRole("listitem").map(item => item.textContent)).toEqual(
       ["whether shear deformation is included is chosen"]);
     expect(view.container.textContent).not.toContain("no admitted shear model");
@@ -320,7 +320,7 @@ it("lists, under the activated line, what the document lacks before it will solv
     ["allowance", current.pipe_segments[0].id], ["regions", current.load_cases[1].id]]);
   render(<PressureAuthoringPanel model={current} selection={{ type: "load", id: model.load_cases[0].id }} onQueueIntent={vi.fn()} />);
   expect(screen.getByTestId("pressure-profile-line").textContent).toBe(
-    "Pressure is activated. Shear deformation in straight members is included (Timoshenko).");
+    "Load cases can carry pressure regions. Shear deformation in straight members is included (Timoshenko).");
   expect(within(open()!).getByText("This model will not solve until:")).toBeInTheDocument();
   expect(items()).toEqual(["Riser has not been given a corrosion allowance", `${caseName} has not been given pressure regions`]);
   cleanup();
@@ -439,7 +439,7 @@ it("states under the regions heading what the case has and what a region is, and
   await waitFor(() => expect(view.queue).toHaveBeenCalledOnce());
   // Stated none: the fact, and nothing to press.
   view = mount(model, 1);
-  expect(view.paragraphs[0]).toBe("This case has no pressure regions.");
+  expect(view.paragraphs[0]).toBe("This case carries no pressure: it has no pressure regions.");
   expect(view.regions.getByRole("button", { name: "Queue no pressure regions for this case" })).toBeDisabled();
   // Regions: the count; removing the last row offers to state none.
   view = mount(model, 0);

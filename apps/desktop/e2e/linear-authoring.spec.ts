@@ -1,4 +1,4 @@
-import { selectCompactOption, expectNotOfferedByView } from "./workspace-driver";
+import { applyQueuedBatch, selectCompactOption, expectNotOfferedByView } from "./workspace-driver";
 import { expect, test, type Page } from "@playwright/test";
 import {
   openLoadsDisclosure,
@@ -95,7 +95,9 @@ test("compact blank-to-straight authoring keeps the canvas and exact Add/Apply r
   await page.getByTestId("create-material-id").fill("material:ui-phase-a-invented");
   await page.getByTestId("create-material-label").fill("Invented carbon steel");
   await page.getByTestId("create-material-elastic").fill("200000000000");
-  await page.getByTestId("create-material-shear").fill("77000000000");
+  // Cleanup C1: the blank is an exact-route document; its material is entered by E and Poisson's ratio (nu = E/(2G) - 1
+  // for the G of 77e9 Pa this journey entered before), with G shown as derived.
+  await page.getByTestId("create-material-poisson").fill("0.2987012987012987");
   await page.getByTestId("create-material-provenance").fill("invented_synthetic_ui_acceptance_input");
   await page.getByTestId("queue-create-material-intent").click();
   await applyQueued(page);
@@ -218,8 +220,10 @@ test("compact blank-to-straight authoring keeps the canvas and exact Add/Apply r
   await page.getByTestId("load-manager-create-load-kind").fill("primitive_user_load");
   await page.getByTestId("load-manager-create-load-status").fill("preview_only");
   await page.getByTestId("load-manager-create-load-provenance").fill("invented_synthetic_ui_acceptance_input");
+  // On an exact-route document a new case is one batch: its create and its empty region list.
   await page.getByTestId("queue-create-load-case-intent").click();
-  await applyQueued(page);
+  await applyQueuedBatch(page);
+  await closeWorkspacePanels(page);
   await openWorkspaceSection(page, "loads");
   await page.getByTestId("load-manager-case-load:UI-A").click();
   await openLoadsForm(page, "load-manager-add-load");

@@ -76,9 +76,8 @@ needs:
   when: Examining the shear selection written at activation
 - from: DEL-02-05
   condition: >-
-    A new document states timoshenko_annulus_energy_v1 in model_settings.shear_model for a
-    pressure-free document, or in pressure_contract.shear_model for an exact-route one, and only
-    there.
+    A new document is an exact-route document and states timoshenko_annulus_energy_v1 in
+    pressure_contract.shear_model, and only there.
   gating: false
   when: Examining the selection a new document states
 code_paths:
