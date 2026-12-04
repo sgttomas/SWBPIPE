@@ -865,7 +865,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Instead:** For gaps, enter each gap's ground movement g in its clearance instead, c + g for a gap that closes on positive displacement and c − g for one that closes on negative, each while it is zero or more (a clearance of zero is a stop at the ground), in a document whose cases all take that movement; for a one-way, lift-off or friction support that shares the degree of freedom no equivalent entry has been shown in v1.0.
 - **Status:** declared acceptable by Agent 0 (PR #646). Recorded by PR #646; the refusal was standing before it.
 
-### LIM-054 — An inclined hanger has a skewed restraint's reach, and a hanger's cold load is not applied where its record carries a nonlinear member or its DOF is rotational or unreadable
+### LIM-054 — An inclined hanger has a skewed restraint's reach, and a hanger's cold load is not applied where its record carries a nonlinear member on another DOF or its DOF is rotational
 
 - **Affects:** DEL-04-03 (REQ-014) and DEL-04-11 (REQ-014); no exit criterion, since the reference system's hangers carry no direction. **Conflicting PRD section:** §12.4, whose variable spring hanger and constant-effort support this narrows where an inclined hanger is not solved and where a cold load is not applied (below). A hanger whose record carries a direction is not sized: LIM-063.
 - **What a user meets:**
@@ -875,7 +875,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
     - in a model with a nonlinear support (`SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`);
     - in a case that would need force scaling (`SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`).
   - **Sizing.** Sizing a hanger whose record carries a direction is LIM-063.
-  - **A cold load not applied.** A hanger's cold load is not applied, and each case says so in the warning `SPRING_HANGER_COLD_LOAD_NOT_APPLIED`, where its record also carries a nonlinear member or its stiffness degree of freedom is rotational or cannot be read; its result is then the spring's alone.
+  - **A cold load not applied.** Where a hanger's record also carries a nonlinear member on another degree of freedom, or its stiffness degree of freedom is rotational, its cold load is not applied: each case that solves it says so in the warning `SPRING_HANGER_COLD_LOAD_NOT_APPLIED`, and its result is then the spring's alone. Where its stiffness degree of freedom cannot be read, the model is refused (`SUPPORT_STIFFNESS_DOF_INVALID`); where a nonlinear member shares the spring's own degree of freedom, the model is refused (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`). In either of those, no case is solved and no warning is given.
   - The exact route's admission statement, which the rendered calculation report prints, names the positive axis of a constant-effort support's DOF; a directed one acts along its direction, as its applied-load row states in the desktop's row detail and in the report package's result export. The rendered report and the stress-neutral export's table and CSV carry no row's sign convention; the stress-neutral package carries each source row whole, its sign convention included.
 - **Why:** skewed restraints are built on the pressure-free linear route only, and force scaling is not built for them. A nonlinear member's own law governs its degree of freedom, and a force cannot act on a rotational one.
 - **Instead:**

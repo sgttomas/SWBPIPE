@@ -19274,13 +19274,13 @@
     "variable spring hanger {}: its cold load is not applied in load case {}, because {}; the spring acts with its rate only, and no applied force is published for it in this case"
    ],
    "classification": "absent_capability",
-   "reason": "A variable spring hanger whose cold load cannot be applied (a nonlinear member on its record, or a rotational or unreadable stiffness DOF) acts with its rate only in each solved case, which states it and publishes no applied force for it (warning); applying the cold load there is not provided.",
+   "reason": "A variable spring hanger whose cold load cannot be applied (a nonlinear member on another DOF of its record, or a rotational stiffness DOF) acts with its rate only in each solved case, which states it and publishes no applied force for it (warning); applying the cold load there is not provided.",
    "unsure": false,
    "candidates": null,
    "named_by": "LIM-054",
    "named_by_coverage": {
     "coverage": "whole",
-    "reason": "LIM-054 names the code and states exactly the cases that raise it: a variable spring hanger whose record also carries a nonlinear member, or whose stiffness degree of freedom is rotational or cannot be read."
+    "reason": "LIM-054 names the code and states exactly the cases that raise it: a variable spring hanger whose record also carries a nonlinear member on another degree of freedom, or whose stiffness degree of freedom is rotational."
    },
    "named_by_statement": null
   },
