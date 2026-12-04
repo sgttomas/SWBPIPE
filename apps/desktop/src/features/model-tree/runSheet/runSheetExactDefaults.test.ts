@@ -11,6 +11,8 @@ import { CORROSION_ALLOWANCE_SHEET_REFUSAL, MILL_TOLERANCE_SHEET_REFUSAL, RUN_SH
 import { initialRunSheetState, type RunSheetState } from "./runSheetLedger";
 import { assignIds, originText, setCell, sheetView, type SheetColumnKey } from "./runSheetView";
 import { buildRunSheetBatch, pipeRecord } from "./runSheetBatch";
+import { applyOperationBatch } from "../../../services/operationBatchService";
+import { computeModelHash } from "../../../services/hashService";
 import {
   DEFAULT_NUMBERING, assignRowNumber, initialIdState, modelIds, resolveRunSheet, SECTION_ALLOWANCE_COLUMNS,
   type RunSheetIdState, type RunSheetInput
@@ -123,6 +125,46 @@ describe("the run sheet's corrosion allowance and mill tolerance on an exact-rou
       expect(resolved.rows[0].refusals).toContainEqual(expect.objectContaining({ rule: "section-allowance", message: RULED[column] }));
       expect(resolved.queueable).toBe(false);
     });
+
+  // PR 703 round three (Astra's 1): text the cell does not accept keeps the parse error a pipe row shows, and is refused
+  // on the row that holds it; the pipe below never takes the default in its place.
+  const NOT_A_NUMBER = { corrosionAllowance: "Corrosion allowance is a number in m.", millTolerance: "Mill tolerance is a number in m." } as const;
+  const pointStart = (fixture.cases.find((item) => item.id === "point-start")!).sheet;
+
+  it.each(SECTION_ALLOWANCE_COLUMNS.flatMap((column) => [[column, "F", sheet], [column, "P", pointStart]] as const))(
+    "`2mm` in %s on the starting %s row is refused on that row, and the pipe below is not given the default", (column, _kind, input) => {
+      const rows = input.rows.map((row, index) => index === 0 ? { ...row, [column]: "2mm" } : row);
+      const resolved = resolve({ ...input, rows }, basis(true));
+      expect(resolved.rows[0].refusals).toContainEqual(expect.objectContaining({ rule: "quantity-not-number", message: NOT_A_NUMBER[column] }));
+      expect(resolved.queueable).toBe(false);
+    });
+
+  it.each(SECTION_ALLOWANCE_COLUMNS)("`2mm` in %s on a pipe row, and on a row with a value above it, is refused on that row", (column) => {
+    const onPipe = resolve({ ...sheet, rows: sheet.rows.map((row, index) => index === 1 ? { ...row, [column]: "2mm" } : row) }, basis(true));
+    expect(onPipe.rows[1].refusals).toContainEqual(expect.objectContaining({ rule: "quantity-not-number", message: NOT_A_NUMBER[column] }));
+    expect(onPipe.queueable).toBe(false);
+    const underValue = resolve({ ...sheet, rows: sheet.rows.map((row, index) => index === 1 ? { ...row, [column]: "0.001" } : index === 2 ? { ...row, [column]: "2mm" } : row) }, basis(true));
+    expect(underValue.rows[1].refusals).toEqual([]);
+    expect(underValue.rows[2].cells[column].value).toBeUndefined();
+    expect(underValue.rows[2].refusals).toContainEqual(expect.objectContaining({ rule: "quantity-not-number", message: NOT_A_NUMBER[column] }));
+    expect(underValue.queueable).toBe(false);
+  });
+
+  it("the F row corrected from `2mm` to 0.002 applies through the engine, and the pipe below holds 0.002 m", async () => {
+    const model = basis(true);
+    const refused = resolve({ ...sheet, rows: sheet.rows.map((row, index) => index === 0 ? { ...row, corrosionAllowance: "2mm", millTolerance: "2mm" } : row) }, basis(true));
+    expect(refused.queueable).toBe(false);
+    const corrected = resolve({ ...sheet, rows: sheet.rows.map((row, index) => index === 0 ? { ...row, corrosionAllowance: "0.002", millTolerance: "0.002" } : row) }, model);
+    const outcome = await applyOperationBatch(model, (await buildRunSheetBatch(corrected)).batch, await computeModelHash(model));
+    expect(outcome.validation.application_status, JSON.stringify(outcome.diagnostics)).toBe("applied_to_session_model");
+    const stored = new Set(model.pipe_segments.map((pipe) => pipe.id));
+    const pipes = outcome.applied_model!.pipe_segments.filter((pipe) => !stored.has(pipe.id));
+    expect(pipes.length).toBeGreaterThan(0);
+    for (const pipe of pipes) {
+      expect(pipe.section.corrosion_allowance, pipe.id).toEqual({ value: 0.002, unit: "m" });
+      expect(pipe.section.mill_tolerance, pipe.id).toEqual({ value: 0.002, unit: "m" });
+    }
+  });
 
   it("a value entered on the starting F row carries to the next pipe (control)", () => {
     const rows = sheet.rows.map((row, index) => index === 0 ? { ...row, corrosionAllowance: "0.001" } : row);

@@ -661,7 +661,10 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
     // are never zeroed and never absent by the person's hand: `-`, or a cell the person cleared with nothing above it
     // (no value but a draft row's default), is refused on the row that holds it, a starting F or P row included, since
     // those rows carry their values down (PR 703 rounds one and two). A cleared cell under a value takes that value; a
-    // default on an applied row is a value, the one its pipe holds.
+    // default on an applied row is a value, the one its pipe holds. Text the cell does not accept (`2mm`, or a value
+    // with no column unit) keeps the parse error a pipe row shows, and is refused on the row that holds it too: a
+    // blank cell below takes no value from it, so it would otherwise reach the next pipe as the default (PR 703 round
+    // three).
     if (exactRoute) {
       const appliedPipe = text(raw.storedPipeId);
       for (const column of SECTION_ALLOWANCE_COLUMNS) {
@@ -677,6 +680,10 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
           continue;
         }
         const cell = cells[column];
+        if (cell.error) {
+          if (!isPipeRowKind(kind)) refusals.push(cell.error);
+          continue;
+        }
         const unit = columnUnit(column);
         const origin: CellOrigin = appliedPipe ? { kind: "stored", pipe: appliedPipe } : { kind: "default" };
         if (cell.value === undefined && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin };
