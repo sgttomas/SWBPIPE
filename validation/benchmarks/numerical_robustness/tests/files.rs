@@ -1,7 +1,9 @@
 //! The committed case files and everything decided from R1's references alone
-//! (no kernel solve): their sha256, the counts, the exact engine against
-//! Python's Fractions, the floor check against the committed list and C1.
-use piping_numerical_robustness::cases::{cases_dir, load_all, Case, FAMILY_FILES};
+//! (no kernel solve): their sha256, the counts, R1's key map, the exact engine
+//! against Python's Fractions, the floor check against the committed list, C1
+//! and the discrimination of the value controls.
+use piping_numerical_robustness::cases::{cases_dir, load_all, Case, Target, FAMILY_FILES};
+use piping_numerical_robustness::controls::value_controls;
 use piping_numerical_robustness::exact::{self, Exact};
 use piping_numerical_robustness::floor;
 use piping_numerical_robustness::sha256::sha256_hex;
@@ -85,6 +87,29 @@ fn the_files_hold_r1s_213_kernel_lane_cases_as_counted() {
     for c in large {
         assert!(c.model_sha256.is_some() && c.s_full.is_some(), "{}", c.id);
     }
+}
+
+#[test]
+fn every_r1_key_resolves_and_the_structural_zeros_are_exact_zeros() {
+    let mut zeros: BTreeMap<&str, usize> = BTreeMap::new();
+    for c in ci() {
+        let model = c.model.as_ref().unwrap();
+        for row in &c.rows {
+            let target = model.resolve(&row.key).unwrap();
+            if target == Target::StructuralZero {
+                assert_eq!(row.expected, "0", "{} {}", c.id, row.key);
+                *zeros.entry(c.family.as_str()).or_default() += 1;
+            }
+        }
+    }
+    let expect = [
+        ("RF-CHAIN", 60),
+        ("RF-INVARIANCE", 40),
+        ("RF-RANGE", 80),
+        ("RF-SKEW", 96),
+        ("RF-WEAK", 6),
+    ];
+    assert_eq!(zeros, expect.into_iter().collect());
 }
 
 /// The engine against Python's Fractions (plain rows) and 400-digit Decimal
@@ -245,6 +270,32 @@ fn c1_the_prescaled_coefficients_equal_the_designs_wherever_it_is_defined() {
     // 2,977 members in the CI models, two coefficients each; k_t is undefined
     // on the 16 members of each LEF vector (5 + 1 + 10).
     assert_eq!(compared, 2 * 2977 - 32);
+}
+
+#[test]
+fn every_discriminating_value_control_fails_the_predicate() {
+    let mut discriminated = 0;
+    let mut non = 0;
+    for c in ci() {
+        let t = value_controls(c);
+        assert!(t.undiscriminated.is_empty(), "{:?}", t.undiscriminated);
+        assert!(
+            t.unexpectedly_failing.is_empty(),
+            "{:?}",
+            t.unexpectedly_failing
+        );
+        discriminated += t.discriminated;
+        non += t.non_discriminating;
+    }
+    // 506 discriminating controls in CI, of which 25 are outcome controls
+    // (decided by the lane).
+    assert_eq!((discriminated, non), (481, 171));
+    let large: usize = cases()
+        .iter()
+        .filter(|c| c.is_large())
+        .map(|c| value_controls(c).discriminated)
+        .sum();
+    assert_eq!(large, 38);
 }
 
 /// ROOT's ruling on I17's A1 stop: the expected-unresolved list is THIN-A and

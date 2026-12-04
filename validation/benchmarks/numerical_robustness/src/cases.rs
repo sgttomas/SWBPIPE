@@ -6,6 +6,7 @@
 //!   loads (RF-CANCEL's contributions one each) and one station per member at
 //!   0.5. The retained kernel method it was the input of left the build (R-1); the
 //!   binary64 parity checks (`parity`) and the floor check (`floor`) read it.
+//! - `Model::resolve` maps an R1 key to the quantity it names (plan §4.2).
 //! - Every expected value, scale and control value stays R1's decimal string.
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -330,6 +331,51 @@ pub fn load_large_model(path: &Path) -> (Model, String) {
     (parse_model(&v), crate::sha256::sha256_hex(text.as_bytes()))
 }
 
+/// A node degree of freedom: the node and its global component (0–5: UX, UY,
+/// UZ, RX, RY, RZ). Local to the key map since the retained kernel's `Dof` left
+/// the build (R-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dof {
+    pub node: u32,
+    pub component: usize,
+}
+
+/// The kernel quantity an R1 key is compared with (plan §4.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Displacement(Dof),
+    Reaction(Dof),
+    Spring {
+        id: u32,
+        component: usize,
+    },
+    DirectionalSpring {
+        id: u32,
+        component: usize,
+    },
+    /// A component a global-axis spring (or a spring of the other kind) cannot
+    /// have: no published row; R1's value must be exactly 0.
+    StructuralZero,
+    Axial(u32),
+    Torque(u32),
+    BendingEnd {
+        member: u32,
+        j_end: bool,
+    },
+    BendingStation(u32),
+    Twist(u32),
+    Extension(u32),
+}
+
+fn axis_offset(letter: &str) -> Option<usize> {
+    match letter {
+        "X" => Some(0),
+        "Y" => Some(1),
+        "Z" => Some(2),
+        _ => None,
+    }
+}
+
 impl Model {
     pub fn node_index(&self, name: &str) -> Option<u32> {
         self.node_names
@@ -340,6 +386,90 @@ impl Model {
 
     pub fn member(&self, name: &str) -> Option<&Member> {
         self.members.iter().find(|m| m.name == name)
+    }
+
+    pub fn resolve(&self, key: &str) -> Result<Target, String> {
+        let bad = || format!("unresolved R1 key {key}");
+        let parts: Vec<&str> = key.split('.').collect();
+        let node = |name: &str| self.node_index(name).ok_or_else(bad);
+        let member = |name: &str| self.member(name).map(|m| m.id).ok_or_else(bad);
+        let dof = |n: u32, c: usize| Dof {
+            node: n,
+            component: c,
+        };
+        match parts.as_slice() {
+            ["u", n, c] => {
+                let a = c.strip_prefix('U').and_then(axis_offset).ok_or_else(bad)?;
+                Ok(Target::Displacement(dof(node(n)?, a)))
+            }
+            ["th", n, c] => {
+                let a = c.strip_prefix('R').and_then(axis_offset).ok_or_else(bad)?;
+                Ok(Target::Displacement(dof(node(n)?, 3 + a)))
+            }
+            ["R", n, d] => {
+                let (kind, axis) = d.split_at(1);
+                let off = match kind {
+                    "U" => 0,
+                    "R" => 3,
+                    _ => return Err(bad()),
+                };
+                Ok(Target::Reaction(dof(
+                    node(n)?,
+                    off + axis_offset(axis).ok_or_else(bad)?,
+                )))
+            }
+            ["S", n, i, c] => {
+                let spec_key = format!("S.{n}.{i}");
+                let s = self
+                    .springs
+                    .iter()
+                    .find(|s| s.key == spec_key)
+                    .ok_or_else(bad)?;
+                let (kind, axis) = c.split_at(1);
+                let force = match kind {
+                    "F" => true,
+                    "M" => false,
+                    _ => return Err(bad()),
+                };
+                let component = if force { 0 } else { 3 } + axis_offset(axis).ok_or_else(bad)?;
+                if force != s.translation {
+                    return Ok(Target::StructuralZero);
+                }
+                match s.axis {
+                    Some(a) if a == component => Ok(Target::Spring {
+                        id: s.id,
+                        component,
+                    }),
+                    Some(_) => Ok(Target::StructuralZero),
+                    None => Ok(Target::DirectionalSpring {
+                        id: s.id,
+                        component,
+                    }),
+                }
+            }
+            ["N", m] => Ok(Target::Axial(member(m)?)),
+            ["T", m] => Ok(Target::Torque(member(m)?)),
+            ["Mb", m, "i"] => Ok(Target::BendingEnd {
+                member: member(m)?,
+                j_end: false,
+            }),
+            ["Mb", m, "j"] => Ok(Target::BendingEnd {
+                member: member(m)?,
+                j_end: true,
+            }),
+            ["Mb", m, "mid"] => {
+                let id = member(m)?;
+                let station = self
+                    .stations
+                    .iter()
+                    .find(|s| s.1 == id && s.2 == 0.5)
+                    .ok_or_else(bad)?;
+                Ok(Target::BendingStation(station.0))
+            }
+            ["tw", m] => Ok(Target::Twist(member(m)?)),
+            ["ext", m] => Ok(Target::Extension(member(m)?)),
+            _ => Err(bad()),
+        }
     }
 
     /// The connected components of the member graph, as a body per node.

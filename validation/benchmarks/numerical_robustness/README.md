@@ -19,6 +19,11 @@ records stay in `observations/`.
   engine is checked against the generator's Fractions on sampled rows.
   Retained-source recovery's J7 census (`core/product_physics`) includes
   `src/exact.rs`.
+- **The controls.** Every frozen value control runs through the exact predicate against its
+  case's reference row (`src/controls.rs`): each discriminating control fails it (481 in the
+  small cases, 38 in the large) and each non-discriminating one (171) passes. Constructed inputs
+  (`tests/engine.rs`) show that a discriminating control that passes is listed, never dropped. Every
+  R1 key resolves, and its structural zeros are exact zeros (`Model::resolve`).
 - **The floor.** The zero-scale floor R·S\*, R = 2^-34, reproduces the committed
   not-covered list (`cases/not_covered.json`); C1's pre-scaled coefficients
   equal the design's wherever it is defined.

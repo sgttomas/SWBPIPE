@@ -10,6 +10,7 @@
 //!   (retained-source recovery's J7 census includes this file).
 //! - `floor`: S\* and the zero-scale floor check.
 //! - `compare`: verdicts, tallies and the report.
+//! - `controls`: the discrimination check of the value controls (plan §8).
 //! - `parity`: the binary64 gate's sparse–dense parity on RF-MECH and RF-LARGE.
 //!
 //! No CI test reads R1's files, which the CI checkout omits (it skips the
@@ -17,6 +18,7 @@
 //! committed here.
 pub mod cases;
 pub mod compare;
+pub mod controls;
 pub mod exact;
 pub mod floor;
 pub mod parity;

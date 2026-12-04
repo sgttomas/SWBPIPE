@@ -4538,7 +4538,7 @@
         ]
       },
       "validation/benchmarks/numerical_robustness/src/cases.rs": {
-        "sha256": "75f7d1b8c7f276bac5bdd4d04f6870b11a559812af8fa4215c50341227c86e1d",
+        "sha256": "a66794561befdb5ff8851872bf4509f4e5bc901bfdba5c2e4a6c27f368daa3e6",
         "source_trees": [
           "validation/benchmarks/numerical_robustness/Cargo.toml"
         ],
@@ -4568,8 +4568,8 @@
           }
         ]
       },
-      "validation/benchmarks/numerical_robustness/tests/files.rs": {
-        "sha256": "f5094b6a0c8885d6f791eb37816b18865b980b50f71c69dfd1bc23432cb1a133",
+      "validation/benchmarks/numerical_robustness/tests/engine.rs": {
+        "sha256": "338208235bda9fcbf94a4f33cc73a456c2a4c4ca40fcf83d2c28f568b42d5a7b",
         "source_trees": [
           "validation/benchmarks/numerical_robustness/Cargo.toml"
         ],
@@ -4597,7 +4597,40 @@
               "validation/benchmarks/numerical_robustness/cases/rf_zero.jsonl"
             ],
             "source": "src/cases.rs",
-            "source_sha256": "75f7d1b8c7f276bac5bdd4d04f6870b11a559812af8fa4215c50341227c86e1d"
+            "source_sha256": "a66794561befdb5ff8851872bf4509f4e5bc901bfdba5c2e4a6c27f368daa3e6"
+          }
+        ]
+      },
+      "validation/benchmarks/numerical_robustness/tests/files.rs": {
+        "sha256": "7c2e0fa4ba39ff789b3bddac4e15fd105ff776fda20af17034a2a80fe515bdfe",
+        "source_trees": [
+          "validation/benchmarks/numerical_robustness/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "cases",
+            "base": "manifest",
+            "files": [
+              "validation/benchmarks/numerical_robustness/cases/SHA256SUMS",
+              "validation/benchmarks/numerical_robustness/cases/absolute_range_rows.json",
+              "validation/benchmarks/numerical_robustness/cases/engine_vectors.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/expected_unresolved.json",
+              "validation/benchmarks/numerical_robustness/cases/gen_vk_cases.py",
+              "validation/benchmarks/numerical_robustness/cases/large_models.sha256",
+              "validation/benchmarks/numerical_robustness/cases/not_covered.json",
+              "validation/benchmarks/numerical_robustness/cases/rf_cancel.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_chain.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_finite.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_invariance.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_large.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_mech.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_range.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_skew.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_weak.jsonl",
+              "validation/benchmarks/numerical_robustness/cases/rf_zero.jsonl"
+            ],
+            "source": "src/cases.rs",
+            "source_sha256": "a66794561befdb5ff8851872bf4509f4e5bc901bfdba5c2e4a6c27f368daa3e6"
           }
         ]
       },
