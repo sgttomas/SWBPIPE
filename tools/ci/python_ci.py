@@ -120,10 +120,9 @@ RETAINED_PRICING_SOURCE_INDEPENDENT = {
     'tools/retained_pricing/tests/test_linemap_prune_collision.py': 'reads only a two-commit fixture repository',
     'tools/retained_pricing/tests/test_u6_rp_route_e_premise.py': "reads only the tool's own census, rules and chain",
 }
-# The regeneration check of the law tests' GENERATED POINT ATOMS block: it reads only the generator and that file, so it
-# is not part of the drift check, and a change to that file selects it whatever else the change does.
+# The point-atoms generator test: it runs the generator only on trees it writes for itself, so it reads no priced
+# source and is not part of the drift check; its reads select it.
 RETAINED_POINT_ATOMS_TEST = 'tools/retained_pricing/tests/test_point_atoms_block.py'
-RETAINED_POINT_ATOMS_INPUT = 'core/product_physics/src/retained_memory_law_tests.rs'
 # A pull request changing one of these changes the tool or the registration and runs the whole drift check, here and in
 # the registered build's Rust tests (retained-registration-rust.yml): the tool, the history module it imports, the file
 # that holds the generated profile block and REGISTERED_PROFILES, the build script and module that compute the build
@@ -323,8 +322,6 @@ def select(project, plan, repository_checks_run=False):
             if local in REFERENCE_SYSTEM_INPUTS or local.startswith(REFERENCE_SYSTEM_PREFIXES):
                 patterns.append(REFERENCE_SYSTEM_TEST)
             patterns.extend(PINNED_FIXTURE_READERS.get(local, []))
-            if local == RETAINED_POINT_ATOMS_INPUT:
-                patterns.append(RETAINED_POINT_ATOMS_TEST)
             for prefix, tests in PREFIX_TESTS.items():
                 if local.startswith(prefix):
                     patterns.extend(tests)
