@@ -45,6 +45,9 @@ Until the new PRD is accepted:
   The new PRD rewrites the release target; the owner: "it's rewritten with the
   PRD (but would serve as inspiration for the new target)." They are read,
   with the code and the reference data, as evidence of what was built and why.
+  The same holds for `README.md` and every other document under `docs/`: where
+  one states a goal, a requirement, a commitment or an authority as current,
+  it is the stopped line's.
 - No posture is selected, and the owner's grant for finishing toward v1.0 has
   no object while that target is withdrawn. Where this file speaks of the
   posture or its grant, none is in force, and what it would have let an agent

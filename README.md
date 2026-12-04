@@ -33,8 +33,8 @@ The [v1.0 release target](docs/RELEASE_TARGET_v1.0.md) is no longer in force.
 It records the capabilities and exit criteria that line aimed at; it is not a
 list of features delivered.
 The [release limitations](docs/RELEASE_LIMITATIONS_v1.0.md) record each
-remaining refusal and whether Agent 0 has declared it acceptable. Package version strings and older
-0.1.0 documentation do not change the v1.0 publication target.
+refusal that line had and whether Agent 0 had declared it acceptable. Package
+version strings and older 0.1.0 documentation are not evidence of a release.
 
 **Known numerical defect on development main:** the solver's integrity check
 rests on an inverse-norm bound the product does not verify, so that check
@@ -61,8 +61,9 @@ which authoring paths it does and does not establish.
 - [Validation strategy](docs/VALIDATION_STRATEGY.md) and [theory](docs/theory/centerline_analysis.md): calculation basis and verification approach.
 - [Documentation index](docs/README.md): product contracts, developer guides and validation references.
 
-Product commitments are in the [PRD](docs/PRD.md), its companions and the
-current deliverable contracts. Source development and passing checks do not
+The stopped line's product commitments are in the [PRD](docs/PRD.md), its
+companions and the deliverable contracts; no one is working toward them.
+Source development and passing checks do not
 establish an engineering approval or product release.
 
 ## Layout
@@ -98,8 +99,8 @@ changed-path and dependency queries. Registered implementation checks are in
 [CI strategy](docs/CI_STRATEGY.md) explain how to select them.
 
 Earlier decomposition registers, lifecycle procedures and agent-run records
-remain recoverable through Git and archive tags. Use current deliverable
-contracts for forward work.
+remain recoverable through Git and archive tags. No forward work is under
+way: `AGENTS.md` ("Present state") says what may change.
 
 ## License and professional boundaries
 

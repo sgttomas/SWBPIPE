@@ -43,9 +43,10 @@ on demand or for release-candidate assurance.
 - no publication act occurs from this guide: packaging (§6) produces a local
   zip + checksum + §8 record only. The independent public repository
   [sgttomas/SWBPIPE](https://github.com/sgttomas/SWBPIPE) replaced the prospective
-  sanitized-export route (owner, 2026-10-29; release target exit criterion 16). Before v1.0,
-  the owner-signed D-20/DEC-058 scan and the other release exit criteria remain
-  required. Publication is a separate human release-authority act;
+  sanitized-export route (owner, 2026-10-29; release target exit criterion 16). For the
+  v1.0 this guide was written for, the owner-signed D-20/DEC-058 scan and the other
+  release exit criteria were required; that target is no longer in force.
+  Publication is a separate human release-authority act;
 - DEC-027 records the sole human project authority as sole maintainer and
   release authority with quorum one; this does not approve a release;
 - no final numerical tolerance, coverage, or performance threshold is selected.
