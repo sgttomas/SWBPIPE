@@ -220,3 +220,22 @@ fn actual_composite_invocations_preserve_canonical_evidence_and_maximum_methods(
         }
     }
 }
+
+/// The headless value and typed wrappers stay explicitly ordinary (kept by R-1 from the deleted
+/// `tests/retained_precision_admission.rs`; its producer selector left with the retained headless
+/// entry). The value route passes the authored JSON to the product's value entry with the requested
+/// mode; the typed compatibility wrapper delegates to the typed entry, which captures no authored
+/// JSON and mints no solve evidence.
+#[test]
+fn old_headless_and_typed_wrappers_stay_explicitly_ordinary() {
+    let source = include_str!("../src/lib.rs");
+    let begin = source.find("fn run_preview_model_value_mode(").unwrap();
+    let end = source[begin..].find("pub fn run_preview_model_value(").unwrap() + begin;
+    assert!(source[begin..end].contains("run_linear_static_preview_value_with_mode(solve_payload.clone(), mode)"));
+    assert!(!source[begin..end].contains("RetainedHeadless") && !source[begin..end].contains("with_retained"));
+    let begin = source.find("fn run_preview_in_memory_mode(").unwrap();
+    let end = source[begin..].find("fn run_preview_with_producer(").unwrap() + begin;
+    assert!(source[begin..end].contains("run_linear_static_preview_with_mode(preview_request, mode)"));
+    assert!(!source[begin..end].contains("Retained"));
+    assert!(!source.contains("with_retained_direct"));
+}

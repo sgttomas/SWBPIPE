@@ -692,3 +692,32 @@ fn constant_effort_supports_never_enter_a_plan() {
         }
     }
 }
+
+/// U3 N9's custody, the part that outlives the retained route (kept by R-1 from the deleted
+/// `retained_facade_tests.rs`): the typed request that runs and the captured invocation C7 binds
+/// are the two halves of one `CapturedInvocation::parse`. The capture is not `Clone`, `parse` is
+/// its only constructor, and the ordinary value entry is the only production parse site, whose
+/// capture feeds the captured solve. A second parse in `lib.rs` fails here even when every
+/// result byte is unchanged.
+#[test]
+fn u3_n9_single_parse_custody() {
+    const PARSE: &str = "CapturedInvocation::parse(";
+    let lib = include_str!("../lib.rs");
+    let section = |start: &str, end: &str| {
+        let suffix = &lib[lib.find(start).unwrap()..];
+        &suffix[..suffix.find(end).unwrap()]
+    };
+    assert_eq!(lib.matches(PARSE).count(), 1, "lib.rs has one parse site");
+    let entry = section("pub fn run_linear_static_preview_value_with_mode(", "fn source_finalization_failed(");
+    assert!(entry.contains("let (request, capture) = source_receipt::CapturedInvocation::parse(actual_request, solver_mode)"));
+    assert!(entry.contains("run_linear_static_preview_captured(request, solver_mode, Some(&capture), &mut budget)"));
+    let receipt = include_str!("../source_receipt.rs");
+    assert!(receipt.contains("#[derive(Debug)]\npub(super) struct CapturedInvocation {"), "not Clone");
+    assert_eq!(receipt.matches("impl CapturedInvocation {").count(), 1);
+    assert!(!receipt.contains("for CapturedInvocation") && !lib.contains("for CapturedInvocation"), "no trait constructor or Clone");
+    let block = &receipt[receipt.find("\nimpl CapturedInvocation {\n").unwrap()..];
+    let block = &block[..block.find("\n}\n").unwrap()];
+    assert_eq!(block.matches("Self {").count(), 1, "parse's literal is the only constructor");
+    assert_eq!(block.matches("-> Result<(LinearStaticPreviewRequest, Self), ReceiptError>").count(), 1);
+    assert!(!block.contains("-> Self"));
+}
