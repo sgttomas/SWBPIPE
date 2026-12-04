@@ -3,7 +3,7 @@
   "members": [
     {
       "path": "apps/desktop/src/test-support/desktop-shaped/desktop_shaped_pressure_plain_connected_dense.stress_neutral.json",
-      "sha256": "dab62efdf78c3e86217e43f1deb5fd62846b47946e2e88ce0eed6a43b1bd53bc",
+      "sha256": "4ddb3c4e84657050a261e8c1bb83e3168393fa8e3740120ea061be7bcf989091",
       "labels": [
         [
           "\"invented_non_engineering_example\"",
@@ -18,7 +18,7 @@
     },
     {
       "path": "apps/desktop/src/test-support/desktop-shaped/desktop_shaped_pressure_plain_connected_sparse.stress_neutral.json",
-      "sha256": "0df69d1abe355dc612b3df41b74c53358bd6ccac4566b1d17576d22fbc4acbdb",
+      "sha256": "084166df8d21bb3bd53a08755cf2bb7bc6c9589c0ad0dd34ae5a8b04ecd88a74",
       "labels": [
         [
           "\"invented_non_engineering_example\"",

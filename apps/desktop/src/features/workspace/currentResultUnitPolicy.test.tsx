@@ -81,6 +81,10 @@ it("reads results=none in the solve and design unit lines without a Current resu
   expect(line(design, "design-workspace-units")).toBe(`${modelUnits}; results=none; comparison=none; conversion=false`);
 });
 
+/** DEL-04-11 REQ-014: the spring preload law adds SH-140's applied cold load in each load case of the invented capture. */
+const PRELOAD_APPLIED_ROWS = ["result:spring-hanger:support-SH-140:applied-load", "result:loadcase:load-L-200:spring-hanger:support-SH-140:applied-load"];
+const ROWS = 841 + PRELOAD_APPLIED_ROWS.length;
+
 it("reports a qualified Current result's recorded units, including Pa, N*m and N/m, unconverted in the solve and design unit lines", async () => {
   // The invented demo's nonlinear cases are confirmed and published CHECKS_PASSED, so it qualifies as Current.
   const { result } = await recordedProducerSession();
@@ -90,22 +94,24 @@ it("reports a qualified Current result's recorded units, including Pa, N*m and N
   expect(result.current.results.result).toBe(currentSolvedResult);
   expect(hasNativeMechanicsInvocation(currentSolvedResult, model, "sparse_interactive")).toBe(true);
   expect(isNativeResult(currentSolvedResult)).toBe(true);
-  expect(resultRowCount(currentSolvedResult!)).toBe(841);
+  // DEL-04-11 REQ-014: 841 -> 843, the spring preload law's applied cold load of SH-140 in each load case, named below.
+  expect(resultRowCount(currentSolvedResult!)).toBe(ROWS);
   expect(resultUnits(currentSolvedResult!).sort().join(",")).toBe(recordedUnits);
   // The received producer bytes, unchanged (read through the session's C2 copy).
   let copy: unknown = null;
   await act(async () => { copy = (await result.current.results.loadC2Full(currentSolvedResult!)).result; });
   expect(copy).toEqual(sourceFixture);
+  for (const id of PRELOAD_APPLIED_ROWS) expect((copy as { results: { id: string }[] }).results.some(row => row.id === id), id).toBe(true);
 
   const { solve, design, line } = renderPanels(result.current);
-  expect(line(solve, "solve-job-unit-policy")).toBe(`${modelUnits}; results=${recordedUnits}; rows=841; conversion=false`);
+  expect(line(solve, "solve-job-unit-policy")).toBe(`${modelUnits}; results=${recordedUnits}; rows=${ROWS}; conversion=false`);
   expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent("state=completed");
-  expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent("result_rows=841");
+  expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent(`result_rows=${ROWS}`);
   // comparison= lists only the units of rows matched between the default comparison bases (load:L-100 vs combination:C-OPER-ALT).
   // T0R: that mechanics combination is withheld (NONLINEAR_COMBINATION_REQUIRES_SOLVE), so no rows are matched.
   expect(line(design, "design-workspace-units"))
     .toBe(`${modelUnits}; results=${recordedUnits}; comparison=none; conversion=false`);
-  expect(within(design.container).getByTestId("design-workspace-current")).toHaveTextContent("result_rows=841");
+  expect(within(design.container).getByTestId("design-workspace-current")).toHaveTextContent(`result_rows=${ROWS}`);
   expect(result.current.results.currentSolvedResult).toBe(currentSolvedResult);
   expect(copy).toEqual(sourceFixture);
 });

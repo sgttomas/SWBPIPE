@@ -174,11 +174,10 @@ describe("previewService explicit reference inspection and browser refusal", () 
       kind: "nonlinear_support_final_reaction",
       entity_ref: "support:NL-130-FRIC",
       unit: "N",
-      // The certified coupled friction force of the
-      // regenerated demo, whose valve C-130 is solved with its scale 15 (W-15). The
-      // unscaled demo's 0.5237328198735871 N stays held against its independent record by
-      // core/product_physics/tests/friction_reversal_stop_release_runtime.rs (C-130 not consumed).
-      value: 0.5692827995447135,
+      // Its number is the solve's own and is not written here: the spring preload law (DEL-04-11 REQ-014) moved it,
+      // and no frozen reference holds this demo with valve C-130 solved at its scale 15 (W-15);
+      // validation/references/demo_friction_reversal_preload holds the demo with C-130 not consumed, read by
+      // core/product_physics/tests/friction_reversal_stop_release_runtime.rs. The friction law below is kept.
     });
     const frictionNormal = result.results.find(
       (item) =>
@@ -188,15 +187,16 @@ describe("previewService explicit reference inspection and browser refusal", () 
     expect(frictionNormal).toMatchObject({
       kind: "nonlinear_support_friction_normal_reaction_derived",
       entity_ref: "support:NL-130-FRIC",
-      // The source restraint's certified reaction of the
-      // regenerated demo with valve C-130's scale 15 (W-15; was 52.373281987358716 unscaled).
-      value: 56.92827995447134,
+      // The source restraint's reaction: the solve's own number, not written (see the friction force above).
       unit: "N",
     });
-    // The accepted same-iterate current-normal law, at the old fixture's 6-digit rounding.
+    // The accepted same-iterate current-normal law, at the old fixture's 6-digit rounding: the friction force is the
+    // coefficient (0.01) times the derived normal, opposing the support's published slip (its UZ displacement row).
+    const slip = result.results.find((item) => item.id === "result:nonlinear-support:support-NL-130-FRIC:uz-displacement")!.value;
+    expect(slip).not.toBe(0);
     expect(Math.round((frictionReaction?.value ?? Number.NaN) * 1_000_000) / 1_000_000).toBe(
       Math.round(
-        0.01 * (frictionNormal?.value ?? Number.NaN) * 1_000_000,
+        -Math.sign(slip) * 0.01 * (frictionNormal?.value ?? Number.NaN) * 1_000_000,
       ) / 1_000_000,
     );
     const normalBasis = result.results.find(

@@ -9,7 +9,7 @@
         "expectedBase": null,
         "expectedRecord": {
           "received_sha256": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
-          "record_sha256": "bcf59c3b2d5dfbe6ad7833238d846651a68b78113e3844bada8e355bddc57e87",
+          "record_sha256": "f13ef30bd11458b72773f3436e7a9453a9174a688c9f13fa03d38e0a307173fc",
           "run_id": "run:preview-linear-static-001"
         },
         "inputManifest": {
@@ -324,7 +324,7 @@
             "payload_excludes": "storage_summary_and_envelope_hash_carrier_fields",
             "payload_ref": "project:exact-pressure-connected-fixture",
             "payload_scope": "project_envelope_payload",
-            "value": "sha256:d0a8827b043b18daebe34ff6433e843d940227b1c4d04038658668220adc378f"
+            "value": "sha256:ea696bf5eae9a5e5795616ddc5ab70c342e91506a089598fc1469fd554e9bf14"
           },
           "proposal": null,
           "result": {
@@ -336,7 +336,7 @@
           "selected_review_target": null,
           "stored_model_hash": "sha256:e8c2ceaf7d0ad281ae7634dc40bf4780f20bc6fe929b680f31275f7456b80e84",
           "stored_run_name": {
-            "record_sha256": "0ba4b7ed590a01c6c8431e712e7a7a7c143d6bea275bd7bfcba68d3e0bc7b328",
+            "record_sha256": "959f857a211b774877084dd9caaef60543f9fa6a50d92fec21537bedbf94652b",
             "result_sha256": "bb0d841beb2f5963674e17f3d0cb967dd51d0197e2641affc6265be31f51ace3"
           },
           "summary": {
@@ -370,7 +370,7 @@
             "persisted_model_hash_count": 1,
             "persisted_model_hash_ref": "sha256:e8c2ceaf7d0ad281ae7634dc40bf4780f20bc6fe929b680f31275f7456b80e84",
             "persisted_project_envelope_hash_count": 1,
-            "persisted_project_envelope_hash_ref": "sha256:d0a8827b043b18daebe34ff6433e843d940227b1c4d04038658668220adc378f",
+            "persisted_project_envelope_hash_ref": "sha256:ea696bf5eae9a5e5795616ddc5ab70c342e91506a089598fc1469fd554e9bf14",
             "project_id": "project:exact-pressure-connected-fixture",
             "project_name": "Synthetic exact-pressure authoring control",
             "proposal_count": 0,
@@ -391,7 +391,7 @@
       "args": {
         "expectedRecord": {
           "received_sha256": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
-          "record_sha256": "bcf59c3b2d5dfbe6ad7833238d846651a68b78113e3844bada8e355bddc57e87",
+          "record_sha256": "f13ef30bd11458b72773f3436e7a9453a9174a688c9f13fa03d38e0a307173fc",
           "run_id": "run:preview-linear-static-001"
         },
         "inputManifest": {
@@ -405,7 +405,7 @@
         "intakeText": "{\"schema_version\":\"0.9.0\",\"document_kind\":\"openpipestress.product_preview.model\",\"pressure_contract\":{\"version\":\"3.0.0\",\"mode\":\"exact_pressure_v3\",\"shear_model\":\"euler_bernoulli\"},\"project\":{\"id\":\"project:exact-pressure-connected-fixture\",\"units\":{\"length\":\"m\",\"force\":\"N\",\"angle\":\"rad\",\"pressure\":\"Pa\",\"stress\":\"Pa\",\"temperature\":\"degC\"},\"name\":\"Synthetic exact-pressure authoring control\",\"description\":\"Synthetic user-input fixture; no library or code-rule data.\"},\"analysis_status\":{\"mechanics\":\"ready_for_preview_diagnostics\",\"rule_check\":\"not_performed_user_rule_inputs_missing\",\"professional_acceptance\":\"not_provided\"},\"nodes\":[{\"id\":\"node:fixture-root\",\"position\":{\"x\":0,\"y\":0,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-root\"},{\"id\":\"node:fixture-tip\",\"position\":{\"x\":1,\"y\":0,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-tip\"}],\"pipe_segments\":[{\"id\":\"pipe:fixture-span\",\"from\":\"node:fixture-root\",\"to\":\"node:fixture-tip\",\"section\":{\"corrosion_allowance\":{\"value\":0,\"unit\":\"m\"},\"outside_diameter\":{\"value\":0.12,\"unit\":\"m\"},\"wall_thickness\":{\"value\":0.01,\"unit\":\"m\"}},\"material\":\"material:fixture-isotropic\",\"y_reference\":{\"x\":0,\"y\":1,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-span\"}],\"materials\":[{\"id\":\"material:fixture-isotropic\",\"constitutive_basis\":\"homogeneous_isotropic_E_nu_v1\",\"elastic_modulus\":{\"value\":200000000000,\"unit\":\"Pa\"},\"poisson_ratio\":{\"value\":0.3,\"unit\":\"1\"},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-isotropic\"}],\"supports\":[{\"id\":\"support:fixture-root\",\"node\":\"node:fixture-root\",\"family\":\"anchor\",\"restraints\":[\"UX\",\"UY\",\"UZ\",\"RX\",\"RY\",\"RZ\"],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-root\"}],\"components\":[],\"load_cases\":[{\"id\":\"case:closed-pressure\",\"primitive_loads\":[],\"pressure_regions\":[{\"id\":\"region:fixture-pressure\",\"member_pipe_ids\":[\"pipe:fixture-span\"],\"pressure_basis\":\"internal_differential_zero_external_v1\",\"pressure\":{\"value\":2000,\"unit\":\"kPa\"},\"terminals\":[{\"node_ref\":\"node:fixture-root\",\"closure_transfer\":\"transfers_to_wall\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"node_ref\":\"node:fixture-tip\",\"closure_transfer\":\"transfers_to_wall\",\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"closed-pressure\",\"kind\":\"primitive_user_load\",\"status\":\"preview_only\"},{\"id\":\"case:six-component-load\",\"primitive_loads\":[{\"id\":\"load:fixture-global_x\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_x\",\"magnitude\":{\"value\":1000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-global_y\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_y\",\"magnitude\":{\"value\":2000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-global_z\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_z\",\"magnitude\":{\"value\":-3000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_x\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_x\",\"magnitude\":{\"value\":400,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_y\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_y\",\"magnitude\":{\"value\":-500,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_z\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_z\",\"magnitude\":{\"value\":600,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"pressure_regions\":[],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"six-component-load\",\"kind\":\"primitive_user_load\",\"status\":\"preview_only\"}],\"combinations\":[],\"data_boundary\":{\"source\":\"synthetic_integration_input_not_library_data\"},\"diagnostics\":[],\"model_settings\":{\"pressure_elongation\":{\"operating_load_cases\":[\"case:closed-pressure\"]}}}",
         "jobId": "$JOB",
         "request": {
-          "expected_base": "sha256:d0a8827b043b18daebe34ff6433e843d940227b1c4d04038658668220adc378f",
+          "expected_base": "sha256:ea696bf5eae9a5e5795616ddc5ab70c342e91506a089598fc1469fd554e9bf14",
           "new_state": {
             "labels": {
               "assumptions": [],
@@ -443,7 +443,7 @@
         "body": "json",
         "ok": true,
         "value": {
-          "message": "Recorded run \"Run – rev A\" (runrec:3f372a5c9d0631dcff4ad17bf8a4de87) against the new post-solve snapshot \"After solve\" (state:0123456789abcdef0123456789abcdef). Renaming, tagging or adding notes does not change the recorded run.",
+          "message": "Recorded run \"Run – rev A\" (runrec:92ed1fab9e5aa1e6a4c5282be4e4d5d8) against the new post-solve snapshot \"After solve\" (state:0123456789abcdef0123456789abcdef). Renaming, tagging or adding notes does not change the recorded run.",
           "run": {
             "analysis_status": [
               "HUMAN_REVIEW_REQUIRED",
@@ -466,10 +466,10 @@
             ],
             "producer_run_id": "run:preview-linear-static-001",
             "project_id": "project:exact-pressure-connected-fixture",
-            "recording_id": "runrec:3f372a5c9d0631dcff4ad17bf8a4de87",
+            "recording_id": "runrec:92ed1fab9e5aa1e6a4c5282be4e4d5d8",
             "result_hash": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
             "run_name": "Run – rev A",
-            "run_record_hash": "3f372a5c9d0631dcff4ad17bf8a4de8786cb687b7a371902ef3ddb4f4bf99beb",
+            "run_record_hash": "92ed1fab9e5aa1e6a4c5282be4e4d5d824ee0ce20f282400fd5b257c831c3524",
             "state_id": "state:0123456789abcdef0123456789abcdef",
             "tags": [
               "tie-in"
@@ -504,7 +504,7 @@
       "args": {
         "expectedRecord": {
           "received_sha256": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
-          "record_sha256": "bcf59c3b2d5dfbe6ad7833238d846651a68b78113e3844bada8e355bddc57e87",
+          "record_sha256": "f13ef30bd11458b72773f3436e7a9453a9174a688c9f13fa03d38e0a307173fc",
           "run_id": "run:preview-linear-static-001"
         },
         "inputManifest": {
@@ -518,7 +518,7 @@
         "intakeText": "{\"schema_version\":\"0.9.0\",\"document_kind\":\"openpipestress.product_preview.model\",\"pressure_contract\":{\"version\":\"3.0.0\",\"mode\":\"exact_pressure_v3\",\"shear_model\":\"euler_bernoulli\"},\"project\":{\"id\":\"project:exact-pressure-connected-fixture\",\"units\":{\"length\":\"m\",\"force\":\"N\",\"angle\":\"rad\",\"pressure\":\"Pa\",\"stress\":\"Pa\",\"temperature\":\"degC\"},\"name\":\"Synthetic exact-pressure authoring control\",\"description\":\"Synthetic user-input fixture; no library or code-rule data.\"},\"analysis_status\":{\"mechanics\":\"ready_for_preview_diagnostics\",\"rule_check\":\"not_performed_user_rule_inputs_missing\",\"professional_acceptance\":\"not_provided\"},\"nodes\":[{\"id\":\"node:fixture-root\",\"position\":{\"x\":0,\"y\":0,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-root\"},{\"id\":\"node:fixture-tip\",\"position\":{\"x\":1,\"y\":0,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-tip\"}],\"pipe_segments\":[{\"id\":\"pipe:fixture-span\",\"from\":\"node:fixture-root\",\"to\":\"node:fixture-tip\",\"section\":{\"corrosion_allowance\":{\"value\":0,\"unit\":\"m\"},\"outside_diameter\":{\"value\":0.12,\"unit\":\"m\"},\"wall_thickness\":{\"value\":0.01,\"unit\":\"m\"}},\"material\":\"material:fixture-isotropic\",\"y_reference\":{\"x\":0,\"y\":1,\"z\":0},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-span\"}],\"materials\":[{\"id\":\"material:fixture-isotropic\",\"constitutive_basis\":\"homogeneous_isotropic_E_nu_v1\",\"elastic_modulus\":{\"value\":200000000000,\"unit\":\"Pa\"},\"poisson_ratio\":{\"value\":0.3,\"unit\":\"1\"},\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-isotropic\"}],\"supports\":[{\"id\":\"support:fixture-root\",\"node\":\"node:fixture-root\",\"family\":\"anchor\",\"restraints\":[\"UX\",\"UY\",\"UZ\",\"RX\",\"RY\",\"RZ\"],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"fixture-root\"}],\"components\":[],\"load_cases\":[{\"id\":\"case:closed-pressure\",\"primitive_loads\":[],\"pressure_regions\":[{\"id\":\"region:fixture-pressure\",\"member_pipe_ids\":[\"pipe:fixture-span\"],\"pressure_basis\":\"internal_differential_zero_external_v1\",\"pressure\":{\"value\":2000,\"unit\":\"kPa\"},\"terminals\":[{\"node_ref\":\"node:fixture-root\",\"closure_transfer\":\"transfers_to_wall\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"node_ref\":\"node:fixture-tip\",\"closure_transfer\":\"transfers_to_wall\",\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"closed-pressure\",\"kind\":\"primitive_user_load\",\"status\":\"preview_only\"},{\"id\":\"case:six-component-load\",\"primitive_loads\":[{\"id\":\"load:fixture-global_x\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_x\",\"magnitude\":{\"value\":1000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-global_y\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_y\",\"magnitude\":{\"value\":2000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-global_z\",\"category\":\"concentrated_force\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"global_z\",\"magnitude\":{\"value\":-3000,\"unit\":\"N\"},\"dimension\":\"force\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_x\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_x\",\"magnitude\":{\"value\":400,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_y\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_y\",\"magnitude\":{\"value\":-500,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"},{\"id\":\"load:fixture-rotation_z\",\"category\":\"concentrated_moment\",\"target\":{\"type\":\"node\",\"node\":\"node:fixture-tip\"},\"direction\":\"rotation_z\",\"magnitude\":{\"value\":600,\"unit\":\"N*m\"},\"dimension\":\"moment\",\"provenance\":\"synthetic_integration_input_not_library_data\"}],\"pressure_regions\":[],\"provenance\":\"synthetic_integration_input_not_library_data\",\"label\":\"six-component-load\",\"kind\":\"primitive_user_load\",\"status\":\"preview_only\"}],\"combinations\":[],\"data_boundary\":{\"source\":\"synthetic_integration_input_not_library_data\"},\"diagnostics\":[],\"model_settings\":{\"pressure_elongation\":{\"operating_load_cases\":[\"case:closed-pressure\"]}}}",
         "jobId": "$JOB",
         "request": {
-          "expected_base": "sha256:d0a8827b043b18daebe34ff6433e843d940227b1c4d04038658668220adc378f",
+          "expected_base": "sha256:ea696bf5eae9a5e5795616ddc5ab70c342e91506a089598fc1469fd554e9bf14",
           "new_state": null,
           "run_labels": {
             "assumptions": [
@@ -548,7 +548,7 @@
         "body": "json",
         "ok": true,
         "value": {
-          "message": "Recorded run \"Again\" (runrec:557aa39e4e7d6fcdd0811e45de15283b) against model state \"After solve\" (state:0123456789abcdef0123456789abcdef). Renaming, tagging or adding notes does not change the recorded run.",
+          "message": "Recorded run \"Again\" (runrec:dd36413134374d6517ab42379a179a4f) against model state \"After solve\" (state:0123456789abcdef0123456789abcdef). Renaming, tagging or adding notes does not change the recorded run.",
           "run": {
             "analysis_status": [
               "HUMAN_REVIEW_REQUIRED",
@@ -571,10 +571,10 @@
             ],
             "producer_run_id": "run:preview-linear-static-001",
             "project_id": "project:exact-pressure-connected-fixture",
-            "recording_id": "runrec:557aa39e4e7d6fcdd0811e45de15283b",
+            "recording_id": "runrec:dd36413134374d6517ab42379a179a4f",
             "result_hash": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
             "run_name": "Again",
-            "run_record_hash": "557aa39e4e7d6fcdd0811e45de15283b79131b766499a1e4c4da8b37b17c8016",
+            "run_record_hash": "dd36413134374d6517ab42379a179a4f6a0f05306cf5e099386682bf09b7b6af",
             "state_id": "state:0123456789abcdef0123456789abcdef",
             "tags": [
               "tie-in"
@@ -612,7 +612,7 @@
         "expectedBase": null,
         "expectedRecord": {
           "received_sha256": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
-          "record_sha256": "bcf59c3b2d5dfbe6ad7833238d846651a68b78113e3844bada8e355bddc57e87",
+          "record_sha256": "f13ef30bd11458b72773f3436e7a9453a9174a688c9f13fa03d38e0a307173fc",
           "run_id": "run:preview-linear-static-001"
         },
         "inputManifest": {
@@ -998,7 +998,7 @@
       "args": {
         "expectedRecord": {
           "received_sha256": "d1e4ebef84adb024f4c76f1b700a422be698eaa475c17c10d3033376b4a838f6",
-          "record_sha256": "bcf59c3b2d5dfbe6ad7833238d846651a68b78113e3844bada8e355bddc57e87",
+          "record_sha256": "f13ef30bd11458b72773f3436e7a9453a9174a688c9f13fa03d38e0a307173fc",
           "run_id": "run:preview-linear-static-001"
         },
         "inputManifest": {

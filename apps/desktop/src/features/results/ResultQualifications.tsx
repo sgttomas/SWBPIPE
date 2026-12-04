@@ -1,8 +1,6 @@
 /** What qualifies the numbers the results panel lists, kept in view above its tables whatever the
  * route or entry (a fresh solve, a reopened run, the bundled reference), with or without the
  * headline (DEL-07-05 REQ-006):
- * - the solver's warning that a spring hanger's entered loads are not applied as preload
- *   (`hangerPreload.ts`), in its existing words;
  * - the one published limitation that names particular cases, the producer's pressure-elongation
  *   statement when it says elongation is included only in the operating load cases the model
  *   settings name, word for word, with each load case's own statement of it from the case's
@@ -12,7 +10,6 @@
  * A view only. */
 
 import type { MechanicsResult, ResultBasisRef } from "../../types";
-import { hangerPreloadStanding } from "./hangerPreload";
 import { pressureElongationLabel } from "./pressureElongationLabel";
 
 /** The start of the producer's included statement (`core/product_physics/src/exact_admission.rs`
@@ -44,13 +41,11 @@ export function pressureElongationByCase(contractEvidence: unknown): { caseId: s
 
 export function ResultQualifications({ result }: { result: Pick<MechanicsResult, "diagnostics" | "formulation_basis" | "contract_evidence"> | null }) {
   if (!result) return null;
-  const preload = hangerPreloadStanding(result);
   const statements = caseSpecificLimitations(result);
   const byCase = statements.length > 0 ? pressureElongationByCase(result.contract_evidence) : [];
-  if (!preload && statements.length === 0) return null;
+  if (statements.length === 0) return null;
   return (
     <div className="result-qualifications" data-testid="result-qualifications">
-      {preload ? <p className="results-headline-warning" role="note" data-testid="results-hanger-preload">{preload}</p> : null}
       {statements.map((text) => (
         <p className="result-case-statement" key={text} data-testid="results-case-statement">
           {text}

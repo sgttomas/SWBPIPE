@@ -587,14 +587,14 @@ const TABLE_BYTES: &[u8] = include_bytes!(
 );
 const INHERITED_TABLE_BYTES: &[u8] =
     include_bytes!("../../../../fixtures/results/semantic_contract_v0_3_preview_physics_2.json");
-const TABLE_HASH: &str = "ef59ef338d4e2cafca7017e13b7a450d1094ede8068c47cf5e44416c1adc177a";
+const TABLE_HASH: &str = "ba7ab4f6c69dc314780592425d208fdb12363f7619eb69a5e978be7fb4d44163";
 /// The exact successor's table (XTABLE) and its inherited pressure-2 table.
 const EXACT_TABLE_BYTES: &[u8] = include_bytes!(
     "../../../../fixtures/results/semantic_contract_v0_3_physics_retained_1.json"
 );
 const PRESSURE_TABLE_BYTES: &[u8] =
     include_bytes!("../../../../fixtures/results/semantic_contract_v0_3_pressure_3.json");
-const EXACT_TABLE_HASH: &str = "094e41545efdc9815af124e91ede505213a70e4425bf32c8e2138cd74ce22893";
+const EXACT_TABLE_HASH: &str = "626258fbd24a90b9e3a41947a65471255b2478b8f06a4f9bcbd5ebccdcef0030";
 /// RV78-N1's policies (B3D-8): the receipt values XTABLE's `receipt_bindings`
 /// binds from version 1, keyed by the receipt body's own paths.
 fn receipt_bindings() -> Value {

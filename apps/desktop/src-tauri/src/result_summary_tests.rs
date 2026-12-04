@@ -1175,20 +1175,28 @@ mod health_one_rule {
     /// M's second values on the native store, BY POSITION (DEL-07-05 REQ-019, REQ-023): the support
     /// load summaries' every extreme holds, as its value among the cases whose solver checks found no
     /// problem, load:L-200's own value at that support and column, max and min alike, because load:L-100
-    /// is no longer among them. The expected values are written from the document's own load:L-200
-    /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not from this code: Fx to Mz the
-    /// support's rows; F and M the hypot of those three components; ux to rz the rows of the support's
-    /// node (`invented_demo_model.json`); none where the support has no such row. At main 4c6b3fff4e the
+    /// is no longer among them. The expected values are derived here from the document's own load:L-200
+    /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not written and not from this code
+    /// (the spring preload law, DEL-04-11 REQ-014, moved the demo's numbers): Fx to Mz the support's
+    /// component rows; F and M its force and moment magnitude rows; ux to rz the rows of the support's node
+    /// (`invented_demo_model.json`); none where the support has no such row. At main 4c6b3fff4e the
     /// same 196 positions held the extremes over both cases; 35 of them held load:L-100's number.
-    const M_SECOND_VALUES: [(&str, [Option<f64>; 14]); 7] = [
-        ("support:S-100", [Some(0.0), Some(0.0), Some(-60.014707073442054), Some(60.014707073442054), Some(-81.41418902634244), Some(-113.37224513109975), Some(0.0), Some(139.57627355995427), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0)]),
-        ("support:S-120", [Some(0.0), Some(0.0), Some(338.4281861111953), Some(338.4281861111953), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
-        ("support:S-130", [Some(0.0), Some(-28.46413997723567), Some(0.0), Some(28.46413997723567), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:NL-140", [Some(0.0), Some(-96.53586002276433), Some(0.0), Some(96.53586002276433), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:NL-130-FRIC", [Some(0.0), Some(0.0), Some(0.28464139977235675), Some(0.28464139977235675), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:SH-140", [Some(0.0), Some(0.0), Some(139.30187956247434), Some(139.30187956247434), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:CE-120", [None, None, None, None, None, None, None, None, Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
-    ];
+    const M_SUPPORTS: [&str; 7] = ["support:S-100", "support:S-120", "support:S-130", "support:NL-140", "support:NL-130-FRIC", "support:SH-140", "support:CE-120"];
+    fn m_second_values(demo: &Value, model: &Value) -> Vec<(&'static str, [Option<f64>; 14])> {
+        let rows = demo["results"].as_array().unwrap();
+        let l200 = |entity: &str, kind: &str, component: Option<&str>| rows.iter().find(|row| row["basis_ref"]["ref_id"] == "load:L-200" && row["entity_ref"] == entity && row["kind"] == kind
+            && component.is_none_or(|c| row["metadata"]["component"] == c)).and_then(|row| row["value"].as_f64());
+        let node_kinds = ["global_nodal_displacement_x", "global_nodal_displacement_y", "global_nodal_displacement_z", "global_nodal_rotation_x", "global_nodal_rotation_y", "global_nodal_rotation_z"];
+        M_SUPPORTS.iter().map(|&support| {
+            let node = model["supports"].as_array().unwrap().iter().find(|s| s["id"] == support).unwrap()["node"].as_str().unwrap().to_string();
+            let component = |c: &str| l200(support, "support_reaction_component_v2", Some(c));
+            let mut values = [None; 14];
+            values[..8].copy_from_slice(&[component("Fx"), component("Fy"), component("Fz"), l200(support, "support_reaction_force_magnitude_v2", None),
+                component("Mx"), component("My"), component("Mz"), l200(support, "support_reaction_moment_magnitude_v2", None)]);
+            for (k, kind) in node_kinds.iter().enumerate() { values[8 + k] = l200(&node, kind, None); }
+            (support, values)
+        }).collect()
+    }
     const SUPPORT_COLUMNS: [&str; 14] = ["Fx", "Fy", "Fz", "F", "Mx", "My", "Mz", "M", "ux", "uy", "uz", "rx", "ry", "rz"];
     type SecondValue = ((String, String, &'static str), Option<(f64, String)>);
     /// The support load summaries' second values by position: (support, column, which) -> (value, case key).
@@ -1213,7 +1221,8 @@ mod health_one_rule {
         let model = read_text(DEMO_MODEL);
         let m = without_evidence(&[0]);
         let cells = support_second_values(&tables(&m, &model, native_standing(&m, &model)));
-        let expected: Vec<SecondValue> = M_SECOND_VALUES.iter().flat_map(|(support, values)| SUPPORT_COLUMNS.iter().zip(values).flat_map(move |(column, value)| {
+        let derived = m_second_values(&serde_json::from_str(&read_text(DEMO)).unwrap(), &serde_json::from_str(&model).unwrap());
+        let expected: Vec<SecondValue> = derived.iter().flat_map(|(support, values)| SUPPORT_COLUMNS.iter().zip(values).flat_map(move |(column, value)| {
             ["max", "min"].map(|which| ((support.to_string(), column.to_string(), which), value.map(|v| (v, "load_case:load:L-200".to_string()))))
         })).collect();
         assert_eq!(cells.len(), 196, "M: 7 supports x 14 columns x max and min");
@@ -1408,7 +1417,10 @@ mod health_one_rule {
 /// document unchanged by position. Absent is false,
 /// byte for byte, and true is false with those two findings taken out (but for the numerical health
 /// projection, which the flag leaves as the findings read it): the flag gives a caller nothing it
-/// could not send before by omitting them from its findings.
+/// could not send before by omitting them from its findings. The demo these readings start from is read from
+/// the stored copy as it stood when the capture was taken, kept beside the capture
+/// (`native_summary_before_req023.demo_result.json`), because the committed demo result now carries the
+/// spring preload law's answer (DEL-04-11 REQ-014).
 mod without_model_flag {
     use super::*;
     use sha2::{Digest, Sha256};
@@ -1417,11 +1429,34 @@ mod without_model_flag {
     const MIXED: &str = "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json";
     const MIXED_REQUEST: &str = "fixtures/results/health_one_rule_mixed.request.json";
     const BEFORE: &str = "fixtures/results/native_summary_before_req023.json";
+    /// The demo result as it stood when BEFORE was captured: a wrapper whose `document` is the raw text of
+    /// `git show 4c6b3fff4e:fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json`
+    /// (blob a8bf4a83b590), spliced in byte for byte, so that the copy is no committed result document of its
+    /// own (`numericalReadingCorpus.test.ts` walks fixtures/ for them).
+    const BEFORE_DEMO: &str = "fixtures/results/native_summary_before_req023.demo_result.json";
+    /// SHA-256 of the raw bytes of blob a8bf4a83b590 (commit 4c6b3fff4e's demo sparse result), the embedded
+    /// document's bytes from the one after `"document": ` to the one before the wrapper's closing `}\n`.
+    const BEFORE_DEMO_SHA256: &str = "dd1b91626e86627aac1f5419273519cbede1e87ef355bf5c1e130f78365e9627";
+
+    /// The stored demo, read from the embedded document's own bytes, which must be main's blob: an edit of the
+    /// wrapper that touches them fails here, by name.
+    fn before_demo() -> Value {
+        let text = read_text(BEFORE_DEMO);
+        let key = "\"document\": ";
+        let start = text.find(key).expect("the wrapper's document") + key.len();
+        assert!(text.ends_with("}\n"), "{BEFORE_DEMO}: the wrapper ends with its closing brace and a newline");
+        let embedded = &text[start..text.len() - 2];
+        assert_eq!(format!("{:x}", Sha256::digest(embedded.as_bytes())), BEFORE_DEMO_SHA256, "{BEFORE_DEMO}: the embedded document is not blob a8bf4a83b590 of 4c6b3fff4e");
+        let wrapper: Value = serde_json::from_str(&text).unwrap();
+        let demo: Value = serde_json::from_str(embedded).unwrap();
+        assert_eq!(wrapper["document"], demo, "{BEFORE_DEMO}: the wrapper's document is its embedded bytes");
+        demo
+    }
     const READING_OWN: [&str; 2] = ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"];
 
     /// (name, source text, model text): the demo, its three given alterations, and the mixed result.
     fn documents() -> Vec<(&'static str, String, String)> {
-        let demo: Value = serde_json::from_str(&read_text(DEMO)).unwrap();
+        let demo = before_demo();
         let model = read_text(DEMO_MODEL);
         let mut c1 = demo.clone();
         c1["numerical_quality"]["status"] = json!("sensitive");
@@ -1531,7 +1566,7 @@ mod without_model_flag {
 
     /// The 35 second value cells whose NUMBER the rule changes for M read with its model (each the
     /// support load summary's value among the cases whose solver checks found no problem: load:L-100's
-    /// at main 4c6b3fff4e, load:L-200's own now; `health_one_rule::M_SECOND_VALUES` gives the values).
+    /// at main 4c6b3fff4e, load:L-200's own now; `health_one_rule::m_second_values` derives the values).
     const M_CHANGED_NUMBERS: [(&str, &str, &str); 35] = [
         ("support:S-100", "Fz", "min"), ("support:S-100", "F", "max"), ("support:S-100", "Mx", "min"), ("support:S-100", "My", "min"),
         ("support:S-100", "M", "max"), ("support:S-120", "Fz", "max"), ("support:S-120", "F", "max"), ("support:S-120", "rx", "max"),
@@ -1695,6 +1730,12 @@ mod without_model_flag {
 
     const CORPUS: &str = "fixtures/results/numerical_reading_corpus.json";
     const CORPUS_BEFORE: &str = "fixtures/results/native_summary_corpus_before_req023.json";
+    const PRELOAD_MOVED: &str = "fixtures/results/preload_law_moved_documents.json";
+    const CORPUS_AFTER_PRELOAD: &str = "fixtures/results/native_summary_corpus_after_preload_law.json";
+    /// Corpus documents committed after the baseline (main 4c6b3fff4e), so with no reading at main: one list,
+    /// read also by `statedStatesBeforeAfter.test.tsx` (each entry its path, the commit that added it and why).
+    const ADDED_AFTER_BASELINE: &str = "fixtures/results/stated_states_added_after_baseline.json";
+    const CORPUS_ADDED: &str = "fixtures/results/native_summary_corpus_added_after_baseline.json";
 
     /// A corpus entry's model, as `numerical_reading_corpus.rs` builds it: the committed one with the
     /// members its `set` names, or one naming exactly the document's own load cases.
@@ -1749,13 +1790,47 @@ mod without_model_flag {
     /// 4c6b3fff4e. The reopened request carries
     /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
     /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
+    ///
+    /// The documents the spring preload law re-solved (`preload_law_moved_documents.json`, one list read
+    /// also by `statedStatesBeforeAfter.test.tsx`) are read instead against a second capture,
+    /// `native_summary_corpus_after_preload_law.json`, written by this test with
+    /// NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 at their bytes after the law. It records this branch's
+    /// reading of them, not an independent derivation; each must differ from its capture at main.
+    ///
+    /// A corpus document committed after the baseline (`stated_states_added_after_baseline.json`) has no
+    /// reading at main. It is read instead against its own capture, `native_summary_corpus_added_after_baseline.json`,
+    /// written by this test with NATIVE_SUMMARY_CORPUS_ADDED_WRITE=1, as strictly as a moved document's: every
+    /// corpus document is in exactly one of the baseline and that list, and no baseline document is listed.
     #[test]
     fn every_committed_document_states_what_it_stated() {
         let write = std::env::var_os("NATIVE_SUMMARY_CORPUS_BEFORE_WRITE").is_some();
+        let write_after = std::env::var_os("NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE").is_some();
+        let write_added = std::env::var_os("NATIVE_SUMMARY_CORPUS_ADDED_WRITE").is_some();
+        let added: Value = serde_json::from_str(&read_text(ADDED_AFTER_BASELINE)).unwrap();
+        let added: Vec<String> = added["documents"].as_array().unwrap().iter().map(|d| {
+            let mut keys: Vec<&str> = d.as_object().unwrap().keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(keys, ["commit", "path", "reason"], "an added-after entry names its path, commit and reason only");
+            d["path"].as_str().unwrap().to_string()
+        }).collect();
         let corpus: Value = serde_json::from_str(&read_text(CORPUS)).unwrap();
+        // The documents whose captured reading the preload law changed (one list, read also by the webview's
+        // twin), with its criterion, recorded in the list itself: "The preload law changed this document's
+        // captured reading when its model was re-solved with an applied cold load; the capture's reading of it
+        // is of the bytes at 4c6b3fff4e." The list is the exception to DEL-07-05 VER-007's baseline comparison
+        // that the preload law (DEL-04-11 REQ-014) made, decided by Agent 0.
+        let moved: Value = serde_json::from_str(&read_text(PRELOAD_MOVED)).unwrap();
+        let moved: Vec<String> = moved["documents"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().to_string()).collect();
         let mut now = Vec::new();
         for entry in corpus["documents"].as_array().unwrap() {
             let path = entry["result"].as_str().unwrap();
+            if write_after && !moved.iter().any(|m| m == path) {
+                continue;
+            }
+            let is_added = added.iter().any(|a| a == path);
+            if (write_added && !is_added) || (write && is_added) {
+                continue;
+            }
             let text = read_text(path);
             let source: Value = serde_json::from_str(&text).unwrap();
             let model = corpus_model(entry, &source);
@@ -1781,6 +1856,20 @@ mod without_model_flag {
                 now.push(json!({"reading": format!("{path}, {way}"), "digest": held(&bytes)}));
             }
         }
+        if write_added {
+            let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_added_after_baseline",
+                "note": "The native summary command's replies for the documents of stated_states_added_after_baseline.json (committed after the baseline at main 4c6b3fff4e, so with no reading there), read with its model and reopened: written by result_summary_tests.rs with NATIVE_SUMMARY_CORPUS_ADDED_WRITE=1. It records this branch's reading of them, not an independent derivation.",
+                "readings": now});
+            std::fs::write(root().join(CORPUS_ADDED), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
+            return;
+        }
+        if write_after {
+            let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_after_preload_law",
+                "note": "The native summary command's replies for the documents of preload_law_moved_documents.json, read with its model and reopened, at their bytes after the spring preload law (DEL-04-11 REQ-014): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against native_summary_corpus_before_req023.json. Per reading, by position, as that capture holds it: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path; each list as its count and the SHA-256 of its lines.",
+                "readings": now});
+            std::fs::write(root().join(CORPUS_AFTER_PRELOAD), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
+            return;
+        }
         if write {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
                 "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path (every standing's text, short, state and basis, a pass or not, the support-state row standings and each summary's line); each list as its count and the SHA-256 of its lines.",
@@ -1790,10 +1879,50 @@ mod without_model_flag {
         }
         let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
         let before = before["readings"].as_array().unwrap();
+        // The added-after list: each a corpus document, listed once, never a baseline document nor a moved one;
+        // its readings are its own capture's, exactly, in corpus order. The rest are read against the baseline.
+        let corpus_documents: Vec<&str> = corpus["documents"].as_array().unwrap().iter().map(|e| e["result"].as_str().unwrap()).collect();
+        let of = |reading: &str, path: &str| reading.starts_with(&format!("{path}, "));
+        for path in &added {
+            assert!(corpus_documents.contains(&path.as_str()), "{path} is listed as added after the baseline but is not a corpus document");
+            assert_eq!(added.iter().filter(|a| *a == path).count(), 1, "{path} is listed twice");
+            assert!(!before.iter().any(|b| of(b["reading"].as_str().unwrap(), path)), "{path} has a reading in the baseline, so it is not added after it");
+            assert!(!moved.contains(path), "{path} is listed both as moved and as added after the baseline");
+        }
+        let is_added = |reading: &str| added.iter().any(|path| of(reading, path));
+        let captured_added: Value = serde_json::from_str(&read_text(CORPUS_ADDED)).unwrap();
+        let captured_added = captured_added["readings"].as_array().unwrap();
+        let now_added: Vec<&Value> = now.iter().filter(|n| is_added(n["reading"].as_str().unwrap())).collect();
+        assert_eq!(now_added.len(), 2 * added.len(), "each added document is read both ways");
+        assert_eq!(captured_added.iter().collect::<Vec<_>>(), now_added, "the added documents state exactly their own capture");
+        let now: Vec<Value> = now.into_iter().filter(|n| !is_added(n["reading"].as_str().unwrap())).collect();
         assert_eq!(before.len(), now.len());
-        let (mut passes, mut strings) = (0, 0);
+        // Each listed document must be a corpus document; it is read against the capture after the law,
+        // which holds exactly its readings, and must differ from its capture at main. Every other reading is
+        // read against the capture at main, so a document is read against exactly one of the two, and one
+        // neither read nor listed fails.
+        let documents: Vec<&str> = corpus["documents"].as_array().unwrap().iter().map(|e| e["result"].as_str().unwrap()).collect();
+        for path in &moved {
+            assert!(documents.contains(&path.as_str()), "{path} is listed as moved but is not a corpus document");
+        }
+        let after: Value = serde_json::from_str(&read_text(CORPUS_AFTER_PRELOAD)).unwrap();
+        let after = after["readings"].as_array().unwrap();
+        let listed = |reading: &str| moved.iter().any(|path| reading.starts_with(&format!("{path}, ")));
+        let expected_after: Vec<&Value> = now.iter().filter(|n| listed(n["reading"].as_str().unwrap())).map(|n| &n["reading"]).collect();
+        assert_eq!(after.iter().map(|a| &a["reading"]).collect::<Vec<_>>(), expected_after, "the capture after the law holds exactly the listed documents' readings, in corpus order");
+        let (mut passes, mut strings, mut moved_readings) = (0, 0, 0);
         for (was, now) in before.iter().zip(&now) {
             assert_eq!(was["reading"], now["reading"]);
+            let reading = now["reading"].as_str().unwrap();
+            if listed(reading) {
+                let captured = &after.iter().find(|a| a["reading"] == now["reading"]).unwrap()["digest"];
+                assert_ne!(was["digest"], *captured, "{reading}: listed as moved by the preload law but its capture after the law reads as at main");
+                for part in ["planes", "numbers", "passes", "strings"] {
+                    assert_eq!(captured[part], now["digest"][part], "{reading}: {part} differ from the capture after the preload law, by position");
+                }
+                moved_readings += 1;
+                continue;
+            }
             for part in ["planes", "numbers", "passes", "strings"] {
                 assert_eq!(was["digest"][part], now["digest"][part], "{}: {part} differ from main's, by position", now["reading"]);
             }
@@ -1801,7 +1930,8 @@ mod without_model_flag {
             passes += now["digest"]["passes"]["count"].as_u64().unwrap();
             strings += now["digest"]["strings"]["count"].as_u64().unwrap();
         }
-        println!("{} readings, {passes} passes and {strings} strings stated, all as at main", now.len());
+        assert_eq!(moved_readings, 2 * moved.len(), "each listed document is read both ways");
+        println!("{} readings, {passes} passes and {strings} strings stated as at main; {moved_readings} readings of the {} documents the preload law moved as captured after it", now.len() - moved_readings, moved.len());
     }
 }
 

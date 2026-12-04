@@ -1,0 +1,258 @@
+{
+  "document_kind": "swbpipe.desktop.native_summary_corpus_after_preload_law",
+  "note": "The native summary command's replies for the documents of preload_law_moved_documents.json, read with its model and reopened, at their bytes after the spring preload law (DEL-04-11 REQ-014): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against native_summary_corpus_before_req023.json. Per reading, by position, as that capture holds it: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path; each list as its count and the SHA-256 of its lines.",
+  "readings": [
+    {
+      "digest": {
+        "numbers": {
+          "count": 674,
+          "sha256": "309b8d36154bee36b8b4d0da9ef7345a0928620cfe89147aba94180293e7e673"
+        },
+        "passes": {
+          "count": 376,
+          "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
+        },
+        "planes": "9fbf0084b301592b7f9938b4ef09eb32f3a1eff2e2e75b6bcd0a42e33067cd13",
+        "strings": {
+          "count": 3787,
+          "sha256": "1a52e59023f4d1834beb16747a5564b4f5c23186c4b5c63a7ead6c5dc03da49e"
+        }
+      },
+      "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 54,
+          "sha256": "c9cb00b577e26f8918301f1dc534c70c9607bace2a5efaf684d56a7025ba5bcb"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "85cc674b476f79e6aa8c04ddf757c812115c438eceac2f93cb9b43b00be3a976",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
+      },
+      "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 674,
+          "sha256": "309b8d36154bee36b8b4d0da9ef7345a0928620cfe89147aba94180293e7e673"
+        },
+        "passes": {
+          "count": 376,
+          "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
+        },
+        "planes": "b6585522b00b6d5f5706924808e8763ee8295173cc0e85e5ea414d02c7935650",
+        "strings": {
+          "count": 3787,
+          "sha256": "1a52e59023f4d1834beb16747a5564b4f5c23186c4b5c63a7ead6c5dc03da49e"
+        }
+      },
+      "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 54,
+          "sha256": "c9cb00b577e26f8918301f1dc534c70c9607bace2a5efaf684d56a7025ba5bcb"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "123d421af1a417c7e5fea9a1a93091b6234d3fd2efb6471fe9bdc47c88b0bc9e",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
+      },
+      "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 899,
+          "sha256": "3442c2067b39763ebe48b98c9515cad9ca1e9c6176252fa42507bbe4239ce67a"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "d4b96dbb3e8f5c9e8ab3bf22bfae5433f3483ac909b2cdff00e8ee7a3304d792",
+        "strings": {
+          "count": 4568,
+          "sha256": "f4da3d03708f7e69c9221923d336d0fc19848e1465755e771f272c277706d944"
+        }
+      },
+      "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 69,
+          "sha256": "937f3b16ba3c1e53758d41d9ddb4bdb2d86038e552120496e0a622ac982ae90a"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "d4b96dbb3e8f5c9e8ab3bf22bfae5433f3483ac909b2cdff00e8ee7a3304d792",
+        "strings": {
+          "count": 193,
+          "sha256": "db359d6b24b0301b5722e08d45c3a5fdfd7d6d2b314f41e128335897c1418d95"
+        }
+      },
+      "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 548,
+          "sha256": "918d75c7c1ad03e9d6233eabccf70aa4a955805d8cda2ba2f55665b4d1bec3db"
+        },
+        "passes": {
+          "count": 292,
+          "sha256": "4629266c2d5048e25591155675ac867a299a807a200821dc3d1eecfe66e72b0a"
+        },
+        "planes": "df5c26a8e12a14d7039695da4c0e92196d565fab307c5a1f95d1f98e786553c3",
+        "strings": {
+          "count": 2987,
+          "sha256": "c14fb9dd174aa5895446db4f2ff43023e7730c4d1b34269d460292c644e2370c"
+        }
+      },
+      "reading": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 56,
+          "sha256": "5a8bc27e2f58b56cad7b26ed0963a649dd51d0412c947341e869376bb8ff2c8c"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "f9ae1163a05f83e02ab5a21e1e4d1f2c9ebde1ea5a852f92566fdfb80ab247c0",
+        "strings": {
+          "count": 187,
+          "sha256": "515f6b5f7884958309beec2079ed27014d5aebe4e8ec64a6b32de71d7b345f95"
+        }
+      },
+      "reading": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 674,
+          "sha256": "14e2720e3325f49816841ca026eeabdc2db600df8ce78f5f402021ebd46e7f68"
+        },
+        "passes": {
+          "count": 376,
+          "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
+        },
+        "planes": "74943b2c31c373385568649208d45a9f6ce3ff291df729773f73c5b36e9fdafb",
+        "strings": {
+          "count": 3787,
+          "sha256": "42040bbfc550adc772bf640d892af8ba8a4edf3fbb7f430c340ab17f03854f60"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_invented_dense.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 54,
+          "sha256": "f13e7834f2a213212634bbcd765ac61cf601d33a5ca01e6bed815862542d72e3"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "f0c73af6e1e8e2867045f1d0c541f8d8af75981dbaed351a1af5ba918946de57",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_invented_dense.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 674,
+          "sha256": "14e2720e3325f49816841ca026eeabdc2db600df8ce78f5f402021ebd46e7f68"
+        },
+        "passes": {
+          "count": 376,
+          "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
+        },
+        "planes": "aa06b637f823f5a8503dcf2e057817d05cdd852886a20b703d8d4432724b624d",
+        "strings": {
+          "count": 3787,
+          "sha256": "42040bbfc550adc772bf640d892af8ba8a4edf3fbb7f430c340ab17f03854f60"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_invented_sparse.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 54,
+          "sha256": "f13e7834f2a213212634bbcd765ac61cf601d33a5ca01e6bed815862542d72e3"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "cbea70dd92bc238fdd0a64021d9794030ba5fa948f844d4553dab0bd8725dac8",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_invented_sparse.json, reopened"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 766,
+          "sha256": "b7dbfd8c643006cc4b2a2e5ea1424914fae0ec101d15e446b5c8864481d9a540"
+        },
+        "passes": {
+          "count": 384,
+          "sha256": "746f8ee402199ff98649f0160d3b6e36cf4761bff9a401f335a56687d0adb98d"
+        },
+        "planes": "e00a0bdec94b5de4f91636c6d762530384be219a8ea5ed7db90750315c687a4c",
+        "strings": {
+          "count": 4045,
+          "sha256": "5199d9d4c8df2eb9270cdeafbdcf6f783696774460f4fdc27871bc8d5b9846bb"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_range_envelope_sparse.json, with its model"
+    },
+    {
+      "digest": {
+        "numbers": {
+          "count": 59,
+          "sha256": "158919bf4c5e06d95b9d390cfefebc950c6b14e46786736b299d98c8ed8f84cc"
+        },
+        "passes": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "planes": "e485ba23678b7c5bb679d920494da0d0d6b3c6f0cde0584634c57c144dea8fa9",
+        "strings": {
+          "count": 205,
+          "sha256": "2d6c439ddfd4d9c94a91d56da173f179429cf607ea028a4e161bf5c0ef5d2e63"
+        }
+      },
+      "reading": "fixtures/results/preview_physics_range_envelope_sparse.json, reopened"
+    }
+  ]
+}

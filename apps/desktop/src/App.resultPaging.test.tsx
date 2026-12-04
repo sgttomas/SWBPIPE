@@ -16,8 +16,12 @@ import type { MechanicsResult } from "./types";
 // or it lands after the click and silently undoes it.
 
 // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (841 -> 837; still 17 pages).
-const PAGE_ONE = "Rows 1–50 of 837; page 1 of 17";
-const PAGE_TWO = "Rows 51–100 of 837; page 2 of 17";
+// DEL-04-11 REQ-014: the spring preload law adds SH-140's applied cold load in each load case, the two rows named
+// here (837 -> 839; still 17 pages).
+const PRELOAD_APPLIED_ROWS = ["result:spring-hanger:support-SH-140:applied-load", "result:loadcase:load-L-200:spring-hanger:support-SH-140:applied-load"];
+const ROWS = 837 + PRELOAD_APPLIED_ROWS.length;
+const PAGE_ONE = `Rows 1–50 of ${ROWS}; page 1 of 17`;
+const PAGE_TWO = `Rows 51–100 of ${ROWS}; page 2 of 17`;
 
 function openWorkspaceSection(section: "solve"): HTMLElement {
   fireEvent.click(screen.getByTestId("menu-view"));
@@ -96,6 +100,8 @@ describe("result paging keeps the user's page for the run shown", () => {
 
   it("keeps the page across a re-delivery of the same run and resets it for a different run", async () => {
     const { source } = await loadBundledMechanicsReference();
+    expect(source.results).toHaveLength(ROWS);
+    for (const id of PRELOAD_APPLIED_ROWS) expect(source.results.some(row => row.id === id), id).toBe(true);
     render(<DeliveredResults initial={null} />);
 
     // First delivery: Next clicked before the delivery's passive effects run.

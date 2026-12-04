@@ -24,13 +24,19 @@ pub(crate) fn skew_supports(model: &PreviewModel) -> Vec<SkewSupport> {
         .supports
         .iter()
         .filter(|support| is_skewed_record(support))
+        // DEL-04-03 REQ-014: a constant-effort hanger is a force along n with no
+        // stiffness and no restraint; it never enters the basis as a stop.
+        .filter(|support| !is_constant_effort_support(support))
         .filter_map(|support| {
             let Some(document_members::DirectionInput::Vector(direction)) = support.direction else {
                 return None;
             };
             let node_index = model.nodes.iter().position(|node| node.id == support.node)?;
-            let (family, stiffness) = match support.family.as_deref() {
-                Some("spring") => (
+            // A variable spring hanger is the basis's spring along n; its cold load is a
+            // ledger force (`spring_preload`), added to its published force by the caller.
+            let spring = support.family.as_deref() == Some("spring") || is_variable_spring_hanger(support);
+            let (family, stiffness) = match spring {
+                true => (
                     SkewFamily::Spring,
                     support_stiffness_input(support).and_then(|input| {
                         SupportQuantity::positive(input.value.value, QuantityDimension::TranslationalStiffness).ok()
@@ -41,6 +47,16 @@ pub(crate) fn skew_supports(model: &PreviewModel) -> Vec<SkewSupport> {
             Some(SkewSupport { support_id: support.id.clone(), family, node_index, direction, stiffness })
         })
         .collect()
+}
+
+/// Whether the model has a skewed record at a model node: the records main's basis held
+/// (`skew_supports` before a constant-effort hanger left it, DEL-04-03 REQ-014), so that
+/// force scaling refuses a model with one (§2.2 item 10,
+/// `SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`) whether the record is a basis stop or
+/// spring or an inclined constant-effort hanger, a force along n outside the basis. A
+/// skewed record at an unknown node is not one, as it was not in main's basis.
+pub(crate) fn has_skewed_record(model: &PreviewModel) -> bool {
+    model.supports.iter().any(|support| is_skewed_record(support) && model.nodes.iter().any(|node| node.id == support.node))
 }
 
 /// The model's basis (§3.2) beside `prepare_boundary`, or `None` without a skewed record.

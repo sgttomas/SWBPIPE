@@ -215,7 +215,7 @@ The guide should refer to these current surfaces when explaining behavior:
 | Libraries and provenance | `schemas/material.schema.yaml`, `schemas/section.schema.yaml`, `schemas/component.schema.yaml`, `core/library_import/provenance_checker.py`, `core/section_properties/calculator.py` | Materials, sections, and components carry provenance and review status. Public defaults do not include protected tables or proprietary catalog values. |
 | Rule packs | `schemas/rule_pack.schema.yaml`, `core/rules/expression_evaluator`, `core/rules/completeness_checker`, `core/rules/rule_pack_lifecycle` | Rule packs are user-owned or invented examples. Required inputs, unit checks, provenance, checksums, and privacy state are explicit. |
 | GUI workflow contracts | `schemas/viewport_editor.schema.yaml`, `core/gui/viewport_editor`, `core/gui/model_tree`, `core/gui/editors`, `core/gui/warnings`, `core/gui/solve_execution`, `core/gui/results_viewer`, `apps/desktop` | The Tauri/React/Vite macOS desktop app in `apps/desktop` is the user surface ([Current Desktop App](#current-desktop-app-010)); the `core/gui/*` modules are contract/reference modules (Python engines and a standalone Rust crate) that the app does not call or link. Its native smoke (`apps/desktop/native-smoke/`) and browser specs (`apps/desktop/e2e/`) exercise the app; no single run yet takes a model authored in the app through solve, review, save and reopen. Supported-release acceptance and other platforms remain `TBD`. |
-| Hanger sizing | `core/analysis/hanger_sizing`, `schemas/hanger_sizing_result.schema.json`, `schemas/hanger.schema.yaml`, `core/runner/headless/src/bin/openpipestress-runner.rs` (`size-hangers`), `apps/desktop/src/features/hanger-sizing`, `apps/desktop/src/features/results/HangerSizingPanel.tsx`, `docs/theory/hanger_sizing.md` | Sizes the supports you name from your own private hanger library, on the pressure-free and the exact pressure route, and publishes a closed, local-private result document with a hanger table, in the desktop and through the headless runner ([§7.1](#71-hanger-sizing-on-both-routes-in-the-desktop-and-the-headless-runner)). The desktop shows the table, exports it to CSV and applies a run's selections on your acceptance. A sizing result is not recorded as an analysis run, and the solve does not yet apply a variable spring's cold load. |
+| Hanger sizing | `core/analysis/hanger_sizing`, `schemas/hanger_sizing_result.schema.json`, `schemas/hanger.schema.yaml`, `core/runner/headless/src/bin/openpipestress-runner.rs` (`size-hangers`), `apps/desktop/src/features/hanger-sizing`, `apps/desktop/src/features/results/HangerSizingPanel.tsx`, `docs/theory/hanger_sizing.md` | Sizes the supports you name from your own private hanger library, on the pressure-free and the exact pressure route, and publishes a closed, local-private result document with a hanger table, in the desktop and through the headless runner ([§7.1](#71-hanger-sizing-on-both-routes-in-the-desktop-and-the-headless-runner)). The desktop shows the table, exports it to CSV and applies a run's selections on your acceptance. A sizing result is not recorded as an analysis run. |
 | Modal analysis (experimental) | `core/product_physics/src/modal.rs` and `modal/`, `core/solver/modal_eigen`, `core/reporting/modal_result`, `core/runner/headless/src/bin/openpipestress-runner.rs` (`modal`, `read modal-result`), `docs/theory/modal_analysis.md` | Natural frequencies, mode shapes and participation on the dense path, published as an experimental document that is not a public engineering result, through the headless runner only ([§7.2](#72-modal-analysis-with-the-headless-runner-experimental)). There is no desktop view, report section or recorded-run save. |
 | Reports and result envelopes | `schemas/report_generator.schema.yaml`, `schemas/report_sections.schema.yaml`, `schemas/results.schema.yaml`, `core/reporting/audit_manifest`, `core/reporting/report_sections`, `core/reporting/result_export`, `core/reporting/report_generator`, `core/reporting/report_renderer`, `core/reporting/protected_content_linter` | Report records preserve manifests, hashes, warnings, provenance, rule-pack references, limitations, and notices. A deterministic hash-bound single-file HTML renderer, a desktop preview and a native report-package save path exist in code, and the app renders a local private report for a pressure-free result after the local-private selection; a public render stays blocked, eligible exact-route results can be rendered and packaged, and the report JSON packet still refuses them ([Current Desktop App](#current-desktop-app-010)). Final styling/layout, deterministic hash-bound PDF policy, portable replay, and release-template integration remain `TBD`. |
 | Privacy and export controls | `docs/security/local_first_storage_policy.md`, `docs/security/redaction_export_controls.md`, `docs/security/telemetry_policy.md`, `core/security/redaction` | Private data is local/user-controlled by default. Project storage is local-only and offline-capable. Telemetry is off by default. Redaction/export behavior is metadata-driven. |
@@ -863,8 +863,8 @@ when it is an empty list:
 Each named case must be a load case of the model, not a combination, without a test
 condition, and named in one role only. A candidate must meet the candidate rules of the
 [theory note](../theory/hanger_sizing.md#candidates). In short, it must act on one
-translational DOF, have no skew direction and no other support on its node and DOF,
-and must not be referenced by another model object. On a load/reference-state document
+translational DOF, its record must carry no direction, it must have no other support on its
+node and DOF, and it must not be referenced by another model object. On a load/reference-state document
 it must also be active and unmoved in every named case.
 
 **The headless runner.** Build `openpipestress-runner` as the
@@ -1010,15 +1010,18 @@ hanger selection is refused when you register it ("This batch applies a sized ha
 selection and can only be applied from its sizing result; size and apply again"); make
 the selection again from a sizing result.
 
-Two present conditions apply to an applied model:
+One present condition applies to an applied model: a model with an applied hanger
+selection cannot be released as a shareable report package
+(`REPORT-USER-RELEASE-LIBRARY-REFERENCED`); its local private report is unaffected.
 
-- A model with an applied hanger selection cannot be released as a shareable report
-  package (`REPORT-USER-RELEASE-LIBRARY-REFERENCED`); its local private report is
-  unaffected.
-- The solve does not yet apply a variable spring's cold load. A solve of the applied
-  model carries the hanger's rate and not its sized cold load, so it does not reproduce
-  the run's verified positions at that hanger, and it warns of this by name
-  (`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`).
+The solve of an applied model applies each variable spring's entered cold load as a
+constant force on the pipe along its line of action, by the law the sizing uses
+(F_cold − k·u, u along that line), in every case that does not hold the spring, and
+publishes it as the spring's applied-load row. The line of action is the record's
+direction, the way the hanger pushes the pipe ({0, 0, −1} pushes it along −Z), or the
+positive axis of its stiffness DOF where the record has none. An inclined hanger is
+solved where a skewed restraint is (LIM-054), and a hanger whose record carries a
+direction is not sized (LIM-063).
 
 Engineering judgement on the inputs, the cases, the library and the result remains
 yours, and competent human review is required before professional reliance (§1).
@@ -1332,8 +1335,9 @@ The following remain explicit limitations or open decisions:
   [Current Desktop App](#current-desktop-app-010): reports only as local private
   documents, and the report JSON packet only for pressure-free results, no model states, run history or comparison, no rigid elements, no model export
   to a file, and no design-knowledge entry or constraint validation;
-- hanger sizing results are not recorded as analysis runs, and the solve does
-  not yet apply a variable spring's cold load (§7.1);
+- hanger sizing results are not recorded as analysis runs (§7.1); a hanger
+  whose record carries a direction is not sized (LIM-063), and an inclined hanger
+  is solved only where a skewed restraint is (LIM-054);
 - modal analysis only through the headless runner and only as an experimental
   result, not a public engineering result, on the dense path, with Timoshenko
   straight members and skewed restraints refused and no desktop view or

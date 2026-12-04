@@ -8,7 +8,7 @@
     },
     {
       "path": "schemas/analysis_run.v0.3.schema.json",
-      "sha256": "8e172540c56bc76f51285314b81e5ba16348c4f084131c5bed21ce2a6851d401"
+      "sha256": "56636cc74ae30f7324eac9eac22b7a33262546b8eec656986cd88b4588d99589"
     },
     {
       "path": "schemas/caepipe_external_run.schema.json",
@@ -100,7 +100,7 @@
     },
     {
       "path": "schemas/stress_neutral_export.v0.3.schema.json",
-      "sha256": "bcc5cd8712c1cc4d0a6b029dc292332da50b7113531e2e24e845ccc8b992b97b"
+      "sha256": "a63a04d4348b87ae4a6decfa893bbede4a45544b61758911dc2c48386d5d0865"
     },
     {
       "path": "schemas/target_mapping.schema.json",

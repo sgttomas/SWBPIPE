@@ -6,17 +6,8 @@
 // load case's own statement of it.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import savedModel from "../../../../../fixtures/model_operations/precision_connected_ui_model.json";
-import savedResult from "../../../../../fixtures/results/preview_physics_connected_sparse.json";
-import demoJson from "../../../../../fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
-import { buildAnalysisRunV03 } from "../../services/analysisRunCompatibility";
-import { computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
-import { buildCurrentSessionInputManifest } from "../../services/inputManifestService";
-import { loadBundledMechanicsReference } from "../../services/previewService";
 import { overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
-import type { LocalProjectEnvelope, MechanicsResult, PreviewModel } from "../../types";
-import { HANGER_LOAD_NOT_APPLIED_AS_PRELOAD } from "./hangerPreload";
-import { buildBundledReferenceContext, buildHistoricalRunContext, HistoricalRunPanel } from "./HistoricalRunContext";
+import type { MechanicsResult } from "../../types";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import { PRESSURE_ELONGATION_CASES_STATEMENT_START, pressureElongationByCase } from "./ResultQualifications";
 import { ResultsHeadline } from "./ResultsHeadline";
@@ -29,36 +20,6 @@ function inView(element: HTMLElement) {
   const details = element.closest("details");
   return details === null || details.open;
 }
-
-describe("the hanger preload warning where the panel shows no headline", () => {
-  it("is in view on the bundled reference, whose result carries three such warnings", async () => {
-    const reference = await loadBundledMechanicsReference();
-    expect(reference.source.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD)).toHaveLength(3);
-    render(<HistoricalRunPanel context={buildBundledReferenceContext(reference)} />);
-    expect(screen.queryByTestId("results-headline")).toBeNull();
-    const warning = screen.getByTestId("results-hanger-preload");
-    expect(inView(warning)).toBe(true);
-    expect(warning.textContent).toBe("Spring hanger loads are not applied as preload: support:SH-140 (installed, cold and hot load); results treat each hanger as a linear spring from zero load.");
-    expect(screen.getByTestId("numerical-result-standing").textContent).not.toContain("preload");
-  });
-
-  it("is in view on a reopened historical run", async () => {
-    const model = structuredClone(savedModel) as unknown as PreviewModel;
-    const mechanics_result = structuredClone(savedResult) as unknown as MechanicsResult;
-    // The demo result's own cold-load warning, as the solver writes it, added to the saved run.
-    const coldLoad = (demoJson as unknown as MechanicsResult).diagnostics.find((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD && item.affected_refs?.[1] === "hanger.cold_load")!;
-    mechanics_result.diagnostics = [...mechanics_result.diagnostics, structuredClone(coldLoad)];
-    const inputManifest = await buildCurrentSessionInputManifest({ model, solver: { solver_name: mechanics_result.producer!.component_name, solver_version: mechanics_result.producer!.component_version, solver_build_ref: "synthetic@1", solver_mode: "sparse_interactive", settings: {} }, active_rule_packs: [], external_assets: [] });
-    const analysis_run = await buildAnalysisRunV03(mechanics_result, inputManifest);
-    const payload = { model, mechanics_result, analysis_run, model_hash: await computeModelHash(model), editor_intents: [], proposal: null, selected_review_target: null };
-    const saved = { ...payload, project_envelope_hash: await computeProjectEnvelopeHash(payload) } as unknown as LocalProjectEnvelope;
-    const context = (await buildHistoricalRunContext(saved))!;
-    render(<HistoricalRunPanel context={context} />);
-    const warning = screen.getByTestId("results-hanger-preload");
-    expect(inView(warning)).toBe(true);
-    expect(warning.textContent).toBe("Spring hanger loads are not applied as preload: support:SH-140 (cold load); results treat each hanger as a linear spring from zero load.");
-  });
-});
 
 const INCLUDED = "Pressure elongation is included only in the operating load cases the model settings name, as the closed-end free strain (1 − 2ν)·p·A_i/(E·A_s), with A_i on the pressure bore and A_s the nominal section area; it is not a thin-wall mean-diameter form.";
 const NOT_INCLUDED = "Pressure elongation is not included in any load case: the closed-end free pressure strain is omitted; pressure thrust at unbalanced locations is applied.";

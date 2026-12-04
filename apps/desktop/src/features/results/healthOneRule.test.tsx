@@ -165,6 +165,7 @@ describe("REQ-023: a finding of the whole result", () => {
     fireEvent.click(ui.getByTestId("results-kind-filter-clear"));
     const basisOf = new Map(result.results.map((row) => [row.id, row.basis_ref]));
     let ofCases = 0;
+    const caseRowIds: string[] = [];
     for (const button of groupButtons(view.container)) {
       const csv = await exported(button);
       for (const cells of csv.rows) {
@@ -173,10 +174,15 @@ describe("REQ-023: a finding of the whole result", () => {
         if (basisOf.get(id)?.ref_type !== "load_case") continue;
         expect([textField(csv, cells, "Numerical health"), textField(csv, cells, "Standing")], id).toEqual(["", words]);
         ofCases += 1;
+        caseRowIds.push(id);
       }
     }
     // Reader E counted 202 such rows in the row groups shown; and every row of the result, by the same cells.
-    expect(ofCases).toBe(202);
+    // DEL-04-11 REQ-014: 202 -> 204, the spring preload law's applied cold load of SH-140 in each load case, both
+    // among the rows the export gives, named here.
+    const PRELOAD_APPLIED_ROWS = ["result:spring-hanger:support-SH-140:applied-load", "result:loadcase:load-L-200:spring-hanger:support-SH-140:applied-load"];
+    for (const id of PRELOAD_APPLIED_ROWS) expect(caseRowIds, id).toContain(id);
+    expect(ofCases).toBe(202 + PRELOAD_APPLIED_ROWS.length);
     for (const row of result.results) {
       const stated = rowStatedCase(health, row);
       expect([rowHealthCell(stated, undefined), rowStandingCell(stated, undefined)], row.id).toEqual(row.basis_ref?.ref_type === "load_case" ? ["", words] : ["", ""]);
@@ -365,27 +371,48 @@ describe("REQ-023: a case whose own record the reader does not find eligible", (
 // load:L-200's own value where load:L-100 governs the extreme (a tie goes to load:L-100, the first case), and
 // "not needed" where load:L-200 governs it. At main 53040ed755 every one of these cells read "not needed".
 const NOT_NEEDED = "not needed";
-/** M's displacement extremes, per node: ux max, ux min, uy max, uy min, uz max, uz min, rx max, rx min, ry max, ry min, rz max, rz min. */
-const M_DISPLACEMENT_SECOND: Record<string, (number | typeof NOT_NEEDED)[]> = {
-  "node:N-100": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  "node:N-110": [0, 0, 0, 0, NOT_NEEDED, -0.3951011432163109, 0.0001471884077732247, NOT_NEEDED, 0.0002914956974926188, NOT_NEEDED, 0, 0],
-  "node:N-120": [0, 0, 0, 0, 0, 0, 0.00015699896072942062, NOT_NEEDED, 0.0007056205154535528, NOT_NEEDED, 0, 0],
-  "node:N-130": [0, NOT_NEEDED, 0, 0, NOT_NEEDED, -3.3167402707314784, 1.3318188802649985e-06, NOT_NEEDED, 0.0007045543316228259, NOT_NEEDED, 0, 0],
-  "node:N-140": [1.5500195295702173, NOT_NEEDED, 0, 0, NOT_NEEDED, -3.316711418154151, NOT_NEEDED, -6.659094401324992e-07, 0.0007045543316228259, NOT_NEEDED, 0, 0]
+/** The rows each M expectation is derived from: per node, the displacement and rotation components; per
+ * support, its reaction components and magnitudes, and its node's components. */
+const NODE_COMPONENT_KINDS: Record<string, string> = {
+  global_nodal_displacement_x: "ux", global_nodal_displacement_y: "uy", global_nodal_displacement_z: "uz",
+  global_nodal_rotation_x: "rx", global_nodal_rotation_y: "ry", global_nodal_rotation_z: "rz",
 };
-/** M's support load summary of support:S-100 (the one it opens on): its "maximum, checks passed" and
- * "minimum, checks passed" rows, Fx Fy Fz |F| Mx My Mz |M| ux uy uz rx ry rz. */
-const M_SUPPORT_S100_SECOND = {
-  max: [0, 0, NOT_NEEDED, 60.014707073442054, NOT_NEEDED, NOT_NEEDED, 0, 139.57627355995427, 0, 0, 0, 0, 0, 0],
-  min: [0, 0, -60.014707073442054, NOT_NEEDED, -81.41418902634244, -113.37224513109975, 0, NOT_NEEDED, 0, 0, 0, 0, 0, 0]
-};
-/** M's headline second values, from load:L-200's rows: the largest displacement component (node:N-130 uz),
- * the largest support force component (support:S-120 Fz) and moment component (support:S-100 My). */
-const M_HEADLINE_SECOND = [
-  ["displacement", "-3.31674 mm, uz at node Rack turn"],
-  ["support-force", "338.428 N, Fz at support Guide on riser"],
-  ["support-moment", "-113.372 N*m, My at support Anchor at pump nozzle"]
-] as const;
+/** M's second values, derived from the document's own rows by the rule above (since the spring preload law,
+ * DEL-04-11 REQ-014, moved the demo's numbers, none is a written literal): per position, load:L-200's own value
+ * where load:L-100 governs the extreme (a tie to load:L-100), "not needed" where load:L-200 governs. Nodes: ux max,
+ * ux min, ... rz min; support:S-100's rows: Fx Fy Fz |F| Mx My Mz |M| ux uy uz rx ry rz. */
+function mSecond(result: MechanicsResult, model: PreviewModel) {
+  const of = (basis: string, entity: string, take: (row: MechanicsResult["results"][number]) => boolean) =>
+    result.results.find((row) => row.basis_ref?.ref_id === basis && row.entity_ref === entity && take(row))!.value;
+  const second = (pick: (basis: string) => number, which: "max" | "min") => {
+    const [a, b] = [pick("load:L-100"), pick("load:L-200")];
+    return (which === "max" ? a >= b : a <= b) ? b : NOT_NEEDED;
+  };
+  const nodeComponent = (node: string, component: string) => (basis: string) => of(basis, node, (row) => NODE_COMPONENT_KINDS[row.kind] === component);
+  const nodeIds = [...new Set(result.results.filter((row) => row.kind in NODE_COMPONENT_KINDS).map((row) => row.entity_ref))];
+  const nodes = Object.fromEntries(nodeIds.map((node) => [node, COMPONENTS.flatMap((c) => (["max", "min"] as const).map((w) => second(nodeComponent(node, c), w)))]));
+  const support = "support:S-100", supportNode = model.supports.find((item) => item.id === support)!.node;
+  const supportColumn = (column: string) => (basis: string) => {
+    if (column === "|F|") return of(basis, support, (row) => row.kind === "support_reaction_force_magnitude_v2");
+    if (column === "|M|") return of(basis, support, (row) => row.kind === "support_reaction_moment_magnitude_v2");
+    if (COMPONENTS.includes(column)) return nodeComponent(supportNode, column)(basis);
+    return of(basis, support, (row) => row.kind === "support_reaction_component_v2" && row.metadata?.component === column);
+  };
+  const columns = SUPPORT_COLUMNS.map((column) => column.replace(/ \[.*\]$/u, ""));
+  // The headline's quantities given a second value: those whose governing value (the largest magnitude among the
+  // two cases' rows, a tie to load:L-100) is load:L-100's.
+  const governedByL100 = (take: (row: MechanicsResult["results"][number]) => boolean) => {
+    const rows = result.results.filter((row) => ["load:L-100", "load:L-200"].includes(row.basis_ref?.ref_id ?? "") && take(row));
+    return rows.reduce((best, row) => (Math.abs(row.value) > Math.abs(best.value) ? row : best)).basis_ref?.ref_id === "load:L-100";
+  };
+  const reaction = (components: string[]) => (row: MechanicsResult["results"][number]) => row.kind === "support_reaction_component_v2" && components.includes(row.metadata?.component ?? "");
+  const headline = ([
+    ["displacement", (row: MechanicsResult["results"][number]) => ["global_nodal_displacement_x", "global_nodal_displacement_y", "global_nodal_displacement_z"].includes(row.kind)],
+    ["support-force", reaction(["Fx", "Fy", "Fz"])],
+    ["support-moment", reaction(["Mx", "My", "Mz"])],
+  ] as const).filter(([, take]) => governedByL100(take)).map(([id]) => id);
+  return { nodes, supportMax: columns.map((c) => second(supportColumn(c), "max")), supportMin: columns.map((c) => second(supportColumn(c), "min")), headline };
+}
 /** The product's reasons for no second value (summaryStanding.ts): no case is stated as a pass; or every
  * value carries the result's standing (a finding of the whole result). */
 const NOT_GIVEN = `not given: no case here has "${PASSED}"`;
@@ -422,14 +449,19 @@ describe("REQ-019, REQ-023: the second values by position, read with the model (
     const { standing } = read(result, demoModel());
     const view = renderAll(result, demoModel(), standing);
     const cells = await secondValuesByPosition(view.container);
-    expect(cells.nodes).toEqual(M_DISPLACEMENT_SECOND);
-    expect([cells.supportMax, cells.supportMin]).toEqual([M_SUPPORT_S100_SECOND.max, M_SUPPORT_S100_SECOND.min]);
+    const expected = mSecond(result, demoModel());
+    expect(cells.nodes).toEqual(expected.nodes);
+    expect([cells.supportMax, cells.supportMin]).toEqual([expected.supportMax, expected.supportMin]);
     expect(new Set([...cells.supportKeys, ...cells.nodeKeys].filter(Boolean))).toEqual(new Set(["load_case:load:L-200"]));
-    expect(cells.headline.map(([id, text]) => [id, text.replace(/, Invented.*$/u, "")])).toEqual(M_HEADLINE_SECOND.map(([id, text]) => [id, `Largest among cases with "${PASSED}": ${text}`]));
-    // 47 + 23 + 3 cells give a number (73 on the screen); none of them is load:L-100's.
-    expect(Object.values(cells.nodes).flat().filter((c) => c !== NOT_NEEDED)).toHaveLength(47);
-    expect([...cells.supportMax, ...cells.supportMin].filter((c) => c !== NOT_NEEDED)).toHaveLength(23);
-    expect(view.container.querySelectorAll('[data-testid$="-checks-passed"]')).toHaveLength(73);
+    // The headline gives a second value for each quantity load:L-100 governs (derived above); their numbers are the
+    // solve's own and are not written here.
+    expect(cells.headline.map(([id]) => id)).toEqual(expected.headline);
+    // The cells that give a number, counted from the derivation (none of them is load:L-100's): the nodes', the
+    // support's and the headline's.
+    const numbered = (cells: readonly unknown[]) => cells.filter((c) => c !== NOT_NEEDED).length;
+    expect(numbered(Object.values(cells.nodes).flat())).toBe(numbered(Object.values(expected.nodes).flat()));
+    expect(numbered([...cells.supportMax, ...cells.supportMin])).toBe(numbered([...expected.supportMax, ...expected.supportMin]));
+    expect(view.container.querySelectorAll('[data-testid$="-checks-passed"]')).toHaveLength(numbered(Object.values(expected.nodes).flat()) + numbered([...expected.supportMax, ...expected.supportMin]) + expected.headline.length);
     // No governing value is withheld: the maximum and minimum rows are the demo's, read with its model.
     expect(cells.governing).toEqual((await demoWithModel()).governing);
   });

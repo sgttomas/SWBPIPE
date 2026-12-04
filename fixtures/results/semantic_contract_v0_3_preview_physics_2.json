@@ -1,7 +1,7 @@
 {
   "schema_version": "0.3.0",
-  "source_signature_count": 82,
-  "source_kind_count": 54,
+  "source_signature_count": 83,
+  "source_kind_count": 55,
   "canonical_metadata_vocabulary": {
     "component": {
       "type": "string",
@@ -1354,6 +1354,21 @@
       "legacy_run_creation_admission": "throws_ANALYSIS_RUN_RESULT_DIMENSION_UNDECLARED",
       "governing_ratio_eligible": false,
       "combination_algebra": "signed_linear"
+    },
+    {
+      "signature_id": "supported-source-083",
+      "kind": "variable_spring_hanger_applied_load",
+      "unit": "N",
+      "component": "variable_spring_hanger_applied_load",
+      "source_physical_semantic_dimension": "force",
+      "derivative_target_dimension": "force",
+      "category": "assembled_load_review",
+      "family": null,
+      "canonical_disposition": "exported_review",
+      "legacy_declared_dimension": null,
+      "legacy_run_creation_admission": "throws_ANALYSIS_RUN_RESULT_DIMENSION_UNDECLARED",
+      "governing_ratio_eligible": false,
+      "combination_algebra": "signed_linear"
     }
   ],
   "hash_vectors": [
@@ -1422,11 +1437,11 @@
       },
       {
         "code": "CONSTANT_EFFORT_COMBINATION_OPERAND_MIXED",
-        "condition": "the model has a consuming constant-effort support and some operand's \u03ba is undefined"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and some operand's \u03ba is undefined"
       },
       {
         "code": "CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE",
-        "condition": "the model has a consuming constant-effort support and the combination's own \u03ba is undefined or |\u03ba - 1| > 64*epsilon, compared exactly and not scaled by sum(|factors|); over load cases \u03ba is the exact sum of the binary64 factors, and a non-finite factor leaves it undefined"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and the combination's own \u03ba is undefined or |\u03ba - 1| > 64*epsilon, compared exactly and not scaled by sum(|factors|); over load cases \u03ba is the exact sum of the binary64 factors, and a non-finite factor leaves it undefined"
       },
       {
         "code": "COMBINATION_MODULUS_BASIS_MIXED",
@@ -1436,7 +1451,7 @@
     "unsigned_gates": [
       {
         "code": "CONSTANT_EFFORT_UNSIGNED_COMBINATION_OPERAND",
-        "condition": "the model has a consuming constant-effort support and some operand's \u03ba is undefined or not exactly 0"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and some operand's \u03ba is undefined or not exactly 0"
       },
       {
         "code": "COMBINATION_MODULUS_BASIS_MIXED",
@@ -1502,7 +1517,8 @@
       "constant_effort_support_applied_load",
       "element_global_end_force_v1",
       "element_global_end_moment_v1",
-      "support_reaction_along_direction_v1"
+      "support_reaction_along_direction_v1",
+      "variable_spring_hanger_applied_load"
     ],
     "recomputed_magnitude_kinds": [
       "displacement_magnitude",

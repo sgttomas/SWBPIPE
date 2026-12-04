@@ -6,8 +6,12 @@
  * recorded run's native read, then Save Project from the restored handle (C1 slice 6's save
  * continuity: the actual `save_restored_result_local_project` on the same store). Each request must
  * equal a recorded request exactly (its handle written `$HANDLE`); anything else fails. With NATIVE_REOPEN_RECORD=1 the panel's requests are written to
- * `native_reopen_requests.json` for the Rust test to answer. All data are invented or committed
- * fixtures. */
+ * `native_reopen_requests.json` for the Rust test to answer. A recorded request whose expected source's
+ * record_sha256 names no record the current fixtures hold (stored_run_name.record_sha256 in
+ * native-replay/native_persistence_replies.json, and the open and read replies' source.record_sha256 in
+ * native_reopen_replies.json) can never be sent again, and its reply is a refusal. Remove exactly those
+ * requests, by that criterion, listing each one, before the next recording. No other request is removed by
+ * hand. All data are invented or committed fixtures. */
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -54,6 +58,16 @@ function delivered(reply: Json): unknown {
   if (reply.body === "json") return structuredClone(reply.value);
   const bytes = Buffer.from(reply.base64, "base64");
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+/** The recorded Save Project from the restored handle that this session sends: the entry whose expected source
+ * names `record` (by default the record the open reply holds, `stored_run.source.record_sha256`, which the session's
+ * save names), never by position. None, or more than one, fails the test naming the request it sends; no other entry
+ * stands in for it. */
+function recordedSave(document: Json, record: string = document.open.reply.value.stored_run.source.record_sha256): Json {
+  const found = (document.requests as Json[]).filter((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND && entry.args.expectedSource?.record_sha256 === record);
+  if (found.length !== 1) throw new Error(`${NATIVE_SAVE_RESTORED_PROJECT_COMMAND} naming record ${record}: ${found.length} recorded entries, not one (NATIVE_REOPEN_RECORD=1, then NATIVE_REOPEN_REPLIES_WRITE=1 in stored_custody_tests)`);
+  return found[0];
 }
 
 /** `override` answers a request on the handle before the recorded replies (a test's own variant). */
@@ -180,7 +194,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     expect(args.expectedBase).toBe(openReply.project_envelope_hash.value);
     for (const member of ["modelHash", "projectEnvelopeHash", "mechanicsResult", "analysisRun", "intakeText", "inputManifest"]) expect(args, member).not.toHaveProperty(member);
     // The actual command's reply: saved with the stored run, the stored evidence kept (unchanged project).
-    const reply = (document.requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!.reply.value;
+    const reply = recordedSave(document, args.expectedSource.record_sha256).reply.value;
     expect(reply.result.outcome).toBe("saved");
     expect(reply.restored.envelope_basis_kept).toBe(true);
     expect(state().project.projectMessage).toBe(reply.summary.message);
@@ -208,7 +222,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
   // confirmed, whether its payload hash is the named basis's or contradicts its own flag
   // (`envelope_basis_kept`, stored_save.rs run_save).
   it.each([["consistent with its flag", false], ["contradicting its flag", true]] as const)("a kept reply %s: the next open asks about the change still queued", async (_label, contradict) => {
-    const recorded = (JSON.parse(readFileSync(REPLIES, "utf8")).requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!;
+    const recorded = recordedSave(JSON.parse(readFileSync(REPLIES, "utf8")) as Json);
     expect(recorded.reply.value.restored.envelope_basis_kept).toBe(true);
     const KEPT_HANDLE = contradict ? "restored-stored-result-replay-10" : "restored-stored-result-replay-9";
     let sent: unknown[] | null = null;
@@ -245,7 +259,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
   it("keeps the history and the handle when the re-save is refused or saves the model only", async () => {
     const SAVE = NATIVE_SAVE_RESTORED_PROJECT_COMMAND;
     const document = JSON.parse(readFileSync(REPLIES, "utf8")) as Json;
-    const actual = (document.requests as Json[]).find((entry) => entry.command === SAVE).reply.value;
+    const actual = recordedSave(document).reply.value;
     // Variants of the actual reply: a binding refusal, and a model-only save (the run not stored).
     const modelOnly = { ...structuredClone(actual), result: { outcome: "not_saved", code: "PROJECT-SAVE-RESULT-TOO-LARGE", message: "PROJECT-SAVE-RESULT-TOO-LARGE (result_bytes=1, record_bytes=1, row_bytes=3, limit_bytes=2): the result was not saved.", result_bytes: 1, record_bytes: 1, row_bytes: 3, limit_bytes: 2, refused: { what: "project row", bytes: 3 } } };
     modelOnly.restored = { ...modelOnly.restored, findings: null, envelope_basis_kept: false };

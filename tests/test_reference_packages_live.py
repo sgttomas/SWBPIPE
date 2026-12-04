@@ -41,7 +41,7 @@ LIVE_CHECKS = {
     "demo_friction_reversal_preload": LiveCheck(
         ("generators/demo_friction_preload_reference.py", "--check-live"), (R.DEMO_MODEL, R.FRICTION_REVERSAL_TEST),
         whole=((R.DEMO_MODEL, "2fd18681f688e60b03102eb65112d147871d3a59431685800d2bfa3baca7b672"),
-               (R.FRICTION_REVERSAL_TEST, "a3d31f87f98f9fcdaca68d3430abaefe1eeb158b58084963b71c1c14e7f404ae"))),
+               (R.FRICTION_REVERSAL_TEST, "1234030ce58270ef98f311ed58c13b6ce85504819d04adac6a50a8d408507dd0"))),
     # The successor of the frozen reference_system_generated_loads, whose staged inputs still stand for its output; the
     # live comparison moved to the successor when the fixture's node labels and condition_set_ref moved on.
     "reference_system_generated_loads_r2": LiveCheck(

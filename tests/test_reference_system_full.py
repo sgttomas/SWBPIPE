@@ -9,9 +9,9 @@ committed. Pressure elongation is named in all nine pressurised cases, following
 The added cases' W is RS-SUS's captured W relabelled to each case; the solve's own lineage check of applied
 self-weight judges it.
 
-**The springs act from zero load in this document.** The preload law of DEL-04-11 REQ-014 is not on main, so RS-VS1
-and RS-VS2 act as linear springs from zero load and each entered load warns
-`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`. The document holds no hanger sizing request, no modal or spectrum
+**The springs carry their cold load.** The solve applies RS-VS1's and RS-VS2's entered cold loads (7.2 and 7.4 kN)
+along +Z in every case that does not hold them (DEL-04-11 REQ-014). No resultant checked here depends on them: each
+spring's published force includes its cold load. The document holds no hanger sizing request, no modal or spectrum
 request, no snubber and no RS-EXP difference basis (spec §10). Its results are therefore evidence about the product's
 solve of this document, not the system's design values.
 
@@ -189,7 +189,7 @@ def test_the_full_document_is_the_fixture_with_the_specified_pending_rows():
 
 
 def test_the_full_document_holds_no_preload_sizing_modal_spectrum_snubber_or_difference_basis():
-    """Spec §10: rows the full document leaves out; each spring still enters only its stiffness."""
+    """Spec §10: rows the full document leaves out; each spring's authored `mechanics_consumption` is unchanged."""
     text = json.dumps(MODEL)
     assert "support:RS-SN1" not in text and "spectrum:RS-SP1" not in text
     assert not MODEL.get("spectra") and "hanger_sizing" not in MODEL and "modal" not in MODEL
@@ -596,8 +596,7 @@ def test_eq3_expansion_equals_rs_ope_ref_minus_sustained_on_every_component_row(
 
 def test_kr04_support_states_are_published_and_reported(solved):
     """KR-04: each nonlinear support publishes one state row in each case, read from its `final_state` metadata.
-    The states are reported (pytest -s), not asserted: none has an expected value here, and in this document the
-    springs act from zero load."""
+    The states are reported (pytest -s), not asserted: none has an expected value here."""
     print(f"\n{solved['mode']} KR-04 (state; RS-FR1 Fx and RS-FR1V Fz in N):")
     for case in CASES:
         states, forces = {}, {}

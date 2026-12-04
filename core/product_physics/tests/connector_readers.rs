@@ -187,8 +187,9 @@ const DERIVED_TIED_INPUTS: [(&str, PreviewSolverMode, &str); 3] = [
 /// The shared connector reader corpus (RE, Python): the 0.3.0
 /// system document in sparse mode and the 0.4.0 one in dense mode, each
 /// re-authored to 0.9.0, then (T4-U5b) the two tied requests built from
-/// t4_u5b, captured entry. Regenerate with `T4_U3_WRITE_CORPUS=1`; otherwise the committed
-/// bytes must be current.
+/// t4_u5b, captured entry. Each case carries the model document it solved (`document`, as
+/// the arc corpus does), so that a reader given the case's model reads it with that model.
+/// Regenerate with `T4_U3_WRITE_CORPUS=1`; otherwise the committed bytes must be current.
 #[test]
 fn shared_connector_reader_corpus_is_current() {
     let mut cases = Vec::new();
@@ -198,7 +199,7 @@ fn shared_connector_reader_corpus_is_current() {
         assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
         semantic_contract::validate_pressure_evidence(&envelope).unwrap();
         cases.push(json!({"label": format!("{case} {name}"),
-            "document_schema_version": document["model"]["schema_version"], "solver_mode": name, "envelope": envelope}));
+            "document": document.clone(), "document_schema_version": document["model"]["schema_version"], "solver_mode": name, "envelope": envelope}));
     }
     let oracle = t4_u5b::oracle();
     for (case, mode, name) in TIED_INPUTS {
@@ -207,7 +208,7 @@ fn shared_connector_reader_corpus_is_current() {
         assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{case}");
         semantic_contract::validate_pressure_evidence(&envelope).unwrap_or_else(|e| panic!("{case}: {e}"));
         cases.push(json!({"label": format!("T4-U5b {case} {name}"),
-            "document_schema_version": document["model"]["schema_version"], "solver_mode": name, "envelope": envelope}));
+            "document": document.clone(), "document_schema_version": document["model"]["schema_version"], "solver_mode": name, "envelope": envelope}));
     }
     for (name, mode, mode_name) in DERIVED_TIED_INPUTS {
         let document = derived_tied(name);
@@ -215,7 +216,7 @@ fn shared_connector_reader_corpus_is_current() {
         assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{name}: {}", envelope["diagnostics"]);
         semantic_contract::validate_pressure_evidence(&envelope).unwrap_or_else(|e| panic!("{name}: {e}"));
         cases.push(json!({"label": format!("T4-U5b {name} {mode_name}"),
-            "document_schema_version": document["model"]["schema_version"], "solver_mode": mode_name, "envelope": envelope}));
+            "document": document.clone(), "document_schema_version": document["model"]["schema_version"], "solver_mode": mode_name, "envelope": envelope}));
     }
     let corpus = json!({
         "corpus": "T4-U3 pressure-1 objective connector reader corpus",

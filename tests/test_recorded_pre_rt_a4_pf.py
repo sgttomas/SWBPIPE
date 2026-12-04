@@ -291,7 +291,14 @@ def test_the_registry_is_main_verbatim_and_disjoint_from_the_current_tables():
         # Rows are the current table's: only limitations, policy text, vocabulary and inherited digests moved,
         # and R-6/R-7 S-K1 added one kind (support_reaction_along_direction_v1) without moving any other row.
         current = json.loads(c._TABLES[identity][1].read_text(encoding="utf-8"))["rows"]
-        assert table["rows"] == [row for row in current if row["kind"] != "support_reaction_along_direction_v1"]
+        # DEL-04-11 REQ-014 then added exactly one row, the variable spring hanger's applied load, last of
+        # the rows the table shares with its base (the preview retained table's own mode-basis row stays after it).
+        spring = [row for row in current if row["kind"] == "variable_spring_hanger_applied_load"]
+        shared = [row for row in current if row["kind"] != "retained_precision_requested_mode_basis"]
+        assert len(spring) == 1 and shared[-1] is spring[0]
+        assert (spring[0]["unit"], spring[0]["combination_algebra"]) == ("N", "signed_linear")
+        assert table["rows"] == [row for row in current
+                                 if row["kind"] not in ("support_reaction_along_direction_v1", "variable_spring_hanger_applied_load")]
         # Increment 4's and operating-case slice 1b's variants are main's at bbf384dec (1b's under
         # fixtures/results/recorded_pre_rt_a5_1b).
         rev = {"045f6f0d8ce350246b21fb712d2dd14bf3a7f7f3690e66e062cbbf77d3696a3b": "01e05a486",

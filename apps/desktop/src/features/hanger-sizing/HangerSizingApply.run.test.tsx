@@ -11,7 +11,7 @@ import type { PreviewModel } from "../../types";
 import type { HangerSizingCandidate, HangerSizingSizedDocument } from "../results/hangerSizingResult";
 import { HangerSizingApply } from "./HangerSizingApply";
 import { HANGER_SIZING_APPLY_RUN_TEXT, HANGER_SIZING_RUN_UNCHANGED_TEXT } from "./runApplication";
-import { HANGER_SIZING_APPLIED_WITH_RUN_TEXT, HANGER_SIZING_MODEL_CHANGED_TEXT, HANGER_SIZING_PRELOAD_PENDING_TEXT } from "./sizedSelection";
+import { HANGER_SIZING_APPLIED_WITH_RUN_TEXT, HANGER_SIZING_MODEL_CHANGED_TEXT } from "./sizedSelection";
 
 afterEach(cleanup);
 
@@ -72,7 +72,6 @@ describe("applying every selection of a sizing run", () => {
     expect(screen.getByTestId("hanger-sizing-apply-support:B")).toHaveTextContent(`support:B: record VS-200-L. ${HANGER_SIZING_APPLIED_WITH_RUN_TEXT}`);
     expect(screen.getByTestId("hanger-sizing-apply-support:C")).toHaveTextContent(`support:C: record CE-1. ${HANGER_SIZING_APPLIED_WITH_RUN_TEXT}`);
     expect(screen.queryByTestId("hanger-sizing-apply-run-review")).toBeNull();
-    expect(screen.queryByText(HANGER_SIZING_PRELOAD_PENDING_TEXT)).toBeNull();
 
     fireEvent.click(prepare);
     const review = await screen.findByTestId("hanger-sizing-apply-run-review");
@@ -86,7 +85,7 @@ describe("applying every selection of a sizing run", () => {
     expect(within(within(review).getByTestId("hanger-sizing-apply-run-unchanged")).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual(["support:D"]);
     expect(within(review).getByText(HANGER_SIZING_RUN_UNCHANGED_TEXT)).toBeInTheDocument();
-    expect(within(review).getByTestId("hanger-sizing-apply-run-preload-pending")).toHaveTextContent(HANGER_SIZING_PRELOAD_PENDING_TEXT);
+    expect(within(review).queryByTestId("hanger-sizing-apply-run-preload-pending")).toBeNull();
     const variable = within(review).getByTestId("hanger-sizing-apply-run-support:B");
     expect(JSON.parse(within(variable).getByTestId("hanger-sizing-apply-run-after").textContent!).hanger.cold_load).toEqual({ value: 5197.5, unit: "N" });
     const constant = within(review).getByTestId("hanger-sizing-apply-run-support:C");
@@ -109,7 +108,6 @@ describe("applying every selection of a sizing run", () => {
     fireEvent.click(await screen.findByRole("button", { name: PREPARE_RUN }));
     const review = await screen.findByTestId("hanger-sizing-apply-run-review");
     expect(within(review).getByTestId("hanger-sizing-apply-run-description")).toHaveTextContent("support:B, record CE-2 (constant effort); support:C, record CE-1 (constant effort)");
-    expect(screen.queryByText(HANGER_SIZING_PRELOAD_PENDING_TEXT)).toBeNull();
   });
 
   it("offers a run of exactly one selection by the per-candidate act alone, the no-fit support named, and no whole-run act", async () => {
@@ -128,12 +126,12 @@ describe("applying every selection of a sizing run", () => {
     const lib = library();
     render(<HangerSizingApply document={await mixedRun(source, lib, ["support:B"])} library={lib} model={source} busy={false} onQueueBatch={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare applying record VS-200-L to support:B" }));
-    expect(await screen.findByTestId("hanger-sizing-apply-preload-pending")).toHaveTextContent(HANGER_SIZING_PRELOAD_PENDING_TEXT);
+    await screen.findByText(/Review the configuration replacement of support:B/);
+    expect(screen.queryByTestId("hanger-sizing-apply-preload-pending")).toBeNull();
     cleanup();
     render(<HangerSizingApply document={await mixedRun(source, lib, ["support:C"])} library={lib} model={source} busy={false} onQueueBatch={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare applying record CE-1 to support:C" }));
     await screen.findByText(/Review the configuration replacement of support:C/);
-    expect(screen.queryByText(HANGER_SIZING_PRELOAD_PENDING_TEXT)).toBeNull();
   });
 
   it("offers the run's act not at all once the model has changed, and drops a prepared run batch", async () => {
