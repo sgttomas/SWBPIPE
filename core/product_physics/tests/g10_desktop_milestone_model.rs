@@ -107,14 +107,15 @@ fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
 }
 /// The legacy native and typed call graphs stay on the ordinary entry (kept by R-1 from the
 /// deleted `tests/retained_precision_admission.rs`, where it said they "cannot acquire retained
-/// admission"). The value entry runs the captured solve once and has no admission hook; the typed
+/// admission"). From the value entry through its finalization check (`source_finalization_failed`),
+/// the captured solve runs once and no admission hook appears; the typed
 /// entry passes no capture; the desktop's native facade calls the value entry with the requested
 /// mode, and its capped worker (DEL-04-07) calls that facade with its mode. The typed milestone
 /// solve publishes no `retained_precision` member.
 #[test]
 fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     let pp = include_str!("../src/lib.rs");
-    let value = section(pp, "pub fn run_linear_static_preview_value_with_mode(", "fn source_finalization_failed(");
+    let value = section(pp, "pub fn run_linear_static_preview_value_with_mode(", "fn run_linear_static_preview_captured(");
     assert_eq!(value.matches("run_linear_static_preview_captured(").count(), 1);
     for forbidden in ["ProductCapture::", "prepare_observed(", "project_candidate(", "retained_memory::", "admission", "admit(", "permit"] {
         assert!(!value.contains(forbidden), "{forbidden}");
