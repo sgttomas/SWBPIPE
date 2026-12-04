@@ -14,8 +14,9 @@ This document is governed by [CONTRACT.md](CONTRACT.md); is governed by [RELEASE
 
 This guide defines the provider-neutral build, packaging, and release-evidence
 skeleton for SWBPIPE. It gives maintainers a reproducible local path for
-collecting software-quality evidence. The current publication goal is the
-[v1.0 release target](RELEASE_TARGET_v1.0.md). Earlier v0.1 packaging decisions
+collecting software-quality evidence. The publication goal it was written for was the
+[v1.0 release target](RELEASE_TARGET_v1.0.md), which is no longer in force:
+SWBPIPE is being rebuilt from a new product definition. Earlier v0.1 packaging decisions
 below retain their historical basis; they do not establish a published release.
 Publication and signing retain their owner-controlled gates.
 
@@ -42,9 +43,10 @@ on demand or for release-candidate assurance.
 - no publication act occurs from this guide: packaging (§6) produces a local
   zip + checksum + §8 record only. The independent public repository
   [sgttomas/SWBPIPE](https://github.com/sgttomas/SWBPIPE) replaced the prospective
-  sanitized-export route (owner, 2026-10-29; release target exit criterion 16). Before v1.0,
-  the owner-signed D-20/DEC-058 scan and the other release exit criteria remain
-  required. Publication is a separate human release-authority act;
+  sanitized-export route (owner, 2026-10-29; release target exit criterion 16). For the
+  v1.0 this guide was written for, the owner-signed D-20/DEC-058 scan and the other
+  release exit criteria were required; that target is no longer in force.
+  Publication is a separate human release-authority act;
 - DEC-027 records the sole human project authority as sole maintainer and
   release authority with quorum one; this does not approve a release;
 - no final numerical tolerance, coverage, or performance threshold is selected.

@@ -13,55 +13,69 @@ metadata:
 This repository owns SWBPIPE. Preserve commitments, numerical references,
 source meaning and unrelated work.
 
-The release target, its exit criteria and the opening duty at session start are
-in `docs/RELEASE_TARGET_v1.0.md`.
+Read "Present state" first. Development toward the v1.0 release target has
+stopped, and the opening duty in `docs/RELEASE_TARGET_v1.0.md` does not apply.
 
-## Posture for this phase: finishing toward v1.0
+## Present state: held for a rebuild
 
-SWBPIPE is being finished toward v1.0, its first publication-ready release;
-[docs/RELEASE_TARGET_v1.0.md](docs/RELEASE_TARGET_v1.0.md) defines the target
-and its exit criteria.
+Development toward the v1.0 release target stopped at commit
+`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, by the owner's decision of
+2026-12-04: "This is the high water mark for development along this 'branch'
+(pun intended)." Later commits on `main` are limited to what the list below
+allows.
 
-The owner's grant, for SWBPIPE: "I want you to be bold and take the initiative
-now. I delegate my decision making to you fully but will rely upon you to be
-curious about what my intentions are if you haven't gleaned it through how the
-project is constructed and how meaning is conveyed throughout."
+The owner is taking SWBPIPE apart and rebuilding it from a newly authored PRD:
+"tearing this project down to parts and rebuilding from a new PRD." The owner
+and Agent 0 write that PRD together. The rebuild uses the Chirality Library's
+reverse-engineering, decomposition and project-setup methods, at a revision
+selected when it starts, and takes the agent a person uses inside the product
+from a newer Chirality Engine.
 
-What that means here, within the extent, conditions and reservations of that
-grant, including any limit on passing those decisions on:
+Until the new PRD is accepted:
 
-- Decisions follow perspective. Agent 0 decides what the target needs,
-  including changes to scopes, criteria and holds, and records each decision
-  by changing the text it governs. A Type 1 decides how the work within the
-  locality of its assignment is done, and takes to Agent 0 a changed
-  commitment, criterion or hold and whatever reaches beyond that locality. A
-  Type 2 uses its judgment within its bounded assignment and does not change objectives,
-  commitments or holds.
-- Before deciding, look for the owner's intention in the PRD, the scopes and
-  the product itself. Where it is not there, ask the owner about the
-  intention, not for the decision.
-- Each pull request says what was decided and why, so that the owner can
-  reverse a decision without having been asked first.
-- Where a scope still names the owner as the decider of a matter this grant
-  transfers, the grant settles who may decide. The record names the agent
-  that decided, never the owner, and a criterion that requires the owner as
-  actor is corrected in its scope, with its review, before it is relied on.
-- The delegation transfers project decisions. It does not supply the evidence
-  a hold waits on, perform an act that belongs to another person, or reach
-  resources outside the undertaking. Verification, required checks and
-  independent review are unchanged, and an expected value is changed only on
-  independent grounds, never to fit the implementation.
-- These stay the owner's: publishing a release; licence, legal and
-  professional sign-off; spending money; credentials; repository protections
-  and settings; amending the PRD. So does the verdict on the product: the
-  owner's yes or no after the tested use cases of exit criterion 8, with
-  acceptance, issuance and release.
-- Where a decision under this grant contradicts the PRD, the agent records
-  the decision and names the conflicting PRD section in the affected scope
-  or release-target text, and brings the contradiction to the owner for an
-  amendment. If the decision omits or narrows a capability for v1.0, the
-  agent also states the limitation and the conflicting PRD section in
-  `docs/RELEASE_LIMITATIONS_v1.0.md`. Agents do not amend `docs/PRD.md`.
+- No product work starts or merges: no feature, change of product behaviour,
+  cleanup, refactor or scope change. The removal of vestigial routes begun in
+  pull requests 703 and 712 stops where it is.
+- What may still change is governing text that would otherwise misstate the
+  project's state, the repair of a failing `main`, and whatever the owner
+  directs.
+- `docs/PRD.md`, `docs/RELEASE_TARGET_v1.0.md`,
+  `docs/RELEASE_LIMITATIONS_v1.0.md`, the decomposition and the localities
+  under `execution/` describe the line that stopped. No one works toward them.
+  The new PRD rewrites the release target; the owner: "it's rewritten with the
+  PRD (but would serve as inspiration for the new target)." They are read,
+  with the code and the reference data, as evidence of what was built and why.
+  The same holds for `README.md` and every other document under `docs/`: where
+  one states a goal, a requirement, a commitment or an authority as current,
+  it is the stopped line's.
+- No posture is selected, and the owner's grant for finishing toward v1.0 has
+  no object while that target is withdrawn. Where this file speaks of the
+  posture or its grant, none is in force, and what it would have let an agent
+  decide is the owner's. The standing delegations to HELP_HUMAN stay as
+  written and apply only to a change this list allows. Where a scope or
+  release text records a decision made under the
+  grant in `AGENTS.md` ("Posture for this phase"), that is the section this
+  one replaced; its text is in Git at the commit above.
+- These stay the owner's, as they were: publishing a release; licence, legal
+  and professional sign-off; spending money; credentials; repository
+  protections and settings; acceptance, issuance and release; and the verdict
+  on the product. Agents do not amend `docs/PRD.md`. The PRD that replaces it
+  is written with the owner and accepted by the owner. The release target's
+  section "Reserved to the owner" still states what is reserved, though the
+  target is not in force.
+- No one writes an account of the old line's state for the rebuild to read.
+  The owner: "what we want is the future version of yourself to discover
+  through searching and understanding what has to be transferred." What the
+  rebuild carries over is found by reading the code, the reference data and
+  Git at the commit above, under the Library's method.
+- The private CAEPIPE evaluation ([Hard boundaries](#hard-boundaries)) cannot
+  be produced again. No agent moves, prunes or deletes anything in the private
+  exchange folder, whatever a cleanup rule elsewhere in this file says.
+
+The rest of this file describes how the stopped line was worked. It stays as
+the account of the repository as it is, and it governs the little that may
+still change. A posture and working rules for the rebuild are written when the
+new PRD is accepted.
 
 ## How the work is organised
 

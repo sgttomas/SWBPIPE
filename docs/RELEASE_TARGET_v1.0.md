@@ -7,6 +7,18 @@ metadata:
 ---
 # SWBPIPE v1.0 (publication-ready): release target
 
+**Not in force (owner, 2026-12-04).** Development toward this target stopped at
+commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. The owner is rebuilding
+SWBPIPE from a newly authored PRD, and of this target said: "it's rewritten
+with the PRD (but would serve as inspiration for the new target)." The text
+below is kept as the account of what the stopped line aimed at. Its opening
+duty and its exit criteria bind no one, and what it lets Agent 0 decide under
+the grant in `AGENTS.md` is no longer Agent 0's; `AGENTS.md` ("Present state")
+governs. Two things in it still stand. What "Reserved to the owner" reserves
+to the owner stays reserved; what that section lets Agent 0 decide is no
+longer Agent 0's. And "Benchmark method" still says what may be published
+about agreement with CAEPIPE.
+
 **Status:** PRD companion (`docs/PRD.md` §24 V1). It is the target for the
 first publication-ready release, accepted by the owner on 2026-10-28. It
 comprises the direction, the benchmark method and the exit criteria. The exit

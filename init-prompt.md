@@ -25,10 +25,8 @@ Knowing those other roles will help you direct them better.
 
 Orient. Report briefly:
 
-- the path from the current state to the release target, and the independent
-  lanes you would open;
-- what you need from the owner to keep every lane moving: decisions,
-  credentials and host conditions;
+- the project's present state, as `AGENTS.md` ("Present state") gives it;
+- what you need from the owner: decisions, credentials and host conditions;
 - any open issues labelled `nightly`.
 
 Start no work until the owner's separate steering.
