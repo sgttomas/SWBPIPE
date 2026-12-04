@@ -1154,7 +1154,9 @@ def model_checks(source: Mapping[str, Any], model: Mapping[str, Any]) -> None:
     applying = applying_springs(model)
     # A result solved before the preload law (PR #688) is refused in words that tell the person to solve again, only
     # where the marker holds (Rust `solved_before_preload`): the model has an applying spring, the result publishes no
-    # spring applied-load row, and it carries the warning that law retired. Any other disagreement keeps the bare code.
+    # spring applied-load row, and it carries the warning that law retired. Spring applied-load rows that otherwise
+    # differ from the model's cold loads are refused below with MODEL_SPRING_PRELOAD_TEXT; the binding compares the
+    # applied-load rows only, so a spring's rate edited after the solve is not detected.
     if applying and _solved_before_preload(source):
         raise ValueError(SOURCE_SPRING_PRELOAD_RETIRED_TEXT)
     for position, case in enumerate(_items((source.get("contract_evidence") or {}).get("exact_cases"))):

@@ -2,9 +2,11 @@
 //! carried its cold load as preload is refused, read with its model, in words that tell the person
 //! to solve again (`SOURCE_SPRING_PRELOAD_RETIRED`), and only where the marker holds: the model has
 //! an applying spring, the result publishes no spring applied-load row, and it carries the warning
-//! the preload law retired. Every other disagreement with the model's springs is refused as
-//! `SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD`, in words that claim neither cause (the model edited
-//! after the solve, or a result that is not the model's), and the pressure-free reader is not changed.
+//! the preload law retired. Spring applied-load rows that otherwise differ from the model's cold loads
+//! are refused as `SOURCE_PHYSICS_COMBINATION_MODEL_SPRING_PRELOAD`, in words that claim neither cause (a
+//! cold load edited after the solve, or a result that is not the model's). The binding compares the
+//! applied-load rows only, so a spring's rate edited after the solve is not detected. The pressure-free
+//! reader is not changed.
 use open_pipe_stress_result_export::reader_verdict as rv;
 use open_pipe_stress_result_export::semantic_contract as sc;
 use serde_json::{json, Value};

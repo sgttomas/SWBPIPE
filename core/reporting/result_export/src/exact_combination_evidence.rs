@@ -1509,7 +1509,9 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
     // A result solved before the preload law (PR #688) is refused in words that tell the person to
     // solve again, only where the marker holds: the model has an applying spring, the result
     // publishes no spring applied-load row at all, and it carries the warning that law retired.
-    // A fresh result never carries that warning, so any other disagreement keeps MODEL_SPRING_PRELOAD.
+    // A fresh result never carries that warning. Spring applied-load rows that otherwise differ from the
+    // model's cold loads are refused below as MODEL_SPRING_PRELOAD, in its words; the binding compares the
+    // applied-load rows only, so a spring's rate edited after the solve is not detected.
     if !applying.is_empty() && solved_before_preload(source) {
         return Err(crate::semantic_contract::SOURCE_SPRING_PRELOAD_RETIRED_TEXT.into());
     }

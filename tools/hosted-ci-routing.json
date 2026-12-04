@@ -2478,7 +2478,7 @@
         ]
       },
       "core/reporting/result_export/tests/spring_preload_retired.rs": {
-        "sha256": "638fd02e4f212ff021f0230352c044f370723212e4a56f829b53969cd7729846",
+        "sha256": "aae4c91ac0712093dd29b4defb14ca2dea7a3476ae7f936e63fb644f9502df2d",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
