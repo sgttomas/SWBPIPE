@@ -67,7 +67,11 @@ def test_mechanics_result_keeps_status_boundaries_separate():
     # The demo has no curved bend macro-element; H-4 removed the retired thrust count.
     assert "component_pressure_thrust_load_count" not in result["summary"]
     assert result["summary"]["curved_bend_macro_element_count"] == 0
-    assert result["summary"]["max_displacement"]["result_ref"] == "result:disp:node-N-140"
+    # The largest resultant translation over every node and case. Under the spring preload law (DEL-04-11 REQ-014)
+    # SH-140's 430 N cold load lifts N-140 by about 7.2 mm in each case: L-100's weight (-190 N/m) is nearly
+    # cancelled (u_z +0.58 mm, |u| 0.63 mm), L-200's (-95 N/m) is overcome (u_z +3.90, u_x -2.45, |u| 4.60 mm),
+    # so the L-200 row at N-140 is the largest (L-100's own largest, at N-130, is 0.88 mm).
+    assert result["summary"]["max_displacement"]["result_ref"] == "result:loadcase:load-L-200:disp:node-N-140"
     assert "result:force:pipe-P-120:axial" in result_ids
     assert "result:force:pipe-P-120:axial:end-j" in result_ids
     assert "result:force:pipe-P-120:shear-y" in result_ids
@@ -203,15 +207,26 @@ def test_mechanics_result_keeps_status_boundaries_separate():
     # source restraint's certified reaction (DEL-04-01
     # kd5-nonlinear-active-set.md section 3.1 and section 3.4, R4). W-15
     # (DEL-03-05 Design section 6): the regenerated demo solves valve C-130's
-    # member with its scale 15, so its normal is 56.93 N; the unscaled demo's
-    # independent-record normal 52.37 N (I111 O6) stays held by
+    # member with its scale 15; the unscaled demo's independent-record normal
+    # 52.37 N (I111 O6) stays held by
     # core/product_physics/tests/friction_reversal_stop_release_runtime.rs
-    # with C-130 not consumed.
-    assert nonlinear_friction_reaction["value"] == 0.5692827995447135
+    # with C-130 not consumed. Under the spring preload law (DEL-04-11 REQ-014)
+    # SH-140's 430 N cold load lifts the rack turn (N-130 slides up, +0.58 mm,
+    # where it slid down 6.63 mm before) and takes 51.83 N of S-130's UY
+    # reaction (56.93 N before; 0.1205 N per N of preload, the same in L-200),
+    # so the normal is 5.10 N and, by DEC-067, the sliding reaction is the
+    # bounded -mu*N opposing the upward slide.
+    rows = {item["id"]: item["value"] for item in result["results"]}
+    s130_uy = rows["result:support-action:10:load:L-100:13:support:S-130:Fy"]
+    nl140_uy = rows["result:support-action:10:load:L-100:14:support:NL-140:Fy"]
+    assert round(s130_uy + nl140_uy, 9) == -350.0  # UY equilibrium with L-100's 350 N at N-140
+    assert nonlinear_friction_reaction["value"] == -0.051019265769111415
     assert nonlinear_friction_normal["kind"] == "nonlinear_support_friction_normal_reaction_derived"
-    assert nonlinear_friction_normal["value"] == 56.92827995447134
+    assert nonlinear_friction_normal["value"] == 5.101926576911142
+    assert nonlinear_friction_normal["value"] == abs(s130_uy)
+    assert nonlinear_friction_displacement["value"] > 0
     assert round(nonlinear_friction_reaction["value"], 6) == round(
-        0.01 * nonlinear_friction_normal["value"], 6
+        -0.01 * nonlinear_friction_normal["value"], 6
     )
     assert "derived_support_reaction" in nonlinear_friction_normal["metadata"]["basis"]
     assert "source_ref=support:S-130" in nonlinear_friction_normal["metadata"]["basis"]
@@ -289,7 +304,8 @@ def test_report_packet_preview_materializes_read_only_audit_context():
         "object_type": "AnalysisRun",
         "ref": "run:preview-linear-static-001",
     }
-    assert "result:disp:node-N-140" in packet["selected_result_refs"]
+    # The packet selects the largest displacement, the L-200 row at N-140 (see the mechanics test above).
+    assert "result:loadcase:load-L-200:disp:node-N-140" in packet["selected_result_refs"]
     assert "result:force:pipe-P-120:axial" in packet["selected_result_refs"]
     assert "result:force:pipe-P-120:axial:end-j" in packet["selected_result_refs"]
     assert "result:force:pipe-P-120:midspan:axial" in packet["selected_result_refs"]
