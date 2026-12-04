@@ -8,7 +8,7 @@
 import type { PreviewComponent, PreviewModel } from "../../../types";
 import { buildRunSheetBatch, type RunSheetBuild } from "./runSheetBatch";
 import {
-  BEND_ID_CELLS, BEND_SIF_COLUMN, INHERITING_CELLS, MESSAGES, QUANTITY_COLUMNS, assignRowNumber, idsForNumber, modelIds, resolveRunSheet,
+  BEND_ID_CELLS, BEND_SIF_COLUMN, INHERITING_CELLS, MESSAGES, QUANTITY_COLUMNS, SECTION_ALLOWANCE_COLUMNS, assignRowNumber, idsForNumber, modelIds, resolveRunSheet,
   conversionKey, isPipeRowKind,
   type CellOrigin, type QuantityColumn, type ResolvedRunSheet, type ResolvedRunSheetRow, type RunSheetConversions, type RunSheetFinding, type RunSheetRowInput, type Vec3,
 } from "./runSheetModel";
@@ -612,7 +612,10 @@ export function setCell(state: RunSheetState, rowKey: string, column: SheetColum
         return { ...row, edits: { ...row.edits, ids }, engineRefusal: null };
       }
       const edits = { ...row.edits } as Record<string, unknown>;
-      if (text === "" && (row.restored as Record<string, unknown>)[column] === undefined) delete edits[column];
+      // Cleanup C1: a cleared corrosion allowance or mill tolerance on a row not yet queued stays cleared, so that
+      // on an exact-route document the resolver can tell it from a cell never typed (and refuse it, never zero it).
+      const keepsCleared = (SECTION_ALLOWANCE_COLUMNS as readonly string[]).includes(column) && !currentEntry(state.ledger, rowKey);
+      if (text === "" && !keepsCleared && (row.restored as Record<string, unknown>)[column] === undefined) delete edits[column];
       else edits[column] = text;
       return { ...row, edits: edits as RowValues, engineRefusal: null };
     }),

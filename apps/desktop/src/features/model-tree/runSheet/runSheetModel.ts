@@ -11,6 +11,7 @@
 import { convertDisplayQuantities, type DisplayQuantityRequest } from "../../../services/displayQuantityService";
 import { trimLikeRust } from "../../../services/rustTrim";
 import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
+import { CORROSION_ALLOWANCE_SHEET_REFUSAL, MILL_TOLERANCE_SHEET_REFUSAL } from "../../../services/exactModelWords";
 import type { PreviewModel } from "../../../types";
 import type { ComponentDraft } from "../../component-creation/componentIntent";
 import { SIF_PAIR_REFUSAL, directionalPair } from "../../bend-authoring/BendAuthoringForms";
@@ -50,6 +51,10 @@ export const OPTIONAL_SECTION_COLUMNS = [
 ] as const satisfies readonly QuantityColumn[];
 /** The section members an exact-route document's pipe carries from the product's default (cleanup C1). */
 export const SECTION_ALLOWANCE_COLUMNS = ["millTolerance", "corrosionAllowance"] as const satisfies readonly QuantityColumn[];
+export type SectionAllowanceColumn = typeof SECTION_ALLOWANCE_COLUMNS[number];
+const SECTION_ALLOWANCE_REFUSALS: Record<SectionAllowanceColumn, string> = {
+  millTolerance: MILL_TOLERANCE_SHEET_REFUSAL, corrosionAllowance: CORROSION_ALLOWANCE_SHEET_REFUSAL,
+};
 /** §2.1 The cells that inherit. */
 export const INHERITING_CELLS = ["section", "od", "wall", "material", "conditionSet", "orientation", ...OPTIONAL_SECTION_COLUMNS, "bendRadius"] as const;
 export type InheritingCell = typeof INHERITING_CELLS[number];
@@ -182,7 +187,7 @@ export type RunSheetRule =
   | "no-current-node" | "zero-length" | "below-resolution" | "both-forms" | "coincident" | "near-coincident"
   | "missing-material" | "missing-section" | "missing-orientation" | "parallel-orientation" | "invalid-code"
   | "increment-not-number" | "quantity-without-unit" | "quantity-not-number" | "support" | "bend" | "ids"
-  | "component" | "unknown-node" | "source" | "length-unit" | "numbering" | "incomplete" | "condition-set";
+  | "component" | "unknown-node" | "source" | "length-unit" | "numbering" | "incomplete" | "condition-set" | "section-allowance";
 export type RunSheetFinding = { rule: RunSheetRule; message: string; column?: string; detail?: string };
 
 export type BendIds = { start: string; end: string; arc: string; component: string };
@@ -652,12 +657,22 @@ export function resolveRunSheet(input: RunSheetInput, context: RunSheetContext):
       if (typed) cells[column] = typed;
     }
     // Cleanup C1: on an exact-route document a pipe's corrosion allowance and mill tolerance start at the product's
-    // default, zero in the column's unit, wherever the sheet has no value for them; a typed value or `-` replaces it.
+    // default, zero in the column's unit, wherever the sheet has no value for them; a typed value replaces it. They
+    // are never zeroed and never absent by the person's hand: `-`, or a cell the person cleared with nothing above it
+    // (no value but the default), is refused (PR 703 round one). A cleared cell under a value takes that value.
     if (exactRoute) {
       for (const column of SECTION_ALLOWANCE_COLUMNS) {
+        const typed = enteredValue(column);
+        const cleared = accepts && raw[column] !== undefined && !typed;
+        const nothingAbove = cells[column].value === undefined || cells[column].origin.kind === "default";
+        if (typed === "-" || (cleared && nothingAbove)) {
+          const label = QUANTITY_COLUMNS[column].label;
+          cells[column] = { origin: { kind: "entered" }, error: { rule: "section-allowance", column: label, message: SECTION_ALLOWANCE_REFUSALS[column] } };
+          continue;
+        }
         const cell = cells[column];
         const unit = columnUnit(column);
-        if (cell.value === undefined && !cell.absent && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin: { kind: "default" } };
+        if (cell.value === undefined && !cell.error && unit) cells[column] = { value: { value: 0, unit }, origin: { kind: "default" } };
       }
     }
     const materialTyped = enteredValue("material");

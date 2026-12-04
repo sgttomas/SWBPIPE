@@ -54,6 +54,10 @@ export const SECTION_ALLOWANCE_FORM_NOTE =
   "Corrosion allowance and mill tolerance start at 0, the product's default for none; change either to your own value. The values shown are written to the model when you apply.";
 export const SECTION_ALLOWANCE_SHEET_NOTE =
   "Corrosion allowance and mill tolerance start at 0, the product's default for none, and carry down the sheet like other section values; change either to your own value.";
+/** The run sheet's refusal of a cleared cell with nothing above it, or `-`, on an exact-route document: the member is
+ * never zeroed and never absent (Agent 0's ruling, PR 703 round one). */
+export const CORROSION_ALLOWANCE_SHEET_REFUSAL = "Enter a corrosion allowance, 0 for none.";
+export const MILL_TOLERANCE_SHEET_REFUSAL = "Enter a mill tolerance, 0 for none.";
 export const SHARED_SECTION_ALLOWANCE_NOTE =
   "A shared section holds outside diameter and wall thickness. Corrosion allowance and mill tolerance belong to each pipe and are entered where the pipe is made, starting at 0.";
 
