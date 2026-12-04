@@ -236,18 +236,23 @@ Use plain prose with spaced identifiers in messages to other agents.
 
 ## The selected Library and methods
 
-Use the selected Chirality Library (the Library) edition: Chirality library
-3.4.0, tag `library-v3.4.0`, commit `1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`
-of `https://github.com/sgttomas/chirality-library`. Read the extracted release
-from `~/dev/chirality-library-releases/library-v3.4.0` on the shared
-development host, or from the release's source archive or an owner-selected
-copy of that edition elsewhere; do not read another revision as this edition.
-The source archive `chirality-library-3.4.0-source.tar` has SHA-256
-`b4f0ec20b5e9a26125a16002e95895e5171ebeb6d4e44664e400f18dfe9eb7b5`. Changing
-the edition is a deliberate SWBPIPE change.
+Use the selected Chirality Library (the Library) revision: commit
+`2f1043d151ce6357df45dbc66b8512ef7c06ca4e` of
+`https://github.com/sgttomas/chirality-library`, tree
+`f68c22063e98b8c2bf94eb4125237ab9aac217c2`. It is that repository's `main`
+after its pull request 68, 26 commits after tag `library-v3.6.1`, and is not a
+tagged edition. The owner chose to begin the rebuild's reverse-engineering
+step on a pinned commit and not to wait for an edition. Read it from
+`~/dev/chirality-library-releases/library-main-2f1043d151ce` on the shared
+development host, which is an extract of that commit, or from a checkout of
+that commit elsewhere; do not read another revision as this one. Changing the
+selection is a deliberate SWBPIPE change.
 
-Use `workflows/coordinated-knowledge-work/WORKFLOW.md` when coordinating related
-contributions, the library's `workflows/index.json` to select other methods, and
+The stopped line was worked under edition 3.4.0 (tag `library-v3.4.0`, commit
+`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`), and its records cite that
+edition. Read that edition only to understand such a record.
+
+Use the Library's `workflows/index.json` to select methods, and
 `workflows/create-workflow/WORKFLOW.md` before creating/revising a reusable
 workflow. Retain selected source identity and expose collisions instead of
 silently switching sources. Roles grant no host permissions. The INTERLOCUTOR
