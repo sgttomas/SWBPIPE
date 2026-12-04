@@ -574,8 +574,8 @@ were reviewed against. They therefore report drift of the checked revision from
 the committed registration, not a fault of the change under test.
 `python_ci.retained_drift_check` lists the Python files: all but the two that
 `python_ci.RETAINED_PRICING_SOURCE_INDEPENDENT` names, which read only the
-tool's own files or a fixture repository, and the point-atoms regeneration
-check (below).
+tool's own files or a fixture repository, and the point-atoms generator test
+(below).
 
 - **Pull requests and the merge queue** leave the drift check out
   (`python_ci.drift_check_deferred`) unless the change touches a
@@ -612,12 +612,10 @@ check (below).
   fallback stay where their reads and rules select them. While the solver core
   carries changes not yet registered, a pull request that touches a
   registration path fails the drift check until the re-registration lands.
-- **The point-atoms regeneration check**
-  (`tools/retained_pricing/tests/test_point_atoms_block.py`) regenerates the law
-  tests' GENERATED POINT ATOMS block from its generator. It reads only the
-  generator and `core/product_physics/src/retained_memory_law_tests.rs`, so it
-  is not part of the drift check, and a change to that file selects it in every
-  pull request without making the file a registration path.
+- **The point-atoms generator test**
+  (`tools/retained_pricing/tests/test_point_atoms_block.py`) runs the
+  generator's `--point-atoms` on trees it writes for itself. It reads no priced
+  source, so it is not part of the drift check, and its reads select it.
 - **Every other selection leaves it out**, including the nightly full run, so
   drift does not fail it.
 - **The drift check workflow** runs by `workflow_dispatch` on any ref. It has
