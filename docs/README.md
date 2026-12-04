@@ -26,7 +26,7 @@ supplies the governing data and accepts engineering reliance.
 Start at the repository's [AGENTS.md](../AGENTS.md): development toward v1.0
 has stopped and the product is being rebuilt, so the documents listed here
 describe the line that stopped.
-Its commitments, Work and dependency conditions live in the deliverable
+Its commitments and dependency conditions live in the deliverable
 folders. From the repository root, use `python3 -m tools.deliverables --help`
 for neighbourhood, impact, changed-path and dependency queries. Historical
 plans, registers and source editions remain recoverable through Git/archive tags.

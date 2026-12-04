@@ -32,8 +32,8 @@ are development evidence, not a released or accepted engineering product.
 The [v1.0 release target](docs/RELEASE_TARGET_v1.0.md) is no longer in force.
 It records the capabilities and exit criteria that line aimed at; it is not a
 list of features delivered.
-The [release limitations](docs/RELEASE_LIMITATIONS_v1.0.md) record each
-refusal that line had and whether Agent 0 had declared it acceptable. Package
+The [release limitations](docs/RELEASE_LIMITATIONS_v1.0.md) record the
+refusals listed there and whether Agent 0 had declared each acceptable. Package
 version strings and older 0.1.0 documentation are not evidence of a release.
 
 **Known numerical defect on development main:** the solver's integrity check

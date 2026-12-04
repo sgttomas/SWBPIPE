@@ -15,7 +15,7 @@ basis moves materially; do not append to it. It replaces the map at
 `7a780551f0`; Git holds that version.
 
 Tables and observations retain their stated basis unless a dated reconciliation updates a
-named row. The last v1.0 capability account is in
+named row. The last v1.0 release target is
 `docs/RELEASE_TARGET_v1.0.md`, which is no longer in force; no work toward it
 is open. The native probes below remain historical evidence.
 
