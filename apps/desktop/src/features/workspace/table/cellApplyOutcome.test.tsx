@@ -541,8 +541,10 @@ describe("round two, should-fix 7 (Astra): a corrected cell left through its reg
   });
 });
 
-describe("round three, R5 (Astra): leaving the table commits an open edit from any control in it", () => {
-  it("after a refusal: 25 entered, Tab to Details, a header's Sort, then out of the table: 25 is applied", async () => {
+describe("leaving the table commits an open edit only from the cell or its outcome region; B4's boundaries do not", () => {
+  it("after a refusal: 25 entered, Tab to Details, a header's Sort, then out of the table: nothing is applied (the boundary as it was before round three)", async () => {
+    // Astra's round-three should-fix (R5), recorded and not repaired: leaving from a header's Sort is not leaving from
+    // the outcome region, and the table's chrome and controls do not commit (B4).
     await press(refusedWith(finding("OP-A", "a", "Do b.")));
     expect(applies).toBe(1);
     fireEvent.change(input(), { target: { value: "25" } });
@@ -553,9 +555,23 @@ describe("round three, R5 (Astra): leaving the table commits an open edit from a
     fireEvent.click(sort);
     expect(applies).toBe(1);
     await act(async () => { screen.getByTestId("elsewhere").focus(); });
-    expect(applies).toBe(2);
-    await act(async () => complete({ outcome: APPLIED }));
-    expect(cell()).toHaveTextContent("25");
+    expect(applies).toBe(1);
+    // The editor is still open with the draft: nothing was applied and nothing was cancelled.
+    expect(input()).toHaveValue("25");
+  });
+  it("an editor left on the footer's Cancel, then focus out of the table: the draft stays unapplied", async () => {
+    applies = 0;
+    render(<Harness />);
+    fireEvent.doubleClick(cell());
+    fireEvent.change(input(), { target: { value: "17" } });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    act(() => cancel.focus());
+    expect(cancel).toHaveFocus();
+    expect(applies).toBe(0);
+    await act(async () => { screen.getByTestId("elsewhere").focus(); });
+    expect(applies).toBe(0);
+    // The editor is still open with the draft: nothing was applied and nothing was cancelled.
+    expect(input()).toHaveValue("17");
   });
   it("Escape at the focused Sort cancels the edit before any focus move, and leaving the table afterwards applies nothing", async () => {
     // The close (the bounded reader): Escape is sent to the element that has focus, the header's Sort, not to Details.
