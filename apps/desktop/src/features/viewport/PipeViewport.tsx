@@ -118,7 +118,7 @@ import {
   type ViewportRendererInfo
 } from "./viewportResource";
 import { isExactPressureContract } from "../pressure-authoring/pressureContract";
-import { CORROSION_ALLOWANCE_LABEL, MILL_TOLERANCE_LABEL, SECTION_ALLOWANCE_DEFAULT, SECTION_ALLOWANCE_FORM_NOTE } from "../../services/exactModelWords";
+import { CORROSION_ALLOWANCE_LABEL, MILL_TOLERANCE_LABEL, SECTION_ALLOWANCE_DEFAULT, SECTION_ALLOWANCE_FORM_NOTE, withLengthUnit } from "../../services/exactModelWords";
 import { createFigureMaterial, figureEdgeOutlineFor } from "./viewportFigureMaterial";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase, rotationGlyphAnchors } from "./deformationOverlay";
 import { DEFLECTION_PHASE_STEPS, DeflectedShapeControls, deflectionLabel, deflectionSummaryScale } from "./DeflectedShapeControls";
@@ -3670,7 +3670,7 @@ export function PipeViewport({
             {exactRoute ? (
               <>
                 <label>
-                  <span>{CORROSION_ALLOWANCE_LABEL}</span>
+                  <span data-testid="viewport-create-pipe-corrosion-allowance-label">{withLengthUnit(CORROSION_ALLOWANCE_LABEL, pipeDraft.lengthUnit)}</span>
                   <input
                     aria-label={`New pipe ${CORROSION_ALLOWANCE_LABEL.toLowerCase()}`}
                     data-testid="viewport-create-pipe-corrosion-allowance"
@@ -3680,7 +3680,7 @@ export function PipeViewport({
                   />
                 </label>
                 <label>
-                  <span>{MILL_TOLERANCE_LABEL}</span>
+                  <span data-testid="viewport-create-pipe-mill-tolerance-label">{withLengthUnit(MILL_TOLERANCE_LABEL, pipeDraft.lengthUnit)}</span>
                   <input
                     aria-label={`New pipe ${MILL_TOLERANCE_LABEL.toLowerCase()}`}
                     data-testid="viewport-create-pipe-mill-tolerance"

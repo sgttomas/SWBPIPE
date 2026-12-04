@@ -44,6 +44,10 @@ export const LIBRARY_G_NOT_COPIED = "shear_modulus: not copied; this model deriv
 // A pipe's section on an exact-route document: corrosion allowance and mill tolerance start at 0.
 export const CORROSION_ALLOWANCE_LABEL = "Corrosion allowance";
 export const MILL_TOLERANCE_LABEL = "Mill tolerance";
+/** A section field's label with the length unit it is entered in, as ruled: "Corrosion allowance ({length unit})". */
+export function withLengthUnit(label: string, unit: string): string {
+  return unit.trim() ? `${label} (${unit.trim()})` : label;
+}
 /** The product's default for both, prefilled in the form and written by the person's Apply (DEL-07-03 REQ-010). */
 export const SECTION_ALLOWANCE_DEFAULT = "0";
 export const SECTION_ALLOWANCE_FORM_NOTE =
