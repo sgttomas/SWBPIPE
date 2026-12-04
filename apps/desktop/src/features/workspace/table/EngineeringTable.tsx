@@ -554,14 +554,15 @@ export function EngineeringTable(props: Props) {
     onBlur={(event) => {
       const destination = event.relatedTarget as HTMLElement | null;
       if (!root.current?.contains(destination)) closeInfo();
-      // Round two, should-fix 7, and round three, R5: an open edit not cancelled is applied when focus leaves the table for
-      // a place outside it, as moving out of the table from the cell does, whatever control in the table focus passed
-      // through (its outcome region's Details or Close, a header's Sort). The editor's own blur applies for itself.
-      // Moving within the table, to its own chrome, or nowhere (B1) does not apply here; Escape anywhere in the table
-      // cancels the edit first. (Moving straight from the editor to a header's Sort is the editor's own blur, which
-      // applies: that predates round three and is recorded as remaining.)
+      // Round two, should-fix 7: leaving the table through the outcome region (its Details, Close or popover) for a place
+      // outside the table applies the open edit, as moving out of the table from the cell does. Leaving from any other
+      // control in the table does not: the footer (its Cancel) and the table's chrome and controls (status and column
+      // pans, Info, Table details, a header's Sort) are B4's non-committing boundaries, which keep a retained draft
+      // unapplied. Moving within the table, to its own chrome, or nowhere (B1) does not apply either; Escape anywhere in
+      // the table cancels the edit first. (Moving straight from the editor to a header's Sort is the editor's own blur,
+      // which applies; Details, then Sort, then out of the table applies nothing. Both predate round three.)
       if (edit && !edit.pending && destination && !root.current?.contains(destination) && !ownedChrome(destination)
-        && event.target !== input.current) void apply();
+        && (event.target as HTMLElement).closest(".apply-outcome")) void apply();
     }}
     style={{ "--table-min-width": `${geometry.minimums.reduce((sum, value) => sum + value, 0) + geometry.gutter}px`, "--table-gutter": `${geometry.gutter}px` } as React.CSSProperties} tabIndex={-1} data-testid={`${props.testIdPrefix ?? ""}${review ? "engineering-table-review" : "engineering-table"}`}>
     {props.compact && surfaceActive && geometry.visible && chrome.target && maximumOffset > .5 ? createPortal(<div ref={columnPans} className="table-pan-pair" role="group" aria-label="Pan columns">
