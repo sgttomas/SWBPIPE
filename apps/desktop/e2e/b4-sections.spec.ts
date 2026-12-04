@@ -28,8 +28,8 @@ test("B4 Sections mixed-unit direct editing preserves no-op, rejection, shared-p
   await wall.dblclick(); await expect(input).toHaveAccessibleName("section:B4-0 Wall [mm]"); await input.fill("3"); await table.getByRole("button", { name: "Apply", exact: true }).click();
   // The silent Apply (PR 693, DEL-07-11 REQ-002): the engine's refusal is said in the table's own region, as an alert at
   // the cell's label, and what was entered stays in the cell's editor.
-  const refused = table.getByTestId("table-apply-outcome");
-  await expect(input).toHaveValue("3"); await expect(refused.getByRole("alert")).toBeVisible();
+  const refused = table.getByTestId("table-apply-outcome").getByRole("alert");
+  await expect(input).toHaveValue("3"); await expect(refused).toBeVisible();
   await expect(refused.getByTestId("table-apply-outcome-line")).toHaveText("Not applied: the engine refused the change to Wall. Refresh the section binding, edit shared geometry, or explicitly detach before local OD/wall edits.");
   await expect(refused.getByTestId("table-apply-outcome-code")).toHaveText("OP-SECTION-BINDING-INVALID");
   await expect(page.getByTestId("workspace-undo")).toBeDisabled();
