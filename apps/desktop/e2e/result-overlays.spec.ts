@@ -41,6 +41,32 @@ const FORCE_ARROW_TRIANGLES = 32 + 20;
 const MOMENT_GLYPH_TRIANGLES = 32 + 2 * 20;
 // Must equal REACTION_FORCE_TIP_GAP in viewportReactionArrows.ts; pinned here independently.
 const FORCE_TIP_GAP = 0.11;
+// A force arrow's head is min(0.14, 0.35 × its length) long (FORCE_HEAD_LENGTH_LIMIT there).
+// Its shaft (radius 0.022) is thinner than a schematic tube (radius 0.052) and its head (radius
+// 0.075) is wider. So an arrow that arrives along a pipe ending at its node runs inside that
+// tube: its shaft is hidden and only the rim of its head shows, at the head's base. Pinned here
+// independently.
+const FORCE_HEAD_LENGTH_LIMIT = 0.14;
+const FORCE_HEAD_LENGTH_FRACTION = 0.35;
+
+/** Whether the arrow lies on a pipe's centreline: a pipe leaves its node along the arrow's tail. */
+function arrivesAlongPipe(arrow: Arrow, pipes: Harness["pipes"]): boolean {
+  const same = (a: Vec3, b: Vec3) => a.x === b.x && a.y === b.y && a.z === b.z;
+  return pipes.some((pipe) => {
+    const other = same(pipe.from, arrow.anchor) ? pipe.to : same(pipe.to, arrow.anchor) ? pipe.from : null;
+    if (!other) return false;
+    const leg = { x: other.x - arrow.anchor.x, y: other.y - arrow.anchor.y, z: other.z - arrow.anchor.z };
+    const length = Math.hypot(leg.x, leg.y, leg.z);
+    return length > 0 && -(leg.x * arrow.direction.x + leg.y * arrow.direction.y + leg.z * arrow.direction.z) / length > 1 - 1e-9;
+  });
+}
+
+/** How far back from the node the pixel check looks: the shaft's midpoint, or for an arrow inside
+ * a tube the base of its head, where its rim stands out of the tube. */
+function probeDistance(arrow: Arrow, pipes: Harness["pipes"]): number {
+  if (!arrivesAlongPipe(arrow, pipes)) return FORCE_TIP_GAP + arrow.displayLength / 2;
+  return FORCE_TIP_GAP + Math.min(FORCE_HEAD_LENGTH_LIMIT, FORCE_HEAD_LENGTH_FRACTION * arrow.displayLength);
+}
 
 async function settle(page: Page) {
   await expect.poll(async () => page.evaluate(() => {
@@ -175,11 +201,18 @@ for (const { mode, theme } of [
     // hidden inside its node's own marks; the pixel check takes the arrows of at least 0.2 units.
     const visibleForces = harness.forces.filter((arrow) => arrow.displayLength >= 0.2);
     expect(visibleForces.length).toBeGreaterThanOrEqual(2);
-    const forcePoints = await Promise.all(visibleForces.map((arrow) => canvasPoint(page, {
-      x: arrow.anchor.x - arrow.direction.x * (FORCE_TIP_GAP + arrow.displayLength / 2),
-      y: arrow.anchor.y - arrow.direction.y * (FORCE_TIP_GAP + arrow.displayLength / 2),
-      z: arrow.anchor.z - arrow.direction.z * (FORCE_TIP_GAP + arrow.displayLength / 2)
-    })));
+    // In the bundled reference the variable spring hanger SH-140 holds up the top of the vertical
+    // riser P-130 (N-130 to N-140, along +Z), so its upward force arrives along the riser and is
+    // seen only as its head's rim.
+    expect(visibleForces.filter((arrow) => arrivesAlongPipe(arrow, harness.pipes)).map((arrow) => arrow.supportId)).toEqual(["support:SH-140"]);
+    const forcePoints = await Promise.all(visibleForces.map((arrow) => {
+      const back = probeDistance(arrow, harness.pipes);
+      return canvasPoint(page, {
+        x: arrow.anchor.x - arrow.direction.x * back,
+        y: arrow.anchor.y - arrow.direction.y * back,
+        z: arrow.anchor.z - arrow.direction.z * back
+      });
+    }));
     await info.attach(`overlays-off-${mode}-${theme}`, { body: await page.getByTestId("viewport-canvas").screenshot(), contentType: "image/png" });
 
     // Result colour on: the legend states quantity, unit, case, ticks, range, no-value count and the standing.

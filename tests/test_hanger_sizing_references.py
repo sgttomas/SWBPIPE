@@ -10,7 +10,8 @@ import pytest
 
 PROJECT = Path(__file__).resolve().parents[1]
 REFERENCES = PROJECT / "validation/references/hanger_sizing"
-GENERATORS = ["generate_r3.py", "generate_r125.py", "generate_ex_sizing.py", "generate_preload.py"]
+GENERATORS = ["generate_r3.py", "generate_r125.py", "generate_ex_sizing.py", "generate_preload.py",
+              "generate_preload_directed.py"]
 # Roots that hold product code or product output. A generator names none of them as a path segment.
 PRODUCT_ROOTS = {"core", "apps", "tests", "tools", "fixtures", "schemas"}
 
