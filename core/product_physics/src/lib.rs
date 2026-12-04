@@ -186,7 +186,7 @@ mod pressure_runtime;
 mod preview_physics;
 // DEL-04-03 REQ-014, DEL-04-11 REQ-014: the variable spring hanger preload law.
 mod spring_preload;
-mod pf_timoshenko;
+mod pf_timoshenko; #[cfg(test)] mod o4_source_tests; #[cfg(test)] mod retained_notice_reader_tests; // route-free checks kept from the deleted O4 and facade tests, on this line so that no line moves.
 pub use pressure_runtime::{PressureContractInput, PressureRegionInput, PressureTerminalInput};
 pub use joint::authoring_findings as validate_joint_pressure_authoring;
 

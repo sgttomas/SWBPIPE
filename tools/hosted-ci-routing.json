@@ -4601,6 +4601,45 @@
           }
         ]
       },
+      "validation/benchmarks/numerical_robustness/tests/checkout_guard.rs": {
+        "sha256": "46a32c72322887de70d71971ed5c4ecca6b60e8ff232b2dc84e1fc177bfd205b",
+        "source_trees": [
+          "validation/benchmarks/numerical_robustness/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "tools/release/check_release_readiness.py",
+            "base": "project",
+            "files": [
+              "tools/release/check_release_readiness.py"
+            ]
+          },
+          {
+            "anchor": "tests",
+            "base": "manifest",
+            "files": [
+              "validation/benchmarks/numerical_robustness/tests/checkout_guard.rs",
+              "validation/benchmarks/numerical_robustness/tests/engine.rs",
+              "validation/benchmarks/numerical_robustness/tests/files.rs",
+              "validation/benchmarks/numerical_robustness/tests/parity.rs"
+            ]
+          },
+          {
+            "anchor": "src",
+            "base": "manifest",
+            "files": [
+              "validation/benchmarks/numerical_robustness/src/cases.rs",
+              "validation/benchmarks/numerical_robustness/src/compare.rs",
+              "validation/benchmarks/numerical_robustness/src/controls.rs",
+              "validation/benchmarks/numerical_robustness/src/exact.rs",
+              "validation/benchmarks/numerical_robustness/src/floor.rs",
+              "validation/benchmarks/numerical_robustness/src/lib.rs",
+              "validation/benchmarks/numerical_robustness/src/parity.rs",
+              "validation/benchmarks/numerical_robustness/src/sha256.rs"
+            ]
+          }
+        ]
+      },
       "validation/benchmarks/numerical_robustness/tests/files.rs": {
         "sha256": "7c2e0fa4ba39ff789b3bddac4e15fd105ff776fda20af17034a2a80fe515bdfe",
         "source_trees": [
