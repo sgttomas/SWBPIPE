@@ -57,7 +57,8 @@ solves, and reads the results in tables and on the 3D model.
 
 **B. Check the engineer's own criteria.** The engineer writes a rule pack: their
 own limits and the expressions that test results against them. SWBPIPE
-evaluates it and shows where each rule is met and where it is not.
+evaluates it and shows where each result is within the engineer's limit and
+where it exceeds it.
 
 **C. Have the results checked independently.** The engineer exports the model
 to CAEPIPE's file format, solves it there, and compares. This is how a person
@@ -86,8 +87,8 @@ application.
   supports, hangers and snubbers on it.
 - **REQ-002** The person enters the engineering data themselves: pipe
   dimensions, material properties, flexibility factors and stress
-  intensification factors. SWBPIPE ships no such values and takes none from a
-  standard.
+  intensification factors. SWBPIPE takes no such value from a published
+  standard. Example models use invented values and say so.
 - **REQ-003** Nothing is supplied silently. Where SWBPIPE offers a default, it
   shows it as a default in the place the person enters the value, and it
   enters the model only by the person's act. A missing value is reported in
@@ -99,23 +100,31 @@ application.
 - **REQ-006** The person can build the model by drawing in the 3D view, by
   filling a table, or by both, and each shows the other's changes at once.
 - **REQ-007** Every change can be undone and redone, whoever made it.
+- **REQ-008** Everything in the model has an identity that stays the same
+  through edits, saving and exchange, so that a result, a report and a
+  recorded change each say exactly what they refer to.
 
 ### 4.2 Loads and cases
 
-- **REQ-010** Loads: weight of pipe, contents, insulation, lining and coating;
-  internal pressure; temperature; imposed movement at supports and anchors;
-  wind, varying with elevation; and occasional loads, including seismic as an
-  equivalent static acceleration.
-- **REQ-011** The person defines load cases and combinations of cases, and
-  can define more than one operating condition, each with its own
-  temperature, pressure and contents.
-- **REQ-012** A hydrostatic test case can be defined and solved.
+- **REQ-010** Loads: weight of pipe, contents, insulation, lining, coating and
+  components; internal pressure, with its lengthening of the pipe as an
+  option; temperature; forces and moments applied at a point; imposed
+  movement and rotation at supports and anchors; wind, varying with
+  elevation; and occasional loads, including seismic as an equivalent static
+  acceleration.
+- **REQ-011** The person defines load cases and combinations of cases, by
+  algebraic sum, absolute sum or square root of the sum of squares, and can
+  define more than one operating condition, each with its own temperature,
+  pressure and contents.
+- **REQ-012** A hydrostatic test case can be defined and solved. It is not
+  combined with other cases.
 
 ### 4.3 Supports
 
-- **REQ-020** Supports behave as real ones do: anchors, guides, rests that
-  lift off, gaps, friction, variable springs and constant-effort hangers, each
-  acting along a direction the person chooses, inclined directions included.
+- **REQ-020** Supports behave as real ones do: anchors, guides, line stops,
+  rests that lift off, gaps, friction, linear springs, variable springs and
+  constant-effort hangers, each acting along a direction the person chooses,
+  inclined directions included.
 - **REQ-021** A snubber restrains nothing in a case unless the person has
   marked that case as one in which snubbers act. Every result says, for each
   snubber and case, whether it acted.
@@ -136,6 +145,8 @@ application.
   without leaving their desk, with the tables and the 3D view staying
   responsive. A model of 2,000 nodes solves and is not refused. Larger models
   are not a goal. The times that make this assessable are open (OQ-2).
+- **REQ-034** The same model, solved again with the same version of SWBPIPE,
+  gives the same results.
 
 ### 4.5 Results
 
@@ -147,18 +158,22 @@ application.
   shape, colour by a chosen quantity, and the loads on supports.
 - **REQ-042** Every number can be traced to the case, the member or node and
   the inputs it came from.
+- **REQ-043** Any table of results can be saved as a CSV file.
 
 ### 4.6 The engineer's own rules
 
 - **REQ-050** The person can write, save and reuse a rule pack: named limits,
   the data they need, and expressions that test results against them.
   Expressions are unit-aware and can use arithmetic, conditions, minimum and
-  maximum, interpolation and table lookup.
+  maximum, interpolation and table lookup. Evaluating a rule pack can read
+  nothing but the results and the data the pack names, and can change
+  nothing.
 - **REQ-051** SWBPIPE reports a rule's outcome only when every value the rule
   needs is present. A model can be solved for mechanics without any rule
   pack.
-- **REQ-052** A rule's outcome is always labelled as the outcome of the
-  person's rule pack, by its name, and never as compliance with a code.
+- **REQ-052** A rule's outcome reads as within or exceeding the person's
+  limit. It is labelled as the outcome of the person's rule pack, by its
+  name, and never as pass or fail or as compliance with a code.
 - **REQ-053** SWBPIPE ships no rule pack that reproduces a published code or
   standard. Example packs use invented rules.
 
@@ -193,14 +208,15 @@ application.
 
 ### 4.9 Files and reports
 
-- **REQ-080** A project is a file the person saves where they choose. SWBPIPE
-  keeps no copy elsewhere, sends nothing to any service, and collects no
-  telemetry.
+- **REQ-080** A project is a file the person saves where they choose. No copy
+  of it leaves the person's machine. SWBPIPE sends nothing to any service and
+  collects no telemetry.
 - **REQ-081** Work is not lost: SWBPIPE recovers unsaved work after a crash
   and keeps a backup when it overwrites a file.
 - **REQ-082** The person can produce a report of the model, the cases, the
   results and the rule outcomes, and choose what goes in it. The report
-  states the SWBPIPE version, the model's identity and that it is not a
+  identifies the SWBPIPE version, the model and the solve it reports, so that
+  a reviewer can tie it to one exact result, and states that it is not a
   statement of code compliance.
 
 ## 5. What it is not
@@ -211,6 +227,9 @@ application.
 - It is not a multi-user or cloud product. There are no accounts.
 - It does not do local shell or solid finite-element analysis, fabrication,
   inspection or testing records.
+- It does not model buried pipe, jacketed pipe or non-metallic pipe, slug flow
+  or other transient loads, fatigue cycle counting, or the flexibility of
+  nozzles.
 - It does not need to open files written by the stopped line. No one outside
   holds any.
 
@@ -218,8 +237,8 @@ application.
 
 These bind the rebuild as much as the requirements do.
 
-- **CON-01 The solver is kept.** The frame solver of the stopped line is
-  retained or lightly refactored, not rewritten. Its results after the rebuild
+- **CON-01 The solver is kept.** The frame solver of the stopped line, on its
+  exact pressure route, is retained or lightly refactored, not rewritten. Its results after the rebuild
   agree with its recorded results before it, within a stated tolerance (OQ-1).
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
@@ -262,13 +281,19 @@ from both.
 | OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
 | OQ-2 | What solve times make REQ-033 assessable? | A number chosen without measurement is not a requirement. | Agent 0, by measuring the kept solver early; owner confirms | Before REQ-033 is used as a criterion |
 | OQ-3 | Which further components belong in the first release: expansion joints, mitre bends, rigid elements? | Each is a part of the solver and the interface. | Owner | Decomposition |
-| OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether SWBPIPE can hold all three to REQ-073 and REQ-074 is not yet shown. | Owner, on the Engine's results | Before the assistant's part is decomposed |
+| OQ-4 | Which assistant harnesses must the first release support, and may a harness report its own use to its supplier where the person's settings in it allow? | The Engine is being rebuilt to offer three. Whether SWBPIPE can hold all three to REQ-073 and REQ-074 is not yet shown, and REQ-073 as written forbids such reporting. | Owner, on the Engine's results | Before the assistant's part is decomposed |
 | OQ-5 | Is any act kept for the person alone, such as saving over a file, exporting or deleting a project? | REQ-070 gives the assistant everything inside the model. Acts on files are outside the model. | Owner | Decomposition |
 | OQ-6 | How much of CAEPIPE's model format must exchange cover, and must results be imported as well as models? | It bounds REQ-060 and REQ-061. | Owner, on what the stopped line's exchange already carries | Decomposition |
-| OQ-7 | Does the first release compare two solved states of a model side by side? | The stopped line's PRD asked for it and it was not finished. | Owner | Decomposition |
+| OQ-7 | Does the first release keep a history of saved model states and recorded solves, and compare two of them side by side? | The stopped line built the history and part of the comparison. Without the history, a person has no record of which model gave which result once the model changes. | Owner | Decomposition |
 | OQ-8 | What form does a report take: a document to print, a file to send, or both? | It shapes REQ-082. | Owner | Before the report's part is decomposed |
+| OQ-9 | Can the person keep their own libraries of materials, pipe sections, components and hanger hardware, and reuse them across projects? | The stopped line built them. Without them every project re-enters the data REQ-002 asks for. | Owner | Decomposition |
+| OQ-10 | Does each entered factor and property carry a note of where it came from, shown in the report? | The stopped line required it. It is what lets a reviewer check an entered value. | Owner | Decomposition |
+| OQ-11 | Which of the stopped line's other outputs carry over: a handoff package with its manifest, PCF and review-geometry export, handoff to local finite-element analysis, and checks of the route against clearances, slopes and corridors? | Each was promised and at least partly built. None is in this draft. | Owner | Decomposition |
+| OQ-12 | May the assistant enter the engineering data of REQ-002, mark a case for snubbers and apply a hanger selection? | REQ-070 says it can do whatever the person can. The stopped line kept each of these for the person alone, on the owner's rulings. | Owner | Before the assistant's part is decomposed |
+| OQ-13 | May agreement with CAEPIPE on the benchmark models be published? | The stopped line reserved that to the owner and planned to publish it. REQ-062 as written forbids it. | Owner | Before the first public release |
 
 ## 9. Delivery
 
-The first release is for the owner's own use, as a signed macOS application.
-Releases to other engineers follow. Publishing any release is the owner's act.
+The first release is for the owner's own use, as a signed macOS application
+with a user guide and notes on the theory it implements. Releases to other
+engineers follow. Publishing any release, and its licence, are the owner's.
