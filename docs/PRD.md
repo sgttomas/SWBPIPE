@@ -9,7 +9,9 @@ metadata:
 
 **Standing:** accepted by the owner on 2026-12-04 as the basis for the
 rebuild. It was written by the owner and Agent 0 together. Pull request 717
-quotes the owner's direction and acceptance.
+quotes the owner's direction and acceptance. Pull request 719 records the
+revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
+direction of 2026-12-05.
 
 **What this replaces.** The PRD of the line that stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
@@ -163,10 +165,18 @@ application.
 - **REQ-032** A result belongs to the model as it was when solved. After any
   change to the model, SWBPIPE does not present the old result as current.
 - **REQ-033** A model of 1,000 nodes, with gaps, friction and lift-off among
-  its supports, solves in a time a person will wait for without leaving their
-  desk, with the tables and the 3D view staying responsive. A model of 2,000
-  nodes solves and is not refused. Larger models are not a goal. What makes
-  this assessable is open (OQ-2).
+  its supports, is solved and its results are shown within 60 seconds of the
+  person asking, on the least machine SWBPIPE is built for: a MacBook Air
+  with an Apple M3 and 16 GB of memory. SWBPIPE uses no more than 8 GiB of
+  that memory at any moment. The window stays responsive throughout. While
+  the solve runs, a selection shows within 100 milliseconds and the 3D view
+  draws a frame within 33.3 milliseconds as it is turned. Afterwards, with
+  the results open, the same two hold with a result shown in colour on the 3D
+  view, and a table of results is sorted, filtered or searched within one
+  second. Each limit on responsiveness is met by at least 95% of its
+  measurements.
+  Section 7 says how each of these is measured. The machine SWBPIPE is aimed
+  at has 32 GB. Larger models are not a goal of the first release.
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
   gives the same results.
 - **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
@@ -309,7 +319,29 @@ These bind the rebuild as much as the requirements do.
 
 - **CON-01 The solver is kept.** The frame solver of the stopped line, on its
   exact pressure route, is retained or lightly refactored, not rewritten. Its results after the rebuild
-  agree with its recorded results before it, within a stated tolerance (OQ-1).
+  agree with its recorded results before it, and every change to the solver
+  is held to that. The recorded results are those the stopped line gives at
+  the commit named above, in its default solver mode, the sparse one, for the
+  models CON-02 carries over. For every load case of those models that the
+  stopped line solved, agreement means all of these:
+  - the case still solves;
+  - every displacement, rotation, force, moment, stress and support load the
+    stopped line gave for it, and REQ-040 or REQ-044 asks for, is given;
+  - every support that can change state, whether a rest that lifts off, a gap
+    or friction, ends in the same state;
+  - each of those values, in SI units, differs from the recorded one by no
+    more than 1e-8 of the largest recorded magnitude among all values of its
+    kind in that case, plus an allowance. The kinds and their allowances are
+    displacement, 1e-12 m; rotation, 1e-12 rad; force, 1e-4 N; moment,
+    1e-4 N·m; and stress, 0.1 Pa. A support load is a force or a moment.
+
+  A case for which the stopped line recorded a reciprocal condition estimate
+  below 1.5e-8 is held to all but the last. Combinations are not part of this
+  test: they are formed from the cases as REQ-011 says. Where a requirement
+  here changes what is computed, or overturns something the stopped line
+  refused (CON-09), that recorded result alone does not bind. The comparison with
+  independent expected values (CON-02) stands beside this test and is not
+  replaced by it.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -350,6 +382,26 @@ Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
 
+**That it is fast enough (REQ-033).** One model is used for every
+measurement: an invented pipe rack of 1,000 nodes with bends, committed to
+the repository, in which under its loads some gaps close, some rests lift off
+and some friction supports slide. It is solved for one sustained case, two
+operating cases and the three differences between them. The time runs from
+the person's request to solve until every result asked for can be read in
+the tables and seen on the 3D model. Memory is the peak physical footprint of
+SWBPIPE and every process it starts, taken together, from that request until
+the last measurement below is made. A selection is of one node, member or
+table row, timed from the person's action until it is shown in both the
+tables and the 3D view. A frame is timed from one drawn frame to the next
+while the view is turned. A table operation is a sort, a filter or a search
+of the largest table of results, timed from the person's action until the
+changed rows are shown. Selection and frames are measured during
+the solve, on the model, and again afterwards with the results open and one
+shown in colour; a sort, a filter and a search are each measured afterwards.
+For selection, frames, sorting, filtering and searching, at least 100
+measurements are taken for each in each phase it applies to, and at least 95%
+of all the measurements for each in that phase must meet its limit.
+
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
 independent reviewers score the interface from 1 (novice) to 5 (professional
@@ -358,10 +410,10 @@ each criterion must reach 4 from both.
 
 ## 8. Open questions
 
+OQ-1 and OQ-2 are settled, in CON-01 and REQ-033.
+
 | | Question | Why it matters | Who settles it | Needed by |
 | --- | --- | --- | --- | --- |
-| OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
-| OQ-2 | What makes REQ-033 assessable: the solve times, the machine they are measured on, the models used at 1,000 and 2,000 nodes, and what "responsive" means for the tables and the 3D view? | A number chosen without measurement is not a requirement, and the stopped line refused a model of this kind below 2,000 nodes. | Agent 0, by measuring the kept solver early; owner confirms | Before the solver's and the interface's parts are decomposed |
 | OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. That rule is revisited when the Engine shows what each harness can do. | Owner, on the Engine's results | Before the assistant's part is decomposed |
 
 ## 9. Delivery
