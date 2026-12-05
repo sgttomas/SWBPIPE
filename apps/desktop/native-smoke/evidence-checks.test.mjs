@@ -10,7 +10,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   autosaveSlot, canonical, crc32, documentSha256, driverTimeout, dumpStore, inspectReportPackage, isCanonicalText,
-  judgeAutosaveRecord, packageStatusFields, parseAutosaveName, parseCsvFile, prdRequiredNotice, readStoredZip,
+  judgeAutosaveRecord, packageStatusFields, parseAutosaveName, parseCsvFile, prdRequiredNotice, PRD_NOTICE_SOURCE, readStoredZip,
   sha256Hex, timeoutText, ALL_JOURNEYS, parseRunnerArgs, homeRemovalRefusal, removalIdentityRefusal, readHomeMarker, HOME_MARKER,
   UNFINISHED_BY_MACHINE, CONFINEMENT_TERM, NOTHING_ELSE_WATCHED, TRIPWIRE_LIMITS, STRICT_CHOOSER_EXIT,
   FAULT_PHASE, faultDeclaration, faultDeclarationRefusal, ordinaryLaunchRefusal, finalReportAbsence, faultPhaseFailures, autosaveJourneyFailures
@@ -316,7 +316,7 @@ test("a driver timeout is told apart, with the load average nearest its moment",
 });
 
 test("PRD §19.3's notice is read from the repository's text", () => {
-  const notice = prdRequiredNotice(readFileSync(path.join(project, "docs/PRD.md"), "utf8"));
+  const notice = prdRequiredNotice(readFileSync(path.join(project, PRD_NOTICE_SOURCE), "utf8"));
   assert.match(notice, /^SWBPIPE is decision-support software for piping design, flexibility, and stress-analysis workflows\./);
   assert.match(notice, /remain the responsibility of the user and project authority\.$/);
   assert.throws(() => prdRequiredNotice("# PRD\n"), /no §19\.3/);

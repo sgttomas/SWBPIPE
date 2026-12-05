@@ -273,16 +273,19 @@ export const UNFINISHED_BY_MACHINE = [
 
 // ---------------------------------------------------------------- governing text
 
-/** The text of PRD §19.3's required notice: the first `text` fence after the heading. */
+/** The text of PRD §19.3's required notice: the first `text` fence after the heading. The PRD is the stopped
+ * line's; `docs/PRD.md` is now the rebuild's and has no such section, so the section is kept beside this file,
+ * copied unchanged from `docs/PRD.md` at commit a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1. */
+export const PRD_NOTICE_SOURCE = "apps/desktop/native-smoke/stopped-line-prd-19-3.md";
 export function prdRequiredNotice(prd) {
   const at = prd.search(/^###\s+19\.3\s+Required Notice\s*$/m);
-  if (at < 0) throw new Error("docs/PRD.md has no §19.3 Required Notice heading");
+  if (at < 0) throw new Error("the PRD text has no §19.3 Required Notice heading");
   const rest = prd.slice(at);
   const body = rest.indexOf("\n") + 1;
   const next = rest.slice(body).search(/^#{1,3}\s/m);
   const section = next < 0 ? rest : rest.slice(0, body + next);
   const fence = section.match(/```text\n([\s\S]*?)\n```/);
-  if (!fence) throw new Error("docs/PRD.md §19.3 has no text fence");
+  if (!fence) throw new Error("the PRD text's §19.3 has no text fence");
   return normalizeSpace(fence[1]);
 }
 export const normalizeSpace = (text) => String(text).replace(/\s+/g, " ").trim();

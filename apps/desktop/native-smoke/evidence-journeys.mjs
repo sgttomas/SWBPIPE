@@ -78,7 +78,7 @@
 // Waits are for observed conditions, bounded by named timeouts (TIMEOUTS, passed to the driver); a driver timeout is
 // reported with the load average sampled nearest its moment. Expectations are computed here on independent grounds
 // (`evidence-checks.mjs`): SHA-256 and RFC 8785 by the runner, packages read from their own bytes, the notice from
-// docs/PRD.md §19.3, the autosave choices as DEL-02-05's ScopeOfWork.md states them (written here; nothing under
+// the stopped line's PRD §19.3 (PRD_NOTICE_SOURCE), the autosave choices as DEL-02-05's ScopeOfWork.md states them (written here; nothing under
 // execution/ is read), the store compared with a copy taken before. Nothing here reads or writes `expected.json`.
 // Evidence for the owner's review on this host; not a release qualification.
 import { randomBytes } from "node:crypto";
@@ -103,7 +103,7 @@ import { marksCheck, marksRefuse } from "./marks-check.mjs";
 import {
   CONFINEMENT_TERM, FAULT_PHASE, HOME_MARKER, LEFT_HOME_RULE, autosaveJourneyFailures, faultDeclaration, faultDeclarationRefusal, faultPhaseFailures, finalReportAbsence, ordinaryLaunchRefusal, NOTHING_ELSE_WATCHED, PROCESS_SCOPE, STRICT_CHOOSER_EXIT, STRICT_CHOOSER_LIMIT, TRIPWIRE_LIMITS, UNFINISHED_BY_MACHINE,
   documentSha256, driverTimeout, dumpStore, homeRemovalRefusal, inspectReportPackage, isCanonicalText, judgeAutosaveRecord, packageStatusFields, parseAutosaveName,
-  parseCsvFile, parseRunnerArgs, prdRequiredNotice, readHomeMarker, readStoredZip, removalIdentityRefusal, sha256Hex, timeoutText
+  parseCsvFile, parseRunnerArgs, prdRequiredNotice, PRD_NOTICE_SOURCE, readHomeMarker, readStoredZip, removalIdentityRefusal, sha256Hex, timeoutText
 } from "./evidence-checks.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -235,7 +235,7 @@ if (buildOnly) {
 
 // ---------------------------------------------------------------- governing text and fixtures
 
-const NOTICE = prdRequiredNotice(readFileSync(path.join(project, "docs/PRD.md"), "utf8"));
+const NOTICE = prdRequiredNotice(readFileSync(path.join(project, PRD_NOTICE_SOURCE), "utf8"));
 // DEL-02-05's definition of the autosave interval (ScopeOfWork.md, "*Autosave interval.*": "5 minutes by default,
 // with choices of 1, 2, 5, 10, 15 and 30 minutes, and off"), stated here from that text and not from the product's
 // code. It is not read at run time: maintained code reads nothing under execution/ (tools/validation/execution_boundary.py).
@@ -670,7 +670,7 @@ function judgePackage(label, file, record, { route, profile, userReleased, model
     !read.error && read.export_profile_id === profile && read.export_blocked === false && read.package_identity_sha256_hex === seen.package_identity_sha256
       && read.file_sha256_hex === seen.file_sha256 && (userReleased ? read.user_release !== null && read.user_release !== undefined : read.user_release === null),
     read.error ?? { profile: read.export_profile_id, identity: read.package_identity_sha256_hex, user_release: read.user_release === null ? null : typeof read.user_release });
-  check(`${label}: the rendered report carries PRD §19.3's notice (read from docs/PRD.md)`, seen.required_notice_count >= 1, seen.required_notice_count);
+  check(`${label}: the rendered report carries PRD §19.3's notice (read from the stopped line's PRD)`, seen.required_notice_count >= 1, seen.required_notice_count);
   check(`${label}: the result member is a ${route} result (${ROUTE_CONTRACTS[route].join(" or ")})`, ROUTE_CONTRACTS[route].includes(seen.result_contract_id), seen.result_contract_id);
   if (userReleased) {
     check(`${label}: the user-release notice present once, the local-private notice absent`, seen.user_release_notice_count === 1 && seen.local_private_notice_count === 0, { user_release: seen.user_release_notice_count, local_private: seen.local_private_notice_count });
