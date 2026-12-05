@@ -15,8 +15,9 @@ source meaning and unrelated work.
 
 Read "Present state" first. Development toward the v1.0 release target has
 stopped, and the opening duty in `docs/RELEASE_TARGET_v1.0.md` does not apply.
+The product is defined by `docs/PRD.md`.
 
-## Present state: held for a rebuild
+## Present state: rebuilding from an accepted PRD
 
 Development toward the v1.0 release target stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, by the owner's decision of
@@ -25,29 +26,36 @@ Development toward the v1.0 release target stopped at commit
 allows.
 
 The owner is taking SWBPIPE apart and rebuilding it from a newly authored PRD:
-"tearing this project down to parts and rebuilding from a new PRD." The owner
-and Agent 0 write that PRD together. The rebuild uses the Chirality Library's
-reverse-engineering, decomposition and project-setup methods, at a revision
-selected when it starts, and takes the agent a person uses inside the product
-from a newer Chirality Engine.
+"tearing this project down to parts and rebuilding from a new PRD." That PRD
+is `docs/PRD.md`. The owner and Agent 0 wrote it together, and the owner
+accepted it on 2026-12-04 (pull request 717, which quotes the owner's
+direction and acceptance). It is the basis for the rebuild. The stopped
+line's PRD is in Git at the commit above.
 
-Until the new PRD is accepted:
+What comes next is the decomposition of that PRD under the Chirality Library's
+method, then project setup. By the owner's decision the decomposition waits
+for the results of the Chirality Engine's own rebuild, from which SWBPIPE
+takes the agent a person uses inside the product.
+
+Until the decomposition is accepted:
 
 - No product work starts or merges: no feature, change of product behaviour,
   cleanup, refactor or scope change. The removal of vestigial routes begun in
   pull requests 703 and 712 stops where it is.
 - What may still change is governing text that would otherwise misstate the
   project's state, the repair of a failing `main`, and whatever the owner
-  directs.
-- `docs/PRD.md`, `docs/RELEASE_TARGET_v1.0.md`,
-  `docs/RELEASE_LIMITATIONS_v1.0.md`, the decomposition and the localities
-  under `execution/` describe the line that stopped. No one works toward them.
-  The new PRD rewrites the release target; the owner: "it's rewritten with the
-  PRD (but would serve as inspiration for the new target)." They are read,
-  with the code and the reference data, as evidence of what was built and why.
-  The same holds for `README.md` and every other document under `docs/`: where
-  one states a goal, a requirement, a commitment or an authority as current,
-  it is the stopped line's.
+  directs. Agent 0 may read and run the stopped line's code to answer the
+  PRD's open questions; nothing from that is merged.
+- `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
+  decomposition and the localities under `execution/` describe the line that
+  stopped. No one works toward them. The owner said of the release target:
+  "it's rewritten with the PRD (but would serve as inspiration for the new
+  target)." They are read, with the code and the reference data, as evidence
+  of what was built and why. The same holds for `README.md` and every
+  document under `docs/` other than `docs/PRD.md`: where one states a goal,
+  a requirement, a commitment or an authority as current, it is the stopped
+  line's. Where one of them cites `docs/PRD.md`, it means the stopped line's
+  PRD at the commit above, not the PRD now at that path.
 - No posture is selected, and the owner's grant for finishing toward v1.0 has
   no object while that target is withdrawn. Where this file speaks of the
   posture or its grant, none is in force, and what it would have let an agent
@@ -59,8 +67,9 @@ Until the new PRD is accepted:
 - These stay the owner's, as they were: publishing a release; licence, legal
   and professional sign-off; spending money; credentials; repository
   protections and settings; acceptance, issuance and release; and the verdict
-  on the product. Agents do not amend `docs/PRD.md`. The PRD that replaces it
-  is written with the owner and accepted by the owner. The release target's
+  on the product. Agents do not amend `docs/PRD.md`. A change to it is
+  written with the owner, independently examined, and accepted by the owner
+  on the exact changed text. The release target's
   section "Reserved to the owner" still states what is reserved, though the
   target is not in force.
 - No one writes an account of the old line's state for the rebuild to read.
@@ -74,8 +83,8 @@ Until the new PRD is accepted:
 
 The rest of this file describes how the stopped line was worked. It stays as
 the account of the repository as it is, and it governs the little that may
-still change. A posture and working rules for the rebuild are written when the
-new PRD is accepted.
+still change. A posture and working rules for the rebuild are written with
+the project setup that follows the decomposition.
 
 ## How the work is organised
 

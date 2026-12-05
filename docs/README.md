@@ -15,7 +15,7 @@ SWBPIPE computes open, auditable piping mechanics. The responsible engineer
 supplies the governing data and accepts engineering reliance.
 
 - [v1.0 release target](RELEASE_TARGET_v1.0.md) and [release limitations](RELEASE_LIMITATIONS_v1.0.md): what the stopped line had to meet before publication and what it refused. Neither is in force; neither claims completed delivery. Older 0.1.0 guides retain their stated source basis.
-- [PRD](PRD.md): the stopped line's product commitments and scope. A new PRD is being written.
+- [PRD](PRD.md): what SWBPIPE is for and what it must do. Accepted by the owner in December 2026 as the basis for the rebuild.
 - [Contract](CONTRACT.md), [specification](SPEC.md), [types](TYPES.md): product invariants and interfaces.
 - [User guide](user_guide/index.md), [developer guide](developer_guide/index.md), [contributor guide](contributor_guide/index.md).
 - [Build and release](BUILD_AND_RELEASE.md), [CI](CI_STRATEGY.md), [release quality](RELEASE_QUALITY_GATES.md), [historical 0.1.0 release notes draft](RELEASE_NOTES_v0.1.0_DRAFT.md).
@@ -24,8 +24,8 @@ supplies the governing data and accepts engineering reliance.
 - [IP and data boundary](IP_AND_DATA_BOUNDARY.md), [claims](claims_registry.md), [security](security/threat_model.md).
 
 Start at the repository's [AGENTS.md](../AGENTS.md): development toward v1.0
-has stopped and the product is being rebuilt, so the documents listed here
-describe the line that stopped.
+has stopped and the product is being rebuilt, so the documents listed here,
+the PRD excepted, describe the line that stopped.
 Its commitments and dependency conditions live in the deliverable
 folders. From the repository root, use `python3 -m tools.deliverables --help`
 for neighbourhood, impact, changed-path and dependency queries. Historical

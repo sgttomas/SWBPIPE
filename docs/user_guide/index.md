@@ -19,7 +19,7 @@ This guide describes the macOS desktop app and the repository
 surfaces behind it: schema contracts, core modules, invented examples and
 policy documents. [Current Desktop App](#current-desktop-app-010) lists what
 the app does at its stated revision and what it refuses. The stopped line's commitments
-are in the PRD, its adopted companions and local deliverable ScopeOfWork files;
+are in its own PRD, which is in Git history, its adopted companions and local deliverable ScopeOfWork files;
 `deliverable.yaml` records dependency conditions.
 
 SWBPIPE is decision-support software for open, auditable piping
