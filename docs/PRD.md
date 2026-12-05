@@ -85,14 +85,16 @@ application.
 - **REQ-001** The person can model a piping system as nodes joined by straight
   pipes, bends, tees and branches, reducers, valves and flanges, and can place
   supports, hangers and snubbers on it.
-- **REQ-002** The person enters the engineering data themselves: pipe
-  dimensions, material properties, flexibility factors and stress
-  intensification factors. SWBPIPE takes no such value from a published
-  standard. Example models use invented values and say so.
+- **REQ-002** The engineering data is entered, not supplied: pipe dimensions,
+  material properties, flexibility factors and stress intensification
+  factors come from the person, or from the assistant at the person's
+  request. Each entered value can carry a note of where it came from, and
+  the report shows it. SWBPIPE takes no such value from a published standard.
+  Example models use invented values and say so.
 - **REQ-003** Nothing is supplied silently. Where SWBPIPE offers a default, it
-  shows it as a default in the place the person enters the value, and it
-  enters the model only by the person's act. A missing value is reported in
-  place, by name.
+  shows it as a default in the place the value is entered, and it enters the
+  model only when the person or the assistant puts it there. A missing value
+  is reported in place, by name.
 - **REQ-004** A setup step lists what the model still needs before it can be
   solved, takes the person to each item, and can be bypassed.
 - **REQ-005** Every quantity carries its unit. The person can work in SI or
@@ -103,6 +105,9 @@ application.
 - **REQ-008** Everything in the model has an identity that stays the same
   through edits, saving and exchange, so that a result, a report and a
   recorded change each say exactly what they refer to.
+- **REQ-009** The person can keep their own libraries of materials, pipe
+  sections, components and hanger hardware, in files they control, and use
+  them in any project.
 
 ### 4.2 Loads and cases
 
@@ -125,8 +130,8 @@ application.
   rests that lift off, gaps, friction, linear springs, variable springs and
   constant-effort hangers, each acting along a direction the person chooses,
   inclined directions included.
-- **REQ-021** A snubber restrains nothing in a case unless the person has
-  marked that case as one in which snubbers act. Every result says, for each
+- **REQ-021** A snubber restrains nothing in a case unless that case is
+  marked as one in which snubbers act. Every result says, for each
   snubber and case, whether it acted.
 - **REQ-022** SWBPIPE can size a spring hanger from the solved loads and
   movements, and shows the load and travel the person must select hardware
@@ -147,6 +152,9 @@ application.
   are not a goal. The times that make this assessable are open (OQ-2).
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
   gives the same results.
+- **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
+  solves recorded against them, so that a person can always tell which model
+  gave which result.
 
 ### 4.5 Results
 
@@ -190,11 +198,13 @@ application.
 ### 4.8 The assistant
 
 - **REQ-070** The assistant can do in the model whatever the person can: read
-  it, add, change and delete anything in it, define cases, solve, and read
-  results. It acts directly, without waiting for approval of each change.
+  it, add, change and delete anything in it, enter engineering data, define
+  and mark cases, solve, size and select hangers, and read results. It acts
+  directly, without waiting for approval of each change.
 - **REQ-071** Every change the assistant makes is recorded as the assistant's,
   is shown to the person, and can be undone, singly or as the whole of what it
-  did in answer to one request.
+  did in answer to one request. A value the assistant entered stays marked as
+  entered by the assistant until the person changes or confirms it.
 - **REQ-072** The person can stop the assistant at any moment, and what it
   had completed up to then stands and is shown.
 - **REQ-073** The assistant runs on a model provider the person chooses and
@@ -230,6 +240,10 @@ application.
 - It does not model buried pipe, jacketed pipe or non-metallic pipe, slug flow
   or other transient loads, fatigue cycle counting, or the flexibility of
   nozzles.
+- It does not, in its first release, compare two states of a model side by
+  side, produce a handoff package, export PCF or review geometry, hand off to
+  local finite-element analysis, or check a route against clearances, slopes
+  and corridors.
 - It does not need to open files written by the stopped line. No one outside
   holds any.
 
@@ -260,6 +274,11 @@ These bind the rebuild as much as the requirements do.
   depends on it.
 - **CON-08 Platform.** macOS 15 or later on Apple silicon. Windows follows
   the first release and must not be made harder by how the first is built.
+- **CON-09 The requirements lead, not the past.** Where the stopped line
+  refused something a requirement here asks for, the requirement stands and
+  the refusal is work to do. None of the stopped line's limitations carries
+  over. A limitation of the rebuilt product is decided afresh by the owner
+  and stated here.
 
 ## 7. How we will know
 
@@ -281,16 +300,10 @@ from both.
 | OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
 | OQ-2 | What solve times make REQ-033 assessable? | A number chosen without measurement is not a requirement. | Agent 0, by measuring the kept solver early; owner confirms | Before REQ-033 is used as a criterion |
 | OQ-3 | Which further components belong in the first release: expansion joints, mitre bends, rigid elements? | Each is a part of the solver and the interface. | Owner | Decomposition |
-| OQ-4 | Which assistant harnesses must the first release support, and may a harness report its own use to its supplier where the person's settings in it allow? | The Engine is being rebuilt to offer three. Whether SWBPIPE can hold all three to REQ-073 and REQ-074 is not yet shown, and REQ-073 as written forbids such reporting. | Owner, on the Engine's results | Before the assistant's part is decomposed |
+| OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. A harness that cannot is not offered. | Owner, on the Engine's results | Before the assistant's part is decomposed |
 | OQ-5 | Is any act kept for the person alone, such as saving over a file, exporting or deleting a project? | REQ-070 gives the assistant everything inside the model. Acts on files are outside the model. | Owner | Decomposition |
 | OQ-6 | How much of CAEPIPE's model format must exchange cover, and must results be imported as well as models? | It bounds REQ-060 and REQ-061. | Owner, on what the stopped line's exchange already carries | Decomposition |
-| OQ-7 | Does the first release keep a history of saved model states and recorded solves, and compare two of them side by side? | The stopped line built the history and part of the comparison. Without the history, a person has no record of which model gave which result once the model changes. | Owner | Decomposition |
 | OQ-8 | What form does a report take: a document to print, a file to send, or both? | It shapes REQ-082. | Owner | Before the report's part is decomposed |
-| OQ-9 | Can the person keep their own libraries of materials, pipe sections, components and hanger hardware, and reuse them across projects? | The stopped line built them. Without them every project re-enters the data REQ-002 asks for. | Owner | Decomposition |
-| OQ-10 | Does each entered factor and property carry a note of where it came from, shown in the report? | The stopped line required it. It is what lets a reviewer check an entered value. | Owner | Decomposition |
-| OQ-11 | Which of the stopped line's other outputs carry over: a handoff package with its manifest, PCF and review-geometry export, handoff to local finite-element analysis, and checks of the route against clearances, slopes and corridors? | Each was promised and at least partly built. None is in this draft. | Owner | Decomposition |
-| OQ-12 | May the assistant enter the engineering data of REQ-002, mark a case for snubbers and apply a hanger selection? | REQ-070 says it can do whatever the person can. The stopped line kept each of these for the person alone, on the owner's rulings. | Owner | Before the assistant's part is decomposed |
-| OQ-13 | May agreement with CAEPIPE on the benchmark models be published? | The stopped line reserved that to the owner and planned to publish it. REQ-062 as written forbids it. | Owner | Before the first public release |
 
 ## 9. Delivery
 
