@@ -7,9 +7,9 @@ metadata:
 ---
 # SWBPIPE: product requirements
 
-**Standing:** candidate, not accepted. It is being written by the owner and
-Agent 0 together and becomes the basis for the rebuild only when the owner
-accepts it. Until then the PRD on `main` is the stopped line's.
+**Standing:** accepted by the owner on 2026-12-04 as the basis for the
+rebuild. It was written by the owner and Agent 0 together. Pull request 717
+quotes the owner's direction and acceptance.
 
 **What this replaces.** The PRD of the line that stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
