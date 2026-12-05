@@ -338,7 +338,7 @@ These bind the rebuild as much as the requirements do.
   below 1.5e-8 is held to all but the last. Combinations are not part of this
   test: they are formed from the cases as REQ-011 says. Where a requirement
   here changes what is computed, or overturns something the stopped line
-  refused (CON-09), the recorded result does not bind. The comparison with
+  refused (CON-09), that recorded result alone does not bind. The comparison with
   independent expected values (CON-02) stands beside this test and is not
   replaced by it.
 - **CON-02 The expected values are kept.** The reference packages, whose
@@ -393,12 +393,12 @@ the last measurement below is made. A selection is of one node, member or
 table row, timed from the person's action until it is shown in both the
 tables and the 3D view. A frame is timed from one drawn frame to the next
 while the view is turned. A table operation is a sort, a filter or a search
-of the largest table of results that is open, timed from the person's action
-until the changed rows are shown. Selection and frames are measured during
+of the largest table of results, timed from the person's action until the
+changed rows are shown. Selection and frames are measured during
 the solve, on the model, and again afterwards with the results open and one
-shown in colour; each table operation is measured afterwards. Each is
-measured at least 100 times in each of those phases, and meets its limit at
-least 95 times in 100 in each phase taken alone.
+shown in colour; a sort, a filter and a search are each measured afterwards.
+Each is measured at least 100 times in each phase it applies to, and meets
+its limit in at least 95 of every 100 of its measurements in that phase.
 
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
