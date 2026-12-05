@@ -61,8 +61,10 @@ which authoring paths it does and does not establish.
 - [Validation strategy](docs/VALIDATION_STRATEGY.md) and [theory](docs/theory/centerline_analysis.md): calculation basis and verification approach.
 - [Documentation index](docs/README.md): product contracts, developer guides and validation references.
 
-The stopped line's product commitments are in the [PRD](docs/PRD.md), its
-companions and the deliverable contracts; no one is working toward them.
+The product is defined by the [PRD](docs/PRD.md), which the owner accepted in
+December 2026 as the basis for the rebuild. The stopped line's commitments
+are in its own PRD, in Git history, and in its release target and deliverable
+contracts; no one is working toward them.
 Source development and passing checks do not
 establish an engineering approval or product release.
 

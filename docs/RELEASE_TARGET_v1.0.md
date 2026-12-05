@@ -14,10 +14,11 @@ with the PRD (but would serve as inspiration for the new target)." The text
 below is kept as the account of what the stopped line aimed at. Its opening
 duty and its exit criteria bind no one, and what it lets Agent 0 decide under
 the grant in `AGENTS.md` is no longer Agent 0's; `AGENTS.md` ("Present state")
-governs. Two things in it still stand. What "Reserved to the owner" reserves
+governs. One thing in it still stands. What "Reserved to the owner" reserves
 to the owner stays reserved; what that section lets Agent 0 decide is no
-longer Agent 0's. And "Benchmark method" still says what may be published
-about agreement with CAEPIPE.
+longer Agent 0's. Its "Benchmark method" no longer says what may be
+published: the PRD the owner accepted on 2026-12-04 (`docs/PRD.md`, REQ-062)
+forbids publishing anything about agreement with CAEPIPE.
 
 **Status:** PRD companion (`docs/PRD.md` §24 V1). It is the target for the
 first publication-ready release, accepted by the owner on 2026-10-28. It
