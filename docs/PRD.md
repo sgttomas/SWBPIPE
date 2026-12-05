@@ -9,7 +9,9 @@ metadata:
 
 **Standing:** accepted by the owner on 2026-12-04 as the basis for the
 rebuild. It was written by the owner and Agent 0 together. Pull request 717
-quotes the owner's direction and acceptance.
+quotes the owner's direction and acceptance. Pull request 719 changed REQ-033,
+CON-01 and section 8 on the owner's direction of 2026-12-05, and quotes that
+direction and the owner's acceptance of the change.
 
 **What this replaces.** The PRD of the line that stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
@@ -162,11 +164,14 @@ application.
   where in the model it lies.
 - **REQ-032** A result belongs to the model as it was when solved. After any
   change to the model, SWBPIPE does not present the old result as current.
-- **REQ-033** A model of 1,000 nodes, with gaps, friction and lift-off among
-  its supports, solves in a time a person will wait for without leaving their
-  desk, with the tables and the 3D view staying responsive. A model of 2,000
-  nodes solves and is not refused. Larger models are not a goal. What makes
-  this assessable is open (OQ-2).
+- **REQ-033** On a Mac with 16 GB of memory, a model of 1,000 nodes, with
+  gaps, friction and lift-off among its supports, three load cases and three
+  combinations, solves and shows its results within 60 seconds of the person
+  asking, and SWBPIPE uses no more than 8 GiB of memory in doing so. With
+  those results open, the tables and the 3D view stay responsive: a selection
+  shows within 100 milliseconds, and the 3D view redraws at least 30 times a
+  second while it is turned. 16 GB is the least SWBPIPE is built for; a
+  typical user has 32 GB. Larger models are not a goal.
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
   gives the same results.
 - **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
@@ -309,7 +314,11 @@ These bind the rebuild as much as the requirements do.
 
 - **CON-01 The solver is kept.** The frame solver of the stopped line, on its
   exact pressure route, is retained or lightly refactored, not rewritten. Its results after the rebuild
-  agree with its recorded results before it, within a stated tolerance (OQ-1).
+  agree with its recorded results before it. For every case of every model
+  carried over, that means: a case that solved still solves; every support is
+  in the same state; and every value both give is within 1e-8 of the largest
+  value of the same unit in that model. A case the solver warns is
+  ill-conditioned is held to the first two only.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -358,10 +367,10 @@ each criterion must reach 4 from both.
 
 ## 8. Open questions
 
+OQ-1 and OQ-2 are settled, in CON-01 and REQ-033.
+
 | | Question | Why it matters | Who settles it | Needed by |
 | --- | --- | --- | --- | --- |
-| OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
-| OQ-2 | What makes REQ-033 assessable: the solve times, the machine they are measured on, the models used at 1,000 and 2,000 nodes, and what "responsive" means for the tables and the 3D view? | A number chosen without measurement is not a requirement, and the stopped line refused a model of this kind below 2,000 nodes. | Agent 0, by measuring the kept solver early; owner confirms | Before the solver's and the interface's parts are decomposed |
 | OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. That rule is revisited when the Engine shows what each harness can do. | Owner, on the Engine's results | Before the assistant's part is decomposed |
 
 ## 9. Delivery
