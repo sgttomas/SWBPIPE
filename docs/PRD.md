@@ -173,7 +173,8 @@ application.
   draws a frame within 33.3 milliseconds as it is turned. Afterwards, with
   the results open, the same two hold with a result shown in colour on the 3D
   view, and a table of results is sorted, filtered or searched within one
-  second. Each limit on responsiveness is met at least 95 times in 100.
+  second. Each limit on responsiveness is met by at least 95% of its
+  measurements.
   Section 7 says how each of these is measured. The machine SWBPIPE is aimed
   at has 32 GB. Larger models are not a goal of the first release.
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
@@ -397,8 +398,9 @@ of the largest table of results, timed from the person's action until the
 changed rows are shown. Selection and frames are measured during
 the solve, on the model, and again afterwards with the results open and one
 shown in colour; a sort, a filter and a search are each measured afterwards.
-Each is measured at least 100 times in each phase it applies to, and meets
-its limit in at least 95 of every 100 of its measurements in that phase.
+For selection, frames, sorting, filtering and searching, at least 100
+measurements are taken for each in each phase it applies to, and at least 95%
+of all the measurements for each in that phase must meet its limit.
 
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
