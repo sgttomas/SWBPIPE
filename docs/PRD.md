@@ -168,12 +168,14 @@ application.
   its supports, is solved and its results are shown within 60 seconds of the
   person asking, on the least machine SWBPIPE is built for: a MacBook Air
   with an Apple M3 and 16 GB of memory. SWBPIPE uses no more than 8 GiB of
-  that memory at any moment. While it solves and afterwards, with the results
-  open, the tables and the 3D view stay responsive: a selection shows within
-  100 milliseconds, a table of results is sorted, filtered or searched within
-  one second, and the 3D view draws each frame within 33.3 milliseconds while
-  it is turned. Section 7 says how each is measured. The machine SWBPIPE is
-  aimed at has 32 GB. Larger models are not a goal of the first release.
+  that memory at any moment. The window stays responsive throughout. While
+  the solve runs, a selection shows within 100 milliseconds and the 3D view
+  draws a frame within 33.3 milliseconds as it is turned. Afterwards, with
+  the results open, the same two hold with a result shown in colour on the 3D
+  view, and a table of results is sorted, filtered or searched within one
+  second. Each limit on responsiveness is met at least 95 times in 100.
+  Section 7 says how each of these is measured. The machine SWBPIPE is aimed
+  at has 32 GB. Larger models are not a goal of the first release.
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
   gives the same results.
 - **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
@@ -318,24 +320,27 @@ These bind the rebuild as much as the requirements do.
   exact pressure route, is retained or lightly refactored, not rewritten. Its results after the rebuild
   agree with its recorded results before it, and every change to the solver
   is held to that. The recorded results are those the stopped line gives at
-  the commit named above, in the solver mode its desktop used, for the models
-  CON-02 carries over. For every case and every combination of those models,
-  agreement means all of these:
-  - a case the stopped line solved, with or without a warning, still solves;
+  the commit named above, in its default solver mode, the sparse one, for the
+  models CON-02 carries over. For every load case of those models that the
+  stopped line solved, agreement means all of these:
+  - the case still solves;
   - every displacement, rotation, force, moment, stress and support load the
-    stopped line gave, and this document still asks for, is given;
+    stopped line gave for it, and REQ-040 or REQ-044 asks for, is given;
   - every support that can change state, whether a rest that lifts off, a gap
     or friction, ends in the same state;
-  - each of those values differs from the recorded one by no more than 1e-8
-    of the largest recorded magnitude of the same quantity in that case or
-    combination, plus an allowance of 1e-12 m, 1e-12 rad, 1e-4 N, 1e-4 N·m
-    or 0.1 Pa.
+  - each of those values, in SI units, differs from the recorded one by no
+    more than 1e-8 of the largest recorded magnitude among all values of its
+    kind in that case, plus an allowance. The kinds and their allowances are
+    displacement, 1e-12 m; rotation, 1e-12 rad; force, 1e-4 N; moment,
+    1e-4 N·m; and stress, 0.1 Pa. A support load is a force or a moment.
 
   A case for which the stopped line recorded a reciprocal condition estimate
-  below 1.5e-8, and a combination that includes one, is held to all but the
-  last. Where a requirement here overturns something the stopped line refused
-  (CON-09), solving it is not a disagreement. The comparison with independent
-  expected values (CON-02) stands beside this test and is not replaced by it.
+  below 1.5e-8 is held to all but the last. Combinations are not part of this
+  test: they are formed from the cases as REQ-011 says. Where a requirement
+  here changes what is computed, or overturns something the stopped line
+  refused (CON-09), the recorded result does not bind. The comparison with
+  independent expected values (CON-02) stands beside this test and is not
+  replaced by it.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -376,19 +381,24 @@ Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
 
-**That it is fast enough (REQ-033).** The model is an invented pipe rack of
-1,000 nodes with bends, committed before it is measured, in which under its
-loads some gaps close, some rests lift off and some friction supports slide.
-It is solved for one sustained case, two operating cases and the three
-differences between them. The time runs from the person's request to solve
-until every result asked for can be read in the tables and seen on the 3D
-model. Memory is the peak physical footprint of SWBPIPE and every process it
-starts, taken together, from the request until the results have been open
-and used. A selection is of one node, member or table row, timed until it is
-shown in both the tables and the 3D view. A frame is timed from one drawn
-frame to the next while the view is turned with a result shown in colour on
-it. The limits on selection, on the table and on frames are each met by 95
-of every 100 measurements, taken during the solve and after it.
+**That it is fast enough (REQ-033).** One model is used for every
+measurement: an invented pipe rack of 1,000 nodes with bends, committed to
+the repository, in which under its loads some gaps close, some rests lift off
+and some friction supports slide. It is solved for one sustained case, two
+operating cases and the three differences between them. The time runs from
+the person's request to solve until every result asked for can be read in
+the tables and seen on the 3D model. Memory is the peak physical footprint of
+SWBPIPE and every process it starts, taken together, from that request until
+the last measurement below is made. A selection is of one node, member or
+table row, timed from the person's action until it is shown in both the
+tables and the 3D view. A frame is timed from one drawn frame to the next
+while the view is turned. A table operation is a sort, a filter or a search
+of the largest table of results that is open, timed from the person's action
+until the changed rows are shown. Selection and frames are measured during
+the solve, on the model, and again afterwards with the results open and one
+shown in colour; each table operation is measured afterwards. Each is
+measured at least 100 times in each of those phases, and meets its limit at
+least 95 times in 100 in each phase taken alone.
 
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
