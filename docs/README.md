@@ -9,7 +9,7 @@ metadata:
 
 [Chirality thesis](https://github.com/sgttomas/chirality-library/blob/main/docs/thesis/README.md) develops the reasons for this engineering
 design environment and its place in the Chirality approach. It is explanatory
-research; the PRD and adopted product documents retain their authority.
+research; the PRD keeps its authority.
 
 SWBPIPE computes open, auditable piping mechanics. The responsible engineer
 supplies the governing data and accepts engineering reliance.

@@ -54,8 +54,10 @@ Until the decomposition is accepted:
   of what was built and why. The same holds for `README.md` and every
   document under `docs/` other than `docs/PRD.md`: where one states a goal,
   a requirement, a commitment or an authority as current, it is the stopped
-  line's. Where one of them cites `docs/PRD.md`, it means the stopped line's
-  PRD at the commit above, not the PRD now at that path.
+  line's. Where one of them, or a section of this file below, cites
+  `docs/PRD.md` by section number or as the authority for a commitment, it
+  means the stopped line's PRD at the commit above, unless it says that it
+  means the accepted PRD.
 - No posture is selected, and the owner's grant for finishing toward v1.0 has
   no object while that target is withdrawn. Where this file speaks of the
   posture or its grant, none is in force, and what it would have let an agent
@@ -305,8 +307,8 @@ deliverables stay with this project's Agent 0, through a Library workflow.
 ## Verification and authority
 
 Work at this repository root. Start with what you are trying to accomplish.
-Consult `docs/PRD.md` and its companions for requirements and interfaces
-involved in this slice, not as a compulsory census. Plan. Implement and learn.
+Consult `docs/PRD.md`, the accepted PRD, for the requirements involved in
+this slice, not as a compulsory census. Plan. Implement and learn.
 Describe the change at a high level in the PR. The session ends there and
 discovery starts anew next session.
 
@@ -456,8 +458,8 @@ still gets an independent review, and a change of numerical meaning gets
 targeted regression checks and independent scrutiny. Release, acceptance and
 issuance, purchases, the native-smoke `expected.json` values (but for the
 consequent change `docs/RELEASE_TARGET_v1.0.md`, "Reserved to the owner",
-provides) and the reservations in that section stay with the owner. The product and data boundaries (`docs/PRD.md` §4.3,
-`docs/IP_AND_DATA_BOUNDARY.md`) are unchanged.
+provides) and the reservations in that section stay with the owner. The product and data boundaries (the accepted PRD's sections 2 and 5 and its CON-05,
+and `docs/IP_AND_DATA_BOUNDARY.md`) are unchanged.
 
 When an owner instruction overrides a standing rule, note the exception in the
 PR and ask once whether the standing rule should change.
@@ -574,6 +576,6 @@ keychain use, signing or live qualification follows from a repository migration.
   record, imply or derive acceptance, issuance or lifecycle standing from completed
   work, checks, reviews or merges. A baseline the owner has issued or protected
   changes only through a change the owner approves.
-- SWBPIPE does not proclaim code compliance. Benchmark agreement with CAEPIPE
-  is published as `docs/RELEASE_TARGET_v1.0.md` ("Benchmark method") provides; other evaluation
-  stays private.
+- SWBPIPE does not proclaim code compliance. Nothing is published about how
+  CAEPIPE performs or how closely the two agree (the accepted PRD, REQ-062);
+  all evaluation of it stays private.
