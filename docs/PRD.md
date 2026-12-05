@@ -61,8 +61,9 @@ evaluates it and shows where each result is within the engineer's limit and
 where it exceeds it.
 
 **C. Have the results checked independently.** The engineer exports the model
-to CAEPIPE's file format, solves it there, and compares. This is how a person
-other than SWBPIPE's authors can confirm a result.
+to CAEPIPE's file format, solves it there, brings CAEPIPE's results back, and
+sees the two sets side by side. This is how a person other than SWBPIPE's
+authors can confirm a result.
 
 **D. Bring an existing model in.** The engineer imports a CAEPIPE model and
 continues working on it in SWBPIPE.
@@ -83,8 +84,9 @@ application.
 ### 4.1 The model
 
 - **REQ-001** The person can model a piping system as nodes joined by straight
-  pipes, bends, tees and branches, reducers, valves and flanges, and can place
-  supports, hangers and snubbers on it.
+  pipes, bends, tees and branches, reducers, valves, flanges, expansion
+  joints and rigid elements, and can place supports, hangers and snubbers on
+  it.
 - **REQ-002** The engineering data is entered, not supplied: pipe dimensions,
   material properties, flexibility factors and stress intensification
   factors come from the person, or from the assistant at the person's
@@ -192,6 +194,13 @@ application.
   the person at export, by name.
 - **REQ-061** The person can import a CAEPIPE model file. What cannot be
   brought in is listed at import, by name, and the rest is imported.
+- **REQ-063** The person can import the results CAEPIPE produced for a model
+  and see them beside SWBPIPE's own for the same nodes, members, supports and
+  cases, with the difference between them. What in the file cannot be read or
+  matched is listed by name.
+- **REQ-064** Exchange covers everything a SWBPIPE model can express that
+  CAEPIPE's format can hold. Imported results belong to the person's project
+  and go nowhere else.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
 
@@ -215,6 +224,9 @@ application.
   access but its provider.
 - **REQ-075** When the assistant's session ends for any reason, the person is
   told why, in words, and the model is left consistent.
+- **REQ-076** Acts on files stay with the person: opening, saving, exporting
+  and deleting a project. The assistant works only inside the model that is
+  open.
 
 ### 4.9 Files and reports
 
@@ -224,7 +236,8 @@ application.
 - **REQ-081** Work is not lost: SWBPIPE recovers unsaved work after a crash
   and keeps a backup when it overwrites a file.
 - **REQ-082** The person can produce a report of the model, the cases, the
-  results and the rule outcomes, and choose what goes in it. The report
+  results and the rule outcomes, as a PDF to print or send, and choose what
+  goes in it. The report
   identifies the SWBPIPE version, the model and the solve it reports, so that
   a reviewer can tie it to one exact result, and states that it is not a
   statement of code compliance.
@@ -240,8 +253,8 @@ application.
 - It does not model buried pipe, jacketed pipe or non-metallic pipe, slug flow
   or other transient loads, fatigue cycle counting, or the flexibility of
   nozzles.
-- It does not, in its first release, compare two states of a model side by
-  side, produce a handoff package, export PCF or review geometry, hand off to
+- It does not, in its first release, model mitre bends, compare two states
+  of a model side by side, produce a handoff package, export PCF or review geometry, hand off to
   local finite-element analysis, or check a route against clearances, slopes
   and corridors.
 - It does not need to open files written by the stopped line. No one outside
@@ -285,8 +298,10 @@ These bind the rebuild as much as the requirements do.
 **That it does what this says.** Each requirement is shown by using the
 product, in the real application window, on a model built for the purpose.
 Solver results are shown against the reference packages and the benchmark
-models. Exchange is shown by round trip through CAEPIPE's file format, and
-the comparison of results stays private.
+models. Exchange is shown by round trip through CAEPIPE's file format.
+Importing results is shown on result files the owner holds from earlier
+validation, which stay private, and on invented files of the same layout,
+which can be committed. Any comparison with CAEPIPE's results stays private.
 
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
@@ -299,11 +314,7 @@ from both.
 | --- | --- | --- | --- | --- |
 | OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
 | OQ-2 | What solve times make REQ-033 assessable? | A number chosen without measurement is not a requirement. | Agent 0, by measuring the kept solver early; owner confirms | Before REQ-033 is used as a criterion |
-| OQ-3 | Which further components belong in the first release: expansion joints, mitre bends, rigid elements? | Each is a part of the solver and the interface. | Owner | Decomposition |
 | OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. A harness that cannot is not offered. | Owner, on the Engine's results | Before the assistant's part is decomposed |
-| OQ-5 | Is any act kept for the person alone, such as saving over a file, exporting or deleting a project? | REQ-070 gives the assistant everything inside the model. Acts on files are outside the model. | Owner | Decomposition |
-| OQ-6 | How much of CAEPIPE's model format must exchange cover, and must results be imported as well as models? | It bounds REQ-060 and REQ-061. | Owner, on what the stopped line's exchange already carries | Decomposition |
-| OQ-8 | What form does a report take: a document to print, a file to send, or both? | It shapes REQ-082. | Owner | Before the report's part is decomposed |
 
 ## 9. Delivery
 
