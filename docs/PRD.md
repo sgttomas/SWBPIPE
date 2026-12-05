@@ -126,8 +126,13 @@ application.
 - **REQ-011** A load case is a set of loads applied together and solved as
   one, so that every support responds to the whole of it. A combination
   combines the results of solved cases, by algebraic sum, absolute sum or
-  square root of the sum of squares. Every number that comes from a
-  combination says which cases it combined and how.
+  square root of the sum of squares. It takes each quantity on its own: the
+  combined value of a quantity is formed from the cases' values of that same
+  quantity and from nothing else. So under an absolute sum or a square root
+  of the sum of squares, a total such as the total longitudinal stress is
+  combined from the cases' totals and need not equal the sum of its combined
+  parts. Every number that comes from a combination says which cases it
+  combined and how.
 - **REQ-012** The person can define more than one operating condition, each
   with its own temperature, pressure and contents, and a hydrostatic test
   case.
