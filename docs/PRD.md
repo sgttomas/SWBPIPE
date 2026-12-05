@@ -145,7 +145,9 @@ application.
 ### 4.4 Solving
 
 - **REQ-030** SWBPIPE solves the model statically for every case the person
-  asks for, and forms every combination asked for from those solves.
+  asks for, and forms every combination asked for from those solves. A
+  combination is formed only when every case in it solved. Otherwise it is
+  not formed, and SWBPIPE says which case did not solve.
 - **REQ-031** Each solve ends in one of three outcomes, stated plainly:
   solved; solved, with a named warning; or not solved, with the reason and
   where in the model it lies.
@@ -168,6 +170,13 @@ application.
   displacements and rotations, forces and moments in every member, stresses,
   and the load on every support, in tables that can be sorted, filtered and
   searched.
+- **REQ-044** The stresses are those a check of the person's own is built
+  from: hoop, radial and longitudinal stress from pressure; axial, bending,
+  torsional and shear stress from the forces and moments; and bending stress
+  with the person's intensification factors applied. Each is given on the
+  nominal section and on the section reduced by the corrosion allowance and
+  mill tolerance the person entered, and says which. These, with the other
+  results, are what a rule pack can test.
 - **REQ-041** The same results can be shown on the 3D model: the displaced
   shape, colour by a chosen quantity, and the loads on supports.
 - **REQ-042** Every number can be traced to the case, the member or node and
@@ -240,7 +249,8 @@ application.
   told why, in words, and the model is left consistent.
 - **REQ-076** Acts on files stay with the person: opening, importing,
   saving, exporting and deleting a file of any kind. What the assistant
-  changed reaches a file only when the person saves it.
+  changed reaches a file the person keeps only when the person saves it.
+  Unsaved work held for crash recovery (REQ-081) includes the assistant's.
 - **REQ-077** The assistant can explain the model and its results to the
   person in words, naming the cases, members and values it refers to.
 
