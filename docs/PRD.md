@@ -170,13 +170,17 @@ application.
   displacements and rotations, forces and moments in every member, stresses,
   and the load on every support, in tables that can be sorted, filtered and
   searched.
-- **REQ-044** The stresses are those a check of the person's own is built
-  from: hoop, radial and longitudinal stress from pressure; axial, bending,
-  torsional and shear stress from the forces and moments; and bending stress
-  with the person's intensification factors applied. Each is given on the
-  nominal section and on the section reduced by the corrosion allowance and
-  mill tolerance the person entered, and says which. These, with the other
-  results, are what a rule pack can test.
+- **REQ-044** The stresses are the parts a check of the person's own is
+  built from, each as its own number: from pressure, the hoop, radial and
+  longitudinal stress; from the forces and moments, the axial, bending,
+  torsional and shear stress; the total longitudinal stress, which is the
+  pressure and axial parts together; and the bending stress with the
+  person's intensification factors applied as well as without. Each is given
+  at both ends of every member and where it is greatest along the member, on
+  the nominal section and on the section reduced by the corrosion allowance
+  and mill tolerance the person entered, and says which. SWBPIPE forms no
+  equivalent stress of its own; a rule pack can form one from these parts.
+  These, with the other results, are what a rule pack can test.
 - **REQ-041** The same results can be shown on the 3D model: the displaced
   shape, colour by a chosen quantity, and the loads on supports.
 - **REQ-042** Every number can be traced to the case, the member or node and
@@ -187,8 +191,8 @@ application.
 
 - **REQ-050** The person can write, save and reuse a rule pack: named limits,
   the data they need, and expressions that test results against them.
-  Expressions are unit-aware and can use arithmetic, conditions, minimum and
-  maximum, interpolation and table lookup. Evaluating a rule pack can read
+  Expressions are unit-aware and can use arithmetic with powers and roots,
+  conditions, minimum and maximum, interpolation and table lookup. Evaluating a rule pack can read
   nothing but the results and the data the pack names, and can change
   nothing.
 - **REQ-051** SWBPIPE reports a rule's outcome only when every value the rule
@@ -229,9 +233,10 @@ application.
 
 - **REQ-070** The assistant can do whatever the person can with what is open
   in SWBPIPE: read the model, add, change and delete anything in it, enter
-  engineering data, define and mark cases, solve, size and select hangers,
-  read results, and read, write and evaluate rule packs and use libraries. It
-  acts directly, without waiting for approval of each change.
+  engineering data, work through the setup step, define and mark cases,
+  solve, size and select hangers, read results, and read, write and evaluate
+  rule packs and use libraries. It acts directly, without waiting for
+  approval of each change.
 - **REQ-071** Every change the assistant makes is recorded as the assistant's,
   is shown to the person, and can be undone, singly or as the whole of what it
   did in answer to one request. A value the assistant entered stays marked as
