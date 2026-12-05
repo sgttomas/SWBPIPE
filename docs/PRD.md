@@ -23,6 +23,10 @@ SWBPIPE is a desktop application in which a piping engineer models a piping
 system, solves it for stresses, displacements and support loads, and gets
 results good enough to put their name to.
 
+SWBPIPE models the piping. The engineer decides what acceptable means.
+SWBPIPE's part is to give the engineer insight into the model, by methods
+they can see and outputs they can use.
+
 Three things set it apart:
 
 - **Its mechanics are open.** Anyone can read how a number was computed, and
@@ -175,7 +179,9 @@ application.
   longitudinal stress; from the forces and moments, the axial, bending,
   torsional and shear stress; the total longitudinal stress, which is the
   pressure and axial parts together; and the bending stress with the
-  person's intensification factors applied as well as without. Each is given
+  person's intensification factors applied as well as without. The axial
+  part is taken from the forces without the pressure, so that the two parts
+  add to the total. Each is given
   at both ends of every member and where it is greatest along the member, on
   the nominal section and on the section reduced by the corrosion allowance
   and mill tolerance the person entered, and says which. SWBPIPE forms no
