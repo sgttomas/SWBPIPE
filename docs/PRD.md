@@ -119,12 +119,14 @@ application.
   movement and rotation at supports and anchors; wind, varying with
   elevation; and occasional loads, including seismic as an equivalent static
   acceleration.
-- **REQ-011** The person defines load cases and combinations of cases, by
-  algebraic sum, absolute sum or square root of the sum of squares, and can
-  define more than one operating condition, each with its own temperature,
-  pressure and contents.
-- **REQ-012** A hydrostatic test case can be defined and solved. It is not
-  combined with other cases.
+- **REQ-011** A load case is a set of loads applied together and solved as
+  one, so that every support responds to the whole of it. A combination
+  combines the results of solved cases, by algebraic sum, absolute sum or
+  square root of the sum of squares. Every number that comes from a
+  combination says which cases it combined and how.
+- **REQ-012** The person can define more than one operating condition, each
+  with its own temperature, pressure and contents, and a hydrostatic test
+  case.
 
 ### 4.3 Supports
 
@@ -136,22 +138,24 @@ application.
   marked as one in which snubbers act. Every result says, for each
   snubber and case, whether it acted.
 - **REQ-022** SWBPIPE can size a spring hanger from the solved loads and
-  movements, and shows the load and travel the person must select hardware
-  for.
+  movements, and shows the load and travel that hardware must be selected
+  for. Where a library holds hanger hardware, a selection can be made from it
+  and placed in the model.
 
 ### 4.4 Solving
 
-- **REQ-030** SWBPIPE solves the model statically for every case and
-  combination the person asks for.
+- **REQ-030** SWBPIPE solves the model statically for every case the person
+  asks for, and forms every combination asked for from those solves.
 - **REQ-031** Each solve ends in one of three outcomes, stated plainly:
   solved; solved, with a named warning; or not solved, with the reason and
   where in the model it lies.
 - **REQ-032** A result belongs to the model as it was when solved. After any
   change to the model, SWBPIPE does not present the old result as current.
-- **REQ-033** A model of 1,000 nodes solves in a time a person will wait for
-  without leaving their desk, with the tables and the 3D view staying
-  responsive. A model of 2,000 nodes solves and is not refused. Larger models
-  are not a goal. The times that make this assessable are open (OQ-2).
+- **REQ-033** A model of 1,000 nodes, with gaps, friction and lift-off among
+  its supports, solves in a time a person will wait for without leaving their
+  desk, with the tables and the 3D view staying responsive. A model of 2,000
+  nodes solves and is not refused. Larger models are not a goal. What makes
+  this assessable is open (OQ-2).
 - **REQ-034** The same model, solved again with the same version of SWBPIPE,
   gives the same results.
 - **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
@@ -189,27 +193,36 @@ application.
 
 ### 4.7 Exchange with CAEPIPE
 
-- **REQ-060** The person can export a model to CAEPIPE's model file format so
-  that it opens and solves there. What cannot be carried across is listed for
-  the person at export, by name.
-- **REQ-061** The person can import a CAEPIPE model file. What cannot be
-  brought in is listed at import, by name, and the rest is imported.
-- **REQ-063** The person can import the results CAEPIPE produced for a model
-  and see them beside SWBPIPE's own for the same nodes, members, supports and
-  cases, with the difference between them. What in the file cannot be read or
-  matched is listed by name.
+- **REQ-060** The person can export a model as a CAEPIPE model batch file
+  (MBF) so that it opens and solves there. What cannot be carried across is
+  listed for the person at export, by name.
+- **REQ-061** The person can import a CAEPIPE model batch file. What cannot
+  be brought in is listed at import, by name, and the rest is imported.
+- **REQ-063** The person can import the results file CAEPIPE prints for a
+  model (CSV) and see its displacements, support loads and member forces and
+  moments beside SWBPIPE's own for the same nodes, members, supports and
+  cases, with the difference between them. CAEPIPE's stresses are computed to
+  a code chosen there and are not imported. What in the file cannot be read
+  or matched is listed by name.
 - **REQ-064** Exchange covers everything a SWBPIPE model can express that
-  CAEPIPE's format can hold. Imported results belong to the person's project
-  and go nowhere else.
+  CAEPIPE's format can hold. SWBPIPE records each export against the state of
+  the model it was made from (REQ-035). When results are imported, the person
+  is shown which state they are compared with. Where SWBPIPE cannot establish
+  that from the file, the person chooses, and the comparison says that they
+  did.
+- **REQ-065** Imported results are the person's data, as their own results
+  are: they stay in the project, and the person may save, report or discuss
+  them as they choose. SWBPIPE itself sends them nowhere.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
 
 ### 4.8 The assistant
 
-- **REQ-070** The assistant can do in the model whatever the person can: read
-  it, add, change and delete anything in it, enter engineering data, define
-  and mark cases, solve, size and select hangers, and read results. It acts
-  directly, without waiting for approval of each change.
+- **REQ-070** The assistant can do whatever the person can with what is open
+  in SWBPIPE: read the model, add, change and delete anything in it, enter
+  engineering data, define and mark cases, solve, size and select hangers,
+  read results, and read, write and evaluate rule packs and use libraries. It
+  acts directly, without waiting for approval of each change.
 - **REQ-071** Every change the assistant makes is recorded as the assistant's,
   is shown to the person, and can be undone, singly or as the whole of what it
   did in answer to one request. A value the assistant entered stays marked as
@@ -219,20 +232,24 @@ application.
 - **REQ-073** The assistant runs on a model provider the person chooses and
   configures. The person's key is held by the operating system's keychain and
   never by the assistant. Nothing leaves the machine except to that provider.
-- **REQ-074** The assistant can reach nothing on the machine but the model
-  that is open. It has no shell, no file access of its own and no network
-  access but its provider.
+- **REQ-074** The assistant can reach nothing on the machine but what the
+  person has open in SWBPIPE: the model, its results, and the rule packs and
+  libraries the person has opened. It has no shell, no file access of its own
+  and no network access but its provider.
 - **REQ-075** When the assistant's session ends for any reason, the person is
   told why, in words, and the model is left consistent.
-- **REQ-076** Acts on files stay with the person: opening, saving, exporting
-  and deleting a project. The assistant works only inside the model that is
-  open.
+- **REQ-076** Acts on files stay with the person: opening, importing,
+  saving, exporting and deleting a file of any kind. What the assistant
+  changed reaches a file only when the person saves it.
+- **REQ-077** The assistant can explain the model and its results to the
+  person in words, naming the cases, members and values it refers to.
 
 ### 4.9 Files and reports
 
-- **REQ-080** A project is a file the person saves where they choose. No copy
-  of it leaves the person's machine. SWBPIPE sends nothing to any service and
-  collects no telemetry.
+- **REQ-080** A project is a file the person saves where they choose. Apart
+  from what the assistant sends to the person's model provider (REQ-073),
+  nothing of it leaves the person's machine, and SWBPIPE collects no
+  telemetry.
 - **REQ-081** Work is not lost: SWBPIPE recovers unsaved work after a crash
   and keeps a backup when it overwrites a file.
 - **REQ-082** The person can produce a report of the model, the cases, the
@@ -269,7 +286,10 @@ These bind the rebuild as much as the requirements do.
   agree with its recorded results before it, within a stated tolerance (OQ-1).
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
-  carry over. An expected value changes only on independent grounds.
+  carry over where they bear on a requirement here. Those for dynamic
+  analysis wait with it. Those that exist only to test the pressure-free
+  route or machinery CON-03 excludes do not carry. An expected value changes
+  only on independent grounds.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard. Machinery that certifies results beyond that is not built.
@@ -283,8 +303,9 @@ These bind the rebuild as much as the requirements do.
   supplies the tools the assistant uses on a model, and decides what it may
   reach. The Engine supplies the rest.
 - **CON-07 One repository.** The rebuild happens in this repository, beside
-  the stopped line's code, which is not edited and is removed when nothing new
-  depends on it.
+  the stopped line's code. That code is not edited where it stands. What is
+  kept is moved into the new structure, keeping its history, and is changed
+  only there. What is left is removed when nothing new depends on it.
 - **CON-08 Platform.** macOS 15 or later on Apple silicon. Windows follows
   the first release and must not be made harder by how the first is built.
 - **CON-09 The requirements lead, not the past.** Where the stopped line
@@ -305,16 +326,17 @@ which can be committed. Any comparison with CAEPIPE's results stays private.
 
 **That it is fit to use.** The owner works a real system through activities A
 to E and the report, and says yes or no. Before the owner is asked, two
-independent reviewers score the interface, and each category must reach 4 of 5
-from both.
+independent reviewers score the interface from 1 (novice) to 5 (professional
+grade) against one set of criteria written down before either scores, and
+each criterion must reach 4 from both.
 
 ## 8. Open questions
 
 | | Question | Why it matters | Who settles it | Needed by |
 | --- | --- | --- | --- | --- |
 | OQ-1 | What tolerance defines "the solver's results agree"? The stopped line's results cannot be reproduced to the last digit without machinery CON-03 excludes. | It is the test every solver change is held to. | Owner, on Agent 0's measurements | Before the solver's part is decomposed |
-| OQ-2 | What solve times make REQ-033 assessable? | A number chosen without measurement is not a requirement. | Agent 0, by measuring the kept solver early; owner confirms | Before REQ-033 is used as a criterion |
-| OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. A harness that cannot is not offered. | Owner, on the Engine's results | Before the assistant's part is decomposed |
+| OQ-2 | What makes REQ-033 assessable: the solve times, the machine they are measured on, the models used at 1,000 and 2,000 nodes, and what "responsive" means for the tables and the 3D view? | A number chosen without measurement is not a requirement, and the stopped line refused a model of this kind below 2,000 nodes. | Agent 0, by measuring the kept solver early; owner confirms | Before the solver's and the interface's parts are decomposed |
+| OQ-4 | Which assistant harnesses must the first release support? | The Engine is being rebuilt to offer three. Whether each can be held to REQ-073 and REQ-074, which allow no traffic but to the person's model provider, is not yet shown. That rule is revisited when the Engine shows what each harness can do. | Owner, on the Engine's results | Before the assistant's part is decomposed |
 
 ## 9. Delivery
 
