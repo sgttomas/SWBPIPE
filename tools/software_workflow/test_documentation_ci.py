@@ -165,6 +165,25 @@ def test_the_build_checkout_leaves_out_exactly_the_document_route_files(tmp_path
         assert (clone / path).exists() and not docs.document_markdown(path)
 
 
+@pytest.mark.parametrize("paths, mode", [
+    (["docs/PRD.md"], "documentation"),
+    (["docs/PRD.sha256"], "product"),
+    (["docs/PRD.md", "docs/PRD.sha256"], "product"),
+])
+def test_a_change_to_the_accepted_prd_or_its_pin_is_routed_and_still_pinned(repo, paths, mode):
+    """docs/PRD.md is document-route Markdown; its pin is not, so a change to the pin takes the product route. The
+    safety scans of either route hold the PRD to its pin (tools/ci/repository_checks.py, test_repository_checks.py)."""
+    root, _ = repo
+    for path in ("docs/PRD.md", "docs/PRD.sha256"):
+        (root / path).write_text("accepted\n")
+    base = commit(root)
+    for path in paths:
+        (root / path).write_text("changed\n")
+    selected = route(root, base)
+    assert selected["mode"] == mode, selected["reason"]
+    assert selected["paths"] == paths
+
+
 @pytest.mark.parametrize("path", ["core/code.py", "docs/data.json", "docs/note.txt", ".github/workflows/x.yml"])
 def test_code_mixed_changes_and_other_kinds_keep_product_checks(repo, path):
     root, base = repo

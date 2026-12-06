@@ -12,6 +12,11 @@ refreshes or rewrites an inventory, digest or declaration. The deliverables chec
 `deliverable-check.json` at the repository root. The document route runs every scan but the Python syntax step,
 since it changes no Python; its boundary guard runs whatever the change holds.
 
+The first step holds `docs/PRD.md`, the product definition the owner accepted, to the SHA-256 that `docs/PRD.sha256`
+pins (as `shasum -a 256 -c docs/PRD.sha256` would, from the repository root). It reads the checked-out files, not
+the diff, so it applies on both routes and for every event. A change the owner has accepted on its exact text
+updates the pin in the same pull request. It catches an accidental edit, not a deliberate one that updates both.
+
 The private-term step (`tools/validation/validate_private_terms.py`) applies, on every run, the rule that needs no
 private list: no junit `<testsuite>`/`<testsuites>` `hostname` attribute with a real value in what the change adds.
 Its term rules (the owner's machine names, matched in plain, split and escaped forms in file contents, paths and
@@ -32,7 +37,9 @@ Repository regressions (`--regressions`): the tests of the shared tools, the rou
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -49,12 +56,17 @@ REGRESSION_TARGETS = ("tools/software_workflow", "tools/deliverables", "tools/va
 # The selector's own tests, which no product selection holds (`python_test_reads.SELECTOR_TESTS`).
 SELECTOR_TESTS = ("tests/test_ci_python.py",)
 ROUTES = ("product", "documentation")
-STEP_NAMES = ("Deliverable dependency structure",
+STEP_NAMES = ("Accepted product definition pin",
+              "Deliverable dependency structure",
               "Execution boundary and changed specification structure",
               "Conflict markers, credentials and escaping links",
               "Private terms and junit host names",
               "Python syntax")
-DOCUMENT_ROUTE_STEPS = frozenset(STEP_NAMES[:4])
+DOCUMENT_ROUTE_STEPS = frozenset(STEP_NAMES[:5])
+PRD = "docs/PRD.md"
+PRD_PIN = "docs/PRD.sha256"
+# The one line `shasum -a 256 docs/PRD.md` writes.
+PIN_LINE = re.compile(rb"([0-9a-f]{64})  docs/PRD\.md\n")
 CANDIDATE_EVENTS = frozenset({"pull_request", "merge_group"})
 
 
@@ -89,6 +101,29 @@ def diff_base(root: Path, event: str, base: str, step: str) -> str:
     return "HEAD^1"
 
 
+def prd_pin(root: Path) -> int:
+    """0 when the checked-out `docs/PRD.md` has the SHA-256 that `docs/PRD.sha256` pins; otherwise 1, saying why."""
+    problems = [f"{path} is missing or is not a regular file" for path in (PRD, PRD_PIN)
+                if (root / path).is_symlink() or not (root / path).is_file()]
+    if not problems:
+        pinned = PIN_LINE.fullmatch((root / PRD_PIN).read_bytes())
+        actual = hashlib.sha256((root / PRD).read_bytes()).hexdigest()
+        if pinned is None:
+            problems.append(f"{PRD_PIN} is not the single line `<sha256>  {PRD}` that `shasum -a 256 {PRD}` writes")
+        elif pinned.group(1).decode() != actual:
+            problems.append(f"{PRD} has SHA-256 {actual}, but {PRD_PIN} pins {pinned.group(1).decode()}: "
+                            f"the bytes of {PRD} differ from the text the owner accepted")
+    if problems:
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        print(f"{PRD} is the product definition the owner accepted; agents do not amend it. Restore its accepted "
+              f"text, or, for a change the owner has accepted on its exact text, update {PRD_PIN} in the same pull "
+              f"request (`shasum -a 256 {PRD} > {PRD_PIN}`).", file=sys.stderr)
+        return 1
+    print(f"Accepted product definition: {PRD} matches {PRD_PIN} ({actual}).", flush=True)
+    return 0
+
+
 def tracked_python(root: Path) -> list[str]:
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
     return [path for path in listed.stdout.decode("utf-8").split("\0") if path.endswith(".py")]
@@ -118,23 +153,24 @@ def steps(root: Path, route: str, event: str, base: str, python: str = sys.execu
 
     def documents():
         return [([python, "tools/software_workflow/documentation_ci.py", "documents",
-                  "--base", diff_base(root, event, base, STEP_NAMES[1])], None)]
+                  "--base", diff_base(root, event, base, STEP_NAMES[2])], None)]
 
     def conflicts():
-        resolved = diff_base(root, event, base, STEP_NAMES[2])
+        resolved = diff_base(root, event, base, STEP_NAMES[3])
         return [([python, "tools/validation/validate_conflict_markers.py", "--base", resolved, "--head", "HEAD"], None),
                 ([python, "tools/validation/validate_run_record_leaks.py", "--base", resolved, "--head", "HEAD"], None)]
 
     def private_terms():
-        resolved = diff_base(root, event, base, STEP_NAMES[3])
+        resolved = diff_base(root, event, base, STEP_NAMES[4])
         return [([python, "tools/validation/validate_private_terms.py", "--base", resolved, "--head", "HEAD"], None)]
 
     every = [
-        (STEP_NAMES[0], lambda: [([python, "-m", "tools.deliverables", "--project", ".", "check"], DELIVERABLE_CHECK)]),
-        (STEP_NAMES[1], documents),
-        (STEP_NAMES[2], conflicts),
-        (STEP_NAMES[3], private_terms),
-        (STEP_NAMES[4], lambda: [(lambda: python_syntax(root), None)]),
+        (STEP_NAMES[0], lambda: [(lambda: prd_pin(root), None)]),
+        (STEP_NAMES[1], lambda: [([python, "-m", "tools.deliverables", "--project", ".", "check"], DELIVERABLE_CHECK)]),
+        (STEP_NAMES[2], documents),
+        (STEP_NAMES[3], conflicts),
+        (STEP_NAMES[4], private_terms),
+        (STEP_NAMES[5], lambda: [(lambda: python_syntax(root), None)]),
     ]
     return every if route == "product" else [step for step in every if step[0] in DOCUMENT_ROUTE_STEPS]
 

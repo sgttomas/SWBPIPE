@@ -36,7 +36,8 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   guidance), and runs the safety scans of the document route, the maintained
   boundary guard (`tools/validation/execution_boundary.py`) among them, whatever
   the change holds. No product job runs. An invalid specification fails here;
-  it does not acquire product coverage.
+  it does not acquire product coverage. A change to `docs/PRD.md` alone takes
+  this route; a change to its pin, `docs/PRD.sha256`, takes the product route.
 - **The product route.** Every other change, Markdown anywhere else included
   (`apps/`, `core/`, `validation/`, `fixtures/`, `tools/`, `.github/` and the
   rest), which is over-inclusive on purpose, and any change whose diff cannot be
@@ -81,17 +82,41 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   since its tests read documents; the product workflow it calls checks out
   without `execution/`, as before.
 
+**A failing `main` comes first.** On a pull request, on either route, the last
+step of the first job (`tools/ci/main_first.py`) asks GitHub one question when
+it runs: how many issues labelled `nightly` are open (`main-watch.yml` opens one
+when a run of `main` fails), which they are, and which labels the pull request
+carries. The count is GitHub's and covers issues only, so any open issue blocks
+however many there are. If any is open, the step fails unless the labels include
+`repairs-main`, naming the open issues. The answer is read live, so re-running
+the job (not the final `harness` job alone) after the issue is closed or the
+repair is labelled takes effect without a new push. A question that fails, or an
+answer that cannot be read or does not add up, fails the step as unavailable; it
+is never taken for "no open issue". The job alone
+holds `issues: read` and `pull-requests: read`, and the token reaches the step
+only through its environment. It does not run on a push, a queue group or a
+dispatch. It catches a merge made without noticing that `main` is failing; it
+does not catch a pull request labelled to pass, or an issue opened after the
+job last ran.
+
 **The safety scans** (`tools/ci/repository_checks.py`), one list that the hosted
 jobs and an agent's local run share:
 
-1. the deliverables check (`python3 -m tools.deliverables --project . check`,
+1. the pin of the accepted product definition: the checked-out `docs/PRD.md`
+   must have the SHA-256 that `docs/PRD.sha256` pins, in the line
+   `shasum -a 256 docs/PRD.md` writes (so `shasum -a 256 -c docs/PRD.sha256`
+   checks it too). It reads the state, not the diff, so it applies on both
+   routes and for every event. A change the owner has accepted on its exact
+   text updates the pin in the same pull request. It catches an accidental
+   edit, not a deliberate one that updates the pin as well;
+2. the deliverables check (`python3 -m tools.deliverables --project . check`,
    written to `deliverable-check.json`);
-2. the boundary guard, whatever the change holds, and the structure of every
+3. the boundary guard, whatever the change holds, and the structure of every
    changed specification (`documentation_ci.py documents`);
-3. conflict markers, and credentials and links that escape the repository in
+4. conflict markers, and credentials and links that escape the repository in
    what the change adds (`validate_conflict_markers.py`,
    `validate_run_record_leaks.py`);
-4. private terms and junit host names (`validate_private_terms.py`). Every run
+5. private terms and junit host names (`validate_private_terms.py`). Every run
    applies the rule that needs no private list: no junit `<testsuite>` or
    `<testsuites>` `hostname` attribute with a real value in what the change
    adds. The term rules (the owner's machine names, in plain, split and escaped
@@ -101,7 +126,7 @@ jobs and an agent's local run share:
    so a hosted run applies the junit rule alone. The full list is applied by
    the owner's release-candidate scan with `--require-terms`
    (`docs/BUILD_AND_RELEASE.md`);
-5. on the product route, Python syntax.
+6. on the product route, Python syntax.
 
 Before a push, from a clean checkout at the repository root:
 
