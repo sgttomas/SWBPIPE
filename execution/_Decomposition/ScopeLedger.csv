@@ -1,0 +1,150 @@
+ScopeItemID,InOutStatus,ScopeItemStatement,SourceRef,PackageID,DeliverableIDs,ObjectiveIDs,DecisionRef,OpenIssue,Notes
+SOW-001,IN,"SWBPIPE is a desktop application in which a piping engineer models a piping system and solves it for stresses, displacements and support loads.",PRD 1,,,OBJ-001,,FALSE,
+SOW-002,IN,"SWBPIPE never says that it certifies, approves or establishes compliance with any code: not in the interface, the results, the report or the assistant's words.",PRD 2; REQ-052; REQ-082,,,OBJ-011,,FALSE,
+SOW-003,IN,The person can model a piping system as nodes joined by straight pipes and bends.,REQ-001,,,OBJ-001,,FALSE,
+SOW-004,IN,The person can model tees and branches.,REQ-001,,,OBJ-001,,FALSE,
+SOW-005,IN,The person can model reducers.,REQ-001,,,OBJ-001,,FALSE,
+SOW-006,IN,The person can model valves and flanges.,REQ-001,,,OBJ-001,,TRUE,What a result such as a stress means on a valve or flange is not stated; see OI-03.
+SOW-007,IN,The person can model expansion joints.,REQ-001,,,OBJ-001,,TRUE,See OI-03.
+SOW-008,IN,The person can model rigid elements.,REQ-001,,,OBJ-001,,TRUE,See OI-03.
+SOW-009,IN,"The person can place supports, hangers and snubbers on the model.",REQ-001,,,OBJ-001,,FALSE,The kinds of support and how they behave are stated in the items sourced to REQ-020 and REQ-021.
+SOW-010,IN,"Pipe dimensions, material properties, flexibility factors and stress intensification factors come from the person, or from the assistant at the person's request. SWBPIPE takes no such value from a published standard.",REQ-002; PRD 5,,,OBJ-001; OBJ-011,,FALSE,
+SOW-011,IN,"Each entered value can carry a note of where it came from, and the report shows it.",REQ-002,,,OBJ-006,,FALSE,
+SOW-012,IN,Any example model SWBPIPE provides uses invented values and says so.,REQ-002,,,OBJ-011,,FALSE,The PRD does not say whether example models ship; it says what they must be if they do.
+SOW-013,IN,"Where SWBPIPE offers a default, it shows it as a default in the place the value is entered, and the default enters the model only when the person or the assistant puts it there.",REQ-003,,,OBJ-011,,FALSE,
+SOW-014,IN,"A missing value is reported in place, by name.",REQ-003,,,OBJ-001; OBJ-011,,FALSE,
+SOW-015,IN,"A setup step lists what the model still needs before it can be solved, takes the person to each item, and can be bypassed.",REQ-004,,,OBJ-001,,FALSE,
+SOW-016,IN,Every quantity carries its unit. The person can work in SI or US customary units and can mix them.,REQ-005,,,OBJ-001,,FALSE,
+SOW-017,IN,The person can build the model by drawing in the 3D view.,REQ-006,,,OBJ-001,,FALSE,
+SOW-018,IN,The person can build the model by filling a table.,REQ-006,,,OBJ-001,,FALSE,
+SOW-019,IN,The 3D view and the table each show the other's changes at once.,REQ-006,,,OBJ-001,,FALSE,
+SOW-020,IN,"Every change can be undone and redone, whoever made it.",REQ-007,,,OBJ-001; OBJ-005,,FALSE,
+SOW-021,IN,"Everything in the model has an identity that stays the same through edits, saving and exchange, so that a result, a report and a recorded change each say exactly what they refer to.",REQ-008,,,OBJ-001; OBJ-003,,FALSE,
+SOW-022,IN,"The person can keep their own libraries of materials, pipe sections, components and hanger hardware, in files they control, and use them in any project.",REQ-009,,,OBJ-001,,FALSE,
+SOW-023,IN,"Weight loads: the weight of pipe, contents, insulation, lining, coating and components.",REQ-010,,,OBJ-001,,FALSE,
+SOW-024,IN,"Internal pressure, with the pressure's lengthening of the pipe as an option.",REQ-010,,,OBJ-001,,FALSE,
+SOW-025,IN,Temperature load.,REQ-010,,,OBJ-001,,FALSE,
+SOW-026,IN,Forces and moments applied at a point.,REQ-010,,,OBJ-001,,FALSE,
+SOW-027,IN,Imposed movement and rotation at supports and anchors.,REQ-010,,,OBJ-001,,FALSE,
+SOW-028,IN,"Wind load, varying with elevation.",REQ-010,,,OBJ-001,,FALSE,The wind profile is engineering data the person enters (REQ-002).
+SOW-029,IN,"Occasional loads, including seismic load as an equivalent static acceleration.",REQ-010,,,OBJ-001,,FALSE,
+SOW-030,IN,"A load case is a set of loads applied together and solved as one, so that every support responds to the whole of it.",REQ-011,,,OBJ-001,,FALSE,
+SOW-031,IN,"A combination combines the results of solved cases by algebraic sum, absolute sum or square root of the sum of squares, and takes each quantity on its own: a combined value is formed from the cases' values of that same quantity and from nothing else.",REQ-011,,,OBJ-001,,TRUE,Whether a case in a combination carries a factor (a sign or a scale) is not stated; section 7 needs differences. See OI-01.
+SOW-032,IN,Every number that comes from a combination says which cases it combined and how.,REQ-011,,,OBJ-001,,FALSE,
+SOW-033,IN,"The person can define more than one operating condition, each with its own temperature, pressure and contents.",REQ-012,,,OBJ-001,,FALSE,
+SOW-034,IN,The person can define a hydrostatic test case.,REQ-012,,,OBJ-001,,TRUE,What spring supports do in it is not stated; see OI-14.
+SOW-035,IN,"Anchors, guides and line stops behave as real ones do.",REQ-020,,,OBJ-001,,FALSE,
+SOW-036,IN,Rests that lift off behave as real ones do.,REQ-020,,,OBJ-001,,FALSE,
+SOW-037,IN,Gaps behave as real ones do.,REQ-020,,,OBJ-001,,FALSE,
+SOW-038,IN,Friction behaves as it does in real supports.,REQ-020,,,OBJ-001,,FALSE,
+SOW-039,IN,Linear springs behave as real ones do.,REQ-020,,,OBJ-001,,FALSE,
+SOW-040,IN,Variable springs and constant-effort hangers behave as real ones do.,REQ-020,,,OBJ-001,,FALSE,
+SOW-041,IN,"Every kind of support acts along a direction the person chooses, inclined directions included.",REQ-020; CON-09,,,OBJ-001,,FALSE,
+SOW-042,IN,"A snubber restrains nothing in a case unless that case is marked as one in which snubbers act, and every result says, for each snubber and case, whether it acted.",REQ-021,,,OBJ-001,,TRUE,What a snubber restrains in a marked case is not stated; see OI-13.
+SOW-043,IN,"SWBPIPE can size a spring hanger from the solved loads and movements, and shows the load and travel that hardware must be selected for.",REQ-022,,,OBJ-001,,TRUE,Which cases and which criteria govern the sizing are not stated; see OI-09.
+SOW-044,IN,"Where a library holds hanger hardware, a selection can be made from it and placed in the model.",REQ-022,,,OBJ-001,,FALSE,
+SOW-045,IN,"SWBPIPE solves the model statically for every case the person asks for, and forms every combination asked for from those solves.",REQ-030,,,OBJ-001,,FALSE,
+SOW-046,IN,"A combination is formed only when every case in it solved. Otherwise it is not formed, and SWBPIPE says which case did not solve.",REQ-030,,,OBJ-001,,FALSE,
+SOW-047,IN,"Each solve ends in one of three outcomes, stated plainly: solved; solved, with a named warning; or not solved, with the reason and where in the model it lies.",REQ-031,,,OBJ-001,,FALSE,
+SOW-048,IN,"A result belongs to the model as it was when solved. After any change to the model, SWBPIPE does not present the old result as current.",REQ-032,,,OBJ-001,,FALSE,
+SOW-049,IN,"A model of 1,000 nodes with gaps, friction and lift-off among its supports is solved and its results are shown within 60 seconds of the person asking, on a MacBook Air with an Apple M3 and 16 GB of memory.",REQ-033; PRD 7,,,OBJ-009,,FALSE,
+SOW-050,IN,"SWBPIPE, with every process it starts, uses no more than 8 GiB of memory at any moment, from the request to solve until the last measurement is made.",REQ-033; PRD 7,,,OBJ-009,,FALSE,
+SOW-051,IN,"While the solve runs, a selection shows within 100 milliseconds and the 3D view draws a frame within 33.3 milliseconds as it is turned, each met by at least 95% of its measurements.",REQ-033; PRD 7,,,OBJ-009,,FALSE,
+SOW-052,IN,"After the solve, with the results open and one shown in colour on the 3D view, a selection shows within 100 milliseconds and a frame is drawn within 33.3 milliseconds, and a table of results is sorted, filtered or searched within one second, each met by at least 95% of its measurements.",REQ-033; PRD 7,,,OBJ-009,,FALSE,
+SOW-053,IN,"The model used for every REQ-033 measurement is an invented pipe rack of 1,000 nodes with bends, committed to the repository, in which under its loads some gaps close, some rests lift off and some friction supports slide; it is solved for one sustained case, two operating cases and the three differences between them.",PRD 7; REQ-033,,,OBJ-009,,TRUE,Not yet committed; see OI-06 and needed input NI-01.
+SOW-054,IN,"Each REQ-033 limit is measured as section 7 defines it: time from the request until every result asked for can be read in the tables and seen on the 3D model; memory as peak physical footprint; selection, frame and table operations each measured at least 100 times in each phase it applies to.",PRD 7,,,OBJ-009,,FALSE,
+SOW-055,OUT,"Models larger than 1,000 nodes as a goal of the first release.",REQ-033,,,,,FALSE,"Deferred: excluded from the first release only. The machine SWBPIPE is aimed at has 32 GB; that is stated as context, not as a limit."
+SOW-056,IN,"The same model, solved again with the same version of SWBPIPE, gives the same results.",REQ-034,,,OBJ-001,,TRUE,"Same machine or any machine, and identical or within a tolerance, is not stated; see OI-02."
+SOW-057,IN,"SWBPIPE keeps a history of the model's saved states and of the solves recorded against them, so that a person can always tell which model gave which result.",REQ-035,,,OBJ-001; OBJ-006,,FALSE,
+SOW-058,IN,"For each case and combination the person can read displacements and rotations, forces and moments in every member, stresses, and the load on every support, in tables that can be sorted, filtered and searched.",REQ-040,,,OBJ-001,,FALSE,
+SOW-059,IN,"The stresses are given as separate parts, each its own number: from pressure, the hoop, radial and longitudinal stress; from the forces and moments, the axial, bending, torsional and shear stress; the total longitudinal stress (the pressure and axial parts together); and the bending stress with the person's intensification factors applied as well as without. The axial part is taken from the forces without the pressure.",REQ-044,,,OBJ-001,,FALSE,
+SOW-060,IN,"Each stress part is given at both ends of every member and where it is greatest along the member, on the nominal section and on the section reduced by the corrosion allowance and mill tolerance the person entered, and says which.",REQ-044,,,OBJ-001,,TRUE,See OI-03 for members without a pipe section.
+SOW-061,OUT,An equivalent stress formed by SWBPIPE itself. (A rule pack can form one from the stress parts.),REQ-044,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-062,IN,"The results can be shown on the 3D model: the displaced shape, colour by a chosen quantity, and the loads on supports.",REQ-041,,,OBJ-001,,FALSE,
+SOW-063,IN,"Every number can be traced to the case, the member or node and the inputs it came from.",REQ-042,,,OBJ-001; OBJ-006,,FALSE,
+SOW-064,IN,Any table of results can be saved as a CSV file.,REQ-043,,,OBJ-001,,FALSE,
+SOW-065,IN,"The person can write, save and reuse a rule pack: named limits, the data they need, and expressions that test results against them. The results a rule pack can test include the stress parts and the other results.",REQ-050; REQ-044,,,OBJ-002,,FALSE,
+SOW-066,IN,"Rule expressions are unit-aware and can use arithmetic with powers and roots, conditions, minimum and maximum, interpolation and table lookup.",REQ-050,,,OBJ-002,,FALSE,
+SOW-067,IN,"Evaluating a rule pack can read nothing but the results and the data the pack names, and can change nothing.",REQ-050,,,OBJ-002,,FALSE,
+SOW-068,IN,SWBPIPE reports a rule's outcome only when every value the rule needs is present.,REQ-051,,,OBJ-002,,FALSE,
+SOW-069,IN,A model can be solved for mechanics without any rule pack.,REQ-051,,,OBJ-001,,FALSE,
+SOW-070,IN,"A rule's outcome reads as within or exceeding the person's limit, is labelled as the outcome of the person's rule pack by its name, and never as pass or fail or as compliance with a code.",REQ-052,,,OBJ-002; OBJ-011,,FALSE,
+SOW-071,OUT,"Shipping, reproducing or interpreting a published code or standard, including a rule pack that reproduces one.",REQ-053; PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-072,IN,Any example rule pack SWBPIPE provides uses invented rules.,REQ-053,,,OBJ-011,,FALSE,
+SOW-073,IN,The person can export a model as a CAEPIPE model batch file (MBF) so that it opens and solves in CAEPIPE.,REQ-060,,,OBJ-003,,TRUE,Which CAEPIPE version's format is not stated; see OI-04.
+SOW-074,IN,"What cannot be carried across to the MBF is listed for the person at export, by name.",REQ-060,,,OBJ-003,,FALSE,
+SOW-075,IN,"The person can import a CAEPIPE model batch file; what cannot be brought in is listed at import, by name, and the rest is imported.",REQ-061,,,OBJ-004,,TRUE,See OI-04.
+SOW-076,IN,"The person can import the results file CAEPIPE prints for a model (CSV) and see its displacements, support loads and member forces and moments beside SWBPIPE's own for the same nodes, members, supports and cases, with the difference between them.",REQ-063,,,OBJ-003,,TRUE,See OI-04.
+SOW-077,IN,What in an imported CAEPIPE results file cannot be read or matched is listed by name.,REQ-063,,,OBJ-003,,FALSE,
+SOW-078,OUT,Importing CAEPIPE's stresses (they are computed to a code chosen in CAEPIPE).,REQ-063,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-079,IN,Exchange covers everything a SWBPIPE model can express that CAEPIPE's format can hold.,REQ-064,,,OBJ-003; OBJ-004,,FALSE,
+SOW-080,IN,SWBPIPE records each export against the saved state of the model it was made from.,REQ-064; REQ-035,,,OBJ-003,,FALSE,
+SOW-081,IN,"When CAEPIPE results are imported, the person is shown which model state they are compared with; where SWBPIPE cannot establish that from the file, the person chooses, and the comparison says that they did.",REQ-064,,,OBJ-003,,FALSE,
+SOW-082,IN,"Imported results are the person's data: they stay in the project, the person may save, report or discuss them, and SWBPIPE itself sends them nowhere.",REQ-065,,,OBJ-003; OBJ-012,,FALSE,
+SOW-083,IN,SWBPIPE's public text says nothing about how CAEPIPE performs or how closely the two agree; it states file-format facts only.,REQ-062,,,OBJ-015,,FALSE,
+SOW-084,IN,"The assistant can do whatever the person can with what is open in SWBPIPE: read the model; add, change and delete anything in it; enter engineering data; work through the setup step; define and mark cases; solve; size and select hangers; read results; read, write and evaluate rule packs; and use libraries.",REQ-070,,,OBJ-005,,FALSE,
+SOW-085,IN,"The assistant acts directly, without waiting for approval of each change.",REQ-070,,,OBJ-005,,FALSE,
+SOW-086,IN,Every change the assistant makes is recorded as the assistant's and is shown to the person.,REQ-071,,,OBJ-005,,FALSE,
+SOW-087,IN,"Every change the assistant makes can be undone, singly or as the whole of what it did in answer to one request.",REQ-071,,,OBJ-005,,FALSE,
+SOW-088,IN,A value the assistant entered stays marked as entered by the assistant until the person changes or confirms it.,REQ-071,,,OBJ-005; OBJ-011,,FALSE,
+SOW-089,IN,"The person can stop the assistant at any moment, and what it had completed up to then stands and is shown.",REQ-072,,,OBJ-005,,FALSE,
+SOW-090,IN,"The assistant runs on a model provider the person chooses and configures, among those the chosen harness supports.",REQ-073; REQ-078,,,OBJ-005,,FALSE,
+SOW-091,IN,The person's key for the model provider is held by the operating system's keychain and never by the assistant.,REQ-073,,,OBJ-012,,TRUE,Not yet shown for any of the three harnesses (pull request 723); see OI-10.
+SOW-092,IN,Nothing leaves the machine except to the chosen model provider; the assistant has no network access but its provider.,REQ-073; REQ-074,,,OBJ-012,,TRUE,See OI-10.
+SOW-093,IN,"The assistant can reach nothing on the machine but what the person has open in SWBPIPE (the model, its results, and the rule packs and libraries the person has opened); it has no shell and no file access of its own.",REQ-074,,,OBJ-012,,TRUE,See OI-10.
+SOW-094,IN,"When the assistant's session ends for any reason, the person is told why, in words, and the model is left consistent.",REQ-075,,,OBJ-005,,FALSE,
+SOW-095,IN,"Acts on files stay with the person: opening, importing, saving, exporting and deleting a file of any kind. What the assistant changed reaches a file the person keeps only when the person saves it.",REQ-076,,,OBJ-005; OBJ-012,,FALSE,
+SOW-096,IN,Unsaved work held for crash recovery includes the assistant's.,REQ-076; REQ-081,,,OBJ-005,,FALSE,
+SOW-097,IN,"The assistant can explain the model and its results to the person in words, naming the cases, members and values it refers to.",REQ-077,,,OBJ-005,,FALSE,
+SOW-098,IN,"In the first release the assistant can run on each of the three harnesses the Chirality Engine offers (Codex, Claude Code and Antigravity), and every requirement of PRD 4.8 holds whichever is chosen.",REQ-078,,,OBJ-005,,TRUE,See OI-10.
+SOW-099,IN,The person chooses which harness to use and can change that choice; only the chosen one need be present on the machine.,REQ-078,,,OBJ-005,,FALSE,
+SOW-100,IN,"Where the person chooses a harness, SWBPIPE shows which model providers it supports.",REQ-078,,,OBJ-005,,FALSE,
+SOW-101,IN,The assistant's harness comes from the Chirality Engine. SWBPIPE supplies the tools the assistant uses on a model and decides what it may reach; the Engine supplies the rest.,CON-06,,,OBJ-005; OBJ-012,,FALSE,
+SOW-102,TBD,"How a harness comes to be present on the person's machine, and whether SWBPIPE, the Engine or the person installs it.",REQ-078; CON-06,,,,,TRUE,The PRD is silent. Pull request 723 left it to the decomposition under CON-06. See OI-05.
+SOW-103,IN,A project is a file the person saves where they choose.,REQ-080,,,OBJ-001,,TRUE,What the file holds beside the model is not stated; see OI-15.
+SOW-104,IN,"Apart from what the assistant sends to the person's model provider, nothing of a project leaves the person's machine, and SWBPIPE collects no telemetry.",REQ-080,,,OBJ-012,,FALSE,
+SOW-105,IN,SWBPIPE recovers unsaved work after a crash.,REQ-081,,,OBJ-001,,FALSE,
+SOW-106,IN,SWBPIPE keeps a backup when it overwrites a file.,REQ-081,,,OBJ-001,,FALSE,
+SOW-107,IN,"The person can produce a report of the model, the cases, the results and the rule outcomes, as a PDF to print or send, and choose what goes in it.",REQ-082; PRD 3,,,OBJ-006,,FALSE,
+SOW-108,IN,"The report identifies the SWBPIPE version, the model and the solve it reports, so that a reviewer can tie it to one exact result, and states that it is not a statement of code compliance.",REQ-082,,,OBJ-006; OBJ-011,,FALSE,
+SOW-109,OUT,"Dynamic analysis in the first release, including modal and response-spectrum analysis (they come later).",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. CON-02: reference packages for dynamic analysis wait with it.
+SOW-110,OUT,A multi-user or cloud product; accounts.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-111,OUT,Local shell or solid finite-element analysis.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-112,OUT,"Fabrication, inspection or testing records.",PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-113,OUT,"Buried pipe, jacketed pipe and non-metallic pipe.",PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-114,OUT,Slug flow and other transient loads.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-115,OUT,Fatigue cycle counting.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-116,OUT,The flexibility of nozzles.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-117,OUT,"Mitre bends, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-118,OUT,"Comparing two states of a model side by side, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. The history of states (REQ-035) is in.
+SOW-119,OUT,"A handoff package, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-120,OUT,"PCF export and review-geometry export, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-121,OUT,"Handing off to local finite-element analysis, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-122,OUT,"Checking a route against clearances, slopes and corridors, in the first release.",PRD 5,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-123,OUT,Opening files written by the stopped line.,PRD 5,,,,,FALSE,Excluded outright: the PRD names no later release. 
+SOW-124,IN,"The frame solver of the stopped line, on its exact pressure route, is retained or lightly refactored, not rewritten.",CON-01,,,OBJ-008,,TRUE,Where it is at a47e75ffc9: structure signal S-05. See OI-07.
+SOW-125,IN,"The solver's results after the rebuild agree with its recorded results under CON-01's agreement test, and every change to the solver is held to that test.",CON-01,,,OBJ-008,,TRUE,"Recorded results are not yet in the repository; see OI-18. Recorded results: those the stopped line gives at a47e75ffc9, in its default (sparse) solver mode, for every load case it solved of the models CON-02 carries over. Agreement: the case still solves; every value REQ-040 or REQ-044 asks for is given; every support that can change state ends in the same state; each value within 1e-8 of the largest recorded magnitude of its kind in the case plus 1e-12 m, 1e-12 rad, 1e-4 N, 1e-4 N·m or 0.1 Pa. Cases with a recorded reciprocal condition estimate below 1.5e-8 are held to all but the numerical part. Combinations are not part of the test. A requirement that changes what is computed, or overturns a refusal (CON-09), releases that recorded result."
+SOW-126,IN,"The reference packages, whose expected values were produced without product code, and the benchmark models carry over where they bear on a requirement of the PRD. Those for dynamic analysis wait with it. Those that exist only to test the pressure-free route or machinery CON-03 excludes do not carry.",CON-02,,,OBJ-007,,TRUE,Where they are at a47e75ffc9: structure signal S-06. Which ones carry is work to do; see OI-08 and NI-04.
+SOW-127,IN,An expected value changes only on independent grounds.,CON-02,,,OBJ-007,,FALSE,
+SOW-128,IN,Solver results are shown against independent references and worked calculations (the reference packages and the benchmark models); that is the standard of numerical demonstration.,CON-03; PRD 7,,,OBJ-007,,FALSE,
+SOW-129,OUT,Machinery that certifies results beyond agreement with independent references and worked calculations.,CON-03,,,,,TRUE,Excluded outright: the PRD names no later release. See OI-07 for such machinery inside the kept solver.
+SOW-130,IN,Every change passes a check that runs the tests it bears on before it merges.,CON-04,,,OBJ-013,,FALSE,Enabling-foundation work is proposed at group 2 (DL-04).
+SOW-131,IN,Generated files are checked against their generators; nothing is kept correct by hand.,CON-04,,,OBJ-013,,FALSE,
+SOW-132,IN,No protected standards content and no user's private data enter the repository.,CON-05,,,OBJ-015,,FALSE,
+SOW-133,IN,"Nothing that evaluates CAEPIPE is committed, and any comparison with CAEPIPE's results stays private.",CON-05; PRD 7,,,OBJ-015,,TRUE,See OI-11.
+SOW-134,IN,"The rebuild happens in this repository, beside the stopped line's code; that code is not edited where it stands.",CON-07,,,,,FALSE,
+SOW-135,IN,"What is kept of the stopped line is moved into the new structure, keeping its history, and is changed only there.",CON-07,,,OBJ-008,,TRUE,See OI-12 on what may be kept besides the solver and the expected values.
+SOW-136,IN,What is left of the stopped line is removed when nothing new depends on it.,CON-07,,,,,FALSE,
+SOW-137,IN,SWBPIPE runs on macOS 15 or later on Apple silicon.,CON-08,,,OBJ-014,,FALSE,
+SOW-138,OUT,"Windows, in the first release (Windows follows the first release).",CON-08,,,,,FALSE,Deferred: excluded from the first release only. 
+SOW-139,IN,How the first release is built must not make Windows harder.,CON-08,,,OBJ-014,,FALSE,
+SOW-140,IN,"Where the stopped line refused something a requirement asks for, the requirement stands and the refusal is work to do. None of the stopped line's limitations carries over; a limitation of the rebuilt product is decided by the owner and stated in the PRD.",CON-09,,,,,FALSE,
+SOW-141,IN,"Each requirement is shown by using the product, in the real application window, on a model built for the purpose.",PRD 7,,,OBJ-001; OBJ-002; OBJ-003; OBJ-004; OBJ-005; OBJ-006,,FALSE,
+SOW-142,IN,Exchange is shown by round trip through CAEPIPE's file format.,PRD 7,,,OBJ-003; OBJ-004,,FALSE,
+SOW-143,IN,"Importing CAEPIPE results is shown on result files the owner holds from earlier validation, which stay private, and on invented files of the same layout, which can be committed.",PRD 7,,,OBJ-003,,FALSE,Needed input NI-02.
+SOW-144,IN,One set of criteria for scoring the interface is written down before either reviewer scores.,PRD 7,,,OBJ-010,,FALSE,
+SOW-145,IN,"Before the owner is asked whether the product is fit to use, two independent reviewers score the interface against those criteria from 1 (novice) to 5 (professional grade), and each criterion must reach 4 from both.",PRD 7,,,OBJ-010,,TRUE,Who the reviewers are is not stated; see OI-17.
+SOW-146,IN,"The owner works a real system through activities A to E and the report, and says whether the product is fit to use.",PRD 7; PRD 3,,,OBJ-010,,FALSE,The work is to make that trial possible; the yes or no is the owner's verdict (AGENTS.md).
+SOW-147,IN,The first release is a signed macOS application for the owner's own use.,PRD 9,,,OBJ-014,,TRUE,"Signing credentials, publishing any release and its licence are the owner's. Whether signed includes notarization is not stated; see OI-16."
+SOW-148,IN,The first release has a user guide.,PRD 9,,,OBJ-014,,FALSE,
+SOW-149,IN,"The first release has notes on the theory it implements, so that anyone can read how a number was computed.",PRD 9; PRD 1,,,OBJ-007; OBJ-014,,FALSE,
