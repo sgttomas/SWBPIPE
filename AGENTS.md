@@ -248,20 +248,22 @@ Use plain prose with spaced identifiers in messages to other agents.
 ## The selected Library and methods
 
 Use the selected Chirality Library (the Library) revision: commit
-`2f1043d151ce6357df45dbc66b8512ef7c06ca4e` of
+`2431c57f946134dd93f19ae9a32696e46fc7634b` of
 `https://github.com/sgttomas/chirality-library`, tree
-`f68c22063e98b8c2bf94eb4125237ab9aac217c2`. It is that repository's `main`
-after its pull request 68, 26 commits after tag `library-v3.6.1`, and is not a
-tagged edition. The owner chose to begin the rebuild's reverse-engineering
-step on a pinned commit and not to wait for an edition. Read it from
-`~/dev/chirality-library-releases/library-main-2f1043d151ce` on the shared
+`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is that repository's `main`
+after its pull request 70, 33 commits after tag `library-v3.6.1`, and is not a
+tagged edition. The owner chose it on 2026-12-06 for the decomposition and
+the project setup: "Move SWBPIPE to 2431c57f". Read it from
+`~/dev/chirality-library-releases/library-main-2431c57f9461` on the shared
 development host, which is an extract of that commit, or from a checkout of
 that commit elsewhere; do not read another revision as this one. Changing the
 selection is a deliberate SWBPIPE change.
 
-The stopped line was worked under edition 3.4.0 (tag `library-v3.4.0`, commit
-`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`), and its records cite that
-edition. Read that edition only to understand such a record.
+Two earlier selections are read only to understand a record that cites them.
+The accepted PRD and its revision were written under commit
+`2f1043d151ce6357df45dbc66b8512ef7c06ca4e` (pull requests 717 and 719). The
+stopped line was worked under edition 3.4.0 (tag `library-v3.4.0`, commit
+`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`).
 
 Use the Library's `workflows/index.json` to select methods, and
 `workflows/create-workflow/WORKFLOW.md` before creating/revising a reusable
