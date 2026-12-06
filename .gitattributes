@@ -17,3 +17,7 @@ validation/platform/windows_runner_startup_probe/fixtures/*.json -text
 # Owner-supplied validation references are bound by SHA-256 in their README
 # and in validation/qualification/capability_inventory.json.
 docs/references/validation-programme/*_plan.md -text
+
+# The accepted PRD is pinned by SHA-256 (docs/PRD.sha256, checked by tools/ci/repository_checks.py).
+docs/PRD.md -text
+docs/PRD.sha256 -text
