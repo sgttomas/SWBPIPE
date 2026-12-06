@@ -14,8 +14,8 @@ the check and delete the instruction.
 
 ## How the work is organised
 
-The accepted decomposition of `docs/PRD.md` names the packages and
-deliverables. Each deliverable has a locality,
+This section applies once a decomposition of `docs/PRD.md` has been accepted.
+It names the packages and deliverables. Each deliverable has a locality,
 `execution/PKG-nn/DEL-nn-nn/`, holding its scope of work (`ScopeOfWork.md`:
 what the part must achieve and what would show it adequate) and its needs and
 code paths (`deliverable.yaml`). The scope leads: where code and scope
@@ -69,8 +69,9 @@ Edition 3.7.0 of `https://github.com/sgttomas/chirality-library`: tag
 `library-v3.7.0`, commit `b2f43faa59c420531867e37a5156da0e99ea39f7`, archive
 SHA-256 `c524ed9a08a0bbbdec492feacd5314579495f052fc110b910656e7ccfa4062be`.
 Read it from `~/dev/chirality-library-releases/library-v3.7.0` on the shared
-development host, or from a checkout of that tag elsewhere. Select methods from its `workflows/index.json`. Its own grants and work
-locations do not transfer here.
+development host, or from a checkout of that tag elsewhere. Select methods
+from its `workflows/index.json`. Its own grants and work locations do not
+transfer here.
 
 ## Verification
 
@@ -83,13 +84,15 @@ value is never changed to make a comparison pass.
 
 ## Standing Git grant
 
-In `sgttomas/SWBPIPE`, agents may commit, push, and open and merge pull
-requests within authorised work, once the review is done and `harness` is
-green on the exact head. The Agent 0 of the session that opened a pull request
-merges it. An agent under assignment reports its pull request ready, with the
-reviewed head, and waits. Branches carry the authoring agent's prefix and merge with a merge
-commit. Not granted: force pushes, history rewrites, protection bypasses,
-changes to settings or permissions, and releases.
+In `sgttomas/SWBPIPE`, agents may commit, push and open pull requests within
+authorised work, and merge them once the review is done and `harness` is green
+on the exact head. The Agent 0 of the session that opened a pull request
+merges it, or the current Agent 0 if that session has ended. An agent under
+assignment reports its pull request ready, with the reviewed head, and waits.
+A pull request under a hold or awaiting a reserved choice does not merge, nor
+does one built on it. Branches carry the authoring agent's prefix and merge
+with a merge commit. Not granted: force pushes, history rewrites, protection
+bypasses, changes to settings or permissions, and releases.
 
 A failing `main` comes first. Before merging, read the open `nightly` issues
 and the latest runs of `main`; if either shows a failure, repair or revert it
@@ -97,15 +100,20 @@ before anything else merges.
 
 ## The owner's
 
-Publishing a release; acceptance and issuance; licence, legal and professional
-sign-off; spending money; credentials; repository settings and protections;
-changes to the PRD; and the verdict on the product. Completed work, checks,
-reviews and merges never imply acceptance.
+Publishing a release; acceptance and issuance; a change to an issued or
+protected baseline; accepting a risk; placing or lifting a hold; licence,
+legal and professional sign-off; spending money; credentials; repository
+settings and protections; changes to the PRD; and the verdict on the product.
+`docs/RELEASE_TARGET_v1.0.md` ("Reserved to the owner") lists further
+reservations that still stand. Completed work, checks, reviews and merges
+never imply acceptance.
 
-HELP_HUMAN may replace scope and acceptance wording once an independent review
-has examined the exact old and new text, and may settle a matter of precision
-or detail by a practical resolution within normal engineering practice,
-recording it in the governing scope.
+HELP_HUMAN may replace scope, design and acceptance wording once an
+independent review has examined the exact old and new text and HELP_HUMAN is
+clear in the matter. It may settle a matter of precision or detail that cannot
+otherwise be resolved, by a practical resolution within normative engineering
+practice, recording the resolution and its reason in the governing scope.
+Neither changes a reserved choice or a boundary.
 
 ## Boundaries
 
@@ -122,5 +130,7 @@ recording it in the governing scope.
 The work, and the pull request that records it: what changed, why, what was
 checked and what remains open. No receipts, run records, status files or
 handoff notes; a decision edits the text it governs. Accepted evidence and
-frozen snapshots are never rewritten. When work is merged or abandoned, remove
-your scratch, worktrees and branches, and those of the agents you delegated.
+frozen snapshots are never rewritten. Agents save no memories. When work is
+merged or abandoned, remove your scratch, worktrees and branches, and those of
+the agents you delegated, unless an open review, a named consumer or the owner
+still needs them; check first for uncommitted work.
