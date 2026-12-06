@@ -245,20 +245,21 @@ above still governs the review of each change.
 
 ## The selected Library and methods
 
-Use the selected Chirality Library (the Library) revision: commit
-`2431c57f946134dd93f19ae9a32696e46fc7634b` of
-`https://github.com/sgttomas/chirality-library`, tree
-`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is the merge of that
-repository's pull request 70, 33 commits after tag `library-v3.6.1`, and is
-not a tagged edition. Read it from
-`~/dev/chirality-library-releases/library-main-2431c57f9461` on the shared
-development host, which is an extract of that commit, or from a checkout of
-that commit elsewhere; do not read another revision as this one. Changing the
+Use the selected Chirality Library (the Library) edition: 3.7.0, tag
+`library-v3.7.0` of `https://github.com/sgttomas/chirality-library`, commit
+`b2f43faa59c420531867e37a5156da0e99ea39f7`, tree
+`ee1df965dea764737532c07b76f9ee5330df2552`. Its release archive is
+`chirality-library-3.7.0-source.tar`, SHA-256
+`c524ed9a08a0bbbdec492feacd5314579495f052fc110b910656e7ccfa4062be`. Read it
+from `~/dev/chirality-library-releases/library-v3.7.0` on the shared
+development host, which is an extract of that archive, or from a checkout of
+that tag elsewhere; do not read another revision as this one. Changing the
 selection is a deliberate SWBPIPE change.
 
-A record cites the selection it was made under. Earlier selections are commit
-`2f1043d151ce6357df45dbc66b8512ef7c06ca4e`, under which the PRD was first
-written, and edition 3.4.0 (tag `library-v3.4.0`, commit
+A record cites the selection it was made under. Earlier selections are
+commits `2f1043d151ce6357df45dbc66b8512ef7c06ca4e` and
+`2431c57f946134dd93f19ae9a32696e46fc7634b`, under which the PRD was written
+and revised, and edition 3.4.0 (tag `library-v3.4.0`, commit
 `1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`), under which the stopped line was
 worked. Read an earlier selection only to understand a record that cites it.
 
