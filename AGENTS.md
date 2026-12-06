@@ -24,16 +24,20 @@ release target, its decomposition and its localities under `execution/`. That
 line's PRD is in Git at that commit.
 
 The rebuild follows the Chirality Library's method: the decomposition of the
-PRD, then project setup, then the build. Each stage starts on the owner's
-word and is worked in its own pull requests. Where the rebuild stands is found
-from those pull requests and from `main`, not from this file. Project setup
-writes the rebuild's posture and working rules and replaces this file's
-account of how work is done. Until it has:
+PRD, then project setup with its development environment, then the build.
+Each stage starts on the owner's word and is worked in its own pull requests.
+Where the rebuild stands is found from those pull requests and from `main`,
+not from this file.
+
+This file is written for the phase the project is in. The phase now is
+preparation: everything before the build. When setup and the development
+environment are complete and the build is about to begin, this file is
+rewritten for that phase, with its posture and working rules. Until then:
 
 - No product work starts or merges: no feature, change of product behaviour,
   cleanup, refactor or scope change. What may change is governing text that
-  would otherwise mislead, the repair of a failing `main`, and whatever the
-  owner directs.
+  would otherwise mislead, the repair of a failing `main`, the work of a
+  stage the owner has started, and whatever else the owner directs.
 - The stopped line's documents are read, with its code and its reference
   data, as evidence of what was built and why. They are
   `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
