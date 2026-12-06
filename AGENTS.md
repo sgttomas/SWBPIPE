@@ -112,7 +112,8 @@ Before a pull request merges, its author uses the product the way the change
 bears on, at the head commit, and records in the pull request what was run and
 what it showed. For a change to numerical meaning, reference data,
 persistence, permissions or export controls, or a destructive operation, the
-reviewer runs the decisive comparison itself at the reviewed head. An expected
+author adds a targeted regression check and the reviewer runs the decisive
+comparison itself at the reviewed head. An expected
 value is never changed to make a comparison pass.
 
 ## Standing Git grant
@@ -120,19 +121,23 @@ value is never changed to make a comparison pass.
 In `sgttomas/SWBPIPE`, agents may commit, push and open pull requests within
 authorised work, and merge them once the review is done and `harness` is green
 on the exact head. The Agent 0 of the session that opened a pull request
-merges it, or the current Agent 0 if that session has ended. Agent 0 may arm
+merges it, or the current Agent 0 if that session has ended; an agent that
+holds the project alone with the owner merges as Agent 0. Agent 0 may arm
 GitHub auto-merge instead: only after the review is done and the last push is
-made, against the reviewed head, and it disarms before any further push and
-when `main` fails. An agent under assignment reports its pull request ready,
-with the reviewed head, and waits. A pull request under a hold or awaiting a
+made, against the reviewed head, and it disarms before any further push. It
+does not arm a pull request that overlaps another open one in a numerical,
+storage or permission module. An agent under assignment reports its pull
+request ready, with the reviewed head, and waits. A pull request under a hold or awaiting a
 reserved choice does not merge, nor does one built on it. Branches carry the
 authoring agent's prefix unless the owner says otherwise, and merge with a
-merge commit unless the pull request chooses otherwise. Not granted: force pushes, history rewrites, protection
-bypasses, changes to settings or permissions, and releases.
+merge commit unless the pull request chooses otherwise. Not granted: force
+pushes, history rewrites, protection bypasses, changes to settings or
+permissions, and releases.
 
-A failing `main` comes first. Before merging, read the open `nightly` issues
-and the latest runs of `main`; if either shows a failure, repair or revert it
-before anything else merges.
+A failing `main` comes first. Before merging or arming, read the open
+`nightly` issues and the latest runs of `main`; if either shows a failure,
+disarm every armed pull request and repair or revert it before anything else
+merges or is armed.
 
 ## The owner's
 
@@ -148,9 +153,9 @@ HELP_HUMAN may edit acceptance-criterion wording that must change only to
 describe consequences of decisions the owner has already made, with every
 protected fact unchanged. It may also replace scope, design and acceptance
 wording as it recommends, without asking first, once an independent review has
-examined the exact old and new text and HELP_HUMAN is clear in the matter. It
-may settle a matter of precision or detail that cannot
-otherwise be resolved, by a practical resolution within normative engineering
+examined the exact old and new text and HELP_HUMAN is clear in the matter; the
+pull request quotes the old and new text and the review. It may settle a
+matter of precision or detail that cannot otherwise be resolved, by a practical resolution within normative engineering
 practice, recording the resolution and its reason in the governing scope.
 None of these changes a reserved choice or a boundary.
 
