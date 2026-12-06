@@ -124,10 +124,9 @@ on the exact head. The Agent 0 of the session that opened a pull request
 merges it, or the current Agent 0 if that session has ended; an agent that
 holds the project alone with the owner merges as Agent 0. Agent 0 may arm
 GitHub auto-merge instead: only after the review is done and the last push is
-made, against the reviewed head, and it disarms before any further push. It
-does not arm a pull request that overlaps another open one in a numerical,
-storage or permission module. An agent under assignment reports its pull
-request ready, with the reviewed head, and waits. A pull request under a hold or awaiting a
+made, against the reviewed head, and it disarms before any further push. An
+agent under assignment reports its pull request ready, with the reviewed head,
+and waits. A pull request under a hold or awaiting a
 reserved choice does not merge, nor does one built on it. Branches carry the
 authoring agent's prefix unless the owner says otherwise, and merge with a
 merge commit unless the pull request chooses otherwise. Not granted: force
@@ -138,6 +137,13 @@ A failing `main` comes first. Before merging or arming, read the open
 `nightly` issues and the latest runs of `main`; if either shows a failure,
 disarm every armed pull request and repair or revert it before anything else
 merges or is armed.
+
+Where a change merged to `main` since a pull request's base touched the same
+numerical, storage or permission module, the pull request takes `main`, and
+its independent reviewer runs the decisive comparison again on the new head
+before it merges. Open pull requests that overlap in this way merge in turn:
+the later one stays unarmed until the earlier has landed and that comparison
+has been repeated.
 
 ## The owner's
 
