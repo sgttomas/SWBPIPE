@@ -98,10 +98,10 @@ hold or required check, and does not replace independent review.
 
 ## The selected Library and methods
 
-Edition 3.7.0 of `https://github.com/sgttomas/chirality-library`: tag
-`library-v3.7.0`, commit `b2f43faa59c420531867e37a5156da0e99ea39f7`, archive
-SHA-256 `c524ed9a08a0bbbdec492feacd5314579495f052fc110b910656e7ccfa4062be`.
-Read it from `~/dev/chirality-library-releases/library-v3.7.0` on the shared
+Edition 3.8.0 of `https://github.com/sgttomas/chirality-library`: tag
+`library-v3.8.0`, commit `535a3b299f499eb42656f482530d97f18b4eafb2`, archive
+SHA-256 `2534577f35b5d8ceb78ed9c069ec287c31ccd137f4a20e5446754688b3b41e28`.
+Read it from `~/dev/chirality-library-releases/library-v3.8.0` on the shared
 development host, or from a checkout of that tag elsewhere. Select methods
 from its `workflows/index.json`. Its own grants and work locations do not
 transfer here.
