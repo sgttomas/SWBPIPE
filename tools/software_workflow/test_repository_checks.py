@@ -275,6 +275,8 @@ def test_a_prd_change_with_its_pin_updated_passes(repo):
 @pytest.mark.parametrize('pinned', [
     pin().upper().replace(b'DOCS/PRD.MD', b'docs/PRD.md'),  # shasum writes lower-case hex
     pin().rstrip(b'\n'),
+    pin().replace(b'\n', b'\r\n'),
+    pin() + b'\n',
     pin() + pin(),
     pin().replace(b'  ', b' '),
     pin().replace(b'  ', b' *'),

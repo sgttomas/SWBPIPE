@@ -83,13 +83,16 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   without `execution/`, as before.
 
 **A failing `main` comes first.** On a pull request, on either route, the last
-step of the first job (`tools/ci/main_first.py`) asks GitHub, when it runs, for
-the repository's open issues labelled `nightly` (`main-watch.yml` opens one when
-a run of `main` fails). If any is open, it reads the pull request's labels and
-fails unless they include `repairs-main`, naming each open issue. Both are read
-live, so re-running the job after the issue is closed or the repair is labelled
-takes effect without a new push. A query that fails or cannot be read fails the
-step as unavailable; it is never taken for "no open issue". The job alone
+step of the first job (`tools/ci/main_first.py`) asks GitHub one question when
+it runs: how many issues labelled `nightly` are open (`main-watch.yml` opens one
+when a run of `main` fails), which they are, and which labels the pull request
+carries. The count is GitHub's and covers issues only, so any open issue blocks
+however many there are. If any is open, the step fails unless the labels include
+`repairs-main`, naming the open issues. The answer is read live, so re-running
+the job (not the final `harness` job alone) after the issue is closed or the
+repair is labelled takes effect without a new push. A question that fails, or an
+answer that cannot be read or does not add up, fails the step as unavailable; it
+is never taken for "no open issue". The job alone
 holds `issues: read` and `pull-requests: read`, and the token reaches the step
 only through its environment. It does not run on a push, a queue group or a
 dispatch. It catches a merge made without noticing that `main` is failing; it
