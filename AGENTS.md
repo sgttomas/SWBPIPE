@@ -13,80 +13,63 @@ metadata:
 This repository owns SWBPIPE. Preserve commitments, numerical references,
 source meaning and unrelated work.
 
-Read "Present state" first. Development toward the v1.0 release target has
-stopped, and the opening duty in `docs/RELEASE_TARGET_v1.0.md` does not apply.
-The product is defined by `docs/PRD.md`.
+Read "The rebuild" first. The product is defined by `docs/PRD.md`.
 
-## Present state: rebuilding from an accepted PRD
+## The rebuild
 
-Development toward the v1.0 release target stopped at commit
-`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, by the owner's decision of
-2026-12-04: "This is the high water mark for development along this 'branch'
-(pun intended)." Later commits on `main` are limited to what the list below
-allows.
+SWBPIPE is being rebuilt from `docs/PRD.md`, the PRD the owner accepted. The
+repository also holds the line of development that stopped at commit
+`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`: its code, its reference data, its
+release target, its decomposition and its localities under `execution/`. That
+line's PRD is in Git at that commit.
 
-The owner is taking SWBPIPE apart and rebuilding it from a newly authored PRD:
-"tearing this project down to parts and rebuilding from a new PRD." That PRD
-is `docs/PRD.md`. The owner and Agent 0 wrote it together, and the owner
-accepted it on 2026-12-04 (pull request 717, which quotes the owner's
-direction and acceptance). It is the basis for the rebuild. The stopped
-line's PRD is in Git at the commit above.
+The rebuild follows the Chirality Library's method: the decomposition of the
+PRD, then project setup, then the build. Each stage starts on the owner's
+word and is worked in its own pull requests. Where the rebuild stands is found
+from those pull requests and from `main`, not from this file. Project setup
+writes the rebuild's posture and working rules and replaces this file's
+account of how work is done. Until it has:
 
-What comes next is the decomposition of that PRD under the Chirality Library's
-method, then project setup. By the owner's decision the decomposition waits
-for the results of the Chirality Engine's own rebuild, from which SWBPIPE
-takes the agent a person uses inside the product.
-
-Until the decomposition is accepted:
-
-- No product work starts or merges: no feature, change of product behaviour,
-  cleanup, refactor or scope change. The removal of vestigial routes begun in
-  pull requests 703 and 712 stops where it is.
-- What may still change is governing text that would otherwise misstate the
-  project's state, the repair of a failing `main`, and whatever the owner
-  directs. Agent 0 may read and run the stopped line's code to answer the
-  PRD's open questions; nothing from that is merged.
-- `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
-  decomposition and the localities under `execution/` describe the line that
-  stopped. No one works toward them. The owner said of the release target:
-  "it's rewritten with the PRD (but would serve as inspiration for the new
-  target)." They are read, with the code and the reference data, as evidence
-  of what was built and why. The same holds for `README.md` and every
-  document under `docs/` other than `docs/PRD.md`: where one states a goal,
-  a requirement, a commitment or an authority as current, it is the stopped
-  line's. Where one of them, or a section of this file below, cites
-  `docs/PRD.md` by section number or as the authority for a commitment, it
-  means the stopped line's PRD at the commit above, unless it says that it
-  means the accepted PRD.
+- The stopped line is not developed: no feature, change of product behaviour,
+  cleanup, refactor or scope change. It changes only to repair a failing
+  `main` or as the owner directs. Its code may be read and run for a stage of
+  the rebuild, such as the decomposition and its examinations; nothing from
+  that is merged as product work.
+- The stopped line's documents are read, with its code and its reference
+  data, as evidence of what was built and why. They are
+  `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
+  decomposition and the localities under `execution/`, `README.md` and every
+  document under `docs/` other than `docs/PRD.md`. No one works toward them.
+  Where one states a goal, a requirement, a commitment or an authority as
+  current, it is the stopped line's. Where one of them, or a section of this
+  file below, cites `docs/PRD.md` by section number or as the authority for a
+  commitment, it means the stopped line's PRD, unless it says that it means
+  the accepted PRD.
 - No posture is selected, and the owner's grant for finishing toward v1.0 has
-  no object while that target is withdrawn. Where this file speaks of the
-  posture or its grant, none is in force, and what it would have let an agent
-  decide is the owner's. The standing delegations to HELP_HUMAN stay as
-  written and apply only to a change this list allows. Where a scope or
-  release text records a decision made under the
-  grant in `AGENTS.md` ("Posture for this phase"), that is the section this
-  one replaced; its text is in Git at the commit above.
-- These stay the owner's, as they were: publishing a release; licence, legal
-  and professional sign-off; spending money; credentials; repository
-  protections and settings; acceptance, issuance and release; and the verdict
-  on the product. Agents do not amend `docs/PRD.md`. A change to it is
-  written with the owner, independently examined, and accepted by the owner
-  on the exact changed text. The release target's
-  section "Reserved to the owner" still states what is reserved, though the
-  target is not in force.
-- No one writes an account of the old line's state for the rebuild to read.
-  The owner: "what we want is the future version of yourself to discover
-  through searching and understanding what has to be transferred." What the
-  rebuild carries over is found by reading the code, the reference data and
-  Git at the commit above, under the Library's method.
+  no object. Where this file speaks of the posture or its grant, none is in
+  force, and what it would have let an agent decide is the owner's. The
+  standing delegations to HELP_HUMAN stay as written and apply only to a
+  change this list allows. Where a scope or release text records a decision
+  made under the grant in `AGENTS.md` ("Posture for this phase"), that
+  section's text is in Git at the commit above.
+- These stay the owner's: publishing a release; licence, legal and
+  professional sign-off; spending money; credentials; repository protections
+  and settings; acceptance, issuance and release; and the verdict on the
+  product. The release target's section "Reserved to the owner" still states
+  what is reserved, though the target is not in force.
+- Agents do not amend `docs/PRD.md`. A change to it is written with the
+  owner, independently examined, and accepted by the owner on the exact
+  changed text.
+- No one writes an account of the stopped line's state for the rebuild to
+  read. What the rebuild carries over is found by reading the code, the
+  reference data and Git at the commit above, under the Library's method.
 - The private CAEPIPE evaluation ([Hard boundaries](#hard-boundaries)) cannot
   be produced again. No agent moves, prunes or deletes anything in the private
   exchange folder, whatever a cleanup rule elsewhere in this file says.
 
-The rest of this file describes how the stopped line was worked. It stays as
-the account of the repository as it is, and it governs the little that may
-still change. A posture and working rules for the rebuild are written with
-the project setup that follows the decomposition.
+The rest of this file describes how the stopped line was worked. It is the
+account of the repository as it is, and it governs the changes this list
+allows.
 
 ## How the work is organised
 
@@ -250,20 +233,19 @@ Use plain prose with spaced identifiers in messages to other agents.
 Use the selected Chirality Library (the Library) revision: commit
 `2431c57f946134dd93f19ae9a32696e46fc7634b` of
 `https://github.com/sgttomas/chirality-library`, tree
-`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is that repository's `main`
-after its pull request 70, 33 commits after tag `library-v3.6.1`, and is not a
-tagged edition. The owner chose it on 2026-12-06 for the decomposition and
-the project setup: "Move SWBPIPE to 2431c57f". Read it from
+`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is the merge of that
+repository's pull request 70, 33 commits after tag `library-v3.6.1`, and is
+not a tagged edition. Read it from
 `~/dev/chirality-library-releases/library-main-2431c57f9461` on the shared
 development host, which is an extract of that commit, or from a checkout of
 that commit elsewhere; do not read another revision as this one. Changing the
 selection is a deliberate SWBPIPE change.
 
-Two earlier selections are read only to understand a record that cites them.
-The accepted PRD and its revision were written under commit
-`2f1043d151ce6357df45dbc66b8512ef7c06ca4e` (pull requests 717 and 719). The
-stopped line was worked under edition 3.4.0 (tag `library-v3.4.0`, commit
-`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`).
+A record cites the selection it was made under. Earlier selections are commit
+`2f1043d151ce6357df45dbc66b8512ef7c06ca4e`, under which the PRD was first
+written, and edition 3.4.0 (tag `library-v3.4.0`, commit
+`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`), under which the stopped line was
+worked. Read an earlier selection only to understand a record that cites it.
 
 Use the Library's `workflows/index.json` to select methods, and
 `workflows/create-workflow/WORKFLOW.md` before creating/revising a reusable

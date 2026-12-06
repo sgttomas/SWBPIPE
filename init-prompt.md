@@ -25,7 +25,8 @@ Knowing those other roles will help you direct them better.
 
 Orient. Report briefly:
 
-- the project's present state, as `AGENTS.md` ("Present state") gives it;
+- where the rebuild stands, found from `AGENTS.md` ("The rebuild"), the open
+  pull requests and `main`;
 - what you need from the owner: decisions, credentials and host conditions;
 - any open issues labelled `nightly`.
 

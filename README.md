@@ -101,8 +101,8 @@ changed-path and dependency queries. Registered implementation checks are in
 [CI strategy](docs/CI_STRATEGY.md) explain how to select them.
 
 Earlier decomposition registers, lifecycle procedures and agent-run records
-remain recoverable through Git and archive tags. No forward work is under
-way: `AGENTS.md` ("Present state") says what may change.
+remain recoverable through Git and archive tags. `AGENTS.md` ("The rebuild")
+says how the rebuild proceeds and what may change in the line that stopped.
 
 ## License and professional boundaries
 
