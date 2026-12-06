@@ -11,8 +11,9 @@ metadata:
 rebuild. It was written by the owner and Agent 0 together. Pull request 717
 quotes the owner's direction and acceptance. Pull request 719 records the
 revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
-direction of 2026-12-05. Pull request 723 records the addition of REQ-078,
-which settled the last open question, on the owner's direction of 2026-12-06.
+direction of 2026-12-05. Pull request 723 records the addition of REQ-078
+and the revision of section 8 that followed the owner's direction of
+2026-12-06.
 
 **What this replaces.** The PRD of the line that stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
@@ -280,11 +281,13 @@ application.
   Unsaved work held for crash recovery (REQ-081) includes the assistant's.
 - **REQ-077** The assistant can explain the model and its results to the
   person in words, naming the cases, members and values it refers to.
-- **REQ-078** The assistant can run on each of the three harnesses the
-  Chirality Engine offers: Codex, Claude Code and Antigravity. The person
-  chooses one. Every requirement in this section holds whichever is chosen.
-  A harness works only with the model providers it supports, and SWBPIPE
-  shows which those are where the person chooses.
+- **REQ-078** In the first release the assistant can run on each of the
+  three harnesses the Chirality Engine offers: Codex, Claude Code and
+  Antigravity. The person chooses which one to use and can change that
+  choice; only the chosen one need be present on the machine. Every
+  requirement in this section holds whichever is chosen. A harness works only
+  with the model providers it supports, and SWBPIPE shows which those are
+  where the person chooses.
 
 ### 4.9 Files and reports
 
