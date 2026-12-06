@@ -120,11 +120,14 @@ value is never changed to make a comparison pass.
 In `sgttomas/SWBPIPE`, agents may commit, push and open pull requests within
 authorised work, and merge them once the review is done and `harness` is green
 on the exact head. The Agent 0 of the session that opened a pull request
-merges it, or the current Agent 0 if that session has ended. An agent under
-assignment reports its pull request ready, with the reviewed head, and waits.
-A pull request under a hold or awaiting a reserved choice does not merge, nor
-does one built on it. Branches carry the authoring agent's prefix and merge
-with a merge commit. Not granted: force pushes, history rewrites, protection
+merges it, or the current Agent 0 if that session has ended. Agent 0 may arm
+GitHub auto-merge instead: only after the review is done and the last push is
+made, against the reviewed head, and it disarms before any further push and
+when `main` fails. An agent under assignment reports its pull request ready,
+with the reviewed head, and waits. A pull request under a hold or awaiting a
+reserved choice does not merge, nor does one built on it. Branches carry the
+authoring agent's prefix unless the owner says otherwise, and merge with a
+merge commit unless the pull request chooses otherwise. Not granted: force pushes, history rewrites, protection
 bypasses, changes to settings or permissions, and releases.
 
 A failing `main` comes first. Before merging, read the open `nightly` issues
@@ -141,17 +144,23 @@ settings and protections; changes to the PRD; and the verdict on the product.
 reservations that still stand. Completed work, checks, reviews and merges
 never imply acceptance.
 
-HELP_HUMAN may replace scope, design and acceptance wording once an
-independent review has examined the exact old and new text and HELP_HUMAN is
-clear in the matter. It may settle a matter of precision or detail that cannot
+HELP_HUMAN may edit acceptance-criterion wording that must change only to
+describe consequences of decisions the owner has already made, with every
+protected fact unchanged. It may also replace scope, design and acceptance
+wording as it recommends, without asking first, once an independent review has
+examined the exact old and new text and HELP_HUMAN is clear in the matter. It
+may settle a matter of precision or detail that cannot
 otherwise be resolved, by a practical resolution within normative engineering
 practice, recording the resolution and its reason in the governing scope.
-Neither changes a reserved choice or a boundary.
+None of these changes a reserved choice or a boundary.
 
 ## Boundaries
 
 - No credentials in Git, and no private or proprietary engineering inputs;
-  `docs/IP_AND_DATA_BOUNDARY.md` governs.
+  `docs/IP_AND_DATA_BOUNDARY.md` governs. Non-public source material the owner
+  designates as a reference may be kept in the private Root repository
+  (`sgttomas/chirality`) where its rights and Root's storage rules permit,
+  never here.
 - Nothing of the private CAEPIPE evaluation enters Git or a pull request, and
   nothing is published about how CAEPIPE performs or how closely the two
   agree (`docs/IP_AND_DATA_BOUNDARY.md` §6.2). No agent moves, prunes or
