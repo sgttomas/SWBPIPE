@@ -13,8 +13,7 @@ SWBPIPE from a newly authored PRD, and of this target said: "it's rewritten
 with the PRD (but would serve as inspiration for the new target)." The text
 below is kept as the account of what the stopped line aimed at. Its opening
 duty and its exit criteria bind no one, and what it lets Agent 0 decide under
-the grant in `AGENTS.md` is no longer Agent 0's; `AGENTS.md` ("The rebuild")
-governs. One thing in it still stands. What "Reserved to the owner" reserves
+the grant in `AGENTS.md` is no longer Agent 0's. One thing in it still stands. What "Reserved to the owner" reserves
 to the owner stays reserved; what that section lets Agent 0 decide is no
 longer Agent 0's. Its "Benchmark method" no longer says what may be
 published: the PRD the owner accepted on 2026-12-04 (`docs/PRD.md`, REQ-062)
