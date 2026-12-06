@@ -74,6 +74,29 @@ def test_harness_runs_no_product_test_suite_and_calls_no_workflow():
     assert by_name['crate-check']['Compile-check every crate']['run'] == 'python3 tools/ci/crate_check.py --run'
 
 
+def test_a_failing_main_comes_first_on_pull_requests_of_both_routes():
+    """The `changes` job asks GitHub live for open `nightly` issues and this pull request's labels
+    (tools/ci/main_first.py), on pull requests only, whatever the route; its token reaches it only by environment,
+    with read access to issues and pull requests and nothing more. No `labeled` trigger is added: a re-run reads the
+    labels anew."""
+    root = workflow('governance-harness.yml')
+    changes = root['jobs']['changes']
+    assert root['permissions'] == {'contents': 'read'}
+    assert changes['permissions'] == {'contents': 'read', 'issues': 'read', 'pull-requests': 'read'}
+    assert all('permissions' not in job for name, job in root['jobs'].items() if name != 'changes')
+    [step] = [s for s in changes['steps'] if 'main_first.py' in s.get('run', '')]
+    assert step == {'name': 'A failing main comes first', 'if': "github.event_name == 'pull_request'",
+                    'env': {'GH_TOKEN': '${{ github.token }}', 'PULL_REQUEST': '${{ github.event.pull_request.number }}'},
+                    'run': 'python3 tools/ci/main_first.py --repository "$GITHUB_REPOSITORY" --pull-request "$PULL_REQUEST"'}
+    assert changes['steps'][-1] == step
+    for event in ('pull_request', 'merge_group', 'push', 'workflow_dispatch'):
+        for mode in ('documentation', 'product'):
+            context = {'github.event_name': event, 'steps.classify.outputs.mode': mode}
+            assert bool(expression(step['if'], context)) == (event == 'pull_request'), (event, mode)
+    assert root['on']['pull_request'] == ''
+    assert 'labeled' not in (ROOT / '.github/workflows/governance-harness.yml').read_text()
+
+
 def test_every_checkout_is_the_candidate_and_build_jobs_leave_out_execution():
     """REQ-013: the build jobs check out the tree without `execution/` and without document-route Markdown; the scans
     that read them have the whole tree."""

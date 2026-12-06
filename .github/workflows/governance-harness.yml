@@ -2,7 +2,8 @@ name: governance-harness
 # `harness`, the one required result on a pull request (DEL-10-04 REQ-012, REQ-013, REQ-019; docs/CI_STRATEGY.md).
 # It runs the safety scans on every change and, on the product route, builds and type-checks the desktop and
 # compile-checks the Rust. It runs no product test suite: the full suite runs on main (nightly-full-ci.yml). It also
-# runs on every push to main; main-watch.yml reports a run of main that does not pass through a `nightly` issue.
+# runs on every push to main; main-watch.yml reports a run of main that does not pass through a `nightly` issue. While
+# such an issue is open, a pull request fails here unless it carries `repairs-main` (tools/ci/main_first.py).
 on:
   pull_request:
   # The merge queue's temporary merge commit is verified exactly as a pull request with that base and head.
@@ -26,6 +27,11 @@ jobs:
     name: Route and document checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Issues and pull requests are read by the main-first step.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
     steps:
@@ -50,6 +56,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: python3 tools/ci/repository_checks.py --route documentation --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Both routes, pull requests only: GitHub is asked live, so re-running this job reads the current labels.
+      - name: A failing main comes first
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: python3 tools/ci/main_first.py --repository "$GITHUB_REPOSITORY" --pull-request "$PULL_REQUEST"
 
   safety:
     name: Safety scans and Python syntax
