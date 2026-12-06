@@ -30,11 +30,10 @@ from those pull requests and from `main`, not from this file. Project setup
 writes the rebuild's posture and working rules and replaces this file's
 account of how work is done. Until it has:
 
-- The stopped line is not developed: no feature, change of product behaviour,
-  cleanup, refactor or scope change. It changes only to repair a failing
-  `main` or as the owner directs. Its code may be read and run for a stage of
-  the rebuild, such as the decomposition and its examinations; nothing from
-  that is merged as product work.
+- No product work starts or merges: no feature, change of product behaviour,
+  cleanup, refactor or scope change. What may change is governing text that
+  would otherwise mislead, the repair of a failing `main`, and whatever the
+  owner directs.
 - The stopped line's documents are read, with its code and its reference
   data, as evidence of what was built and why. They are
   `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the

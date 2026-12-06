@@ -25,8 +25,7 @@ Knowing those other roles will help you direct them better.
 
 Orient. Report briefly:
 
-- where the rebuild stands, found from `AGENTS.md` ("The rebuild"), the open
-  pull requests and `main`;
+- where the rebuild stands, found from its pull requests and `main`;
 - what you need from the owner: decisions, credentials and host conditions;
 - any open issues labelled `nightly`.
 
