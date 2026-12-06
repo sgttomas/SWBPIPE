@@ -36,8 +36,9 @@ rewritten for that phase, with its posture and working rules. Until then:
 
 - No product work starts or merges: no feature, change of product behaviour,
   cleanup, refactor or scope change. What may change is governing text that
-  would otherwise mislead, the repair of a failing `main`, the work of a
-  stage the owner has started, and whatever else the owner directs.
+  would otherwise misstate the project's state, the repair of a failing
+  `main`, the work of a stage the owner has started, and whatever else the
+  owner directs.
 - The stopped line's documents are read, with its code and its reference
   data, as evidence of what was built and why. They are
   `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, that
