@@ -112,7 +112,8 @@ Before a pull request merges, its author uses the product the way the change
 bears on, at the head commit, and records in the pull request what was run and
 what it showed. For a change to numerical meaning, reference data,
 persistence, permissions or export controls, or a destructive operation, the
-reviewer runs the decisive comparison itself at the reviewed head. An expected
+author adds a targeted regression check and the reviewer runs the decisive
+comparison itself at the reviewed head. An expected
 value is never changed to make a comparison pass.
 
 ## Standing Git grant
@@ -120,16 +121,29 @@ value is never changed to make a comparison pass.
 In `sgttomas/SWBPIPE`, agents may commit, push and open pull requests within
 authorised work, and merge them once the review is done and `harness` is green
 on the exact head. The Agent 0 of the session that opened a pull request
-merges it, or the current Agent 0 if that session has ended. An agent under
-assignment reports its pull request ready, with the reviewed head, and waits.
-A pull request under a hold or awaiting a reserved choice does not merge, nor
-does one built on it. Branches carry the authoring agent's prefix and merge
-with a merge commit. Not granted: force pushes, history rewrites, protection
-bypasses, changes to settings or permissions, and releases.
+merges it, or the current Agent 0 if that session has ended; an agent that
+holds the project alone with the owner merges as Agent 0. Agent 0 may arm
+GitHub auto-merge instead: only after the review is done and the last push is
+made, against the reviewed head, and it disarms before any further push. An
+agent under assignment reports its pull request ready, with the reviewed head,
+and waits. A pull request under a hold or awaiting a
+reserved choice does not merge, nor does one built on it. Branches carry the
+authoring agent's prefix unless the owner says otherwise, and merge with a
+merge commit unless the pull request chooses otherwise. Not granted: force
+pushes, history rewrites, protection bypasses, changes to settings or
+permissions, and releases.
 
-A failing `main` comes first. Before merging, read the open `nightly` issues
-and the latest runs of `main`; if either shows a failure, repair or revert it
-before anything else merges.
+A failing `main` comes first. Before merging or arming, read the open
+`nightly` issues and the latest runs of `main`; if either shows a failure,
+disarm every armed pull request and repair or revert it before anything else
+merges or is armed.
+
+Where a change merged to `main` since a pull request's base touched the same
+numerical, storage or permission module, the pull request takes `main`, and
+its independent reviewer runs the decisive comparison again on the new head
+before it merges. Open pull requests that overlap in this way merge in turn:
+the later one stays unarmed until the earlier has landed and that comparison
+has been repeated.
 
 ## The owner's
 
@@ -141,17 +155,23 @@ settings and protections; changes to the PRD; and the verdict on the product.
 reservations that still stand. Completed work, checks, reviews and merges
 never imply acceptance.
 
-HELP_HUMAN may replace scope, design and acceptance wording once an
-independent review has examined the exact old and new text and HELP_HUMAN is
-clear in the matter. It may settle a matter of precision or detail that cannot
-otherwise be resolved, by a practical resolution within normative engineering
+HELP_HUMAN may edit acceptance-criterion wording that must change only to
+describe consequences of decisions the owner has already made, with every
+protected fact unchanged. It may also replace scope, design and acceptance
+wording as it recommends, without asking first, once an independent review has
+examined the exact old and new text and HELP_HUMAN is clear in the matter; the
+pull request quotes the old and new text and the review. It may settle a
+matter of precision or detail that cannot otherwise be resolved, by a practical resolution within normative engineering
 practice, recording the resolution and its reason in the governing scope.
-Neither changes a reserved choice or a boundary.
+None of these changes a reserved choice or a boundary.
 
 ## Boundaries
 
 - No credentials in Git, and no private or proprietary engineering inputs;
-  `docs/IP_AND_DATA_BOUNDARY.md` governs.
+  `docs/IP_AND_DATA_BOUNDARY.md` governs. Non-public source material the owner
+  designates as a reference may be kept in the private Root repository
+  (`sgttomas/chirality`) where its rights and Root's storage rules permit,
+  never here.
 - Nothing of the private CAEPIPE evaluation enters Git or a pull request, and
   nothing is published about how CAEPIPE performs or how closely the two
   agree (`docs/IP_AND_DATA_BOUNDARY.md` §6.2). No agent moves, prunes or
