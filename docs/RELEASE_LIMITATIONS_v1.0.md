@@ -13,7 +13,7 @@ SWBPIPE is being rebuilt from a newly authored PRD. The entries below are kept
 as the account of what the stopped line refused and why. No entry is drafted,
 declared or withdrawn, and the rules below for doing so, including what they
 say Agent 0 declares under the grant in `AGENTS.md` and what `AGENTS.md`
-requires an entry to name, bind no one; `AGENTS.md` ("Present state") governs.
+requires an entry to name, bind no one; `AGENTS.md` ("The rebuild") governs.
 
 **Status:** companion to `docs/RELEASE_TARGET_v1.0.md`, for exit criterion 3:
 "Every remaining refusal of a capability these criteria require is listed in the

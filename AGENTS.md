@@ -13,80 +13,68 @@ metadata:
 This repository owns SWBPIPE. Preserve commitments, numerical references,
 source meaning and unrelated work.
 
-Read "Present state" first. Development toward the v1.0 release target has
-stopped, and the opening duty in `docs/RELEASE_TARGET_v1.0.md` does not apply.
-The product is defined by `docs/PRD.md`.
+Read "The rebuild" first. The product is defined by `docs/PRD.md`.
 
-## Present state: rebuilding from an accepted PRD
+## The rebuild
 
-Development toward the v1.0 release target stopped at commit
-`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, by the owner's decision of
-2026-12-04: "This is the high water mark for development along this 'branch'
-(pun intended)." Later commits on `main` are limited to what the list below
-allows.
+SWBPIPE is being rebuilt from `docs/PRD.md`, the PRD the owner accepted. The
+repository also holds the line of development that stopped at commit
+`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`: its code, its reference data, its
+release target, its decomposition and its localities under `execution/`. That
+line's PRD is in Git at that commit.
 
-The owner is taking SWBPIPE apart and rebuilding it from a newly authored PRD:
-"tearing this project down to parts and rebuilding from a new PRD." That PRD
-is `docs/PRD.md`. The owner and Agent 0 wrote it together, and the owner
-accepted it on 2026-12-04 (pull request 717, which quotes the owner's
-direction and acceptance). It is the basis for the rebuild. The stopped
-line's PRD is in Git at the commit above.
+The rebuild follows the Chirality Library's method: the decomposition of the
+PRD, then project setup with its development environment, then the build.
+Each stage starts on the owner's word and is worked in its own pull requests.
+Where the rebuild stands is found from those pull requests and from `main`,
+not from this file.
 
-What comes next is the decomposition of that PRD under the Chirality Library's
-method, then project setup. By the owner's decision the decomposition waits
-for the results of the Chirality Engine's own rebuild, from which SWBPIPE
-takes the agent a person uses inside the product.
-
-Until the decomposition is accepted:
+This file is written for the phase the project is in. The phase now is
+preparation: everything before the build. When setup and the development
+environment are complete and the build is about to begin, this file is
+rewritten for that phase, with its posture and working rules. Until then:
 
 - No product work starts or merges: no feature, change of product behaviour,
-  cleanup, refactor or scope change. The removal of vestigial routes begun in
-  pull requests 703 and 712 stops where it is.
-- What may still change is governing text that would otherwise misstate the
-  project's state, the repair of a failing `main`, and whatever the owner
-  directs. Agent 0 may read and run the stopped line's code to answer the
-  PRD's open questions; nothing from that is merged.
-- `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
-  decomposition and the localities under `execution/` describe the line that
-  stopped. No one works toward them. The owner said of the release target:
-  "it's rewritten with the PRD (but would serve as inspiration for the new
-  target)." They are read, with the code and the reference data, as evidence
-  of what was built and why. The same holds for `README.md` and every
-  document under `docs/` other than `docs/PRD.md`: where one states a goal,
-  a requirement, a commitment or an authority as current, it is the stopped
-  line's. Where one of them, or a section of this file below, cites
-  `docs/PRD.md` by section number or as the authority for a commitment, it
-  means the stopped line's PRD at the commit above, unless it says that it
-  means the accepted PRD.
+  cleanup, refactor or scope change. What may change is governing text that
+  would otherwise misstate the project's state, the repair of a failing
+  `main`, the work of a stage the owner has started, and whatever else the
+  owner directs.
+- The stopped line's documents are read, with its code and its reference
+  data, as evidence of what was built and why. They are
+  `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, that
+  line's decomposition and localities under `execution/`, `README.md` and
+  every document under `docs/` that the rebuild has not written. No one works
+  toward them.
+  Where one states a goal, a requirement, a commitment or an authority as
+  current, it is the stopped line's. Where one of them, or a section of this
+  file below, cites `docs/PRD.md` by section number or as the authority for a
+  commitment, it means the stopped line's PRD, unless it says that it means
+  the accepted PRD.
 - No posture is selected, and the owner's grant for finishing toward v1.0 has
-  no object while that target is withdrawn. Where this file speaks of the
-  posture or its grant, none is in force, and what it would have let an agent
-  decide is the owner's. The standing delegations to HELP_HUMAN stay as
-  written and apply only to a change this list allows. Where a scope or
-  release text records a decision made under the
-  grant in `AGENTS.md` ("Posture for this phase"), that is the section this
-  one replaced; its text is in Git at the commit above.
-- These stay the owner's, as they were: publishing a release; licence, legal
-  and professional sign-off; spending money; credentials; repository
-  protections and settings; acceptance, issuance and release; and the verdict
-  on the product. Agents do not amend `docs/PRD.md`. A change to it is
-  written with the owner, independently examined, and accepted by the owner
-  on the exact changed text. The release target's
-  section "Reserved to the owner" still states what is reserved, though the
-  target is not in force.
-- No one writes an account of the old line's state for the rebuild to read.
-  The owner: "what we want is the future version of yourself to discover
-  through searching and understanding what has to be transferred." What the
-  rebuild carries over is found by reading the code, the reference data and
-  Git at the commit above, under the Library's method.
+  no object. Where this file speaks of the posture or its grant, none is in
+  force, and what it would have let an agent decide is the owner's. The
+  standing delegations to HELP_HUMAN stay as written and apply only to a
+  change this list allows. Where a scope or release text records a decision
+  made under the grant in `AGENTS.md` ("Posture for this phase"), that
+  section's text is in Git at the commit above.
+- These stay the owner's: publishing a release; licence, legal and
+  professional sign-off; spending money; credentials; repository protections
+  and settings; acceptance, issuance and release; and the verdict on the
+  product. The release target's section "Reserved to the owner" still states
+  what is reserved, though the target is not in force.
+- Agents do not amend `docs/PRD.md`. A change to it is written with the
+  owner, independently examined, and accepted by the owner on the exact
+  changed text.
+- No one writes an account of the stopped line's state for the rebuild to
+  read. What the rebuild carries over is found by reading the code, the
+  reference data and Git at the commit above, under the Library's method.
 - The private CAEPIPE evaluation ([Hard boundaries](#hard-boundaries)) cannot
   be produced again. No agent moves, prunes or deletes anything in the private
   exchange folder, whatever a cleanup rule elsewhere in this file says.
 
-The rest of this file describes how the stopped line was worked. It stays as
-the account of the repository as it is, and it governs the little that may
-still change. A posture and working rules for the rebuild are written with
-the project setup that follows the decomposition.
+The rest of this file describes how the stopped line was worked. It is the
+account of the repository as it is, and it governs the changes this section
+allows.
 
 ## How the work is organised
 
@@ -188,20 +176,55 @@ or has a pull request ready. When the owner's steering changes an
 undertaking's scope or how it fits with other work, it tells Agent 0 and
 whoever integrates the affected work. Whoever owns a result owns its repair.
 
-**An independent review** is made by an agent that did not write the work and
-examines the artifacts and what governs them directly, not the author's
-account. It says what it read and what it did not. It is the oversight of a
-pull request: no agent approves its own work, and every PR is reviewed before
-it merges, as deeply as what it changes calls for. The owner's steering for
-the session says how many reviewers a review has. Each review is a fresh
-reviewer: a view of the work as it stands at that moment. One reading is
-enough when it answers the question. When a matter takes more rounds, give
-the next reviewer the earlier findings and what was done about them. Aim to
-resolve within two rounds and stop at three. After the third, the agent that
-initiated the reviews decides the path forward within its authority, and
-says why in the pull request; findings beyond that authority go to whoever
-integrates the work. Ending the rounds waives no required check or reserved
-choice.
+**An independent review** is made by an agent that did not write the work: no
+agent approves its own work. By default, every pull request is reviewed before
+it merges, as deeply as what it changes calls for; where a project has
+established a fast deterministic pull-request gate that passes its adversarial
+gate-attack suite and is accepted by the owner under its standing verification
+rules, ordinary within-boundary code pull requests may merge on green, and
+independent review runs on mechanically diff-routed triggers and at deliverable
+activation and completion. The owner's steering for the session says how many
+reviewers. A reviewer examines the artifacts and what
+governs them directly, not the author's account, and says what it read and
+what it did not. Ground reviews in building and running the code where
+practical. A blocking finding must be a failing check, a reproduction (or
+trial-by-use miss), or a named written acceptance criterion or contract
+requirement that is unmet; anything else is a note the integrator may drop,
+and a reproduced defect lands as a check. For an instruction or workflow
+change that claims agents will act differently, normal evidence by use is a
+blind trial (a fresh agent carrying out the changed instruction on a
+representative case with none of the author's conclusions), commissioned by
+the author or reviewer alongside review; removing redundant text needs no
+trial. Each review uses a fresh reviewer. One round is normal; when blocking
+findings require repair, at most one second check runs (by a fresh reviewer
+given the earlier findings and repair), and it only re-runs what failed —
+including confirming any landed defect check — rather than re-reading the
+whole change. Stop at two rounds, at which point unresolved findings return to
+whoever integrates the work to decide within its authority; ending the rounds
+waives no required check or reserved choice.
+
+**The INTERLOCUTOR** is a seldom-used second opinion for Agent 0 on a
+consequential decision in a session the owner opts in; it is never an entry or
+default role. Agent 0 keeps the same one as its child through the session,
+continued by message; a replacement starts only if it is lost or the owner
+asks. It is worth most early: bring it a consequential proposal while its
+advice can still change it, and carry on with unaffected work while it answers.
+It is not consulted on pull requests or in review rounds, and it advises Agent
+0 only. Agent 0 keeps the decision; the advice needs no sign-off and changes
+no reserved choice, hold or required check. It does not replace independent
+review.
+
+Each agent loads its own role text once, at the start of its session, from the
+selected Library: `agents/AGENT_<ROLE>.md`.
+
+| Relationship | Role text |
+| --- | --- |
+| Agent 0 | `HELP_HUMAN` |
+| Type 1 | `WORKING_ITEMS`, `HELPS_HUMANS` |
+| Type 2 | `TASK`, `INTERLOCUTOR` |
+
+Which models and effort serve in each relationship comes from the owner's
+steering for the session, never from a file.
 
 **Scoring the interface** is not an independent review round and has no round
 limit. The owner's gate for the desktop's human controls: "When you're judging
@@ -217,59 +240,36 @@ walkthrough specified in DEL-07-06 VER-007, using the same nine criteria and
 scoring rules in DEL-07-06 REQ-017 and AC-008. A reviewer retained across
 attempts may advise the lane. Only the fresh pair's scores count toward the
 gate. Agent 0 decides any change to the scoring criteria under the posture
-above and records the reason in the governing scope. The three-round limit
+above and records the reason in the governing scope. The round limit
 above still governs the review of each change.
-
-**The INTERLOCUTOR** is a second opinion for Agent 0 on a consequential
-decision, in a session the owner opts in; it is never an entry or default
-role. Agent 0 keeps the same one as its child through the session, continued
-by message; a replacement starts only if it is lost or the owner asks. Bring
-it a consequential proposal while its advice can still change it, and carry on
-with unaffected work while it answers. It is not consulted on pull requests or
-in review rounds, whatever its role text says of them: independent review is
-the oversight of a pull request. Agent 0 keeps the decision; the advice needs
-no sign-off and changes no reserved choice, hold or required check. It does
-not replace independent review.
-
-Each agent loads its own role text once, at the start of its session, from the
-selected Library: `agents/AGENT_<ROLE>.md`.
-
-| Relationship | Role text |
-| --- | --- |
-| Agent 0 | `HELP_HUMAN` |
-| Type 1 | `WORKING_ITEMS`, `HELPS_HUMANS` |
-| Type 2 | `TASK`, `INTERLOCUTOR` |
-
-Which models and effort serve in each relationship comes from the owner's
-steering for the session, never from a file.
-
-Use plain prose with spaced identifiers in messages to other agents.
 
 ## The selected Library and methods
 
 Use the selected Chirality Library (the Library) revision: commit
 `2431c57f946134dd93f19ae9a32696e46fc7634b` of
 `https://github.com/sgttomas/chirality-library`, tree
-`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is that repository's `main`
-after its pull request 70, 33 commits after tag `library-v3.6.1`, and is not a
-tagged edition. The owner chose it on 2026-12-06 for the decomposition and
-the project setup: "Move SWBPIPE to 2431c57f". Read it from
+`74b95a3da8f62415c7873624fb90ca097d3a2f91`. It is the merge of that
+repository's pull request 70, 33 commits after tag `library-v3.6.1`, and is
+not a tagged edition. Read it from
 `~/dev/chirality-library-releases/library-main-2431c57f9461` on the shared
 development host, which is an extract of that commit, or from a checkout of
 that commit elsewhere; do not read another revision as this one. Changing the
 selection is a deliberate SWBPIPE change.
 
-Two earlier selections are read only to understand a record that cites them.
-The accepted PRD and its revision were written under commit
-`2f1043d151ce6357df45dbc66b8512ef7c06ca4e` (pull requests 717 and 719). The
-stopped line was worked under edition 3.4.0 (tag `library-v3.4.0`, commit
-`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`).
+A record cites the selection it was made under. Earlier selections are commit
+`2f1043d151ce6357df45dbc66b8512ef7c06ca4e`, under which the PRD was first
+written, and edition 3.4.0 (tag `library-v3.4.0`, commit
+`1bba3d170e7a25bc2a04e0a4dfe77b624ea440ca`), under which the stopped line was
+worked. Read an earlier selection only to understand a record that cites it.
 
 Use the Library's `workflows/index.json` to select methods, and
 `workflows/create-workflow/WORKFLOW.md` before creating/revising a reusable
 workflow. Retain selected source identity and expose collisions instead of
 silently switching sources. Roles grant no host permissions. The INTERLOCUTOR
-may use a method only where that method's roles list names it.
+may use a method only where that method's roles list names it. An assignment
+refers only to repository files and host facts. Use plain prose with spaced
+identifiers in assignments and messages to other agents. Lead owner updates
+with the result or decision needed.
 
 The Library's own work locations, duties and Git grants do not transfer to
 this project. Shared-method consultation does not authorize changes to another
@@ -278,21 +278,14 @@ tools and fixtures and must not require the Library checkout.
 
 ## Coordination between projects
 
-The Chirality Library (`sgttomas/chirality-library`), Chirality Root
-(`sgttomas/chirality`), App v4 (`sgttomas/chirality-app`) and SWBPIPE
-(`sgttomas/SWBPIPE`) each have one top-level Agent 0, working in its own 
-session. When work here needs another of these projects, such as a shared
-interface, a Library change a consumer will adopt, a defect found in the other
-project, or a shared release gate, this project's Agent 0 messages that
-project's Agent 0 directly. Read the recipient's session first to confirm that it is
-that project's current Agent 0; a retired session is not a route.
-
-A message states what is needed, the revision and files it concerns, and
-whether it blocks the sender. The recipient decides and acts within its own
-repository and authority. A message carries no owner authority and changes
-nothing in another repository. Record an agreed decision by editing the
-governing text in the repository that owns it, and take reserved choices to the
-owner. Do not message a project the work does not affect.
+Each project has one top-level Agent 0 in its own T3 Code session. When work
+needs another project, this Agent 0 messages that one directly, after reading
+its session to confirm it is current. A message states the need, the revision
+and files, and whether it blocks. The recipient decides within its own
+authority; a message carries no owner authority and changes nothing elsewhere.
+Agreed decisions are recorded by editing the governing text where it lives;
+reserved choices go to the owner. Do not message a project the work does not
+affect.
 
 ## Root relationship
 
@@ -548,7 +541,8 @@ to investigate differences between a scope and the code. For this project's
 work, agents use GitHub Issues only to handle the machine-written `nightly`
 alarm as the Standing Git grant describes. Preserve
 unrelated work and accepted historical evidence. Roles and methods come from repository
-files, never host-side agent definitions or harness configuration. Agents save
+files, never host-side agent definitions or harness configuration. Session
+routes are ephemeral: find current sessions by listing T3 threads. Agents save
 no memories; durable knowledge lives in Chirality. Scratch holds evidence,
 outputs and logs, never instructions. Once work is integrated or abandoned,
 each contributor deletes its scratch, worktrees, branches and build output
