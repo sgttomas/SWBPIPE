@@ -40,9 +40,10 @@ rewritten for that phase, with its posture and working rules. Until then:
   stage the owner has started, and whatever else the owner directs.
 - The stopped line's documents are read, with its code and its reference
   data, as evidence of what was built and why. They are
-  `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, the
-  decomposition and the localities under `execution/`, `README.md` and every
-  document under `docs/` other than `docs/PRD.md`. No one works toward them.
+  `docs/RELEASE_TARGET_v1.0.md`, `docs/RELEASE_LIMITATIONS_v1.0.md`, that
+  line's decomposition and localities under `execution/`, `README.md` and
+  every document under `docs/` that the rebuild has not written. No one works
+  toward them.
   Where one states a goal, a requirement, a commitment or an authority as
   current, it is the stopped line's. Where one of them, or a section of this
   file below, cites `docs/PRD.md` by section number or as the authority for a
@@ -71,7 +72,7 @@ rewritten for that phase, with its posture and working rules. Until then:
   exchange folder, whatever a cleanup rule elsewhere in this file says.
 
 The rest of this file describes how the stopped line was worked. It is the
-account of the repository as it is, and it governs the changes this list
+account of the repository as it is, and it governs the changes this section
 allows.
 
 ## How the work is organised
