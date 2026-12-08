@@ -13,7 +13,10 @@ quotes the owner's direction and acceptance. Pull request 719 records the
 revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
 direction of 2026-12-05. Pull request 723 records the addition of REQ-078
 and the revision of section 8 that followed the owner's direction of
-2026-12-06.
+2026-12-06. Pull request 733 records the revision that followed the owner's
+direction of 2026-12-06 and 2026-12-08: the work of section 3 set out as the
+engineer does it, the requirements that work asks for, CON-10 on what is
+carried from the stopped line, and one open question in section 8.
 
 **What this replaces.** The PRD of the line that stopped at commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
