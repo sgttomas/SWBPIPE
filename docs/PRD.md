@@ -189,12 +189,14 @@ application.
   acceleration.
 - **REQ-011** A load case is a set of loads applied together and solved as
   one, so that every support responds to the whole of it. REQ-017 and
-  REQ-021 say where a case is solved in two steps. A combination combines
+  REQ-021 say where solving a case takes an earlier solve. A combination
+  combines
   the results of solved cases, or of other combinations, each multiplied by
   a factor, by algebraic sum, absolute sum or square root of the sum of
   squares. A factor is the person's to enter; SWBPIPE offers one only as
   REQ-015 says. Values are combined at the same node or the same place along
   a member, on the same section, and in the axes in which they are reported.
+  A combination cannot rest, directly or through others, on itself.
 
   An algebraic sum, of which the difference between two cases is one, takes
   solved cases and other algebraic sums. It is formed on the signed
@@ -210,11 +212,13 @@ application.
   Where a stress is greatest along a member is found from the combined
   values along it.
 
-  An absolute sum or a square root of the sum of squares takes each reported
-  quantity on its own, at each place: the combined value of a quantity is
-  formed from the values of that same quantity at that place and from
-  nothing else. So a total such as the total longitudinal stress is combined
-  from the cases' totals and need not equal the sum of its combined parts.
+  An absolute sum or a square root of the sum of squares takes solved cases
+  and other combinations, but not an envelope (REQ-013), which has two
+  values for each quantity. It takes each reported quantity on its own, at
+  each place: the combined value of a quantity is formed from the values of
+  that same quantity at that place and from nothing else. So a total such as
+  the total longitudinal stress is combined from the totals of what is
+  combined and need not equal the sum of its combined parts.
   The greatest value along a member is the greatest of the combined values
   along it, with its place.
 
@@ -225,9 +229,10 @@ application.
   case.
 - **REQ-013** A combination can also be an envelope: the greatest and the
   least value of each quantity over the cases and combinations the person
-  names, each saying which one gave it. Where the components of one load
-  come from different cases, the envelope says so, so that it is not read
-  as one load acting at one time.
+  names, each saying which one gave it. An envelope can take other
+  envelopes. Where the components of one load come from different cases or
+  combinations, the envelope says so, so that it is not read as one load
+  acting at one time.
 - **REQ-014** Each load case and combination carries a category the person
   gives it, such as sustained, operating, expansion, occasional or test.
   SWBPIPE attaches no check and no limit to a category. A rule pack can
@@ -297,8 +302,8 @@ application.
   asks for, and forms every combination asked for from those solves. A
   combination is formed only when every case in it solved and every
   combination in it was formed. Otherwise it is not formed, and SWBPIPE says
-  which case did not solve. A case that does not solve does not withhold the
-  results of the cases that did.
+  which case did not solve or which combination was not formed. A case that
+  does not solve does not withhold the results of the cases that did.
 - **REQ-031** Each solve ends in one of three outcomes, stated plainly:
   solved; solved, with a named warning; or not solved, with the reason and
   where in the model it lies.
@@ -361,7 +366,9 @@ application.
 - **REQ-046** Forces, moments and support loads can be read in the model's
   axes and in the axes of the member or the support. What a signed number
   means is stated where it is read: which body the load acts on, which end
-  of the member, which axis, and for a stress which sign is tension.
+  of the member and which axis; for a stress along the pipe or around it,
+  which sign is tension; and for a torsional stress, which direction is
+  positive.
 
 ### 4.6 The engineer's own rules
 
@@ -591,7 +598,7 @@ product, in the real application window, on a model built for the purpose.
 Solver results are shown against the reference packages and the benchmark
 models. Exchange is shown by round trip through CAEPIPE's file format, and by
 the owner opening an exported file of an invented model in CAEPIPE 15.10 and
-running there the cases the export named.
+running there the cases the export listed for choosing.
 Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
