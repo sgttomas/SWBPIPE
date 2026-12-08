@@ -59,9 +59,22 @@ the assistant produced.
 
 These five activities are the product. Each must work from start to finish.
 
-**A. Model and solve a system.** The engineer builds the system, enters the
-engineering data, passes through a setup step that asks for anything missing,
-solves, and reads the results in tables and on the 3D model.
+**A. Model and solve a system.** This is most of the work, and it goes round
+more than once:
+
+1. *Enter the line.* The engineer types a run of piping row by row, or draws
+   it, and sees it take shape as they go, with the engineering data on it.
+2. *Audit it.* They list what they entered by kind, and pass through a setup
+   step that asks for anything missing and points out what looks wrong.
+3. *Set up the cases.* They define the operating conditions, and the load
+   cases and combinations to solve.
+4. *Solve and read.* They read the largest values first, in tables and on the
+   3D model, and go from any number to the place in the model it came from.
+5. *Change and solve again.* They change a support, solve again, and keep the
+   change or undo it.
+6. *Size the hangers* from the solved loads and movements.
+7. *Hand off.* They give the support loads to whoever designs the supports
+   and the structure.
 
 **B. Check the engineer's own criteria.** The engineer writes a rule pack: their
 own limits and the expressions that test results against them. SWBPIPE
@@ -76,9 +89,14 @@ authors can confirm a result.
 **D. Bring an existing model in.** The engineer imports a CAEPIPE model and
 continues working on it in SWBPIPE.
 
-**E. Work with the assistant.** The engineer asks the assistant to read,
-build or change the model, to solve it, and to explain results. The assistant
-does the work directly. The engineer can see every change it made and undo it.
+**E. Work with the assistant.** The assistant works on the same model, by
+the same changes the engineer makes. The engineer asks it to do any part of
+the work above: enter a run from a description, lay out the cases, work
+through what the audit found, try a change and say what moved, size the
+hangers, explain a result, prepare a report. The assistant does the work
+directly. The engineer sees every change as it is made, can stop it at any
+moment, and can undo one change or everything it did for one request. Files
+stay with the engineer.
 
 A sixth follows from all of them: **produce a report** that states the model,
 the cases, the results and the outcome of the engineer's rules, in a form the
@@ -109,8 +127,12 @@ application.
   solved, takes the person to each item, and can be bypassed.
 - **REQ-005** Every quantity carries its unit. The person can work in SI or
   US customary units and can mix them.
-- **REQ-006** The person can build the model by drawing in the 3D view, by
-  filling a table, or by both, and each shows the other's changes at once.
+- **REQ-006** The person can build the model by typing it into a layout
+  table, by drawing in the 3D view, or by both, and each shows the other's
+  changes at once. In the layout table a row is one element ending at a node:
+  the person gives the offset from the node before and what the element is,
+  a node number is offered, and a branch starts from a node already entered.
+  What is selected in one is selected in the other.
 - **REQ-007** Every change can be undone and redone, whoever made it.
 - **REQ-008** Everything in the model has an identity that stays the same
   through edits, saving and exchange, so that a result, a report and a
@@ -118,6 +140,27 @@ application.
 - **REQ-009** The person can keep their own libraries of materials, pipe
   sections, components and hanger hardware, in files they control, and use
   them in any project.
+- **REQ-090** In the layout table the material, the section and the loads of
+  the row above are offered for the next row and shown as carried. They enter
+  the model with the row, when the person enters it, and the person can see
+  everywhere a carried value went.
+- **REQ-091** Nodes, lines and supports carry the numbers, names and tags the
+  person gives them, and the person can renumber and rename them. These are
+  labels. The identity of REQ-008 does not change when a label does.
+- **REQ-092** The person can change many things at once: generate a run or
+  repeat a pattern, copy, mirror, rotate and split, and find and change a
+  value over a chosen range. Each is undone as one change.
+- **REQ-093** SWBPIPE points out input that is complete but looks wrong: a
+  change of direction with no bend, two nodes at one place that are not
+  joined, an element of almost no length, a change of size with no reducer,
+  two supports doing the same thing at one point, and an end left free. The
+  setup step (REQ-004) lists each such finding with each missing value, and
+  grades it as one that prevents a solve, a warning or a note. Each names
+  what it concerns and takes the person there. A warning or a note does not
+  prevent a solve.
+- **REQ-094** SWBPIPE shows the totals an engineer checks a model by: the
+  weight of the system and its centre of gravity, and for each solved case
+  the sum of the support loads beside the sum of the loads applied.
 
 ### 4.2 Loads and cases
 
@@ -129,17 +172,46 @@ application.
   acceleration.
 - **REQ-011** A load case is a set of loads applied together and solved as
   one, so that every support responds to the whole of it. A combination
-  combines the results of solved cases, by algebraic sum, absolute sum or
-  square root of the sum of squares. It takes each quantity on its own: the
-  combined value of a quantity is formed from the cases' values of that same
-  quantity and from nothing else. So under an absolute sum or a square root
-  of the sum of squares, a total such as the total longitudinal stress is
-  combined from the cases' totals and need not equal the sum of its combined
-  parts. Every number that comes from a combination says which cases it
-  combined and how.
+  combines the results of solved cases, each multiplied by a factor the
+  person enters, by algebraic sum, absolute sum or square root of the sum of
+  squares. SWBPIPE supplies no factor.
+
+  An algebraic sum, of which the difference between two cases is one, is
+  formed on the signed components: displacements and rotations, forces and
+  moments, support loads, and the stresses that have a sign. A quantity that
+  is a resultant of components, such as a bending stress formed from the
+  moments about two axes, is then formed from the combined components, as it
+  is for a single case.
+
+  An absolute sum or a square root of the sum of squares takes each quantity
+  on its own: the combined value of a quantity is formed from the cases'
+  values of that same quantity and from nothing else. So a total such as the
+  total longitudinal stress is combined from the cases' totals and need not
+  equal the sum of its combined parts.
+
+  Every number that comes from a combination says which cases it combined,
+  with what factors and how.
 - **REQ-012** The person can define more than one operating condition, each
   with its own temperature, pressure and contents, and a hydrostatic test
   case.
+- **REQ-013** A combination can also be an envelope: the greatest and the
+  least value of each quantity over the cases and combinations the person
+  names, each saying which one gave it.
+- **REQ-014** Each load case and combination carries a category the person
+  gives it, such as sustained, operating, expansion, occasional or test.
+  SWBPIPE attaches no check and no limit to a category. A rule pack can
+  choose the cases it applies to by category (REQ-050).
+- **REQ-015** SWBPIPE can propose a usual set of load cases and combinations
+  from the operating conditions and loads the person has entered. What it
+  proposes is shown as a proposal, and enters the model only when the person
+  or the assistant puts it there.
+- **REQ-016** For each load case the person states how the supports behave in
+  it: whether spring supports act as designed, are locked where they were
+  installed or are left out, and whether friction acts. A hydrostatic test
+  case is one such case. No choice is applied silently.
+- **REQ-017** A load case can be solved on the support state another case
+  ended in, so that, for example, weight can be solved with the rests that
+  lifted off in operation left out. The result says whose state it used.
 
 ### 4.3 Supports
 
@@ -148,19 +220,30 @@ application.
   constant-effort hangers, each acting along a direction the person chooses,
   inclined directions included.
 - **REQ-021** A snubber restrains nothing in a case unless that case is
-  marked as one in which snubbers act. Every result says, for each
+  marked as one in which snubbers act. In a marked case it resists only that
+  case's wind and occasional loads, holding at the position the piping takes
+  under the rest of the case. It acts along a direction the person chooses,
+  as rigid or with a stiffness the person enters. Every result says, for each
   snubber and case, whether it acted.
 - **REQ-022** SWBPIPE can size a spring hanger from the solved loads and
-  movements, and shows the load and travel that hardware must be selected
-  for. Where a library holds hanger hardware, a selection can be made from it
-  and placed in the model.
+  movements. The person names the cases that give the load and the travel,
+  and enters the criteria, such as the variation in load allowed, or takes
+  them from the hardware in their library. SWBPIPE supplies none. It shows
+  the load and travel that hardware must be selected for, whether or not a
+  library is open. Where a library holds hanger hardware, a selection can be
+  made from it and placed in the model. The outcome is a hanger schedule the
+  person can read, save as a table and put in a report.
+- **REQ-023** Every result says, for each case, the state in which each
+  support that can change state ended: a rest resting or lifted off, a gap
+  open or closed, a friction support holding or sliding.
 
 ### 4.4 Solving
 
 - **REQ-030** SWBPIPE solves the model statically for every case the person
   asks for, and forms every combination asked for from those solves. A
   combination is formed only when every case in it solved. Otherwise it is
-  not formed, and SWBPIPE says which case did not solve.
+  not formed, and SWBPIPE says which case did not solve. A case that does
+  not solve does not withhold the results of the cases that did.
 - **REQ-031** Each solve ends in one of three outcomes, stated plainly:
   solved; solved, with a named warning; or not solved, with the reason and
   where in the model it lies.
@@ -179,8 +262,9 @@ application.
   measurements.
   Section 7 says how each of these is measured. The machine SWBPIPE is aimed
   at has 32 GB. Larger models are not a goal of the first release.
-- **REQ-034** The same model, solved again with the same version of SWBPIPE,
-  gives the same results.
+- **REQ-034** The same model, solved again with the same version of SWBPIPE
+  on the same platform, gives identical results. Nothing is promised between
+  platforms.
 - **REQ-035** SWBPIPE keeps a history of the model's saved states and of the
   solves recorded against them, so that a person can always tell which model
   gave which result.
@@ -203,12 +287,23 @@ application.
   the nominal section and on the section reduced by the corrosion allowance
   and mill tolerance the person entered, and says which. SWBPIPE forms no
   equivalent stress of its own; a rule pack can form one from these parts.
-  These, with the other results, are what a rule pack can test.
+  These, with the other results, are what a rule pack can test. A member
+  with no pipe section of its own, such as a rigid element or an expansion
+  joint, has forces and moments and no stresses, and SWBPIPE says so in
+  place. Whether a valve or a flange is given a pipe section is the person's
+  choice where it is made.
 - **REQ-041** The same results can be shown on the 3D model: the displaced
   shape, colour by a chosen quantity, and the loads on supports.
 - **REQ-042** Every number can be traced to the case, the member or node and
   the inputs it came from.
 - **REQ-043** Any table of results can be saved as a CSV file.
+- **REQ-045** The person can read one support across every case and
+  combination: its loads in each, the greatest and the least, and which case
+  gave each. This is the table handed to whoever designs the support.
+- **REQ-046** Forces, moments and support loads can be read in the model's
+  axes and in the axes of the member or the support. What a signed number
+  means is stated where it is read: which body the load acts on, which end
+  of the member, and which axis.
 
 ### 4.6 The engineer's own rules
 
@@ -217,7 +312,9 @@ application.
   Expressions are unit-aware and can use arithmetic with powers and roots,
   conditions, minimum and maximum, interpolation and table lookup. Evaluating a rule pack can read
   nothing but the results and the data the pack names, and can change
-  nothing.
+  nothing. A rule says which cases and combinations it applies to, by name
+  or by category (REQ-014). A rule pack is a file the person controls and
+  can use in any project, as a library is (REQ-009).
 - **REQ-051** SWBPIPE reports a rule's outcome only when every value the rule
   needs is present. A model can be solved for mechanics without any rule
   pack.
@@ -230,19 +327,29 @@ application.
 ### 4.7 Exchange with CAEPIPE
 
 - **REQ-060** The person can export a model as a CAEPIPE model batch file
-  (MBF) so that it opens and solves there. What cannot be carried across is
-  listed for the person at export, by name.
+  (MBF) so that it opens there and can be solved there. What cannot be
+  carried across is listed for the person at export, by name. The format
+  holds no choice of which load cases to analyse, so that choice is made in
+  CAEPIPE, and the list says so. The analysis options the file carries, the
+  piping code option among them, are the person's choice at export, and
+  SWBPIPE says what each choice changes in what CAEPIPE computes. The
+  flexibility and stress intensification factors the person entered are
+  written into the file, so that CAEPIPE uses those.
 - **REQ-061** The person can import a CAEPIPE model batch file. What cannot
-  be brought in is listed at import, by name, and the rest is imported.
+  be brought in is listed at import, by name, and the rest is imported. A
+  value the file does not hold, such as a flexibility or stress
+  intensification factor that CAEPIPE would take from a code, is not
+  supplied: the setup step lists it as missing (REQ-004).
 - **REQ-063** The person can import the results file CAEPIPE prints for a
   model (CSV) and see its displacements, support loads and member forces and
   moments beside SWBPIPE's own for the same nodes, members, supports and
   cases, with the difference between them. CAEPIPE's stresses are computed to
   a code chosen there and are not imported. What in the file cannot be read
   or matched is listed by name.
-- **REQ-064** Exchange covers everything a SWBPIPE model can express that
-  CAEPIPE's format can hold. SWBPIPE records each export against the state of
-  the model it was made from (REQ-035). When results are imported, the person
+- **REQ-064** Exchange follows the file formats of CAEPIPE 15.10, and covers
+  everything a SWBPIPE model can express that those formats can hold.
+  SWBPIPE records each export against the state of the model it was made
+  from (REQ-035). When results are imported, the person
   is shown which state they are compared with. Where SWBPIPE cannot establish
   that from the file, the person chooses, and the comparison says that they
   did.
@@ -257,9 +364,9 @@ application.
 - **REQ-070** The assistant can do whatever the person can with what is open
   in SWBPIPE: read the model, add, change and delete anything in it, enter
   engineering data, work through the setup step, define and mark cases,
-  solve, size and select hangers, read results, and read, write and evaluate
-  rule packs and use libraries. It acts directly, without waiting for
-  approval of each change.
+  solve, size and select hangers, read results, read, write and evaluate
+  rule packs, use libraries, and choose what a report or a table of results
+  shows. It acts directly, without waiting for approval of each change.
 - **REQ-071** Every change the assistant makes is recorded as the assistant's,
   is shown to the person, and can be undone, singly or as the whole of what it
   did in answer to one request. A value the assistant entered stays marked as
@@ -276,8 +383,10 @@ application.
 - **REQ-075** When the assistant's session ends for any reason, the person is
   told why, in words, and the model is left consistent.
 - **REQ-076** Acts on files stay with the person: opening, importing,
-  saving, exporting and deleting a file of any kind. What the assistant
-  changed reaches a file the person keeps only when the person saves it.
+  saving, exporting, printing and deleting a file of any kind. The assistant
+  can prepare what a file will hold; the person makes the file. What the
+  assistant changed reaches a file the person keeps only when the person
+  saves it.
   Unsaved work held for crash recovery (REQ-081) includes the assistant's.
 - **REQ-077** The assistant can explain the model and its results to the
   person in words, naming the cases, members and values it refers to.
@@ -287,7 +396,10 @@ application.
   choice; only the chosen one need be present on the machine. Every
   requirement in this section holds whichever is chosen. A harness works only
   with the model providers it supports, and SWBPIPE shows which those are
-  where the person chooses.
+  where the person chooses. SWBPIPE shows which harnesses are present and
+  offers the Chirality Engine's installation and update for the one the
+  person chooses. It builds no installer of its own, and installing is the
+  person's act.
 
 ### 4.9 Files and reports
 
@@ -299,7 +411,9 @@ application.
   and keeps a backup when it overwrites a file.
 - **REQ-082** The person can produce a report of the model, the cases, the
   results and the rule outcomes, as a PDF to print or send, and choose what
-  goes in it. The report
+  goes in it: a listing of the input with where each value came from, the
+  cases and combinations, the results, the hanger schedule, the warnings and
+  the rule outcomes. The report
   identifies the SWBPIPE version, the model and the solve it reports, so that
   a reviewer can tie it to one exact result, and states that it is not a
   statement of code compliance.
@@ -319,6 +433,9 @@ application.
   of a model side by side, produce a handoff package, export PCF or review geometry, hand off to
   local finite-element analysis, or check a route against clearances, slopes
   and corridors.
+- It does not, in its first release, model a support that joins two nodes of
+  the piping, a rod hanger that swings, or cold spring, or import a model
+  from plant design software.
 - It does not need to open files written by the stopped line. No one outside
   holds any.
 
@@ -350,7 +467,8 @@ These bind the rebuild as much as the requirements do.
   here changes what is computed, or overturns something the stopped line
   refused (CON-09), that recorded result alone does not bind. The comparison with
   independent expected values (CON-02) stands beside this test and is not
-  replaced by it.
+  replaced by it. The stopped line's other route, the pressure-free one, is
+  not kept: a model with no pressure is solved on the exact pressure route.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -359,7 +477,10 @@ These bind the rebuild as much as the requirements do.
   only on independent grounds.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
-  standard. Machinery that certifies results beyond that is not built.
+  standard. Machinery that certifies results beyond that is not built. What
+  the stopped line had of it is taken out of the kept solver, and because
+  some of it supplied values the stopped line gave, each recorded case is
+  compared before and after it goes (CON-01).
 - **CON-04 The change is what gets proved.** Every change passes a check that
   runs the tests it bears on before it merges. Generated files are checked
   against their generators. Nothing is kept correct by hand.
@@ -367,8 +488,11 @@ These bind the rebuild as much as the requirements do.
   standards content and no user's private data enter the repository. Nothing
   that evaluates CAEPIPE is committed.
 - **CON-06 The assistant's harness comes from the Chirality Engine.** SWBPIPE
-  supplies the tools the assistant uses on a model, and decides what it may
-  reach. The Engine supplies the rest.
+  supplies the tools the assistant uses on a model, decides what it may
+  reach, keeps the person's key, and sets the limits on what a harness can
+  reach on the machine. The Engine supplies the harnesses, their
+  installation and launch, and the means by which SWBPIPE's tools reach
+  them.
 - **CON-07 One repository.** The rebuild happens in this repository, beside
   the stopped line's code. That code is not edited where it stands. What is
   kept is moved into the new structure, keeping its history, and is changed
@@ -380,6 +504,18 @@ These bind the rebuild as much as the requirements do.
   the refusal is work to do. None of the stopped line's limitations carries
   over. A limitation of the rebuilt product is decided afresh by the owner
   and stated here.
+- **CON-10 What works is adapted, not started over.** Beyond the solver, the
+  rebuild carries what the stopped line built that works and serves a
+  requirement here: its mechanics, the operations that change a model, the
+  3D view, the layout table, the reading of results, the content of the
+  report, the rule packs and libraries, the exchange with CAEPIPE, and the
+  assistant's tools and host. Each is moved as CON-07 says, given a sound
+  structure, and improved from there. Not carried: the certifying and
+  release machinery, the second solve route, the second copy of the core
+  made for a browser, and the queue in which a person approved each of the
+  assistant's changes. The decomposition says, part by part, what is
+  carried, what is written again and what is left, and the owner accepts
+  that account.
 
 ## 7. How we will know
 
@@ -415,15 +551,25 @@ of all the measurements for each in that phase must meet its limit.
 to E and the report, and says yes or no. Before the owner is asked, two
 independent reviewers score the interface from 1 (novice) to 5 (professional
 grade) against one set of criteria written down before either scores, and
-each criterion must reach 4 from both.
+each criterion must reach 4 from both. The reviewers are two agents on
+different models, neither of which built the interface, and the criteria are
+written by an agent that did not build it.
 
 ## 8. Open questions
 
-None is open. OQ-1 and OQ-2 are settled in CON-01 and REQ-033, and OQ-4 in
-REQ-078.
+OQ-1 and OQ-2 are settled in CON-01 and REQ-033, and OQ-4 in REQ-078. One
+is open.
+
+**OQ-5 What a project file holds.** REQ-080 makes a project a file, and
+REQ-035, REQ-064 and REQ-065 keep in the project the history of saved
+states, the recorded solves, the records of exports and the imported
+results. Whether all of that is in the one file, or some of it beside the
+file, is not settled. It bears on how large the file is and on what moves
+when the person moves it. The decomposition proposes an answer with the
+design of storage, and the owner decides it there.
 
 ## 9. Delivery
 
-The first release is for the owner's own use, as a signed macOS application
-with a user guide and notes on the theory it implements. Releases to other
+The first release is for the owner's own use, as a signed and notarized
+macOS application with a user guide and notes on the theory it implements. Releases to other
 engineers follow. Publishing any release, and its licence, are the owner's.
