@@ -14,16 +14,21 @@ revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
 direction of 2026-12-05. Pull request 723 records the addition of REQ-078
 and the revision of section 8 that followed the owner's direction of
 2026-12-06. Pull request 733 records the revision that followed the owner's
-direction of 2026-12-06 and 2026-12-08: the work of section 3 set out as the
+direction of 2026-12-06 to 2026-12-09: the work of section 3 set out as the
 engineer does it, the requirements that work asks for, the answers the owner
-gave at the first checkpoint of the decomposition, CON-10 on what is carried
-from the stopped line, and one open question in section 8.
+gave at the first checkpoint of the decomposition, the import of a layout
+from plant design software, CON-10 on what is carried from the earlier
+version, and two open questions in section 8.
 
-**What this replaces.** The PRD of the line that stopped at commit
-`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (1,875 lines, in Git at that
-commit). This document is written fresh from the owner's direction. It is not
-an edit of that one, and nothing in that one binds the rebuild unless it is
-written here.
+**The earlier version.** SWBPIPE was first developed up to commit
+`a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
+work in order to rebuild it. This document calls the code and documents as
+they stood at that commit the earlier version of SWBPIPE.
+
+**What this replaces.** The PRD of the earlier version (1,875 lines, in Git
+at that commit). This document is written fresh from the owner's direction.
+It is not an edit of that one, and nothing in that one binds the rebuild
+unless it is written here.
 
 ## 1. Purpose
 
@@ -80,6 +85,18 @@ more than once:
 7. *Hand off.* They give the support loads to whoever designs the supports
    and the structure.
 
+An example of step 3, for a line with two operating conditions and seismic
+loads. The engineer defines a weight case (weight and pressure), a case for
+each operating condition (weight, pressure and temperature), and a case for
+the seismic load in each direction. From their results the engineer forms
+the difference between an operating case and the weight case, the difference
+between the two operating cases, the square root of the sum of squares of
+the three seismic cases, the absolute sum of that and the weight case, and
+an envelope of the support loads over all of them. Each carries the category
+the engineer gives it. Where supports can lift or slide, the engineer may
+instead solve the operating and seismic loads together as one case and take
+away the operating case.
+
 **B. Check the engineer's own criteria.** The engineer writes a rule pack: their
 own limits and the expressions that test results against them. SWBPIPE
 evaluates it and shows where each result is within the engineer's limit and
@@ -90,8 +107,9 @@ to CAEPIPE's file format, solves it there, brings CAEPIPE's results back, and
 sees the two sets side by side. This is how a person other than SWBPIPE's
 authors can confirm a result.
 
-**D. Bring an existing model in.** The engineer imports a CAEPIPE model and
-continues working on it in SWBPIPE.
+**D. Bring an existing model in.** The engineer imports a CAEPIPE model, or
+the layout of a line from plant design software, and continues working on it
+in SWBPIPE.
 
 **E. Work with the assistant.** The assistant works on the same model, by
 the same changes the engineer makes. The engineer asks it to do any part of
@@ -187,43 +205,19 @@ application.
   movement and rotation at supports and anchors; wind, varying with
   elevation; and occasional loads, including seismic as an equivalent static
   acceleration.
-- **REQ-011** A load case is a set of loads applied together and solved as
-  one, so that every support responds to the whole of it. REQ-017 and
-  REQ-021 say where solving a case takes an earlier solve. A combination
-  combines
-  the results of solved cases, or of other combinations, each multiplied by
-  a factor, by algebraic sum, absolute sum or square root of the sum of
-  squares. A factor is the person's to enter; SWBPIPE offers one only as
-  REQ-015 says. Values are combined at the same node or the same place along
-  a member, on the same section, and in the axes in which they are reported.
-  A combination cannot rest, directly or through others, on itself.
-
-  An algebraic sum, of which the difference between two cases is one, takes
-  solved cases and other algebraic sums. It is formed on the signed
-  components: displacements and rotations; the forces and moments in a
-  member; the force and moment components on a support; and the stresses
-  that have a sign, which are the hoop, radial and longitudinal stresses
-  from pressure, the axial stress, the torsional stress and the total
-  longitudinal stress. A quantity that is a resultant of components is then
-  formed from the combined components, as it is for a single case: the
-  bending stress, with and without intensification, from the combined
-  moments; the shear stress from the combined shear forces; and any
-  magnitude shown for a displacement, a force, a moment or a support load.
-  Where a stress is greatest along a member is found from the combined
-  values along it.
-
-  An absolute sum or a square root of the sum of squares takes solved cases
-  and other combinations, but not an envelope (REQ-013), which has two
-  values for each quantity. It takes each reported quantity on its own, at
-  each place: the combined value of a quantity is formed from the values of
-  that same quantity at that place and from nothing else. So a total such as
-  the total longitudinal stress is combined from the totals of what is
-  combined and need not equal the sum of its combined parts.
-  The greatest value along a member is the greatest of the combined values
-  along it, with its place.
-
-  Every number that comes from a combination says what it combined, with
-  what factors and how.
+- **REQ-011** The person defines the load cases and the combinations. A load
+  case is a set of loads the person puts together, applied together and
+  solved as one, so that every support responds to the whole of it. Any set
+  of loads can be a case: SWBPIPE has no fixed kinds of case. REQ-017 and
+  REQ-021 say where solving a case takes an earlier solve. A combination is
+  arithmetic on the results of solved cases, or of other combinations: the
+  person names what is combined, gives each a factor, and chooses an
+  algebraic sum, an absolute sum or a square root of the sum of squares.
+  Nothing is solved again. A factor is the person's to enter; SWBPIPE offers
+  one only as REQ-015 says. SWBPIPE checks that a combination can be formed
+  mathematically, as REQ-018 sets out. Whether it is the right combination
+  is the engineer's to judge. Every number that comes from a combination
+  says what it combined, with what factors and how.
 - **REQ-012** The person can define more than one operating condition, each
   with its own temperature, pressure and contents, and a hydrostatic test
   case.
@@ -261,6 +255,34 @@ application.
   to the case's own loads as it otherwise would. The result names the other
   case and the rests left out. If the other case did not solve, this one is
   not solved and says so. A case cannot rest, through others, on itself.
+- **REQ-018** How a combination is formed.
+  - Values are combined at the same node or the same place along a member,
+    on the same section, and in the axes in which they are reported.
+  - An algebraic sum, of which the difference between two cases is one,
+    takes solved cases and other algebraic sums. It is formed on the signed
+    components: displacements and rotations; the forces and moments in a
+    member; the force and moment components on a support; and the stresses
+    that have a sign, which are the hoop, radial and longitudinal stresses
+    from pressure, the axial stress, the torsional stress and the total
+    longitudinal stress. A quantity that is a resultant of components is
+    then formed from the combined components, as it is for a single case:
+    the bending stress, with and without intensification, from the combined
+    moments; the shear stress from the combined shear forces; and any
+    magnitude shown for a displacement, a force, a moment or a support load.
+    Where a stress is greatest along a member is found from the combined
+    values along it.
+  - An absolute sum or a square root of the sum of squares takes solved
+    cases and other combinations, but not an envelope (REQ-013), which has
+    two values for each quantity. It takes each reported quantity on its
+    own, at each place: the combined value of a quantity is formed from the
+    values of that same quantity at that place and from nothing else. So a
+    total such as the total longitudinal stress is combined from the totals
+    of what is combined and need not equal the sum of its combined parts.
+    The greatest value along a member is the greatest of the combined values
+    along it, with its place.
+  - A combination cannot rest, directly or through others, on itself.
+  - A combination that cannot be formed is not formed, and SWBPIPE says why
+    (REQ-030).
 
 ### 4.3 Supports
 
@@ -390,7 +412,7 @@ application.
 - **REQ-053** SWBPIPE ships no rule pack that reproduces a published code or
   standard. Example packs use invented rules.
 
-### 4.7 Exchange with CAEPIPE
+### 4.7 Exchange with CAEPIPE, and import of a layout
 
 - **REQ-060** The person can export a model as a CAEPIPE model batch file
   (MBF) so that it opens there and can be solved there. What cannot be
@@ -424,6 +446,13 @@ application.
 - **REQ-065** Imported results are the person's data, as their own results
   are: they stay in the project, and the person may save, report or discuss
   them as they choose. SWBPIPE itself sends them nowhere.
+- **REQ-066** The person can import the layout of a line from plant design
+  software, as a PCF file: the geometry of the line, its components and the
+  sizes the file gives. What cannot be brought in is listed at import, by
+  name, and the rest is imported. The engineering data of REQ-002, the
+  supports as they restrain the pipe, and the loads and cases are not
+  supplied: the person enters them, and the setup step lists what is missing
+  (REQ-004). OQ-6 asks how much the first release's import covers.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
 
@@ -502,26 +531,27 @@ application.
   of a model side by side, produce a handoff package, export PCF or review geometry, hand off to
   local finite-element analysis, or check a route against clearances, slopes
   and corridors.
-- Nor does it, in its first release, model a support connected to another
-  node of the piping, rod hangers or cold spring, or import a model from
-  plant design software, as a PCF file or otherwise.
-- It does not need to open files written by the stopped line. No one outside
-  holds any.
+- Nor does it, in its first release, model a support that hangs from or
+  bears on another part of the piping instead of on fixed structure, rod
+  hangers or cold spring.
+- It does not need to open project files saved by the earlier version of
+  SWBPIPE. No one outside the project holds any.
 
 ## 6. Conditions on how it is built
 
 These bind the rebuild as much as the requirements do.
 
-- **CON-01 The solver is kept.** The frame solver of the stopped line, on its
-  exact pressure route, is retained or lightly refactored, not rewritten. Its results after the rebuild
+- **CON-01 The solver is kept.** The frame solver of the earlier version, on
+  its exact pressure route (the way it solved a model whose pressure was
+  defined), is retained or lightly refactored, not rewritten. Its results after the rebuild
   agree with its recorded results before it, and every change to the solver
-  is held to that. The recorded results are those the stopped line gives at
+  is held to that. The recorded results are those the earlier version gives at
   the commit named above, in its default solver mode, the sparse one, for the
   models CON-02 carries over. For every load case of those models that the
-  stopped line solved, agreement means all of these:
+  earlier version solved, agreement means all of these:
   - the case still solves;
   - every displacement, rotation, force, moment, stress and support load the
-    stopped line gave for it, and REQ-040 or REQ-044 asks for, is given;
+    earlier version gave for it, and REQ-040 or REQ-044 asks for, is given;
   - every support that can change state, whether a rest that lifts off, a gap
     or friction, ends in the same state;
   - each of those values, in SI units, differs from the recorded one by no
@@ -530,14 +560,15 @@ These bind the rebuild as much as the requirements do.
     displacement, 1e-12 m; rotation, 1e-12 rad; force, 1e-4 N; moment,
     1e-4 N·m; and stress, 0.1 Pa. A support load is a force or a moment.
 
-  A case for which the stopped line recorded a reciprocal condition estimate
+  A case for which the earlier version recorded a reciprocal condition estimate
   below 1.5e-8 is held to all but the last. Combinations are not part of this
-  test: they are formed from the cases as REQ-011 says. Where a requirement
-  here changes what is computed, or overturns something the stopped line
+  test: they are formed from the cases as REQ-011 and REQ-018 say. Where a requirement
+  here changes what is computed, or overturns something the earlier version
   refused (CON-09), that recorded result alone does not bind. The comparison with
   independent expected values (CON-02) stands beside this test and is not
-  replaced by it. The stopped line's other route, the pressure-free one, is
-  not kept: a model with no pressure is solved on the exact pressure route.
+  replaced by it. The earlier version's other route, the pressure-free one,
+  used for a model with no pressure defined, is not kept: a model with no
+  pressure is solved on the exact pressure route.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -547,8 +578,8 @@ These bind the rebuild as much as the requirements do.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard. Machinery that certifies results beyond that is not built. What
-  the stopped line had of it is taken out of the kept solver. Because some
-  of it supplied values the stopped line gave, every recorded case that
+  the earlier version had of it is taken out of the kept solver. Because some
+  of it supplied values the earlier version gave, every recorded case that
   CON-01 covers is held to CON-01's test before and after it goes.
 - **CON-04 The change is what gets proved.** Every change passes a check that
   runs the tests it bears on before it merges. Generated files are checked
@@ -564,18 +595,18 @@ These bind the rebuild as much as the requirements do.
   installation and launch, and the means by which SWBPIPE's tools reach
   them.
 - **CON-07 One repository.** The rebuild happens in this repository, beside
-  the stopped line's code. That code is not edited where it stands. What is
+  the earlier version's code. That code is not edited where it stands. What is
   kept is moved into the new structure, keeping its history, and is changed
   only there. What is left is removed when nothing new depends on it.
 - **CON-08 Platform.** macOS 15 or later on Apple silicon. Windows follows
   the first release and must not be made harder by how the first is built.
-- **CON-09 The requirements lead, not the past.** Where the stopped line
+- **CON-09 The requirements lead, not the past.** Where the earlier version
   refused something a requirement here asks for, the requirement stands and
-  the refusal is work to do. None of the stopped line's limitations carries
+  the refusal is work to do. None of the earlier version's limitations carries
   over. A limitation of the rebuilt product is decided afresh by the owner
   and stated here.
 - **CON-10 What works is adapted, not started over.** Beyond the solver, the
-  rebuild adapts and keeps improving what the stopped line built that works
+  rebuild adapts and keeps improving what the earlier version built that works
   and serves a requirement here. That includes its mechanics, the operations
   that change a model, the native side of the desktop, the 3D view, the
   tables, the layout table, the one selection shared by every view, the
@@ -586,7 +617,7 @@ These bind the rebuild as much as the requirements do.
   not begun again. For each area the decomposition says which working parts
   are moved with their history (CON-07), which are adapted or written again,
   which are left, and the requirement each serves, and the owner accepts
-  that account. Carrying a part carries none of the stopped line's limits:
+  that account. Carrying a part carries none of the earlier version's limits:
   CON-03, CON-06, CON-09 and section 5 still hold. Not carried: the
   certifying and release machinery, the second solve route, the second copy
   of the core made for a browser, the queue in which a person approved each
@@ -599,7 +630,9 @@ product, in the real application window, on a model built for the purpose.
 Solver results are shown against the reference packages and the benchmark
 models. Exchange is shown by round trip through CAEPIPE's file format, and by
 the owner opening an exported file of an invented model in CAEPIPE 15.10 and
-running there the cases the export listed for choosing.
+running there the cases the export listed for choosing. Importing a layout
+is shown on invented PCF files, which can be committed, and on files the
+owner supplies, which stay private.
 Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
@@ -635,8 +668,8 @@ before either reviewer scores.
 
 ## 8. Open questions
 
-OQ-1 and OQ-2 are settled in CON-01 and REQ-033, and OQ-4 in REQ-078. One
-is open.
+OQ-1 and OQ-2 are settled in CON-01 and REQ-033, and OQ-4 in REQ-078. Two
+are open.
 
 **OQ-5 What a project file holds.** REQ-080 makes a project a file, and
 REQ-035, REQ-064 and REQ-065 keep in the project the history of saved
@@ -645,6 +678,14 @@ results. Whether all of that is in the one file, or some of it beside the
 file, is not settled. It bears on how large the file is and on what moves
 when the person moves it. The decomposition proposes an answer with the
 design of storage, and the owner decides it there.
+
+**OQ-6 How much the import of a layout covers.** REQ-066 brings in a layout
+from a PCF file. Not settled: which components and which of the file's
+entries the first release reads, from which plant design programs' files it
+is shown to work, and on what documentation of the format, which belongs to
+its publisher. Agent 0 examines the format's documentation and the readers
+that exist and proposes an answer. The owner decides it before the import is
+designed.
 
 ## 9. Delivery
 
