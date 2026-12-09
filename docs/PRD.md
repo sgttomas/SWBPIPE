@@ -17,8 +17,8 @@ and the revision of section 8 that followed the owner's direction of
 direction of 2026-12-06 to 2026-12-09: the work of section 3 set out as the
 engineer does it, the requirements that work asks for, the answers the owner
 gave at the first checkpoint of the decomposition, the import of a layout
-from plant design software, CON-10 on what is carried from the earlier
-version, and two open questions in section 8.
+from plant design software, CON-10 on what is carried over, and two open
+questions in section 8.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -92,10 +92,11 @@ the seismic load in each direction. From their results the engineer forms
 the difference between an operating case and the weight case, the difference
 between the two operating cases, the square root of the sum of squares of
 the three seismic cases, the absolute sum of that and the weight case, and
-an envelope of the support loads over all of them. Each carries the category
-the engineer gives it. Where supports can lift or slide, the engineer may
-instead solve the operating and seismic loads together as one case and take
-away the operating case.
+an envelope of the support loads over the weight case and the operating
+cases. Each carries the category the engineer gives it. Where supports can
+lift or slide, the engineer may instead, for a seismic direction and sense,
+solve the operating and seismic loads together as one case, and take away
+the operating case to read what the seismic load added.
 
 **B. Check the engineer's own criteria.** The engineer writes a rule pack: their
 own limits and the expressions that test results against them. SWBPIPE
@@ -212,8 +213,9 @@ application.
   REQ-021 say where solving a case takes an earlier solve. A combination is
   arithmetic on the results of solved cases, or of other combinations: the
   person names what is combined, gives each a factor, and chooses an
-  algebraic sum, an absolute sum or a square root of the sum of squares.
-  Nothing is solved again. A factor is the person's to enter; SWBPIPE offers
+  algebraic sum, an absolute sum or a square root of the sum of squares. An
+  envelope (REQ-013) is a fourth kind, with no factors. Nothing is solved
+  again. A factor is the person's to enter; SWBPIPE offers
   one only as REQ-015 says. SWBPIPE checks that a combination can be formed
   mathematically, as REQ-018 sets out. Whether it is the right combination
   is the engineer's to judge. Every number that comes from a combination
@@ -257,7 +259,10 @@ application.
   not solved and says so. A case cannot rest, through others, on itself.
 - **REQ-018** How a combination is formed.
   - Values are combined at the same node or the same place along a member,
-    on the same section, and in the axes in which they are reported.
+    on the same section, and in the axes in which they are reported. In an
+    algebraic sum, an absolute sum or a square root of the sum of squares,
+    each thing combined is multiplied by its factor before the sum is
+    formed.
   - An algebraic sum, of which the difference between two cases is one,
     takes solved cases and other algebraic sums. It is formed on the signed
     components: displacements and rotations; the forces and moments in a
@@ -323,10 +328,11 @@ application.
 
 - **REQ-030** SWBPIPE solves the model statically for every case the person
   asks for, and forms every combination asked for from those solves. A
-  combination is formed only when every case in it solved and every
-  combination in it was formed. Otherwise it is not formed, and SWBPIPE says
-  which case did not solve or which combination was not formed. A case that
-  does not solve does not withhold the results of the cases that did.
+  combination is formed only when it meets REQ-018, every case in it solved
+  and every combination in it was formed. Otherwise it is not formed, and
+  SWBPIPE says why: which rule of REQ-018 it breaks, which case did not
+  solve, or which combination was not formed. A case that does not solve
+  does not withhold the results of the cases that did.
 - **REQ-031** Each solve ends in one of three outcomes, stated plainly:
   solved; solved, with a named warning; or not solved, with the reason and
   where in the model it lies.
@@ -389,9 +395,9 @@ application.
 - **REQ-046** Forces, moments and support loads can be read in the model's
   axes and in the axes of the member or the support. What a signed number
   means is stated where it is read: which body the load acts on, which end
-  of the member and which axis; for a stress along the pipe or around it,
-  which sign is tension; and for a torsional stress, which direction is
-  positive.
+  of the member and which axis; for each normal stress, the radial stress
+  included, which sign is tension; and for a torsional stress, the axis and
+  which direction is positive.
 
 ### 4.6 The engineer's own rules
 
@@ -446,15 +452,16 @@ application.
 - **REQ-065** Imported results are the person's data, as their own results
   are: they stay in the project, and the person may save, report or discuss
   them as they choose. SWBPIPE itself sends them nowhere.
-- **REQ-066** The person can import the layout of a line from plant design
-  software, as a PCF file: the geometry of the line, its components and the
-  sizes the file gives. What cannot be brought in is listed at import, by
-  name, and the rest is imported. The engineering data of REQ-002, the
-  supports as they restrain the pipe, and the loads and cases are not
-  supplied: the person enters them, and the setup step lists what is missing
-  (REQ-004). OQ-6 asks how much the first release's import covers.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
+- **REQ-066** The person can import the layout of a line from plant design
+  software, as a PCF file: the geometry of the line, its components and the
+  sizes the file records. What cannot be brought in is listed at import, by
+  name, and the rest is imported. SWBPIPE does not turn a nominal size into
+  pipe dimensions, which are the person's to enter (REQ-002). What a solve
+  still needs after an import is listed by the setup step (REQ-004). OQ-6
+  asks which components and which of the file's entries the first release
+  reads.
 
 ### 4.8 The assistant
 
@@ -531,19 +538,21 @@ application.
   of a model side by side, produce a handoff package, export PCF or review geometry, hand off to
   local finite-element analysis, or check a route against clearances, slopes
   and corridors.
-- Nor does it, in its first release, model a support that hangs from or
-  bears on another part of the piping instead of on fixed structure, rod
-  hangers or cold spring.
-- It does not need to open project files saved by the earlier version of
-  SWBPIPE. No one outside the project holds any.
+- Nor does it, in its first release, model rod hangers, cold spring, or a
+  support whose other end is attached to another node of the piping, such as
+  a hanger hung from the pipe above.
+- It does not need to open files written by the earlier version of SWBPIPE.
+  No one outside the project holds any.
 
 ## 6. Conditions on how it is built
 
 These bind the rebuild as much as the requirements do.
 
 - **CON-01 The solver is kept.** The frame solver of the earlier version, on
-  its exact pressure route (the way it solved a model whose pressure was
-  defined), is retained or lightly refactored, not rewritten. Its results after the rebuild
+  its exact pressure route, is retained or lightly refactored, not
+  rewritten. That is the route the earlier version took when a model
+  declared how its pressure was to be treated, and it also solved cases with
+  no pressure. Its results after the rebuild
   agree with its recorded results before it, and every change to the solver
   is held to that. The recorded results are those the earlier version gives at
   the commit named above, in its default solver mode, the sparse one, for the
@@ -567,8 +576,8 @@ These bind the rebuild as much as the requirements do.
   refused (CON-09), that recorded result alone does not bind. The comparison with
   independent expected values (CON-02) stands beside this test and is not
   replaced by it. The earlier version's other route, the pressure-free one,
-  used for a model with no pressure defined, is not kept: a model with no
-  pressure is solved on the exact pressure route.
+  which took only models with no pressure at all, is not kept: a model with
+  no pressure is solved on the exact pressure route.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
