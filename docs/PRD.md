@@ -248,12 +248,13 @@ application.
   What is put there records that it came from a proposal and who put it
   there.
 - **REQ-016** For each load case the person states how the supports behave in
-  it: whether variable springs and constant-effort hangers act as designed,
-  are locked or are left out, and whether friction acts. Locked means held
-  rigid where it was installed, with neither its spring nor its load acting.
-  Left out means it neither restrains nor loads the pipe. A hydrostatic test
-  case is one such case. Linear springs act in every case, and snubbers
-  follow REQ-021. No choice is applied silently.
+  it: whether each linear spring, variable spring and constant-effort hanger
+  acts as designed, is locked or is left out, and whether friction acts.
+  Locked means held rigid where it was installed, with neither its spring
+  nor its load acting. Left out means it neither restrains nor loads the
+  pipe. Acting as designed is offered as the default and shown as one. A
+  hydrostatic test case is one such case. Snubbers follow REQ-021. No choice
+  is applied silently.
 - **REQ-017** The person can have a load case solved with the rests that
   lifted off in another, solved, case left out, so that weight can be solved
   on the supports that carry it in operation. Every other support responds
