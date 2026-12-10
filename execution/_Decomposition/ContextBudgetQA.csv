@@ -13,7 +13,7 @@ DEL-02-05,PKG-02,S,Low,None,
 DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
 DEL-03-02,PKG-03,M,Low,None,
 DEL-03-03,PKG-03,M,Low,None,
-DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,Changes the nonlinear support laws in the kept kernel; held to CON-01 for every carried case and to new expected values for the rest.
+DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,"Changes the nonlinear support laws in the kept kernel; held to CON-01 on every recorded case except the friction values it names as released (section 15), and to new expected values for the rest."
 DEL-03-05,PKG-03,M,Low,None,
 DEL-03-06,PKG-03,M,Low,None,
 DEL-03-07,PKG-03,M,Low,None,
@@ -21,7 +21,7 @@ DEL-03-08,PKG-03,M,Low,None,
 DEL-03-09,PKG-03,M,Low,None,
 DEL-03-10,PKG-03,M,Low,None,
 DEL-03-11,PKG-03,L,Medium,Keep as one; examined by its own check,Separates two routes woven through one large file; examined by identical results on the exact route.
-DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"Each step is small but touches the kernel, the solve loop and the adapter; held to CON-01 case by case."
+DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"Each step is small but touches the kernel, the solve loop and the adapter; held to CON-01 case by case, and carried models outside CON-01 to their expected values."
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
 DEL-04-02,PKG-04,M,Low,None,
 DEL-04-03,PKG-04,M,Low,None,
