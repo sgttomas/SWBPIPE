@@ -55,7 +55,7 @@ SOW-053,IN,"The person defines the combinations. A combination is arithmetic on 
 SOW-054,IN,A factor is the person's to enter; SWBPIPE offers one only as REQ-015 says.,REQ-011; REQ-015,PKG-04,DEL-04-03,OBJ-001; OBJ-011,,FALSE,
 SOW-055,IN,SWBPIPE checks that a combination can be formed mathematically. Whether it is the right combination is the engineer's to judge.,REQ-011; REQ-018,PKG-04,DEL-04-01,OBJ-001,,FALSE,
 SOW-056,IN,"Every number that comes from a combination says what it combined, with what factors and how.",REQ-011,PKG-04,DEL-04-01,OBJ-001,,FALSE,
-SOW-057,IN,"The person can define more than one operating condition, each with its own temperature, pressure and contents.",REQ-012,PKG-03,DEL-03-03;DEL-10-05,OBJ-001,,FALSE,
+SOW-057,IN,"The person can define more than one operating condition, each with its own temperature, pressure and contents.",REQ-012,PKG-03,DEL-03-13;DEL-03-03;DEL-10-05,OBJ-001,,FALSE,
 SOW-058,IN,The person can define a hydrostatic test case.,REQ-012; REQ-016,PKG-03,DEL-03-03,OBJ-001,,FALSE,How the supports behave in it is set as for any case (REQ-016).
 SOW-059,IN,"A combination can be an envelope: the greatest and the least value of each quantity over the cases and combinations the person names, each saying which one gave it. An envelope has no factors and can take other envelopes.",REQ-013,PKG-04,DEL-04-02,OBJ-001,,FALSE,
 SOW-060,IN,"Where the components of one load in an envelope come from different cases or combinations, the envelope says so, so that it is not read as one load acting at one time.",REQ-013,PKG-04,DEL-04-02,OBJ-001,,FALSE,
