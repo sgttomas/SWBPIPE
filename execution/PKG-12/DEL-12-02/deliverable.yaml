@@ -218,14 +218,10 @@ needs:
       selected test that fails makes `harness` red, and a change touching a
       path in a listed location for which the selection holds no kind either
       runs every test or makes `harness` fail (DEL-01-02: AC-001, AC-004).
-      VER-003, the check that each example model opens and says it is
-      invented, must run in the change check of every change to the example
-      files and of every change to MOD-02, MOD-14, MOD-15 or MOD-16, a
-      throwaway change to each of those parts' locations selecting it (this
-      piece's REQ-005, AC-002, VER-003). DEL-01-02's CLM-003 names no kind of
-      change that selects this check on a change to those four parts, so
-      that part of the condition is not made true by DEL-01-02's criteria as
-      they stand.
+      This piece's checks are run by it at the work's head. Which piece runs
+      VER-003, the check that each example model opens, on later changes to
+      the parts it bears on is not DEL-01-02's by its criteria as they stand;
+      it is this scope's open condition TBD-001, declared below.
   - from: DEL-01-05
     condition: >-
       The repository scans, run by `harness` on a change that touches only
@@ -245,3 +241,73 @@ needs:
       walkthrough agent holds none. It does not stop this piece starting.
       Until the owner configures a provider there, activity E cannot be
       walked and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Running VER-003, the check that the example models open and say their
+      values are invented, in the change check of every change to the model
+      records (MOD-02), the project store (MOD-14), the CAEPIPE exchange
+      (MOD-15) and the PCF import (MOD-16). The check belongs to no part of
+      the product, and the change check selects the tests of parts and no
+      others, so the accepted decomposition gives this act to no piece of work
+      (this scope's TBD-001). It does not stop this piece starting. It stops
+      the part of AC-002 and VER-003 that rests on that selection, the
+      throwaway-change control included; VER-003 run at the work's head does
+      not wait.
+  - from: unknown
+    gating: false
+    condition: >-
+      Adding undo and redo to the one capability list (IF-29), which the
+      accepted decomposition gives to no piece of work (this scope's TBD-002;
+      DEL-05-03's TBD-001, DEL-10-01's TBD-001, DEL-10-08's TBD-001 and
+      DEL-11-04's TBD-001 state the same). It does not stop this piece
+      starting. Until it is settled the walkthrough's undo in activity A step
+      5 and activity E's undo of one change and of one request cannot be
+      completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Moving call admission and stop handling to the assistant's tools, on
+      which stopping the assistant in a harness's session rests, and which the
+      accepted decomposition gives to no piece that lands in the tools (this
+      scope's TBD-003; DEL-11-03's TBD-001 states the same). It does not stop
+      this piece starting. Until it is settled activity E's stopping of the
+      assistant cannot be completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting the person's choice and configuration of a model provider, the
+      key among it, into the window, which the accepted decomposition gives to
+      no piece of work (this scope's TBD-004; DEL-11-02's TBD-001, DEL-11-03's
+      TBD-002 and DEL-11-04's TBD-003 state the same). It does not stop this
+      piece starting. Until it is settled activity E cannot be walked as the
+      guide must describe it, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Going from a number to its place on the 3D model: showing there the
+      place of a number chosen in a table of results, and making the 3D view
+      show the selection it is given, neither of which the accepted
+      decomposition gives to a piece of work (this scope's TBD-005;
+      DEL-10-04's TBD-001 and TBD-002 and DEL-10-03's TBD-001 state them). It
+      does not stop this piece starting. Until it is settled that item of
+      activity A step 4 cannot be completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Declaring on the capability list opening and saving a rule pack file and
+      writing or changing a rule pack, which the accepted decomposition gives
+      to no piece of work (this scope's TBD-006; DEL-08-02's TBD-001 and
+      DEL-10-01's TBD-001 state the same). It does not stop this piece
+      starting. Until it is settled activity B's writing of a rule pack cannot
+      be completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Adding the reading of the setup step's items and totals to the
+      capability list, without which the assistant cannot read them, and which
+      the accepted decomposition gives to no piece of work (this scope's
+      TBD-007; DEL-05-05's TBD-002 and DEL-10-01's TBD-001 state the same). It
+      does not stop this piece starting. Until it is settled activity E's
+      working through what the audit found cannot be completed, and AC-001 is
+      not passed.

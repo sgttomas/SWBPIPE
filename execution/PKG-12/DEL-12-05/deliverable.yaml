@@ -162,3 +162,14 @@ needs:
       at the build measured the runner is not in the new structure, it stops
       REQ-004, AC-008 and VER-005, and VER-001 to VER-003, which cannot be
       examined and are not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Making the 3D view show the selection it is given, which section 13 says
+      the view does and which the accepted decomposition gives consistently to
+      no piece of work (this scope's TBD-004; DEL-10-04's TBD-002 and
+      DEL-10-03's TBD-001 state the act). It does not stop this piece
+      starting. Until it is settled a selection can be timed only until it
+      shows in the tables, which is not the selection section 7 of the PRD
+      measures, so the selection part of AC-004 and of VER-002 and VER-003
+      cannot be examined and is not passed.
