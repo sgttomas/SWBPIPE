@@ -33,8 +33,8 @@ value the assistant entered stays marked."
 | Scope item | What this piece contributes | Objectives | PRD |
 |---|---|---|---|
 | SOW-145 | Each change the assistant makes is shown to the person as it is made, as the assistant's. Recording it as the assistant's is DEL-05-02's (the item is shared). | OBJ-005 | PRD/REQ-071; §3 E |
-| SOW-146 | From the panel the person undoes one change of the assistant's, or the whole of what it did for one request. The change history that does it is DEL-05-03's (the item is shared). | OBJ-005 | PRD/REQ-071 |
-| SOW-147 | A value the assistant entered is shown as entered by the assistant until the person changes or confirms it. Keeping the mark in the model, and confirming as an operation, are DEL-05-02's (the item is shared). | OBJ-005, OBJ-011 | PRD/REQ-071 |
+| SOW-146 | From the panel the person undoes one change of the assistant's, or the whole of what it did for one request. The change history that does it, and undo and redo offered in the one capability list, are DEL-05-03's (the item is shared). | OBJ-005 | PRD/REQ-071 |
+| SOW-147 | A value the assistant entered is shown as entered by the assistant until the person changes or confirms it. Holding the mark with the value in the model's records is DEL-05-01's; confirming as an operation, which removes the mark, is DEL-05-02's (the item is shared by all three). | OBJ-005, OBJ-011 | PRD/REQ-071 |
 | SOW-148 | The person can stop the assistant at any moment, and what it had completed up to then stands and is shown. | OBJ-005 | PRD/REQ-072 |
 | SOW-153 | When the assistant's session ends for any reason, the person is told why, in words, and the model is left consistent. | OBJ-005 | PRD/REQ-075 |
 
@@ -55,9 +55,12 @@ Codex, Claude Code and Antigravity), **model provider**, **capability list**
 - The **session** is the assistant's session, from its start to its ending.
   Its start and its ending, with the reason it ended, reach the window across
   IF-22 (`execution/PKG-10/DEL-10-01/ScopeOfWork.md`, DEL-10-01/REQ-003).
-- The **mark** is what says a value was entered by the assistant. The model
-  keeps it until the person changes or confirms the value
-  (`execution/PKG-05/DEL-05-02/ScopeOfWork.md`, DEL-05-02/REQ-006).
+- The **mark** is what says a value was entered by the assistant. It is held
+  with the value in the model's records until the person changes or confirms
+  the value (IF-02: "a value the assistant entered carries the assistant's
+  mark until the person changes or confirms it"); on confirmation "the mark
+  goes and the origin is kept, with the confirmation recorded beside it"
+  (`Deliverables.csv`, DEL-05-01).
 - **Stop** is the person's act of stopping the assistant (PRD/REQ-072).
   Whether Stop ends the session or ends only the request under way is not
   settled by the sources. The earlier panel had two controls, "Interrupt turn"
@@ -85,9 +88,11 @@ Outputs:
   version's panel of account row P-62, moved with its history and adapted
   (CLM-001). Its tests live with it, and its real-window step files, which
   exercise it with the scripted client, are under
-  `product/checks/real-window/steps/`, run by DEL-01-04's runner ("Each
-  capability's step file is under `steps/` there, written by the piece of work
-  that adds the capability", `execution/PRODUCT_STRUCTURE.md` §13). Serves
+  `product/checks/real-window/steps/DEL-11-04/`, run by DEL-01-04's runner
+  ("Each capability's step files are under `steps/` there, in a folder named
+  for the piece of work that adds the capability and writes them
+  (`steps/DEL-nn-nn/`), so that a change to a step file is traced to its
+  piece.", `execution/PRODUCT_STRUCTURE.md` §13). Serves
   SOW-145, SOW-146, SOW-147, SOW-148 and SOW-153.
 
 Claims:
@@ -152,7 +157,8 @@ Claims:
   through an extension point (IF-05, IF-08, IF-28, IF-29) are not contention."
   The sources give no other order than its phase, 4. The pieces it relies on
   are all in phase 2: DEL-10-06 (IF-28), DEL-10-01 (IF-22, IF-29), DEL-05-02
-  (IF-08), DEL-05-03 (IF-09), DEL-11-01 (IF-25, the scripted client's path)
+  (IF-08), DEL-05-01 (IF-02, which holds the mark), DEL-05-03 (IF-09, and
+  undo and redo in the capability list), DEL-11-01 (IF-25, the scripted client's path)
   and DEL-01-04 (the runner and the scripted client). The conversation with a
   harness needs a harness running in SWBPIPE, which is DEL-11-03's (phase 4,
   held on the Chirality Engine, OI-07); the sources give no order between
@@ -168,9 +174,9 @@ Claims:
 - **CLM-004** — What this piece does not carry. It changes no part through
   which a recorded result passes on its way to the person (decomposition §15,
   "CON-01 travels with consequence"), so it carries no comparison with the
-  earlier version's recorded results (PRD/CON-01) and no expected values. No
-  reference criterion and no tolerance bears on it; tolerances are the owner's
-  to decide, on Agent 0's proposal (section 19). It changes none of what
+  earlier version's recorded results (PRD/CON-01) and no expected values. It
+  compares no solved result with an expected value, so PRD/CON-02's rule of
+  agreement does not bear on it. It changes none of what
   `AGENTS.md` (Verification) singles out: numerical meaning, reference data,
   persistence, permissions, export controls; the undo it offers is IF-09's.
   Showing the assistant's behaviour on each harness rests on UB-08, "How each
@@ -179,11 +185,17 @@ Claims:
   PRD §4.8 holds whichever harness is chosen is SOW-157, DEL-11-03's.
 - **CLM-005** — What neighbouring pieces own, which a builder might take for
   this piece's:
+  - `DEL-05-01`: the model's records (IF-02), in which each entered value's
+    origin, and the assistant's mark on a value it entered, are held with the
+    value and saved with the model.
   - `DEL-05-02`: the operations, applying a change whole or not at all, and
-    recording each change's author, request and origin (IF-08); keeping the
-    mark in the model, and confirming a value as an operation.
+    recording each change's author, request and origin (IF-08); confirming a
+    value as an operation, which removes the mark and is recorded as the
+    person's change.
   - `DEL-05-03`: undo, redo and the change history, with one request's changes
-    undone together (IF-09).
+    undone together (IF-09), and undo and redo offered in the one capability
+    list, to the person as to the assistant (section 15: "MOD-19 adds
+    (through IF-29)").
   - `DEL-10-01`: the native side holding the open model; IF-22, which carries
     the assistant's changes as they are made, with author and request, and the
     start and ending of the session with its reason; the capability list
@@ -214,16 +226,6 @@ Claims:
 
 Open conditions:
 
-- **TBD-001** — Adding undo and redo to the one capability list (IF-29), so
-  that they can be called as the window's commands. IF-29 says "a capability
-  not on the list cannot be called" (section 14), so the panel's undo of a
-  change or of a request cannot be called until they are on it. Section 15
-  gives no piece of work this addition; DEL-05-03/TBD-001, DEL-10-08/TBD-001
-  and DEL-10-01/TBD-001 record the same act. The accepted decomposition does
-  not yet give this act to a piece of work. It is settled when the
-  decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to
-  one; a pull request then reconciles this scope and removes this entry. The
-  owner decides, through Agent 0. What waits on it: REQ-004, AC-004 and VER-004.
 - **TBD-002** — The native side of Stop and of a session's ending when the
   session is the scripted client's: refusing the assistant's calls after Stop
   and dealing with a call in progress when Stop comes, and ending a session
@@ -293,8 +295,10 @@ Open conditions:
   addition through IF-29 (its line is "MOD-25 adds (through IF-28)"), gives no
   other piece the addition of these two, and DEL-10-01's scope states only
   what the window receives of the session (DEL-10-01/REQ-003). It is a
-  different act from TBD-001 (undo and redo on the list) and from TBD-002
-  (what the native side does on Stop). The accepted decomposition does not
+  different act from undo and redo, which DEL-05-03 now puts on the list
+  (`Deliverables.csv`, DEL-05-03: "undo and redo are offered in the one
+  capability list, to the assistant as to the person"; section 15), and from
+  TBD-002 (what the native side does on Stop). The accepted decomposition does not
   yet give this act to a piece of work. It is settled when the decomposition,
   and section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to one; a pull
   request then reconciles this scope and removes this entry. The owner
@@ -330,15 +334,19 @@ Open conditions:
   the value is shown in the tables or the view is TBD-004. Source:
   SOW-147; PRD/REQ-071 ("stays marked as entered by the assistant until the
   person changes or confirms it"); `Deliverables.csv`, DEL-11-04 ("marked as
-  the assistant's until confirmed"); `execution/PKG-05/DEL-05-02/ScopeOfWork.md`,
-  DEL-05-02/REQ-006 and its SOW-147 row ("Showing the mark belongs to DEL-11-04");
-  section 15 (this piece lands in MOD-25 only); IF-22 ("The window holds no
-  model of its own").
+  the assistant's until confirmed"); `Deliverables.csv`, DEL-05-01 and
+  DEL-05-02; `execution/PKG-05/DEL-05-02/ScopeOfWork.md`, its SOW-147 row
+  ("Showing the mark belongs to DEL-11-04");
+  section 15 (this piece lands in MOD-25 only); IF-02 (the mark is held in
+  the model's records); IF-22 ("The window holds no model of its own").
 - **REQ-004** — From the panel the person undoes one change of the
   assistant's, and the whole of what it did for one request by one act, through
-  the change history (IF-09). What the panel then shows agrees with the model.
-  Source: SOW-146; PRD/REQ-071; `docs/PRD.md` §3 E; row P-62 ("undo per
-  request"); section 16 ("undo of a request"). Waits on TBD-001.
+  the change history (IF-09), calling undo as the capability list offers it.
+  What the panel then shows agrees with the model. Source: SOW-146;
+  PRD/REQ-071; `docs/PRD.md` §3 E; row P-62 ("undo per request"); section 16
+  ("undo of a request"); `Deliverables.csv`, DEL-05-03 ("undo and redo are
+  offered in the one capability list, to the assistant as to the person");
+  section 15 (DEL-05-03: "MOD-19 adds (through IF-29)").
 - **REQ-005** — The person can stop the assistant from the panel at any
   moment: before its first change, between two changes, and while a call is in
   progress. After Stop the assistant makes no further change for the request
@@ -389,10 +397,10 @@ Open conditions:
   history, then changed as the row says"); DEL-01-06's need on this piece.
 - **REQ-011** — DEL-11-04 shall perform no act owned by another deliverable,
   and shall perform no act owned by another package: the acts named in CLM-005
-  belong to `DEL-05-02`, `DEL-05-03`, `DEL-10-01`, `DEL-10-06`, `DEL-10-08`,
+  belong to `DEL-05-01`, `DEL-05-02`, `DEL-05-03`, `DEL-10-01`, `DEL-10-06`, `DEL-10-08`,
   `DEL-11-01`, `DEL-11-02`, `DEL-11-03`, `DEL-01-04`, `DEL-06-02` and
-  `DEL-01-06`; each is cited to its owner in CLM-005. The acts of TBD-001,
-  TBD-002, TBD-003, TBD-004 and TBD-005 are given to no piece here. Source: decomposition section
+  `DEL-01-06`; each is cited to its owner in CLM-005. The acts of TBD-002,
+  TBD-003, TBD-004 and TBD-005 are given to no piece here. Source: decomposition section
   15, Allocation; `Deliverables.csv`; `EarlierVersionAccount.csv`.
 
 Acceptance criteria:
@@ -400,7 +408,7 @@ Acceptance criteria:
 - **AC-001** — With a harness running in SWBPIPE, two requests the person types in the panel reach the session as the person's, and the assistant's replies are shown in the panel as the assistant's, in order with the person's requests; it cannot be examined until a harness runs in SWBPIPE (DEL-11-03) and TBD-005 is settled, and is not passed meanwhile. Verified by VER-001.
 - **AC-002** — For two requests of several changes each, with a change of the person's between them, on a model whose labels match no identity SWBPIPE assigns and whose person works in units other than those the assistant sends, the panel shows each of the assistant's changes before the assistant's next call, naming the thing changed by its labels and what was done (with the new value in the person's units for a changed value), marked as the assistant's and with its request; the person's change is not shown as the assistant's, and the two requests are told apart. Verified by VER-002.
 - **AC-003** — Of five values the assistant entered, the panel, opened again in a fresh window over the same native session, shows as the assistant's the one after another change elsewhere, the one the assistant changed again and the one the assistant confirmed, and shows as the assistant's neither the one the person changed nor the one the person confirmed through the window. Verified by VER-003.
-- **AC-004** — After a change of the person's and two requests of the assistant's, from the panel the person undoes one change of the later request, then the later request's changes by one act; the earlier request's changes and the person's change remain, and the panel shows which changes stand; it cannot be examined until TBD-001 is settled and is not passed meanwhile. Verified by VER-004.
+- **AC-004** — After a change of the person's and two requests of the assistant's, from the panel the person undoes one change of the later request, then the later request's changes by one act; the earlier request's changes and the person's change remain, and the panel shows which changes stand. Verified by VER-004.
 - **AC-005** — Stopped from the panel before its first change, between two changes, and while a call is in progress, the assistant makes no further change for the request stopped; the changes completed before Stop stand and are shown; a call in progress is in the model whole or not at all and shown if and only if it is; it cannot be examined until TBD-002 and TBD-005 are settled and is not passed meanwhile. Verified by VER-005.
 - **AC-006** — For each of the nine reasons of CLM-001 the panel shows the sentence `failureText` gives it at `a47e75ffc9`, and for every reason the native side can send across IF-22 for a session's ending the panel shows words of that reason's own. Verified by VER-006.
 - **AC-007** — When the scripted client's session ends after some changes, by the client ending it, by its connection being lost in the middle of a request, and by Stop where Stop ends the session, the panel tells why in words that are not the sentence for an unknown reason and that no other of these causes shows, and the model, the change history and the panel agree as REQ-007 says; it cannot be examined until TBD-002 is settled, nor its Stop run until TBD-005 is also settled, and is not passed meanwhile. Verified by VER-007.
@@ -432,7 +440,7 @@ Verification:
 - **VER-001** — Executable check (real-window steps through DEL-01-04's runner, with a harness that DEL-11-03 runs in SWBPIPE and a provider, on an invented model): the step types two requests whose text it generates when it runs, then compares the request texts the session received, read from the session as the native side holds it, and the replies the session produced, with what the panel shows, with its labels and in order; a request that did not reach the session, a reply shown that the session did not produce, or a label or order that differs fails; it cannot run until a harness runs in SWBPIPE and TBD-005 is settled.
 - **VER-002** — Executable check (real-window steps with the scripted client; compares what the panel shows, read by the runner with its labels after each call and before the next, with the scripted client's own record of each call it made and the answer it received, the labels the step gave and the person's units): on an invented model whose nodes and supports carry labels the step generates when it runs, unlike any identity SWBPIPE assigns, and whose person works in US customary units for lengths through the window, the client, sending SI units, makes for one request an added element, a changed length whose value is a whole number of feet or inches and a deleted support, the person then changes a value of their own through the window, and the client makes two more changes for a second request; a change not shown before the next call, an entry naming a thing by its identity or by another label, a value not in the person's units or not the whole number expected, an entry of the assistant's not marked as the assistant's, the person's change shown as the assistant's, the two requests not told apart, or a count of shown changes differing from the client's count of applied calls fails.
 - **VER-003** — Executable check (real-window steps with the scripted client; compares whether the panel shows each value, as it now stands, as entered by the assistant, found by the value's label, with the mark the sequence of acts calls for, not with the model's record; the panel's record of the change that entered a value, which REQ-002 keeps showing as the assistant's, is not the value's mark): the client enters five values; the person changes something else; the client changes the second again and confirms the third; the person changes the fourth and confirms the fifth through the window; the window is then closed and opened again, with its own storage cleared, over the same native session; any of the first three not shown as now entered by the assistant, or the fourth or fifth still shown so, fails, and a control run read before the window is opened again gives the same answers.
-- **VER-004** — Executable check (real-window steps with the scripted client; compares the model as the native side holds it after each act, read by the client, with the state the step's own record calls for, and what the panel shows with that model): the person changes a value; the client makes three changes for one request and three for a second; the person undoes, from the panel, one change of the second request, then the second request by one act; a first act that takes back more or less than that change, a second that leaves any of the second request's changes or takes back any of the first request's or the person's, or a panel that shows an undone change as standing, fails; it cannot run until TBD-001 is settled.
+- **VER-004** — Executable check (real-window steps with the scripted client; compares the model as the native side holds it after each act, read by the client, with the state the step's own record calls for, and what the panel shows with that model): the person changes a value; the client makes three changes for one request and three for a second; the person undoes, from the panel, one change of the second request, then the second request by one act; a first act that takes back more or less than that change, a second that leaves any of the second request's changes or takes back any of the first request's or the person's, or a panel that shows an undone change as standing, fails.
 - **VER-005** — Executable check (real-window steps with the scripted client; observes the model read by the client and what the panel shows after Stop, against the client's own record of each call and answer): a request scripted to make five changes is stopped from the panel in three runs, after the request begins and before its first call, between its second and third calls, and after a call is sent and before its answer is read; in each, every later call the script makes, with no new request from the person, must make no change, the changes answered as applied before Stop must be in the model and shown, and the change in progress must be in the model whole or not at all and shown if and only if it is; a control run of the same script without Stop makes and shows all five changes; it cannot run until TBD-002 and TBD-005 are settled.
 - **VER-006** — Executable check (a test of the panel as the window builds it, fed each session ending in the form IF-22 gives it) with Judgment by the independent reviewer (compares the nine reasons and sentences in the test with `EmbeddedAgentPanel.tsx:39-53` at `a47e75ffc9`, lists the reasons from the native side's own declaration of a session's ending at the reviewed head, not from the panel, and reads the words shown for each as saying why): for each of the nine the panel must show the sentence at `a47e75ffc9`, where a sentence names Codex it may name instead the harness the session ran on, and for each declared reason it must show words that are not the sentence for an unknown reason and that no other declared reason shows, unless the reviewer finds the two reasons the same; a control adding a declared reason with no words of its own, in a scratch change, fails the test.
 - **VER-007** — Executable check (real-window steps with the scripted client; observes what the panel shows, the model read through IF-22's read-only view, and the change history, against the client's own record of each call and answer) with Judgment by the independent reviewer (reads the words shown after each run as saying why that session ended, and, where two causes show the same words, reads the native side to confirm it cannot tell them apart): after two changes the client ends its session; in a second run the client's process is ended after a call is sent and before its answer is read; in a third, the person presses Stop, and if the session ends the run is counted as an ending; each ending must show in the panel words that are not the sentence for an unknown reason and that no other run shows unless the reviewer so confirms, and the model must equal the starting model with exactly the changes the history records as the assistant's applied whole, by the same operations to a copy, compared record by record, with every change the client was answered as applied among them and the panel showing exactly those; it cannot run until TBD-002 is settled, nor its Stop run until TBD-005 is also settled.
@@ -460,7 +468,7 @@ Verification:
 | OUT-001 | OBJ-005 | REQ-001, CLM-002, TBD-005 | AC-001 | VER-001 | A panel that shows the typed request without sending it leaves the session without it and fails; one that shows replies of its own making fails, since the replies are read from the session; texts generated at run time cannot be built in. It needs a harness, which the scripted client is not, so section 16's cheap check does not cover it; it is not passed until a harness runs in SWBPIPE. Sending the request and Stop, from the window to the native side, also wait on TBD-005; until it is settled this is not examined and not passed. |
 | OUT-001 | OBJ-005 | REQ-002 | AC-002 | VER-002 | A panel that draws changes only when a request ends fails the read before the next call; one that lists every change in the history without its author shows the person's change as the assistant's and fails; one request alone could not tell grouping apart, so two are made; three kinds of change find an entry that names the wrong thing. Labels unlike any identity fail a panel that names things by identity, and a person working in US customary units while the client sends SI fails a panel that shows the client's units; whole numbers in the person's units need no criterion of agreement. The expected values are the client's own calls and the step's labels and units, not the panel or the history. |
 | OUT-001 | OBJ-005, OBJ-011 | REQ-003, TBD-004 | AC-003 | VER-003 | Five values end in five different situations, so a mark never removed fails the fourth and fifth, a mark removed by the assistant's own change or confirm fails the second or third, and a mark kept after the person confirms fails the fifth. The expected mark comes from the sequence, not from the model, so a model that loses the mark also fails. Opening the window again with its storage cleared fails a panel that works the mark out from the changes it watched and never reads what the native side holds; the control read before reopening shows the run itself was right. The panel is the one place this piece can show the mark; the tables and the view are TBD-004 and not observed. The panel's record of past changes is kept apart from the mark, so a correct panel that keeps listing the change that entered a value does not fail. |
-| OUT-001 | OBJ-005 | REQ-004, TBD-001 | AC-004 | VER-004 | Two requests and a person's change let the check tell a request from a run of the assistant's changes: an undo that takes back every consecutive change of the assistant's, or the person's, fails. Only the latest request is undone, since undoing an earlier one with later changes standing is undecided. Not examined, and not passed, until TBD-001 is settled. |
+| OUT-001 | OBJ-005 | REQ-004 | AC-004 | VER-004 | Two requests and a person's change let the check tell a request from a run of the assistant's changes: an undo that takes back every consecutive change of the assistant's, or the person's, fails. Only the latest request is undone, since undoing an earlier one with later changes standing is undecided. |
 | OUT-001 | OBJ-005 | REQ-005, TBD-002, TBD-005 | AC-005 | VER-005 | Stop that only hides the panel's view leaves later calls applied and fails; the later calls come with no new request from the person, so either reading of what Stop ends passes; Stop that undoes what was completed fails; a half-applied call, or one shown but not in the model, fails. The control run shows the script makes changes when not stopped, so a client that never changed anything cannot pass. Whether a later request can start is not observed, since what Stop ends is undecided. Not examined, and not passed, until TBD-002 is settled. Sending the request and Stop, from the window to the native side, also wait on TBD-005; until it is settled this is not examined and not passed. |
 | OUT-001 | OBJ-005 | REQ-006 | AC-006 | VER-006 | The nine sentences come from `a47e75ffc9`, not from the new panel, so a dropped or reworded message fails; the declared reasons come from the native side, not from the panel's list, so a reason the panel does not know shows the unknown-reason sentence and fails; the control shows a reason without words of its own fails. A native side that declares one coarse reason for many causes passes this entry; VER-007 and VER-011 produce the causes from a list written in the check and fail it. A message naming the harness the session ran on in place of Codex passes, since that point is undecided. |
 | OUT-001 | OBJ-005 | REQ-006, REQ-007, TBD-002, TBD-005 | AC-007 | VER-007 | The causes are produced by the check, not read from the native side's declaration, so one coarse reason sent for every ending shows the same words for different causes and fails unless the reviewer finds, in the native code, that the causes cannot be told apart; the unknown-reason sentence fails; Stop that does not end the session adds no ending, so either reading of Stop passes. A session cut mid-call that leaves part of a change, a change answered as applied but missing, or a panel listing a change the model lacks fails the comparison, whose expected model is built by applying the recorded changes to a copy, not read from the model under test. Not examined, and not passed, until TBD-002 is settled. The Stop run also waits on TBD-005. |
