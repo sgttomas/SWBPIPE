@@ -25,7 +25,7 @@ needs:
       The weights the loads part (MOD-05) gives, completed with lining and
       coating. This piece's REQ-008 rests the totals of weight and centre of
       gravity on them: MOD-10 depends on MOD-05, and DEL-03-07 completes those
-      weights before this piece in MOD-05's and case solving's orders.
+      weights before this piece in case solving's order.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field the requirements of
@@ -68,6 +68,17 @@ needs:
       not stop this piece starting. It stops the refusal in AC-018, and
       VER-002's comparison of the grade with the admission check on VER-009's
       first two models.
+  - from: unknown
+    gating: false
+    condition: >-
+      The operation engine's model checks taken out of operations (MOD-09), and
+      a place for the document validator that every apply calls. The accepted
+      decomposition gives these acts to no piece of work; it is settled when the
+      decomposition gives them to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-003). It does
+      not stop this piece starting, nor the gathering of the checks that move
+      out of case solving. It stops REQ-010 and AC-014 being met for the
+      operation engine's checks.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, through which a new panel needs no

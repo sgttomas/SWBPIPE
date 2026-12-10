@@ -76,7 +76,7 @@ Where it lands and what it rests on:
   - `DEL-05-02`: defining the one list of operations (IF-08), moving the earlier version's operations with their history, recording author, request and origin, and refusing a change to a kept attribute.
   - `DEL-05-03`: the change history, with undo, redo and grouping by request (IF-09).
   - `DEL-05-01`: the model's records, with identities, labels and the fields every requirement names (IF-02), the kept attribute defined as kept and unchangeable among them.
-  - `DEL-10-01`: owning the one capability list (IF-29), from which the window's commands and the assistant's tools are served. Nothing is declared there by another piece for an operation.
+  - `DEL-10-01`: owning the one capability list (IF-29), from which the window's commands and the assistant's tools are served.
   - `DEL-11-01`: serving the assistant's tools from that list, and the tool endpoint a scripted client calls (IF-25).
   - `DEL-10-05` and `DEL-10-08`: adapting the window's forms for geometry and for changes over a selection (P-54).
   - `DEL-10-02`: the layout table (P-50).

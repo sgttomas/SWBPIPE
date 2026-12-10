@@ -29,13 +29,13 @@ difference is work to do or a finding to report.
 
 From a purpose, find the part in that list, open its scope, then check its
 declared inputs and consumers with `<query> neighborhood DEL-nn-nn`. From a
-change, ask which deliverables it bears on: `<query> touches main...HEAD`.
+change, ask which deliverables it bears on: `<query> touches origin/main...HEAD`.
 `<query>` is `python3 -m tools.deliverables --project .`, run from the repository root with Python 3 and PyYAML. Read the scope and its needs, then the code. A query that
 fails is not an empty answer: read the files and say the check was
 unavailable.
 
 Before a pull request merges, whoever did the work reconciles it with each
-scope, need and code path that `<query> touches main...HEAD` shows it bears on
+scope, need and code path that `<query> touches origin/main...HEAD` shows it bears on
 (method: `bounded-reconciliation`), making the warranted edits within their
 authority in the same pull request; whoever integrates checks that they agree.
 

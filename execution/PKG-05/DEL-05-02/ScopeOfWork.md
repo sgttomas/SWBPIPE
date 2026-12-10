@@ -24,8 +24,8 @@ structure with its history. It also:
 - declares each operation once;
 - separates the person's own editing from the approval queue, which the PRD
   does not carry;
-- removes the marker by which every operation and its outcome stated that it
-  needed a person's acceptance;
+- removes the acceptance marker and the acceptance record, as REQ-004 states
+  them;
 - removes the refusals that kept the assistant from doing what the person can.
 
 The allocation is the DEL-05-02 row of `execution/_Decomposition/Deliverables.csv`
@@ -214,7 +214,7 @@ Claims that define the piece of work and its boundary:
 - **AC-005** — The recorded origin of each value is the one the change actually gave it, as REQ-005 lists. "Entered" is recorded only for the person's value and "entered by the assistant" only for the assistant's. A value from a library records the file and version it was taken from. No assistant's change records "imported". A caller's claim of another origin is not recorded. Each change records its author and request. Verified by VER-005.
 - **AC-006** — A value the assistant entered keeps the assistant's mark after other changes, after a further change by the assistant, and after the assistant confirms it. It loses the mark when the person changes it, and, separately, when the person confirms it. Verified by VER-006.
 - **AC-007** — After an edit by each operation on the list, the identity of what it edited is unchanged. Verified by VER-007.
-- **AC-008** — Each operation on the list applies for the person and for the assistant, and the field it writes then holds the value requested. Apart from the recorded author, the origin that follows from it and the assistant's mark, the two models are the same. This includes writing k, a SIF and another component modifier and its source, directly and through library apply, and a change carrying a value that only the person could enter before. Verified by VER-008.
+- **AC-008** — Each operation on the list applies for the person and for the assistant, and the model then holds what the operation asked for: the value requested, in the field an operation writes; the record present, for an operation that adds one; the record gone, for an operation that deletes one. Apart from the recorded author, the origin that follows from it and the assistant's mark, the two models are the same. This includes writing k, a SIF and another component modifier and its source, directly and through library apply, and a change carrying a value that only the person could enter before. Verified by VER-008.
 - **AC-009** — The operations live at `product/crates/operations/`, and the history of each moved file reaches its location under `core/model_operations/operation_applier/` at `a47e75ffc9`. Each file there at `a47e75ffc9` has either been moved or is unchanged: none was edited where it stood. Verified by VER-009.
 - **AC-010** — MOD-09 builds with no dependency on the report-standing crate and no test dependency on the rules. It holds no result-reader export. Library apply and the library-import test are present only as the recorded departures D-7 and D-9, which the build's order check honours. Verified by VER-010.
 - **AC-011** — An operation is applied to the open model held natively, with no model document passed in the call. Verified by VER-011.
@@ -233,8 +233,7 @@ Choices that define the product:
   the one effect that depends on the author (PRD/REQ-071; REQ-006).
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
-  acceptance marker and acceptance record that every operation and outcome
-  carried. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
+  acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
   the targeted regression check. The reviewer runs VER-008, and VER-004's
   direct-apply cases, at the reviewed head as the decisive comparison.
 - The check is cheap and runs on every change (`DECOMPOSITION.md` §16). What
@@ -247,15 +246,12 @@ Choices that define the product:
 - **VER-005** — Executable check (observes the recorded origin against what each test change did): changes that enter a value as the person and as the assistant, carry one from the row above, put a proposal in, take one from a test library file of known name and version, and bring one in by the import route, each record the origin of REQ-005. A library value records that file's name and version. The same changes with a caller's claim of another origin, "entered" for the assistant's or "entered by the assistant" for the person's among them, record the actual origin. An assistant's change records no "imported". Each change records its author and its request.
 - **VER-006** — Executable check (observes a value's mark across a sequence of changes): a value the assistant entered keeps the mark through another change, a further change by the assistant and the assistant's confirm. It loses the mark after the person changes it and, on a fresh value, after the person confirms it.
 - **VER-007** — Executable check (observes identities before and after): for each operation on the list, the identity of every record it edits is unchanged by the edit.
-- **VER-008** — Executable check (observes, for each author, whether the change applied and the value of the field it writes, then the two models compared): each operation on the list is applied once as the person and once as the assistant. Each application must apply, and the field must hold the value requested; for library apply, that is the library's value. The writes of k, a SIF and another component modifier and its source are included, directly and through library apply. The two resulting models must then be equal apart from author, origin and the assistant's mark.
+- **VER-008** — Executable check (observes, for each author, whether the change applied and the value of the field it writes, then the two models compared): each operation on the list is applied once as the person and once as the assistant. Each application must apply, and the model must hold what the operation asked for: the value requested in the field an operation writes (for library apply, the library's value), the record present for an operation that adds one, and the record gone for an operation that deletes one. The writes of k, a SIF and another component modifier and its source are included, directly and through library apply. The two resulting models must then be equal apart from author, origin and the assistant's mark.
 - **VER-009** — Executable check (observes Git history and the tree): `git log --follow` on each moved file reaches its path at `a47e75ffc9`. In the move commit, each file under `core/model_operations/operation_applier/` is a rename with no content change, or is left unchanged.
 - **VER-010** — Executable check (observes MOD-09's build graph and its exports): the build and DEL-01-03's order check pass with no dependency on the report-standing crate or test dependency on the rules. Removing D-7 or D-9 from the recorded departures makes the order check fail. No result-reader export is present.
 - **VER-011** — Executable check (observes the call surface of IF-08): no call that applies or checks an operation takes a model document.
 - **VER-012** — Judgment by the reviewer of the pull request (an agent that did not write it): reads the diff against CLM-003 and names any act there assigned to another piece of work.
-- **VER-013** — Executable check (observes the model and each outcome, on test records carrying a kept attribute, no importer needed):
-  - each operation on the list that can address the attribute, the synthetic one of VER-003 included, is applied to change it as the person, as the assistant and inside a batch, and each is refused with the model byte-identical;
-  - a change to another value of the same record applies, and the attribute stays byte-identical to what the record held;
-  - removing a support that carries a kept attribute applies.
+- **VER-013** — Executable check (observes the model and each outcome, on test records carrying a kept attribute, no importer needed): each operation on the list that can address the attribute, the synthetic one of VER-003 included, is applied to change it as the person, as the assistant and inside a batch, and each is refused with the model byte-identical; a change to another value of the same record applies, and the attribute stays byte-identical to what the record held; removing a support that carries a kept attribute applies.
 
 ## Governing Values and Decisions — Axiology
 
