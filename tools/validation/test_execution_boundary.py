@@ -1,7 +1,5 @@
-"""The execution/ boundary guard (tools/validation/execution_boundary.py): the real tree, the 22 accepted
-SCA-011 fidelity exceptions, and adversarial probes from its threat model in temporary repositories."""
-import csv
-import hashlib
+"""The execution/ boundary guard (tools/validation/execution_boundary.py): the real tree, and adversarial
+probes from its threat model in temporary repositories."""
 import importlib.util
 import os
 from pathlib import Path
@@ -13,22 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("execution_boundary", ROOT / "tools/validation/execution_boundary.py")
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
-SCA011 = ROOT / guard.SCA011
 
 
 def test_the_repository_keeps_execution_declarative():
     assert guard.check(ROOT) == []
-
-
-def test_fidelity_exceptions_are_exactly_the_accepted_helper_sources():
-    tracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-s", "--", "execution"], text=True)
-    python = {line.split("\t", 1)[1]: line.split()[0] for line in tracked.splitlines() if line.endswith(".py")}
-    assert set(python) == set(guard.FIDELITY) and len(python) == 22
-    assert set(python.values()) == {"100644"}
-    with (SCA011 / "ACCEPTED_MANIFEST.csv").open(newline="") as stream:
-        accepted = {row["Path"].removeprefix("projects/chirality-piping/"): row["SHA256"] for row in csv.DictReader(stream)}
-    for path, digest in guard.FIDELITY.items():
-        assert accepted[path] == digest == hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), path
 
 
 class Repo:
@@ -50,8 +36,8 @@ class Repo:
         os.symlink(target, self.root / path)
         subprocess.run(["git", "-C", str(self.root), "add", "--", path], check=True)
 
-    def findings(self, fidelity=None):
-        return {(kind, path) for kind, path, _, _ in guard.check(self.root, fidelity or {}, {})}
+    def findings(self):
+        return {(kind, path) for kind, path, _, _ in guard.check(self.root, {})}
 
 
 EXEC_PROBES = {
@@ -68,8 +54,8 @@ EXEC_PROBES = {
     "shell string": 'import os\nos.system("python3 execution/PKG-01/x.txt --apply")\n',
     "package import": 'import execution.PKG_01\n',
     "dotted import_module": 'import importlib\nimportlib.import_module("execution.PKG_01.x")\n',
-    "accepted helper interdependency": 'import runpy\nfrom pathlib import Path\nROOT = Path(__file__).parents[1]\n'
-        'runpy.run_path(ROOT / "execution/_ScopeChange/SCA-011_2026-09-22_OWNERSHIP/application/dependencies/validate_staged.py")\n',
+    "Python source under execution/": 'import runpy\nfrom pathlib import Path\nROOT = Path(__file__).parents[1]\n'
+        'runpy.run_path(ROOT / "execution/PKG-01/DEL-01-01/dependencies/validate_staged.py")\n',
     "through a same-file helper": 'import runpy\n\ndef load(path):\n    return runpy.run_path(path)\n\n'
         'def main():\n    load("execution/PKG-01/x.json")\n',
     "pytest collection": 'import pytest\npytest.main(["execution/PKG-01"])\n',
@@ -308,17 +294,43 @@ def test_execution_holds_only_declarative_regular_files(tmp_path):
         ("exec", "tools/shortcut.py")}
 
 
-def test_fidelity_exceptions_fail_on_any_byte_mode_or_presence_change(tmp_path):
+# The 22 helper sources that were admitted by path and SHA-256 until `execution/_ScopeChange/` left `main`
+# (they remain in Git at commit a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1); no path under execution/ is admitted.
+FORMERLY_PINNED = "execution/_ScopeChange/SCA-011_2026-09-22_OWNERSHIP/"
+FORMERLY_PINNED_SOURCES = (
+    "application/carriers/apply_carriers.py",
+    "application/carriers/validate_controls.py",
+    "application/dependencies/apply_dependencies.py",
+    "application/dependencies/backcheck_local_sources.py",
+    "application/dependencies/repair_metadata.py",
+    "application/dependencies/validate_repaired.py",
+    "application/dependencies/validate_staged.py",
+    "application/freeze_applied.py",
+    "application/postchange_audit/assemble_report.py",
+    "application/postchange_audit/audit_poststate.py",
+    "application/postchange_audit/initial_exact_application/assemble_report.py",
+    "application/postchange_audit/initial_exact_application/audit_poststate.py",
+    "application/reconciliation/build_crosswalk.py",
+    "application/review/independent_checks.py",
+    "application/verify_application.py",
+    "dependencies/build_candidate.py",
+    "dependencies/build_local_previews.py",
+    "dependencies/validate_candidate.py",
+    "evidence/build_review_package.py",
+    "evidence/prechange_audit/audit_baseline.py",
+    "evidence/validate_all_sows.py",
+    "interfaces/check_drafts.py",
+)
+
+
+@pytest.mark.parametrize("path", [
+    "execution/x.py", "execution/PKG-01/DEL-01-01/x.py", "execution/_Decomposition/a/b/x.py",
+    "execution/_ScopeChange/x.py", "execution/_Coordination/x.py",
+    *(FORMERLY_PINNED + source for source in FORMERLY_PINNED_SOURCES),
+])
+def test_python_source_is_refused_anywhere_under_execution(tmp_path, path):
     repo = Repo(tmp_path)
-    source = "print('accepted')\n"
-    path = "execution/_ScopeChange/SCA-011_2026-09-22_OWNERSHIP/dependencies/validate_candidate.py"
-    fidelity = {path: hashlib.sha256(source.encode()).hexdigest(),
-                path.replace("validate_candidate", "build_candidate"): hashlib.sha256(b"x").hexdigest()}
-    repo.write(path, source)
-    assert repo.findings(fidelity) == {("tree", fidelity and path.replace("validate_candidate", "build_candidate"))}
-    repo.write(path.replace("validate_candidate", "build_candidate"), "x")
-    assert repo.findings(fidelity) == set()
-    repo.write(path, source + "# edited\n")
-    assert repo.findings(fidelity) == {("tree", path)}
-    repo.write(path, source, mode="+x")
-    assert ("tree", path) in repo.findings(fidelity)
+    repo.write(path, "print('accepted')\n")
+    # The guard's own defaults: no exception may be configured for any path.
+    assert ("tree", path, 0, "not a declarative specification file kind") in guard.check(tmp_path)
+    assert ("tree", path) in repo.findings()
