@@ -21,7 +21,10 @@ from plant design software, CON-10 on what is carried over, and two open
 questions in section 8. Pull request 735 records the revision that wrote in
 what the owner decided at the first two checkpoints of the decomposition, on
 2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
-one sentence of CON-01, and step 4 of section 3.
+one sentence of CON-01, and step 4 of section 3. Pull request 737 records
+the revision of REQ-066, one sentence of section 7 and section 8 that
+followed what the owner decided on 2026-12-09 and 2026-12-10 about the
+import of a layout.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -464,14 +467,79 @@ application.
   them as they choose. SWBPIPE itself sends them nowhere.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
-- **REQ-066** The person can import the layout of a line from plant design
-  software, as a PCF file: the geometry of the line, its components and the
-  sizes the file records. What cannot be brought in is listed at import, by
-  name, and the rest is imported. SWBPIPE does not turn a nominal size into
-  pipe dimensions, which are the person's to enter (REQ-002). What a solve
-  still needs after an import is listed by the setup step (REQ-004). OQ-6
-  asks which components and which of the file's entries the first release
-  reads.
+- **REQ-066** The person can import the layout of a line, or of several, from
+  plant design software, as PCF files.
+  - The geometry always comes in: straight pipe, bends and elbows, tees,
+    olets and other branch connections, reducers, valves, flanges, in-line
+    instruments, caps and the other components in the line. Each end keeps
+    the nominal size the file records for it, as a label. A bend takes the
+    radius its points determine. Where they do not determine one, it takes
+    a radius the file states as a length, marked as from the file, and
+    where the file gives neither its radius stays missing. A branch
+    connection comes in with its ends at the points the file gives, and
+    SWBPIPE assigns it no flexibility or stress intensification factor. A
+    component SWBPIPE cannot classify comes in at its place, with each of
+    its ends where the file puts it, for the person to classify. That
+    includes a mitre bend (section 5) and a component with more than two
+    ends that is not a branch connection: a three-way valve, or an elbow, a
+    reducer or an instrument with a branch on it.
+  - Components and lines are joined where their ends meet within a distance
+    the person can see and change. A branch connection is joined to its run
+    at the point the file gives, where that run is in the model. Where it
+    is not, the connection stays open, and SWBPIPE says so at import. Where
+    the file bridges two lines that are not connected, they stay unjoined,
+    even within that distance.
+  - A support comes in as a place on the line with the name and symbol the
+    file gives it. SWBPIPE gives it no restraint: what it restrains is not
+    defined until the person defines it. An end the file connects to
+    equipment, or gives as a nozzle, comes in named as the file names it,
+    with no restraint. An end the file closes comes in closed.
+  - Beyond the layout, four values the file states in entries the format
+    defines for them are entered and marked as from the file, and no
+    others: the weight of a component, the weight of pipe per unit length,
+    an outside diameter and a wall thickness. Where the file does not state
+    a value's unit, as the format states none for the last two, the person
+    is asked once for the file, and SWBPIPE assumes none (REQ-005). A value
+    the file does not state stays missing. SWBPIPE does not turn a nominal
+    size into pipe dimensions, and puts no material, wall thickness, weight
+    or restraint in place of one the file lacks (REQ-002, REQ-003). An
+    entered value that looks wrong on the evidence of the file and the model
+    alone, such as one weight repeated across unlike components, is a
+    finding (REQ-093).
+  - Whatever else the file says of a line, a component or a support, a
+    numbered or free-text attribute that holds a pressure, a temperature, a
+    material name or a wall thickness included, is kept with it as the file
+    wrote it and cannot be changed. The person reads it in the tables
+    (REQ-095) and can choose by it what a change applies to (REQ-092). The
+    assistant can read it and use it as the person can (REQ-070). SWBPIPE
+    does not interpret it.
+  - Whatever is not brought in is listed at import, by name: the items that
+    belong only to the drawing or to fabrication, such as bolts, welds and
+    drawing notes; what the file carries of a neighbouring line only for
+    the drawing; and the component the format uses to bridge two lines that
+    are not connected.
+  - The one exception to the first and third bullets is the person's choice.
+    At import the person can have SWBPIPE leave out every component all of
+    whose ends are below a nominal size the person gives, and the supports
+    on those components. The size is given in the file's own sizes, inch or
+    millimetre, and SWBPIPE does not convert one to the other. A branch
+    connection the file gives as a point on its run and a branch end goes by
+    the size of its branch end, whatever the file records at the run. Any
+    other component with an end whose size the file does not record comes
+    in. SWBPIPE leaves nothing out this way unless the person chooses it,
+    lists what it left out with the rest, and does not join the ends that
+    remain across what it left out, even within the joining distance.
+  - An imported component still unclassified, and an imported support
+    neither defined nor removed, are not yet defined. SWBPIPE does not solve
+    as though they were absent, so with one in it the model cannot be solved
+    as it stands, and each prevents a solve (REQ-093). The setup step lists
+    them with whatever else the solve needs (REQ-004).
+  - The reader is written in this public repository from the facts of the
+    format, each cited to its publisher's reference where that covers it and
+    otherwise stated as observed in files, and reproduces none of that
+    reference. The first release is shown on invented files and on files
+    from AutoCAD Plant 3D, and says that these are the files it has been
+    shown on.
 
 ### 4.8 The assistant
 
@@ -660,8 +728,8 @@ Solver results are shown against the reference packages and the benchmark
 models. Exchange is shown by round trip through CAEPIPE's file format, and by
 the owner opening an exported file of an invented model in CAEPIPE 15.10 and
 running there the cases the export listed for choosing. Importing a layout
-is shown on invented PCF files, which can be committed, and on files the
-owner supplies, which stay private.
+is shown on invented PCF files, which can be committed, and on files from
+AutoCAD Plant 3D that the owner supplies, which stay private.
 Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
@@ -697,16 +765,8 @@ before either reviewer scores.
 
 ## 8. Open questions
 
-OQ-1 and OQ-2 are settled in CON-01 and REQ-033, OQ-4 in REQ-078 and OQ-5
-in REQ-080. One is open.
-
-**OQ-6 How much the import of a layout covers.** REQ-066 brings in a layout
-from a PCF file. Not settled: which components and which of the file's
-entries the first release reads, from which plant design programs' files it
-is shown to work, and on what documentation of the format, which belongs to
-its publisher. Agent 0 examines the format's documentation and the readers
-that exist and proposes an answer. The owner decides it before the import is
-designed.
+OQ-1 and OQ-2 are settled in CON-01 and REQ-033, OQ-4 in REQ-078, OQ-5 in
+REQ-080 and OQ-6 in REQ-066. None is open.
 
 ## 9. Delivery
 
