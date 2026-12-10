@@ -30,12 +30,12 @@ proposal first should start at section 9.
 
 | | |
 | --- | --- |
-| The PRD | `docs/PRD.md`, SHA-256 `7c045bcbde67db8a5a3d955aad205291ba2879bbbbae5917f48d420012484e80`, the value pinned in `docs/PRD.sha256` |
-| Its text last changed by | commit `35b549ed2b744d2cb0762347d5fb5760caf8cdbf`, the examined head of pull request 733. The pin was updated in `368ce7ebb7`, which changes only `docs/PRD.sha256`. Merged to `main` as `64bc61573b9f01b530bd42541647d6e2b2aaef58`. |
-| The owner's acceptance | Pull request 733: "accept." (2026-12-09, on `35b549ed2b`). Pull requests 717, 719 and 723 record the acceptance of the earlier text. |
+| The PRD | `docs/PRD.md`, SHA-256 `1fc9f6285a2e10c6962b2135963b998d12838b63f198f4d825a274f9eb8747a6`, the value pinned in `docs/PRD.sha256` |
+| Its text last changed by | pull request 735, merged to `main` as `592eb3829b8b78c3b7c20f0a0b99260d9cf73dc9`, which wrote in what the owner decided at the first two checkpoints of this decomposition. Part one was prepared and accepted on the text before it (pull request 733, `64bc61573b`, SHA-256 `7c045bcb…4e80`); the items it changed are reconciled with the new words (DL-38). |
+| The owner's acceptance | Pull request 735: the owner accepted the exact text at `fe5b8377ff` on 2026-12-09. Pull requests 717, 719, 723 and 733 record the acceptance of the earlier text. |
 | What is accepted | The whole document. Nothing is excluded. |
 | Binding on everything | The exclusions of section 5 and the conditions of section 6 (CON-01 to CON-10). |
-| Open questions | OQ-5, what a project file holds: decided by the owner at the second checkpoint (DL-34). OQ-6, how much the import of a layout from a PCF file covers: the owner decides it before that import is designed. |
+| Open questions | OQ-6, how much the import of a layout from a PCF file covers: the owner decides it before that import is designed. OQ-5 is settled in REQ-080. |
 | The owner's direction beside the PRD | The rebuild goes by decomposition, then project setup with the development environment, then the build. Each stage starts on the owner's word. Until the build starts, no product work starts or merges, except the repair of a failing `main`. The earlier version's code, reference data, `execution/` and documents are evidence of what was built and why. No one works toward them. |
 
 **The earlier version of SWBPIPE** means the code and documents as they stood
@@ -45,7 +45,8 @@ the accepted PRD says so.
 
 ## 2. The items
 
-[`ScopeLedger.csv`](ScopeLedger.csv) lists 225 items in the order of the PRD.
+[`ScopeLedger.csv`](ScopeLedger.csv) lists 226 items in the order of the PRD,
+with one added at the end (SOW-226, DL-38).
 GitHub shows the file as a table. Each item says one thing the PRD asks for,
 in the PRD's own words as far as possible, and names where it comes from
 (`SourceRef`: a `REQ-nnn`, a `CON-nn`, an `OQ-n` or `PRD n` for a section).
@@ -54,8 +55,8 @@ in the PRD's own words as far as possible, and names where it comes from
 - `IN`: the product, or the work of building it, must do this.
 - `OUT`: the PRD leaves this out. `Notes` says whether it is left out of the
   first release only or with no later release named.
-- `TBD`: the PRD leaves this open. The two `TBD` items are the PRD's own open
-  questions, OQ-5 and OQ-6.
+- `TBD`: the PRD leaves this open. The one `TBD` item is the PRD's own open
+  question, OQ-6. OQ-5's item (SOW-164) became `IN` when the PRD settled it.
 
 | PRD part | Items | IN | OUT | TBD |
 | --- | --- | --- | --- | --- |
@@ -69,12 +70,13 @@ in the PRD's own words as far as possible, and names where it comes from
 | 4.6 The engineer's own rules | SOW-116 to SOW-125 | 9 | 1 | |
 | 4.7 Exchange with CAEPIPE, and import of a layout | SOW-126 to SOW-142 | 15 | 1 | 1 |
 | 4.8 The assistant, with CON-06 | SOW-143 to SOW-162 | 20 | | |
-| 4.9 Files and reports | SOW-163 to SOW-169 | 6 | | 1 |
+| 4.9 Files and reports | SOW-163 to SOW-169 | 7 | | |
 | 5 What it is not | SOW-170 to SOW-187 | | 18 | |
 | 6 Conditions (CON-01 to CON-05, CON-07 to CON-10) | SOW-188 to SOW-214 | 21 | 6 | |
 | 7 How we will know | SOW-215 to SOW-222 | 8 | | |
 | 9 Delivery | SOW-223 to SOW-225 | 3 | | |
-| **Total** | **225** | **195** | **28** | **2** |
+| 4.9 REQ-080, added after pull request 735 | SOW-226 | 1 | | |
+| **Total** | **226** | **197** | **28** | **1** |
 
 Every one of the PRD's 64 requirements and 10 conditions is the source of
 at least one item. Each of the five activities of section 3, and the
@@ -137,7 +139,7 @@ apart are kept apart here.
 | rule pack | the engineer's own rules | Named limits, the data they need, and expressions that test results. A file the person controls (REQ-050). |
 | rule outcome | within, exceeding | Never "pass", "fail" or compliance (REQ-052). |
 | library | | The person's own files of materials, pipe sections, components and hanger hardware (REQ-009). |
-| project | project file | A file the person saves where they choose (REQ-080). What it holds is OQ-5. |
+| project | project file | A file the person saves where they choose, holding the model, its history, recorded solves with results, export records and imported results (REQ-080). |
 | MBF | CAEPIPE model batch file | CAEPIPE's model file, as of CAEPIPE 15.10 (REQ-060, REQ-064). |
 | CAEPIPE results file | printed results, CSV | The results file CAEPIPE prints for a model (REQ-063). |
 | PCF | | The piping component file that plant design software writes; its format belongs to its publisher (REQ-066, OQ-6). |
@@ -174,8 +176,8 @@ met only when it holds whether the person or the assistant does the work.
 
 | Objective | What must be true | Source | Items | Pieces of work |
 | --- | --- | --- | --- | --- |
-| OBJ-001 | Activity A works from start to finish in the real window: enter the line, audit it, set up the cases, solve and read, change and solve again, size the hangers, hand off the support loads. The person can do each step, and so can the assistant. | PRD 3 A; REQ-070; PRD 7 | 108 items, mostly in 4.1 to 4.5. Listed in `ScopeLedger.csv`. | DEL-01-04, DEL-03-01, DEL-03-03, DEL-03-04, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-08, DEL-03-09, DEL-03-10, DEL-03-11, DEL-04-01, DEL-04-02, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-03, DEL-05-04, DEL-05-05, DEL-06-01, DEL-06-02, DEL-06-03, DEL-06-04, DEL-07-01, DEL-07-02, DEL-08-01, DEL-10-01, DEL-10-02, DEL-10-03, DEL-10-04, DEL-10-05, DEL-10-06, DEL-10-08, DEL-10-10, DEL-11-01 |
-| OBJ-002 | Activity B works from start to finish: the person, or the assistant, writes a rule pack, SWBPIPE evaluates it, and it shows where each result is within the person's limit and where it exceeds it. | PRD 3 B; REQ-070 | SOW-116 to SOW-121, SOW-123, SOW-143, SOW-215 | DEL-01-04, DEL-05-02, DEL-08-01, DEL-08-02, DEL-11-01 |
+| OBJ-001 | Activity A works from start to finish in the real window: enter the line, audit it, set up the cases, solve and read, change and solve again, size the hangers, hand off the support loads. The person can do each step, and so can the assistant. | PRD 3 A; REQ-070; PRD 7 | 109 items, mostly in 4.1 to 4.5. Listed in `ScopeLedger.csv`. | DEL-01-04, DEL-03-01, DEL-03-03, DEL-03-04, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-08, DEL-03-09, DEL-03-10, DEL-03-11, DEL-04-01, DEL-04-02, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-03, DEL-05-04, DEL-05-05, DEL-06-01, DEL-06-02, DEL-06-03, DEL-06-04, DEL-07-01, DEL-07-02, DEL-08-01, DEL-10-01, DEL-10-02, DEL-10-03, DEL-10-04, DEL-10-05, DEL-10-06, DEL-10-08, DEL-10-10, DEL-11-01 |
+| OBJ-002 | Activity B works from start to finish: the person, or the assistant, writes a rule pack, SWBPIPE evaluates it, and it shows where each result is within the person's limit and where it exceeds it. | PRD 3 B; REQ-070 | SOW-116 to SOW-121, SOW-123, SOW-143, SOW-215, SOW-226 | DEL-01-04, DEL-05-02, DEL-08-01, DEL-08-02, DEL-11-01 |
 | OBJ-003 | Activity C works from start to finish: export to CAEPIPE 15.10's file format, solve there, bring CAEPIPE's results back, and see the two sets side by side with their difference. | PRD 3 C; REQ-070; PRD 7 | SOW-023, SOW-126 to SOW-129, SOW-132, SOW-133, SOW-135 to SOW-138, SOW-143, SOW-215 to SOW-217, SOW-219 | DEL-01-04, DEL-05-01, DEL-05-02, DEL-09-01, DEL-09-02, DEL-09-03, DEL-11-01 |
 | OBJ-004 | Activity D works from start to finish: import a CAEPIPE model, or the layout of a line from a PCF file, and keep working on it. | PRD 3 D; REQ-070; PRD 7 | SOW-130, SOW-131, SOW-135, SOW-140, SOW-141, SOW-143, SOW-215, SOW-216, SOW-218 | DEL-01-04, DEL-05-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-11-01 |
 | OBJ-005 | Activity E works from start to finish, on each of the three harnesses: the assistant does any part of the work by the same changes, and the person sees each change as it is made, can stop it, and can undo one change or everything done for one request. Files stay with the person. | PRD 3 E; REQ-070 to REQ-078; CON-06 | SOW-022, SOW-143 to SOW-149, SOW-153 to SOW-162, SOW-215 | DEL-01-04, DEL-05-02, DEL-05-03, DEL-06-02, DEL-10-08, DEL-11-01, DEL-11-02, DEL-11-03, DEL-11-04 |
@@ -184,8 +186,8 @@ met only when it holds whether the person or the assistant does the work.
 | OBJ-008 | CON-01's comparison on every recorded case (the carried models that declare a pressure treatment) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07 | DEL-02-01, DEL-03-01, DEL-03-02, DEL-03-12 |
 | OBJ-009 | REQ-033's limits on time, memory and responsiveness are met on the least machine, measured on the committed 1,000-node model as section 7 says. | REQ-033; PRD 7 | SOW-095 to SOW-100 | DEL-02-05, DEL-07-01, DEL-10-07, DEL-12-05 |
 | OBJ-010 | The product is fit to use. Two fresh reviewer agents score every interface criterion at 4 or more, against criteria fixed beforehand. Then the owner works a real system through activities A to E and the report and says yes. | PRD 7 | SOW-220 to SOW-222 | DEL-12-04 |
-| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
-| OBJ-012 | The person's data stays theirs. Nothing leaves the machine except to the model provider the person chose. There is no telemetry. The assistant reaches only what the person has open, never holds the key, and makes no file. | REQ-065; REQ-073; REQ-074; REQ-076; REQ-080; CON-06 | SOW-138, SOW-150 to SOW-152, SOW-154, SOW-161, SOW-165 | DEL-06-01, DEL-09-03, DEL-11-01, DEL-11-02 |
+| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169, SOW-226 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
+| OBJ-012 | The person's data stays theirs. Nothing leaves the machine except to the model provider the person chose. There is no telemetry. The assistant reaches only what the person has open, never holds the key, and makes no file. | REQ-065; REQ-073; REQ-074; REQ-076; REQ-080; CON-06 | SOW-138, SOW-150 to SOW-152, SOW-154, SOW-161, SOW-164, SOW-165 | DEL-06-01, DEL-09-03, DEL-11-01, DEL-11-02 |
 | OBJ-013 | Every change passes a check that runs the tests it bears on before it merges, and generated files are checked against their generators. | CON-04 | SOW-197, SOW-198 | DEL-01-02, DEL-01-03, DEL-01-04 |
 | OBJ-014 | The first release is a signed and notarized macOS application for macOS 15 or later on Apple silicon, with a user guide and notes on its theory, built so that Windows is not made harder. | PRD 9; CON-08 | SOW-204, SOW-206, SOW-223 to SOW-225 | DEL-01-01, DEL-12-01, DEL-12-02, DEL-12-03 |
 | OBJ-015 | No protected standards content and no private data are in the repository. Nothing that evaluates CAEPIPE is committed. No public text says how CAEPIPE performs or how closely the two programs agree. | CON-05; REQ-062; PRD 7 | SOW-139, SOW-199, SOW-200 | DEL-01-05 |
@@ -664,7 +666,7 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
     `physics_audit_regression` build their models in Rust and declare no
     pressure treatment anywhere, so all of them are held to expected values
     only.
-  - The other 45 carried packages and groups build their models in test or
+  - The other 44 carried packages and groups build their models in test or
     benchmark code, mostly on both routes. Their split is established model
     by model when DEL-02-01 extracts them; it cannot be counted from files.
 - **The local branch `claude/confirmation-references` (NI-07):** not used. Its
@@ -837,7 +839,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-12 | MOD-12 | in-process | The rule language and its evaluation | Reads only results and the data the pack names; changes nothing; within or exceeding, never pass or fail | DEL-08-01 | free | proposed |
 | IF-13 | MOD-12 | stored format | The rule pack file | A file the person controls; used in any project | DEL-08-02 | free; versioned from the first release | proposed |
 | IF-14 | MOD-13 | in-process | Hanger sizing request and schedule | SWBPIPE supplies no criterion | DEL-03-10 | free | proposed |
-| IF-15 | MOD-14 | stored format | The model file, then the project file | Reopens to the same model and results; holds what OQ-5 decides | DEL-06-04 (model file); changed by DEL-06-01 | free; versioned from the first release | proposed |
+| IF-15 | MOD-14 | stored format | The model file, then the project file | Reopens to the same model and results; holds what REQ-080 says | DEL-06-04 (model file); changed by DEL-06-01 | free; versioned from the first release | proposed |
 | IF-16 | MOD-15 | stored format | CAEPIPE 15.10 model batch file, written and read | Follows CAEPIPE 15.10; what cannot be carried is listed by name | CAEPIPE 15.10 format documentation (NI-04) | in step | proposed |
 | IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only | CAEPIPE 15.10 format documentation (NI-04) | in step | proposed |
 | IF-18 | MOD-16 | stored format | PCF file, read | What cannot be brought in is listed by name; no nominal size becomes a dimension | TBD (OQ-6) | in step | proposed |
@@ -1215,7 +1217,7 @@ proposal was accepted at `56415a202a`, with these answers:
 | OI-01 | The areas of work and the pieces of work | Accepted as proposed. |
 | OI-02 | The account of what is carried from the earlier version, with its eight departures, and the CON-02 classification | Accepted as proposed. |
 | OI-03 | OQ-5, what a project file holds | "Everything in one file (Recommended)": section 12 as written (DL-34). |
-| OI-04 | CON-01 for carried models that declared no pressure treatment | "Expected values only": they are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them (DL-35). This differs from the recommendation, which was to record them on the exact route. |
+| OI-04 | CON-01 for carried models that declared no pressure treatment | "Expected values only": they are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them (DL-35). This differs from the recommendation, which was to record them on the exact route. Asked again with the counts and R-1 known, the owner answered "Expected values only stands". CON-01 now says it (pull request 735). |
 | OI-05 | The technology | Accepted as proposed. |
 | OI-06 | The parts of the product, their treatments, the departures D-1 to D-7, and the cost of case solving's long order | Accepted as proposed. |
 | OI-07 | The external hold on the Chirality Engine | Accepted as stated. |
@@ -1264,7 +1266,7 @@ difference from them cannot be detected.
 | | |
 | --- | --- |
 | Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a` |
-| Items | 225: 195 IN, 28 OUT, 2 TBD |
+| Items | 226: 197 IN, 28 OUT, 1 TBD |
 | Areas of work | 12 |
 | Pieces of work | 63 (size S 7, M 39, L 17, XL 0) |
 | Objectives | 17 |
@@ -1320,9 +1322,10 @@ difference from them cannot be detected.
 | DL-32 | Opening and saving a model file (DEL-06-04) and entering a case with a point load (DEL-10-10) are split out early, so the thin path can be used in the window. | WORKING_ITEMS | The first thing the owner sees needs both. |
 | DL-33 | The rack is probed early (DEL-10-07) and measured at the end (DEL-12-05), with a cheap regression between. | WORKING_ITEMS | Phase-4 work changes what is measured; an early probe still shows whether the limits are in reach. |
 | DL-34 | OQ-5: one project file holds the model, its history, the recorded solves with their results, the export records and the imported CAEPIPE results; crash recovery and backups stay on the machine; libraries and rule packs stay their own files. | The owner, 2026-12-09 | "Everything in one file (Recommended)". |
-| DL-35 | Carried models that declared no pressure treatment are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them at `a47e75ffc9` on either route. DEL-02-01, `ReferenceClassification.csv` (column `CON01`) and the checks of DEL-02-01, DEL-03-02, DEL-03-11 and DEL-03-12 are reworked to it; the risk is R-1. | The owner, 2026-12-09 | "Expected values only". Not the recommendation. |
+| DL-35 | Carried models that declared no pressure treatment are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them at `a47e75ffc9` on either route. DEL-02-01, `ReferenceClassification.csv` (column `CON01`) and the checks of DEL-02-01, DEL-03-02, DEL-03-11 and DEL-03-12 are reworked to it; the risk is R-1. | The owner, 2026-12-09 | "Expected values only". Not the recommendation. Asked again with the counts and R-1 known (248 models and 318 cases stay in CON-01's test; 64 models and 157 cases leave it), the owner answered "Expected values only stands"; written into CON-01 by pull request 735. |
 | DL-36 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1, keeping its name. | The owner, 2026-12-09 | "Yes, accept that (Recommended)". |
 | DL-37 | The earlier version's largest-value summaries are left out. | The owner, 2026-12-09 | "Leave them out". |
+| DL-38 | The basis moves to `docs/PRD.md` at `592eb3829b` (pull request 735). Items reconciled with its words, identifiers kept: SOW-003 (section 3 A step 4 and REQ-040), SOW-061 (REQ-014), SOW-066 (REQ-016), SOW-104 (REQ-040), SOW-164 (REQ-080; was TBD, now IN, home PKG-06, covered by DEL-06-01) and the notes of SOW-189 (CON-01). One item is added, SOW-226 (REQ-080: the file and version each library value and rule-pack outcome came from), covered by DEL-06-03 and DEL-08-02. No disagreement in substance between the decomposition and the revised PRD was found. | WORKING_ITEMS | Agent 0's direction of 2026-12-10. |
 
 ## 22. Files of this decomposition
 
