@@ -1,3 +1,32 @@
 id: DEL-05-02
 name: One list of operations, acting directly
-needs: []
+code_paths:
+  - product/crates/operations/**
+needs:
+  - from: DEL-03-01
+    condition: >-
+      The parts operations and history (MOD-09) depends on, as DEL-03-01, the
+      kept solver moved, adds them as build units in the new structure: units
+      (MOD-01), model records (MOD-02), the solver kernel (MOD-03) and case
+      solving (MOD-07). The operation engine moved by this piece builds
+      against them.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, in which identities never change through
+      edits, saving and exchange. The operations act on these records, and this
+      piece shows that an edit by each operation on the list leaves the
+      identity of what it edits unchanged.
+  - from: DEL-05-01
+    condition: >-
+      The fields of IF-02, the model's records, in which an entered value
+      carries its source note. A value a change enters carries its origin (one
+      of the six this piece records), and a value the assistant entered keeps
+      the origin "entered by the assistant" until the person changes or
+      confirms it.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which honours a recorded departure until its
+      removal. Operations (MOD-09) build with library apply and the test that
+      uses library import present only as the recorded departures D-7 and D-9,
+      and this piece shows the check failing once either is removed from the
+      record.

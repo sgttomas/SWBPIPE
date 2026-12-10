@@ -1,3 +1,35 @@
 id: DEL-05-03
 name: Undo and redo for every change
-needs: []
+code_paths:
+  - product/crates/operations/**
+needs:
+  - from: DEL-05-02
+    condition: >-
+      Operations and history (MOD-09) as DEL-05-02 leaves it: the operation
+      engine moved with its history to `product/crates/operations/`, applying
+      changes directly with no approval queue. This piece is next in MOD-09's
+      order (DEL-05-02 > DEL-05-03) and writes the change history in that part.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, with each operation declared once on
+      it and an operation added later through it in files of its own. The
+      history tests take the operation kinds from the list itself, so that
+      every kind on it, including kinds added later, is undone and redone.
+  - from: DEL-05-02
+    condition: >-
+      IF-08 applying a change, or a batch of changes, whole or not at all. A
+      change of many things applied whole is one step of the change history:
+      one undo takes it back and one redo restores it.
+  - from: DEL-05-02
+    condition: >-
+      IF-08 recording on each change its author (the person or the assistant),
+      the request it was made for and the origin of each value it enters,
+      including a value's mark as entered by the assistant. The change history
+      groups one request's changes from the recorded request, and an undo or
+      redo restores the origins and marks as they were.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, with identities that never change through
+      edits, and labels, units and source notes held in the records. The
+      history tests compare the records after an undo with those before the
+      change, and after a redo with those after it, in full.

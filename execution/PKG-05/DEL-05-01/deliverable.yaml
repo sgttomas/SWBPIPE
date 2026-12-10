@@ -1,3 +1,66 @@
 id: DEL-05-01
 name: The model's records
-needs: []
+code_paths:
+  - product/crates/model-records/**
+  - product/crates/case-solving/**
+needs:
+  - from: DEL-03-01
+    condition: >-
+      Model records (MOD-02) as DEL-03-01, the kept solver moved, leaves them:
+      the earlier version's model document schema, the solver's readers of the
+      model, the unit and load-reference schemas and canonical JSON moved into
+      `product/crates/model-records/` with their history. This piece changes
+      them there, next in MOD-02's order (DEL-03-01 > DEL-05-01).
+  - from: DEL-03-01
+    condition: >-
+      Case solving (MOD-07) as DEL-03-01 leaves it, moved with its history and
+      giving identical results on every exact-route model of the evidence. This
+      piece is next in MOD-07's order (DEL-03-01 > DEL-05-01): it takes the
+      model's records out of case solving, and the before-and-after comparison
+      of its results starts from case solving in this state.
+  - from: DEL-03-01
+    condition: >-
+      Departure D-1 exists as recorded: after the move, the model's records are
+      defined inside case solving (MOD-07) as `PreviewModel` in the mechanics
+      adapter, and D-1 is listed among the recorded departures with this piece
+      as the one that removes it. This piece removes D-1.
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, published by units (MOD-01)
+      with every quantity carrying its unit. The record definition takes the
+      unit of each quantity field from it, so that a model can hold SI and US
+      customary quantities together; MOD-02 depends on MOD-01 and on no other
+      part.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (the groups G1 to
+      G3 of decomposition section 11), with the comparison that applies
+      PRD/CON-01's test to a later solve. This piece solves every recorded case
+      through the changed records and holds it to that test (CON-01's
+      comparison travels with a change to model records).
+  - from: DEL-02-01
+    condition: >-
+      The translator that turns each captured request of the earlier version
+      into a model in the rebuilt format, with the captured requests. Where the
+      revised records change the form of a model, this piece updates the
+      translator and generates each affected reference model again from its
+      captured request; no request or result is captured again.
+    when: Where the revised records change the form of a model.
+  - from: DEL-01-02
+    condition: >-
+      The generator comparison that checks every generated file against its
+      generator and fails a stale or hand-edited one. This piece's check that
+      the window's types and the tool schemas match what the record definition
+      generates runs as that comparison.
+  - from: DEL-01-02
+    condition: >-
+      The same generator comparison applied to the reference models DEL-02-01's
+      translator generates. This piece's check that each regenerated reference
+      model matches its generator runs as that comparison.
+    when: Where the revised records change the form of a model.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency against the order of the
+      product's parts and honours a recorded departure until its removal. This
+      piece removes D-1 from the recorded departures and shows the check
+      passing with model records (MOD-02) depending on units (MOD-01) alone.

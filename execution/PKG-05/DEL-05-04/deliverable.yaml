@@ -1,3 +1,24 @@
 id: DEL-05-04
 name: Changing many things at once
-needs: []
+code_paths:
+  - product/crates/operations/**
+needs:
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, as an extension point: an operation
+      added in files of its own needs no change to those already on the list;
+      each operation is declared once, applied whole or not at all, and each
+      change records its author, its request and the origin of its values. Each
+      of the eight block edits is added to it this way.
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history, in which every change can be undone and
+      redone, whoever made it, and a change of many things applied whole is one
+      step. Each block edit is undone and redone as one change and counted as
+      one step in it.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, with a node's number held as a label apart
+      from its identity, and identities that never change through edits. A
+      renumbering changes the numbers asked for and no identity, and an undo
+      returns identities and labels as they were.

@@ -1,3 +1,113 @@
 id: DEL-05-05
 name: 'Auditing the model: the setup step'
-needs: []
+code_paths:
+  - product/crates/model-audit/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+  - product/window/shell/**
+needs:
+  - from: DEL-03-06
+    condition: >-
+      Case solving (MOD-07) as DEL-03-06, a case solved on another case's lifted
+      rests, leaves it, having held PRD/CON-01's test. This piece is last in
+      MOD-07's order (DEL-03-06 > DEL-05-05) and starts its change to case
+      solving, moving the model checks out, only after that.
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case, with case solving's own admission check, which
+      decides whether a model is refused as it stands and stays in case
+      solving. The setup step's grading reads that check, so that an item
+      prevents a solve where, and only where, the check refuses the model.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding every field the requirements name,
+      among them the distance and the length that two of PRD/REQ-093's checks
+      apply. The audit's checks and totals read the model from these records,
+      and each check applies the value the model holds.
+  - from: DEL-05-01
+    condition: >-
+      The field of IF-02, the model's records, that holds a finding marked as
+      intended. The marking operation writes the mark there, and the setup
+      step shows the finding as intended from it.
+  - from: DEL-05-01
+    condition: >-
+      IF-02 holding a default as a default, apart from an entered value, until
+      the person or the assistant puts it in. A value SWBPIPE offers for the
+      distance or the length of PRD/REQ-093's checks is held this way.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, as an extension point: an operation
+      added in files of its own needs no change to those already on the list,
+      and each change records its author, its request and the origin of its
+      values. Marking a finding as intended is added to it this way.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, through which a new panel needs no
+      change to the window shell (MOD-25). The setup step's panel is added this
+      way.
+  - from: DEL-10-06
+    condition: >-
+      The window shell making the setup step and solve reachable in the real
+      window, so that the person reaches the setup step and can request a solve
+      without passing through it.
+  - from: DEL-10-02
+    condition: >-
+      The layout table, where the person enters the layout's values. A missing
+      layout value is reported by name in its place there, and choosing its
+      item in the setup step takes the person to that field.
+  - from: DEL-10-05
+    condition: >-
+      The forms for cases and loads in the window, where the person enters
+      their values. A missing value of a case or a load is reported by name in
+      its place there, and choosing its item takes the person to that field.
+  - from: DEL-10-04
+    condition: >-
+      The one selection shared by every view, with the model listed by kind
+      leading to a thing's place. Choosing a finding takes the person to the
+      place it concerns.
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, from which the window's commands and the
+      assistant's tools are served, with each operation on the list of
+      operations declared on it. The marking operation reaches the person and
+      the assistant this way, as the same operation.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools, served from the one capability list and reached by
+      a scripted client through the tool path. A scripted client reads the
+      setup step's items and totals and marks a finding as intended through
+      them.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the real window step by step
+      and the assistant's tool path with a scripted client. This piece's step
+      file runs in it.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (the groups G1
+      to G3 of decomposition section 11), with the comparison that applies
+      PRD/CON-01's test. This piece runs that comparison through case solving
+      as it leaves it, and shows that no item prevents a solve on a recorded
+      case the solver admits.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages with their expected values, run against
+      the moved parts. This piece runs them with PRD/CON-01's comparison
+      through case solving as it leaves it.
+  - from: DEL-02-03
+    condition: >-
+      The new expected values for how supports behave, produced without product
+      code. This piece runs them with PRD/CON-01's comparison through case
+      solving as it leaves it.
+  - from: DEL-02-04
+    condition: >-
+      The new expected values for loads, stresses and combinations, produced
+      without product code. This piece runs those that pass through case
+      solving with PRD/CON-01's comparison, through case solving as it leaves
+      it.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency against the order of the
+      product's parts. This piece shows model audit (MOD-10) as its own build
+      unit depending only on units (MOD-01), model records (MOD-02), loads
+      (MOD-05) and case solving (MOD-07).
