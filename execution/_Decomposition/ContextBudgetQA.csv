@@ -1,7 +1,7 @@
 DeliverableID,PackageID,ContextEnvelope,Risk,RecommendedAction,Notes
 DEL-01-01,PKG-01,M,Low,None,
 DEL-01-02,PKG-01,M,Low,None,
-DEL-01-03,PKG-01,S,Low,None,
+DEL-01-03,PKG-01,M,Low,None,Resized from S after the examination: the build-graph check and a source-level call check for the interim unit (DL-45).
 DEL-01-04,PKG-01,M,Low,None,
 DEL-01-05,PKG-01,S,Low,None,
 DEL-01-06,PKG-01,M,Low,None,
@@ -12,7 +12,7 @@ DEL-02-04,PKG-02,M,Low,None,
 DEL-02-05,PKG-02,S,Low,None,
 DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
 DEL-03-02,PKG-03,M,Low,None,
-DEL-03-03,PKG-03,M,Low,None,
+DEL-03-03,PKG-03,L,Medium,Keep as one; examined by its own check,"Resized from M after the examination: each case's own pressure and contents as solve input, and per-case support behaviour (DL-45)."
 DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,"Changes the nonlinear support laws in the kept kernel; held to CON-01 on every recorded value and support state except the individual results friction in the plane changes, each named, and to new expected values for the rest."
 DEL-03-05,PKG-03,M,Low,None,
 DEL-03-06,PKG-03,M,Low,None,
