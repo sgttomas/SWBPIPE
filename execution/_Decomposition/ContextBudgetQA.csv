@@ -26,7 +26,7 @@ DEL-03-13,PKG-03,L,Medium,Keep as one; examined by its own check,"Imposed suppor
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
 DEL-04-02,PKG-04,M,Low,None,
 DEL-04-03,PKG-04,M,Low,None,
-DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the definition every other part reads, with its generated projections and the one validator of what a valid model is (moved from the operation engine, DL-49), all within the records part; examined by round trip, the validator's own tests and identical results."
+DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the definition every other part reads, with its generated projections and the one validator of what a valid model is (moved from the operation engine, DL-49), all within the records part; examined by round trip, the validator's own tests and identical results; the validator's vocabulary test against library import and the rules is detached at the move (D-9)."
 DEL-05-02,PKG-05,L,Medium,Keep as one; examined by its own check,Moves the operation engine and separates the person's batches from the approval queue CON-10 leaves.
 DEL-05-03,PKG-05,M,Low,None,
 DEL-05-04,PKG-05,M,Low,None,
@@ -43,7 +43,7 @@ DEL-08-02,PKG-08,M,Low,None,
 DEL-09-01,PKG-09,L,Medium,Keep as one; examined by its own check,Broadens the carried MBF engine from a few record kinds to everything the format can hold.
 DEL-09-02,PKG-09,M,Low,None,
 DEL-09-03,PKG-09,M,Low,None,
-DEL-09-04,PKG-09,L,Medium,Keep as one; examined by its own check,"Several components in one part (MOD-16): reader, classification, joining, values and units, kept attributes, listing and the small-bore filter. Kept whole because the filter and the joining act on one parsed file and cannot be checked apart; splitting off the person's choices at import was considered and not taken for that reason (DL-48); the two operations that classify an imported component and define an imported support are small and act on the import's own records (DL-49)."
+DEL-09-04,PKG-09,L,Medium,Keep as one; examined by its own check,"Resized from M when REQ-066 was rewritten (DL-48): reader, classification, joining, values and units, kept attributes, listing and the small-bore filter on one parsed file; the split was considered and not taken. The two operations that classify an imported component and define an imported support are small and act on the records the import brings in (DL-49)."
 DEL-10-01,PKG-10,L,Medium,Keep as one; examined by its own check,Moves the holding of the model from the window to the native side and declares capabilities once.
 DEL-10-02,PKG-10,M,Low,None,
 DEL-10-03,PKG-10,L,Medium,Keep as one; examined by its own check,Carries the view and writes the fitting and support symbols again.
