@@ -20,8 +20,8 @@ gave at the first checkpoint of the decomposition, the import of a layout
 from plant design software, CON-10 on what is carried over, and two open
 questions in section 8. Pull request 735 records the revision that wrote in
 what the owner decided at the first two checkpoints of the decomposition, on
-2026-12-09: REQ-014, REQ-016, REQ-080 with OQ-5, one sentence of CON-01, and
-step 4 of section 3.
+2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
+one sentence of CON-01, and step 4 of section 3.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -80,9 +80,9 @@ more than once:
    step that asks for anything missing and points out what looks wrong.
 3. *Set up the cases.* They define the operating conditions, and the load
    cases and combinations to solve.
-4. *Solve and read.* They read the results in tables they can sort, largest
-   first, and on the 3D model, and go from any number to the place in the
-   model it came from.
+4. *Solve and read.* They read the results in tables, sorting any table by
+   any column to bring the largest values first, and on the 3D model, and go
+   from any number to the place in the model it came from.
 5. *Change and solve again.* They change a support, solve again, and keep the
    change or undo it.
 6. *Size the hangers* from the solved loads and movements.
@@ -251,12 +251,14 @@ application.
 - **REQ-016** For each load case the person states how the supports behave in
   it: whether each linear spring, variable spring and constant-effort hanger
   acts as designed, is locked or is left out, and whether friction acts.
-  Whether friction acts is one choice for the case, which the person can
-  change for a single support in it. Locked means held rigid where it was installed, with neither its spring
+  Locked means held rigid where it was installed, with neither its spring
   nor its load acting. Left out means it neither restrains nor loads the
-  pipe. Acting as designed is offered as the default and shown as one. A
-  hydrostatic test case is one such case. Snubbers follow REQ-021. No choice
-  is applied silently.
+  pipe. Acting as designed is offered as the default and shown as one.
+  Whether friction acts is one choice for the case, covering every friction
+  support, which the person can change for any individual friction support
+  in that case; SWBPIPE shows the case's choice and each support changed
+  from it. A hydrostatic test case is one such case. Snubbers follow
+  REQ-021. No choice is applied silently.
 - **REQ-017** The person can have a load case solved with the rests that
   lifted off in another, solved, case left out, so that weight can be solved
   on the supports that carry it in operation. Every other support responds
@@ -368,8 +370,10 @@ application.
 
 - **REQ-040** For each case and combination the person can read
   displacements and rotations, forces and moments in every member, stresses,
-  and the load on every support, in tables that can be sorted, filtered and
-  searched.
+  and the load on every support, in tables that can be sorted by any column,
+  filtered and searched. The person finds the largest values by sorting a
+  table: beyond the greatest and least support loads of REQ-045, SWBPIPE
+  gives no separate summary of them.
 - **REQ-044** The stresses are the parts a check of the person's own is
   built from, each as its own number: from pressure, the hoop, radial and
   longitudinal stress; from the forces and moments, the axial, bending,
@@ -514,12 +518,13 @@ application.
 ### 4.9 Files and reports
 
 - **REQ-080** A project is a file the person saves where they choose. That
-  one file holds the model, the history of its states, the solves recorded
-  against them with their results, the record of each export and the
-  results the person imported, so that moving or copying the file moves all
-  of it. Libraries and rule packs are files of their own (REQ-009, REQ-050),
-  and the project records which file, and which version of it, each value
-  or rule outcome came from. What is held for crash recovery, and backups
+  one file holds the model, the history of its saved states (REQ-035), the
+  solves recorded against them with their results, the record of each export
+  (REQ-064) and the results the person imported (REQ-065), so that moving or
+  copying the file moves all of it. Libraries and rule packs are files of
+  their own (REQ-009, REQ-050), and for each value taken from a library and
+  each outcome a rule pack gave, the project records which file it came from
+  and which version of it. What is held for crash recovery, and backups
   (REQ-081), are kept on the person's machine and not in the project file.
   Apart from what the assistant sends to the person's model provider
   (REQ-073), nothing of a project leaves the person's machine, and SWBPIPE
@@ -590,9 +595,9 @@ These bind the rebuild as much as the requirements do.
   replaced by it. The earlier version's other route, the pressure-free one,
   which took only models with no pressure at all, is not kept: a model with
   no pressure is solved on the exact pressure route. A carried model that
-  the earlier version solved on the pressure-free route has no recorded
-  result under this test, and is held to its independent expected values
-  (CON-02) alone.
+  did not declare how its pressure was to be treated is not part of this
+  test, however the earlier version solved it, and is held to its
+  independent expected values (CON-02) alone.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
