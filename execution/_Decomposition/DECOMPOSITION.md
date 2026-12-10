@@ -163,7 +163,7 @@ apart are kept apart here.
 | extension point | | A published entry through which other work adds to a part in files of its own (IF-05, IF-08, IF-28, IF-29). |
 | steward | | The area of work that answers for what a part promises. |
 | contended | | A part that more than one piece of work changes; each has a treatment (section 15). |
-| departure | | A dependency against the order, recorded with the piece of work that removes it (D-1 to D-7). |
+| departure | | A dependency against the order, recorded with the piece of work that removes it (D-1 to D-8). |
 | capability list | | The one list of everything SWBPIPE can do, from which the window's commands and the assistant's tools are served (IF-29). |
 | translator | | The program that turns each reference package's captured request into a model in the rebuilt format (DEL-02-01). |
 
@@ -177,21 +177,21 @@ met only when it holds whether the person or the assistant does the work.
 | Objective | What must be true | Source | Items | Pieces of work |
 | --- | --- | --- | --- | --- |
 | OBJ-001 | Activity A works from start to finish in the real window: enter the line, audit it, set up the cases, solve and read, change and solve again, size the hangers, hand off the support loads. The person can do each step, and so can the assistant. | PRD 3 A; REQ-070; PRD 7 | 109 items, mostly in 4.1 to 4.5. Listed in `ScopeLedger.csv`. | DEL-01-04, DEL-03-01, DEL-03-03, DEL-03-04, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-08, DEL-03-09, DEL-03-10, DEL-03-11, DEL-04-01, DEL-04-02, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-03, DEL-05-04, DEL-05-05, DEL-06-01, DEL-06-02, DEL-06-03, DEL-06-04, DEL-07-01, DEL-07-02, DEL-08-01, DEL-10-01, DEL-10-02, DEL-10-03, DEL-10-04, DEL-10-05, DEL-10-06, DEL-10-08, DEL-10-10, DEL-11-01 |
-| OBJ-002 | Activity B works from start to finish: the person, or the assistant, writes a rule pack, SWBPIPE evaluates it, and it shows where each result is within the person's limit and where it exceeds it. | PRD 3 B; REQ-070 | SOW-116 to SOW-121, SOW-123, SOW-143, SOW-215, SOW-226 | DEL-01-04, DEL-05-02, DEL-08-01, DEL-08-02, DEL-11-01 |
+| OBJ-002 | Activity B works from start to finish: the person, or the assistant, writes a rule pack, SWBPIPE evaluates it, and it shows where each result is within the person's limit and where it exceeds it. | PRD 3 B; REQ-070 | SOW-116 to SOW-121, SOW-123, SOW-143, SOW-215, SOW-226 | DEL-01-04, DEL-05-02, DEL-06-03, DEL-08-01, DEL-08-02, DEL-11-01 |
 | OBJ-003 | Activity C works from start to finish: export to CAEPIPE 15.10's file format, solve there, bring CAEPIPE's results back, and see the two sets side by side with their difference. | PRD 3 C; REQ-070; PRD 7 | SOW-023, SOW-126 to SOW-129, SOW-132, SOW-133, SOW-135 to SOW-138, SOW-143, SOW-215 to SOW-217, SOW-219 | DEL-01-04, DEL-05-01, DEL-05-02, DEL-09-01, DEL-09-02, DEL-09-03, DEL-11-01 |
 | OBJ-004 | Activity D works from start to finish: import a CAEPIPE model, or the layout of a line from a PCF file, and keep working on it. | PRD 3 D; REQ-070; PRD 7 | SOW-130, SOW-131, SOW-135, SOW-140, SOW-141, SOW-143, SOW-215, SOW-216, SOW-218 | DEL-01-04, DEL-05-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-11-01 |
 | OBJ-005 | Activity E works from start to finish, on each of the three harnesses: the assistant does any part of the work by the same changes, and the person sees each change as it is made, can stop it, and can undo one change or everything done for one request. Files stay with the person. | PRD 3 E; REQ-070 to REQ-078; CON-06 | SOW-022, SOW-143 to SOW-149, SOW-153 to SOW-162, SOW-215 | DEL-01-04, DEL-05-02, DEL-05-03, DEL-06-02, DEL-10-08, DEL-11-01, DEL-11-02, DEL-11-03, DEL-11-04 |
 | OBJ-006 | The report: the person produces a PDF they can issue, stating the model, the cases, the results, the hanger schedule, the warnings and the rule outcomes, tied to one exact solve. | PRD 3; REQ-082 | SOW-012, SOW-087, SOW-103, SOW-111, SOW-143, SOW-168, SOW-169, SOW-215 | DEL-01-04, DEL-03-10, DEL-05-01, DEL-05-02, DEL-06-01, DEL-07-02, DEL-07-03, DEL-11-01 |
 | OBJ-007 | Solver results agree with the independent expected values of the reference packages and benchmark models that carry over, and anyone can read how a number was computed. | CON-02; CON-03; PRD 7; PRD 9 | SOW-192 to SOW-194, SOW-225 | DEL-02-02, DEL-02-03, DEL-02-04, DEL-12-03 |
-| OBJ-008 | CON-01's comparison on every recorded case (the carried models that declare a pressure treatment) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07 | DEL-02-01, DEL-03-01, DEL-03-02, DEL-03-12 |
+| OBJ-008 | The kept solver's results agree with its recorded results under CON-01's test: after the rebuild, after the certifying machinery is taken out, and after every change to it. | CON-01; CON-03 | SOW-188, SOW-189, SOW-196 | DEL-02-01, DEL-03-01, DEL-03-02, DEL-03-12 |
 | OBJ-009 | REQ-033's limits on time, memory and responsiveness are met on the least machine, measured on the committed 1,000-node model as section 7 says. | REQ-033; PRD 7 | SOW-095 to SOW-100 | DEL-02-05, DEL-07-01, DEL-10-07, DEL-12-05 |
 | OBJ-010 | The product is fit to use. Two fresh reviewer agents score every interface criterion at 4 or more, against criteria fixed beforehand. Then the owner works a real system through activities A to E and the report and says yes. | PRD 7 | SOW-220 to SOW-222 | DEL-12-04 |
-| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169, SOW-226 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
+| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169, SOW-226 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-06-03, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
 | OBJ-012 | The person's data stays theirs. Nothing leaves the machine except to the model provider the person chose. There is no telemetry. The assistant reaches only what the person has open, never holds the key, and makes no file. | REQ-065; REQ-073; REQ-074; REQ-076; REQ-080; CON-06 | SOW-138, SOW-150 to SOW-152, SOW-154, SOW-161, SOW-164, SOW-165 | DEL-06-01, DEL-09-03, DEL-11-01, DEL-11-02 |
 | OBJ-013 | Every change passes a check that runs the tests it bears on before it merges, and generated files are checked against their generators. | CON-04 | SOW-197, SOW-198 | DEL-01-02, DEL-01-03, DEL-01-04 |
 | OBJ-014 | The first release is a signed and notarized macOS application for macOS 15 or later on Apple silicon, with a user guide and notes on its theory, built so that Windows is not made harder. | PRD 9; CON-08 | SOW-204, SOW-206, SOW-223 to SOW-225 | DEL-01-01, DEL-12-01, DEL-12-02, DEL-12-03 |
 | OBJ-015 | No protected standards content and no private data are in the repository. Nothing that evaluates CAEPIPE is committed. No public text says how CAEPIPE performs or how closely the two programs agree. | CON-05; REQ-062; PRD 7 | SOW-139, SOW-199, SOW-200 | DEL-01-05 |
-| OBJ-016 | Each thing the earlier version refused and the PRD asks for is shown actually happening in the rebuilt product. Refusals confirmed in the earlier version's code so far: supports along an inclined direction, snubbers in a static solve, sizing a hanger without a library, and the assistant acting without each change being approved. The second checkpoint lists the rest. | CON-09 | SOW-080, SOW-082, SOW-085, SOW-144, SOW-207, SOW-211 | DEL-03-01, DEL-03-04, DEL-03-05, DEL-03-10, DEL-05-02, DEL-11-01 |
+| OBJ-016 | Each thing the earlier version refused and the PRD asks for is shown actually happening in the rebuilt product. Refusals confirmed in the earlier version's code so far: supports along an inclined direction, snubbers in a static solve, sizing a hanger without a library, and the assistant acting without each change being approved. Section 11 lists the rest. | CON-09 | SOW-080, SOW-082, SOW-085, SOW-144, SOW-207, SOW-211 | DEL-03-01, DEL-03-04, DEL-03-05, DEL-03-10, DEL-05-02, DEL-11-01 |
 | OBJ-017 | What works in the earlier version is adapted, not started over. Each part the owner's accepted CON-10 account carries is moved with its history and serves its requirement. Nothing CON-10 excludes comes back. | CON-07; CON-10; CON-01 | SOW-188, SOW-201 to SOW-203, SOW-208 to SOW-211 | DEL-01-01, DEL-01-06, DEL-03-01, DEL-05-02, DEL-07-01, DEL-10-01, DEL-10-06, DEL-10-08, DEL-10-09 |
 
 Every `IN` item has at least one objective, and every objective has items.
@@ -212,15 +212,15 @@ something the earlier version built, the table says where it is at
 | --- | --- | --- | --- |
 | S-01 | Where it runs | A desktop application on macOS 15 or later, Apple silicon. Windows follows the first release and must not be made harder. The window stays responsive during a solve. Memory counts "SWBPIPE and every process it starts", so more than one process is allowed and none is required. **The PRD names no programming language, framework or process layout.** The second checkpoint proposes them. | PRD 1; CON-08; REQ-033; PRD 7 |
 | S-02 | What may reach what | The assistant reaches only what the person has open: model, results, opened rule packs and libraries. It has no shell, no file access of its own and no network but its provider. Files are the person's acts. The machine: nothing leaves except to the chosen provider, and there is no telemetry. The key is held by the keychain, never by the assistant. SWBPIPE sets the limits on what a harness can reach. Rule evaluation reads only results and the data the pack names, and changes nothing. Files from outside (MBF, CAEPIPE results, PCF, libraries, rule packs): what cannot be read is listed by name. The PRD says nothing about malformed or hostile files. | REQ-050; REQ-061; REQ-063; REQ-066; REQ-073 to REQ-076; REQ-080; CON-06 |
-| S-03 | Files and formats it reads or writes | Project file (with stable identities, history of states and recorded solves; what else is OQ-5). Library files. Rule pack files. CAEPIPE 15.10 MBF out and in. CAEPIPE results CSV in. PCF in. Results tables out as CSV. Hanger schedule as a table. Report as PDF. Crash-recovery data and backups. The tools SWBPIPE gives the assistant through the Engine. Not required: files of the earlier version. The PRD says nothing about how SWBPIPE's own formats are versioned. | REQ-008; REQ-009; REQ-022; REQ-035; REQ-043; REQ-050; REQ-060 to REQ-066; REQ-080 to REQ-082; CON-06; PRD 5 |
+| S-03 | Files and formats it reads or writes | Project file (with stable identities, history of states and recorded solves; what else it holds was OQ-5, settled in REQ-080 since). Library files. Rule pack files. CAEPIPE 15.10 MBF out and in. CAEPIPE results CSV in. PCF in. Results tables out as CSV. Hanger schedule as a table. Report as PDF. Crash-recovery data and backups. The tools SWBPIPE gives the assistant through the Engine. Not required: files of the earlier version. The PRD says nothing about how SWBPIPE's own formats are versioned. | REQ-008; REQ-009; REQ-022; REQ-035; REQ-043; REQ-050; REQ-060 to REQ-066; REQ-080 to REQ-082; CON-06; PRD 5 |
 | S-04 | Rules on which part depends on which | The harnesses come from the Engine. SWBPIPE supplies the tools, the reach, the key keeping, the connection to the provider and the limits on a harness (CON-06). The solver is kept (CON-01). One repository: kept code is moved into the new structure with its history and changed only there, and what is left is removed when nothing new depends on it (CON-07). What works is adapted, area by area, under an account the owner accepts (CON-10). One selection is shared by every view (REQ-006, CON-10). The PRD states no other rule. | CON-01; CON-06; CON-07; CON-10; REQ-006 |
 | S-05 | Parts another project owns | **The Chirality Engine** supplies the harnesses, their installation and launch, and the way SWBPIPE's tools reach them. Pull request 723 rests on the Engine's accepted PRD and on probes of three unmodified harnesses (Codex 0.174.0, Claude Code 2.1.337, Antigravity 1.5.22), which are not of the Engine's v0.5.0, then being built. What those probes did not show is F-06. **CAEPIPE 15.10's** file formats belong to its vendor. **PCF's** format belongs to its publisher (OQ-6). **The keychain** belongs to the operating system. **The model providers** are the person's choice. | CON-06; REQ-064; REQ-066; REQ-073; REQ-078; pull request 723 |
 
 ### Where the earlier version's parts are
 
 CON-10 asks, area by area, for each working part of the earlier version,
-its location and the requirement it serves. For each part, the second
-checkpoint adds whether it is moved, adapted or written again, or left. The
+its location and the requirement it serves. For each part, section 11
+and `EarlierVersionAccount.csv` add whether it is moved, adapted or written again, or left. The
 table below gives the part and its location at `a47e75ffc9`, and goes no
 further. Locations were found by searching the code and confirmed by
 reading each crate's or folder's description. The one exception is wind
@@ -401,7 +401,7 @@ piece of work that uses each.
   folders would collide with these. Setup decides how the new folders are
   made. This decomposition touches none of them.
 - F-08, the material that compares SWBPIPE with CAEPIPE.
-- Sections 12 to 14 (the parts of the product, what each publishes, and where
+- Sections 13 to 15 (the parts of the product, what each publishes, and where
   the work lands) are kept by the project as described in the Library's
   `product-structure.md`, "Handoff to setup".
 
@@ -474,13 +474,13 @@ speed, 4 capability, 5 release.
 | DEL-01-04 | Real-window test runner | M | 2 |
 | DEL-01-05 | What must never enter the repository stays out | S | 2 |
 | DEL-01-06 | The earlier version retired | M | 5 |
-| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; the translator's output solves at `a47e75ffc9` for every carried model that declares a pressure treatment; every model that declares none is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The earlier version's results, recorded | M | 1 |
 | DEL-02-02 | Reference packages and benchmark models carried | L | 1 |
 | DEL-02-03 | New expected values: how supports behave | M | 3 |
 | DEL-02-04 | New expected values: loads, stresses and combinations | M | 3 |
 | DEL-02-05 | The 1,000-node rack committed | S | 3 |
 | DEL-03-01 | The kept solver, moved | L | 2 |
-| DEL-03-02 | CON-01 on every recorded case, and the expected values of every model outside CON-01, before and after each removal | CON-01 per case; expected values | yes |
+| DEL-03-02 | Certifying machinery out, first part | M | 3 |
 | DEL-03-03 | Operating conditions and support behaviour per case | M | 4 |
 | DEL-03-04 | Supports along any direction, friction as real supports have it | L | 4 |
 | DEL-03-05 | Snubbers in marked cases | M | 4 |
@@ -489,8 +489,8 @@ speed, 4 capability, 5 release.
 | DEL-03-08 | All the stress parts | M | 4 |
 | DEL-03-09 | Plain solve outcomes, support states and axes | M | 3 |
 | DEL-03-10 | Hanger sizing and the hanger schedule | M | 4 |
-| DEL-03-11 | Identical results on every exact-route model before and after; a model with no pressure solved on the exact route and matching its expected values | result bytes; expected values | yes |
-| DEL-03-12 | CON-01 on every recorded case, and the expected values of every model outside CON-01, before and after each of the steps (c) to (e) | CON-01 per case; expected values | yes |
+| DEL-03-11 | One solve route | L | 3 |
+| DEL-03-12 | Certifying machinery out, second part | L | 3 |
 | DEL-04-01 | Combinations by REQ-018 | L | 4 |
 | DEL-04-02 | Envelopes | M | 4 |
 | DEL-04-03 | Categories and proposed cases | M | 4 |
@@ -590,7 +590,7 @@ shows nothing was lost.
 | Place | Separated by | What shows nothing was lost |
 | --- | --- | --- |
 | `core/product_physics/src/lib.rs` and the modules beside it: the two solve routes | DEL-03-11, after DEL-03-01 | The helpers the exact route also uses (in `preview_physics.rs`, `imposed_motion.rs`, `held_status::CaseRole`) move first. Every exact-route model of the evidence then gives identical results, byte for byte, before and after (REQ-034), and the exact-route tests pass unchanged. |
-| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the existing switch that forces ordinary rows (`U4A_FORCE_BINARY64`, `lib.rs:5506`) is run over the whole record to see its effect in advance. |
+| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the existing test-only switch `U4A_FORCE_BINARY64` (`lib.rs:5504-5505`), which demotes the certified member-bound rows to ordinary ones, is run over the whole record to see that part's effect in advance; it does not reach the certified displacements or reactions, whose effect is seen only in step (c) itself. |
 | The approval queue and the person's own editing (`BatchReviewPanel.tsx`, `features/operations/`, `operationBatchService.ts`, about 34 callers) | DEL-05-02 (direct apply, native), then DEL-10-08 (the window's callers) | Each caller's real-window step applies directly and undoes as one change before the queue screens are removed. A search shows no caller of the removed queue remains. |
 | The browser copy of the core, loaded by the window before it first draws | DEL-10-09 | Each use (model hash, document check, number display, derived shear modulus, condition preview, result readers) gives the same answer from the native side as the browser copy gave at `a47e75ffc9`, captured there on the evidence models; the browser copy stops building once the operation engine moves (DEL-05-02). |
 | The release machinery in the solve worker | DEL-10-01 | The thin path and CON-01's comparison run through the worker after the attestation frame is gone. |
@@ -655,19 +655,25 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   applies to each package.
 - **How many that takes out.** Counted from the models committed as files in
   the carried packages:
-  - 312 models in all; 248 declare a pressure treatment (318 cases), and
+  - 317 models in all; 251 declare a pressure treatment (324 cases), and
     are recorded;
-  - 64 declare none (157 cases), and are held to expected values only. They
+  - 66 declare none (159 cases), and are held to expected values only. They
     are in `hanger_sizing` (10 models, 29 cases), `kd5_nonlinear` (7, 15),
     `kd5_nonlinear_preload` (2, 4), `w16_nonlinear_motion` (31, 94),
-    `t4_u4a` (12 of its 20), `demo_friction_reversal_preload` (1, 2) and the
-    `mechanics` benchmark (1, 1).
+    `t4_u4a` (12 of its 20), `t4_u4b` (2 of its 8),
+    `demo_friction_reversal_preload` (1, 2) and the `mechanics` benchmark
+    (1, 1).
+  - These counts correct the ones the owner was shown (248 and 318 recorded,
+    64 and 157 not). The first count missed the models in `t4_u4b`, which
+    are laid out differently, and wrongly counted three entries of the
+    reference-system packages that hold staged data with no load case (DL-39).
   - The benchmark groups `numerical_integrity`, `numerical_robustness` and
     `physics_audit_regression` build their models in Rust and declare no
     pressure treatment anywhere, so all of them are held to expected values
     only.
-  - The other 44 carried packages and groups build their models in test or
-    benchmark code, mostly on both routes. Their split is established model
+  - The other 46 carried packages and groups build their models in test or
+    benchmark code, mostly on both routes; three of them also hold staged
+    data with no load case. Their split is established model
     by model when DEL-02-01 extracts them; it cannot be counted from files.
 - **The local branch `claude/confirmation-references` (NI-07):** not used. Its
   one new package is a portal frame, not the inclined friction the PRD needs.
@@ -744,8 +750,9 @@ one steward, the area of work that answers for what the part promises.
 The parts are listed so that each depends only on parts above it. Where a
 part is built from the earlier version, the parts it comes from are named
 (P-nn in `EarlierVersionAccount.csv`). The locations in the new structure
-are settled at setup. Every part except the Chirality Engine is `proposed`:
-nothing of the rebuilt product exists yet. "High consequence" marks a part
+are settled at setup; for every part, `Locations` is TBD until then. Every part except the
+Chirality Engine was accepted by the owner at the second checkpoint and is
+`accepted`: none of the rebuilt product is built yet. "High consequence" marks a part
 where a change bears on numerical meaning, stored data, permissions or what
 crosses a boundary (`AGENTS.md`, Verification).
 
@@ -757,31 +764,31 @@ several trust boundaries, so a shorter form would hide what matters.
 
 | Part | Name | What it does | What it hides | Steward | Depends on | Runtime | High consequence | Built from | Standing |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| MOD-01 | Units | Carries a unit on every quantity and converts between SI and US customary. | The unit catalogue and conversions | PKG-03 | none | native | yes | P-16 | proposed |
-| MOD-02 | Model records | Defines every record of a model with its identity, labels, units and source notes, once; the window's types and the tool schemas are generated from it. | What a valid model is | PKG-05 | MOD-01 | native (projections in the window and tools) | yes | P-21, P-24 | proposed |
-| MOD-03 | Solver kernel | Element formulas, support laws, the nonlinear loop and the solution of the assembled system. | How a system of equations is formed and solved | PKG-03 | MOD-01 | native | yes | P-01a, P-02 to P-05 | proposed |
-| MOD-04 | Result records and reader | Declares every kind of result once (unit, sign meaning, axes, place, section, how it combines) and serves pages, arrays and CSV from results held once. | How results are stored and read | PKG-07 | MOD-01, MOD-02 | native | yes | P-35a; P-36 (written again) | proposed |
-| MOD-05 | Loads | Makes the loads of a case from the model: weight with lining and coating, wind with elevation, seismic, point loads, imposed movement. | How loads are generated | PKG-03 | MOD-01, MOD-02 | native | yes | P-10, P-14a, X-01, X-06 | proposed |
-| MOD-06 | Stress recovery | Gives every stress part from the forces and the sections, at the ends and greatest along each member. | How stresses are recovered | PKG-03 | MOD-01, MOD-02 | native | yes | P-15; P-01c (written again) | proposed |
-| MOD-07 | Case solving | Plans and solves a case: the pressure route, support behaviour per case, a case on another's lifted rests, the snubber's two steps, outcomes, support states, results in each set of axes. | How a case is set up and solved | PKG-03 | MOD-01 to MOD-06 | native | yes | P-06 to P-09, P-11, X-04 | proposed |
-| MOD-08 | Combinations and proposed cases | Forms combinations and envelopes by REQ-018's rules, and proposes cases and combinations from the conditions and loads entered. | How combined values are formed, and what is proposed | PKG-04 | MOD-01, MOD-02, MOD-04 | native | yes | P-13, P-14c | proposed |
-| MOD-09 | Operations and history | The one list of operations that change a model, applied whole or not at all, with who made each change, for which request, from what source, and undo. | How a change is checked, applied and undone | PKG-05 | MOD-01, MOD-02 | native | yes | P-22, P-25b, P-25c | proposed |
-| MOD-10 | Model audit | Finds what is missing and what looks wrong, graded, reading the solver's own admission check; totals weight and centre of gravity. | What is checked before a solve | PKG-05 | MOD-01, MOD-02, MOD-05, MOD-07 | native | yes | P-12 | proposed |
-| MOD-11 | Libraries | Reads and checks the person's library files, including hanger hardware, and applies their values with their source. | The library file format | PKG-06 | MOD-01, MOD-02, MOD-09 | native | no | P-34a, P-34c | proposed |
-| MOD-12 | Rules | Evaluates the person's rule packs on results and model data, reading nothing else and changing nothing. | The rule language and the pack format | PKG-08 | MOD-01, MOD-02, MOD-04 | native | yes | P-31 | proposed |
-| MOD-13 | Hanger sizing | Sizes spring hangers from named cases and criteria, places a selection, checks it in place, and gives the schedule. | The sizing procedure | PKG-03 | MOD-01, MOD-02, MOD-04, MOD-07, MOD-09, MOD-11 | native | yes | P-18 | proposed |
-| MOD-14 | Project store | Keeps the model file, then the project file: states, recorded solves, exports, imported results; recovery and backups beside it. | Where and how a project is stored (OQ-5) | PKG-06 | MOD-02, MOD-04, MOD-09 | native | yes | P-26b, P-26c, P-27, P-28, P-29a | proposed |
-| MOD-15 | CAEPIPE exchange | Writes and reads CAEPIPE 15.10 model files, and reads CAEPIPE's printed results for the side-by-side. | CAEPIPE's formats | PKG-09 | MOD-01, MOD-02, MOD-04, MOD-09 | native | yes | P-41a, P-42; P-43a (written again) | proposed |
-| MOD-16 | PCF import | Reads a line's layout from a PCF file. | The PCF format (OQ-6) | PKG-09 | MOD-01, MOD-02, MOD-09 | native | yes | none (new) | proposed |
-| MOD-17 | Report | Composes the report the person chooses, including the hanger schedule and rule outcomes, and writes it as a PDF. | Report content and the PDF writer | PKG-07 | MOD-01, MOD-02, MOD-04, MOD-08, MOD-12, MOD-13, MOD-14 | native | no | P-38a, P-38d; P-38b (written again) | proposed |
-| MOD-18 | Solve process | Runs case solving in its own process, bound to one revision of the model, within a memory grant. | The protocol between the application and the solve process | PKG-10 | MOD-07 | solve process | no | P-47 (solve worker) | proposed |
-| MOD-19 | Application core | Holds the open model, its history and results; declares every capability once; serves the window; makes every file act the person asks for; lets nothing leave the application but the provider connection. | The boundary between window and native side | PKG-10 | MOD-02, MOD-04, MOD-07 to MOD-18 | native | yes | P-47, P-28c | proposed |
+| MOD-01 | Units | Carries a unit on every quantity and converts between SI and US customary. | The unit catalogue and conversions | PKG-03 | none | native | yes | P-16 | accepted |
+| MOD-02 | Model records | Defines every record of a model with its identity, labels, units and source notes, once; the window's types and the tool schemas are generated from it. | What a valid model is | PKG-05 | MOD-01 | native (projections in the window and tools) | yes | P-21, P-24 | accepted |
+| MOD-03 | Solver kernel | Element formulas, support laws, the nonlinear loop and the solution of the assembled system. | How a system of equations is formed and solved | PKG-03 | MOD-01 | native | yes | P-01a, P-02 to P-05 | accepted |
+| MOD-04 | Result records and reader | Declares every kind of result once (unit, sign meaning, axes, place, section, how it combines) and serves pages, arrays and CSV from results held once. | How results are stored and read | PKG-07 | MOD-01, MOD-02, MOD-03 | native | yes | P-35a; P-36 (written again) | accepted |
+| MOD-05 | Loads | Makes the loads of a case from the model: weight with lining and coating, wind with elevation, seismic, point loads, imposed movement. | How loads are generated | PKG-03 | MOD-01, MOD-02, MOD-03 | native | yes | P-10, P-14a, X-01, X-06 | accepted |
+| MOD-06 | Stress recovery | Gives every stress part from the forces and the sections, at the ends and greatest along each member. | How stresses are recovered | PKG-03 | MOD-01, MOD-02, MOD-03, MOD-05 | native | yes | P-15; P-01c (written again) | accepted |
+| MOD-07 | Case solving | Plans and solves a case: the pressure route, support behaviour per case, a case on another's lifted rests, the snubber's two steps, outcomes, support states, results in each set of axes. | How a case is set up and solved | PKG-03 | MOD-01 to MOD-06 | native | yes | P-06 to P-09, P-11, X-04 | accepted |
+| MOD-08 | Combinations and proposed cases | Forms combinations and envelopes by REQ-018's rules, and proposes cases and combinations from the conditions and loads entered. | How combined values are formed, and what is proposed | PKG-04 | MOD-01, MOD-02, MOD-03, MOD-04, MOD-05 | native | yes | P-13, P-14c | accepted |
+| MOD-09 | Operations and history | The one list of operations that change a model, applied whole or not at all, with who made each change, for which request, from what source, and undo. | How a change is checked, applied and undone | PKG-05 | MOD-01, MOD-02, MOD-03, MOD-07 | native | yes | P-22, P-25b, P-25c | accepted |
+| MOD-10 | Model audit | Finds what is missing and what looks wrong, graded, reading the solver's own admission check; totals weight and centre of gravity. | What is checked before a solve | PKG-05 | MOD-01, MOD-02, MOD-05, MOD-07 | native | yes | P-12 | accepted |
+| MOD-11 | Libraries | Reads and checks the person's library files, including hanger hardware, and applies their values with their source. | The library file format | PKG-06 | MOD-01, MOD-02, MOD-09 | native | no | P-34a, P-34c | accepted |
+| MOD-12 | Rules | Evaluates the person's rule packs on results and model data, reading nothing else and changing nothing. | The rule language and the pack format | PKG-08 | MOD-01, MOD-02, MOD-04 | native | yes | P-31 | accepted |
+| MOD-13 | Hanger sizing | Sizes spring hangers from named cases and criteria, places a selection, checks it in place, and gives the schedule. | The sizing procedure | PKG-03 | MOD-01, MOD-02, MOD-04, MOD-07, MOD-09, MOD-11 | native | yes | P-18 | accepted |
+| MOD-14 | Project store | Keeps the model file, then the project file: states, recorded solves, exports, imported results; recovery and backups beside it. | Where and how a project is stored (OQ-5) | PKG-06 | MOD-02, MOD-04, MOD-09 | native | yes | P-26b, P-26c, P-27, P-28, P-29a | accepted |
+| MOD-15 | CAEPIPE exchange | Writes and reads CAEPIPE 15.10 model files, and reads CAEPIPE's printed results for the side-by-side. | CAEPIPE's formats | PKG-09 | MOD-01, MOD-02, MOD-04, MOD-09 | native | yes | P-41a, P-42; P-43a (written again) | accepted |
+| MOD-16 | PCF import | Reads a line's layout from a PCF file. | The PCF format (OQ-6) | PKG-09 | MOD-01, MOD-02, MOD-09 | native | yes | none (new) | accepted |
+| MOD-17 | Report | Composes the report the person chooses, including the hanger schedule and rule outcomes, and writes it as a PDF. | Report content and the PDF writer | PKG-07 | MOD-01, MOD-02, MOD-04, MOD-08, MOD-12, MOD-13, MOD-14 | native | no | P-38a, P-38d; P-38b (written again) | accepted |
+| MOD-18 | Solve process | Runs case solving in its own process, bound to one revision of the model, within a memory grant. | The protocol between the application and the solve process | PKG-10 | MOD-07 | solve process | no | P-47 (solve worker) | accepted |
+| MOD-19 | Application core | Holds the open model, its history and results; declares every capability once; serves the window; makes every file act the person asks for; lets nothing leave the application but the provider connection. | The boundary between window and native side | PKG-10 | MOD-02, MOD-04, MOD-07 to MOD-18 | native | yes | P-47, P-28c | accepted |
 | MOD-20 | Chirality Engine | Supplies the harnesses, their install and launch, and the path by which SWBPIPE's tools reach them. | Everything about the harnesses | PKG-11 (answers for the pinned revision) | none | Engine processes | yes | another project | external |
-| MOD-21 | Assistant tools | Serves the tools a harness may call from the one capability list, acting on the open model. | Which capabilities the assistant may use, and their limits | PKG-11 | MOD-19, MOD-20 | native | yes | P-58 | proposed |
-| MOD-22 | Assistant host | Keeps the key in the keychain, carries the connection to the provider, and sets the limits on what a harness can reach. | The provider protocols, the key and the sandbox | PKG-11 | MOD-20, MOD-21 | native, and the harness's sandbox | yes | P-59, P-60 | proposed |
-| MOD-23 | 3D view | Draws the model, its symbols and its results from arrays the native side sends; shows the selection it is given. | The renderer | PKG-10 | MOD-19 | window | no | P-48 | proposed |
-| MOD-24 | Tables | The engineering table and the layout table; show the selection they are given. | How rows are shown, sorted, edited and entered | PKG-10 | MOD-19 | window | no | P-49, P-50 | proposed |
-| MOD-25 | Window shell | Arranges the panels, holds the shared selection and gives it to the view and the tables, holds the conversation panel, and adds panels through one extension point. | How the window is arranged | PKG-10 | MOD-19, MOD-23, MOD-24 | window | no | P-52; P-53 (written again); P-62 | proposed |
+| MOD-21 | Assistant tools | Serves the tools a harness may call from the one capability list, acting on the open model. | Which capabilities the assistant may use, and their limits | PKG-11 | MOD-19, MOD-20 | native | yes | P-58 | accepted |
+| MOD-22 | Assistant host | Keeps the key in the keychain, carries the connection to the provider, and sets the limits on what a harness can reach. | The provider protocols, the key and the sandbox | PKG-11 | MOD-20, MOD-21 | native, and the harness's sandbox | yes | P-59, P-60 | accepted |
+| MOD-23 | 3D view | Draws the model, its symbols and its results from arrays the native side sends; shows the selection it is given. | The renderer | PKG-10 | MOD-19 | window | no | P-48 | accepted |
+| MOD-24 | Tables | The engineering table and the layout table; show the selection they are given. | How rows are shown, sorted, edited and entered | PKG-10 | MOD-19 | window | no | P-49, P-50 | accepted |
+| MOD-25 | Window shell | Arranges the panels, holds the shared selection and gives it to the view and the tables, holds the conversation panel, and adds panels through one extension point. | How the window is arranged | PKG-10 | MOD-19, MOD-23, MOD-24 | window | no | P-52; P-53 (written again); P-62 | accepted |
 
 MOD-08 holds two decisions, how combined values are formed (REQ-018) and what
 SWBPIPE proposes (REQ-015). They are kept together because proposing produces
@@ -795,12 +802,13 @@ and the piece of work named removes it.
 | | Departure | Removed by |
 | --- | --- | --- |
 | D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 |
-| D-2 | Result records (MOD-04) depend on combinations (MOD-08) and on the solver kernel (MOD-03). | DEL-07-01 |
+| D-2 | Result records (MOD-04) depend on combinations (MOD-08). | DEL-07-01 |
 | D-3 | Combinations are formed inside case solving (MOD-07). | DEL-04-01 |
-| D-4 | The pressure-free route and the modal work sit inside case solving (MOD-07). | DEL-03-11 |
-| D-5 | Load generation sits inside case solving (MOD-07). | DEL-03-07 |
+| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-11 (the pressure-free route) |
+| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). | DEL-03-07 |
 | D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 |
-| D-7 | Operations (MOD-09) depend on rules (MOD-12) and hold library apply (MOD-11). | DEL-05-02 (rules); DEL-06-03 (library apply) |
+| D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) |
+| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07) |
 
 **One implementation.** The Python twin of the MBF engine, the Python import
 check and the browser copy of the core are left, so each responsibility has
@@ -816,7 +824,14 @@ the part. Each has one definer. "How it may change" is one of:
 - **free:** it changes with its users;
 - **versioned:** older versions stay readable;
 - **in step:** it follows an outside specification;
-- **provisional:** a stated preliminary form, reconciled later.
+- **provisional:** a stated preliminary form, reconciled later by a named piece of work. None is used.
+
+"Kind" says what the entry crosses: in-process (a call within one program), a
+stored format, a process boundary (between two running programs), a trust
+boundary (beyond which what one side may reach is limited), a network
+connection, another repository, or an extension point. Where an entry is two
+of these at once, both are named. IF-02's kind also says where its records are
+kept and what is generated from them.
 
 Before the first release no files outside the project exist (PRD 5), so
 SWBPIPE's own stored formats are free until then and versioned from it.
@@ -825,34 +840,34 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 
 | Entry | Part | Kind | What it gives | What must hold | Defined by | How it may change | Standing |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| IF-01 | MOD-01 | in-process | Quantities with units and conversions | Every quantity carries its unit | DEL-03-01 | free | proposed |
-| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including every field the requirements name | Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source; the projections are generated, never written by hand | DEL-05-01 | provisional until the piece of work that first uses each field confirms it, then free; versioned from the first release | proposed |
-| IF-03 | MOD-03 | in-process | Forming and solving the assembled system; support laws | Every change holds CON-01's test, except recorded cases a requirement releases, which are named | DEL-03-01 | free (held to CON-01) | proposed |
-| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs | DEL-07-01 | free | proposed |
-| IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration | DEL-07-01 | free | proposed |
-| IF-06 | MOD-07 | in-process | Solve a case: model and case in; results, outcome, support states out, in model and member or support axes | One of three outcomes per case; a failed case withholds nothing; held to CON-01 | DEL-03-01 | free (held to CON-01) | proposed |
-| IF-07 | MOD-08 | in-process | Form a combination or envelope; propose cases | REQ-018's rules, in the axes the values are reported in; nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | proposed |
-| IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | proposed |
-| IF-09 | MOD-09 | in-process; stored inside the project file | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together | DEL-05-03 | free | proposed |
-| IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it | DEL-05-05 | free | proposed |
-| IF-11 | MOD-11 | stored format | The library file, hanger hardware included | A file the person controls; values keep their source | DEL-06-03 | free; versioned from the first release | proposed |
-| IF-12 | MOD-12 | in-process | The rule language and its evaluation | Reads only results and the data the pack names; changes nothing; within or exceeding, never pass or fail | DEL-08-01 | free | proposed |
-| IF-13 | MOD-12 | stored format | The rule pack file | A file the person controls; used in any project | DEL-08-02 | free; versioned from the first release | proposed |
-| IF-14 | MOD-13 | in-process | Hanger sizing request and schedule | SWBPIPE supplies no criterion | DEL-03-10 | free | proposed |
-| IF-15 | MOD-14 | stored format | The model file, then the project file | Reopens to the same model and results; holds what REQ-080 says | DEL-06-04 (model file); changed by DEL-06-01 | free; versioned from the first release | proposed |
-| IF-16 | MOD-15 | stored format | CAEPIPE 15.10 model batch file, written and read | Follows CAEPIPE 15.10; what cannot be carried is listed by name | CAEPIPE 15.10 format documentation (NI-04) | in step | proposed |
-| IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only | CAEPIPE 15.10 format documentation (NI-04) | in step | proposed |
-| IF-18 | MOD-16 | stored format | PCF file, read | What cannot be brought in is listed by name; no nominal size becomes a dimension | TBD (OQ-6) | in step | proposed |
-| IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | proposed |
-| IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | proposed |
-| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; a read-only view of the model for each revision; pages and arrays; solve progress and outcomes; the assistant's session and changes | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current | DEL-10-01 | free | proposed |
-| IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | proposed |
+| IF-01 | MOD-01 | in-process | Quantities with units and conversions | Every quantity carries its unit | DEL-03-01 | free | accepted |
+| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including every field the requirements name | Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
+| IF-03 | MOD-03 | in-process | Forming and solving the assembled system; support laws | Every change holds CON-01's test, except recorded cases a requirement releases, which are named | DEL-03-01 | free (held to CON-01) | accepted |
+| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs | DEL-07-01 | free | accepted |
+| IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration | DEL-07-01 | free | accepted |
+| IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | accepted |
+| IF-06 | MOD-07 | in-process | Solve a case: model and case in; results, outcome, support states out, in model and member or support axes | One of three outcomes per case; a failed case withholds nothing; held to CON-01 | DEL-03-01 | free (held to CON-01) | accepted |
+| IF-07 | MOD-08 | in-process | Form a combination or envelope; propose cases | REQ-018's rules, in the axes the values are reported in; nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
+| IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
+| IF-09 | MOD-09 | in-process; stored inside the project file | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together | DEL-05-03 | free | accepted |
+| IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it | DEL-05-05 | free | accepted |
+| IF-11 | MOD-11 | stored format | The library file, hanger hardware included | A file the person controls; values keep their source | DEL-06-03 | free; versioned from the first release | accepted |
+| IF-12 | MOD-12 | in-process | The rule language and its evaluation | Reads only results and the data the pack names; changes nothing; within or exceeding, never pass or fail | DEL-08-01 | free | accepted |
+| IF-13 | MOD-12 | stored format | The rule pack file | A file the person controls; used in any project | DEL-08-02 | free; versioned from the first release | accepted |
+| IF-14 | MOD-13 | in-process | Hanger sizing request and schedule | SWBPIPE supplies no criterion | DEL-03-10 | free | accepted |
+| IF-15 | MOD-14 | stored format | The model file, then the project file (DEL-06-01 changes it to the project file) | Reopens to the same model and results; holds what REQ-080 says | DEL-06-04 | free; versioned from the first release | accepted |
+| IF-16 | MOD-15 | stored format | CAEPIPE 15.10 model batch file, written and read | Follows CAEPIPE 15.10; what cannot be carried is listed by name | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
+| IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
+| IF-18 | MOD-16 | stored format | PCF file, read | What cannot be brought in is listed by name; no nominal size becomes a dimension | TBD (OQ-6) | in step | accepted |
+| IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
+| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; a read-only view of the model for each revision; pages and arrays; solve progress and outcomes; the assistant's session and changes | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current | DEL-10-01 | free | accepted |
+| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts declared for the person only | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
+| IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | accepted |
 | IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The pinned Engine revision (TBD, OI-07) | in step | exists |
-| IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | proposed |
-| IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | proposed |
-| IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | proposed |
-| IF-28 | MOD-25 | extension point | Adding a panel to the window | A new panel needs no change to the shell | DEL-10-06 | free | proposed |
-| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts declared for the person only | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | proposed |
+| IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
+| IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
+| IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | accepted |
+| IF-28 | MOD-25 | extension point | Adding a panel to the window | A new panel needs no change to the shell | DEL-10-06 | free | accepted |
 
 IF-21 of the draft (report sections) is dropped: the report's sections are all
 written by DEL-07-03.
@@ -941,7 +956,7 @@ code land in none.
 that more than one piece of work changes is contended: they would write the
 same code. Treatments:
 
-- **MOD-02 Model records: a provisional entry, then an order.** DEL-05-01
+- **MOD-02 Model records: one definition, then an order.** DEL-05-01
   defines every field the accepted requirements name, including:
   - per-case support behaviour;
   - marking a case for snubbers and the loads a snubber resists;
@@ -951,7 +966,9 @@ same code. Treatments:
   - source notes and labels.
 
   Later pieces of work use these fields; they do not add them. A field found
-  wrong is changed in this order: MOD-02 order: DEL-03-01 > DEL-05-01
+  wrong by a later piece of work is changed by it, after DEL-05-01, one such
+  change at a time in the order of the phases, each carrying CON-01 and the
+  expected values. MOD-02 order: DEL-03-01 > DEL-05-01
 - **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-08 > DEL-03-04
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by thirteen pieces of work, one at a time, each held to CON-01 before the next starts. Eight of the thirteen take out code that is in the wrong part or not carried: the records, the second route, the certifying machinery (two), loads, stresses, combinations and the model checks. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-05-05
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-03-12 > DEL-03-07
@@ -1018,37 +1035,37 @@ every change while the work is under way.
 | DEL-01-04 | A synthetic step runs in the real window, and a scripted tool call reaches a stub tool | runner output | yes |
 | DEL-01-05 | Planted protected text, private data and CAEPIPE evaluation text are each refused | scan results | yes |
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location | build and history check | yes |
-| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; the translator's output solves at `a47e75ffc9` | CON-01's four clauses per case | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; the translator's output solves at `a47e75ffc9` for every carried model that declares a pressure treatment; every model that declares none is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved, its model translated, its generator reproduces its values; each is then run by the piece of work that first makes it solvable | generator output; package runs | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code | generator output | yes |
 | DEL-02-04 | As DEL-02-03 | as DEL-02-03 | yes |
 | DEL-02-05 | Solving the committed rack: some gaps close, some rests lift off, some friction supports slide | support states | yes (about 30 seconds) |
 | DEL-03-01 | Identical results before and after the move on every exact-route model of the evidence | result bytes | yes |
-| DEL-03-02 | CON-01 on every recorded case before and after each removal | CON-01 per case | yes |
+| DEL-03-02 | CON-01 on every recorded case, and the expected values of every model outside CON-01, before and after each removal | CON-01 per case; expected values | yes |
 | DEL-03-03 | New expected values for conditions and per-case support behaviour; the released held-support cases named | values; support states | yes |
 | DEL-03-04 | New expected values for inclined gaps, friction and lift-off, and friction in the plane; released friction cases named, all others held | values; states | yes |
-| DEL-03-05 | New expected values for a snubber in a marked case; unmarked cases unchanged | values; acted or not | yes |
-| DEL-03-06 | New expected values; the result names the other case and the rests left out; a cycle refused | values; messages | yes |
-| DEL-03-07 | New expected values for wind with elevation and lining and coating weight; identical results for every other load | loads; reactions | yes |
-| DEL-03-08 | New expected values for every stress part on both sections, at the ends and greatest along the member; no stress where there is no pipe section | stress rows | yes |
-| DEL-03-09 | A model with one failing case returns the others; three outcomes with place; results in each set of axes; identical results run twice | outcomes; result bytes | yes |
+| DEL-03-05 | New expected values for a snubber in a marked case; unmarked cases unchanged | values; acted or not; CON-01 on every other recorded case | yes |
+| DEL-03-06 | New expected values; the result names the other case and the rests left out; a cycle refused | values; messages; CON-01 on every other recorded case | yes |
+| DEL-03-07 | New expected values for wind with elevation and lining and coating weight; identical results for every other load | loads; reactions; CON-01 on every other recorded case | yes |
+| DEL-03-08 | New expected values for every stress part on both sections, at the ends and greatest along the member; no stress where there is no pipe section | stress rows; CON-01 on every other recorded case | yes |
+| DEL-03-09 | A model with one failing case returns the others; three outcomes with place; results in each set of axes; identical results run twice | outcomes; result bytes; CON-01 on every other recorded case | yes |
 | DEL-03-10 | Carried hanger-sizing references; sizing with no library open; a selection placed and checked in place | load, travel, variation | yes |
-| DEL-03-11 | Identical results on every exact-route model before and after; a model with no pressure solved on the exact route | result bytes | yes |
-| DEL-03-12 | CON-01 on every recorded case before and after each of the steps (c) to (e) | CON-01 per case | yes |
-| DEL-04-01 | New expected values for combinations on the stress parts and in each set of axes; each REQ-018 rule exercised; a combined hydrostatic test case; cycles refused with the reason | values; messages | yes |
+| DEL-03-11 | Identical results on every exact-route model before and after; a model with no pressure solved on the exact route and matching its expected values | result bytes; expected values | yes |
+| DEL-03-12 | CON-01 on every recorded case, and the expected values of every model outside CON-01, before and after each of the steps (c) to (e) | CON-01 per case; expected values | yes |
+| DEL-04-01 | New expected values for combinations on the stress parts and in each set of axes; each REQ-018 rule exercised; a combined hydrostatic test case; cycles refused with the reason | values; messages; CON-01 on every other recorded case | yes |
 | DEL-04-02 | New expected values; both values with their source; mixed-source warning | envelope rows | yes |
 | DEL-04-03 | Proposals from a model's conditions and loads; only one and minus one offered; a proposal enters only when put there and records who | proposals; history | yes |
 | DEL-05-01 | Round trip of every record kind; a label change leaves identity; generated projections match; identical results before and after the extraction | record tests; result bytes | yes |
 | DEL-05-02 | Each operation declared once and served from that declaration to a test caller; a synthetic second operation added through the list; a change records author, request and origin; identity unchanged through an edit | operation tests | yes |
 | DEL-05-03 | Undo and redo of every operation kind; one request's changes undone together | history tests | yes |
 | DEL-05-04 | Each block edit on a test model, undone as one change, joined parts still joined | geometry and connectivity | yes |
-| DEL-05-05 | Each of the seven findings raised on a model built to show it; grading agrees with the solver's admission; marked intended; weight and centre of gravity against a hand calculation | findings; totals | yes |
+| DEL-05-05 | Each of the seven findings raised on a model built to show it; grading agrees with the solver's admission; marked intended; weight and centre of gravity against a hand calculation | findings; totals; CON-01 on every other recorded case | yes |
 | DEL-06-01 | Save, move and reopen a project: same model, history and results; size and memory measured on the rack | reopened content; file size; peak memory | yes |
 | DEL-06-02 | A simulated crash recovers unsaved work and its history, the assistant's included; overwriting keeps the replaced file | recovered content; backup | yes |
 | DEL-06-03 | A library file opened in two projects; applied values carry their source and file version | values; sources | yes |
 | DEL-06-04 | A model saved where chosen and reopened unchanged; identity unchanged through saving | file round trip | yes |
-| DEL-07-01 | Pages from a small model's results with no whole-result parse; each page names its solve and state; each kind of result declared; CSV of a table | reader tests | yes |
-| DEL-07-02 | A support across every case as an envelope; axes and signs stated; totals beside applied loads | table content | yes |
+| DEL-07-01 | Pages from a small model's results with no whole-result parse; each page names its solve and state; each kind of result declared; CSV of a table | reader tests; CON-01 on every other recorded case | yes |
+| DEL-07-02 | A support across every case as an envelope; axes and signs stated; totals beside applied loads | table content; CON-01 on every other recorded case | yes |
 | DEL-07-03 | A report with each optional part, identifying version, model and solve, with the statement on compliance | PDF content | yes |
 | DEL-08-01 | Expression cases including powers and roots with units; read-only evaluation; incomplete rules give no outcome | evaluator tests | yes |
 | DEL-08-02 | A rule pack saved, reopened in another project, choosing cases by category | outcomes | yes |
@@ -1091,7 +1108,7 @@ DEL-11-03, DEL-12-01 to DEL-12-05.
 | OBJ-005 | The scripted client through the tool path for every capability, then each harness completing a request | DEL-11-01, DEL-11-03 |
 | OBJ-006 | A report produced from the reference system with every optional part | DEL-07-03 |
 | OBJ-007 | Every carried and new reference package against the rebuilt solver | DEL-02-02 to DEL-02-04; each piece of work that first makes a package solvable |
-| OBJ-008 | CON-01's comparison on every recorded case | DEL-02-01; every piece of work that changes MOD-02 to MOD-07 |
+| OBJ-008 | CON-01's comparison on every recorded case (the carried models that declare a pressure treatment) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07 |
 | OBJ-009 | Section 7's measurements on the least machine, with the regression between | DEL-12-05; DEL-10-07 |
 | OBJ-010 | Two scores of 4 or more on each criterion, then the owner's trial | DEL-12-04; the owner |
 | OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-05-01, DEL-01-05 |
@@ -1241,7 +1258,7 @@ models outside CON-01 they are now held to expected values alone:
   Expected values show agreement with an independent reference to engineering
   practice (CON-03). They do not show that nothing changed.
 - **DEL-03-04, friction acting in the plane.** Most of the carried friction
-  and lift-off models that declare no pressure treatment are among the 64
+  and lift-off models that declare no pressure treatment are among the 66
   above.
 - **DEL-03-10, hanger sizing.** The `hanger_sizing` package's ten committed
   models declare none.
@@ -1265,7 +1282,7 @@ difference from them cannot be detected.
 
 | | |
 | --- | --- |
-| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a` |
+| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the first round of the audit |
 | Items | 226: 197 IN, 28 OUT, 1 TBD |
 | Areas of work | 12 |
 | Pieces of work | 63 (size S 7, M 39, L 17, XL 0) |
@@ -1273,16 +1290,17 @@ difference from them cannot be detected.
 | Items without an area of work | 0 |
 | IN items without a piece of work | 1: SOW-210, CON-10's account, which this checkpoint delivers |
 | Objectives without a piece of work | 0 (OBJ-017 is carried by this checkpoint and DEL-01-06) |
-| Parts of the product; entries they publish | 25 (24 proposed, 1 external); 28 |
+| Parts of the product; entries they publish | 25 (24 accepted, 1 external); 28 (27 accepted, 1 existing) |
 | Parts without a steward | none |
 | Entries without one definer | none. IF-18's definer is TBD on OQ-6, and IF-24's pinned revision is chosen at DEL-11-01; both are in section 19 |
 | Parts not yet built without a piece of work that builds them | none |
-| Contended parts | 12, each with a treatment (section 15): MOD-02 (provisional entry, then an order of 2), MOD-03 (order of 6), MOD-04 (3), MOD-05 (3), MOD-07 (order of 14, a cost for the owner), MOD-08 (4), MOD-09 (4), MOD-14 (5), MOD-15 (3), MOD-19 (4), MOD-20 (2), MOD-25 (3) |
+| Contended parts | 12, each with a treatment (section 15). Pieces of work and areas of work landing heavily in each: MOD-02 (DEL-03-01, DEL-05-01; 2 areas), MOD-03 (DEL-03-01, DEL-03-02, DEL-03-12, DEL-03-09, DEL-03-08, DEL-03-04; 1), MOD-04 (DEL-03-01, DEL-07-01, DEL-07-02; 2), MOD-05 (DEL-03-01, DEL-03-12, DEL-03-07; 1), MOD-07 (DEL-03-01, DEL-05-01, DEL-03-11, DEL-03-02, DEL-03-12, DEL-03-09, DEL-03-03, DEL-03-07, DEL-03-08, DEL-04-01, DEL-03-04, DEL-03-05, DEL-03-06, DEL-05-05; 3, a cost the owner accepted), MOD-08 (DEL-03-01, DEL-04-01, DEL-04-02, DEL-04-03; 2), MOD-09 (DEL-05-02, DEL-05-03, DEL-10-09, DEL-06-03; 3), MOD-14 (DEL-06-04, DEL-06-01, DEL-06-02, DEL-09-01, DEL-09-03; 2), MOD-15 (DEL-09-01, DEL-09-02, DEL-09-03; 1), MOD-19 (DEL-10-01, DEL-10-08, DEL-10-09, DEL-12-01; 2), MOD-20 (DEL-11-01, DEL-11-03; 1), MOD-25 (DEL-10-06, DEL-10-04, DEL-10-08; 1) |
 | Contended parts without a treatment | none |
-| Recorded departures from the order | 7 (D-1 to D-7), each with the piece of work that removes it |
+| Recorded departures from the order | 8 (D-1 to D-8), each with the piece of work that removes it |
 | Earlier version's parts accounted for | 136: 16 moved, 67 adapted, 14 written again, 34 left, 5 left for later |
 | Reference packages | 72: 58 carry, 3 wait, 11 do not carry |
-| Open for the owner | nothing at this checkpoint until the audit; F-08 at setup; OQ-6 before DEL-09-04 |
+| Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). |
+| Open for the owner | at this checkpoint, the corrections the audit brought to what the owner accepted (DL-39, DL-40); F-08 at setup; OQ-6 before DEL-09-04 |
 
 ## 21. Decisions taken in preparing this
 
@@ -1322,10 +1340,12 @@ difference from them cannot be detected.
 | DL-32 | Opening and saving a model file (DEL-06-04) and entering a case with a point load (DEL-10-10) are split out early, so the thin path can be used in the window. | WORKING_ITEMS | The first thing the owner sees needs both. |
 | DL-33 | The rack is probed early (DEL-10-07) and measured at the end (DEL-12-05), with a cheap regression between. | WORKING_ITEMS | Phase-4 work changes what is measured; an early probe still shows whether the limits are in reach. |
 | DL-34 | OQ-5: one project file holds the model, its history, the recorded solves with their results, the export records and the imported CAEPIPE results; crash recovery and backups stay on the machine; libraries and rule packs stay their own files. | The owner, 2026-12-09 | "Everything in one file (Recommended)". |
-| DL-35 | Carried models that declared no pressure treatment are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them at `a47e75ffc9` on either route. DEL-02-01, `ReferenceClassification.csv` (column `CON01`) and the checks of DEL-02-01, DEL-03-02, DEL-03-11 and DEL-03-12 are reworked to it; the risk is R-1. | The owner, 2026-12-09 | "Expected values only". Not the recommendation. Asked again with the counts and R-1 known (248 models and 318 cases stay in CON-01's test; 64 models and 157 cases leave it), the owner answered "Expected values only stands"; written into CON-01 by pull request 735. |
+| DL-35 | Carried models that declared no pressure treatment are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them at `a47e75ffc9` on either route. DEL-02-01, `ReferenceClassification.csv` (column `CON01`) and the checks of DEL-02-01, DEL-03-02, DEL-03-11 and DEL-03-12 are reworked to it; the risk is R-1. | The owner, 2026-12-09 | "Expected values only". Not the recommendation. Asked again with the counts and R-1 known (248 models and 318 cases stay in CON-01's test; 64 models and 157 cases leave it), the owner answered "Expected values only stands"; written into CON-01 by pull request 735. The counts were corrected after the audit (DL-39). |
 | DL-36 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1, keeping its name. | The owner, 2026-12-09 | "Yes, accept that (Recommended)". |
 | DL-37 | The earlier version's largest-value summaries are left out. | The owner, 2026-12-09 | "Leave them out". |
 | DL-38 | The basis moves to `docs/PRD.md` at `592eb3829b` (pull request 735). Items reconciled with its words, identifiers kept: SOW-003 (section 3 A step 4 and REQ-040), SOW-061 (REQ-014), SOW-066 (REQ-016), SOW-104 (REQ-040), SOW-164 (REQ-080; was TBD, now IN, home PKG-06, covered by DEL-06-01) and the notes of SOW-189 (CON-01). One item is added, SOW-226 (REQ-080: the file and version each library value and rule-pack outcome came from), covered by DEL-06-03 and DEL-08-02. No disagreement in substance between the decomposition and the revised PRD was found. | WORKING_ITEMS | Agent 0's direction of 2026-12-10. |
+| DL-39 | The CON-01 counts are corrected: 317 carried models in all; 251 declare a pressure treatment (324 cases) and are recorded; 66 declare none (159 cases) and are held to expected values only. `t4_u4b` holds 8 committed models (6 recorded, 2 not), which the first count missed because they are laid out differently; three entries of the reference-system packages hold staged data with no load case and are not models. The owner was shown 248 and 318, 64 and 157. | The first round of the audit (Gemini 4 Neon, N-2), 2026-12-10 | Section 11, section 19 (R-1) and `ReferenceClassification.csv` corrected; the owner's answer to OI-04 is unchanged and is brought back with the corrected counts. |
+| DL-40 | What the second checkpoint accepted in sections 13 and 14 is corrected where it did not match the earlier version's code. DependsOn adds MOD-03 to MOD-04 and to MOD-05, MOD-03 and MOD-05 to MOD-06, MOD-03 and MOD-05 to MOD-08, and MOD-03 and MOD-07 to MOD-09, each in the order. D-8 is added (the cycle between the solver kernel and the load records, removed by DEL-03-09). D-2, D-4, D-5 and D-7 are rewritten to the dependencies the code has; D-4's modal dependency and D-7's report-standing dependency are detached at the move by DEL-03-01 and DEL-05-02. Parts and entries the owner accepted are marked `accepted`. IF-02's rule is free and versioned from the first release, with later changes in MOD-02's order; IF-15 has one definer. SOW-110 moves to DEL-10-04, whose check shows it. SOW-226 stays with OBJ-002 and OBJ-011: libraries already serve OBJ-001 through SOW-024 and SOW-086, and its rule-pack half does not. | The first round of the audit (Gemini 4 Neon, B-2 to B-4, N-4), 2026-12-10 | Brought to the owner at the third checkpoint as a change to what was accepted at the second. |
 
 ## 22. Files of this decomposition
 
