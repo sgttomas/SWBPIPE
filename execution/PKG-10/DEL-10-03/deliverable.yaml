@@ -13,6 +13,16 @@ needs:
       change made by a caller other than the window included, and withdraws
       or marks results drawn before a change (this piece's REQ-006, REQ-007,
       AC-009, AC-010, VER-010, VER-011).
+  - from: DEL-10-01
+    condition: >-
+      IF-22 as built giving what section 14 says it gives: a read-only view
+      of the model for each revision, and pages and arrays (DEL-10-01:
+      AC-004, AC-019). The view's declared entry takes no model input other
+      than of the type IF-22 declares for its read-only view of a revision or
+      for its arrays, and no file of the view imports the window's own model
+      state (this piece's REQ-007, AC-010, VER-011). No criterion of
+      DEL-10-01 states in so many words that IF-22 declares such a type;
+      AC-019's reading of IF-22 against section 14 is the nearest.
   - from: DEL-07-01
     condition: >-
       IF-04, arrays for the 3D view: for each declared kind and each case and
@@ -47,16 +57,33 @@ needs:
       every quantity with its unit, and a default held as a default
       distinguishable from an entered value (DEL-05-01: AC-002, AC-006,
       AC-008). The population of kinds drawn with their own symbols includes
-      every further kind the records define, and a drawn element is checked
-      field by field for any value the person did not enter (this piece's
-      REQ-002, REQ-004, AC-002, AC-004, VER-002, VER-004).
+      every further kind the records define, and every field of every record
+      is read before and after drawing, so that a value the person did not
+      enter, on a drawn record or written into an existing one, is found
+      (this piece's REQ-002, REQ-004, AC-002, AC-004, VER-002, VER-004).
   - from: DEL-05-02
     condition: >-
-      IF-08, the one list of operations, by which a drawn node and element
-      enter the model, applied to the open model held natively (DEL-05-02:
-      AC-008, AC-011). A run drawn in the view is in the model the native
-      side holds at the place drawn, joined as drawn (this piece's REQ-001,
-      AC-001, VER-001).
+      IF-08, the one list of operations, holding the change kinds that add an
+      element of each of the eight element kinds and place a support of each
+      support kind, the snubber included, each applied for the person to the
+      open model held natively, with every record's identity unchanged by an
+      edit (DEL-05-02: AC-002, AC-007, AC-008, AC-011). A run drawn in the
+      view, with an element of each kind and a support of each kind, is in the
+      model the native side holds at the place drawn, joined as drawn; a
+      support whose kind is changed keeping its identity is redrawn with its
+      new symbol, and only where the list offers no change of a support's kind
+      does the step replace it and say so (this piece's REQ-001, REQ-004,
+      AC-001, AC-004, VER-001, VER-004).
+  - from: DEL-05-02
+    condition: >-
+      IF-08's change kinds that change a load's magnitude, a spring's
+      stiffness and a node's label, and that move a node, each applied to the
+      open model held natively and leaving the model holding the value
+      requested (DEL-05-02: AC-002, AC-008, AC-011). After each of those four
+      changes to a solved model, made by the scripted client or in the
+      window, the displaced shape, colours and support loads are withdrawn or
+      shown as not belonging to the model as it now is (this piece's REQ-006,
+      AC-009, VER-010).
   - from: DEL-10-06
     gating: false
     condition: >-
@@ -93,6 +120,16 @@ needs:
       AC-010). This piece's CLM-004 names it among what the real-window
       checks need. It does not stop this piece starting; it stops the
       real-window checks VER-001 to VER-011.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools at the tool endpoint (IF-25), served from the one
+      capability list, which a scripted client calls with no harness and no
+      provider: a read gives the model the person has open, and a change is
+      applied and the model then holds what was asked (DEL-11-01: AC-001,
+      AC-003, AC-009). VER-001 reads the model the native side holds after
+      the drawing through the scripted client, and VER-010 and VER-011 may
+      make their changes to the open model through it (this piece's AC-001,
+      AC-009, AC-010).
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which runs this piece's step file in the

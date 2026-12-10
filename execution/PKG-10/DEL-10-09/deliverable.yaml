@@ -106,8 +106,12 @@ needs:
       (`npm run build:wasm --workspace apps/desktop`), and where its
       answers are captured (section 19, OI-10). The capture is made there,
       from the browser copy itself, on every JSON file at the evidence
-      locations, and can be made again there by the recorded means (this
-      piece's REQ-002, AC-002, VER-003).
+      locations and on the further inputs VER-004 and VER-005 name there
+      (`fixtures/canonical_hash/cases.json`,
+      `fixtures/operating_conditions/preview_parity.json`,
+      `fixtures/model_operations/condition_set_contract_corpus.json`), and
+      can be made again there by the recorded means (this piece's REQ-002,
+      AC-002, VER-003 to VER-005).
   - from: unknown
     gating: false
     condition: >-

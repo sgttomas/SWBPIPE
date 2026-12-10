@@ -27,16 +27,24 @@ needs:
       revision, within a memory grant from the application's memory pool,
       its memory counted toward PRD/REQ-033's memory limit, with the
       measurement of its physical footprint carried in MOD-18 (section 14;
-      section 17; DEL-10-01: AC-007, AC-011). The probe and the regression
-      count the solve process among the processes SWBPIPE starts, summed at
-      each sample (this piece's REQ-001, AC-003, AC-008, VER-003, VER-006).
+      section 17; DEL-10-01: AC-007, AC-011). The probe counts the solve
+      process among the processes SWBPIPE starts; the regression solves the
+      rack's three cases in the solve process as the product starts it, and
+      its check finds the solve process's identifier among the processes
+      counted, so a regression that runs case solving inside a test binary
+      fails (this piece's REQ-001, REQ-005, AC-003, AC-008, VER-003,
+      VER-006).
   - from: DEL-07-01
     condition: >-
       Results held once on the native side and read in pages, with arrays for
-      the 3D view, each naming its solve and model state, and the carried
-      results table in the real window (DEL-07-01: AC-005, AC-006, AC-009,
-      AC-013). The probe's time runs until every result asked for can be read
-      in the tables and seen on the 3D model (this piece's REQ-001, AC-002).
+      the 3D view, each naming its solve and model state, the carried results
+      table in the real window, and each kind of result declared once through
+      IF-05, every number the reader serves belonging to a declared kind
+      (DEL-07-01: AC-005, AC-006, AC-007, AC-009, AC-013). The results the
+      probe asks for are every result the build gives for each of the three
+      cases, of every kind it declares, and its time runs until each can be
+      read in the tables and seen on the 3D model (this piece's REQ-001,
+      AC-002).
   - from: DEL-10-03
     condition: >-
       The 3D view in the real window colouring the model by a quantity the
@@ -58,9 +66,13 @@ needs:
       The selection of the tests a change bears on, which runs, for a change
       that bears on results, cases, combinations or storage, the regression
       of the committed rack's solve time and peak memory from when this piece
-      adds it (DEL-01-02: AC-003; its CLM-003). A change to MOD-04, MOD-07,
-      MOD-08 or MOD-14 runs the regression through that selection before it
-      merges (this piece's REQ-005, AC-009, VER-007).
+      adds it (DEL-01-02: AC-003; its CLM-003). A change to any of ten parts,
+      the model records (MOD-02), the solver kernel (MOD-03), result records
+      (MOD-04), loads (MOD-05), stress recovery (MOD-06), case solving
+      (MOD-07), combinations (MOD-08), hanger sizing (MOD-13), the project
+      store (MOD-14) and the solve process (MOD-18), runs the regression
+      through that selection before it merges (this piece's REQ-005, AC-009,
+      VER-007).
   - from: external:least-machine
     condition: >-
       NI-08, the least machine: a MacBook Air with an Apple M3 and 16 GB of

@@ -21,8 +21,10 @@ needs:
       above" only where the layout table carried it (DEL-05-02: AC-004,
       AC-005; its REQ-005). Each row is applied as a change through it when
       the person enters it, with no queue, and records "carried from the row
-      above" for exactly the carried values and "entered" for the typed ones
-      (this piece's REQ-007, REQ-010, AC-008, AC-011, VER-006).
+      above" for exactly the carried values and "entered" for the typed ones;
+      the window shows where a carried value went from those recorded
+      origins, not from equal values in neighbouring rows (this piece's
+      REQ-007, REQ-009, REQ-010, AC-008, AC-010, AC-011, VER-006, VER-008).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with its revision number, the

@@ -26,11 +26,13 @@ needs:
     condition: >-
       The 3D view drawing the model's nodes, elements, fittings and supports
       in the real window from what the native side sends for each revision
-      (DEL-10-03: AC-001, AC-004, AC-010). The checks read what the view
-      reports it drew as selected or chosen, for an entry of the table by
-      kind and for a number chosen in a table of results (this piece's
-      REQ-005, REQ-006, AC-005, AC-006, VER-006, VER-007). Its showing the
-      selection it is given waits on the open condition below.
+      (DEL-10-03: AC-001, AC-004, AC-010). The checks read, at the view's
+      boundary, the selection the shell gives it, for each selection made in
+      another view, for an entry of the table by kind and for a number chosen
+      in a table of results, with each target first outside the view's
+      framing (this piece's REQ-001, REQ-005, REQ-006, AC-001, AC-005,
+      AC-006, VER-001, VER-006, VER-007). The view's showing what it is given
+      waits on the open condition below.
   - from: DEL-07-01
     condition: >-
       IF-05, each kind of result declared once with its place, among its
@@ -73,14 +75,13 @@ needs:
       VER-009).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a scripted client calls, serving the
-      assistant's tools from the one capability list, reading the model the
-      person has open among them (section 14; section 16, DEL-11-01's check;
-      `Deliverables.csv`, DEL-11-01). The scripted client reads each kept
-      attribute through the tool path, with the record it belongs to,
-      exactly as the record holds it (this piece's REQ-007, AC-007, VER-008).
-      Written from the decomposition's words; the provider's scope is not
-      yet authored.
+      IF-25, the tool endpoint a scripted client calls, offering the
+      assistant's tools from the one capability list, each read through it
+      giving the model the person has open, every value with the label of the
+      record it belongs to (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The
+      scripted client reads each kept attribute through the tool path, with
+      the record it belongs to, exactly as the record holds it (this piece's
+      REQ-007, AC-007, VER-008).
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which runs step files under
@@ -118,6 +119,8 @@ needs:
       selection it is given. Row P-52 gives the viewport binding to this
       piece, while section 15 lands this piece in MOD-25 alone and lets only
       DEL-10-03 land in MOD-23 (this scope's TBD-002; DEL-10-03's TBD-001
-      states the same). It does not stop this piece starting. It stops
-      REQ-001, AC-001 and VER-001 for the 3D view, which cannot be examined
-      for that view and are not passed for it meanwhile.
+      states the same). It does not stop this piece starting. It stops the
+      3D view's showing what it is given: in REQ-001, AC-001 and VER-001; in
+      REQ-005, AC-005 and VER-006 (the 3D view's half); and in REQ-006,
+      AC-006 and VER-007. That showing cannot be examined and is not passed
+      meanwhile; what the shell gives the view, read at its boundary, stands.

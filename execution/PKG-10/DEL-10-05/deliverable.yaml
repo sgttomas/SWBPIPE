@@ -9,9 +9,9 @@ needs:
       to the shell, with DEL-10-06's shell test that adds synthetic panels
       through it (section 14; DEL-10-06: AC-002, AC-003). The forms for cases
       and loads are added through it, and the check finds no file of the
-      shell at the base commit modified or deleted other than this piece's
-      own, with DEL-10-06's shell test passing unchanged (this piece's
-      REQ-014, AC-013, VER-013).
+      shell at the base commit modified or deleted except one whose history
+      reaches the five form folders this piece carries, with DEL-10-06's
+      shell test passing unchanged (this piece's REQ-014, AC-013, VER-013).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model, with each edit sent across

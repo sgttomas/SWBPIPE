@@ -31,14 +31,19 @@ needs:
       REQ-003, AC-001).
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records: a load case that is any set of loads, with
-      no field fixing it to a kind; every quantity with its unit; and a
-      default held as a default, distinguishable from an entered value
-      (DEL-05-01: AC-006, AC-008, AC-018). A case holds a force and a moment
-      put together, and the check takes the fields of each new record from
-      that definition and finds each holding the value typed, or none, or a
-      default held as one (this piece's REQ-003, REQ-004, AC-001, AC-003,
-      AC-004, VER-002, VER-003).
+      IF-02, the model's records: the definition of a load case record and a
+      point-load record, a load case being any set of loads with no field
+      fixing it to a kind; every quantity with its unit; and a default held
+      as a default, distinguishable from an entered value, where the
+      definition gives a field one (DEL-05-01: AC-002, AC-006, AC-008,
+      AC-018). A case holds a force and a moment put together. The checks
+      take the fields of each new case and point-load record from that
+      definition: VER-002 finds each holding the value typed, or none, or a
+      default the definition gives; VER-001 takes from it the population of
+      record fields whose setting field of the entry must open with no value,
+      a record field with no field of the entry failing by name; and VER-003
+      leaves each such field untouched in turn (this piece's REQ-002,
+      REQ-003, REQ-004, AC-001 to AC-004, VER-001, VER-002, VER-003).
   - from: DEL-10-09
     gating: false
     condition: >-

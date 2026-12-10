@@ -79,15 +79,14 @@ needs:
       (this piece's REQ-003, AC-003, VER-004).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a scripted client calls, the assistant's tools
-      served from the one capability list and acting directly, each change
-      recorded as the assistant's for its request (section 14; section 16,
-      DEL-11-01's check; `Deliverables.csv`, DEL-11-01). The scripted client,
-      as the assistant, makes the rounds of changes outside the window that
-      every surface must then show (this piece's AC-001, VER-001), and the
-      assistant's change undone from the window (AC-005, VER-007). Written
-      from the decomposition's words; the provider's scope is not yet
-      authored.
+      IF-25, the tool endpoint a scripted client calls, offering the
+      assistant's tools from the one capability list, each change made
+      through it applied directly, in the model as soon as the call returns,
+      and recorded as the assistant's for its request (DEL-11-01: AC-001,
+      AC-003, AC-004, AC-009). The scripted client, as the assistant, makes
+      the rounds of changes outside the window that every surface must then
+      show (this piece's AC-001, VER-001), and the assistant's change undone
+      from the window (AC-005, VER-007).
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which runs step files under
@@ -146,9 +145,14 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Dividing P-54's sixteen folders of model entry forms between this piece
-      and DEL-10-05. The account gives P-54 to both and divides nothing (this
+      Dividing nine of P-54's sixteen folders of model entry forms
+      (`load-cases/`, `condition-sets/`, `pressure-authoring/`,
+      `support-configuration/`, `boundary-authoring/`,
+      `self-weight-authoring/`, `wind-exposure/`, `material-temperature/` and
+      `bulk-change/`) between this piece and DEL-10-05; the other seven are
+      this piece's. The account gives P-54 to both and divides nothing (this
       scope's TBD-003; DEL-10-05's CLM-001 says the same). It does not stop
-      this piece starting. It stops AC-010 for the folders not named this
-      piece's, which are reported as waiting and not passed; P-54 as a whole
-      is not passed by this piece meanwhile.
+      this piece starting. It stops AC-010, and the forms among the members of
+      AC-001, AC-004 and AC-009, for those of the nine the pull request does
+      not name this piece's, which are reported as waiting and not passed;
+      P-54 as a whole is not passed by this piece meanwhile.
