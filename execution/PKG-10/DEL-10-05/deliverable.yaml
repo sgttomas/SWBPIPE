@@ -1,3 +1,79 @@
 id: DEL-10-05
 name: Cases and loads in the window
-needs: []
+code_paths:
+  - product/window/shell/**
+needs:
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell, with DEL-10-06's shell test that adds synthetic panels
+      through it (section 14; DEL-10-06: AC-002, AC-003). The forms for cases
+      and loads are added through it, and the check finds no file of the
+      shell at the base commit modified or deleted other than this piece's
+      own, with DEL-10-06's shell test passing unchanged (this piece's
+      REQ-014, AC-013, VER-013).
+  - from: DEL-10-01
+    condition: >-
+      The native side holding the open model, with each edit sent across
+      IF-22 as an operation with the revision it expects, the window's
+      commands served from the one capability list (IF-29), and a read-only
+      view of the model sent for each revision (DEL-10-01: AC-001, AC-002,
+      AC-004, AC-010). Every entry commits through capabilities on that list,
+      and every check reads the model as the native side holds it, not the
+      form's own state (this piece's REQ-013, AC-001 to AC-012).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding every field section 15 lists for
+      DEL-05-01 that these forms enter: operating conditions, the loads of
+      PRD/REQ-010, a load case with no field fixing it to a kind, combination
+      factors and kinds, envelopes and categories, per-case support
+      behaviour, a case marked for snubbers and the loads a snubber resists;
+      every quantity with its unit; and a default held as a default,
+      distinguishable from an entered value, acting as designed among them
+      (DEL-05-01: AC-002, AC-006, AC-008, AC-018). The forms enter these
+      fields and add none, and VER-009 takes its population of defaulted
+      fields from the definition (this piece's REQ-001 to REQ-012, AC-001 to
+      AC-011, VER-009).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, applied directly with nothing asking
+      for an acceptance, each change recording its author and the origin of
+      its values (DEL-05-02: AC-004, AC-005, AC-008). Each act of this piece
+      enters the model directly as a change through it, and an accepted
+      proposal is recorded as put there by the person (this piece's REQ-007,
+      REQ-013, AC-006, AC-012).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history, in which every operation kind is undone and
+      redone and a change of many things is one step (DEL-05-03: AC-001,
+      AC-003). Each act committed from these forms is one step: one undo
+      returns the model to its state before it and one redo restores it
+      (this piece's REQ-013, AC-012, VER-012).
+  - from: DEL-04-03
+    condition: >-
+      SWBPIPE's proposals of cases and combinations from the conditions and
+      loads entered, with factors of one and minus one only, shown as
+      proposals and recorded as such when put in, through the proposal entry
+      of IF-07 (`Deliverables.csv`, DEL-04-03; section 14, IF-07). The forms
+      show each proposal the entry returns as SWBPIPE's proposal, absent from
+      the model until accepted, and an accepted one is recorded as from a
+      proposal (this piece's REQ-007, AC-006, VER-006). Written from the
+      decomposition's words; the provider's scope is not yet authored.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, and its scripted client
+      (DEL-01-04: AC-001 to AC-004). This piece's step files are run by it,
+      and the model is read through IF-22's view or the scripted client
+      (this piece's OUT-002, VER-001 to VER-012).
+  - from: unknown
+    gating: false
+    condition: >-
+      Giving a piece of work the person's choice, in the window, that a load
+      case be solved with the rests that lifted off in another, solved, case
+      left out (PRD/REQ-017; SOW-067). The accepted decomposition gives this
+      choice in the window to no piece of work: SOW-067 is DEL-03-06's, which
+      lands in no part of the window (this scope's TBD-002). It does not stop
+      this piece starting. It stops REQ-011, AC-016 and VER-016, which cannot
+      be examined and are not passed meanwhile.

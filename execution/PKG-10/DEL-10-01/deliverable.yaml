@@ -1,3 +1,108 @@
 id: DEL-10-01
 name: The native side holds the open model
-needs: []
+code_paths:
+  - product/app/**
+  - product/crates/solve-process/**
+needs:
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case: the kept solver's case solving (MOD-07) moved
+      into the new structure, taking a model and a case and giving results,
+      an outcome and support states (section 14; `Deliverables.csv`,
+      DEL-03-01). The solve process (MOD-18) runs case solving in its own
+      process on the model at one revision, and the native session solves
+      the model it holds with no window process (this piece's REQ-007,
+      AC-001, AC-007, AC-011, AC-015). Written from the decomposition's
+      words; the provider's scope is not yet authored.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, defined once in MOD-02, with every record
+      kind round-tripping unchanged and each record's identity unchanged
+      through edits (DEL-05-01: AC-003, AC-004). The open model the
+      application core holds, and the read-only view of it sent across IF-22
+      for each revision, are models of these records; the check compares the
+      model read from the session after each change with the model it
+      expects, in full (this piece's REQ-001, REQ-003, AC-001, AC-004).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, applied to the open model held
+      natively with no model passed in the call, a batch applied whole or
+      not at all, and each change recording its author and the request it
+      was made for (DEL-05-02: AC-004, AC-005, AC-008, AC-011). Every edit
+      across IF-22 is such an operation, refused with nothing applied when
+      its expected revision is not current (single and batch), and a change
+      made in the assistant layer reaches the window's side with the author
+      and request MOD-09 records (this piece's REQ-001, REQ-002, AC-001,
+      AC-002, AC-005).
+  - from: DEL-05-02
+    condition: >-
+      IF-08's declaration of each operation, once, from which a caller is
+      served, with a synthetic operation added through IF-08 in a file of
+      its own (DEL-05-02: AC-001, AC-003). This piece puts each operation on
+      the capability list (IF-29) served from that declaration, with no
+      second declaration, and its check enumerates the operations from
+      IF-08's declaration at the base commit and adds a synthetic operation
+      through IF-08 alone (this piece's REQ-006, AC-001, AC-010, VER-001,
+      VER-010).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history held in MOD-09 on the native side with no
+      window running, every operation kind undone and redone, and a change of
+      many things one step (DEL-05-03: AC-001, AC-003, AC-005). Undo and redo
+      act on the model the application core holds, each giving a new
+      revision number, and after an undo or a redo the old result is not
+      presented as current (this piece's REQ-001, REQ-004, AC-001, AC-006).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator that turns each captured request
+      into a model in the rebuilt format, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, honours a named
+      release, and runs with no build of the earlier version present
+      (DEL-02-01: AC-007, AC-009, AC-011, AC-012, AC-013). This piece carries
+      that comparison through the solve process: each recorded case's
+      translated model put into a native session, solved through the solve
+      process with the release machinery out, and its results read as the
+      application core receives them (this piece's REQ-011, AC-012, AC-015,
+      VER-015).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`, with the models translated from captured
+      requests, the inputs of the never-solved packages and the
+      direct-kernel benchmarks kept as their own, and the package runner that
+      runs each by its own entry point and compares it with its expected
+      values by the criterion its set states (DEL-02-02: AC-005, AC-006,
+      AC-007). The set solvable at this piece's base commit is fixed before
+      the change and each meets its expected values after it, through the
+      solve process where it is solved through the product (this piece's
+      REQ-012, AC-016, VER-016).
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting on the capability list (IF-29) three capabilities that section
+      15 gives no piece of work to add: undo and redo; reading the setup
+      step's items and totals; and opening and saving a rule pack file, and
+      writing or changing a rule pack. The accepted decomposition gives this
+      act to no piece of work (this scope's TBD-001; DEL-05-03, DEL-05-05 and
+      DEL-08-02 state the same). It does not stop this piece starting. It
+      stops the part of REQ-005 ("every capability SWBPIPE has" declared once)
+      that concerns these capabilities, which is not passed for them
+      meanwhile; AC-008 to AC-010 do not wait on it.
+  - from: unknown
+    gating: false
+    condition: >-
+      Saying which piece of work moves the code of P-47's location that
+      serves, and depends on, carried parts other pieces move in later
+      phases (the files CLM-002 lists as serving a part another row names,
+      and the code of `lib.rs` for the CAEPIPE model file, autosave, saved
+      states and recorded solves), and the driver of the real window in that
+      location, and when. The accepted decomposition gives this act to no
+      piece of work and disagrees with itself on it (this scope's TBD-002;
+      DEL-01-04's TBD-002 states the driver's case). It does not stop this
+      piece starting. It stops the part of REQ-013 and REQ-014 that concerns
+      that code: AC-017 passes such a file only if moved with its history or
+      named as left in place for its row's piece, and AC-018 does not examine
+      where that code of `lib.rs` goes.

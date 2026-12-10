@@ -1,3 +1,41 @@
 id: DEL-10-06
 name: The window rebuilt around what works
-needs: []
+code_paths:
+  - product/window/shell/**
+needs:
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, from which the window's commands are
+      served and never declared again, each capability declared with the
+      layers that may serve it, and a capability not on the list cannot be
+      called, served to the window through the native side (section 14;
+      DEL-10-01: AC-008, AC-009). The shell offers exactly the commands the
+      list declares for the window, with no change to its files when the
+      list changes (this piece's REQ-003, AC-004, VER-004).
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the read-only view of the model the native side sends for each
+      revision, and the native session solving the model it holds, the solve
+      bound to the revision solved (section 14; DEL-10-01: AC-001, AC-004,
+      AC-007). What the shell shows of the model comes from that view, and a
+      solve requested through the shell's command is a solve of the revision
+      the window shows (this piece's REQ-003, REQ-006, AC-005, AC-010,
+      VER-005, VER-010).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, compares the value shown
+      with its label against the step's, and acts on the window's own
+      controls as the person (DEL-01-04: AC-001, AC-002, AC-004). This
+      piece's step file and the real-window half of its shell test are run
+      by it (this piece's VER-001, VER-002, VER-003, VER-005).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check on the product's TypeScript build, which fails an
+      import from one part of the window into another that its "Depends on"
+      entry does not name, reads the record of departures itself, and runs
+      in `harness` (DEL-01-03: AC-002, AC-007, AC-008). With the moved parts
+      of P-53 in MOD-25, it passes with no import of them from MOD-23 or
+      MOD-24 and no departure added for one (this piece's REQ-004, AC-006,
+      VER-006).

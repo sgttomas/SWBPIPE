@@ -1,3 +1,92 @@
 id: DEL-10-07
 name: 'Speed and memory: early probe and regression'
-needs: []
+code_paths: []
+needs:
+  - from: DEL-02-05
+    condition: >-
+      The committed 1,000-node rack in the rebuilt model format, with at
+      least one bend, gap, friction support and rest that lifts off, one
+      sustained and two operating cases and the three differences between
+      them, each case solved by case solving with gaps closing, rests lifting
+      off and friction supports sliding, and the committed file byte for
+      byte what its generator writes (DEL-02-05: AC-001, AC-003, AC-004,
+      AC-006). The probe opens that file, byte for byte, and asks for its
+      three cases; the regression solves the same three cases and opens no
+      other model (this piece's REQ-001, REQ-005, AC-001, AC-008, VER-001,
+      VER-006).
+  - from: DEL-06-04
+    condition: >-
+      Opening a model file in the rebuilt format in the real window, as a
+      capability for the person, the opened file becoming the open model
+      (DEL-06-04: AC-001, AC-003, AC-008). The probe opens the committed rack
+      from its file in the real application window (this piece's REQ-001,
+      AC-001).
+  - from: DEL-10-01
+    condition: >-
+      IF-23, the solve process: started by the application, bound to one
+      revision, within a memory grant from the application's memory pool,
+      its memory counted toward PRD/REQ-033's memory limit, with the
+      measurement of its physical footprint carried in MOD-18 (section 14;
+      section 17; DEL-10-01: AC-007, AC-011). The probe and the regression
+      count the solve process among the processes SWBPIPE starts, summed at
+      each sample (this piece's REQ-001, AC-003, AC-008, VER-003, VER-006).
+  - from: DEL-07-01
+    condition: >-
+      Results held once on the native side and read in pages, with arrays for
+      the 3D view, each naming its solve and model state, and the carried
+      results table in the real window (DEL-07-01: AC-005, AC-006, AC-009,
+      AC-013). The probe's time runs until every result asked for can be read
+      in the tables and seen on the 3D model (this piece's REQ-001, AC-002).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view in the real window colouring the model by a quantity the
+      person chooses, with a key naming the quantity, its unit and the case,
+      and showing results drawn from what the native side sends (DEL-10-03:
+      AC-006, AC-010). The probe times at least 100 frames while the view of
+      the rack, coloured by a result, is turned (this piece's REQ-001, AC-004,
+      VER-001).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, carrying row P-56's real-window driver
+      into `product/checks/real-window/` with its history, which runs in the
+      window of the SWBPIPE application as built (DEL-01-04: AC-001, AC-005).
+      The probe is made in the real application window with it (this piece's
+      REQ-001, CLM-003). Row P-56's performance runner, with which the
+      probe's values are taken, waits on the open condition below.
+  - from: DEL-01-02
+    condition: >-
+      The selection of the tests a change bears on, which runs, for a change
+      that bears on results, cases, combinations or storage, the regression
+      of the committed rack's solve time and peak memory from when this piece
+      adds it (DEL-01-02: AC-003; its CLM-003). A change to MOD-04, MOD-07,
+      MOD-08 or MOD-14 runs the regression through that selection before it
+      merges (this piece's REQ-005, AC-009, VER-007).
+  - from: external:least-machine
+    condition: >-
+      NI-08, the least machine: a MacBook Air with an Apple M3 and 16 GB of
+      memory, linked to the development host, standing "Available" (section
+      7; PRD/REQ-033). The probe is made on it, in the real application
+      window, and its hardware as the operating system reports it is named
+      in the probe record (this piece's REQ-001, AC-001, AC-005, VER-001).
+  - from: unknown
+    gating: false
+    condition: >-
+      Moving row P-56's performance runner into the new structure with its
+      history, and saying where it goes. The account names DEL-01-04 and
+      this piece for the row and does not say which carries the runner, and
+      `execution/PRODUCT_STRUCTURE.md` names no place for it; the accepted
+      decomposition gives this act to neither piece alone (this scope's
+      TBD-001; DEL-01-04's CLM-002 says the same). It does not stop this
+      piece starting. It stops REQ-004, AC-007 and VER-005, and through them
+      the probe (REQ-001 to REQ-003, AC-001 to AC-006), which is made with
+      that runner.
+  - from: unknown
+    gating: false
+    condition: >-
+      The criterion by which the regression fails a change: a threshold on
+      the rack's solve time and peak memory on the development machine,
+      absolute or against an earlier run. The sources give none, and a
+      threshold is the owner's to decide, through Agent 0 (this scope's
+      TBD-002). It does not stop this piece starting. It stops REQ-005's
+      failing part, AC-010 and VER-008, which cannot be run and are not
+      passed meanwhile.

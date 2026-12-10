@@ -1,3 +1,123 @@
 id: DEL-10-04
 name: One selection, and the model by kind
-needs: []
+code_paths:
+  - product/window/shell/**
+needs:
+  - from: DEL-10-06
+    condition: >-
+      The window shell (MOD-25) as DEL-10-06 leaves it: written again at
+      `product/window/shell/`, arranging the 3D view and the layout table,
+      adding every other panel through IF-28, with the design tokens and the
+      context menu moved into it and no part of the window depending on it
+      against section 13's order (DEL-10-06: AC-001, AC-002, AC-003,
+      AC-006). This piece is next in MOD-25's order (DEL-10-06 > DEL-10-04 >
+      DEL-10-08) and changes the shell to hold the one selection and give it
+      to the view and the tables (this piece's REQ-002, AC-002, VER-003).
+  - from: DEL-10-02
+    condition: >-
+      The layout table, which follows and drives the shared selection: it
+      shows as selected the element whose identity it is given and gives out
+      the identity of the row the person selects (DEL-10-02: AC-012). The
+      selection made in each view is selected in the layout table, and going
+      from an entry of the table by kind brings its row on screen and
+      selected (this piece's REQ-001, REQ-005, AC-001, AC-005, VER-001,
+      VER-006).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view drawing the model's nodes, elements, fittings and supports
+      in the real window from what the native side sends for each revision
+      (DEL-10-03: AC-001, AC-004, AC-010). The checks read what the view
+      reports it drew as selected or chosen, for an entry of the table by
+      kind and for a number chosen in a table of results (this piece's
+      REQ-005, REQ-006, AC-005, AC-006, VER-006, VER-007). Its showing the
+      selection it is given waits on the open condition below.
+  - from: DEL-07-01
+    condition: >-
+      IF-05, each kind of result declared once with its place, among its
+      other properties (DEL-07-01: AC-007). Choosing a number in a table of
+      results shows the node, member or support that number's kind declares
+      it belongs to (this piece's REQ-006, AC-006).
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, added through IF-28,
+      each number shown with its column's label and unit (DEL-07-01: AC-009,
+      AC-013). It is a table of results in the window at this piece's head,
+      in which choosing a number given at a node, for a member and for a
+      support is checked (this piece's AC-006, VER-007, VER-012).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: the record kinds the definition holds, and
+      a kept attribute held with a line, a component or a support, written
+      and read back byte for byte, its field marked kept and unchangeable,
+      with test records carrying kept attributes built with no importer
+      (DEL-05-01: AC-002, AC-016). The table that lists the model by kind
+      lists every kind the definition holds, and shows and serves each kept
+      attribute exactly as the record holds it (this piece's REQ-003,
+      REQ-007, AC-003, AC-007, VER-004, VER-008).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, applied directly to the open model
+      held natively, every operation that can address a kept attribute
+      refusing a change to it, from the person, the assistant or a batch,
+      while a change to another value of the same record applies (DEL-05-02:
+      AC-004, AC-011, AC-013). A change made in the table that lists the
+      model by kind is such an operation, and a change to a kept attribute
+      there leaves the model as it was (this piece's REQ-004, REQ-007,
+      AC-004, AC-008, VER-005, VER-009).
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the read-only view of the model the native side sends for each
+      revision (DEL-10-01: AC-004). The checks read the model from that view
+      before and after each change made in the table by kind, field by
+      field and byte for byte (this piece's AC-004, AC-008, VER-005,
+      VER-009).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint a scripted client calls, serving the
+      assistant's tools from the one capability list, reading the model the
+      person has open among them (section 14; section 16, DEL-11-01's check;
+      `Deliverables.csv`, DEL-11-01). The scripted client reads each kept
+      attribute through the tool path, with the record it belongs to,
+      exactly as the record holds it (this piece's REQ-007, AC-007, VER-008).
+      Written from the decomposition's words; the provider's scope is not
+      yet authored.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, comparing the value
+      shown with its label against the step's, and its scripted client,
+      which calls SWBPIPE's tools with no harness and no provider key
+      (DEL-01-04: AC-001 to AC-004). This piece's step files, steps of the
+      scripted client among them, are run by it (this piece's OUT-004,
+      VER-001, VER-004 to VER-009).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check on the product's TypeScript build, which fails an
+      import from one part of the window into another that its "Depends on"
+      entry does not name, reads the record of departures itself, and runs
+      in `harness` (DEL-01-03: AC-002, AC-007, AC-008). With P-52's files in
+      MOD-25, the check passes with no import from MOD-23 or MOD-24 into
+      MOD-25 and no departure added for one (this piece's REQ-002, AC-002,
+      VER-003).
+  - from: unknown
+    gating: false
+    condition: >-
+      Giving a piece of work the act of showing that choosing a number in a
+      table of results added after this piece lands (the table of a support
+      across every case and combination, the stress parts) shows its node,
+      member or support on the 3D model. The accepted decomposition gives
+      SOW-110 to this piece alone, in phase 3, and the act for later tables
+      to no piece of work (this scope's TBD-001). It does not stop this
+      piece starting. It stops REQ-006, AC-006 and VER-007 for those tables,
+      which are not passed for them meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      Giving a piece of work the act of making the 3D view (MOD-23) show the
+      selection it is given. Row P-52 gives the viewport binding to this
+      piece, while section 15 lands this piece in MOD-25 alone and lets only
+      DEL-10-03 land in MOD-23 (this scope's TBD-002; DEL-10-03's TBD-001
+      states the same). It does not stop this piece starting. It stops
+      REQ-001, AC-001 and VER-001 for the 3D view, which cannot be examined
+      for that view and are not passed for it meanwhile.
