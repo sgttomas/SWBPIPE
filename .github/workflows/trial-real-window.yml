@@ -1,0 +1,128 @@
+# Trial only, not for merge (draft pull request "Trial, not for merge: can a hosted runner open and drive the real
+# window"). It asks whether a GitHub-hosted macOS runner on Apple silicon can build the earlier version's desktop
+# application, open its real window and drive it by the earlier real-window harness's means: the `native-smoke`
+# build evaluates a driver script in its own webview (apps/desktop/src-tauri/src/native_smoke.rs), as
+# apps/desktop/native-smoke/run.mjs launches it. The driver here is the trial's own, one act and one read
+# (.github/trial-real-window/one-act.js). Runs on a push to the trial branch only; nothing here lands on main.
+name: Trial real window (not for merge)
+
+on:
+  push:
+    branches: [claude/trial-real-window-on-hosted-runner]
+
+concurrency:
+  group: trial-real-window
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  real-window:
+    name: Build, open and drive the real window (macOS, hosted)
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: The runner as it reports itself
+        run: |
+          echo "image: ${ImageOS:-?} ${ImageVersion:-?}"
+          sw_vers
+          uname -a
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          system_profiler SPDisplaysDataType 2>&1 | sed -n 1,40p || true
+          echo "console user: $(stat -f %Su /dev/console)  me: $(id -un)"
+          pgrep -lf WindowServer | head -3 || echo "no WindowServer process seen"
+
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/execution/
+          sparse-checkout-cone-mode: false
+
+      - name: Application code against the stopped line's last commit
+        run: |
+          git fetch --quiet --filter=blob:none origin a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1
+          git diff --stat a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1 HEAD -- apps/desktop core schemas
+
+      # Node 24, Rust 1.97.1 with wasm32, the pinned wasm-bindgen CLI, npm ci and the three wasm engines.
+      - uses: ./.github/actions/setup-piping-e2e
+        with:
+          build-only: 'true'
+
+      - name: Restore main-scoped desktop Rust build dependencies
+        continue-on-error: true
+        uses: ./.github/actions/restore-build-cache
+        with:
+          suite: piping-desktop-rust
+
+      - name: Build the window (frontend)
+        run: |
+          start=$(date +%s)
+          npm run build:desktop
+          echo "frontend build: $(( $(date +%s) - start )) s"
+
+      - name: Build the application with the native-smoke feature
+        run: |
+          # The smoke build's window configuration, as run.mjs gives it: background throttling off, non-persistent store.
+          export TAURI_CONFIG="$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { smokeWindows } from "./apps/desktop/native-smoke/launch-env.mjs";
+            const conf = JSON.parse(readFileSync("apps/desktop/src-tauri/tauri.conf.json", "utf8"));
+            process.stdout.write(JSON.stringify({ app: { windows: smokeWindows(conf.app.windows) } }));')"
+          echo "TAURI_CONFIG=$TAURI_CONFIG"
+          start=$(date +%s)
+          cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --features native-smoke,tauri/custom-protocol
+          echo "app build: $(( $(date +%s) - start )) s"
+          ls -l apps/desktop/src-tauri/target/debug/openpipestress-desktop
+
+      - name: Launch, act once, read once, screenshot
+        id: launch
+        run: |
+          set -u
+          out="$RUNNER_TEMP/trial"; mkdir -p "$out"
+          home="$(mktemp -d "$RUNNER_TEMP/home.XXXX")"; mkdir -p "$home/tmp"
+          bundled="$(node -p 'require("./apps/desktop/native-smoke/expected.json").bundled_project_id')"
+          plan="{\"phase\":\"trial\",\"nonce\":\"$(uuidgen)\",\"project_id\":\"$bundled\"}"
+          start=$(date +%s)
+          env -i PATH="$PATH" HOME="$home" CFFIXED_USER_HOME="$home" TMPDIR="$home/tmp" \
+            SWBPIPE_NATIVE_SMOKE_DRIVER="$PWD/.github/trial-real-window/one-act.js" \
+            SWBPIPE_NATIVE_SMOKE_PLAN="$plan" SWBPIPE_NATIVE_SMOKE_REPORT="$out/report.json" \
+            apps/desktop/src-tauri/target/debug/openpipestress-desktop >"$out/app.log" 2>&1 &
+          app=$!
+          echo "launched pid $app with plan $plan"
+          shot=no
+          for i in $(seq 1 480); do
+            if ! kill -0 "$app" 2>/dev/null; then break; fi
+            if [ "$shot" = no ] && grep -q 'TRIAL HOLD' "$out/app.log"; then
+              echo "window ready after $(( $(date +%s) - start )) s; taking evidence"
+              screencapture -x "$out/screen.png" && echo "screencapture: ok" || echo "screencapture: failed ($?)"
+              swift "$PWD/.github/trial-real-window/windows.swift" > "$out/windows.txt" 2>&1 || echo "window list failed ($?)"
+              cat "$out/windows.txt"
+              shot=yes
+            fi
+            sleep 1
+          done
+          if kill -0 "$app" 2>/dev/null; then
+            echo "app still running after the bound; taking a screenshot and stopping it"
+            screencapture -x "$out/screen-at-bound.png" || true
+            kill "$app" || true; sleep 3; kill -9 "$app" 2>/dev/null || true
+          fi
+          status=0; wait "$app" || status=$?
+          echo "app exit status $status after $(( $(date +%s) - start )) s"
+          echo "----- app log"; cat "$out/app.log"
+          echo "----- report"; cat "$out/report.json" 2>/dev/null || echo "(no report)"
+          ls -l "$out"
+          test -f "$out/report.json" && node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).ok ? 0 : 1)' "$out/report.json"
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-real-window-evidence
+          path: ${{ runner.temp }}/trial
+          if-no-files-found: warn
+          retention-days: 90
