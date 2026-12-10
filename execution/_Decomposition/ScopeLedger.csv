@@ -1,6 +1,6 @@
 ScopeItemID,InOutStatus,ScopeItemStatement,SourceRef,PackageID,DeliverableIDs,ObjectiveIDs,DecisionRef,OpenIssue,Notes
 SOW-001,IN,"SWBPIPE is a desktop application in which a piping engineer models a piping system and solves it for stresses, displacements and support loads.",PRD 1,PKG-10,DEL-10-01;DEL-10-06,OBJ-001,,FALSE,
-SOW-002,IN,"SWBPIPE never says that it certifies, approves or establishes compliance with any code: not in the window, the results, the report or the assistant's words.",PRD 2; REQ-052; REQ-082,PKG-07,DEL-07-03;DEL-08-01,OBJ-011,,FALSE,
+SOW-002,IN,"SWBPIPE does not certify, approve or establish compliance with any code, and it never says that it does.",PRD 2; REQ-052; REQ-082,PKG-07,DEL-07-03;DEL-08-01,OBJ-011,,FALSE,
 SOW-003,IN,"The person reads the results in tables, sorting any table by any column to bring the largest values first, and on the 3D model. Beyond the greatest and least support loads of REQ-045, SWBPIPE gives no separate summary of the largest values.",PRD 3 A step 4; REQ-040,PKG-07,DEL-07-02,OBJ-001,DL-12,FALSE,"The owner's resolution of F-03, 2026-12-09, now in the PRD (pull request 735)."
 SOW-004,IN,The person can model a piping system as nodes joined by straight pipes and bends.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,
 SOW-005,IN,The person can model tees and branches.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,
@@ -122,7 +122,7 @@ SOW-120,IN,"A rule pack is a file the person controls and can use in any project
 SOW-121,IN,SWBPIPE reports a rule's outcome only when every value the rule needs is present.,REQ-051,PKG-08,DEL-08-01,OBJ-002,,FALSE,
 SOW-122,IN,A model can be solved for mechanics without any rule pack.,REQ-051,PKG-08,DEL-08-01,OBJ-001,,FALSE,
 SOW-123,IN,"A rule's outcome reads as within or exceeding the person's limit, is labelled as the outcome of the person's rule pack by its name, and never as pass or fail or as compliance with a code.",REQ-052,PKG-08,DEL-08-01,OBJ-002; OBJ-011,,FALSE,
-SOW-124,OUT,"Shipping, reproducing or interpreting a published code or standard, including a rule pack that reproduces one.",REQ-053; PRD 5,PKG-08,,,,FALSE,Excluded outright: the PRD names no later release.
+SOW-124,IN,"SWBPIPE does not ship, reproduce or interpret a published code or standard, and ships no rule pack that reproduces one.",REQ-053; PRD 5,PKG-08,DEL-08-02,OBJ-011,,FALSE,"A prohibition, so IN (DL-05); corrected after the audit (DL-42)."
 SOW-125,IN,Any example rule pack uses invented rules.,REQ-053,PKG-08,DEL-08-02,OBJ-011,,FALSE,
 SOW-126,IN,The person can export a model as a CAEPIPE model batch file (MBF) so that it opens in CAEPIPE and can be solved there.,REQ-060,PKG-09,DEL-09-01,OBJ-003,,FALSE,
 SOW-127,IN,"What cannot be carried across to the MBF is listed for the person at export, by name. Because the format holds no choice of which load cases to analyse, that choice is made in CAEPIPE, and the list says so.",REQ-060,PKG-09,DEL-09-01,OBJ-003,,FALSE,

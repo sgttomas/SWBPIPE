@@ -67,7 +67,7 @@ in the PRD's own words as far as possible, and names where it comes from
 | 4.3 Supports | SOW-074 to SOW-089 | 16 | | |
 | 4.4 Solving, with REQ-033's measures from section 7 | SOW-090 to SOW-103 | 13 | 1 | |
 | 4.5 Results | SOW-104 to SOW-115 | 11 | 1 | |
-| 4.6 The engineer's own rules | SOW-116 to SOW-125 | 9 | 1 | |
+| 4.6 The engineer's own rules | SOW-116 to SOW-125 | 10 | | |
 | 4.7 Exchange with CAEPIPE, and import of a layout | SOW-126 to SOW-142 | 15 | 1 | 1 |
 | 4.8 The assistant, with CON-06 | SOW-143 to SOW-162 | 20 | | |
 | 4.9 Files and reports | SOW-163 to SOW-169 | 7 | | |
@@ -76,7 +76,7 @@ in the PRD's own words as far as possible, and names where it comes from
 | 7 How we will know | SOW-215 to SOW-222 | 8 | | |
 | 9 Delivery | SOW-223 to SOW-225 | 3 | | |
 | 4.9 REQ-080, added after pull request 735 | SOW-226 | 1 | | |
-| **Total** | **226** | **197** | **28** | **1** |
+| **Total** | **226** | **198** | **27** | **1** |
 
 Every one of the PRD's 64 requirements and 10 conditions is the source of
 at least one item. Each of the five activities of section 3, and the
@@ -190,7 +190,7 @@ makes the file.
 | OBJ-008 | The kept solver's results agree with its recorded results under CON-01's test: after the rebuild, after the certifying machinery is taken out, and after every change to it. | CON-01; CON-03 | SOW-188, SOW-189, SOW-196 | DEL-02-01, DEL-03-01, DEL-03-02, DEL-03-12 |
 | OBJ-009 | REQ-033's limits on time, memory and responsiveness are met on the least machine, measured on the committed 1,000-node model as section 7 says. | REQ-033; PRD 7 | SOW-095 to SOW-100 | DEL-02-05, DEL-07-01, DEL-10-07, DEL-12-05 |
 | OBJ-010 | The product is fit to use. Two fresh reviewer agents score every interface criterion at 4 or more, against criteria fixed beforehand. Then the owner works a real system through activities A to E and the report and says yes. | PRD 7 | SOW-220 to SOW-222 | DEL-12-04 |
-| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169, SOW-226 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-06-03, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
+| OBJ-011 | The engineer stays responsible and informed. No value, case, factor or support behaviour is supplied silently. Nothing is taken from a published standard. A value the assistant entered stays marked. A rule outcome is the person's. Nothing claims code compliance. | PRD 1; PRD 2; REQ-002; REQ-003; REQ-015; REQ-052; REQ-053; REQ-082 | SOW-002, SOW-011, SOW-013 to SOW-015, SOW-025, SOW-054, SOW-063, SOW-064, SOW-084, SOW-123, SOW-124, SOW-125, SOW-128, SOW-131, SOW-141, SOW-147, SOW-169, SOW-226 | DEL-03-10, DEL-04-03, DEL-05-01, DEL-05-02, DEL-05-05, DEL-06-03, DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01, DEL-09-02, DEL-09-04, DEL-10-02, DEL-10-05, DEL-11-04, DEL-12-02 |
 | OBJ-012 | The person's data stays theirs. Nothing leaves the machine except to the model provider the person chose. There is no telemetry. The assistant reaches only what the person has open, never holds the key, and makes no file. | REQ-065; REQ-073; REQ-074; REQ-076; REQ-080; CON-06 | SOW-138, SOW-150 to SOW-152, SOW-154, SOW-161, SOW-164, SOW-165 | DEL-06-01, DEL-09-03, DEL-11-01, DEL-11-02 |
 | OBJ-013 | Every change passes a check that runs the tests it bears on before it merges, and generated files are checked against their generators. | CON-04 | SOW-197, SOW-198 | DEL-01-02, DEL-01-03, DEL-01-04 |
 | OBJ-014 | The first release is a signed and notarized macOS application for macOS 15 or later on Apple silicon, with a user guide and notes on its theory, built so that Windows is not made harder. | PRD 9; CON-08 | SOW-204, SOW-206, SOW-223 to SOW-225 | DEL-01-01, DEL-12-01, DEL-12-02, DEL-12-03 |
@@ -208,8 +208,9 @@ These are signals for the second checkpoint, which proposes how the product
 is divided. Nothing here is a design. Where CON-01, CON-02 or CON-10 names
 something the earlier version built, the table says where it is at
 `a47e75ffc9`, and goes no further. `main` does not differ from
-`a47e75ffc9` in any of the paths named, except three files of the real-window
-harness in `apps/desktop/native-smoke/` (P-56), changed since.
+`a47e75ffc9` in any of the paths named, except four files of the real-window
+harness in `apps/desktop/native-smoke/` (P-56), three changed and one added
+since.
 
 ### What the PRD says
 
@@ -559,15 +560,17 @@ recommended account of 2026-12-08, which the owner took as the working basis.
 
 | Area | Moved | Adapted | Written again | Left | Left (later) | Total |
 | --- | --- | --- | --- | --- | --- | --- |
-| Mechanics | 10 | 23 | 4 | 7 | 1 | 45 |
-| The model, editing and storage | 2 | 11 | 2 | 7 | 1 | 23 |
+| Mechanics | 8 | 25 | 4 | 7 | 1 | 45 |
+| The model, editing and storage | 1 | 12 | 2 | 7 | 1 | 23 |
 | Rules and libraries | 1 | 8 | 0 | 1 | 0 | 10 |
 | Results and reports | 0 | 7 | 3 | 8 | 1 | 19 |
 | Exchange with CAEPIPE, and PCF | 0 | 3 | 1 | 4 | 2 | 10 |
-| The desktop | 1 | 9 | 2 | 4 | 0 | 16 |
+| The desktop | 0 | 10 | 2 | 4 | 0 | 16 |
 | The assistant | 0 | 4 | 1 | 2 | 0 | 7 |
-| Evidence | 2 | 2 | 1 | 1 | 0 | 6 |
-| **Total** | **16** | **67** | **14** | **34** | **5** | **136** |
+| Evidence | 1 | 3 | 1 | 1 | 0 | 6 |
+| **Total** | **11** | **72** | **14** | **34** | **5** | **136** |
+
+Five rows were `moved` at the second checkpoint though they state a change (P-07a, P-11b, P-24, P-52, P-64); the audit found this, and they are `adapted` (DL-42).
 
 Every row was checked against the code at `a47e75ffc9` by four agents, one
 per pair of areas. I sampled ten of their statements against the code, and
@@ -595,7 +598,7 @@ shows nothing was lost.
 | Place | Separated by | What shows nothing was lost |
 | --- | --- | --- |
 | `core/product_physics/src/lib.rs` and the modules beside it: the two solve routes | DEL-03-11, after DEL-03-01 | The helpers the exact route also uses (in `preview_physics.rs`, `imposed_motion.rs`, `held_status::CaseRole`) move first. Every exact-route model of the evidence then gives identical results, byte for byte, before and after (REQ-034), and the exact-route tests pass unchanged. |
-| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the existing test-only switch `U4A_FORCE_BINARY64` (`lib.rs:5504-5505`), which demotes the certified member-bound rows to ordinary ones, is run over the whole record to see that part's effect in advance; it does not reach the certified displacements or reactions, whose effect is seen only in step (c) itself. |
+| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the effect of ordinary member rows is looked at in advance with the existing switch `U4A_FORCE_BINARY64` (`lib.rs:5504-5505`), which demotes the certified member-bound rows to ordinary ones. It is compiled for tests only and the runner cannot reach it, so the look is made through a test driver in the new structure. It does not reach the certified displacements or reactions, whose effect is seen only in step (c) itself, and it leaves out models with nonlinear supports, which the ordinary publication does not yet admit (`lib.rs:5502-5503`). |
 | The approval queue and the person's own editing (`BatchReviewPanel.tsx`, `features/operations/`, `operationBatchService.ts`, about 34 callers) | DEL-05-02 (direct apply, native), then DEL-10-08 (the window's callers) | Each caller's real-window step applies directly and undoes as one change before the queue screens are removed. A search shows no caller of the removed queue remains. |
 | The browser copy of the core, loaded by the window before it first draws | DEL-10-09 | Each use (model hash, document check, number display, derived shear modulus, condition preview, result readers) gives the same answer from the native side as the browser copy gave at `a47e75ffc9`, captured there on the evidence models. The browser copy stops building once the operation engine moves (DEL-05-02), and the window cannot start without it, so DEL-10-09 follows DEL-05-02 in phase 2 and lands before the thin path is run in the window. |
 | The release machinery in the solve worker | DEL-10-01 | The thin path and CON-01's comparison run through the worker after the attestation frame is gone. |
@@ -841,6 +844,10 @@ connection, another repository, or an extension point. Where an entry is two
 of these at once, both are named. IF-02's kind also says where its records are
 kept and what is generated from them.
 
+A rule may carry a qualifier: "free (held to CON-01)" means a change must
+also pass CON-01's test; "free; versioned from the first release" means free
+until the first release and versioned from it.
+
 Before the first release no files outside the project exist (PRD 5), so
 SWBPIPE's own stored formats are free until then and versioned from it.
 
@@ -909,10 +916,10 @@ code land in none.
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
 | DEL-03-02 | MOD-03 removes; MOD-07 removes |
-| DEL-03-03 | MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
+| DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
-| DEL-03-05 | MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
-| DEL-03-06 | MOD-07 changes; MOD-09 adds (through IF-08) |
+| DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
+| DEL-03-06 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08) |
 | DEL-03-07 | MOD-05 changes; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08) |
 | DEL-03-08 | MOD-06 changes; MOD-03 changes (the bend maximum moves out); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
 | DEL-03-09 | MOD-07 changes; MOD-03 changes (diagnostics); MOD-04 adds (through IF-05) |
@@ -977,7 +984,7 @@ same code. Treatments:
   wrong by a later piece of work is changed by it, after DEL-05-01, one such
   change at a time in the order of the phases, each carrying CON-01 and the
   expected values. MOD-02 order: DEL-03-01 > DEL-05-01
-- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-08 > DEL-03-04
+- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by thirteen pieces of work, one at a time, each held to CON-01 before the next starts. Eight of the thirteen take out code that is in the wrong part or not carried: the records, the second route, the certifying machinery (two), loads, stresses, combinations and the model checks. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-05-05
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-03-12 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-07-02
@@ -1137,7 +1144,7 @@ DEL-11-03, DEL-12-01 to DEL-12-05.
 | OBJ-008 | CON-01's comparison on every recorded case (the carried models that declare a pressure treatment) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07 |
 | OBJ-009 | Section 7's measurements on the least machine, with the regression between | DEL-12-05; DEL-10-07 |
 | OBJ-010 | Two scores of 4 or more on each criterion, then the owner's trial | DEL-12-04; the owner |
-| OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-05-01, DEL-01-05 |
+| OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-10-02, DEL-10-05, DEL-04-03 (real window); DEL-01-05 (scan) |
 | OBJ-012 | Containment checks; no outbound connection from the application but to the provider | DEL-10-01, DEL-11-02 |
 | OBJ-013 | A change to one part runs only its tests; a stale generated file fails | DEL-01-02 |
 | OBJ-014 | A signed and notarized build on macOS 15; the guide and notes reviewed | DEL-12-01 to DEL-12-03 |
@@ -1274,6 +1281,11 @@ proposal was accepted at `56415a202a`, with these answers:
 | OI-10 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1 under its present name | "Yes, accept that (Recommended)" (DL-36). |
 | P-37b | The earlier version's largest-value summaries | "Leave them out", as the account has it (DL-37). |
 
+**What OI-07 and OI-10 said, as the owner accepted them:**
+
+- **OI-07, the external hold on the Chirality Engine.** The Engine has managed install, verified launch and a tool path for all three harnesses. It has a contained session (a harness run inside limits for one host) for Codex only. Claude Code and Antigravity's are not built (the Engine's DEL-06-02), and its port of the Codex session (DEL-06-01) is not merged. DEL-11-03, and the per-harness limits of DEL-11-02, are held until the Engine has them. The tools (DEL-11-01) and the scripted client are not held. SWBPIPE pins an Engine revision 94 commits behind the Engine's `main`. The revision to pin is chosen when DEL-11-01 starts.
+- **OI-10, the earlier version stops building from the first move.** Moving a kept part with its history takes it out of the place the earlier version's crates expect, and CON-07 forbids editing them to compensate. So in phase 1 the hosted check, under its present name `harness`, is pointed at the new structure, and the earlier version's own build and tests are retired before the first move (DEL-01-01). The earlier version then runs only at `a47e75ffc9`: that is where the results are recorded (DEL-02-01) and where the browser copy's answers are captured (DEL-10-09). Keeping the check's name means branch protection needs no change; any change to which checks it requires is the owner's (repository settings).
+
 **A risk the owner's answer to OI-04 brings (R-1).** Some pieces of work
 were to be held both to CON-01's record and to expected values. For the
 models outside CON-01 they are now held to expected values alone:
@@ -1316,15 +1328,25 @@ not hold. They are corrected here, and each is put to the owner:
   taken out (DL-41).
 - **CON-01's releases, where its comparison runs, and DEL-10-09 moved into
   phase 2** so that the window can start on the thin path (DL-41).
-- **A gap in what the rebuilt solver can do, from DEL-03-11 to DEL-03-04.**
-  Taking out the pressure-free route (DEL-03-11, phase 3) stops models with
-  supports along an inclined direction and no declared pressure treatment
-  from solving: the earlier version solved them only on that route, and
-  refused them on the exact one. DEL-03-04 (phase 4) makes them solvable
-  again. Nothing is released between the two, so no one but the work meets
-  the gap; their expected values are checked again at DEL-03-04.
+- **The account's totals** (11 moved, 72 adapted, where 16 and 67 were
+  accepted), and the other corrections of DL-42.
+- **A gap in what the rebuilt solver can do, from DEL-03-11 to phase 4.**
+  The earlier version's exact route refuses supports along an inclined
+  direction (`document_members.rs:873-874`) and operating conditions
+  (`operating_conditions.rs:399-405`); only the pressure-free route took
+  them. Once DEL-03-11 (phase 3) takes that route out, carried models that
+  use either do not solve until DEL-03-04 or DEL-03-03 (phase 4) make them
+  solvable. DEL-03-11's check names each such model, and the expected values
+  of each are checked at the piece of work that restores it. Nothing is
+  released between the two, so no one but the work meets the gap. (DEL-03-11
+  itself makes the exact route take a model with no pressure without asking
+  it for pressure data it does not need.)
 
 **Open issues the work carries** (no decision asked now):
+
+- **OQ-6:** the scope of PCF import is the owner's open question. IF-18's definer and DEL-09-04 wait on it.
+- **OI-07:** the external hold on the Chirality Engine (above). IF-24's pinned revision is chosen when DEL-11-01 starts.
+- **UB-01 to UB-10, UB-12:** behaviours of outside programs nobody has tried (section 18).
 
 - **UB-03:** the scripted client through the Engine's tool path is untried. DEL-11-01's first check tries it, and section 18 gives the fallback.
 - **UB-13:** frame time on the least machine is untried and close to the limit. It is probed at DEL-10-07, before phase 4, and measured at DEL-12-05.
@@ -1337,7 +1359,7 @@ not hold. They are corrected here, and each is put to the owner:
 | | |
 | --- | --- |
 | Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the first round of the audit |
-| Items | 226: 197 IN, 28 OUT, 1 TBD |
+| Items | 226: 198 IN, 27 OUT, 1 TBD |
 | Areas of work | 12 |
 | Pieces of work | 63 (size S 7, M 39, L 17, XL 0) |
 | Objectives | 17 |
@@ -1348,13 +1370,13 @@ not hold. They are corrected here, and each is put to the owner:
 | Parts without a steward | none |
 | Entries without one definer | none. IF-18's definer is TBD on OQ-6, and IF-24's pinned revision is chosen at DEL-11-01; both are in section 19 |
 | Parts not yet built without a piece of work that builds them | none |
-| Contended parts | 12, each with a treatment (section 15). For each: the pieces of work and areas of work that land in it; how many are in its order; how many only add through an extension point, which is not contention. MOD-02: 2 from 2 areas; 2 in order. MOD-03: 6 from 1; 6 in order. MOD-04: 9 from 4; 3 in order; 6 through IF-05 (DEL-03-05, DEL-03-08, DEL-03-09, DEL-03-10, DEL-04-02, DEL-09-03). MOD-05: 3 from 1; 3 in order. MOD-07: 14 from 3; 14 in order, a cost the owner accepted. MOD-08: 4 from 2; 4 in order. MOD-09: 13 from 5; 4 in order; 9 through IF-08 (DEL-03-03, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-10, DEL-04-01, DEL-04-03, DEL-05-04, DEL-05-05). MOD-14: 5 from 2; 5 in order. MOD-15: 3 from 1; 3 in order. MOD-19: 16 from 7; 4 in order; 12 through IF-29 (DEL-03-03, DEL-03-10, DEL-06-01 to DEL-06-04, DEL-07-03, DEL-08-01, DEL-09-01 to DEL-09-04). MOD-20: 2 from 1; 2 in order. MOD-25: 21 from 8; 3 in order; 18 through IF-28 (DEL-03-10, DEL-05-05, DEL-06-01 to DEL-06-03, DEL-07-01 to DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01 to DEL-09-04, DEL-10-05, DEL-10-10, DEL-11-03, DEL-11-04). The orders are in section 15. |
+| Contended parts | 12, each with a treatment (section 15). For each: the pieces of work and areas of work that land in it; how many are in its order; how many only add through an extension point, which is not contention. MOD-02: 2 from 2 areas; 2 in order. MOD-03: 9 from 1; 9 in order. MOD-04: 9 from 4; 3 in order; 6 through IF-05 (DEL-03-05, DEL-03-08, DEL-03-09, DEL-03-10, DEL-04-02, DEL-09-03). MOD-05: 3 from 1; 3 in order. MOD-07: 14 from 3; 14 in order, a cost the owner accepted. MOD-08: 4 from 2; 4 in order. MOD-09: 13 from 5; 4 in order; 9 through IF-08 (DEL-03-03, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-10, DEL-04-01, DEL-04-03, DEL-05-04, DEL-05-05). MOD-14: 5 from 2; 5 in order. MOD-15: 3 from 1; 3 in order. MOD-19: 16 from 7; 4 in order; 12 through IF-29 (DEL-03-03, DEL-03-10, DEL-06-01 to DEL-06-04, DEL-07-03, DEL-08-01, DEL-09-01 to DEL-09-04). MOD-20: 2 from 1; 2 in order. MOD-25: 21 from 8; 3 in order; 18 through IF-28 (DEL-03-10, DEL-05-05, DEL-06-01 to DEL-06-03, DEL-07-01 to DEL-07-03, DEL-08-01, DEL-08-02, DEL-09-01 to DEL-09-04, DEL-10-05, DEL-10-10, DEL-11-03, DEL-11-04). The orders are in section 15. |
 | Contended parts without a treatment | none |
 | Recorded departures from the order | 8 (D-1 to D-8), each with the piece of work that removes it |
-| Earlier version's parts accounted for | 136: 16 moved, 67 adapted, 14 written again, 34 left, 5 left for later |
+| Earlier version's parts accounted for | 136: 11 moved, 72 adapted, 14 written again, 34 left, 5 left for later |
 | Reference packages | 72: 58 carry, 3 wait, 11 do not carry |
-| Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). Brought to the owner after the audit: 5 (section 19). |
-| Open for the owner | at this checkpoint, the corrections the audit brought to what the owner accepted (DL-39 to DL-41; section 19); F-08 at setup; OQ-6 before DEL-09-04 |
+| Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). Brought to the owner after the audit: 6 (section 19). |
+| Open for the owner | at this checkpoint, the corrections the audit brought to what the owner accepted (DL-39 to DL-42; section 19); F-08 at setup; OQ-6 before DEL-09-04 |
 
 ## 21. Decisions taken in preparing this
 
@@ -1401,6 +1423,7 @@ not hold. They are corrected here, and each is put to the owner:
 | DL-39 | The CON-01 counts are corrected: 317 carried models in all; 251 declare a pressure treatment (324 cases) and are recorded; 66 declare none (159 cases) and are held to expected values only. `t4_u4b` holds 8 committed models (6 recorded, 2 not), which the first count missed because they are laid out differently; three entries of the reference-system packages hold staged data with no load case and are not models. The owner was shown 248 and 318, 64 and 157. | The first round of the audit (Gemini 4 Neon, N-2), 2026-12-10 | Section 11, section 19 (R-1) and `ReferenceClassification.csv` corrected; the owner's answer to OI-04 is unchanged and is brought back with the corrected counts. |
 | DL-40 | What the second checkpoint accepted in sections 13 and 14 is corrected where it did not match the earlier version's code. DependsOn adds MOD-03 to MOD-04 and to MOD-05, MOD-03 and MOD-05 to MOD-06, MOD-03 and MOD-05 to MOD-08, and MOD-03 and MOD-07 to MOD-09, each in the order. D-8 is added (the cycle between the solver kernel and the load records, removed by DEL-03-09). D-2, D-4, D-5 and D-7 are rewritten to the dependencies the code has; D-4's modal dependency and D-7's report-standing dependency are detached at the move by DEL-03-01 and DEL-05-02. Parts and entries the owner accepted are marked `accepted`. IF-02's rule is free and versioned from the first release, with later changes in MOD-02's order; IF-15 has one definer. SOW-110 moves to DEL-10-04, whose check shows it. SOW-226 stays with OBJ-002 and OBJ-011: libraries already serve OBJ-001 through SOW-024 and SOW-086, and its rule-pack half does not. | The first round of the audit (Gemini 4 Neon, B-2 to B-4, N-4), 2026-12-10 | Brought to the owner at the third checkpoint as a change to what was accepted at the second. |
 | DL-41 | Further corrections from the audit. CON-01 releases only the recorded result a requirement changes, named with its case and requirement, and no longer whole cases; DEL-03-03 releases nothing. CON-01's comparison also runs through the solve process (DEL-10-01), the project file (DEL-06-01) and hanger sizing (DEL-03-10); combinations carry their independent expected values. DEL-10-09 moves to phase 2, before the thin path is run in the window, which cannot start without the browser copy it replaces; MOD-19's order becomes DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01. Section 12 no longer lets results be dropped and solved again. The activity objectives are qualified at the acts on files REQ-076 keeps with the person, and DEL-11-01 carries the fallback of section 16. The phase-3 probe states what it can observe. The removal checks name each model outside CON-01 that cannot yet be solved, with the piece of work that can. | The first round of the audit (GPT-6.2 Astra, findings 3, 5, 6, 8 and 9), 2026-12-10 | Brought to the owner at the third checkpoint (section 19). |
+| DL-42 | Corrections from the third reviewer's first round. The account: P-07a, P-11b, P-24, P-52 and P-64 state a change, so are `adapted` (11 moved, 72 adapted); P-64 and P-66 are translated (DL-31); P-08's change goes to DEL-03-11, which now says that the exact route takes a model with no pressure without asking for pressure data it does not need, and that a bend takes a flexibility factor in each plane; P-19a is run as it is by DEL-02-01 and moved by DEL-03-01. DEL-03-03, DEL-03-05 and DEL-03-06 change the nonlinear solve loop, so land in MOD-03, whose order grows to nine. SOW-124 is a prohibition, so `IN` (DL-05); SOW-002 says what PRD section 2 says, without an added list. The terms of OI-07 and OI-10 are written out again in section 19. | The first round of the audit (Claude Fable 5.2), 2026-12-10 | The account totals change what the owner accepted at OI-02; brought to the owner at the third checkpoint (section 19). |
 
 ## 22. Files of this decomposition
 
