@@ -67,7 +67,6 @@ Not settled by the sources, and stated here as such:
 
 - Four departures record code that sits in the wrong part rather than only a dependency: D-1 (the records in case solving), D-4 (the pressure-free route in case solving), D-6 (stress quantities and the bend maximum in case solving and the kernel) and D-7 (library apply in operations). Section 13 says "the build check honours it". A check read from the build graphs sees such a departure only through a dependency it brings. What the check observes of one that brings none, once it is removed from the record, the sources do not say.
 - Whether the checks hold a departure to the code it names within a part (the solver's diagnostics in D-8, the self-weight plan in D-5) or to the part as a whole. A departure that records only tests (D-9) allows the dependency to the part's tests and not to its code (REQ-003). Section 16 speaks of "each part's own permissions".
-- The window's types and the tool schemas are generated from the model records (MOD-02) and kept in the model records' root, "where the parts that use them read them" (`execution/PRODUCT_STRUCTURE.md`, Locations). The "Depends on" entries of the 3D view (MOD-23), the tables (MOD-24), the window shell (MOD-25) and the assistant tools (MOD-21) do not name MOD-02. Whether reading a generated projection there is a dependency on MOD-02 the sources do not say.
 
 ## Completion and Reliance Basis — Epistemology
 
