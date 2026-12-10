@@ -129,3 +129,16 @@ needs:
       landing, which does not merge until the owner has chosen; and the part
       of AC-010 on the provider settings, the starting of a session and
       `CodexInstallation.tsx`, which is not examined or passed until then.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting on the one capability list (IF-29), or otherwise carrying from
+      the window to the native side, the person's two acts in the panel:
+      sending a request to the assistant, and Stop as the person's command.
+      Section 15 gives this piece only an addition to the window shell
+      through IF-28 and gives no piece these two (this scope's TBD-005;
+      DEL-11-03's TBD-003 states the same kind of act for choosing a
+      harness). It does not stop this piece starting. It stops AC-001 and
+      VER-001 (sending a request), AC-005 and VER-005 (Stop, which also waits
+      on TBD-002) and the Stop run of AC-007 and VER-007, which cannot be
+      examined and are not passed until it is settled.

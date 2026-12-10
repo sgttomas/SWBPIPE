@@ -177,3 +177,17 @@ needs:
       state the same). It does not stop this piece starting. It stops the
       Stop part of AC-008: VER-008's Stop runs are reported unexamined and
       AC-008 is not passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting this piece's window acts on the one capability list (IF-29), or
+      saying they are not capabilities: choosing and changing the harness,
+      reading which harnesses are present and the providers each supports,
+      and running the Engine's installation and update on the person's act.
+      Section 15 gives no piece an addition through IF-29 for them (this
+      scope's TBD-003). It does not stop this piece starting. It stops AC-001,
+      AC-002, AC-004 and the window part of AC-005, with VER-001, VER-002,
+      VER-004 and VER-005, which cannot be examined and are not passed until
+      it is settled. VER-003 and VER-008 also have the person send a request
+      from the window, an act DEL-11-04's scope states as given to no piece
+      (DEL-11-04's TBD-005); that part of them waits on that entry.
