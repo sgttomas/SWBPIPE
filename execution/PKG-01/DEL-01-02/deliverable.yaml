@@ -69,3 +69,14 @@ needs:
       (CLM-001, CLM-003, REQ-003). It does not stop this piece starting;
       it stops AC-003 for that kind of change until they exist.
     gating: false
+  - from: unknown
+    condition: >-
+      The decomposition saying whether a change to a part runs the tests
+      of the parts that depend on it. PRD/CON-04 asks for "the tests it
+      bears on" and section 16 says "that part's tests and not others";
+      the accepted decomposition does not yet say which holds (this
+      scope's TBD-001, which states the answer decided and not yet
+      merged). Until it is there, the part of REQ-002 and AC-002 that
+      concerns the tests of dependent parts cannot be examined and is not
+      passed.
+    gating: false
