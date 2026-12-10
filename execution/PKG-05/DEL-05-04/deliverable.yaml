@@ -16,8 +16,8 @@ needs:
       The operations' refusal of a change to a kept attribute, held by the list
       for every operation, including one added later through IF-08, whoever
       makes the change. This piece's CLM-001 rests the rule on DEL-05-01 and
-      DEL-05-02; its own check shows the rule held for its block edits and for
-      a change chosen by a kept attribute.
+      DEL-05-02; its own check shows every kept attribute left unchanged by its
+      block edits and by a change chosen by a kept attribute.
   - from: DEL-05-03
     condition: >-
       IF-09, the change history, in which every change can be undone and
@@ -39,17 +39,13 @@ needs:
       it before and after each change.
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list, from which the window's commands and the
-      assistant's tools are served (this piece's CLM-001). A block edit and a
-      change chosen by a kept attribute reach the assistant through it.
-  - from: unknown
-    condition: >-
-      The block edits, and the change chosen by a kept attribute, declared as
-      capabilities on the one capability list (IF-29). This piece's CLM-002
-      states it undecided who declares them, and section 15 gives this piece no
-      addition through IF-29; the follow-up to the decomposition settles it.
-      AC-007's change made by the scripted client through the tool path waits
-      on it.
+      IF-29, the one capability list, on which every capability, each
+      operation among them, is declared once and from which the window's
+      commands and the assistant's tools are served (DEL-10-01's description in
+      `Deliverables.csv`, which this piece's CLM-001 cites). Being operations on
+      IF-08, the block edits and the change chosen by a kept attribute reach
+      the tool path through it with no declaration by this piece; AC-007's
+      change by the scripted client is made that way.
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint a scripted client calls, serving the assistant's

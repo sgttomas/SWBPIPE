@@ -23,10 +23,11 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08 recording on each change its author (the person or the assistant),
-      the request it was made for and the origin of each value it enters,
-      including a value's mark as entered by the assistant. The change history
-      groups one request's changes from the recorded request, and an undo or
-      redo restores the origins and marks as they were.
+      the request it was made for and the origin of each value it enters, and
+      the assistant's mark on a value it entered. The change history groups one
+      request's changes from the recorded request; an undo or redo restores the
+      origins and marks, wherever they are held, and a redone change keeps its
+      author and request.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, with identities that never change through
@@ -38,9 +39,31 @@ needs:
     gating: false
     condition: >-
       Undo and redo added to the one capability list (IF-29), so that they can
-      be called as the window's commands and as the assistant's tools. No piece
-      of work is yet given this addition; the follow-up to the decomposition
-      settles who makes it (this scope's TBD-001). It does not stop this piece
-      starting, nor AC-001, which is examined through the change history's own
-      calls meanwhile; it stops undo and redo being called as the assistant
-      through its tools (REQ-001) and the thin path's step 5.
+      be called as the window's commands and as the assistant's tools. The
+      accepted decomposition gives this act to no piece of work; it is settled
+      when the decomposition gives it to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-001). It does not
+      stop this piece starting, nor AC-001, which is examined through the
+      change history's own calls meanwhile. It stops undo and redo being called
+      as the assistant through its tools (REQ-001), and the thin path's step 5.
+  - from: unknown
+    gating: false
+    condition: >-
+      The change history stored in the project file, as IF-09's kind ("stored
+      inside the project file") requires. The accepted decomposition gives this
+      act to no piece of work; it is settled when the decomposition gives it to
+      one, and pull request 739 of `sgttomas/SWBPIPE` records it as open (this
+      scope's TBD-002). It does not stop this piece starting or any of its
+      criteria. It stops IF-09's stored kind (CLM-001), and settling how far
+      back the change history reaches across saving and reopening.
+  - from: unknown
+    gating: false
+    condition: >-
+      A check that the change history survives a crash: a simulated crash that
+      recovers unsaved work and its change history, the assistant's changes and
+      request groups included, with undo and redo working on it as before. The
+      accepted decomposition gives this act to no piece of work; it is settled
+      when the decomposition gives it to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-003). It does not
+      stop this piece starting. It stops VER-006, and so the examination of
+      AC-006, which is not passed meanwhile.

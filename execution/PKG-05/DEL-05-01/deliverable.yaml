@@ -3,6 +3,7 @@ name: The model's records
 code_paths:
   - product/crates/model-records/**
   - product/crates/case-solving/**
+  - product/reference/translator/**
 needs:
   - from: DEL-03-01
     condition: >-
@@ -41,11 +42,21 @@ needs:
   - from: DEL-02-01
     condition: >-
       The translator that turns each captured request of the earlier version
-      into a model in the rebuilt format, with the captured requests. Where the
-      revised records change the form of a model, the translator is updated and
-      each affected reference model is generated again from its captured
-      request; no request or result is captured again.
+      into a model in the rebuilt format, at `product/reference/translator/`,
+      with the captured requests. Where the revised records change the form of
+      a model, this piece updates the translator there and generates each
+      affected reference model again from its captured request; no request or
+      result is captured again.
     when: Where the revised records change the form of a model.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models, with their
+      independent expected values, in `product/reference/`. After the
+      extraction, every one solvable when this piece lands is solved through
+      the changed records and compared by its own criterion as its reference
+      set states it, the requests that still solve on the second route
+      included; each not yet solvable is listed with the piece that first
+      makes it solvable.
   - from: DEL-01-02
     condition: >-
       The generator comparison that checks every generated file against its

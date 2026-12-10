@@ -137,7 +137,7 @@ Definitions and boundary:
   - `DEL-02-04`: the independent expected values for the totals of `PRD/REQ-094`.
   - `DEL-01-03`: the check of the build order.
   - `DEL-01-04`: the real-window runner.
-  - `DEL-01-06`: the history check that every carried part reaches its old location.
+  - `DEL-01-06`: the history check over every carried part, made when the earlier version is retired.
 
   Sources: decomposition sections 13 to 16, DL-48, and `Deliverables.csv`.
 - **CLM-004** — The findings of SOW-233's kind are one, for the first release: one weight, marked as from the file, repeated across unlike components. "Each finding" of that kind means that one. Another is added only by a decision that names it. Agent 0 (HELP_HUMAN) settled this as a matter of precision, as `AGENTS.md` ("The owner's") provides, and pull request 739 of `sgttomas/SWBPIPE` records it. The reason: `PRD/REQ-066` gives one example ("such as") and no rule for others, and a check needs a list. The seven findings of `PRD/REQ-093` stay seven. This is an eighth kind, with its own source. What makes components "unlike" is undefined.
@@ -295,7 +295,7 @@ Choices that define the product:
 - **VER-007** — Executable check (DEL-01-03's build-order check, and a search of the product's source): it observes that MOD-10 is its own build unit and depends only on MOD-01, MOD-02, MOD-05 and MOD-07; that no model check of P-12 named in CLM-002 remains outside MOD-10, except the solver's own admission check in MOD-07; and that the operation and the panel are added in files of their own.
 - **VER-008** — Judgment by the independent reviewer of the pull request, who examines the diff against REQ-013 and CLM-003 and names any act that belongs to another piece of work.
 - **VER-009** — Executable check (it observes the setup step's items on models built from records alone, with no importer: one holding an unclassified component, and the same with it classified; one holding a support neither defined nor removed, and the same with it defined, and with it removed; one holding one weight, marked as from the file, repeated across unlike components, and the same with one of those weights changed). The first two each list their component or support with the missing values, named and graded as preventing a solve, and list neither once it is classified, defined or removed. The third raises the finding of REQ-015, naming the components, and does not raise it once a weight is changed. No other finding of that kind is raised on any test model.
-- **VER-010** — Executable check (the history check DEL-01-06 makes, run on this piece's parts): it observes that Git's history of each file adapted from P-12 and P-55 reaches its location at `a47e75ffc9`.
+- **VER-010** — Executable check (this piece's own, observing Git history): `git log --follow` on each file adapted from P-12 and P-55 reaches its location at `a47e75ffc9`. It does not wait on DEL-01-06, which makes the same check for every carried part when the earlier version is retired.
 
 ## Governing Values and Decisions — Axiology
 
