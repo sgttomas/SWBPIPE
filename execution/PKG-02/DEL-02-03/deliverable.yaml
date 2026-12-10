@@ -1,3 +1,60 @@
 id: DEL-02-03
 name: 'New expected values: how supports behave'
-needs: []
+code_paths:
+  - product/reference/**
+needs:
+  - from: DEL-01-05
+    condition: >-
+      The repository scans, run on every change in `harness`, refusing a
+      change that adds protected standards content, a user's private data,
+      anything that evaluates CAEPIPE, or text saying how CAEPIPE performs or
+      how closely it and SWBPIPE agree (DEL-01-05: REQ-001, AC-001, AC-003,
+      AC-004, AC-005). This piece's packages pass them, run on the change
+      (AC-012, VER-011).
+  - from: doc:validation/references/op_mf_held_status
+    condition: >-
+      The earlier version's held-status package, which does not carry and is
+      "Read when" PRD/REQ-017's expected values "are written"
+      (`ReferenceClassification.csv`; DL-18): reference data produced without
+      product code, which this piece reads when it writes subject (d), a case
+      solved on another case's lifted rests. No value is carried from it
+      (REQ-002). It does not stop this piece starting; no criterion of this
+      scope requires it to be read.
+    when: When the expected values of subject (d) are written.
+    gating: false
+  - from: DEL-01-02
+    condition: >-
+      The change check's selection of the tests a change bears on
+      (DEL-01-02): a change to the reference data under
+      `product/reference/` runs every test whose outcome it can alter,
+      among them each package's check that its generator reproduces its values and the search of what it reads (this piece's AC-002 and AC-004), and a change the selection holds no kind for runs
+      every test or fails (its CLM-003, AC-003 and AC-004). It does not
+      stop this piece starting; this piece's own checks exist as tests
+      from when it lands, and the selection is what runs them on each
+      later change.
+    gating: false
+  - from: unknown
+    condition: >-
+      Running the expected values of subject (h), support loads in the
+      support's own axes, against the rebuilt solver, and so which mechanics
+      they come before (DL-14). `Deliverables.csv` gives producing those loads
+      to DEL-03-09, whose check in section 16 names no expected values for
+      it, and section 16's OBJ-007 row does not say which piece first makes a
+      quantity, rather than a model, solvable. The accepted decomposition
+      gives this act to no piece of work (this scope's TBD-001); the owner
+      decides, through Agent 0. It does not stop this piece starting; it
+      stops REQ-004 and AC-005 for subject (h), which cannot be examined and
+      are not passed for it until it is settled.
+    gating: false
+  - from: unknown
+    condition: >-
+      New expected values for the hydrostatic test case, which DEL-03-03's
+      check in section 16 asks for ("new expected values for per-case support
+      behaviour and the hydrostatic test case") and which neither this
+      piece's description nor DEL-02-04's names. The accepted decomposition
+      gives this act to no piece of work (this scope's TBD-002); the owner
+      decides, through Agent 0. It does not stop this piece starting; it
+      stops whether OUT-001 and REQ-001 include values for the hydrostatic
+      test case. This piece's values for subjects (e) and (f) are not
+      presented as that case's values.
+    gating: false

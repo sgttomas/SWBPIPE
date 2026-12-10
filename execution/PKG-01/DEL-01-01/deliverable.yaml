@@ -1,3 +1,29 @@
 id: DEL-01-01
 name: New structure and build
-needs: []
+code_paths:
+  - product/Cargo.toml
+  - product/Cargo.lock
+  - product/package.json
+  - product/package-lock.json
+  - .github/workflows/**
+  - .github/actions/**
+  - tools/software_workflow/documentation_ci.py
+  - tools/software_workflow/hosted_ci.py
+  - tools/software_workflow/test_hosted_ci_workflows.py
+  - tools/software_workflow/nightly_report.py
+  - tools/ci/repository_checks.py
+  - tools/ci/crate_check.py
+needs:
+  - from: unknown
+    condition: >-
+      A decision on which piece of work creates the build unit of each
+      part of the product whose code is not yet in the new structure. The
+      accepted decomposition gives this act to no piece of work, and
+      disagrees with itself on it: `Deliverables.csv` gives this piece
+      "one build unit for each part", while section 15 lands it in no part
+      and has the pieces that bring each part's code add to that part
+      (this scope's TBD-001). It stops REQ-003's extent when this piece
+      lands, AC-004 (exactly one build unit at each part's location) for
+      the parts whose code has not arrived, and "every build unit" in
+      AC-006.
+    gating: false

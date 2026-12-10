@@ -56,4 +56,6 @@ needs:
     condition: >-
       The scripted client that drives the assistant's tool path, part of the
       real-window test runner. AC-007 is checked with it, making the change
-      chosen by a kept attribute through the tool path.
+      chosen by a kept attribute through the tool path. The runner's own check
+      shows the client reaching a stub tool; the tools it calls here are
+      DEL-11-01's.

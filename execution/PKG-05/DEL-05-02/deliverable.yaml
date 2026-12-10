@@ -28,5 +28,6 @@ needs:
       The build-order check, which honours a recorded departure until its
       removal. Operations (MOD-09) build with library apply and the test that
       uses library import present only as the recorded departures D-7 and D-9,
-      and this piece shows the check failing once either is removed from the
-      record.
+      and this piece shows the check failing once D-9 is removed from the
+      record while the test's dependency stays. D-7 adds no dependency for the
+      check to see (this scope's TBD-001).

@@ -1,0 +1,210 @@
+---
+schema: chirality-deliverable-sow/v1
+deliverable_id: DEL-01-01
+package_id: PKG-01
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-201, SOW-202, SOW-206]
+package_objective_refs: [OBJ-014, OBJ-017]
+---
+
+# New structure and build
+
+## Purpose and Objective Traceability
+
+The rebuilt product gets its own place in this repository, `product/`, beside
+the earlier version's code, with one build unit for each part of the product
+and a workspace that finds its members by pattern. The hosted check, under its
+present name `harness`, builds and tests that new structure on macOS on Apple
+silicon, in place of the earlier version, whose own build and tests are
+retired before the first part is moved. From then on the earlier version runs
+only at `a47e75ffc9` (decomposition §19, OI-10). This is where the build
+begins: every later piece of work adds its code to this structure and is
+checked by this `harness`.
+
+The piece of work is DEL-01-01 in PKG-01, "Proving changes, and the working
+environment", of the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md)
+(`Deliverables.csv`; sections 15, 16 and 19). It is in phase 1, foundation,
+of size M, of type `CI_CD_CHANGE`.
+
+| Scope item | What this piece contributes | Objectives | PRD |
+|---|---|---|---|
+| SOW-201 | The rebuild has its own place, `product/`, in this repository beside the earlier version's code, and this piece edits none of that code where it stands. | OBJ-017 | PRD/CON-07 |
+| SOW-202 | The new structure into which kept code is moved, in a form that lets a move keep its history. The moves themselves are DEL-03-01's and DEL-05-02's, which share the item. | OBJ-017 | PRD/CON-07; PRD/CON-10 |
+| SOW-206 | The structure and its build tie the product to no one platform beyond the native shell, so that Windows is not made harder. DEL-12-01 shares the item for the signed application. | OBJ-014 | PRD/CON-08 |
+
+## Deliverable Definition — Ontology
+
+Words, as the decomposition uses them (section 3), with these of this piece's
+own:
+
+- A **build unit** is what the build tool builds and tests as one: one part
+  of the product at one root, "a native part under `product/crates/`, the
+  application core at `product/app/`, a part of the window under
+  `product/window/`", with its tests living with it
+  (`execution/PRODUCT_STRUCTURE.md` §13, Locations).
+- The **workspace** is what makes the build units of `product/` one build;
+  its members are declared by pattern, not listed one by one (decomposition
+  §15, "Shared things outside the product").
+- The **new structure** is `product/`: the workspace, its build units, and
+  the locations outside the product that `execution/PRODUCT_STRUCTURE.md`
+  §13 places under it.
+- The **hosted check** is the set of workflows and actions under `.github/`
+  and the scripts and tests they run. **`harness`** is its one result on a
+  pull request, the job `harness` of `.github/workflows/governance-harness.yml`.
+- The **earlier version's build and tests** are every build, compile check
+  and test suite the hosted check runs on the earlier version's code at
+  `a47e75ffc9`. **Retired** means no hosted workflow runs them; it removes
+  none of that code (DEL-01-06 removes it).
+- The **first move** is the first change that moves a kept part of the
+  earlier version into the new structure with its history.
+- The **native shell** is the application shell, Tauri (decomposition §17).
+
+Outputs:
+
+- **OUT-001** — The workspace at `product/`, with its own files at that root, its members declared by pattern, and its lockfiles produced by their tools. Serves SOW-201, SOW-202 and SOW-206.
+- **OUT-002** — The build units of the parts of the product, one for each part at the location `execution/PRODUCT_STRUCTURE.md` §13, Locations, gives it, the solver kernel and the load records being one unit until DEL-03-09 (which piece creates each unit is TBD-001). Serves SOW-202 and SOW-206.
+- **OUT-003** — The hosted check pointed at the new structure: `harness`, at `.github/workflows/governance-harness.yml` and the scripts it runs, building and testing the new structure on macOS on Apple silicon; and the earlier version's build and tests retired from every workflow under `.github/` that runs them. Serves SOW-201 and SOW-206.
+- **OUT-004** — The hosted check's own tests, changed with it, holding it to this scope. Serves SOW-201 and SOW-206.
+
+Claims:
+
+- **CLM-001** — Where the work lands (section 15): in no part of the product ("none (workspace, build and hosted check)"). This piece defines no published entry (section 14), removes no departure from the order (section 13), and is named in no order of section 15. It carries no comparison under PRD/CON-01 (the kept solver's results against its recorded results): section 15 does not name it among the pieces that comparison travels with, and its check in section 16 is "Build of every part on macOS Apple silicon; `harness` runs the new structure's checks and no longer the earlier version's", observing "build; hosted check". It uses no reference package. No row of `EarlierVersionAccount.csv` names it.
+- **CLM-002** — When it lands, and what waits on it. It is in phase 1, and the build stage, like every stage, starts on the owner's word; until then no product work starts or merges, except the repair of a failing `main` (decomposition §1, the owner's direction). The sources order this piece before the first move: "the earlier version's own build and tests are retired before the first move (DEL-01-01)" (§19, OI-10; `Deliverables.csv`). They name no piece that must land before it, and say no more about its order. What waits on it: every piece that moves a kept part into the new structure, first among them DEL-03-01 (the kept solver) and DEL-05-02 (the operations); every piece that adds a build unit under `product/`, which adds it to this workspace without editing a list (§15); and the checks of DEL-01-02, DEL-01-03 and DEL-01-04, which run in the hosted check this piece points at the new structure (`Deliverables.csv`: DEL-01-04 "runs on macOS in the change check").
+- **CLM-003** — What neighbouring pieces own, which a builder might take for this piece's: selecting the tests a change bears on, so that no change merges unless they have run and passed, the hosted check's own tests among them for a change to the hosted check, and checking each generated file against its generator, are `DEL-01-02`'s; enforcing the order between the parts from the build graphs, with the recorded departures and the source-level check inside the joint unit of the solver kernel and the load records, is `DEL-01-03`'s; the real-window runner and its place in the change check are `DEL-01-04`'s; the scans for protected standards content, private data, anything that evaluates CAEPIPE and public text about how CAEPIPE performs are `DEL-01-05`'s; removing what is left of the earlier version, and the history check over every carried part, are `DEL-01-06`'s; moving the kept solver with its history, and settling which root holds the joint unit of the solver kernel and the load records, are `DEL-03-01`'s; moving the operations is `DEL-05-02`'s; separating that joint unit into two is `DEL-03-09`'s; recording the earlier version's results at `a47e75ffc9`, and the translator, are `DEL-02-01`'s; carrying the reference packages and benchmark models, with their generators, is `DEL-02-02`'s; packaging, signing and notarizing the application is `DEL-12-01`'s (`Deliverables.csv`; decomposition §13, D-8; §15; `execution/PRODUCT_STRUCTURE.md` §13, Locations).
+
+What the change must deal with in the hosted check, at the paths and lines
+where this piece starts (on `main`):
+
+- There is no workspace at the root of the repository: no root `Cargo.toml`,
+  and `package.json:5-7` lists `apps/desktop` alone. `product/` does not
+  exist. At `a47e75ffc9` the earlier version has 58 Cargo manifests, none at
+  the root, and every path dependency among them is a relative path (for
+  example `core/reporting/modal_result/Cargo.toml:16-17`), which is why a move
+  leaves the crates that depend on the moved one unresolvable (§19, OI-10).
+- `harness` waits on a job list written in the workflow
+  (`.github/workflows/governance-harness.yml:197`) and passes when each name
+  in a second, hand-written list succeeds
+  (`tools/software_workflow/documentation_ci.py:191`, `:194-205`). A job it
+  waits on that is not in that list does not count: with a failing job added
+  beside the four, the aggregate exits 0.
+- The safety scans rest on the earlier version's change selector:
+  `tools/ci/repository_checks.py:47-49` imports
+  `tools/software_workflow/documentation_ci.py`, which imports
+  `tools/software_workflow/hosted_ci.py` when it loads (`:26`), which imports
+  the selector (`hosted_ci.py:15-16`). The route choice of `harness` and its
+  aggregate load the same module.
+- One of the hosted check's own tests forbids what this piece asks of
+  `harness`: `tools/software_workflow/test_hosted_ci_workflows.py:49-57`
+  fails if any step of `harness` holds a test command from its list at
+  `:29-30` (`cargo test`, `npm test`, `vitest`, `-m pytest` and others), and
+  `:53` fixes the set of `harness`'s jobs.
+- A build check that finds nothing passes: `tools/ci/crate_check.py` builds
+  one command per tracked Cargo manifest (`:30-34`, `:51-54`) and, with no
+  manifest, prints "Checked 0 root(s)" and exits 0 (`:61-76`).
+- A pull request's own check does not run the hosted check's own tests: they
+  are the repository regressions (`tools/ci/repository_checks.py:33-35`,
+  `:53-57`), run only by the nightly (`.github/workflows/nightly-full-ci.yml:25-45`).
+- The nightly's verdict requires its jobs by name
+  (`tools/software_workflow/nightly_report.py:48-49`); a failing run of
+  `main` opens an issue labelled `nightly`, and while one is open every pull
+  request fails `harness` unless it carries `repairs-main`
+  (`tools/ci/main_first.py:31-32`).
+
+Not allocated by the decomposition:
+
+- **TBD-001** — Which piece of work creates the build unit of a part whose code is not yet in the new structure is not settled, and the decomposition disagrees with itself on it. `Deliverables.csv` gives this piece "one build unit for each part of the product" and lists among its artifacts "build units for every part", and section 16 checks it by "Build of every part". Section 15 (Allocation) lands this piece in no part, and has the pieces that bring each part's code add to that part (DEL-03-01 adds MOD-01 to MOD-08, DEL-05-02 adds MOD-09, DEL-05-05 adds MOD-10, and so on); `execution/PRODUCT_STRUCTURE.md` §13, Locations, has DEL-03-01 settle which root holds the joint unit of the solver kernel and the load records, and the pull request that creates a unit mark its location built. It is settled when the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, say which piece creates each unit; a pull request then reconciles this scope and removes this entry. The owner decides, through Agent 0. What waits on it: REQ-003's extent when this piece lands, AC-004 for the parts whose code has not arrived, and "every unit" in AC-006.
+
+## Completion and Reliance Basis — Epistemology
+
+- **REQ-001** — The rebuilt product has its own place, `product/`, in this repository, beside the earlier version's code. This piece creates it, with the workspace's own files at its root. Source: SOW-201; PRD/CON-07; `Deliverables.csv`, DEL-01-01; `execution/PRODUCT_STRUCTURE.md` §13, Locations.
+- **REQ-002** — The workspace declares its members by pattern, so that a later piece adds a build unit under `product/` without editing a list of members, a workspace file or the hosted check. Its lockfiles are produced by their tools, never written or merged by hand, and the build uses them as committed. Source: `Deliverables.csv`, DEL-01-01 ("its workspace members declared by pattern so that later work does not edit the list"); decomposition §15, "Shared things outside the product" ("Lockfiles are regenerated by their tools, never merged by hand"); `AGENTS.md` ("Prefer a check to a rule").
+- **REQ-003** — Each part of the product in `execution/PRODUCT_STRUCTURE.md` §13, Locations, with a location under `product/`, is one build unit at that location, with one exception: the solver kernel (MOD-03) and the load records (MOD-05) are one build unit until DEL-03-09 separates them (D-8), and that is the only unit holding two parts. The Chirality Engine (MOD-20) is another project's and has none. Which piece creates each unit is TBD-001. Source: `Deliverables.csv`, DEL-01-01; decomposition §13, D-8; `execution/PRODUCT_STRUCTURE.md` §13, Locations.
+- **REQ-004** — Nothing this piece places in the new structure stops a later move of kept code from keeping its history: after a kept file is moved to its part's location, `git log --follow` on it reaches its location at `a47e75ffc9`. Source: SOW-202; PRD/CON-07 ("What is kept is moved into the new structure, keeping its history").
+- **REQ-005** — The earlier version's code is not edited where it stands. This piece writes `product/` and the hosted check, and edits, moves and deletes no file of the earlier version's code; retiring its build and tests removes none of it. Source: SOW-201; PRD/CON-07; SOW-203 and `Deliverables.csv`, DEL-01-06 (what is left is removed when nothing new depends on it).
+- **REQ-006** — `harness`, under its present name, builds and tests every build unit of the new structure, running each unit's own tests, on macOS on Apple silicon. Its result is the result of every job it waits on: it fails when the build or a test of a unit fails, when a job it waits on fails or does not run where it applies, and when a part that `execution/PRODUCT_STRUCTURE.md` §13, Locations, marks built has no build unit for it to build. It never passes having built nothing where a unit exists. Source: `Deliverables.csv`, DEL-01-01; decomposition §16, DEL-01-01's row; §19, OI-10; PRD/CON-04 (every change passes a check that runs the tests it bears on before it merges; nothing is kept correct by hand).
+- **REQ-007** — The earlier version's own build and tests are retired, before the first part is moved, from `harness` and from every other workflow under `.github/`: none builds or tests the earlier version, whether on a pull request, on `main`, on a schedule or on dispatch. The earlier version then runs only at `a47e75ffc9`. Source: `Deliverables.csv`, DEL-01-01; decomposition §19, OI-10 ("The earlier version then runs only at `a47e75ffc9`"); DL-36.
+- **REQ-008** — The checks that are not the earlier version's build and tests stay in `harness` and keep checking what they check, when this piece lands and after the first move: the route choice; the document route's parsers and boundary guard; the six safety-scan steps named at `tools/ci/repository_checks.py:59-64` (the accepted product definition pin, the deliverable dependency structure, the execution boundary and changed specification structure, conflict markers with credentials and escaping links, private terms and junit host names, and Python syntax); and the step that fails a pull request while `main` is failing. None of them rests on anything this piece retires or a move takes away. Source: `Deliverables.csv`, DEL-01-01 (only the earlier version's "own build and tests are retired"); `AGENTS.md`, "Standing Git grant" ("A failing `main` comes first"); the Library's `project-setup` method, `resources/software-activation.md` ("arrange for what the change would break to be repaired before it lands").
+- **REQ-009** — No workflow that runs on `main`, on a push or on a schedule, fails because the earlier version's build and tests are retired or because a part is moved; and a failing run of `main` of each workflow that stays is still reported through an issue labelled `nightly`. Source: `AGENTS.md`, "Standing Git grant" ("A failing `main` comes first"); decomposition §19, OI-10; the Library's `project-setup` method, `resources/software-activation.md`.
+- **REQ-010** — The hosted check's own tests agree with it as changed: they pass when this piece lands, and none of them forbids `harness` to build or test the new structure or requires it to run the earlier version's jobs. Source: `Deliverables.csv`, DEL-01-01 ("the hosted check ... builds and tests the new structure"); the Library's `project-setup` method, `resources/software-activation.md` (search "the gate scripts, their tests and fixtures").
+- **REQ-011** — The new structure builds on macOS on Apple silicon, and nothing in its workspace, its build configuration or the hosted check's build of it ties the product to one platform beyond the native shell. Source: SOW-206; PRD/CON-08; `Deliverables.csv`, DEL-01-01; decomposition §17 ("Windows later").
+- **REQ-012** — No repository setting, branch protection or required check changes: `harness` keeps its name, so the check branch protection requires is the same. Source: decomposition §19, OI-10 ("Keeping the check's name means branch protection needs no change; any change to which checks it requires is the owner's"); `AGENTS.md`, "The owner's" (repository settings and protections).
+- **REQ-013** — DEL-01-01 shall perform no act owned by another deliverable, and shall perform no act owned by another package: the acts named in CLM-003 belong to `DEL-01-02`, `DEL-01-03`, `DEL-01-04`, `DEL-01-05`, `DEL-01-06`, `DEL-03-01`, `DEL-05-02`, `DEL-03-09`, `DEL-02-01`, `DEL-02-02` and `DEL-12-01`; each is cited to its owner in CLM-003. Source: decomposition §15, Allocation; `Deliverables.csv`.
+
+- **AC-001** — At this piece's head, `product/` holds the workspace's files at its root, and the diff from the base adds or changes paths only under `product/`, in the hosted check (the workflows and actions under `.github/`, and the scripts and tests they run) and under `execution/`; no file of the earlier version's code is edited, renamed or deleted. Verified by VER-001.
+- **AC-002** — A build unit added at a new location under `product/` that the workspace's patterns cover, a native one and a window one each with one passing test, is built and its test run by `harness` with no edit to any member list, workspace file or file of the hosted check; with that test made to fail, `harness` fails. Verified by VER-002.
+- **AC-003** — A lockfile of the workspace out of step with its manifests makes `harness`'s build fail rather than be rewritten by it; regenerated by its tool, it passes. Verified by VER-003.
+- **AC-004** — For each part that `execution/PRODUCT_STRUCTURE.md` §13, Locations, gives a location under `product/`, exactly one build unit is at that location and is a member of the workspace; the joint unit of MOD-03 and MOD-05 is the only unit holding two parts; no build unit is at a location neither table of Locations gives. Verified by VER-004.
+- **AC-005** — In a trial move of a part the accepted account moves, into its planned location on top of this piece's head, `git log --follow` on each moved file reaches its location at `a47e75ffc9`. Verified by VER-005.
+- **AC-006** — On this piece's pull request, the check named `harness` builds every build unit of the new structure and runs each unit's tests, in a job on macOS on Apple silicon. Verified by VER-006.
+- **AC-007** — Each of these, planted alone, makes `harness` fail, and with it removed `harness` passes: a compile error in a build unit; a failing test in a build unit; a job added to those `harness` waits on that fails; a part marked built in Locations whose build unit is removed. Verified by VER-007.
+- **AC-008** — At this piece's head no workflow or action under `.github/` builds or tests the earlier version's code, and with a manifest of the earlier version deleted `harness` still passes. Verified by VER-008.
+- **AC-009** — At this piece's head, and again after the trial move of AC-005: each of the six safety-scan steps fails on a change planted to violate it and passes without it; the route choice takes the document route for a change of document Markdown alone and the product route for a change under `product/`; the step that fails a pull request while an issue labelled `nightly` is open fails one without `repairs-main` and passes one with it. Verified by VER-009.
+- **AC-010** — Each workflow that runs on `main` on a push or a schedule passes at this piece's head and after the trial move of AC-005; the nightly's verdict requires only jobs the nightly has; and a failing run of each workflow that stays is reported through an issue labelled `nightly`. Verified by VER-010.
+- **AC-011** — The hosted check's own tests pass at this piece's head, run by the author and again by the reviewer, and none of them forbids `harness` to build or test the new structure or requires the earlier version's jobs. Verified by VER-011.
+- **AC-012** — The workspace, the build configuration of each build unit this piece writes and the hosted check's build of the new structure hold nothing that ties the product to one platform beyond the native shell. Verified by VER-012.
+- **AC-013** — The pull request changes no repository setting, branch protection or required check, and its result is reported by the check named `harness` from `.github/workflows/governance-harness.yml`. Verified by VER-013.
+- **AC-014** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-014.
+
+## Production and Verification Method — Praxeology
+
+Choices that define the product:
+
+- The build units are found by the workspace's own patterns and built and
+  tested by the build tools' own workspace commands, so that adding a unit
+  changes no list (decomposition §15).
+- `harness` keeps its name and stays the one result a pull request needs;
+  what changes is what it builds and tests (§19, OI-10).
+- The earlier version's build and tests are retired by stopping the hosted
+  workflows from running them; its code stays where it is until DEL-01-06
+  removes it (PRD/CON-07).
+- The first move cannot be observed before it is made, so the conditions on
+  it are examined on a trial move in a throwaway copy or branch, made on this
+  piece's head and deleted afterwards. A file this piece places at the path a
+  moved file will take must be removed in a commit of its own before the move:
+  where the two are one commit, `git log --follow` on the moved file reaches
+  the placeholder, not the old location.
+- Where the change alters a workflow's token permissions (its `permissions:`),
+  it is a change to permissions under `AGENTS.md`, Verification: its author
+  adds a targeted check of them and the reviewer runs the comparison at the
+  reviewed head. Otherwise this piece is not of the kinds that section
+  singles out; the reviewer runs VER-007 and VER-011 again at the reviewed
+  head.
+
+- **VER-001** — Executable check (observes `git diff --name-status` from the pull request's base to its head, path by path) and Judgment by the independent reviewer (classes each changed path outside `product/`, `.github/` and `execution/` as a script or test the hosted workflows run, or names it as an edit of the earlier version's code): no path of the earlier version's code is edited, renamed or deleted.
+- **VER-002** — Executable check (observes `harness`'s result and the build units it built and tested, on a throwaway branch or with its jobs' commands in a throwaway copy): a synthetic native unit and a synthetic window unit, each with one passing test, are added under `product/` at new locations the patterns cover with no other edit; both are built and their tests run; one test made to fail fails `harness`.
+- **VER-003** — Executable check (observes `harness`'s build on a throwaway copy): a dependency added to a synthetic unit's manifest without regenerating the lockfile fails the build and leaves the lockfile unchanged; regenerated by its tool, it passes.
+- **VER-004** — Executable check (observes the build units under `product/` and the workspace's members against the Locations tables of `execution/PRODUCT_STRUCTURE.md` §13, read as the population): it fails, naming the part, for a part with a location under `product/` that has no unit or more than one there, for any unit holding two parts other than the joint unit of MOD-03 and MOD-05, and for a unit at a location neither table gives.
+- **VER-005** — Executable check (observes Git history in a throwaway clone at this piece's head): the files of one part `EarlierVersionAccount.csv` marks moved are moved with `git mv` into its planned location, after removing in a commit of its own anything this piece placed at a path a moved file takes, each such path named; `git log --follow` on every moved file reaches its location at `a47e75ffc9`.
+- **VER-006** — Executable check (observes the run of `harness` on this piece's pull request: its jobs, each job's runner operating system and architecture as the run log reports them, and the build units built and the tests run): every build unit is built and its tests run in a job whose runner reports macOS and ARM64.
+- **VER-007** — Executable check (observes `harness`'s result with each fault planted alone and then removed, on a throwaway branch or with its jobs' commands and its aggregate in a throwaway copy): a compile error in a unit, a failing test in a unit, a failing job added to those it waits on, and a unit removed from a part marked built each fail it; each removed, it passes; run by the author and again by the reviewer at the reviewed head.
+- **VER-008** — Executable check (observes every step of every workflow and action under `.github/` at the head, and `harness`'s result in a throwaway copy with a Cargo manifest of the earlier version deleted) and Judgment by the independent reviewer (reads each remaining workflow for a build or test of the earlier version): no step builds or tests a path of the earlier version's code, and `harness` passes.
+- **VER-009** — Executable check (observes each check that stays, at the head and in VER-005's copy after the trial move): each of the six steps at `tools/ci/repository_checks.py:59-64` fails on a change planted to violate it and passes without; the route choice gives the document route for document Markdown alone and the product route for a change under `product/`; the failing-main step, with GitHub's answer stubbed, fails a request lacking `repairs-main` while a `nightly` issue is open and passes one carrying it.
+- **VER-010** — Executable check (observes each workflow under `.github/` that runs on a push to `main` or a schedule, dispatched on this piece's branch and on a throwaway branch holding the trial move, and the reporter's own tests): each such workflow that can be dispatched passes on both; the nightly's verdict names only jobs the nightly has; the reporter's tests show a failing run of each workflow that stays opens a `nightly` issue.
+- **VER-011** — Executable check (observes the hosted check's own tests at the head, run by the author and again by the reviewer at the reviewed head) and Judgment by the independent reviewer (reads them for any test that forbids `harness` to build or test the new structure or requires the earlier version's jobs): all pass and none is found.
+- **VER-012** — Judgment by the independent reviewer (reads the workspace's files, the build configuration of each unit this piece writes and the hosted check's build of the new structure, and names each setting, path, tool or dependency there that holds only on macOS outside the native shell).
+- **VER-013** — Judgment by the independent reviewer (reads the pull request's diff and the acts its author reports, and the check runs GitHub shows on the pull request): no setting, protection or required check is changed, and the result is the check run named `harness` from `.github/workflows/governance-harness.yml`.
+- **VER-014** — Judgment by the independent reviewer (reads the pull request's diff against CLM-003 and names any act that belongs to another piece of work).
+
+## Governing Values and Decisions — Axiology
+
+- **AX-001** — Better is fewer lists in the hosted check kept by hand: build units found by the workspace's own patterns, built and tested by the build tools' own workspace commands, and `harness`'s result read from every job it waits on. That may never be gained by a failing build or test, a job that did not run, or a part with nothing to build, leaving `harness` green.
+- **AX-002** — Better is a smaller hosted check once the earlier version's build and tests are retired. That may never be gained by a check that stays (the route choice, the safety scans, the failing-main step and its reporter) checking less than it did.
+
+## Output and Evaluation Matrix
+
+| Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
+|---|---|---|---|---|---|
+| OUT-001 | OBJ-017 | REQ-001, REQ-005, CLM-001 | AC-001 | VER-001 | The diff is the whole population of what changed. A change that edits, renames or deletes a file of the earlier version's code is named by the path listing; the reviewer's classing settles what belongs to the hosted check, which no list in the repository yet states. |
+| OUT-001 | OBJ-017, OBJ-014 | REQ-002, CLM-002 | AC-002 | VER-002 | A workspace that lists its members, or a `harness` that names units, needs an edit to build the synthetic units and fails the "no other edit" condition; one that builds them but does not run their tests passes the build and fails on the planted failing test. Both kinds of unit are added, so a pattern covering only native units fails. |
+| OUT-001 | OBJ-017 | REQ-002 | AC-003 | VER-003 | A build that rewrites the lockfile, or ignores it, passes with the stale lockfile and fails the check; a lockfile left unchanged after the failure shows the build did not write it. |
+| OUT-002 | OBJ-017, OBJ-014 | REQ-003, CLM-003, TBD-001 | AC-004 | VER-004 | The population is the Locations tables, not the tree: a part with no unit, a part split into two units, a second joint unit or a unit outside the given locations each fail by name. Until TBD-001 is settled the check cannot tell whether a part whose code has not arrived should already have a unit, so AC-004 cannot be examined for those parts and is not passed meanwhile; it is examined for the units that exist. |
+| OUT-002 | OBJ-017 | REQ-004 | AC-005 | VER-005 | A placeholder at a path a moved file takes, removed in the same commit as the move, leaves `git log --follow` reaching the placeholder and fails; a check that only finds the file in its new place would pass a fresh copy, so the check reads the history back to `a47e75ffc9`. The moves themselves, and their own history checks, are DEL-03-01's and DEL-05-02's. |
+| OUT-003 | OBJ-014 | REQ-006, REQ-011, TBD-001 | AC-006 | VER-006 | A `harness` that builds on another platform or architecture, or skips a unit's tests, is seen in the run log. "Every build unit" is the units that exist when the run is made; how many that is when this piece lands waits on TBD-001. |
+| OUT-003 | OBJ-014 | REQ-006 | AC-007 | VER-007 | Each fault has a control: the same `harness` passes with it removed, so a `harness` that fails for another reason fails the check. A result read from a hand list that omits the added job, a build step that passes having built nothing, and a test step that does not run tests each leave one of the four faults green. |
+| OUT-003 | OBJ-017 | REQ-007, CLM-002 | AC-008 | VER-008 | A workflow that still builds or tests the earlier version names its paths and is found by the search; the deleted manifest shows `harness` no longer depends on the earlier version's build. A `harness` that builds nothing would also pass with the manifest deleted, which AC-007 rules out. |
+| OUT-003 | OBJ-017 | REQ-008 | AC-009 | VER-009 | The list of steps is the one at `tools/ci/repository_checks.py:59-64`. Each step is shown refusing a planted violation, not merely running, so a step left importing a retired module and failing, or one reduced to checking nothing, fails the check; the trial move shows none breaks when a part moves. |
+| OUT-003 | OBJ-017 | REQ-009 | AC-010 | VER-010 | A nightly verdict that still requires a retired job, or a workflow that still builds the earlier version on `main`, fails when dispatched. A workflow that runs on `main` but cannot be dispatched is named by the check and read by the reviewer. A reporter that no longer recognises a workflow that stays fails its own tests. |
+| OUT-004 | OBJ-014, OBJ-017 | REQ-010 | AC-011 | VER-011 | A test left forbidding test commands in `harness`, or fixing its jobs to the earlier version's, fails against the changed workflow. Passing tests do not show they hold `harness` to this scope; the reviewer's reading looks for a test that would hold it back. |
+| OUT-001 | OBJ-014 | REQ-011 | AC-012 | VER-012 | No check observes "Windows not made harder" (section 16's check for this piece observes the build on macOS only); the reviewer's reading establishes it, and names any macOS-only setting outside the native shell. |
+| OUT-003 | OBJ-014, OBJ-017 | REQ-012 | AC-013 | VER-013 | A renamed check would leave the required check unreported on the pull request and is seen there. A setting changed outside the repository's files is seen only in what the author reports and GitHub shows; the reviewer reads both and changes nothing. |
+| OUT-003 | OBJ-017 | REQ-013, CLM-003 | AC-014 | VER-014 | The owners come from section 15, `Deliverables.csv` and `execution/PRODUCT_STRUCTURE.md` §13. The reviewer's reading establishes the boundary; no test does. |

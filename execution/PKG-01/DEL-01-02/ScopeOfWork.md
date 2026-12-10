@@ -1,0 +1,175 @@
+---
+schema: chirality-deliverable-sow/v1
+deliverable_id: DEL-01-02
+package_id: PKG-01
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-197, SOW-198]
+package_objective_refs: [OBJ-013]
+---
+
+# Every change runs the tests it bears on
+
+## Purpose and Objective Traceability
+
+No change merges unless the tests it bears on have run and passed, and every
+generated file is checked against its generator, so that nothing is kept
+correct by hand (`docs/PRD.md` §6, PRD/CON-04, "The change is what gets
+proved"). The engineer gains a product whose every change was proved before it
+reached `main`, without every change paying for every test.
+
+The piece of work is DEL-01-02 in PKG-01, "Proving changes, and the working
+environment", of the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md)
+(`Deliverables.csv`; sections 10, 15 and 16). It is in phase 1, foundation, and
+of size M. Its description in `Deliverables.csv`: "No change merges unless the
+tests it bears on have run and passed; every generated file (the window's model
+types, the tool schemas, the translated reference models) is checked against
+its generator."
+
+| Scope item | What this piece contributes | Objective | PRD |
+|---|---|---|---|
+| SOW-197 | Every change passes a check that runs the tests it bears on before it merges. DEL-01-03 (the order between the parts, enforced by the build) and DEL-01-04 (the real-window runner, run in the change check) share the item. | OBJ-013 | PRD/CON-04 |
+| SOW-198 | Generated files are checked against their generators; nothing is kept correct by hand. This piece alone. | OBJ-013 | PRD/CON-04 |
+
+OBJ-013: "Every change passes a check that runs the tests it bears on before it
+merges, and generated files are checked against their generators." Its check is
+carried by this piece: "A change to one part runs only its tests; a stale
+generated file fails" (section 16, "Each objective").
+
+## Deliverable Definition — Ontology
+
+Words, as the decomposition uses them (section 3), with four of this piece's
+own:
+
+- A **change** is what merges into `main`: a pull request, or the merge-queue
+  group that carries it, at its exact head.
+- The **change check** is `harness`, the hosted check a pull request must pass
+  before it merges (`AGENTS.md`, "Standing Git grant": merge "once the review is
+  done and `harness` is green on the exact head"). It keeps its name; DEL-01-01
+  points it at the new structure (section 19, OI-10).
+- A **test a change bears on** is a test whose outcome the change can alter.
+  CLM-003 lists the ones the sources name; what else the phrase covers is
+  stated as undecided below where the sources leave it open.
+- A **generated file** is a file a program writes from other files (its
+  **generator** and the generator's inputs). The **generator comparison** runs
+  the generator again and compares its output with the committed file.
+
+Outputs:
+
+- **OUT-001** — The change-scoped test selection, and its place in the change check: for each change, the tests it bears on are chosen and run, and `harness` is green only when each of them has run and passed. Planned code location: `product/checks/`, "the checks of the working environment (the pieces of work of PKG-01)" (`execution/PRODUCT_STRUCTURE.md` §13, Locations). Serves SOW-197.
+- **OUT-002** — The generator comparison, which checks every generated file against its generator and fails a stale or hand-edited one. Planned code location: `product/checks/`. Serves SOW-198.
+- **OUT-003** — The tests of OUT-001 and OUT-002 themselves, which run in the change check on every change that bears on them. Serves SOW-197 and SOW-198.
+
+Claims:
+
+- **CLM-001** — Where the work lands. DEL-01-02 lands in no part of the product: "none (checks)" (section 15, Allocation). It defines no published entry (section 14) and removes no departure (section 13). No section 15 order names it. No row of `EarlierVersionAccount.csv` names it, so nothing of the earlier version is carried by it. No row of `ReferenceClassification.csv` names it: it uses no reference package, and carries no comparison under PRD/CON-01 (the kept solver's results against its recorded results), since section 15 names no part it lands in among those the comparison travels with. It sets no tolerance or threshold: the comparison and the reference criteria it runs are run as their owners state them. Thresholds for the reference sets' criteria and a tolerance for PRD/CON-01's comparison are to be set to engineering practice on a proposal Agent 0 owes the owner; until the owner decides, every reference criterion stays as its reference set states it and PRD/CON-01's test stays as `docs/PRD.md` has it (section 19, "Tolerances"; DL-47).
+- **CLM-002** — The condition this piece changes, as the hosted checks stand on `main`. The pull-request run of `harness` runs no test of the checks themselves: its jobs are the route choice and document checks, the safety scans, the desktop build and two compile checks (`.github/workflows/governance-harness.yml:2-4`, `:26-210`), and the safety scans run six validating steps, none of them a test suite (`tools/ci/repository_checks.py:147-175`; the document step runs with its content tests off, `tools/software_workflow/documentation_ci.py:238-240`). The checks' own tests, the "repository regressions" (`tools/ci/repository_checks.py:33-35`, `:53-57`, `:207-209`), run only in the nightly run of `main` (`.github/workflows/nightly-full-ci.yml:25-45`: "which no pull request runs"). One of them requires that no step of `harness` run a test command (`tools/software_workflow/test_hosted_ci_workflows.py:28-30`, `:49-57`); a change that adds `cargo test` to a `harness` job therefore passes `harness` and fails that test, which only the nightly run reaches. So a pull request can pass and `main` fail that night. Also: `harness`'s aggregate requires only the jobs named in `PRODUCT_JOBS` (`tools/software_workflow/documentation_ci.py:191`, `:194-205`), so a job added to its `needs` but not to that list can fail while `harness` is green.
+- **CLM-003** — The tests the sources say a kind of change bears on:
+  - every change: the scans for protected standards content, private data, anything that evaluates CAEPIPE and public text about how CAEPIPE performs, which "run on every change" (`Deliverables.csv`, DEL-01-05; section 16, OBJ-015's check);
+  - a change touching one part: that part's tests (section 16, DEL-01-02's row);
+  - a change to the model records (MOD-02), the solver kernel (MOD-03), result records (MOD-04), loads (MOD-05), stress recovery (MOD-06), case solving (MOD-07), the solve process (MOD-18), the project file (MOD-14) or hanger sizing (MOD-13), "or a path a recorded result passes through on its way to the person": PRD/CON-01's comparison (DEL-02-01's) on the recorded cases it can affect, together with the carried and new expected values (section 15, "CON-01 travels with consequence"; PRD/CON-01, "every change to the solver is held to that"; section 14, IF-03 and IF-06, "free (held to CON-01)");
+  - a change to how combinations are formed or read (MOD-08; DEL-07-01, DEL-07-02): their independent expected values (section 15);
+  - a change that bears on results, cases, combinations or storage: the regression of the committed rack's solve time and peak memory, from when DEL-10-07 adds it (section 16, DEL-10-07's row and "What follows it", item 2);
+  - the real-window runner's steps, which DEL-01-04's runner runs in the change check, each capability adding its own step file (`Deliverables.csv`, DEL-01-04; section 15, "Shared things outside the product");
+  - a change to the reference data outside the product (`product/reference/`: the captured requests, the recorded results, the translator, PRD/CON-01's comparison, the reference packages and benchmark models, the new expected values and the committed rack): every test whose outcome the change can alter, which are the comparison's own tests where the comparison or a recorded result changes, the changed set's own check that its generator reproduces its values, and each comparison that reads what changed (PRD/CON-04, "the tests it bears on"; the definition above; section 15, "Shared things outside the product"; the scopes of DEL-02-01, DEL-02-03 and DEL-02-04, which leave the selection to this piece);
+  - a change to a generated file, its generator or the generator's inputs: the generator comparison (REQ-005, REQ-006);
+  - a change to the checks (`product/checks/`, the hosted check's workflows and the tools they call): the checks' own tests (PRD/CON-04; CLM-002).
+- **CLM-004** — The generated files the sources name, and where they are kept. The window's model types and the tool schemas are generated from the model records (MOD-02; IF-02, "the projections are generated, never written by hand", defined by DEL-05-01). The generator is kept with the model records, at `product/crates/model-records/`, and each generated file in the part that uses it, in a folder named `generated/` (`execution/PRODUCT_STRUCTURE.md` §13, Locations). The translated reference models are generated by DEL-02-01's translator, at `product/reference/translator/`, from each package's captured request, "checked against the translator by DEL-01-02" (section 15, "Shared things outside the product"; DL-31). A change to the model records updates the translator, not every package; capturing the earlier version's results again is a change to reference data (section 15; `AGENTS.md`, "Verification").
+- **CLM-005** — When this piece may start, and what relies on it. It is in phase 1 with DEL-01-01, DEL-01-03, DEL-02-01 and DEL-02-02 (section 10); it starts when the build starts, on the owner's word (section 1). No section 15 order names it, and the sources give no order between it and DEL-01-01, which moves the change check to the new structure, or DEL-02-01, which builds the translator; they say no more. Relying on it: DEL-05-01 (phase 2), whose check that the window's types and the tool schemas match what the record definition generates, and that each regenerated reference model matches its generator, runs as this piece's generator comparison (`execution/PKG-05/DEL-05-01/deliverable.yaml`, needs from DEL-01-02; DEL-05-01/VER-001, DEL-05-01/VER-014); every later piece, whose tests reach `main` through the change check.
+- **CLM-006** — What neighbouring pieces own, which a builder might take for this piece's. Pointing `harness` at the new structure, building and testing it there, retiring the earlier version's own build and tests before the first part is moved, and the workspace with its members declared by pattern and its lockfiles regenerated by their tools are `DEL-01-01`'s (`Deliverables.csv`; section 15; section 19, OI-10). The build-order check is `DEL-01-03`'s. The real-window runner, its scripted client and running it in the change check are `DEL-01-04`'s, and each step file is the piece's that adds the capability (section 15). The scans for what must never enter the repository are `DEL-01-05`'s. Removing what is left of the earlier version is `DEL-01-06`'s. The translator, the captured requests, the recorded results and PRD/CON-01's comparison are `DEL-02-01`'s; the carried reference packages, their expected values and the check that their generators reproduce them are `DEL-02-02`'s, and the new expected values `DEL-02-03`'s and `DEL-02-04`'s (section 16). The record definition, the generator of the window's types and the tool schemas, and the projections themselves are `DEL-05-01`'s (section 14, IF-02). The regression of the rack's solve time and peak memory is `DEL-10-07`'s. Which checks branch protection requires, and every other repository setting, are the owner's (`AGENTS.md`, "The owner's"; section 19, OI-10).
+- **CLM-007** — What this piece does not deliver. The Library's method for a development environment (edition 3.8.0, `workflows/project-setup/resources/software-activation.md`) also names lints for comments and suppressions, coverage of changed lines, mutation testing, a router that decides from a diff whether review is needed, and a suite of attacks on the gate. No accepted piece of work carries them (`Deliverables.csv`), and this piece does not deliver them; adding one is a change to the accepted decomposition, which is the owner's. Every pull request stays independently reviewed, as `AGENTS.md` ("How agents are organised") has it; this piece changes nothing about review.
+- **TBD-001** — Whether a change to a part runs the tests of the parts that depend on it. PRD/CON-04 asks for "the tests it bears on"; section 16 says a change touching one part "runs that part's tests and not others", and OBJ-013's check "only its tests". Where a change to a part can break a part that depends on it, the two differ, and the accepted decomposition does not yet say which holds. Agent 0, with the thread that keeps the decomposition, has decided the answer, which is not in the decomposition until its next follow-up merges: a change runs the tests of the parts it touches and of every part that depends on them, and no others. This entry is settled when the decomposition's section 16 says so; a pull request then reconciles this scope and removes the entry. What waits on it here: the part of REQ-002 and AC-002 that concerns the tests of dependent parts. Until it is settled that part cannot be examined and is not passed; the rest of REQ-002 stands, that a change touching a part runs that part's tests and not the tests of a part that does not depend on it.
+
+Not settled by the sources, and stated here as such:
+
+- Which of the real-window runner's steps a change bears on.
+- Whether a lockfile, which "is regenerated by its tool, never merged by hand"
+  (section 15), is a generated file under this piece's comparison or is held
+  only by its tool's own locked build (DEL-01-01).
+- Whether the expected values of the reference packages, which DEL-02-02,
+  DEL-02-03 and DEL-02-04 show "reproduced by its own generator" (section 16),
+  are also held by this piece's generator comparison, or only by those pieces'
+  checks run as tests a change bears on.
+- How a change merges that bears on a check the change check cannot run.
+  Section 16 lists checks that are not cheap (the full run of the earlier
+  version for DEL-02-01, the probe of DEL-10-07, DEL-11-03, DEL-12-01 to
+  DEL-12-05), and section 19 says that for these "the expensive run is made
+  once at the end of the work, and a small model is used for every change".
+  The sources say no more.
+- Whether any of the present hosted checks' tooling, which sits outside the
+  product (`tools/ci/`, `tools/software_workflow/`), is moved into
+  `product/checks/` with its history (PRD/CON-07) or stays where it is. No row
+  of `EarlierVersionAccount.csv` names it.
+
+## Completion and Reliance Basis — Epistemology
+
+- **REQ-001** — No change merges unless the tests it bears on have run and passed. They run in the change check on the change's exact head, and `harness` is green only when every test selected for the change has run and passed: a selected test that fails, is cancelled, is skipped while selected or reports no result makes `harness` fail. Source: PRD/CON-04; SOW-197; `Deliverables.csv`, DEL-01-02; `AGENTS.md`, "Standing Git grant"; CLM-002.
+- **REQ-002** — The tests run are scoped to the change: a change touching one part runs that part's tests, and not the tests of a part that does not depend on it. This holds for every part's build unit, including the two DEL-03-09 makes when it separates the solver kernel from the load records (departure D-8, section 13). Source: section 16, DEL-01-02's row and OBJ-013's check; PRD/CON-04 ("the tests it bears on"); TBD-001.
+- **REQ-003** — A change of a kind CLM-003 names runs the test CLM-003 names for that kind, from when that test exists; a change of none of those kinds does not run it. Source: CLM-003 and the sources it cites; section 16, DEL-01-02's row ("and not others").
+- **REQ-004** — Where the selection cannot establish what a change bears on, the change does not pass the change check having run fewer tests than it bears on: either every test runs, or `harness` fails. Source: PRD/CON-04; `Deliverables.csv`, DEL-01-02 ("No change merges unless the tests it bears on have run and passed").
+- **REQ-005** — Every generated file is checked against its generator: the window's model types, the tool schemas and the translated reference models, and any other file the repository's generators write. A generated file edited by hand, or left as it was after its generator or the generator's inputs changed, fails. Nothing is kept correct by hand. Source: SOW-198; PRD/CON-04; `Deliverables.csv`, DEL-01-02; CLM-004.
+- **REQ-006** — The generator comparison is one of the tests a change bears on when the change touches a generated file, its generator or the generator's inputs, and it runs in the change check for such a change. Source: PRD/CON-04; SOW-197; SOW-198; CLM-003.
+- **REQ-007** — The checks' own tests are tests a change to the checks bears on. They run in the change check of each change that touches the checks, before it merges; their run in the nightly run of `main` does not meet REQ-001. Source: PRD/CON-04; SOW-197; CLM-002; CLM-003.
+- **REQ-008** — The generator comparison changes nothing it compares: it writes no generated file, captured request, recorded result or reference model into the repository. Source: section 15 ("capturing them again is a change to reference data"); `AGENTS.md`, "Verification" ("An expected value is never changed to make a comparison pass"); PRD/CON-02 ("An expected value changes only on independent grounds").
+- **REQ-009** — DEL-01-02 shall perform no act owned by another deliverable, and shall perform no act owned by another package: the acts named in CLM-006 belong to `DEL-01-01`, `DEL-01-03`, `DEL-01-04`, `DEL-01-05`, `DEL-01-06`, `DEL-02-01`, `DEL-02-02`, `DEL-02-03`, `DEL-02-04`, `DEL-05-01` and `DEL-10-07`; each is cited to its owner in CLM-006. Source: section 15, Allocation; `Deliverables.csv`.
+- **REQ-010** — This piece adds no lint for comments or suppressions, no coverage of changed lines, no mutation testing, no router that decides from a diff whether review is needed, and no suite of attacks on the gate, and changes nothing about independent review. Source: CLM-007; `Deliverables.csv`; `AGENTS.md`, "How agents are organised".
+
+- **AC-001** — On a change made for the check, `harness` is green when the selected test passes, and red when that test fails, is cancelled, is skipped while selected, or reports no result, including when the test's job is in `harness`'s `needs` but not among the results its aggregate requires. Verified by VER-001.
+- **AC-002** — For every build unit of the product's parts, taken from the workspace when the check runs and not from a list the check holds, with a test planted in it for the check, a change touching only that unit runs that planted test. On two units neither of which depends on the other, a change touching one runs its planted test and not the other's, and the reverse; a change touching both runs both. Whether a change to a unit also runs the tests of the units that depend on it waits on TBD-001 and is not passed meanwhile. Verified by VER-002.
+- **AC-003** — For each kind of change CLM-003 names whose test exists when the check runs, a change of that kind runs that test, and a change touching only a document under `docs/` runs none of the tests CLM-003 names for a narrower kind. The check covers every kind CLM-003 names and reports by name each kind whose test does not yet exist. Verified by VER-003.
+- **AC-004** — A change touching a path the selection cannot place in any part or listed location, or a path in a listed location for which the selection holds no kind of CLM-003, either runs every test or makes `harness` fail; it never makes `harness` green having run fewer. Verified by VER-004.
+- **AC-005** — For each generated file the comparison holds, the comparison passes when the file is as its generator writes it; fails, naming the file, when the file is edited by hand; fails, naming the file, when its generator or an input of the generator is changed and the file is not generated again; and passes again once it is generated again. It fails, naming the file, for a generated file it holds whose generator it cannot run. Verified by VER-005.
+- **AC-006** — The generator comparison holds the window's model types, the tool schemas and the translated reference models once each exists, and every other file a generator in the repository writes. Verified by VER-005 and VER-006.
+- **AC-007** — A change touching a generated file, its generator or the generator's inputs runs the generator comparison in the change check, and a comparison that fails makes `harness` red for that change. Verified by VER-007.
+- **AC-008** — On a change that touches the checks, `harness` runs the checks' own tests: with one of those tests made to fail, the change's own `harness` run is red; with it passing, green. Verified by VER-008.
+- **AC-009** — After the generator comparison runs, the working tree, the captured requests, the recorded results and the translated reference models are as they were before it ran. Verified by VER-009.
+- **AC-010** — The work contains none of the acts CLM-006 gives to other pieces of work, and none of the five items CLM-007 names. Verified by VER-010.
+
+## Production and Verification Method — Praxeology
+
+Choices that define the product:
+
+- The tests a change bears on are found from the build's own graph and the
+  workspace, so that a unit added later is covered without a list being
+  edited (REQ-002). How the selection is built is the work's to choose.
+- The generator comparison runs each generator again and compares its output
+  with the committed file; it does not take the committed file's word for
+  being current (REQ-005).
+- Where none of the generated files CLM-004 names exists yet when this piece
+  lands, its check is shown on a generator and generated file of its own,
+  made for the check; DEL-05-01's and DEL-02-01's generated files come under
+  the comparison as they land (CLM-005).
+- This piece changes none of what `AGENTS.md` ("Verification") singles out
+  (numerical meaning, reference data, persistence, permissions, export
+  controls, destructive operations): it reads reference data and writes none
+  (REQ-008).
+
+- **VER-001** — Executable check (observes `harness`'s result on a change made for the check whose selected test passes, fails, is cancelled, is skipped while selected, reports no result, and runs in a job in `harness`'s `needs` that the aggregate does not require): `harness` is green for the first alone.
+- **VER-002** — Executable check (observes which tests run for a change touching only one build unit, for every unit enumerated from the workspace with a test planted in each, and for changes to each of two units neither of which depends on the other): each change runs its unit's planted test, a change to one of the two does not run the other's, and one change touching both of the two runs both planted tests.
+- **VER-003** — Executable check (observes the tests run for a change of each kind CLM-003 names, and for a change touching only a document under `docs/`): each kind whose test exists runs it, the document change runs none of the narrower kinds' tests, and each kind whose test does not exist yet is reported by name.
+- **VER-004** — Executable check (observes `harness` on a change touching a path outside every part and every listed location, and on a change touching only a path in a listed location with the selection's kind for that location removed for the check): each ran every test or is red.
+- **VER-005** — Executable check (observes the generator comparison on each generated file it holds, unchanged, edited by hand, left stale after a change to its generator or an input, and generated again, and on a held file whose generator cannot run): it passes for the unchanged and the regenerated file and fails naming the file otherwise.
+- **VER-006** — Judgment by the independent reviewer (searches the repository for files a generator writes, the three kinds `Deliverables.csv` names first, and names any the generator comparison does not hold).
+- **VER-007** — Executable check (observes the tests run and `harness`'s result for a change touching a generated file, one touching its generator and one touching an input of the generator, each with the file left stale): the generator comparison runs for each and `harness` is red.
+- **VER-008** — Executable check (observes `harness`'s own run on a change touching the checks, with one of the checks' own tests made to fail and then passing): red, then green, on the pull request's run and not only the nightly run of `main`.
+- **VER-009** — Executable check (observes the working tree, the captured requests, the recorded results and the translated reference models before and after the generator comparison runs): nothing changed.
+- **VER-010** — Judgment by the independent reviewer (reads the pull request's diff against CLM-006 and CLM-007 and names any act that belongs to another piece of work and any of the five items CLM-007 names).
+
+## Governing Values and Decisions — Axiology
+
+- **AX-001** — Better is fewer tests run on a change that does not bear on them, so that the change check stays cheap enough to run on every change. That may never be gained by a change passing the change check without a test it bears on having run and passed.
+- **AX-002** — Better is less bespoke machinery: selection read from the build's own graph and workspace, and a comparison that regenerates and compares, over hand-kept lists of paths, units or files. That may never be gained by a part, a generated file or a check's own test falling outside what the change check runs.
+
+## Output and Evaluation Matrix
+
+| Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
+|---|---|---|---|---|---|
+| OUT-001 | OBJ-013 | REQ-001, CLM-002 | AC-001 | VER-001 | A gate that counts a skipped, cancelled or missing test as a pass, or that requires only a fixed list of jobs, turns green on one of the planted outcomes and fails. The passing control shows the check is not red for every change. |
+| OUT-001 | OBJ-013 | REQ-002 | AC-002 | VER-002 | The units come from the workspace and each carries a planted test, so a unit missing from a hand-kept list is found by name even where it has no tests of its own yet. A selection that runs every test fails the planted pair; one that runs nothing fails every unit; one that stops at the first changed unit it recognises fails the change touching both. Whether the tests of dependent units also run waits on TBD-001: a selector that always runs them and one that never does both pass what is examined here, so that part of the criterion is not passed until the decomposition says which holds. |
+| OUT-001 | OBJ-013 | REQ-003, CLM-003 | AC-003 | VER-003 | The kinds come from CLM-003 and its sources, not from what the selection happens to hold; a kind whose test does not exist yet is named, so it cannot pass unexamined. The document-only change tells a selection that runs a narrower kind's test on every change from one that scopes it. Kinds whose tests land later (PRD/CON-01's comparison through each part, the rack regression, the real-window steps) are examined when they exist. |
+| OUT-001 | OBJ-013 | REQ-004 | AC-004 | VER-004 | A selection that runs nothing for a path it cannot place, and lets `harness` pass, fails. So does one that knows a location, such as `product/reference/`, and holds no kind for it: a change to a recorded result or an expected value alone would otherwise merge with nothing run. |
+| OUT-002 | OBJ-013 | REQ-005, CLM-004 | AC-005 | VER-005 | The generator's own output is the reference. A hand edit and a stale file each differ from it; a comparison that checks only that the file exists, or reads a recorded hash of the file, passes a stale file and fails. The regenerated control shows the comparison is not red for every file. |
+| OUT-002 | OBJ-013 | REQ-005, CLM-004 | AC-006 | VER-005, VER-006 | The executable part shows each file the comparison holds is compared; the reviewer's search, starting from the three kinds `Deliverables.csv` names, establishes that no generated file is outside it, which no check over the held files alone can show. The window's types and the tool schemas exist from DEL-05-01, and the translated reference models from DEL-02-01; until each exists it cannot be examined and is not passed. |
+| OUT-002 | OBJ-013 | REQ-006 | AC-007 | VER-007 | A selection that runs the comparison only when a generated file itself changes passes the first change and fails the other two. |
+| OUT-003 | OBJ-013 | REQ-007, CLM-002 | AC-008 | VER-008 | The observation is the pull request's own `harness` run; a failing test of the checks that only the nightly run of `main` reaches leaves that run green and fails. |
+| OUT-002 | OBJ-013 | REQ-008 | AC-009 | VER-009 | A comparison that writes the generator's output over the committed file, and so always agrees, shows a changed tree and fails. |
+| OUT-001 | OBJ-013 | REQ-009, REQ-010, CLM-006, CLM-007 | AC-010 | VER-010 | The owners come from section 15 and `Deliverables.csv`; the items not delivered from CLM-007. The reviewer's reading establishes the boundary; no test does. |
