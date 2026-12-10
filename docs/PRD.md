@@ -472,42 +472,45 @@ application.
     olets and other branch connections, reducers, valves, flanges, in-line
     instruments, caps and the other components in the line. Each end keeps
     the nominal size the file records for it, as a label. A bend takes the
-    radius the file's points give, and where they give none its radius
-    stays missing. A branch connection becomes a branch on the run at the
-    point the file gives, with the branch end where the file puts it, and
+    radius its points determine. Where they do not determine one, it takes
+    a radius the file states as a length, marked as from the file, and
+    where the file gives neither its radius stays missing. A branch
+    connection comes in with its ends at the points the file gives, and
     SWBPIPE assigns it no flexibility or stress intensification factor. A
-    component SWBPIPE cannot classify, among them a mitre bend (section 5)
-    and a component with more than two ends that is not a branch
-    connection, such as a three-way valve, comes in at its place, with each
-    of its ends where the file puts it, for the person to classify.
+    component SWBPIPE cannot classify comes in at its place, with each of
+    its ends where the file puts it, for the person to classify. That
+    includes a mitre bend (section 5) and a component with more than two
+    ends that is not a branch connection: a three-way valve, or an elbow, a
+    reducer or an instrument with a branch on it.
   - Components and lines are joined where their ends meet within a distance
-    the person can see and change. Where the file places a branch
-    connection along a run, the branch is joined to the run there. Where
-    the file marks two lines as not connected, they stay unjoined, even
-    within that distance.
+    the person can see and change. A branch connection is joined to its run
+    at the point the file gives, where that run is in the model. Where it
+    is not, the connection stays open, and SWBPIPE says so at import. Where
+    the file bridges two lines that are not connected, they stay unjoined,
+    even within that distance.
   - A support comes in as a place on the line with the name and symbol the
     file gives it. SWBPIPE gives it no restraint: what it restrains is not
     defined until the person defines it. An end the file connects to
     equipment, or gives as a nozzle, comes in named as the file names it,
     with no restraint. An end the file closes comes in closed.
-  - Four values the file states in entries the format defines for them are
-    entered and marked as from the file, and no others: the weight of a
-    component, the weight of pipe per unit length, an outside diameter and a
-    wall thickness. Where the file does not state a value's unit, as the
-    format states none for the last two, the person is asked once for the
-    file, and SWBPIPE assumes none (REQ-005). A value the file does not
+  - Beyond the layout, four values the file states in entries the format
+    defines for them are entered and marked as from the file, and no
+    others: the weight of a component, the weight of pipe per unit length,
+    an outside diameter and a wall thickness. Where the file does not state
+    a value's unit, as the format states none for the last two, the person
+    is asked once for the file, and SWBPIPE assumes none (REQ-005). A value the file does not
     state stays missing. SWBPIPE does not turn a nominal size into pipe
     dimensions, and puts no material, wall thickness, weight or restraint in
     place of one the file lacks (REQ-002, REQ-003). An entered value that
     looks wrong on the evidence of the file and the model alone, such as one
     weight repeated across unlike components, is a finding (REQ-093).
-  - Whatever else the file says of a line or a component, a numbered or
-    free-text attribute that holds a pressure, a temperature, a material
-    name or a wall thickness included, is kept with it as the file wrote it
-    and cannot be changed. The person reads it in the tables (REQ-095) and
-    can choose by it what a change applies to (REQ-092). The assistant can
-    read it and use it as the person can (REQ-070). SWBPIPE does not
-    interpret it.
+  - Whatever else the file says of a line, a component or a support, a
+    numbered or free-text attribute that holds a pressure, a temperature, a
+    material name or a wall thickness included, is kept with it as the file
+    wrote it and cannot be changed. The person reads it in the tables
+    (REQ-095) and can choose by it what a change applies to (REQ-092). The
+    assistant can read it and use it as the person can (REQ-070). SWBPIPE
+    does not interpret it.
   - Whatever is not brought in is listed at import, by name: the items that
     belong only to the drawing or to fabrication, such as bolts, welds and
     drawing notes; what the file carries of a neighbouring line only for
