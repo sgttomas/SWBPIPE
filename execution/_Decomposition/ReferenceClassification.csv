@@ -1,84 +1,84 @@
-Location,CON02,BearsOn,Reason
-validation/references/annular_bend_elasticity,carries,REQ-001; REQ-002,"Bend element against three-dimensional elasticity of an annular bar, from its own scripts."
-validation/references/combination_certificate,does not carry,CON-03,Expectations for the combination certificate.
-validation/references/demo_friction_reversal_preload,carries,REQ-020; REQ-022,Friction reversal and stop release under preload.
-validation/references/exact_difference_basis,carries,REQ-011; REQ-018,Subtraction rows carry; its admission gates are old policy and do not.
-validation/references/exact_difference_basis_completed,carries,REQ-011,Mechanical entries carry; policy verdicts do not.
-validation/references/exact_load_state_equivalent_static,carries,REQ-010; REQ-012,"The earlier version refused this combination, so no CON-01 record exists for it."
-validation/references/exact_load_state_generated_interactions,carries,REQ-010; REQ-011; REQ-020,
-validation/references/f1_modal,waits (dynamic analysis),PRD 5,Modal analysis.
-validation/references/f2_spectrum,waits (dynamic analysis),PRD 5,Response spectrum.
-validation/references/friction_lift_off_normal,carries,REQ-020; REQ-023,
-validation/references/friction_one_way_normal,carries,REQ-020; REQ-023,
-validation/references/hanger_sizing,carries,REQ-022,
-validation/references/hydrostatic_test,carries,REQ-012; REQ-016,Covers supports locked in a test case.
-validation/references/inverse_norm_certificate,does not carry,CON-03,
-validation/references/inverse_norm_witness,does not carry,CON-03,
-validation/references/kd5_gap,carries,REQ-020; REQ-023,
-validation/references/kd5_member_bound,does not carry,CON-03,Its oracles test the member-relative notice of the certifying machinery.
-validation/references/kd5_nonlinear,carries,REQ-020; REQ-023,Its requests are in a retired format and are re-authored.
-validation/references/kd5_nonlinear_preload,carries,REQ-020; REQ-022,
-validation/references/kd5_timoshenko,does not carry,CON-03,Certified gate.
-validation/references/m3_judge,does not carry,CON-03,
-validation/references/modal_timoshenko_mass,waits (dynamic analysis),PRD 5,
-validation/references/o4_retained_source,does not carry,CON-03,
-validation/references/op1b_difference_basis,does not carry,CON-01 (pressure-free route),
-validation/references/op_mf_held_status,does not carry,none,Holds every support's state from another case; REQ-017 asks only that lifted rests be left out. Read when REQ-017's expected values are written.
-validation/references/pf_timoshenko,does not carry,CON-01 (pressure-free route),
-validation/references/pf_timoshenko_m3t,does not carry,CON-01; CON-03,
-validation/references/reference_system,carries,PRD 7; REQ-010; REQ-094,
-validation/references/reference_system_arrangement,carries,REQ-010; REQ-012; REQ-020; REQ-094,
-validation/references/reference_system_full,carries,REQ-010; REQ-011; REQ-012; REQ-094,
-validation/references/reference_system_generated_loads,carries,REQ-010,Frozen predecessor of the r2 package.
-validation/references/reference_system_generated_loads_r2,carries,REQ-010; REQ-042,
-validation/references/reference_system_ope_ref,carries,REQ-010; REQ-012,
-validation/references/reference_system_pending_cases,carries,REQ-010; REQ-012,
-validation/references/reference_system_r1_ce,carries,REQ-001; REQ-020,
-validation/references/rt_a3_constant_effort,carries,REQ-020; REQ-011,
-validation/references/rt_a3_friction_pressure,carries,REQ-010; REQ-020; REQ-023,
-validation/references/rt_a3_nonlinear,carries,REQ-010; REQ-020,
-validation/references/rt_a3_reducer,carries,REQ-001; REQ-010; REQ-044,
-validation/references/rt_a3_reducer_2b,carries,REQ-001; REQ-044,Marked as a candidate in its own README.
-validation/references/rt_a3_s6,carries,REQ-001; REQ-010; REQ-020,
-validation/references/rt_a3_tee,carries,REQ-001; REQ-010,
-validation/references/rt_a4_combinations,carries,REQ-011; REQ-018,
-validation/references/rt_g5_s2_conditions,carries,REQ-005; REQ-012,Its pressure-free bindings stay behind.
-validation/references/seismic_component_weight,carries,REQ-010,
-validation/references/shared_dof_supports,carries,REQ-020; REQ-023; REQ-045,
-validation/references/skew_restraints,carries,REQ-020; REQ-046,
-validation/references/snubber_static,carries,REQ-021,For cases not marked for snubbers only.
-validation/references/t3_r1,carries,REQ-030; REQ-031; REQ-034,
-validation/references/t4_i12,carries,REQ-001,
-validation/references/t4_i12_preload,carries,REQ-001; REQ-020,
-validation/references/t4_i6,carries,REQ-001; REQ-040,Physical rows carry; guard hooks do not.
-validation/references/t4_i7,carries,REQ-001; REQ-010,
-validation/references/t4_i8,carries,REQ-010; REQ-044,
-validation/references/t4_i9,carries,REQ-010,Load vector carries; certificate pins do not.
-validation/references/t4_o13,carries,REQ-040,Model rows carry; the guard verdict does not.
-validation/references/t4_u4a,carries,REQ-040; REQ-046,
-validation/references/t4_u4b,carries,REQ-044,
-validation/references/t4_u5a,carries,REQ-001; REQ-010,
-validation/references/t4_u5b,carries,REQ-001; REQ-010,
-validation/references/t4_u6,carries,REQ-044,Nominal and reduced sections.
-validation/references/t4_u8,carries,REQ-001; REQ-040,
-validation/references/w15_component_weight,carries,REQ-001; REQ-010,
-validation/references/w15_rigid_scaling,carries,REQ-001,
-validation/references/w15c_eccentric_reducer,carries,REQ-001,
-validation/references/w16_exact_combinations,carries,REQ-011; REQ-013; REQ-018,
-validation/references/w16_exact_equivalent_static,carries,REQ-010,
-validation/references/w16_imposed_motion,carries,REQ-010,Bound to the pressure-free route in the earlier version; the mechanics do not depend on the route.
-validation/references/w16_nonlinear_motion,carries,REQ-010; REQ-020,As w16_imposed_motion.
-validation/references/w16_nonlinear_motion_preload,carries,REQ-010; REQ-020; REQ-022,
-validation/references/w16_timoshenko_partial_wind,carries,REQ-010,
-validation/references/w9_benchmarks,carries,REQ-010; REQ-040,
-validation/benchmarks/mechanics,carries,REQ-001; REQ-010; REQ-020; REQ-040,Legacy pressure arithmetic does not carry.
-validation/benchmarks/nonlinear,carries,REQ-020; REQ-030; REQ-031,States and values carry; its policy and observation files do not.
-validation/benchmarks/stress,carries,REQ-044; REQ-011,
-validation/benchmarks/numerical_integrity,carries,REQ-030; REQ-031,Engineering and mechanism cases carry; certificate counterexamples do not.
-validation/benchmarks/numerical_robustness,carries,REQ-030; REQ-031,Its observations do not carry.
-validation/benchmarks/physics_audit_regression,carries,REQ-010; REQ-020; REQ-040,"Its record of expectations made before the run was never in the repository, so its independence cannot be checked here."
-validation/benchmarks/sparse_*.dec050/053.json,does not carry,none,Product observations and policy.
-validation/hand_calcs/mechanics,carries,CON-02,
-validation/hand_calcs/nonlinear,carries,CON-02,Two files recording product iterations do not carry.
-validation/hand_calcs/stress,carries,CON-02,
-fixtures/reference_system,carries,PRD 7,"Model, specification and generator carry; its weight loads are product output used as inputs and are generated again."
+Location,CON02,CON01,BearsOn,Reason
+validation/references/annular_bend_elasticity,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-002,"Bend element against three-dimensional elasticity of an annular bar, from its own scripts."
+validation/references/combination_certificate,does not carry,not applicable,CON-03,Expectations for the combination certificate.
+validation/references/demo_friction_reversal_preload,carries,expected values only: its 1 committed models declare none (2 cases),REQ-020; REQ-022,Friction reversal and stop release under preload.
+validation/references/exact_difference_basis,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-011; REQ-018,Subtraction rows carry; its admission gates are old policy and do not.
+validation/references/exact_difference_basis_completed,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-011,Mechanical entries carry; policy verdicts do not.
+validation/references/exact_load_state_equivalent_static,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-012,"The earlier version refused this combination, so no CON-01 record exists for it."
+validation/references/exact_load_state_generated_interactions,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-011; REQ-020,
+validation/references/f1_modal,waits (dynamic analysis),not applicable,PRD 5,Modal analysis.
+validation/references/f2_spectrum,waits (dynamic analysis),not applicable,PRD 5,Response spectrum.
+validation/references/friction_lift_off_normal,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-023,
+validation/references/friction_one_way_normal,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-023,
+validation/references/hanger_sizing,carries,expected values only: its 10 committed models declare none (29 cases),REQ-022,
+validation/references/hydrostatic_test,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-012; REQ-016,Covers supports locked in a test case.
+validation/references/inverse_norm_certificate,does not carry,not applicable,CON-03,
+validation/references/inverse_norm_witness,does not carry,not applicable,CON-03,
+validation/references/kd5_gap,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-023,
+validation/references/kd5_member_bound,does not carry,not applicable,CON-03,Its oracles test the member-relative notice of the certifying machinery.
+validation/references/kd5_nonlinear,carries,expected values only: its 7 committed models declare none (15 cases),REQ-020; REQ-023,Its requests are in a retired format and are re-authored.
+validation/references/kd5_nonlinear_preload,carries,expected values only: its 2 committed models declare none (4 cases),REQ-020; REQ-022,
+validation/references/kd5_timoshenko,does not carry,not applicable,CON-03,Certified gate.
+validation/references/m3_judge,does not carry,not applicable,CON-03,
+validation/references/modal_timoshenko_mass,waits (dynamic analysis),not applicable,PRD 5,
+validation/references/o4_retained_source,does not carry,not applicable,CON-03,
+validation/references/op1b_difference_basis,does not carry,not applicable,CON-01 (pressure-free route),
+validation/references/op_mf_held_status,does not carry,not applicable,none,Holds every support's state from another case; REQ-017 asks only that lifted rests be left out. Read when REQ-017's expected values are written.
+validation/references/pf_timoshenko,does not carry,not applicable,CON-01 (pressure-free route),
+validation/references/pf_timoshenko_m3t,does not carry,not applicable,CON-01; CON-03,
+validation/references/reference_system,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,PRD 7; REQ-010; REQ-094,
+validation/references/reference_system_arrangement,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-012; REQ-020; REQ-094,
+validation/references/reference_system_full,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-011; REQ-012; REQ-094,
+validation/references/reference_system_generated_loads,carries,recorded: its 1 committed models declare a pressure treatment (0 cases),REQ-010,Frozen predecessor of the r2 package.
+validation/references/reference_system_generated_loads_r2,carries,recorded: its 1 committed models declare a pressure treatment (0 cases),REQ-010; REQ-042,
+validation/references/reference_system_ope_ref,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-012,
+validation/references/reference_system_pending_cases,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-012,
+validation/references/reference_system_r1_ce,carries,recorded: its 1 committed models declare a pressure treatment (0 cases),REQ-001; REQ-020,
+validation/references/rt_a3_constant_effort,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-011,
+validation/references/rt_a3_friction_pressure,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-020; REQ-023,
+validation/references/rt_a3_nonlinear,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-020,
+validation/references/rt_a3_reducer,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-010; REQ-044,
+validation/references/rt_a3_reducer_2b,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-044,Marked as a candidate in its own README.
+validation/references/rt_a3_s6,carries,recorded: its 11 committed models declare a pressure treatment (32 cases),REQ-001; REQ-010; REQ-020,
+validation/references/rt_a3_tee,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-010,
+validation/references/rt_a4_combinations,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-011; REQ-018,
+validation/references/rt_g5_s2_conditions,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-005; REQ-012,Its pressure-free bindings stay behind.
+validation/references/seismic_component_weight,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010,
+validation/references/shared_dof_supports,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-023; REQ-045,
+validation/references/skew_restraints,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-046,
+validation/references/snubber_static,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-021,For cases not marked for snubbers only.
+validation/references/t3_r1,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-030; REQ-031; REQ-034,
+validation/references/t4_i12,carries,recorded: its 9 committed models declare a pressure treatment (27 cases),REQ-001,
+validation/references/t4_i12_preload,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-020,
+validation/references/t4_i6,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-040,Physical rows carry; guard hooks do not.
+validation/references/t4_i7,carries,recorded: its 160 committed models declare a pressure treatment (160 cases),REQ-001; REQ-010,
+validation/references/t4_i8,carries,recorded: its 12 committed models declare a pressure treatment (14 cases),REQ-010; REQ-044,
+validation/references/t4_i9,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010,Load vector carries; certificate pins do not.
+validation/references/t4_o13,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-040,Model rows carry; the guard verdict does not.
+validation/references/t4_u4a,carries,"per model: 8 committed models declare a pressure treatment (8 cases, recorded), 12 declare none (12 cases, expected values only)",REQ-040; REQ-046,
+validation/references/t4_u4b,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-044,
+validation/references/t4_u5a,carries,recorded: its 19 committed models declare a pressure treatment (19 cases),REQ-001; REQ-010,
+validation/references/t4_u5b,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-010,
+validation/references/t4_u6,carries,recorded: its 8 committed models declare a pressure treatment (16 cases),REQ-044,Nominal and reduced sections.
+validation/references/t4_u8,carries,recorded: its 17 committed models declare a pressure treatment (37 cases),REQ-001; REQ-040,
+validation/references/w15_component_weight,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001; REQ-010,
+validation/references/w15_rigid_scaling,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001,
+validation/references/w15c_eccentric_reducer,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-001,
+validation/references/w16_exact_combinations,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-011; REQ-013; REQ-018,
+validation/references/w16_exact_equivalent_static,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010,
+validation/references/w16_imposed_motion,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010,Bound to the pressure-free route in the earlier version; the mechanics do not depend on the route.
+validation/references/w16_nonlinear_motion,carries,expected values only: its 31 committed models declare none (94 cases),REQ-010; REQ-020,As w16_imposed_motion.
+validation/references/w16_nonlinear_motion_preload,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-020; REQ-022,
+validation/references/w16_timoshenko_partial_wind,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010,
+validation/references/w9_benchmarks,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-010; REQ-040,
+validation/benchmarks/mechanics,carries,expected values only: its 1 committed models declare none (1 cases),REQ-001; REQ-010; REQ-020; REQ-040,Legacy pressure arithmetic does not carry.
+validation/benchmarks/nonlinear,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-020; REQ-030; REQ-031,States and values carry; its policy and observation files do not.
+validation/benchmarks/stress,carries,per model: its models are built in test or benchmark code; DEL-02-01 extracts them and sorts each by whether it declares a pressure treatment,REQ-044; REQ-011,
+validation/benchmarks/numerical_integrity,carries,expected values only: no model in this group declares a pressure treatment,REQ-030; REQ-031,Engineering and mechanism cases carry; certificate counterexamples do not.
+validation/benchmarks/numerical_robustness,carries,expected values only: no model in this group declares a pressure treatment,REQ-030; REQ-031,Its observations do not carry.
+validation/benchmarks/physics_audit_regression,carries,expected values only: no model in this group declares a pressure treatment,REQ-010; REQ-020; REQ-040,"Its record of expectations made before the run was never in the repository, so its independence cannot be checked here."
+validation/benchmarks/sparse_*.dec050/053.json,does not carry,not applicable,none,Product observations and policy.
+validation/hand_calcs/mechanics,carries,"not applicable (hand calculations hold expected values, not models)",CON-02,
+validation/hand_calcs/nonlinear,carries,"not applicable (hand calculations hold expected values, not models)",CON-02,Two files recording product iterations do not carry.
+validation/hand_calcs/stress,carries,"not applicable (hand calculations hold expected values, not models)",CON-02,
+fixtures/reference_system,carries,recorded: its 1 committed models declare a pressure treatment (5 cases),PRD 7,"Model, specification and generator carry; its weight loads are product output used as inputs and are generated again."
