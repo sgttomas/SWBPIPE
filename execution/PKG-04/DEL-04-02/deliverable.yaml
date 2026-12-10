@@ -1,3 +1,230 @@
 id: DEL-04-02
 name: Envelopes
-needs: []
+code_paths:
+  - product/crates/combinations/**
+  - product/crates/results/**
+needs:
+  - from: DEL-04-01
+    condition: >-
+      Combinations and proposed cases (MOD-08) as DEL-04-01 leaves it: the
+      algebraic sum, the absolute sum and the square root of the sum of
+      squares formed there by PRD/REQ-018's rules, the operand graph with its
+      order and cycle refusal carried in with its history, no combination
+      formed inside case solving, case solving's build unit no longer
+      depending on MOD-08 and departure D-3 removed (DEL-04-01: AC-001 to
+      AC-005, AC-010, AC-019). This piece is next after DEL-04-01 in MOD-08's
+      order (section 15, "MOD-08 order: DEL-03-01 > DEL-04-01 > DEL-04-02 >
+      DEL-04-03"); it changes the envelope arithmetic there, and its claim
+      that no part on a case's solve path depends on MOD-08 rests on D-3
+      being gone (CLM-002, CLM-005; REQ-009, REQ-017; AC-009, AC-014; VER-007,
+      VER-009).
+  - from: DEL-04-01
+    condition: >-
+      IF-07, forming a combination through MOD-08's published entry: a
+      combination formed only when every case in it solved and every
+      combination in it was formed, not formed if it rests on itself directly
+      or through others, and otherwise giving no value and saying why, naming
+      the rule, the case or the combination, with no rule refusing a solve;
+      every combined number saying what it combined, with what factors and
+      how (DEL-04-01: AC-004, AC-005, AC-006, AC-008). Envelopes are formed
+      through that entry, meet the same rules and say why in the same way as
+      DEL-04-01 makes combinations say it, and an envelope is taken over
+      combinations of each other kind (REQ-003, REQ-006, REQ-007; AC-003,
+      AC-004, AC-006; VER-002, VER-004).
+  - from: DEL-03-01
+    condition: >-
+      The envelope of the combination arithmetic of account row P-14c,
+      `evaluate_range_envelope` in `core/loads/load_case_algebra/src/lib.rs`
+      at `a47e75ffc9`, moved with the rest of that crate into
+      `product/crates/combinations/`, each file's history reaching its path
+      there (DEL-03-01: AC-001). The envelope's forming is that carried
+      arithmetic changed where DEL-03-01 moved it, and the file holding it has
+      history reaching `core/loads/load_case_algebra/` (CLM-002, CLM-003;
+      REQ-014, AC-013, VER-008).
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case: model and case in; results, outcome and support
+      states out (DEL-03-01: AC-003). The envelope fixtures' cases are solved
+      through it and every case's results compared before and after forming;
+      forming every envelope makes no call into case solving (REQ-003,
+      REQ-007; AC-006, AC-007; VER-004).
+  - from: DEL-03-09
+    condition: >-
+      A case that does not solve withholds no other case: every other case
+      the model asks for returns its results and outcome (DEL-03-09: AC-001,
+      AC-003). An envelope over a case asked for in the model that did not
+      solve is not formed and says why, while every other case solves with its
+      results given (REQ-007, AC-006, VER-004). DEL-03-09 is in an earlier
+      phase (3) than this piece (4).
+  - from: DEL-03-09
+    condition: >-
+      Member forces and moments and support loads given in the member's and
+      the support's own axes as well as the model's, each naming its set of
+      axes (DEL-03-09: AC-007). The envelope is formed in the axes the values
+      are reported in, a support's values in its own axes enveloped in those
+      axes, and the mixed-source statement given in each set of axes on the
+      fixtures' inclined member and inclined supports (REQ-001, REQ-005;
+      AC-001, AC-005; VER-002, VER-003).
+  - from: DEL-03-08
+    condition: >-
+      Every stress part of PRD/REQ-044 at both ends of every member and where
+      it is greatest along it, with its place, on the nominal and the reduced
+      section, each a kind of result added through IF-05 with its declaration
+      (DEL-03-08: AC-002, AC-004, AC-007). The rule fixtures hold a member
+      whose greatest stress lies away from its ends at a place that differs
+      between cases, on both sections, and DEL-02-04's envelopes of the stress
+      parts are formed from the product's own stress results (REQ-001,
+      REQ-010; AC-001, AC-010; VER-001, VER-002, VER-005). No order of section
+      15 holds both pieces and both are in phase 4; DEL-03-08 lands before
+      DEL-04-01 in case solving's order, and this piece after DEL-04-01.
+  - from: DEL-07-01
+    condition: >-
+      IF-05, adding a kind of result in files of its own with its declaration
+      (unit, sign meaning, axes, place, section, how it combines), where a new
+      kind needs no change to existing kinds and is served in pages, arrays
+      and a CSV stream like any other, the existing kinds' pages unchanged
+      (DEL-07-01: REQ-008, AC-007, AC-008). What an envelope gives beyond the
+      kinds it is taken over (both values, the source of each, the
+      mixed-source statement) is added through it in files of this piece's
+      own (REQ-008, AC-008, VER-007).
+  - from: DEL-07-01
+    condition: >-
+      IF-04, the result reader: pages of rows, arrays for the 3D view and a
+      CSV stream, each naming the solve and model state it comes from, each
+      number identified by its case or combination, its kind and its place,
+      no reader parsing a whole result (DEL-07-01: AC-003, AC-005, AC-006).
+      The envelope's rows are served in pages, arrays and a CSV stream, and
+      existing kinds' pages compared byte for byte before and after (REQ-008,
+      AC-008, VER-007).
+  - from: DEL-07-01
+    condition: >-
+      Departure D-2 removed: the result records (MOD-04) build with no
+      dependency on combinations (MOD-08), and D-2 is gone from the record of
+      departures (DEL-07-01: REQ-011, AC-012). With it gone, the build-order
+      check fails a dependency of MOD-04 on MOD-08 planted as a control, and
+      this piece adds to MOD-04 without one (CLM-001; REQ-008; AC-008,
+      AC-009; VER-007).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding an envelope as a combination over
+      named cases, combinations and envelopes, among the fields section 15
+      lists for MOD-02 ("combination factors and kinds, envelopes and
+      categories"), each record round-tripping with every field and identity
+      unchanged (DEL-05-01: REQ-002, AC-002, AC-003, AC-004). The envelope
+      fixtures are models whose records name each envelope's operands, and
+      the forming reads them (REQ-001, REQ-004; AC-001, AC-003). Whether an
+      envelope's record still holds the earlier mode is DEL-05-01's and not
+      settled; the forming gives both values whatever the record holds.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency between the product's
+      build units against the order of section 13 and fails one once the
+      departure that allowed it is deleted from the record (DEL-01-03:
+      AC-001, AC-004, AC-007). It passes with this piece's additions to
+      MOD-04, fails with a dependency of MOD-04 on MOD-08 planted as a
+      control, and shows no part on a case's solve path depending on MOD-08
+      (REQ-008, REQ-009; AC-008, AC-009; VER-007).
+  - from: DEL-02-04
+    condition: >-
+      Subject (f), the envelopes of the stress parts: the greatest and the
+      least value of each part over the cases and combinations each envelope
+      names, each value naming the case or combination that gave it, at least
+      one envelope taking another, and in at least one envelope a part's
+      greatest and least coming from different cases or combinations, each
+      value independent of product code and covered by a criterion of
+      agreement (DEL-02-04: AC-001, AC-007, AC-009, AC-011, AC-012), merged
+      before this piece (DEL-02-04: AC-015; section 21, DL-14). Each envelope
+      is formed by the product from the set's models solved by the product,
+      each value compared by PRD/CON-02's rule and its source with the set's
+      (REQ-010, AC-010, AC-014, VER-005). DEL-02-04's AC-011 still states each
+      set's criterion as its README states it; that it applies PRD/CON-02's
+      rule awaits the reconciliation of DEL-02-04's scope with the PRD.
+  - from: DEL-02-04
+    condition: >-
+      Subject (e), the combinations of the stress parts, with independent
+      values and a stated criterion of agreement (DEL-02-04: AC-006, AC-009,
+      AC-011). Each met at the base commit, the list fixed by running there
+      before the change, is still met after it (REQ-012, AC-011, VER-006).
+  - from: DEL-02-02
+    condition: >-
+      The carried package `w16_exact_combinations`, whose envelopes
+      `comb:E-min` and `comb:E-max` over its cases A, B and C give the least
+      and the greatest of each of its rows and whose file gives each case's
+      own expected values, with `comb:E-min_abs` and `comb:E-max_abs`, and the
+      other carried packages DEL-04-01's CLM-004 lists, moved with no expected
+      value or stated criterion changed and run by the package runner by
+      their entry points (DEL-02-02: AC-003, AC-005, AC-006, AC-007). The
+      product's envelope over A, B and C is compared row by row with E-max as
+      its greatest and E-min as its least, each source checked against the
+      cases' own values, and every expected value of a combination met at the
+      base commit is still met after the change (REQ-011, REQ-012; AC-010,
+      AC-011; VER-006). DEL-02-02's AC-007 compares by each set's own
+      criterion; that it applies PRD/CON-02's rule awaits the reconciliation
+      of DEL-02-02's scope with the PRD.
+  - from: external:swbpipe-at-a47e75ffc9
+    condition: >-
+      NI-06, the earlier version's code in this repository at commit
+      `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (`a47e75ffc9`), where the
+      envelope's forming is `evaluate_range_envelope` in
+      `core/loads/load_case_algebra/src/lib.rs`. The history of the file
+      holding the forming at MOD-08's location is checked to reach a file
+      under that folder there (AC-013, VER-008).
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values for envelopes of quantities other than the
+      stress parts (displacements and rotations, member forces and moments,
+      support loads, in each set of axes) and for the mixed-source statement.
+      The accepted decomposition gives them to no piece of work (this scope's
+      TBD-001; DEL-02-04's TBD-001). It does not stop this piece starting. It
+      stops AC-012 and REQ-013 (VER-005), which cannot be examined and are
+      not passed until it is settled; the statement's rule (AC-005) does not
+      wait.
+  - from: unknown
+    gating: false
+    condition: >-
+      What is to become of the carried envelopes `comb:E-min_abs` and
+      `comb:E-max_abs` of `w16_exact_combinations`, which the classification
+      says carry while PRD/REQ-013 asks for the greatest and the least of each
+      quantity, which they are not. The owner settles it (this scope's
+      TBD-002); no piece of work is given it. It does not stop this piece
+      starting. While either entry met at the base commit is not met at the
+      head, REQ-012 and AC-011 (VER-006) are not passed, the two entries are
+      listed by name in the pull request and not changed, and this piece's
+      pull request does not merge until the owner settles it.
+  - from: unknown
+    gating: false
+    condition: >-
+      Forming, after a solve, every envelope the model asks for on the path
+      by which results reach the person, once forming has left case solving.
+      The accepted decomposition gives that call to no piece of work: no piece
+      of PKG-04 lands in the application core (MOD-19) (this scope's TBD-003;
+      DEL-04-01's TBD-003). It does not stop this piece starting. It stops
+      REQ-016 and AC-016 (VER-009), which cannot be examined and are not
+      passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Operations of the one list by which the person and the assistant
+      create an envelope over named cases, combinations and envelopes with
+      nothing more to choose, change what it is taken over, and delete it.
+      The earlier engine's operation takes an envelope only with one of four
+      modes; DEL-05-02 carries the engine's kinds of change, DEL-04-01 adds
+      operations for the three other kinds, and the accepted decomposition
+      gives this change to no piece of work (this scope's TBD-004). It does
+      not stop this piece starting. It stops REQ-015 and AC-015 (VER-009),
+      which cannot be examined and are not passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      The one shared comparison by which PRD/CON-02's rule is applied to a
+      reference set's values, which reference sets are bound to which of the
+      owner's decisions, and the measurement PRD/CON-02's last paragraph
+      requires before machinery PRD/CON-03 excludes is taken out, as it bears
+      on the certificate number types of account row P-14c. The accepted
+      decomposition does not give it; the decomposition's coming follow-up,
+      for the owner to approve, is expected to give it to a piece (this
+      scope's TBD-006). It does not stop this piece starting, and stops no
+      criterion: it settles which comparison VER-005 and VER-006 run through,
+      and each criterion citing PRD/CON-02 passes on whichever means applies
+      that rule.

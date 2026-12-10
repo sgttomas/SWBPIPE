@@ -1,3 +1,159 @@
 id: DEL-04-03
 name: Categories and proposed cases
-needs: []
+code_paths:
+  - product/crates/combinations/**
+  - product/crates/operations/**
+  - product/checks/real-window/steps/DEL-04-03/**
+needs:
+  - from: DEL-04-02
+    condition: >-
+      Combinations and proposed cases (MOD-08) as DEL-04-02 leaves it: the
+      three arithmetic kinds formed by PRD/REQ-018's rules and envelopes
+      giving the greatest and least of each quantity with the source of each
+      and the mixed-source statement, every combination and envelope test of
+      MOD-08 passing, and every independent expected value of a combination
+      met at its base still met (DEL-04-02: AC-001 to AC-007, AC-011). This
+      piece is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 >
+      DEL-04-01 > DEL-04-02 > DEL-04-03"), after DEL-04-02's change; it adds
+      the proposals there and leaves every combination and envelope formed
+      as at its base commit (CLM-002; REQ-011, REQ-012; AC-011, AC-013;
+      VER-012, VER-014).
+  - from: DEL-04-01
+    condition: >-
+      IF-07, MOD-08's published entry, "Form a combination or envelope;
+      propose cases", defined by DEL-04-01, which makes true the forming of
+      combinations and leaves the proposals and "only one and minus one
+      proposed" to this piece (DEL-04-01: CLM-001; AC-001 to AC-008). The
+      proposal entry is added as the part of IF-07 that gives "propose
+      cases", and every combination's values, statement and outcome through
+      IF-07 are compared byte for byte at the base commit and the head, with
+      categories given and changed (REQ-003, REQ-004, REQ-011; AC-003,
+      AC-004, AC-011; VER-003, VER-005, VER-012).
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case (results, outcome and support states out), and
+      the admission check run alone, called through IF-06 from outside case
+      solving (DEL-03-01: AC-003, AC-014). On the category fixture every
+      solve's results, outcomes, support states and refusals, and the
+      admission check run alone, are compared byte for byte with every case
+      and combination given each offered category in turn and then a name of
+      the person's own (REQ-003, AC-003, VER-003).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding a category on every load case and
+      on every combination of each kind, envelopes among them, among the
+      fields section 15 lists for MOD-02 ("combination factors and kinds,
+      envelopes and categories"), each record round-tripping with every field
+      and identity unchanged (DEL-05-01: REQ-002, AC-002, AC-003, AC-004).
+      Each case and combination holds the category given it, one of the five
+      or any other name, on that record and no other (REQ-001, REQ-002;
+      AC-001, AC-002; VER-001, VER-002). Whether a record may hold no category
+      until one is given is not settled; either reading passes.
+  - from: DEL-05-01
+    condition: >-
+      IF-02's records of what proposals are made from and put into: operating
+      conditions with their temperature, pressure and contents, what the
+      records hold for a hydrostatic test, wind, seismic and point loads, an
+      imposed movement at a support, load cases as any set of loads, and
+      combinations with the cases they name and a factor on each, each
+      quantity with its unit and each record round-tripping unchanged
+      (DEL-05-01: REQ-002, AC-002, AC-003, AC-006, AC-018). The proposal
+      fixtures are models built from these records; each load and condition a
+      proposed case applies is looked up in the model by identity, and each
+      combination term read for its factor (REQ-004, REQ-005, REQ-006; AC-004,
+      AC-005, AC-006; VER-005, VER-007).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations as an extension point: an operation
+      added in a file of its own is declared once, served and applied with no
+      change to the operations already on the list; a batch with one refused
+      operation leaves the model as it was; each operation applies for the
+      person and for the assistant (DEL-05-02: AC-001, AC-003, AC-004,
+      AC-008). Giving a case or combination its category and putting a
+      proposed case or combination in are added through it in files of this
+      piece's own, each keeping that promise (REQ-001, REQ-008; AC-001,
+      AC-008; VER-001, VER-009).
+  - from: DEL-05-02
+    condition: >-
+      Each change recording its author, the request it was made for, and for
+      each value it enters the origin it actually has: "proposed" only where a
+      proposal SWBPIPE offered was put in, "entered" only for the person's own
+      value, and no origin a caller claims that the change did not have
+      (DEL-05-02: REQ-005, AC-005). A proposal put in records that it came
+      from a proposal, its author and its request, and the same case made by
+      the person's ordinary operation records "entered" (REQ-008, AC-008,
+      VER-009). Whether the assistant's mark and "proposed" are one origin or
+      two, and whether they are held in the records or with the history, are
+      DEL-05-02's open points; VER-009 passes either reading.
+  - from: DEL-05-03
+    condition: >-
+      IF-09, undo of every operation kind on the one list, a kind added later
+      through IF-08 included, whoever made the change, the model's records
+      after an undo equal to those before the change, origins and marks
+      included (DEL-05-03: AC-001, AC-002). Putting a proposal in is undone as
+      one change, leaving the model byte for byte as before (REQ-008, AC-008,
+      VER-009).
+  - from: DEL-02-04
+    condition: >-
+      Subjects (e) and (f), the combinations and the envelopes of the stress
+      parts, each value independent of product code and covered by a
+      criterion of agreement (DEL-02-04: AC-006, AC-007, AC-009, AC-011). The
+      list of those meeting their expected values is fixed at the base commit
+      before the change, each still meets them at the head by PRD/CON-02 as
+      the PRD states it, and their combinations and envelopes are formed byte
+      for byte as at the base (REQ-011; AC-011, AC-012; VER-012, VER-013).
+      DEL-02-04's AC-011 still states each set's criterion as its README
+      states it; that it applies PRD/CON-02's rule awaits the reconciliation
+      of DEL-02-04's scope with the PRD.
+  - from: DEL-02-02
+    condition: >-
+      The carried packages whose classification names PRD/REQ-018, which
+      DEL-04-01's CLM-004 lists, moved with no expected value or stated
+      criterion changed and run by the package runner by their entry points
+      (DEL-02-02: AC-003, AC-005, AC-006, AC-007). The list of those meeting
+      their expected values is fixed at the base commit before the change,
+      each still meets them at the head by PRD/CON-02 as the PRD states it,
+      and their combinations and envelopes are formed byte for byte as at the
+      base (REQ-011; AC-011, AC-012; VER-012, VER-013). DEL-02-02's AC-007
+      compares by each set's own criterion; that it applies PRD/CON-02's rule
+      awaits the reconciliation of DEL-02-02's scope with the PRD.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files under
+      `product/checks/real-window/steps/`, a step file added in a folder of its
+      own being run with no other file of the runner changed, this piece's in
+      `product/checks/real-window/steps/DEL-04-03/` (DEL-01-04: AC-001,
+      AC-002). P-full and P-cases are each opened in the real window from a
+      file, solved, saved and reopened by the person's steps, and the model
+      read after each step (REQ-010, AC-010, VER-011).
+  - from: DEL-06-04
+    condition: >-
+      Opening and saving a model file in the real application window, a model
+      saved to a folder and name chosen in the window and opened again from
+      there being the same model (DEL-06-04: AC-001, AC-003). P-full and
+      P-cases are opened in the real window from a file, saved and reopened
+      by the person's steps, holding after each step exactly the cases and
+      combinations the file held (AC-010, VER-011).
+  - from: DEL-10-01
+    condition: >-
+      The native side holding the open model and serving the window from the
+      one capability list, solving among the capabilities served to the
+      window, a solve's outcome reaching the window for the revision solved
+      (DEL-10-01: AC-004, AC-005, AC-010). P-full and P-cases are solved in the
+      real window by the person's steps, and the model read from the native
+      side after each step holds none of the proposals the proposal entry
+      gives for it (AC-010, VER-011).
+  - from: unknown
+    gating: false
+    condition: >-
+      Serving SWBPIPE's proposals for the open model to the window and to the
+      assistant, and putting one in from there, through the one capability
+      list (IF-29) of the application core (MOD-19), with the confirmation
+      that what is put in as a proposal is one the proposal entry gives for
+      the model as it stands. The accepted decomposition gives this to no
+      piece of work: section 15 gives this piece no landing in MOD-19, and
+      only MOD-19 may depend on both MOD-08 and MOD-09 (this scope's TBD-001).
+      It does not stop this piece starting. It stops REQ-009 and AC-009
+      (VER-010), which cannot be examined and are not passed until it is
+      settled.

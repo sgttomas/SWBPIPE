@@ -1,3 +1,181 @@
 id: DEL-03-02
 name: Certifying machinery out, first part
-needs: []
+code_paths:
+  - product/crates/solver-kernel/**
+  - product/crates/case-solving/**
+needs:
+  - from: DEL-03-13
+    condition: >-
+      The solver kernel (MOD-03) as DEL-03-13 leaves it: the gate that refused
+      an inclined direction on the exact route changed so that an inclined
+      support in a model whose supports are all linear is admitted, every
+      exact-route model giving identical result bytes before and after, and
+      every recorded case passing DEL-02-01's comparison (DEL-03-13 REQ-003,
+      AC-006, AC-007). DEL-03-13 is immediately before this piece in MOD-03's
+      order (DEL-03-13 > DEL-03-02, section 15). This piece takes the parts of
+      the certifying machinery that change no published value out of the
+      kernel from that state (OUT-001).
+  - from: DEL-03-13
+    condition: >-
+      Case solving (MOD-07) as DEL-03-13 leaves it: the four kinds the earlier
+      version solved only on its pressure-free route (imposed support motion,
+      operating conditions in the uses it admitted, inclined linear supports,
+      a declared operating-minus-sustained difference) solved on the exact
+      route, every case of every request of them solving (DEL-03-13 AC-001,
+      AC-006, AC-009). DEL-03-13 is immediately before this piece in MOD-07's
+      order (DEL-03-13 > DEL-03-02, section 15), and DEL-03-11 and DEL-03-13
+      "come before any certifying machinery is removed" (section 11), so that
+      each removal step of this piece is checked against the expected values
+      of the models they make solvable (this scope's CLM-002; REQ-005).
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check run alone, without solving, as DEL-03-01 moves
+      and publishes it: model in, the refusals a solve of it would make before
+      forming a stiffness and in its load generation function out, refusing
+      nothing a solve admits (DEL-03-01 REQ-012, AC-014). This piece's REQ-013,
+      AC-014 and VER-015 call it beside the runner's solve on every captured
+      request, at the base commit and after each step, since taking out the
+      receipts changes the request parse both read (this scope's CLM-004).
+  - from: DEL-03-01
+    condition: >-
+      The command-line runner moved and adapted to `product/runner/`, its
+      `solve` calling the earlier version's value entry, the captured entry
+      through which source recovery is reached and through which DEL-02-01
+      records (DEL-03-01 OUT-002, REQ-006, AC-004, AC-008). This piece's
+      comparisons run through the runner's solve (ontology; praxeology): every
+      recorded case (AC-004, VER-001), every published value before and after
+      step (a) (AC-001, VER-002), and the cases source recovery publishes
+      before and after step (b) (AC-002, VER-003, VER-010). How the runner is
+      changed where it binds source recovery's output is given to no piece
+      (the need on `unknown` below).
+  - from: DEL-01-02
+    condition: >-
+      The change check, which runs, for a change touching a build unit of the
+      product, the tests of that unit, and is red when a selected test fails
+      (DEL-01-02 AC-001, AC-002). This piece's AC-010 and VER-010 require its
+      targeted regression check on the cases source recovery published to run
+      in the change check, and its praxeology leaves running the comparisons
+      on every change that bears on them to the change check (`DEL-01-02`).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), each with the path that published it, and the
+      comparison that applies PRD/CON-01's test to a later solve and fails on
+      a perturbed value (DEL-02-01 OUT-002, OUT-005, REQ-005, AC-007, AC-011).
+      This piece's REQ-004, AC-004 and VER-001 solve every recorded case
+      through the runner's solve at the base commit and after each step and
+      hold it to that comparison, releasing nothing the owner has not
+      released; VER-003 takes from the records every recorded case published
+      by source recovery.
+  - from: DEL-02-01
+    condition: >-
+      The capture of every request the earlier version's maintained tests
+      solve for a carried package, with its translation into the rebuilt
+      format, and the list of captured requests for which nothing is recorded:
+      those held to their expected values only (G4 and those declaring none)
+      and those refused before any result (DEL-02-01 OUT-001, OUT-003, OUT-004,
+      AC-005, AC-008, AC-009). This piece's populations are read from it, not
+      from its runs: every published value of every translated model before
+      and after step (a) (AC-001, VER-002), the requests outside PRD/CON-01
+      held to their expected values and named (REQ-005, REQ-006, AC-006,
+      VER-004, VER-005), and every captured request for the admission check
+      (AC-014, VER-015).
+  - from: DEL-02-01
+    when: Before the commit that makes step (b).
+    condition: >-
+      DEL-02-01's list of the requests the two entries solve differently:
+      every bound request also solved through the typed entry its tests may
+      use, and every request where the value entry and the typed entry differ
+      listed by name, with how they differ (values, rows, or whether the case
+      solves) (`Deliverables.csv`, DEL-02-01; decomposition section 16,
+      DEL-02-01's row). This piece's REQ-012, AC-013 and VER-014 read it
+      before step (b) and bring each bound request on it to the owner. DEL-02-01's
+      scope does not yet state this list among its outputs or criteria; until
+      it exists, step (b) cannot be made and AC-013 is not passed.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models with their
+      independent expected values in `product/reference/`, the translated
+      models of each solved package, and the package runner that runs each by
+      its entry point (DEL-02-02 OUT-001 to OUT-003, AC-005, AC-007). This
+      piece's REQ-005, AC-005 and VER-004 run every package and benchmark
+      solvable at the base commit, a solved package's models through the
+      runner's solve, before and after each step. This piece judges them by
+      PRD/CON-02's rule; DEL-02-02's AC-007 compares "by its criterion, as its
+      reference set states it", and does not yet promise PRD/CON-02's rule.
+  - from: DEL-02-02
+    condition: >-
+      The seven never-solved packages and the five direct-kernel benchmarks
+      with their own inputs, as at `a47e75ffc9`, run against the moved parts
+      (DEL-02-02 REQ-006, AC-006). This piece's REQ-006, AC-006 and VER-005
+      try each never-solved package's entry point against the parts present
+      after this piece, and name each that does not solve with the first piece
+      of work that can.
+  - from: external:owner-decision
+    gating: false
+    when: Before the commit that makes step (b).
+    condition: >-
+      The owner's answer, through Agent 0, on each bound request on DEL-02-01's
+      list of requests the two entries solve differently, brought to the owner
+      before source recovery is taken out, because PRD/CON-01 binds its
+      recorded values and only the owner releases one (decomposition section
+      11, step (b); section 16, DEL-03-02's row; section 19, "A risk to
+      CON-01's recorded results"). This piece's REQ-012, AC-013 and VER-014
+      record the answer; no recorded value is treated as released without it.
+      It does not stop this piece starting or step (a); it stops the commit
+      that makes step (b), and the pull request does not merge until the
+      owner has answered.
+  - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
+    condition: >-
+      The account's row X-02, the certifying machinery this piece and
+      DEL-03-12 take out, with its six locations and "topology's use of
+      formation_guard::Bodies moves first" (this scope's ontology, CLM-003).
+      AC-003 and VER-006 account for each of the six locations, and REQ-008
+      and AC-008 rest on its order of moves.
+  - from: doc:docs/PRD.md#CON-02
+    condition: >-
+      PRD/CON-02's rule of agreement with an expected value for a solved
+      result, with its clauses and its three exceptions, and its last
+      paragraph: the measurement before any of the machinery PRD/CON-03
+      excludes is taken out, and the comparison of the final support states
+      before and after each part of it goes. AC-005, AC-015 and AC-016 rest on
+      it; this scope copies none of its numbers.
+  - from: unknown
+    gating: false
+    condition: >-
+      Changing the command-line runner at `product/runner/` where it binds or
+      tests source recovery's output once source recovery is out (for example
+      its test requiring a selected case to publish `pressure-source-1`). The
+      runner is outside the product, section 15 gives this piece landings in
+      the solver kernel and case solving only, and the accepted decomposition
+      gives the act to no piece of work (this scope's TBD-002). It does not
+      stop this piece starting. It stops REQ-002, AC-002 and VER-003 so far as
+      step (b) cannot pass the change check while the runner's tests require
+      source recovery's output, and VER-001, which runs through the runner's
+      solve and needs it to solve.
+  - from: unknown
+    gating: false
+    condition: >-
+      The one comparison by which a solved result is compared with its
+      expected value under PRD/CON-02's rule (this scope's TBD-003). The
+      accepted decomposition gives it to no piece of work; the decomposition's
+      coming follow-up, which the owner has still to approve, is expected to
+      give it to a piece. It does not stop this piece starting. It stops the
+      comparison VER-004 runs, and with it AC-005, which is not passed
+      meanwhile, and the expected-values part of VER-010; PRD/CON-02 stands as
+      the criterion.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02's last paragraph requires before any of the
+      machinery PRD/CON-03 excludes is taken out, with what it reports and
+      brings to the owner, and what counts as a part of that machinery for
+      comparing the final support states before and after each part goes
+      (this scope's TBD-003). The accepted decomposition does not say which
+      piece makes the measurement, how, or what a part is; the decomposition's
+      coming follow-up, which the owner has still to approve, is expected to
+      give them to a piece. This piece does not make the measurement. It does
+      not stop this piece starting; it stops the commit that makes step (a),
+      which PRD/CON-02 does not let be made before the measurement, and
+      REQ-014, AC-015 and VER-016, which are not passed meanwhile, and AC-016
+      and VER-017 so far as the parts they compare around are concerned.

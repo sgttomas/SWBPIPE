@@ -1,3 +1,243 @@
 id: DEL-03-03
 name: Operating conditions and support behaviour per case
-needs: []
+code_paths:
+  - product/crates/solver-kernel/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+  - product/app/**
+needs:
+  - from: DEL-03-09
+    condition: >-
+      The solver kernel (MOD-03) as DEL-03-09 leaves it: its diagnostics
+      turned into the three outcomes without the placeholder kinds and without
+      the load findings, and the kernel a build unit of its own depending on no
+      part but Units, with every recorded value and support state passing
+      DEL-02-01's comparison at its head (DEL-03-09: AC-004, AC-011, AC-012).
+      This piece is next in MOD-03's order (... > DEL-03-09 > DEL-03-03 >
+      DEL-03-08 > ...); it adds per-case support behaviour to the nonlinear
+      solve loop in the kernel as DEL-03-09 leaves it (CLM-002, CLM-003;
+      REQ-002, REQ-003, REQ-011), and its comparison at its base is the one
+      DEL-03-09 left passing (REQ-008, AC-008).
+  - from: DEL-03-09
+    condition: >-
+      Case solving (MOD-07) as DEL-03-09 leaves it: every case the admission
+      check admits ending solved, solved with a named warning, or not solved
+      with its reason and place; a case that does not solve withholding no
+      other; and every solved case stating the state each support that can
+      change state ended in, with locked and left out among the states
+      (DEL-03-09: AC-001, AC-003, AC-006, AC-012). This piece is next in
+      MOD-07's order (... > DEL-03-09 > DEL-03-03 > DEL-03-07 > ...), each
+      piece held to CON-01 before the next starts; it resolves each case's own
+      condition and support behaviour in case solving as DEL-03-09 leaves it
+      (REQ-001, REQ-006, REQ-011), and its check requires DEL-03-09's change
+      merged at its reviewed head (AC-012, VER-011).
+  - from: DEL-03-09
+    condition: >-
+      The support states as kinds of result, declared through IF-05: for each
+      solved case, the state of each support that can change state in
+      PRD/REQ-023's words, locked and left out among the states the kind
+      declares, a support locked or left out shown as such and not as one that
+      carried no load, and a spring support a hydrostatic test case holds
+      stated locked in that case with its load given (DEL-03-09: AC-006,
+      AC-009; its REQ-004). This piece's results state each spring support
+      locked or left out where its setting in that case puts it, and neither
+      where it acts as designed (REQ-004, AC-004, VER-004), through those
+      states; DEL-03-09's REQ-004 leaves the first showing of a left-out
+      support to this piece's checks.
+  - from: DEL-03-13
+    condition: >-
+      Operating conditions made solve input on the exact route in the uses the
+      earlier version admitted: a case's temperature, added weight and wind
+      exposure taken from a condition each solve and meet
+      `rt_g5_s2_conditions`' values, and the resolution of a case's operating
+      condition (P-09c) written again on the exact route, with the carried
+      operating-conditions code (P-09b) moved with its history (DEL-03-13:
+      AC-002, AC-008, AC-011). This piece rests on that ("The earlier
+      version's own uses of operating conditions are restored before it, by
+      DEL-03-13", its description in `Deliverables.csv`; SOW-057, "beside the
+      temperature DEL-03-13 makes solve input"): it adds each case's own
+      pressure and contents to that resolution and solves each case with its
+      own condition's temperature, pressure and contents (REQ-001, AC-001,
+      VER-001), and its history check of P-09b reads that history (REQ-010,
+      AC-011, VER-010).
+  - from: DEL-03-01
+    condition: >-
+      The nonlinear solve loop (P-04c) and the hydrostatic test case (P-09d)
+      moved into the new structure unchanged, each file with history reaching
+      its path at `a47e75ffc9` (DEL-03-01: AC-001, AC-007). This piece adapts
+      both, so its history check of P-04c and P-09d, "whichever piece of work
+      moved them", reads the history the move gives (REQ-010, AC-011,
+      VER-010).
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check run alone, as DEL-03-01 defines it: called from
+      outside case solving, without solving, it gives every refusal the solve
+      makes before forming a stiffness and in its load generation function, by
+      code, and refuses nothing the solve admits (section 14, IF-06; DEL-03-01:
+      AC-014). Through this change the check run alone keeps that, each refusal
+      this piece adds or carries into the per-case settings, the held-support
+      refusals of `hydrostatic.rs` among them, given by its code and the case
+      it names (REQ-015, AC-015, VER-014).
+  - from: DEL-05-01
+    condition: >-
+      The model's records (IF-02) holding per-case support behaviour, every
+      field decomposition section 15 lists for MOD-02 found in the record
+      definition, and a default offered for a field held as a default,
+      distinguishable from an entered value, the support behaviour offered as
+      acting as designed in a case held this way (DEL-05-01: AC-002, AC-008).
+      The solve applies the support behaviour the records hold and writes none
+      into them; a case with a setting still held as the default either is not
+      solved, naming the support, or is solved stating that default, and the
+      records after the solve hold no entered value for it (REQ-005, AC-005,
+      VER-008); the operations of REQ-009 set those fields.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: an operation added through it in a
+      file of its own is declared once, served and applied with no change to
+      the operations already on the list; a batch with one refused operation
+      leaves the model as it was; each change records its author, its request
+      and the origin of its values (section 14, IF-08; DEL-05-02: AC-001,
+      AC-003, AC-004, AC-005, AC-008). The operations that set each spring
+      support's setting in a case, the case's friction choice and a friction
+      support's change from it are added through it, in files of this piece's
+      own, for the person and the assistant (REQ-009, AC-010, VER-009).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history: every change can be undone, whoever made it,
+      the model's records after an undo equal to those before the change; its
+      check takes the operation kinds from the one list as it stands when the
+      check runs (section 14, IF-09; DEL-05-03: AC-001, AC-002). Each change
+      made by this piece's operations, as the person and as the assistant, is
+      undone to the model as it was (AC-010, VER-009).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list: each capability declared once with the
+      layers that may serve it; an operation added through IF-08 alone is on
+      the list and served to both layers with no second declaration, and a
+      capability added through IF-29 in a file of its own is served with no
+      change to the list's own files (section 14, IF-29; DEL-10-01: AC-008,
+      AC-010). This piece's operations are served as a window command and an
+      assistant tool from the list (REQ-009, AC-010, VER-009), and it adds
+      through IF-29, in files of its own, the reading of what each case is
+      solved with, declared once and served in both layers (REQ-014, AC-014,
+      VER-013).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint: the tools offered are exactly the capabilities
+      on the one list whose layers include the assistant tool, a capability
+      added through IF-29 in a file of its own being offered with no change to
+      any file of MOD-21, and a call by the scripted client through the tool
+      path doing what it asks (section 14, IF-25; DEL-11-01: AC-001, AC-003,
+      AC-009). The scripted client reads, in the assistant layer, what each
+      case of a model with two operating conditions and permuted support
+      behaviour is solved with (REQ-014, AC-014, VER-013). Decomposition
+      section 19 (OI-07) holds parts of the assistant's work on the Chirality
+      Engine; the tools and the scripted client are not held.
+  - from: DEL-01-04
+    condition: >-
+      The scripted client, at `product/checks/real-window/`, which with no
+      harness and no provider key makes a tool call and reports the result the
+      tool returned (DEL-01-04: AC-003). This piece's check of the reading of
+      what each case is solved with is made by the scripted client in the
+      assistant layer (REQ-014, AC-014, VER-013).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (G1 to G3), one
+      record for every recorded case, the captured requests of the bound set,
+      and the comparison that applies PRD/CON-01's test as `docs/PRD.md`
+      states it (DEL-02-01: AC-005, AC-007, AC-010, AC-011). Every recorded
+      case, solved through case solving as this piece leaves it, passes it at
+      the base and at the head with no release named; the recorded cases that
+      hold supports in a hydrostatic test case, listed from the captured
+      requests, are among them by name, and solved with those supports acting
+      as designed they fail it as a control (REQ-008, AC-008, VER-007).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/` with their expected values, `hydrostatic_test`
+      among them with its two-span and four-span models and its refusal
+      scenarios REFUSE-HELD-DUPLICATE-ON-ONE-DOF and
+      REFUSE-HELD-ON-RESTRAINED-DOF, and the package runner that runs each by
+      its entry point (DEL-02-02: AC-001, AC-003, AC-005, AC-007). Every case
+      of `hydrostatic_test` meets its values by PRD/CON-02's rule with each
+      held support solved as a spring support locked in that case, and its
+      refusal scenarios refuse by name (REQ-006, AC-007, VER-005); every
+      package runnable at the base still meets its values at the head (REQ-007,
+      AC-009, VER-007). DEL-02-02's runner, written before the PRD stated its
+      rule, compares by each set's own criterion (AC-007), not yet by
+      PRD/CON-02's rule.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference set for its subject (c), several operating
+      conditions in one model: at least two conditions whose temperatures,
+      pressures and contents each differ, one case for each, with independent
+      expected values whose cases change when a case takes the other
+      condition's temperature, pressure or contents, each on its own, landed
+      before this piece's change (DEL-02-04: AC-001, AC-004, AC-015). Every
+      case of the set meets its values by PRD/CON-02's rule through case
+      solving as this piece leaves it, and VER-001 fails if the set is not on
+      `main` (REQ-007, AC-001, VER-001). DEL-02-04's criterion of agreement is
+      the one its set's README states (AC-011), not yet PRD/CON-02's rule.
+  - from: DEL-02-04
+    gating: false
+    condition: >-
+      In DEL-02-04's subject (c) set, each effect shown as PRD/CON-02 defines
+      showing a physical effect: a case taking the other condition's
+      temperature, then its pressure, then its contents, and a case with its
+      own pressure and then its own contents set to none, each changes at
+      least one compared response by the measure PRD/CON-02 gives (this scope's
+      AC-001 and VER-001). DEL-02-04's scope requires that the values change
+      (AC-004), not that they change by PRD/CON-02's measure. It does not stop
+      this piece starting; a control the set does not show so is reported by
+      name as not distinguished, and AC-001 is not passed.
+  - from: DEL-02-03
+    condition: >-
+      DEL-02-03's reference packages for its subjects (e) a spring support
+      locked in a case, (f) a spring support left out of a case and (g)
+      friction switched off in a case: for each spring support kind, cases
+      with the same loads acting as designed, locked and left out, and a
+      friction support solved with friction acting and switched off, with
+      independent expected values, each package landed before this piece's
+      change (DEL-02-03: AC-001, AC-005, AC-008, AC-009; its REQ-006, (e) to
+      (g)). Each kind in each setting, and friction acting and not, meets its
+      values by PRD/CON-02's rule, its final support states a combination the
+      reference admits (REQ-007, AC-002, VER-002). DEL-02-03's criterion of
+      agreement is the one its package states (AC-010), not yet PRD/CON-02's
+      rule.
+  - from: unknown
+    gating: false
+    condition: >-
+      New independent expected values for the hydrostatic test case. Section
+      16's row for this piece asks for them; neither DEL-02-03's description
+      nor DEL-02-04's names the test case, and the accepted decomposition gives
+      the act to no piece of work (this scope's TBD-001). It is settled when
+      the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`,
+      give it to one. It stops REQ-007's new values for the hydrostatic test
+      case, AC-006 and VER-006, which are not passed meanwhile; the carried
+      `hydrostatic_test` package is run in the meantime (AC-007).
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values for a case in which spring supports of one
+      kind are set differently from one another, and for a friction support
+      changed from its case's choice. DEL-02-03's scope neither requires nor
+      forbids such values, and the accepted decomposition gives the act to no
+      piece of work (this scope's TBD-002). It is settled when the
+      decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give
+      it to one, or when DEL-02-03's packages on `main` hold such cases. It
+      stops the values part of REQ-002 and REQ-003 for supports set
+      individually, AC-003 and VER-003, which are not passed meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02 requires of a carried reference the solver
+      first can solve once the machinery PRD/CON-03 excludes is out: measured
+      against the rule, its largest use of the rule reported, and what it
+      finds brought to the owner first, with the cause. The accepted
+      decomposition does not say which piece makes it, how, or what it
+      reports; the decomposition's coming follow-up, which the owner has still
+      to approve, is expected to give it to a piece (this scope's TBD-003). It
+      stops the measurement part of REQ-007 for a reference first solvable
+      when this piece lands, AC-016 and VER-015, which are not passed meanwhile
+      unless none newly solves; their comparison with expected values by
+      PRD/CON-02's rule does not wait (AC-009).

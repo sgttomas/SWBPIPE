@@ -1,4 +1,137 @@
 id: DEL-03-14
 name: "The solver's admission check, complete"
-code_paths: []
-needs: []
+code_paths:
+  - product/crates/case-solving/**
+needs:
+  - from: DEL-03-06
+    condition: >-
+      Case solving (MOD-07) as DEL-03-06, a case solved on another case's
+      lifted rests, leaves it, having held PRD/CON-01's test (DEL-03-06:
+      AC-008, AC-011). This piece is next in case solving's order (section 15,
+      "MOD-07 order: ... > DEL-03-06 > DEL-03-14 > DEL-05-05"; this piece's
+      CLM-002), and that state is its base: the stage list is taken from the
+      code there, the refusals every earlier piece of the order lifted or
+      added among it (REQ-003, AC-002, VER-002), and the head's solve is held
+      to the base's (REQ-005, AC-003, AC-008, VER-003, VER-007).
+    when: Before this piece's change to case solving.
+  - from: DEL-03-06
+    condition: >-
+      A case solved on another case's lifted rests, and, when its other case
+      is refused, the dependent case not solved with its reason naming the
+      other case (DEL-03-06: REQ-003, AC-003). This piece's AC-003 and VER-003
+      build a model holding a case that rests on another case's lifted rests
+      whose other case is refused, and hold the solve and the check run alone
+      to agree on it, whichever classification (refusal or outcome) the work
+      takes; DEL-03-06's scope leaves that classification unsettled, and this
+      piece's VER-002 accepts either.
+  - from: DEL-03-09
+    condition: >-
+      A case that does not solve withholds nothing, whether the admission
+      check refuses it or it ends not solved while solving: every other case
+      that solves returns its results and outcome, wherever the failing case
+      stands in the model's order (DEL-03-09: REQ-002, AC-003; IF-06, "a
+      failed case withholds nothing"). This piece's REQ-002 rests on it: the
+      solve gives the refusals of every case it refuses, so the check run
+      alone must too; AC-005 and VER-005 use a model with two refused cases,
+      the first not first in the model's order and a solving case between
+      them.
+  - from: DEL-03-09
+    condition: >-
+      The solver's findings met only while solving made into outcomes, each
+      finding of DEL-03-09's population either a refusal decided from the
+      model and its cases before solving or an end of its case in one of the
+      three outcomes (DEL-03-09: REQ-001, REQ-003, AC-004). This piece's
+      REQ-002 gives no end met only while solving as a refusal, and its stage
+      list (AC-002, VER-002) leaves such a place off only as an end met only
+      while solving.
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check run alone without solving, as DEL-03-01 moves
+      and publishes it: model in, the refusals a solve would make out, called
+      from outside case solving, giving every refusal the solve makes before
+      forming a stiffness and in its load generation function and refusing
+      nothing the solve admits (DEL-03-01: REQ-009, REQ-012, AC-014). This
+      piece completes that check; its REQ-004, AC-007 and VER-006 call it
+      through IF-06 from a test outside case solving.
+  - from: DEL-03-01
+    condition: >-
+      Case solving's files, among them those of account rows P-06, P-07a and
+      P-12, moved into the new structure with their history reaching their
+      locations at `a47e75ffc9` (DEL-03-01: REQ-001, AC-001). This piece
+      changes that moved code where it is (REQ-008), and its AC-011 and VER-010
+      follow each changed file's history back to `a47e75ffc9`.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding a component not yet classified, with
+      each of its ends, and a component or support not yet defined (DEL-05-01:
+      REQ-002, AC-002; PRD/REQ-066). This piece's REQ-001, AC-001 and VER-001
+      build their models from these records alone, with no importer, and the
+      admission check reads the two items from them.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (G1 to G3,
+      decomposition section 11), with the comparison that applies PRD/CON-01's
+      test as `docs/PRD.md` states it (DEL-02-01: AC-007, AC-011). This
+      piece's REQ-006, AC-009 and VER-008 solve every recorded case through
+      the path it changes and hold it to them, releasing nothing.
+  - from: DEL-02-01
+    condition: >-
+      Every request DEL-02-01 captured, translated into the rebuilt format by
+      its translator, with its list of the captured requests that publish no
+      result, among them those refused (DEL-02-01: AC-001, AC-005, AC-008,
+      AC-009). They are part of this piece's carried cases (ontology), the
+      population on which AC-004 and VER-004 compare the check run alone with
+      the solve and AC-008 and VER-007 compare the head with the base.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages' and benchmarks' models, translated from
+      DEL-02-01's captured requests or kept as their own inputs (DEL-02-02:
+      AC-001, AC-005, AC-006). They are part of this piece's carried cases
+      (ontology), the population of AC-004, VER-004, AC-008 and VER-007.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmarks with their expected
+      values, each run by its entry point through DEL-02-02's package runner.
+      This piece's REQ-007, AC-010 and VER-009 fix at the base the set solvable
+      there and hold each to its expected values at the head by PRD/CON-02's
+      rule, or by the reference's own criterion where PRD/CON-02 keeps it,
+      with the final support states a combination the reference admits.
+      DEL-02-02's AC-007 still compares each by its criterion as its
+      reference set states it, which does not yet promise PRD/CON-02's rule.
+  - from: DEL-02-03
+    condition: >-
+      DEL-02-03's packages of new expected values for how supports behave,
+      each holding the models its values belong to (DEL-02-03: AC-007). Their
+      models are part of this piece's carried cases (ontology), the population
+      of AC-004, VER-004, AC-008 and VER-007.
+  - from: DEL-02-03
+    condition: >-
+      DEL-02-03's independent expected values for how supports behave, with
+      the criterion of agreement each package states (DEL-02-03: AC-004,
+      AC-010). Those solvable at the base are in the set this piece's REQ-007,
+      AC-010 and VER-009 hold to their values at the head by PRD/CON-02's rule
+      for a solved result; DEL-02-03's scope does not yet promise that rule.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference sets of new expected values for loads, stresses and
+      combinations, with the models their values belong to (DEL-02-04: AC-001).
+      Their models are part of this piece's carried cases (ontology), the
+      population of AC-004, VER-004, AC-008 and VER-007.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's independent expected values for loads, stresses and
+      combinations, with the criterion of agreement each set states (DEL-02-04:
+      AC-009, AC-011). Those solvable at the base are in the set this piece's
+      REQ-007, AC-010 and VER-009 hold to their values at the head by
+      PRD/CON-02's rule for a solved result; DEL-02-04's scope does not yet
+      promise that rule.
+  - from: unknown
+    gating: false
+    condition: >-
+      The one comparison by which a solved result is compared with its
+      expected value under PRD/CON-02's rule, and which reference sets it
+      binds. The accepted decomposition does not yet give this act to a piece
+      of work; the follow-up to the decomposition, which the owner approves,
+      is expected to give it to one (this scope's TBD-001). It does not stop
+      this piece starting. It stops the program VER-009 runs, and with it
+      AC-010, which is not passed meanwhile.

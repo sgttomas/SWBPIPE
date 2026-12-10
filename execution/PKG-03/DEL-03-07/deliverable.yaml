@@ -1,3 +1,216 @@
 id: DEL-03-07
 name: Loads completed
-needs: []
+code_paths:
+  - product/crates/loads/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+needs:
+  - from: DEL-03-03
+    condition: >-
+      Case solving (MOD-07) as DEL-03-03 leaves it: each case resolved and
+      solved with its own operating condition's temperature, pressure and
+      contents and with its support behaviour, the hydrostatic test case's held
+      supports made per-case settings, and every recorded case passing
+      DEL-02-01's comparison at its head with nothing released (DEL-03-03:
+      AC-001, AC-007, AC-008). This piece is next in MOD-07's order (... >
+      DEL-03-03 > DEL-03-07 > DEL-03-08 > ...), each piece held to CON-01
+      before the next starts (CLM-004); it moves load generation out of case
+      solving as DEL-03-03 leaves it (REQ-007, AC-007), and its comparison at
+      its base is the one DEL-03-03 left passing (REQ-005, AC-005).
+  - from: DEL-03-12
+    condition: >-
+      The loads part (MOD-05) as DEL-03-12 leaves it: the nodal loads and
+      spring base-motion forces of each case pushed into the solve as plain
+      pushes, with no certification attached, and every recorded case passing
+      DEL-02-01's comparison at its head (DEL-03-12: AC-004, AC-010). This
+      piece is next in MOD-05's order (DEL-03-01 > DEL-03-12 > DEL-03-07); it
+      adds wind varying with elevation and lining and coating weight to the
+      loads part as DEL-03-12 leaves it, and takes load generation into it
+      (CLM-004; REQ-001, REQ-002, REQ-007).
+  - from: DEL-03-09
+    condition: >-
+      The load records (MOD-05) a build unit of their own, separated from the
+      solver kernel, depending on the kernel and on nothing the order forbids,
+      with departure D-8 removed from the record and the translation of load
+      findings in case solving (DEL-03-09: AC-011). This piece rests on that
+      ("DEL-03-09 separates that unit before this piece", CLM-003): the loads
+      part it changes is that unit, and DEL-01-03's build-order check must
+      pass on it with D-5 removed (REQ-007, AC-007, VER-008).
+  - from: DEL-03-01
+    condition: >-
+      Departure D-5 as DEL-03-01 records it: load generation inside case
+      solving (MOD-07), and the self-weight plan (MOD-05) depending on case
+      solving, recorded in `execution/PRODUCT_STRUCTURE.md` with this piece
+      named as the one that removes it, and honoured by the build-order check
+      (DEL-03-01: AC-010). This piece removes it: no load generation in case
+      solving, the self-weight plan depending on no part above the loads in
+      the order, D-5 gone from the record (REQ-007, AC-007, VER-007, VER-008).
+  - from: DEL-03-01
+    condition: >-
+      Departure D-9's self-weight part as DEL-03-01 records it: a test of the
+      self-weight plan (MOD-05) that uses operations (MOD-09), recorded with
+      this piece named as the one that removes it "when self-weight moves into
+      the loads", and honoured by the build-order check (DEL-03-01: AC-006,
+      AC-010). This piece moves that test to where its dependencies follow the
+      order, with the same names, assertions and outcomes, and removes that
+      part of D-9 from the record (REQ-008, AC-008, VER-008, VER-009).
+  - from: DEL-03-01
+    condition: >-
+      The self-weight code (P-10a), the wind code of case solving (P-10c), the
+      load records and generation (P-14a) and the self-weight plan (X-06)
+      moved into the new structure unchanged, each file with history reaching
+      its path at `a47e75ffc9`, and the self-weight plan's tests running by
+      the same names with the same outcomes (DEL-03-01: AC-001, AC-006,
+      AC-007). This piece adapts all four, so its history check reads the
+      history that move gives (REQ-010, AC-010, VER-010), and its check that
+      the self-weight plan's tests at `a47e75ffc9` pass at its head (AC-009,
+      VER-009) starts from them as moved.
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check run alone, as DEL-03-01 defines it: called from
+      outside case solving, without solving, it gives every refusal the solve
+      makes before forming a stiffness and in its load generation function, by
+      code, and refuses nothing the solve admits (section 14, IF-06; DEL-03-01:
+      AC-014). When load generation moves out of case solving, every refusal
+      it makes, those at the base and those this piece adds, is still given by
+      the solve and by the check run alone, the same by code, case and item
+      (REQ-012, AC-012, VER-003).
+  - from: DEL-03-01
+    condition: >-
+      The command-line runner moved to `product/runner/`, keeping its
+      bindings to the mechanics, its solve passing DEL-02-01's comparison on
+      every recorded case (DEL-03-01: AC-004, AC-008). This piece's comparison
+      solves every recorded case afresh at its head through the moved runner
+      (REQ-005, AC-005, VER-005).
+  - from: DEL-05-01
+    condition: >-
+      The model's records (IF-02) holding a wind profile, a lining and a
+      coating among the fields decomposition section 15 lists for MOD-02, the
+      definition holding lining and coating (DEL-05-01: AC-002, AC-011). Wind
+      varying with elevation and lining and coating weight are made from those
+      fields (REQ-001, REQ-002), and the refusals of a missing value are
+      listed from that record definition, one for each value load generation
+      needs for a wind, a lining or a coating the model enters (REQ-003,
+      AC-003, VER-003).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: an operation added through it in a
+      file of its own is declared once, served and applied with no change to
+      the operations already on the list; a batch with one refused operation
+      leaves the model as it was; each change records its author, its request
+      and the origin of its values (section 14, IF-08; DEL-05-02: AC-001,
+      AC-003, AC-004, AC-005). The operations this piece adds go through it in
+      files only it writes, and are held to it (REQ-011, AC-011, VER-011).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check reading the record of departures in
+      `execution/PRODUCT_STRUCTURE.md`: a dependency against the order fails
+      the build, including one used only by a part's tests; one a live
+      departure records passes, and fails once that departure is deleted from
+      the record (DEL-01-03: AC-001, AC-004, AC-007). With D-5 and D-9's
+      self-weight part removed the check passes, and fails on a planted
+      dependency of the loads part on case solving and on a planted dependency
+      of a loads test on operations (REQ-007, REQ-008; AC-007, AC-008;
+      VER-008).
+  - from: DEL-01-05
+    condition: >-
+      The scans for protected standards content, run on a change: a change
+      planting invented protected standards content is refused, naming that
+      kind, and the same change without it passes (DEL-01-05: AC-001, AC-003).
+      They are run on this change, beside the reviewer's reading, to show the
+      loads part holds no wind profile, exposure category, coefficient or
+      density taken from a published standard (REQ-003, AC-003, VER-012).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (G1 to G3), one
+      record for every recorded case, and the comparison that applies
+      PRD/CON-01's test as `docs/PRD.md` states it, exempting only a single
+      result a release names (DEL-02-01: AC-007, AC-010, AC-011, AC-012). Every
+      recorded case is solved afresh at the head through the path this piece
+      changes and held to it, a release listed with its quantity, case and
+      requirement (REQ-005, AC-005, VER-005).
+  - from: DEL-02-01
+    condition: >-
+      The inventory of captured requests: every request the earlier version's
+      tests solve for a carried package, captured once and sorted into G1 to
+      G4 or declaring none, with the requests that publish no result listed
+      (DEL-02-01: AC-001, AC-005). Every request of it, with the carried
+      packages that keep their own inputs, is solved at the base and at the
+      head and gives the same result bytes, a refusal included, the population
+      taken from the inventory (REQ-004, AC-004, VER-004).
+  - from: DEL-02-01
+    gating: false
+    condition: >-
+      In the evidence, the inventory's captured requests together with the
+      carried packages that keep their own inputs, cases with each kind of load
+      the earlier version made: weight, wind, seismic, point loads and imposed
+      movement, each named (this scope's VER-004, which fails if one of those
+      kinds is absent). DEL-02-01's scope sorts what the earlier version's
+      tests captured and does not require each kind to be among them. It does
+      not stop this piece starting; AC-004 is not passed while a kind is
+      absent.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/` with their expected values, the never-solved
+      packages and direct-kernel benchmarks keeping their own inputs, and the
+      package runner that runs each by its entry point (DEL-02-02: AC-001,
+      AC-003, AC-005, AC-006, AC-007). Their own inputs are part of the
+      evidence whose result bytes are compared (REQ-004, AC-004, VER-004);
+      each that solves at the base still solves at the head and meets every
+      expected value it met at the base, a solved result by PRD/CON-02's rule
+      and a quantity formed without a solve by its reference's criterion
+      (REQ-006, AC-006, VER-006). DEL-02-02's runner, written before the PRD
+      stated its rule, compares by each set's own criterion (AC-007), not yet
+      by PRD/CON-02's rule.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference set for its subject (a), wind varying with
+      elevation: a model spanning elevations over which the wind it states
+      differs, with independent expected values for the loads the wind puts on
+      the piping and the support loads that result, which change when the wind
+      is taken as constant at any one elevation, landed before this piece's
+      change (DEL-02-04: AC-001, AC-002, AC-011, AC-015). The wind loads this
+      piece generates meet the set's criterion for them, and the support loads
+      PRD/CON-02's rule (REQ-001, REQ-006; AC-001, VER-001). DEL-02-04's
+      criterion of agreement is the one its set's README states (AC-011), not
+      yet PRD/CON-02's rule for the support loads.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference set for its subject (b), lining and coating
+      weight: a lining and a coating each with a weight that changes the
+      values, with independent expected values for the loads each puts on the
+      piping and the support loads that result, which change when either is
+      left out or one is taken for the other, landed before this piece's change
+      (DEL-02-04: AC-001, AC-003, AC-011, AC-015). The weight loads this piece
+      generates and the self-weight plan's weights meet the set's criterion for
+      them, and the support loads PRD/CON-02's rule (REQ-002, REQ-006; AC-002,
+      VER-002). DEL-02-04's criterion of agreement is the one its set's README
+      states (AC-011), not yet PRD/CON-02's rule for the support loads.
+  - from: DEL-02-04
+    gating: false
+    condition: >-
+      In DEL-02-04's subject (a) and (b) sets, wind with elevation, lining
+      weight and coating weight each shown as PRD/CON-02 defines showing a
+      physical effect, so that leaving the effect out changes at least one
+      compared response by the measure PRD/CON-02 gives ("that sets (a) and
+      (b) show wind with elevation, lining and coating so is the reference's
+      to hold", this scope's CLM-008). DEL-02-04's scope requires that the
+      values change (AC-002, AC-003), not that they change by PRD/CON-02's
+      measure. It does not stop this piece starting; while a set does not, the
+      constant-wind control of VER-001 or the lining and coating controls of
+      VER-002 need not fail the comparison, and AC-001 or AC-002 is not
+      passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02 requires of a carried reference when the
+      solver first can solve it, or first give a value of it, without the
+      machinery PRD/CON-03 excludes: its largest use of the rule reported, and
+      what it finds brought to the owner first, with the cause. The accepted
+      decomposition does not say which piece makes it, or how; the
+      decomposition's coming follow-up, which the owner has still to approve,
+      is expected to give it to a piece (this scope's TBD-001). It stops the
+      part of REQ-006, AC-006 and VER-006 that concerns a carried reference
+      first solvable, or first giving a value, at this piece's head; none is
+      known, and the set VER-006 fixes at the base is held meanwhile.

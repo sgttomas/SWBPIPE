@@ -1,3 +1,294 @@
 id: DEL-04-01
 name: Combinations by REQ-018
-needs: []
+code_paths:
+  - product/crates/combinations/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+needs:
+  - from: DEL-03-08
+    condition: >-
+      Case solving (MOD-07) as DEL-03-08 leaves it: no stress part or greatest
+      stress computed in case solving or the solver kernel, departure D-6
+      removed, and every recorded value and support state of the bound set
+      passing PRD/CON-01's comparison through it (DEL-03-08: AC-009, AC-012).
+      This piece is next after DEL-03-08 in case solving's order (section 15,
+      "MOD-07 order: ... > DEL-03-08 > DEL-04-01 > DEL-03-04 ..."), changed
+      "one at a time, each held to CON-01 before the next starts"; it takes
+      combination forming out of that state (CLM-002; REQ-009, REQ-016,
+      AC-010, AC-020).
+  - from: DEL-03-01
+    condition: >-
+      Combinations and proposed cases (MOD-08) as DEL-03-01 leaves it: the
+      combination arithmetic of account row P-14c
+      (`core/loads/load_case_algebra/` at `a47e75ffc9`) moved into one build
+      unit at `product/crates/combinations/`, each file's history reaching its
+      path there, its tests running with the same outcomes (DEL-03-01: AC-001,
+      AC-002, AC-006). This piece is next after DEL-03-01 in MOD-08's order
+      (section 15, "MOD-08 order: DEL-03-01 > DEL-04-01 > DEL-04-02 >
+      DEL-04-03"); it writes the forming of the three kinds there and changes
+      the arithmetic as CLM-003 says, and its history check over that crate
+      reads the history DEL-03-01's move gives (CLM-002, CLM-003; REQ-015,
+      AC-019, VER-010).
+  - from: DEL-03-01
+    condition: >-
+      Departure D-3 as recorded: combinations formed inside case solving
+      (MOD-07), whose build unit depends on the combination arithmetic
+      (MOD-08), recorded with this piece as the one that removes it and
+      honoured by the build-order check; the operand graph and order of row
+      P-13a (`combination_plan.rs`) and the forming of row P-13b
+      (`exact_combinations.rs`) moved with case solving, each file's history
+      reaching its path at `a47e75ffc9` (DEL-03-01: AC-001, AC-010; section
+      13, D-3). This piece removes D-3: it takes the forming out of case
+      solving, moves the operand graph into MOD-08 with its history and
+      deletes D-3 from the record (CLM-001, CLM-003; REQ-009, REQ-015,
+      AC-010, AC-019, VER-008, VER-010).
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case (model and case in; results, outcome and support
+      states out), and the admission check run alone, called through IF-06
+      from outside case solving, giving the refusals a solve makes before
+      forming a stiffness and in its load generation function and none on a
+      model the solve admits (DEL-03-01: AC-003, AC-014). The combinations are
+      formed from cases solved through it; on each fixture of AC-004 and
+      AC-005 neither the solve nor the admission check run alone refuses the
+      model, and forming makes no call into case solving (REQ-001, REQ-009,
+      AC-006, AC-011, VER-003, VER-008).
+  - from: DEL-03-08
+    condition: >-
+      Every stress part of PRD/REQ-044 at both ends of every member and where
+      it is greatest along it, with its place, on the nominal and the reduced
+      section, each added as a kind of result through IF-05 with its
+      declaration, the total longitudinal stress equal to the pressure
+      longitudinal stress and the axial part added (DEL-03-08: AC-002,
+      AC-003, AC-004, AC-007). Rule (c)'s signed stresses and resultants, rule
+      (d)'s totals and the greatest along a member are combined from these on
+      the rule fixtures, and DEL-02-04's combinations of the stress parts are
+      formed from them (REQ-003, REQ-004, REQ-011; AC-002, AC-003, AC-013;
+      VER-002, VER-005).
+  - from: DEL-03-09
+    condition: >-
+      Member forces and moments and support loads given in the member's and
+      the support's own axes as well as the model's, each naming its set of
+      axes (DEL-03-09: AC-007). Rule (a) combines values in the axes in which
+      they are reported, each set on its own; the rule fixtures' inclined
+      member makes member and model axes differ (REQ-002; AC-001, AC-003;
+      VER-001, VER-002; CLM-002, "results in each set of axes").
+  - from: DEL-03-09
+    condition: >-
+      A case that does not solve withholds no other case: every other case
+      the model asks for returns its results and outcome (DEL-03-09: AC-001,
+      AC-003). A combination naming a case that did not solve is not formed
+      and says so, while every other case solves and a combination resting on
+      none of the faults is formed (REQ-006; AC-005, AC-006; VER-003; CLM-002,
+      "one failing case withholding nothing").
+  - from: DEL-03-13
+    condition: >-
+      The cases of every request of kind (d), `op1b_difference_basis` V-1's
+      three twins and V-2's two among them, solved on the exact route, with
+      the check that forms each declared operating-minus-sustained difference
+      from the solved cases itself and compares V-1's and V-2's with the set's
+      expected values (DEL-03-13: REQ-006, AC-005). This piece forms those
+      differences in the product as algebraic sums, replaces that check's
+      forming with its own comparison in the same pull request, reconciles
+      DEL-03-13's scope to it, and lists each other request of kind (d) by
+      name with its outcome (REQ-012, AC-015, VER-006).
+  - from: DEL-03-03
+    condition: >-
+      A hydrostatic test case solved as any case, and a combination not
+      refused for having a test case among its operands, directly or through
+      another combination, the earlier withholding
+      (`COMBINATION_HYDROSTATIC_TEST_WITHHELD`) lifted (DEL-03-03: REQ-006,
+      AC-007; account row P-09d). A combination of each kind with a
+      hydrostatic test case among what it combines is formed by the rules
+      (REQ-007, AC-009, VER-004).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding combinations with what each
+      combines (cases and other combinations), a factor on each and its kind,
+      among the fields section 15 lists for MOD-02 ("combination factors and
+      kinds, envelopes and categories"), each record round-tripping with every
+      field and identity unchanged (DEL-05-01: REQ-002, AC-002, AC-003,
+      AC-004). The forming reads what a combination names, its factors and
+      its kind from these records and supplies no factor; the operations this
+      piece adds write them (REQ-001, REQ-002, REQ-010; AC-001, AC-012).
+      Whether the records can hold a term with no factor is DEL-05-01's and
+      not settled; the checks pass either reading.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations as an extension point: an operation
+      added in a file of its own is declared once, served and applied with no
+      change to the operations already on the list; a batch with one refused
+      operation leaves the model as it was; each change records its author,
+      its request and the origin its values actually have; each operation
+      applies for the person and for the assistant (DEL-05-02: AC-001, AC-003,
+      AC-004, AC-005, AC-008). The operations that create, change and delete a
+      combination that the list lacks are added through it, each keeping that
+      promise, none supplying a factor not given (REQ-010, AC-012, VER-009).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, undo and redo of every operation kind on the one list, a kind
+      added later through IF-08 included, whoever made the change, the
+      model's records after an undo equal to those before the change
+      (DEL-05-03: AC-001, AC-002). Each act of REQ-010 is undone (AC-012,
+      VER-009).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency between the product's
+      build units against the order of section 13, honours a dependency that a
+      recorded departure allows, and fails it once that departure's row is
+      deleted from the record in `execution/PRODUCT_STRUCTURE.md` (DEL-01-03:
+      AC-001, AC-004, AC-007). With D-3 removed from the record the check
+      passes on case solving as this piece leaves it, and fails with a
+      dependency of MOD-07 on MOD-08 planted as a control (REQ-009, AC-010,
+      VER-008).
+  - from: DEL-02-04
+    condition: >-
+      Subject (e), the combinations of the stress parts: algebraic sums, a
+      difference between two cases among them, absolute sums and square roots
+      of the sum of squares, each with its factors, on both sections and at
+      the places of the parts combined, built so that the readings DEL-02-04's
+      REQ-006 lists give different values, each value independent of product
+      code and covered by a criterion of agreement (DEL-02-04: AC-001, AC-006,
+      AC-009, AC-011), merged before this piece (DEL-02-04: AC-015; section 21,
+      DL-14). Each is formed by the product from the set's models solved by
+      the product and compared by PRD/CON-02's rule, the largest taken within
+      each combination, the place of a greatest stress by the criterion the
+      set states for it (REQ-011, AC-013, AC-020, VER-005). DEL-02-04's AC-011
+      still states each set's criterion as its README states it; that it
+      applies PRD/CON-02's rule awaits the reconciliation of DEL-02-04's scope
+      with the PRD.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's other new reference sets (loads, stresses, envelopes,
+      totals), each with its models, values reproduced by its generator and a
+      stated criterion of agreement (DEL-02-04: AC-001, AC-009, AC-011,
+      AC-013). Those solvable at the base commit, the list fixed by running
+      there before the change, still meet their expected values after it, by
+      the criterion CLM-008 gives each value (REQ-013, AC-016, VER-006).
+  - from: DEL-02-03
+    condition: >-
+      The new reference packages for how supports behave, each with its
+      models, a generator that reads no product code, and a criterion of
+      agreement covering every value (DEL-02-03: AC-002, AC-004, AC-007,
+      AC-010). Those solvable at the base commit, the list fixed by running
+      there before the change, still meet their expected values after it, by
+      the criterion CLM-008 gives each value (REQ-013, AC-016, VER-006).
+      DEL-02-03's AC-010 states the criterion each package states; that it
+      applies PRD/CON-02's rule awaits the reconciliation of DEL-02-03's scope
+      with the PRD.
+  - from: DEL-02-02
+    condition: >-
+      The carried package `op1b_difference_basis` in `product/reference/`,
+      whose V-1 and V-2 give independent signed operating-minus-sustained
+      displacements, member forces and support reactions, with its models
+      translated from the captured requests or kept as its own inputs, and
+      the package runner that runs it by its entry point (DEL-02-02: AC-003,
+      AC-005, AC-006, AC-007). V-1's and V-2's differences are read from the
+      combinations the product forms from the solved cases and compared by
+      PRD/CON-02's rule, the largest taken within each, each case's final
+      support states a combination the set admits (REQ-012, AC-015, VER-006).
+      DEL-02-02's AC-007 compares by each set's own criterion; that it applies
+      PRD/CON-02's rule awaits the reconciliation of DEL-02-02's scope with the
+      PRD.
+  - from: DEL-02-02
+    condition: >-
+      The carried packages whose classification names PRD/REQ-018
+      (`w16_exact_combinations`, `rt_a4_combinations`, `exact_difference_basis`,
+      `exact_difference_basis_completed`), the four whose withholding entries
+      TBD-005 lists (`rt_a3_constant_effort`, `rt_a3_nonlinear`,
+      `exact_load_state_generated_interactions`, `w16_exact_combinations`),
+      and every other carried package and benchmark, moved with no expected
+      value or stated criterion changed, run by the package runner by its
+      entry point, each not yet solvable reported with the piece that first
+      makes it solvable (DEL-02-02: AC-003, AC-005, AC-006, AC-007). Each
+      package of CLM-004 meets its expected values, none listed as not yet
+      solvable for want of combination forming, and every package solvable at
+      the base commit still meets them after the change, by the criterion
+      CLM-008 gives each value (REQ-013, AC-016, VER-006). DEL-02-02's AC-007
+      compares by each set's own criterion; that it applies PRD/CON-02's rule
+      awaits the reconciliation of DEL-02-02's scope with the PRD.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, passes one that
+      changes a combination, and runs with no build of the earlier version
+      present (DEL-02-01: AC-007, AC-009, AC-011, AC-013). Every recorded
+      case, solved through case solving as this piece leaves it, passes it
+      with no release (REQ-014, AC-017, VER-007).
+  - from: external:swbpipe-at-a47e75ffc9
+    condition: >-
+      NI-06, the earlier version's code in this repository at commit
+      `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (`a47e75ffc9`). The gate
+      conditions a check covers are read from the codes defined at
+      `core/product_physics/src/exact_combinations.rs:43-71` there (AC-007,
+      VER-004), and the files whose history the moved code must reach are
+      listed there by `git ls-tree` for `combination_plan.rs` and
+      `core/loads/load_case_algebra/` (AC-019, VER-010).
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values for combinations of quantities other than
+      the stress parts (displacements and rotations, member forces and
+      moments, support loads) and for combinations in each set of axes. The
+      accepted decomposition gives them to no piece of work (this scope's
+      TBD-001; DEL-02-04's TBD-001). It does not stop this piece starting. It
+      stops AC-014 and that part of REQ-011 and VER-005, which cannot be
+      examined and are not passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values for a combination with a hydrostatic test
+      case among what it combines. The accepted decomposition gives them to no
+      piece of work (this scope's TBD-002; DEL-02-04's TBD-002). It does not
+      stop this piece starting. It stops the value part of REQ-007 and AC-009
+      for that combination (VER-004), which is not passed until it is settled;
+      that the combination is formed by the rules is examined now.
+  - from: unknown
+    gating: false
+    condition: >-
+      Forming, after a solve, every combination the model asks for, through
+      IF-07, on the path by which results reach the person, and in the
+      command-line runner and DEL-02-02's package runner, once D-3 is removed
+      and case solving no longer forms them. The accepted decomposition gives
+      that call to no piece of work: no piece of PKG-04 lands in the
+      application core (MOD-19), and no piece is given the runners' change
+      (this scope's TBD-003). It does not stop this piece starting. It stops
+      AC-018 (VER-011), which cannot be examined and is not passed until it is
+      settled; meanwhile VER-006 forms each package's combinations through
+      IF-07 from the cases the package's entry point solved, and says so.
+  - from: unknown
+    gating: false
+    condition: >-
+      Which piece takes out the gates' expectations held by four carried
+      packages (`rt_a3_constant_effort`'s CE-2 combinations expected withheld
+      as `CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE`, `rt_a3_nonlinear`'s
+      `NONLINEAR_COMBINATION_REQUIRES_SOLVE` withholding,
+      `exact_load_state_generated_interactions`' combinations "expected to be
+      withheld whole", `w16_exact_combinations`' factor sets admitted or not
+      by its unit factor-sum rule), on which the classification and DL-15
+      with the account disagree. The owner settles it (this scope's TBD-005);
+      no piece of work is given it. It does not stop this piece starting.
+      REQ-013 and AC-016 (VER-006) are not passed while any of those entries
+      met at the base commit is not met at the head, the entries are listed
+      by name in the pull request and no expected value is changed, and this
+      piece's pull request does not merge until the owner settles it.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02's last paragraph requires of a carried
+      reference when the solver first can give its values (each reference's
+      largest use of the rule reported; each result and final combination of
+      support states the paragraph names brought to the owner with the
+      cause), for the references whose values this piece first lets the
+      product give (`exact_difference_basis`,
+      `exact_difference_basis_completed` and any other package of CLM-004
+      first runnable here), and whether the certificate number types of
+      account row P-14c are machinery measured as they go. The accepted
+      decomposition does not say which piece makes it or how; the
+      decomposition's coming follow-up, for the owner to approve, is expected
+      to give it to a piece (this scope's TBD-006). It does not stop this
+      piece starting. It stops AC-022 and its part of VER-011, which cannot be
+      examined and are not passed until it is settled.
