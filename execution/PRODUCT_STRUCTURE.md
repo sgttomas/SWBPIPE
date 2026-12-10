@@ -117,7 +117,7 @@ Outside the product, and belonging to no part:
 | `product/reference/translator/` | The translator that turns each captured request into a model in the rebuilt format (DEL-02-01). A piece of work that changes the form of the model's records updates it. |
 | `product/runner/` | The command-line runner, the tool that runs the reference packages and the comparison with the earlier version's recorded results (DEL-03-01 moves it with the solver; account row P-19a). |
 | `product/checks/` | The checks of the working environment (the pieces of work of PKG-01). |
-| `product/checks/real-window/` | The real-window test runner and its scripted client (DEL-01-04). Each capability's step file is under `steps/` there, written by the piece of work that adds the capability. |
+| `product/checks/real-window/` | The real-window test runner and its scripted client (DEL-01-04). Each capability's step files are under `steps/` there, in a folder named for the piece of work that adds the capability and writes them (`steps/DEL-nn-nn/`), so that a change to a step file is traced to its piece. |
 | `product/docs/user-guide/` | The user guide (DEL-12-02). |
 | `product/docs/theory/` | The notes on the theory (DEL-12-03). |
 
