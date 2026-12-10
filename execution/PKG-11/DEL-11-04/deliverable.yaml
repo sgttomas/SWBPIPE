@@ -100,14 +100,13 @@ needs:
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built, reads what the window draws with its labels and
-      acts on the window's controls as the person, and its scripted client,
-      which calls SWBPIPE's tools as a harness would with no harness and no
-      provider key (DEL-01-04: AC-001 to AC-004). This piece's real-window
+      acts on the window's controls as the person, runs the step files a piece adds in a folder of its own,
+      `steps/DEL-nn-nn/`, without that piece writing any other file of the
+      runner, and its scripted client, which calls SWBPIPE's tools as a
+      harness would with no harness and no provider key (DEL-01-04: REQ-002,
+      AC-001 to AC-004). This piece's real-window
       steps, in its own folder `product/checks/real-window/steps/DEL-11-04/`,
-      run through it (this piece's OUT-001; VER-001 to VER-005, VER-007,
-      VER-008, VER-011). DEL-01-04's criteria have the runner run a step file
-      added "under `steps/`" (its AC-002) and do not say that it runs the step
-      files kept in a piece's own folder below it.
+      run through it (this piece's OUT-001; VER-001 to VER-005, VER-007, VER-008, VER-011).
   - from: DEL-11-03
     gating: false
     condition: >-
@@ -170,3 +169,40 @@ needs:
       VER-001 (sending a request), AC-005 and VER-005 (Stop, which also waits
       on TBD-002) and the Stop run of AC-007 and VER-007, which cannot be
       examined and are not passed until it is settled.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: every record of every kind with an
+      identity, unique within its model, and labels apart from it, a node's
+      and a support's number, name and tag among them, renaming leaving the
+      identity and every reference to it unchanged, and every label
+      round-tripping unchanged (DEL-05-01: AC-003, AC-004, AC-005). The
+      panel names each thing the assistant changed by the labels the person
+      gave it, on a model whose labels the step generates unlike any
+      identity SWBPIPE assigns, and an entry naming a thing by its identity
+      or by another label fails (this piece's REQ-002, AC-002, VER-002); the
+      need above on DEL-05-01 covers the assistant's mark only.
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, in the units part
+      (MOD-01): every quantity carries its unit, and SI and US customary
+      units are converted one to the other (section 13, MOD-01: "Carries a
+      unit on every quantity and converts between SI and US customary";
+      section 14, IF-01, defined by DEL-03-01). The scripted client sends a
+      changed length in SI units, the person works in US customary units for
+      lengths, and the panel must show the new value in the person's units,
+      the whole number of feet or inches expected (this piece's REQ-002,
+      AC-002, VER-002). Written from the decomposition's words; provider's
+      scope authored in the next pull request.
+  - from: DEL-10-08
+    condition: >-
+      The model entry forms of account row P-54 for units, `project-units/`
+      and `display-units/` at `a47e75ffc9`, carried into the window by
+      DEL-10-08 (its TBD-003 names them among the seven folders that are its
+      own, and its AC-010 requires their files carried with their history),
+      each change made through a surface it carries applied when the person
+      commits it, and each surface showing values with their units
+      (DEL-10-08: AC-001, AC-004, AC-010). AC-002 and VER-002 run on a model
+      "whose person works in US customary units for lengths through the
+      window", the scripted client sending SI units, and the panel must show
+      each changed value in the person's units (this piece's REQ-002,
+      AC-002, VER-002).

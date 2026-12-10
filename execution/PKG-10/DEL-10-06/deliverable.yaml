@@ -30,17 +30,17 @@ needs:
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built and in the change check, compares the value shown
-      with its label against the step's, and acts on the window's own controls
-      as the person, and its scripted client, which calls SWBPIPE's tools with
-      no harness and no provider key (DEL-01-04: AC-001 to AC-004). This
-      piece's step files, in its own folder
+      with its label against the step's, acts on the window's own controls
+      as the person, runs the step files a piece adds in a folder of its own,
+      `steps/DEL-nn-nn/`, without that piece writing any other file of the
+      runner, and its scripted client, which calls SWBPIPE's tools with no
+      harness and no provider key (DEL-01-04: REQ-002, AC-001 to AC-004).
+      This piece's step files, in its own folder
       `product/checks/real-window/steps/DEL-10-06/` (OUT-001), and the
       real-window half of its shell test are run by it, finding panels and
       controls by what the window draws; in VER-005 the scripted client
       changes the cantilever's force once before the solve is requested (this
-      piece's AC-005, VER-001 to VER-005). DEL-01-04's criteria have the
-      runner run a step file added "under `steps/`" (its AC-002) and do not
-      say that it runs the step files kept in a piece's own folder below it.
+      piece's AC-005, VER-001 to VER-005).
   - from: DEL-11-01
     gating: false
     condition: >-
@@ -62,3 +62,33 @@ needs:
       of P-53 in MOD-25, it passes with no import of them from MOD-23 or
       MOD-24 and no departure added for one (this piece's REQ-004, AC-006,
       VER-006).
+  - from: DEL-10-02
+    gating: false
+    when: Examining AC-001, once DEL-10-02 has landed
+    condition: >-
+      The layout table in the real window, in which the person types a run
+      row by row and each entered row puts in the model the native side
+      holds an element of its kind joining the node before to that row's
+      node, at the position of the node before plus the offset (DEL-10-02:
+      AC-001, AC-002). This piece's VER-001 types a run of two rows and then
+      a third into the layout table and checks after each that the view
+      shows the elements typed so far; it "can be run once DEL-10-02 and
+      DEL-10-03 have landed" (VER-001; CLM-003). DEL-10-02 rests on this
+      piece for the shell its real-window checks run in, and this piece
+      rests on DEL-10-02 for the layout table AC-001 types into, so the
+      query reports the two as a cycle; neither stops the other starting.
+  - from: DEL-10-03
+    gating: false
+    when: Examining AC-001, once DEL-10-03 has landed
+    condition: >-
+      The carried 3D view in the real window, drawing every record of the
+      model at its place with its kind's symbol, and drawing a change made
+      in the layout table with no further act by the person (DEL-10-03:
+      AC-003, AC-004). This piece's VER-001 checks, after each row typed,
+      that the view's elements equal in number and end positions the rows
+      typed so far and fall inside the view's drawn area on screen; it "can
+      be run once DEL-10-02 and DEL-10-03 have landed" (VER-001; CLM-003).
+      DEL-10-03 rests on this piece for the shell its real-window checks run
+      in, and this piece rests on DEL-10-03 for the view AC-001 reads, so
+      the query reports the two as a cycle; neither stops the other
+      starting.

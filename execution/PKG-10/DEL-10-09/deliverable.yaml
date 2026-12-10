@@ -102,21 +102,22 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check (DEL-01-04: AC-001, AC-002,
-      AC-004). This piece's real-window step, in its own folder
+      application as built and in the change check, including the step files
+      a piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
+      piece writing any other file of the runner (DEL-01-04: REQ-002,
+      AC-001, AC-002, AC-004). This piece's real-window step, in its own folder
       `product/checks/real-window/steps/DEL-10-09/` (OUT-004), is run by it
-      (this piece's AC-010, VER-012). It does not stop this piece starting; it
-      stops AC-010. DEL-01-04's criteria have the runner run a step file added
-      "under `steps/`" (its AC-002) and do not say that it runs the step files
-      kept in a piece's own folder below it.
+      (this piece's AC-010, VER-012). It does not stop this piece starting; it stops AC-010.
   - from: DEL-01-01
     condition: >-
       The hosted check `harness`, building every build unit of the new
       structure and running each unit's tests on every change, a job it
       waits on failing it when that job fails (DEL-01-01: AC-002, AC-006,
-      AC-007). The check that nothing in the new structure is built for the
-      browser and that the window loads no browser engine runs in `harness`
-      on every change (this piece's OUT-004, REQ-009, AC-008, VER-010).
+      AC-007). The check that no code of the product's native parts, and none of the
+      code of the earlier version's browser builds, is built for the
+      browser, and that the window loads no browser copy of the core, runs
+      in `harness` on every change (this piece's OUT-004, REQ-009, AC-008,
+      VER-010).
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
       This repository at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`

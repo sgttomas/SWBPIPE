@@ -84,8 +84,8 @@ needs:
       The change check's selection of the tests a change bears on: a change
       touching a part runs that part's tests and `harness` is red when a
       selected test fails (DEL-01-02: AC-001, AC-002). This piece's cheap
-      checks, the bundle's minimum and architecture (VER-001) and its
-      run-time exceptions against the regression check's list (VER-008),
+      checks, the bundle's minimum and architecture (VER-001) and the whole set of entitlements it carries, run-time exceptions among
+      them, against the regression check's list (VER-008),
       must run on every later change they bear on, a planted change to the
       packaging configuration among them (this piece's AC-001, AC-008,
       praxeology). VER-001 also requires them selected by a planted change
@@ -105,9 +105,10 @@ needs:
     gating: false
     condition: >-
       NI-10, the signing and notarization credentials, held by the owner and
-      never in Git (section 7), and the owner's acts of signing and
-      notarizing a build of this piece's reviewed head with them through this
-      piece's configuration (`docs/PRD.md` §9; this piece's CLM-006). The
+      never in Git (section 7), and the owner's acts of signing and notarizing a build with them through
+      this piece's configuration, the pull request recording which build
+      the owner signed (`docs/PRD.md` §9; this piece's CLM-006); no
+      criterion rests on a commit recorded in the bundle. The
       owner's signed build is what AC-002, AC-003, AC-004 and VER-008's
       reviewer reading examine; this piece holds no credential (REQ-004,
       AC-005). It does not stop this piece starting; it stops AC-002 to

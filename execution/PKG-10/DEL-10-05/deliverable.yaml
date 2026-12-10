@@ -11,8 +11,9 @@ needs:
       through it (section 14; DEL-10-06: AC-002, AC-003). The forms for cases
       and loads are added through it, and the check finds no file of the
       shell at the base commit modified or deleted except one whose history
-      reaches the five form folders this piece carries, with DEL-10-06's
-      shell test passing unchanged (this piece's REQ-014, AC-013, VER-013).
+      reaches one of the folders of account row P-54, whichever piece the
+      division of that row gives it to, with DEL-10-06's shell test passing
+      unchanged (this piece's REQ-014, AC-013, VER-013).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model, with each edit sent across
@@ -87,13 +88,13 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, and its scripted client
-      (DEL-01-04: AC-001 to AC-004). This piece's step files, in its own
+      application as built and in the change check, including the step files a piece adds in a folder
+      of its own, `steps/DEL-nn-nn/`, without that piece writing any other
+      file of the runner, and its scripted client (DEL-01-04: REQ-002,
+      AC-001 to AC-004). This piece's step files, in its own
       folder `product/checks/real-window/steps/DEL-10-05/`, are run by it, and
       the model is read through IF-22's view or the scripted client (this
-      piece's OUT-002, VER-001 to VER-012). DEL-01-04's criteria have the
-      runner run a step file added "under `steps/`" (its AC-002) and do not
-      say that it runs the step files kept in a piece's own folder below it.
+      piece's OUT-002, VER-001 to VER-012).
   - from: unknown
     gating: false
     condition: >-
@@ -104,3 +105,76 @@ needs:
       lands in no part of the window (this scope's TBD-002). It does not stop
       this piece starting. It stops REQ-011, AC-016 and VER-016, which cannot
       be examined and are not passed meanwhile.
+  - from: DEL-03-03
+    condition: >-
+      The operations DEL-03-03 adds through the one list of operations
+      (section 15: "MOD-09 adds (through IF-08)"), by which, for each case,
+      the person sets the operating condition it is solved with, its
+      pressure and contents, how each spring support behaves (as designed,
+      locked or left out) and whether friction acts, each set for the case
+      and changeable for any individual support in it, a hydrostatic test
+      case being one such case (`Deliverables.csv`, DEL-03-03). These forms
+      offer those operations: a load case taking each of two operating
+      conditions (this piece's AC-001, VER-001), a hydrostatic test case
+      with its own pressure and the contents of the condition it selects
+      (AC-002, VER-002), and support behaviour and friction per case and per
+      support (AC-007, VER-007). Written from the decomposition's words;
+      provider's scope authored in the next pull request.
+  - from: DEL-03-05
+    condition: >-
+      The operations DEL-03-05 adds through the one list of operations
+      (section 15: "MOD-09 adds (through IF-08)") for a case marked for
+      snubbers, in which a snubber resists only the occasional loads of the
+      case (`Deliverables.csv`, DEL-03-05). These forms offer marking a case
+      for snubbers and saying which occasional loads a snubber resists (this
+      piece's AC-008, VER-008). Written from the decomposition's words;
+      provider's scope authored in the next pull request.
+  - from: DEL-03-07
+    condition: >-
+      The operations DEL-03-07 adds through the one list of operations
+      (section 15: "MOD-09 adds (through IF-08)") for the loads it
+      completes: wind varying with elevation as the person enters it, and
+      lining and coating adding to the weight (`Deliverables.csv`,
+      DEL-03-07). These forms offer them among the loads of PRD/REQ-010,
+      with wind entered at more than one elevation (this piece's REQ-001
+      (b), AC-002, VER-002). Written from the decomposition's words;
+      provider's scope authored in the next pull request.
+  - from: DEL-04-01
+    condition: >-
+      The operations DEL-04-01 adds through the one list of operations
+      (section 15: "MOD-09 adds (through IF-08)") by which the person forms
+      combinations with a factor on each thing combined, by algebraic sum,
+      absolute sum or square root of the sum of squares, from cases and
+      other combinations (`Deliverables.csv`, DEL-04-01; section 14, IF-07).
+      These forms offer combinations of each of the three kinds with the
+      operands and factors the person gives, one taking another combination
+      (this piece's AC-003, VER-003). Written from the decomposition's
+      words; provider's scope authored in the next pull request.
+  - from: DEL-04-03
+    condition: >-
+      The operation DEL-04-03 adds through the one list of operations
+      (section 15: "MOD-09 adds (through IF-08)") by which each case and
+      combination carries the category the person gives it
+      (`Deliverables.csv`, DEL-04-03). These forms offer it, with each of
+      the five categories offered and a name of the person's own (this
+      piece's AC-005, VER-005); the need above on DEL-04-03 covers the
+      proposals only. Written from the decomposition's words; provider's
+      scope authored in the next pull request.
+  - from: unknown
+    gating: false
+    condition: >-
+      Carrying into the window the two controls of account row P-54 that
+      enter what this piece's description names but sit in folders the
+      account divides between no pieces of work: the switch for the
+      pressure's lengthening of the pipe (`model-settings/` at
+      `a47e75ffc9`) and the entry of a component's weight
+      (`component-creation/`). This scope's CLM-001 states that which of
+      DEL-10-05 and DEL-10-08 carries each folder of the row, and each of
+      these two controls, is undecided, and neither claims nor disclaims
+      them (DEL-10-08's TBD-003 states the same division as open); the
+      accepted decomposition gives the division to no piece of work. It
+      does not stop this piece starting. It stops the parts of AC-002 and
+      VER-002 that enter the pressure's lengthening of the pipe and a
+      component's weight in the real window, until whichever piece the
+      division names has carried them; if it names this piece, nothing
+      waits.

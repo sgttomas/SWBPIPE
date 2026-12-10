@@ -40,9 +40,10 @@ needs:
       AC-018). A case holds a force and a moment put together. The checks
       take the fields of each new case and point-load record from that
       definition: VER-002 finds each holding the value typed, or none, or a
-      default the definition gives; VER-001 takes from it the population of
-      record fields whose setting field of the entry must open with no value,
-      a record field with no field of the entry failing by name; and VER-003
+      default the definition gives; VER-001 takes from it the population of record fields whose setting
+      field of the entry must open with no value or with a value the window
+      draws as a default, never with one drawn as though entered, a record
+      field with no field of the entry failing by name; and VER-003
       leaves each such field untouched in turn (this piece's REQ-002,
       REQ-003, REQ-004, AC-001 to AC-004, VER-001, VER-002, VER-003).
   - from: DEL-05-01
@@ -77,9 +78,23 @@ needs:
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built, on macOS, in the change check, reporting each step
-      run and passed (DEL-01-04: AC-001, AC-002, AC-004). This piece's step
+      run and passed, including the step files a piece adds in a folder of
+      its own, `steps/DEL-nn-nn/`, without that piece writing any other file
+      of the runner (DEL-01-04: REQ-002, AC-001, AC-002, AC-004). This piece's step
       files, in its own folder `product/checks/real-window/steps/DEL-10-10/`,
       are run by it (this piece's REQ-006, AC-007, VER-001 to VER-003,
-      VER-005). DEL-01-04's criteria have the runner run a step file added
-      "under `steps/`" (its AC-002) and do not say that it runs the step files
-      kept in a piece's own folder below it.
+      VER-005).
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, in the units part
+      (MOD-01): every quantity carries its unit, and SI and US customary
+      units are converted one to the other (section 13, MOD-01: "Carries a
+      unit on every quantity and converts between SI and US customary";
+      section 14, IF-01, defined by DEL-03-01). In AC-001 each force is
+      typed in pounds-force and the moment in kilonewton-metres, and each
+      component, read with the unit it is held in, must equal the number
+      typed in the unit typed, or, where it is held in another unit, the
+      number IF-01's conversions give for the typed quantity in that unit;
+      VER-002 compares by those conversions (this piece's REQ-003, AC-001,
+      VER-002). Written from the decomposition's words; provider's scope
+      authored in the next pull request.
