@@ -62,10 +62,15 @@ needs:
       runs each by its entry point (DEL-02-02 OUT-001 to OUT-003, AC-005,
       AC-006, AC-007). This piece's REQ-005, AC-003, AC-004 and VER-002 run
       them, the nine packages on their requests of the four kinds and every
-      package solvable at the base commit before and after the change. This
-      piece judges them by PRD/CON-02's rule; DEL-02-02's AC-007 compares "by
-      its criterion, as its reference set states it", and does not yet promise
-      PRD/CON-02's rule.
+      package solvable at the base commit before and after the change. Every
+      expected value of a solved result they give is held after the change: a
+      value met at the base commit and missed after fails, and one missed at
+      both is reported by name as an inherited miss, unmet and not counted as
+      this piece's regression (AC-004, VER-002); the expectations of a refusal
+      this scope's CLM-008 does not hold are listed for the owner, and every
+      other entry is held. This piece judges them by PRD/CON-02's rule;
+      DEL-02-02's AC-007 compares "by its criterion, as its reference set
+      states it", and does not yet promise PRD/CON-02's rule.
   - from: DEL-02-02
     condition: >-
       `op1b_difference_basis`' V-1 and V-2, carried: independent signed
@@ -78,10 +83,39 @@ needs:
   - from: DEL-02-02
     condition: >-
       `rt_g5_s2_conditions`, carried, with its mechanics models and its
-      mechanics values for the temperature, added-weight and wind-exposure
-      uses of a condition (DEL-02-02 OUT-001, AC-001, AC-003). This piece's
-      REQ-002, AC-002 and VER-003 solve each use alone on the exact route
-      against those values, and again with the use removed as a control.
+      mechanics values for the temperature, added-weight and wind-exposure uses
+      of a condition (DEL-02-02 OUT-001, AC-001, AC-003). This piece's REQ-002,
+      AC-002 and VER-003 solve each use alone on the exact route and compare it
+      with those values by PRD/CON-02's rule.
+  - from: DEL-02-02
+    gating: false
+    condition: >-
+      In the carried `rt_g5_s2_conditions`, each use's reference case showing
+      that use as PRD/CON-02's sentence on a reference showing a physical
+      effect says, read by the reviewer from the reference's own derivation of
+      the case (this scope's AC-002, VER-003). DEL-02-02 carries the package's
+      values unchanged (its AC-003) and does not promise this of them. It does
+      not stop this piece starting; a use whose case does not show it is named,
+      and AC-002 is not passed for that use.
+  - from: DEL-02-02
+    condition: >-
+      The carried expectations of a refusal in the packages this piece runs,
+      unchanged from `a47e75ffc9` (DEL-02-02: AC-001, AC-003):
+      `skew_restraints`' `negatives` (fourteen codes) and
+      `rt_g5_s2_conditions`' `refused_*` rows of its `temperature_differences`.
+      This piece's REQ-015, AC-013 and VER-013 solve each input of an
+      expectation this scope's CLM-008 holds (`SUPPORT_DIRECTION_INVALID`,
+      `SUPPORT_DIRECTION_ZERO`, `SUPPORT_DIRECTION_NODE_UNCONNECTED`,
+      `OPERATING_CONDITION_QUANTITY_INVALID`) and require it refused by its
+      code; those CLM-008 does not hold, their refusal removed by the PRD
+      (`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`,
+      `SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`,
+      `SUPPORT_DIRECTION_RECORD_UNSUPPORTED` for an anchor, a guide or a
+      nonlinear member, `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
+      `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED`,
+      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED`), are listed for the
+      owner with the clause that removes each; those it lists as open wait on
+      TBD-003.
   - from: DEL-10-09
     gating: false
     when: Where DEL-10-09's comparison of the condition preview exists at this piece's base commit.
@@ -105,29 +139,47 @@ needs:
       PRD/CON-02's rule of agreement with an expected value for a solved
       result, with its clauses on the final states of supports that can change
       state and on a load given as a range, the criteria it keeps of a
-      reference (a displacement imposed at a support among them), and the
-      factor it names for showing a physical effect. AC-002 to AC-005 judge
-      agreement by it; this scope copies none of its numbers.
+      reference (a displacement imposed at a support among them), its sentence
+      on a reference showing a physical effect, and its words "where they bear
+      on a requirement here", by which CLM-008 sorts the carried expectations
+      of a refusal. AC-002 to AC-005 judge agreement by it; this scope copies
+      none of its numbers.
   - from: unknown
     gating: false
     condition: >-
       The measurement PRD/CON-02's last paragraph requires before any of the
       machinery PRD/CON-03 excludes is taken out, over every carried reference
-      the solver can then solve, the packages of the requests of the four
-      kinds among them, with what that paragraph names brought to the owner
-      (this scope's TBD-001). The accepted decomposition does not say which
-      piece makes it or how; the decomposition's coming follow-up, which the
-      owner has still to approve, is expected to give it to a piece. This
+      the solver can then solve, the packages of the requests of the four kinds
+      among them, with what that paragraph names brought to the owner (this
+      scope's TBD-001). The accepted decomposition does not say which piece
+      makes it or how; a follow-up to it, which the owner approves, will. This
       piece does not make it. It does not stop this piece starting. It stops
-      REQ-014, AC-012 and VER-012, which are not passed until it is settled.
+      REQ-014, AC-012 and VER-012, which are not passed until it is settled;
+      and AC-003's report of a missed value for what that paragraph brings to
+      the owner, and whether an inherited miss AC-004 reports stops this piece,
+      wait on it.
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its
-      expected value under PRD/CON-02's rule, for the carried and new
-      references (this scope's TBD-002). The accepted decomposition gives it
-      to no piece of work; the decomposition's coming follow-up, which the
-      owner has still to approve, is expected to give it to a piece. It does
-      not stop this piece starting. It stops the comparison VER-002, VER-003
-      and VER-004 run, and with it AC-002, AC-003, AC-004 and AC-005, which
-      are not passed meanwhile; PRD/CON-02 stands as the criterion.
+      The one comparison by which a solved result is compared with its expected
+      value under PRD/CON-02's rule, for the carried and new references (this
+      scope's TBD-002). The accepted decomposition gives it to no piece of
+      work; it is settled when a follow-up to the decomposition, which the
+      owner approves, gives it to one. It does not stop this piece starting. It
+      stops the comparison VER-002, VER-003 and VER-004 run, and with it
+      AC-002, AC-003, AC-004 and AC-005, which are not passed meanwhile;
+      PRD/CON-02 stands as the criterion.
+  - from: unknown
+    gating: false
+    condition: >-
+      A decision whether the PRD removes the refusals this scope's CLM-008
+      lists as open: an inclined direction on an inferred family or on a record
+      restraining two degrees of freedom, an inclined rotational restraint, a
+      direction outside the range the earlier version's arithmetic took, a
+      redundant constraint, a reaction or a formation leaving the range of the
+      number type, and a temperature outside the range its resolution took.
+      PRD/REQ-020, PRD/REQ-012 and PRD/CON-09 bear on them and do not say, and
+      no accepted decision does (this scope's TBD-003); the owner decides,
+      through Agent 0, and the decision is recorded in the decomposition or the
+      PRD. It does not stop this piece starting. It stops AC-013's part on
+      those expectations and VER-013's, which are not passed meanwhile.

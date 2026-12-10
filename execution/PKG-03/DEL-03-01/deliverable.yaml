@@ -48,10 +48,11 @@ needs:
       part's own permissions to every call the solver kernel's code and the
       load records' code make (DEL-01-03 AC-006). This piece's AC-009 has
       DEL-01-03's checks pass on the moved units, and VER-010 runs the
-      source-level check on the interim unit. Which of the moved code is the
-      kernel's and which the load records' is given to no piece of work (this
-      scope's TBD-002, and the need on `unknown` below); until it is, that
-      part of AC-009 is not passed.
+      source-level check on the interim unit. Which of the unit's code is the
+      kernel's and which the load records' is what this scope's CLM-005
+      states from section 13's "Built from" column and the account's
+      locations: the kernel's is what MOD-03 is built from (P-01a, P-02 to
+      P-05), the load records' is P-14a's (`core/loads/primitive_loads/`).
   - from: DEL-02-01
     condition: >-
       The capture and its inventory: every request the earlier version's
@@ -83,9 +84,14 @@ needs:
       each by its entry point against the solver's parts in the new structure
       (DEL-02-02 OUT-001 to OUT-003, AC-001, AC-005, AC-006, AC-007). This
       piece's REQ-004, AC-005 and VER-005 run each package and benchmark of
-      the set fixed before the move by its entry point against the moved parts,
-      and AC-008 runs the three benchmark crates the moved runner stays bound
-      to. This piece compares by PRD/CON-02's rule, with a reference's own
+      the set fixed before the move by its entry point against the moved parts
+      and compare every expected value of a solved result, not only those met
+      at `a47e75ffc9`, a value missed at both being reported by name as an
+      inherited miss; and AC-008 runs the three benchmark suites the moved
+      runner stays bound to. The move removes no behaviour, so this piece
+      names no carried entry as not held, and every entry is held except one
+      a reference as carried says asserts no accuracy (REQ-004, AC-005). This piece
+      compares by PRD/CON-02's rule, with a reference's own
       criterion only where PRD/CON-02 keeps it; DEL-02-02's AC-007 compares
       "by its criterion, as its reference set states it", and does not yet
       promise PRD/CON-02's rule. The reference packages are moved before any
@@ -98,9 +104,10 @@ needs:
       with the earlier version solves or runs the earlier side in a separate
       clone at that commit (praxeology): the history and content of every
       moved file (VER-001), result bytes at the solve entry (VER-003), the
-      moved tests' names and outcomes (VER-006), the runner's benchmark results
-      (VER-008), the units' conversions (VER-012) and the check run alone
-      (VER-014).
+      comparison of every expected value made there as well as at the head
+      (VER-005), the moved tests' names and outcomes (VER-006), the results of
+      each benchmark suite by the command that runs it there (VER-008), the
+      units' conversions (VER-012) and the check run alone (VER-014).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose
@@ -132,21 +139,12 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Stating, for the interim unit holding the solver kernel and the load
-      records, which of its code is the kernel's and which the load records',
-      so that DEL-01-03's source-level check can apply each part's own
-      permissions. The accepted decomposition gives this act to no piece of
-      work (this scope's TBD-002; DEL-01-03's TBD-001). It does not stop this
-      piece starting. It stops AC-009's part that has DEL-01-03's checks pass
-      on the interim unit, and VER-010's run of the source-level check on it,
-      which are not passed until it is settled.
-  - from: unknown
-    gating: false
-    condition: >-
       The one comparison by which a solved result is compared with its
       expected value under PRD/CON-02's rule (this scope's TBD-003). The
-      accepted decomposition gives it to no piece of work; the decomposition's
-      coming follow-up, which the owner has still to approve, is expected to
-      give it to a piece. It does not stop this piece starting. It stops the
-      comparison program VER-005 runs, and with it AC-005, which is not passed
-      meanwhile; PRD/CON-02 stands as the criterion.
+      accepted decomposition gives it to no piece of work; it is settled when
+      a follow-up to the decomposition, which the owner approves, gives it to
+      one. It does not stop this piece starting. It stops the comparison program VER-005
+      runs, and with it AC-005, which is not passed meanwhile; PRD/CON-02
+      stands as the criterion. AC-005 also leaves to TBD-003 whether a value
+      missed both at `a47e75ffc9` and after the move, an inherited miss,
+      stops this piece.

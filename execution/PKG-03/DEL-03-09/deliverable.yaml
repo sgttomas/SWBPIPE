@@ -52,17 +52,29 @@ needs:
       (REQ-011, AC-014, VER-013).
   - from: DEL-03-01
     condition: >-
-      IF-06, solve a case, as DEL-03-01 defines it: model and case in;
-      results, outcome and support states out; and the admission check run
-      alone, which gives every refusal the solve makes before forming a
-      stiffness and in its load generation function and refuses nothing the
-      solve admits, a refusal being what a solve decides from the model and its
-      cases before it solves (section 14, IF-06; DEL-03-01: AC-003, AC-014).
-      This piece's outcomes are those of the cases the admission check admits;
-      a case it refuses is given no result and is not shown as solved, and
-      withholds no other case (REQ-001, REQ-002; AC-003, VER-002), and each
-      finding of REQ-003's population is sorted as a refusal or an outcome
-      against that definition (AC-004, VER-003).
+      IF-06, solve a case, as DEL-03-01 defines it: model and case in; results,
+      outcome and support states out; and the admission check run alone, which
+      gives every refusal the solve makes before forming a stiffness and in its
+      load generation function and refuses nothing the solve admits, a refusal
+      being what a solve decides from the model and its cases before it solves
+      (section 14, IF-06; DEL-03-01: AC-003, AC-014). This piece's outcomes are
+      those of the cases the admission check admits; a case it refuses is given
+      no result and is not shown as solved, and withholds no other case
+      (REQ-001, REQ-002; AC-003, VER-002), and each finding of REQ-003's
+      population is sorted as a refusal or an outcome against that definition
+      (AC-004, VER-003).
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check run alone, as DEL-03-01 moves and publishes it:
+      called from outside case solving, without solving, it gives every refusal
+      the solve makes before forming a stiffness and in its load generation
+      function, by code, and refuses nothing the solve admits (section 14,
+      IF-06; DEL-03-01: REQ-012, AC-014). This piece moves the translation of
+      load findings into case solving, and its REQ-014, AC-017 and VER-016 hold
+      the check run alone to that through the move: on a model with a case
+      whose load the load records refuse, it gives the same refusals as the
+      solve, by code and by the case and item each names, and on every recorded
+      case of the bound set it refuses nothing.
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration
@@ -96,20 +108,35 @@ needs:
       the base and at the head, with no result released, every recorded case
       ending solved or solved with a named warning (REQ-010, AC-012, VER-011);
       the support states are compared with the recorded states (AC-006,
-      VER-006), and values in the member's axes and support loads carried into
-      a support's own axes with the recorded values (AC-007, VER-007).
+      VER-006), and members' end forces and moments in both sets of axes, and
+      support loads in the model's axes and carried into a support's own axes,
+      with the recorded values (AC-007, VER-007).
   - from: DEL-02-01
     gating: false
     condition: >-
       In the record, for every kind of support whose declared own axes differ
-      from the model's, a recorded model holding that kind, with a member
-      inclined to every model axis and a support of that kind whose own axes
-      differ from the model's by a rotation that is not its own transpose
-      (this scope's AC-007 and VER-007, which search the whole record for one).
-      DEL-02-01 records what the earlier version's tests captured, and its
-      scope does not require the record to hold such a model for each kind. It
-      does not stop this piece starting; for a kind the record holds in no such
-      model AC-007 is not examinable and not passed.
+      from the model's, a recorded model holding that kind with a support of
+      that kind whose own axes differ from the model's by a rotation that is
+      not its own transpose (this scope's AC-007 and VER-007, which search the
+      whole record for one). DEL-02-01 records what the earlier version's tests
+      captured, and its scope does not require the record to hold such a model
+      for each kind. It does not stop this piece starting; for a kind the
+      record holds in no such model, AC-007's support part is not examinable
+      and not passed.
+  - from: DEL-02-01
+    gating: false
+    condition: >-
+      In the record, members' end forces and moments in both sets of axes, the
+      model's and the member's, each identified by its axes (DEL-02-01:
+      REQ-005, which records each force and moment the earlier version gave
+      with its axes), and at least one recorded member whose recorded
+      model-axes and member-axes values differ in every component, so that a
+      swapped label, a transposed rotation or an unrotated value fails (this
+      scope's AC-007 and VER-007). DEL-02-01's scope records what the earlier
+      version gave and does not require it to have given both sets, or such a
+      member. It does not stop this piece starting; if the record holds no such
+      member, AC-007's member part is reported not examinable and is not
+      passed, and a value of a set the record does not hold is not compared.
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -119,15 +146,35 @@ needs:
       them, keeping their own inputs, and the package runner that runs each by
       its entry point against the solver's parts in the new structure
       (DEL-02-02: AC-001, AC-003, AC-005, AC-006, AC-007). The list runnable at
-      the base is fixed before the change and each meets its expected values
-      at the head by PRD/CON-02's rule, or by its reference's own criterion
-      where that rule leaves it so (REQ-010, AC-013, VER-012); a package of at
-      least two cases has two failing cases added and its cases still meet
-      their values (REQ-002, AC-003, VER-002); a package's final support states
-      are compared by PRD/CON-02's sentence on final states (AC-006, VER-006).
-      DEL-02-02's runner, written before the PRD stated its rule, compares by
-      each set's own criterion (AC-007); the comparison under PRD/CON-02 is
-      TBD-002's.
+      the base is fixed before the change, and every expected value of a solved
+      result each gives that bears on a requirement here is compared at the
+      head by PRD/CON-02's rule, or by its reference's own criterion where that
+      rule leaves it so: a value met at the base and missed at the head fails,
+      and one missed at both is reported by name as an inherited miss (REQ-010,
+      AC-013, VER-012); a package of at least two cases has two failing cases
+      added and its other cases still meet their values, a value the package
+      misses at the base too reported by name as an inherited miss (REQ-002,
+      AC-003, VER-002); a package's final support states are compared by
+      PRD/CON-02's sentence on final states (AC-006, VER-006). DEL-02-02's
+      runner, written before the PRD stated its rule, compares by each set's
+      own criterion (AC-007); the comparison under PRD/CON-02 is TBD-002's.
+  - from: DEL-02-02
+    condition: >-
+      The carried `nonlinear` benchmark (`validation/benchmarks/nonlinear` at
+      `a47e75ffc9`) and the carried hand calculation
+      `validation/hand_calcs/nonlinear/assembled_multi_support_multi_dof.md`,
+      in `product/reference/` with their expected values unchanged and the
+      benchmark run by its entry point against the solver's parts in the new
+      structure (DEL-02-02: AC-001, AC-003, AC-006, AC-007). This piece's
+      AC-013 and VER-012 hold its expected values, among them its expected ends
+      at the iteration limit, each held as the outcome it names (a warning with
+      the case solved; a failure with it not solved). The expectations of a
+      placeholder kind that this scope's REQ-010 names are not held, P-05a
+      taking the placeholder kinds out: the benchmark's readings of
+      `TolerancePolicyTbd` (`src/lib.rs:534-542`, `:2867`, `:4816`, `:4904`)
+      and the hand calculation's "Expected diagnostic | TOLERANCE_POLICY_TBD"
+      (`:43`); the pull request lists them for the owner, and every other
+      expected value is held.
   - from: DEL-02-02
     gating: false
     condition: >-
@@ -173,12 +220,14 @@ needs:
       The one comparison by which a solved result is compared with its expected
       value under PRD/CON-02's rule, and the measurement PRD/CON-02 requires of
       a carried reference when the solver first can solve it, with its report
-      and what is brought to the owner. The accepted decomposition gives
-      neither to a piece of work; the decomposition's coming follow-up, which
-      the owner has still to approve, is expected to give them to a piece (this
+      and what is brought to the owner; and, by REQ-010, whether an inherited
+      miss of an expected value stops this piece. The accepted decomposition
+      gives none of these to a piece of work; they are settled when a follow-up
+      to the decomposition, which the owner approves, gives them to one (this
       scope's TBD-002). It stops the comparison program of VER-002, VER-006
       (its comparison with a package's states), VER-008 and VER-012, and with
       them AC-003, AC-006, AC-008 and AC-013 in what they compare with expected
-      values; and the measurement and report for a reference this piece first
-      makes solvable (REQ-010, AC-013, VER-012). Those are not passed
+      values; the measurement and report for a reference this piece first makes
+      solvable (REQ-010, AC-013, VER-012); and whether an inherited miss
+      reported by VER-002 or AC-013 stops this piece. Those are not passed
       meanwhile, their criterion, PRD/CON-02, standing.

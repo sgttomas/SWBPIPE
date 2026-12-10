@@ -108,13 +108,14 @@ needs:
     gating: false
     condition: >-
       For each package of DEL-02-03's subject (d), its control run, the
-      package's generator on the same inputs with the rests left out present
-      as rests, giving one of those rests a load and missing the expected
-      values by PRD/CON-02's rule in at least one compared response (this
-      piece's AC-001, VER-001). DEL-02-03's scope asks for the construction
-      and a control whose value differs by more than the package's own stated
-      criterion (DEL-02-03: REQ-006 (d), AC-008), not by PRD/CON-02's rule,
-      so it does not yet require this. It does not stop this piece starting;
+      package's generator on the same inputs with the rests left out put
+      back as rests, giving one of those rests a load and showing leaving
+      those rests out as a physical effect, as PRD/CON-02's sentence on a
+      reference showing a physical effect measures it (this piece's AC-001,
+      VER-001). DEL-02-03's scope asks for the construction and a control
+      whose value differs by more than the package's own stated criterion
+      (DEL-02-03: REQ-006 (d), AC-008), not by the measure that sentence
+      gives, so it does not yet require this. It does not stop this piece starting;
       AC-001 is not passed against a package without such a control run.
   - from: DEL-02-02
     condition: >-
@@ -124,10 +125,16 @@ needs:
       never-solved packages and the direct-kernel benchmarks on their own
       inputs, and each package not yet solvable reported with the piece of
       work that first makes it solvable (DEL-02-02: REQ-006, REQ-007, AC-006,
-      AC-007). This piece fixes the runnable ones at its base and requires
-      each to meet its expected values at its head by PRD/CON-02's rule, and
-      runs each listed as not yet solvable that names it (REQ-007, AC-009,
-      VER-008). DEL-02-02's criteria still say each is met by its criterion
+      AC-007). This piece compares every expected value of a solved result
+      the packages and benchmarks on `main` give that bears on a requirement
+      here, at the base and at the head, by PRD/CON-02's rule (a quantity
+      formed without a solve, or a combination formed from given results, by
+      the criterion its reference states, and the place of greatest stress
+      along a member by its reference's criterion): a value met at the base
+      and missed at the head fails, a package solvable at the base and not at
+      the head fails, and a value missed at both is reported by name as an
+      inherited miss; it runs each listed as not yet solvable that names it
+      (REQ-007, AC-009, VER-008). DEL-02-02's criteria still say each is met by its criterion
       as its reference set states it, not yet by PRD/CON-02's rule.
   - from: DEL-02-01
     condition: >-
@@ -166,11 +173,13 @@ needs:
       The measurement PRD/CON-02 requires of a carried reference the solver
       first can solve once the machinery PRD/CON-03 excludes is out: it "is
       measured, reported and brought to the owner in the same way when it
-      first can". The accepted decomposition gives this to no piece of work;
-      a follow-up to the decomposition, which the owner has still to approve,
-      is expected to give it to a piece and say how it is made and what it
-      reports (this scope's TBD-002). What waits: the measurement part of
-      REQ-007, AC-012 and VER-012, which cannot be examined and are not
-      passed meanwhile unless the base lists no carried reference as not yet
-      solvable that solves at the head; the comparison with expected values
-      does not wait.
+      first can". The accepted decomposition gives this to no piece of work,
+      nor what is brought to the owner of an expected value missed before this
+      piece and still missed after it, an inherited miss, and whether such a
+      miss stops a piece; a follow-up to the decomposition, which the owner
+      approves, is to say (this scope's TBD-002). What waits: the measurement
+      part of REQ-007, AC-012 and VER-012, which cannot be examined and are
+      not passed meanwhile unless the base lists no carried reference as not
+      yet solvable that solves at the head, and whether an inherited miss
+      reported by AC-009 stops this piece; the comparison with expected
+      values does not wait.

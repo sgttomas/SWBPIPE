@@ -51,14 +51,15 @@ needs:
     when: At the base of this piece's change.
     condition: >-
       The greatest stress along a bend still given after DEL-03-12 (the
-      certifying machinery taken out, second part) has landed, every
-      recorded case passing the comparison with the earlier version's
-      recorded results with no release (DEL-03-12: AC-001, whose arc
-      certificate part waits on its TBD-002, and AC-004). This piece's
-      comparison runs at its base and its head, and a recorded bend maximum
-      missing at its base is the failure of the piece that removed it: this
-      piece's AC-012 is not passed until it is resolved (TBD-001; REQ-008,
-      VER-012).
+      certifying machinery taken out, second part) has landed, every recorded
+      case passing the comparison with the earlier version's recorded results
+      with no release (DEL-03-12: AC-001, whose arc certificate part waits on
+      its TBD-002, and AC-004). This piece's comparison runs at its base and
+      its head; a recorded bend maximum already missing at its base and still
+      missing at its head is reported by name as an inherited miss, with the
+      piece whose change it was first unmet after, unmet, not excused and not
+      counted as this piece's regression, and whether it stops this piece waits
+      on this scope's TBD-002 (TBD-001; REQ-008, AC-012, VER-012).
   - from: DEL-07-01
     condition: >-
       IF-05, the extension point of the result records (MOD-04): a kind of
@@ -165,27 +166,47 @@ needs:
     condition: >-
       The carried reference packages and benchmark models in
       `product/reference/` with the package runner, each run by its own entry
-      point against the solver's parts in the new structure, the
-      never-solved packages and the direct-kernel benchmarks on their own
-      inputs, and each package not yet solvable reported with the piece of
-      work that first makes it solvable (DEL-02-02: REQ-006, REQ-007, AC-006,
-      AC-007). This piece fixes the runnable ones at its base and requires
-      each to meet its expected values at its head by PRD/CON-02's rule
-      (REQ-009, AC-013, VER-014). DEL-02-02's criteria still say each is met
-      by its criterion as its reference set states it, not yet by
-      PRD/CON-02's rule.
+      point against the solver's parts in the new structure, the never-solved
+      packages and the direct-kernel benchmarks on their own inputs, and each
+      package not yet solvable reported with the piece of work that first makes
+      it solvable (DEL-02-02: REQ-006, REQ-007, AC-006, AC-007). This piece
+      fixes the runnable ones at its base and holds, at its head, every
+      expected value each gives of a solved result that bears on a requirement
+      here, by PRD/CON-02's rule, none left out for having missed at the base:
+      a value met at the base and missed at the head fails, and one missed at
+      both is reported by name as an inherited miss, unmet and not counted as
+      this piece's regression (REQ-009, AC-013, VER-014). DEL-02-02's criteria
+      still say each is met by its criterion as its reference set states it,
+      not yet by PRD/CON-02's rule.
   - from: unknown
     gating: false
     condition: >-
       The measurement PRD/CON-02's last paragraph requires before any of the
       machinery PRD/CON-03 excludes is taken out, and what each piece that
-      takes out a part of that machinery compares as its part goes. The
-      accepted decomposition gives this to no piece of work; a follow-up to
-      the decomposition, which the owner has still to approve, is expected
-      to give it to a piece and to say what a removing piece compares
+      takes out a part of that machinery compares as its part goes; and with
+      it, whether an inherited miss, an expected value or recorded result
+      already unmet at the base and still unmet at the head, stops this piece.
+      The accepted decomposition gives these to no piece of work; they are
+      settled when a follow-up to the decomposition, which the owner approves,
+      gives the measurement to a piece and says what a removing piece compares
       (this scope's TBD-002). This piece takes out the certificate of the
-      greatest stress along a bend and the certification of the search along
-      a straight member. What waits: REQ-014 beyond the comparison of support
+      greatest stress along a bend and the certification of the search along a
+      straight member. What waits: REQ-014 beyond the comparison of support
       states on the solves this piece's own checks run, AC-016's part for it
       and VER-018's population beyond those solves, which cannot be examined
-      and are not passed meanwhile.
+      and are not passed meanwhile; and whether an inherited miss reported by
+      AC-012 or AC-013 stops this piece (REQ-009).
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values, in each recorded case of the bound set whose
+      axial stress this piece releases, for the released result's new value in
+      that case, place and section. Section 15 has the piece show each released
+      result's new value "against independent expected values"; DEL-02-04
+      writes stress values on its own models, which do not stand for the
+      recorded cases, and the accepted decomposition gives no piece of work
+      values for the recorded cases (this scope's TBD-003). It does not stop
+      this piece starting. It stops REQ-015, AC-017 and VER-019 for each
+      released result no carried package gives an independent value for: such a
+      release is reported as not shown and is not passed meanwhile. Where this
+      piece releases nothing, nothing waits on it.

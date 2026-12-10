@@ -35,7 +35,14 @@ needs:
       nothing a solve admits (DEL-03-01 REQ-012, AC-014). This piece's REQ-013,
       AC-014 and VER-015 call it beside the runner's solve on every captured
       request, at the base commit and after each step, since taking out the
-      receipts changes the request parse both read (this scope's CLM-004).
+      receipts changes the request parse both read (this scope's CLM-004);
+      and its AC-017 and VER-018 call it, beside the solve, on a model with
+      one field no record declares added to one of its load cases, which
+      REQ-002 has refused by the closed-record refusal. DEL-03-01's AC-014
+      promises that the check run alone gives the solve's refusals before a
+      stiffness is formed, byte for byte as the earlier version's check did;
+      it does not promise that the refusal names the field and the load case,
+      which AC-017 asks at the base commit as well as after each step.
   - from: DEL-03-01
     condition: >-
       The command-line runner moved and adapted to `product/runner/`, its
@@ -44,8 +51,10 @@ needs:
       records (DEL-03-01 OUT-002, REQ-006, AC-004, AC-008). This piece's
       comparisons run through the runner's solve (ontology; praxeology): every
       recorded case (AC-004, VER-001), every published value before and after
-      step (a) (AC-001, VER-002), and the cases source recovery publishes
-      before and after step (b) (AC-002, VER-003, VER-010). How the runner is
+      step (a), and every case published otherwise than by source recovery
+      before and after step (b) (AC-001, AC-002, VER-002), the cases source
+      recovery publishes before and after step (b) (AC-002, VER-003, VER-010),
+      and the model with an undeclared field (AC-017, VER-018). How the runner is
       changed where it binds source recovery's output is given to no piece
       (the need on `unknown` below).
   - from: DEL-01-02
@@ -78,8 +87,10 @@ needs:
       from its runs: every published value of every translated model before
       and after step (a) (AC-001, VER-002), the requests outside PRD/CON-01
       held to their expected values and named (REQ-005, REQ-006, AC-006,
-      VER-004, VER-005), and every captured request for the admission check
-      (AC-014, VER-015).
+      VER-004, VER-005), every captured request for the admission check
+      (AC-014, VER-015), and a translated model that solves at the base
+      commit, to which AC-017 and VER-018 add one field no record declares
+      (a model of DEL-02-02's packages that solves there serves the same use).
   - from: DEL-02-01
     when: Before the commit that makes step (b).
     condition: >-
@@ -100,7 +111,15 @@ needs:
       its entry point (DEL-02-02 OUT-001 to OUT-003, AC-005, AC-007). This
       piece's REQ-005, AC-005 and VER-004 run every package and benchmark
       solvable at the base commit, a solved package's models through the
-      runner's solve, before and after each step. This piece judges them by
+      runner's solve, before and after each step, and compare every expected
+      value of a solved result its reference gives that bears on a
+      requirement here, not only those met at the base; a value missed at the
+      base and still missed is reported by name as an inherited miss. One
+      carried entry is not held (CLM-009, AC-009): `t4_i8`'s
+      `rebuilt_reference_cases.json`, entry `sp1_pair_scope`,
+      `no_numeric_exclusion`, whose list of compared leaves includes
+      `source_block_recovery`, which this piece removes; every other value of
+      `t4_i8`, and of every other package, is held. This piece judges them by
       PRD/CON-02's rule; DEL-02-02's AC-007 compares "by its criterion, as its
       reference set states it", and does not yet promise PRD/CON-02's rule.
   - from: DEL-02-02
@@ -139,7 +158,9 @@ needs:
       paragraph: the measurement before any of the machinery PRD/CON-03
       excludes is taken out, and the comparison of the final support states
       before and after each part of it goes. AC-005, AC-015 and AC-016 rest on
-      it; this scope copies none of its numbers.
+      it, and its words "where they bear on a requirement here", by which
+      CLM-009 names the one carried entry not held; this scope copies none of
+      its numbers.
   - from: unknown
     gating: false
     condition: >-
@@ -157,13 +178,14 @@ needs:
     gating: false
     condition: >-
       The one comparison by which a solved result is compared with its
-      expected value under PRD/CON-02's rule (this scope's TBD-003). The
-      accepted decomposition gives it to no piece of work; the decomposition's
-      coming follow-up, which the owner has still to approve, is expected to
-      give it to a piece. It does not stop this piece starting. It stops the
-      comparison VER-004 runs, and with it AC-005, which is not passed
-      meanwhile, and the expected-values part of VER-010; PRD/CON-02 stands as
-      the criterion.
+      expected value under PRD/CON-02's rule, and whether an inherited miss of
+      an expected value stops this piece (this scope's TBD-003, REQ-005). The
+      accepted decomposition gives neither to a piece of work; they are
+      settled when a follow-up to the decomposition, which the owner
+      approves, gives them to one. It does not stop this piece starting. It
+      stops the comparison VER-004 runs, and with it AC-005, which is not
+      passed meanwhile, and the expected-values part of VER-010; PRD/CON-02
+      stands as the criterion.
   - from: unknown
     gating: false
     condition: >-
@@ -172,10 +194,11 @@ needs:
       brings to the owner, and what counts as a part of that machinery for
       comparing the final support states before and after each part goes
       (this scope's TBD-003). The accepted decomposition does not say which
-      piece makes the measurement, how, or what a part is; the decomposition's
-      coming follow-up, which the owner has still to approve, is expected to
-      give them to a piece. This piece does not make the measurement. It does
-      not stop this piece starting; it stops the commit that makes step (a),
+      piece makes the measurement, how, or what a part is; they are settled
+      when a follow-up to the decomposition, which the owner approves, gives
+      them to one. This piece does not make the measurement. It does not stop
+      this piece starting; it stops this piece's first commit that takes out
+      any part of the machinery, whether step (a) or step (b) comes first,
       which PRD/CON-02 does not let be made before the measurement, and
       REQ-014, AC-015 and VER-016, which are not passed meanwhile, and AC-016
       and VER-017 so far as the parts they compare around are concerned.

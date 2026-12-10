@@ -160,12 +160,20 @@ needs:
       REFUSE-HELD-ON-RESTRAINED-DOF, and the package runner that runs each by
       its entry point (DEL-02-02: AC-001, AC-003, AC-005, AC-007). Every case
       of `hydrostatic_test` meets its values by PRD/CON-02's rule with each
-      held support solved as a spring support locked in that case, and its
-      refusal scenarios refuse by name (REQ-006, AC-007, VER-005); every
-      package runnable at the base still meets its values at the head (REQ-007,
-      AC-009, VER-007). DEL-02-02's runner, written before the PRD stated its
-      rule, compares by each set's own criterion (AC-007), not yet by
-      PRD/CON-02's rule.
+      held support solved as a spring support locked in that case, its case
+      outcomes' `held_supports_choice` held as the per-support settings it
+      stands for, and its refusal scenarios refuse by name (REQ-006, AC-007,
+      VER-005, CLM-006). One entry of it is not held: its scenario
+      REFUSE-TEST-ON-PRESSURE-FREE-ROUTE, which expects a test case on the
+      pressure-free route to be refused, a route PRD/CON-01 does not keep; it
+      is not run and is listed for the owner, and every other entry of the
+      package is held (CLM-006, AC-007). For every package runnable at the
+      base, every expected value of a solved result that bears on a
+      requirement here is compared at the base and at the head: one met at
+      the base and missed at the head fails, and one missed at both is
+      reported by name as an inherited miss (REQ-007, AC-009, VER-007).
+      DEL-02-02's runner, written before the PRD stated its rule, compares by
+      each set's own criterion (AC-007), not yet by PRD/CON-02's rule.
   - from: DEL-02-04
     condition: >-
       DEL-02-04's reference set for its subject (c), several operating
@@ -181,15 +189,16 @@ needs:
   - from: DEL-02-04
     gating: false
     condition: >-
-      In DEL-02-04's subject (c) set, each effect shown as PRD/CON-02 defines
-      showing a physical effect: a case taking the other condition's
-      temperature, then its pressure, then its contents, and a case with its
-      own pressure and then its own contents set to none, each changes at
-      least one compared response by the measure PRD/CON-02 gives (this scope's
-      AC-001 and VER-001). DEL-02-04's scope requires that the values change
-      (AC-004), not that they change by PRD/CON-02's measure. It does not stop
-      this piece starting; a control the set does not show so is reported by
-      name as not distinguished, and AC-001 is not passed.
+      In DEL-02-04's subject (c) set, each of three effects shown as
+      PRD/CON-02's sentence on a reference showing a physical effect defines
+      it: the set's cases solved with each case taking the other condition's
+      temperature, then its pressure, then its contents, each change at least
+      one compared response by enough that the reference shows that effect
+      (this scope's AC-001 and VER-001). DEL-02-04's scope requires that the
+      values change (AC-004), not that they change by the measure that
+      sentence gives. It does not stop this piece starting; a control the set
+      does not show so is reported by name as not distinguished, and AC-001
+      is not passed.
   - from: DEL-02-03
     condition: >-
       DEL-02-03's reference packages for its subjects (e) a spring support
@@ -235,9 +244,22 @@ needs:
       against the rule, its largest use of the rule reported, and what it
       finds brought to the owner first, with the cause. The accepted
       decomposition does not say which piece makes it, how, or what it
-      reports; the decomposition's coming follow-up, which the owner has still
-      to approve, is expected to give it to a piece (this scope's TBD-003). It
-      stops the measurement part of REQ-007 for a reference first solvable
-      when this piece lands, AC-016 and VER-015, which are not passed meanwhile
-      unless none newly solves; their comparison with expected values by
-      PRD/CON-02's rule does not wait (AC-009).
+      reports; a follow-up to the decomposition, which the owner approves, is
+      to say (this scope's TBD-003). It stops the measurement part of REQ-007
+      for a reference first solvable when this piece lands, AC-016 and
+      VER-015, which are not passed meanwhile unless none newly solves; their
+      comparison with expected values by PRD/CON-02's rule does not wait
+      (AC-009).
+  - from: unknown
+    gating: false
+    condition: >-
+      A decision whether an expected value of a solved result that is missed
+      at this piece's base and still missed at its head, an inherited miss,
+      stops this piece. The accepted decomposition does not yet say how a
+      piece treats a miss it inherits, and gives the decision to no piece of
+      work (this scope's TBD-004); it is settled when the decomposition, and
+      section 15 of `execution/PRODUCT_STRUCTURE.md`, say it. It does not
+      stop this piece starting. AC-009 leaves to it whether an inherited miss
+      reported by AC-007, AC-009, VER-005 and VER-007 stops the piece;
+      meanwhile each such miss is reported by name as unmet, neither excused
+      nor counted as this piece's regression.

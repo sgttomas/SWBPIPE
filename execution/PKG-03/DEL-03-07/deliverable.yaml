@@ -27,6 +27,18 @@ needs:
       adds wind varying with elevation and lining and coating weight to the
       loads part as DEL-03-12 leaves it, and takes load generation into it
       (CLM-004; REQ-001, REQ-002, REQ-007).
+  - from: DEL-03-12
+    condition: >-
+      The load pushes of `certified_loads.rs` (account row X-01) moved with
+      their history from case solving into the loads part (MOD-05) and made
+      plain: the nodal loads and spring base-motion forces of each case pushed
+      into the solve from the loads part's location, with no certification
+      attached, the file holding them there with history reaching
+      `core/product_physics/src/certified_loads.rs` at `a47e75ffc9`
+      (DEL-03-12: REQ-006, AC-010, VER-004). This piece's REQ-007 takes them
+      as in the loads part at its base and asks nothing of them in removing
+      D-5; VER-007 takes X-01's pushes where DEL-03-12 leaves them, and names
+      a push this piece moves back into case solving (AC-007).
   - from: DEL-03-09
     condition: >-
       The load records (MOD-05) a build unit of their own, separated from the
@@ -38,33 +50,24 @@ needs:
       pass on it with D-5 removed (REQ-007, AC-007, VER-008).
   - from: DEL-03-01
     condition: >-
-      Departure D-5 as DEL-03-01 records it: load generation inside case
-      solving (MOD-07), and the self-weight plan (MOD-05) depending on case
-      solving, recorded in `execution/PRODUCT_STRUCTURE.md` with this piece
-      named as the one that removes it, and honoured by the build-order check
-      (DEL-03-01: AC-010). This piece removes it: no load generation in case
-      solving, the self-weight plan depending on no part above the loads in
-      the order, D-5 gone from the record (REQ-007, AC-007, VER-007, VER-008).
+      Departure D-5 as DEL-03-01 records it for the code it moves: load
+      generation inside case solving (MOD-07), recorded in
+      `execution/PRODUCT_STRUCTURE.md` with this piece named as the one that
+      removes it, and honoured by the build-order check (DEL-03-01: CLM-005,
+      AC-010). This piece removes it: no load generation in case solving, the
+      self-weight plan, which this piece itself brings into the loads part,
+      depending on no part above the loads in the order, and D-5 gone from the
+      record (REQ-007, AC-007, VER-007, VER-008).
   - from: DEL-03-01
     condition: >-
-      Departure D-9's self-weight part as DEL-03-01 records it: a test of the
-      self-weight plan (MOD-05) that uses operations (MOD-09), recorded with
-      this piece named as the one that removes it "when self-weight moves into
-      the loads", and honoured by the build-order check (DEL-03-01: AC-006,
-      AC-010). This piece moves that test to where its dependencies follow the
-      order, with the same names, assertions and outcomes, and removes that
-      part of D-9 from the record (REQ-008, AC-008, VER-008, VER-009).
-  - from: DEL-03-01
-    condition: >-
-      The self-weight code (P-10a), the wind code of case solving (P-10c), the
-      load records and generation (P-14a) and the self-weight plan (X-06)
-      moved into the new structure unchanged, each file with history reaching
-      its path at `a47e75ffc9`, and the self-weight plan's tests running by
-      the same names with the same outcomes (DEL-03-01: AC-001, AC-006,
-      AC-007). This piece adapts all four, so its history check reads the
-      history that move gives (REQ-010, AC-010, VER-010), and its check that
-      the self-weight plan's tests at `a47e75ffc9` pass at its head (AC-009,
-      VER-009) starts from them as moved.
+      The self-weight code (P-10a), the wind code of case solving (P-10c) and
+      the load records and generation (P-14a) moved into the new structure
+      unchanged, each file with history reaching its path at `a47e75ffc9`
+      (DEL-03-01: AC-001, AC-007). This piece adapts all three, so its history
+      check reads the history that move gives (REQ-010, AC-010, VER-010). The
+      self-weight plan (X-06) is not among them: DEL-03-01 does not move it
+      (this scope's TBD-002), and this piece moves it into the loads part
+      itself.
   - from: DEL-03-01
     condition: >-
       IF-06's admission check run alone, as DEL-03-01 defines it: called from
@@ -157,10 +160,16 @@ needs:
       package runner that runs each by its entry point (DEL-02-02: AC-001,
       AC-003, AC-005, AC-006, AC-007). Their own inputs are part of the
       evidence whose result bytes are compared (REQ-004, AC-004, VER-004);
-      each that solves at the base still solves at the head and meets every
-      expected value it met at the base, a solved result by PRD/CON-02's rule
-      and a quantity formed without a solve by its reference's criterion
-      (REQ-006, AC-006, VER-006). DEL-02-02's runner, written before the PRD
+      each that solves at the base still solves at the head, and every
+      expected value it gives is compared at the base and at the head, not
+      only those met at the base, a solved result by PRD/CON-02's rule and a
+      quantity formed without a solve by its reference's criterion: a value
+      met at the base and missed at the head fails, and one missed at both is
+      reported by name as an inherited miss (REQ-006, AC-006, VER-006). An
+      entry that expects a refusal or a withheld result that the PRD or an
+      accepted decision of the decomposition removes is named with the clause
+      or decision, not held, and listed for the owner; every other entry is
+      held (VER-006). DEL-02-02's runner, written before the PRD
       stated its rule, compares by each set's own criterion (AC-007), not yet
       by PRD/CON-02's rule.
   - from: DEL-02-04
@@ -190,27 +199,45 @@ needs:
   - from: DEL-02-04
     gating: false
     condition: >-
-      In DEL-02-04's subject (a) and (b) sets, wind with elevation, lining
-      weight and coating weight each shown as PRD/CON-02 defines showing a
-      physical effect, so that leaving the effect out changes at least one
-      compared response by the measure PRD/CON-02 gives ("that sets (a) and
-      (b) show wind with elevation, lining and coating so is the reference's
-      to hold", this scope's CLM-008). DEL-02-04's scope requires that the
-      values change (AC-002, AC-003), not that they change by PRD/CON-02's
-      measure. It does not stop this piece starting; while a set does not, the
-      constant-wind control of VER-001 or the lining and coating controls of
-      VER-002 need not fail the comparison, and AC-001 or AC-002 is not
-      passed.
+      DEL-02-04's subject (a) set showing wind's variation with elevation,
+      and its subject (b) set showing the lining's weight and the coating's
+      weight, each by PRD/CON-02's sentence on a reference showing a physical
+      effect: for at least one compared response, the set's expected value
+      and its value for the same model with the wind made constant at one of
+      its elevations, or with the lining or the coating left out, as the set
+      gives it or its generator produces it, differ by the measure that
+      sentence gives (this scope's CLM-008; AC-001, AC-002; VER-001,
+      VER-002). DEL-02-04's scope requires that the values change (AC-002,
+      AC-003), not that they change by that measure. It does not stop this
+      piece starting; a set that does not show its effect is reported to the
+      reviewer, and AC-001 or AC-002 is not passed against it.
   - from: unknown
     gating: false
     condition: >-
       The measurement PRD/CON-02 requires of a carried reference when the
       solver first can solve it, or first give a value of it, without the
       machinery PRD/CON-03 excludes: its largest use of the rule reported, and
-      what it finds brought to the owner first, with the cause. The accepted
-      decomposition does not say which piece makes it, or how; the
-      decomposition's coming follow-up, which the owner has still to approve,
-      is expected to give it to a piece (this scope's TBD-001). It stops the
-      part of REQ-006, AC-006 and VER-006 that concerns a carried reference
-      first solvable, or first giving a value, at this piece's head; none is
-      known, and the set VER-006 fixes at the base is held meanwhile.
+      what PRD/CON-02's sentence on what is brought to the owner names
+      brought to the owner first, with the cause; and whether an expected
+      value missed at the base and still missed at this piece's head, an
+      inherited miss, stops this piece. The accepted decomposition does not
+      say which piece makes the measurement, or how, nor decide the second; a
+      follow-up to the decomposition, which the owner approves, will (this
+      scope's TBD-001). It stops the part of REQ-006, AC-006 and VER-006 that
+      concerns a carried reference first solvable, or first giving a value,
+      at this piece's head, of which none is known, and the part that
+      concerns an inherited miss: such a miss is reported by name, unmet and
+      not counted as this piece's regression, and AC-006 is not passed for it
+      meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      Connecting the application core (MOD-19) to the self-weight plan once
+      this piece has it in the loads part: the native plan the desktop calls
+      stays (account row X-06), but section 15 gives this piece no landing in
+      MOD-19 and the accepted decomposition gives the act of connecting the
+      application core's call to the plan at its new place to no piece of
+      work (this scope's TBD-002). It does not stop this piece starting. It
+      stops the part of REQ-009 that has the native plan stay; AC-009 does
+      not examine the application core's call and is not passed for it
+      meanwhile.

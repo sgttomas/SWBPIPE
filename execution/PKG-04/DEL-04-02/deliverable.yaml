@@ -20,6 +20,14 @@ needs:
       VER-009).
   - from: DEL-04-01
     condition: >-
+      DEL-04-01's naming, in its pull request, of each certificate number type
+      of account row P-14c left in MOD-08 at its head, with what still uses it,
+      its forming using none of them (DEL-04-01: REQ-015, AC-024). This piece's
+      REQ-020, AC-019 and VER-012 require that none of those types remains in
+      MOD-08 at this piece's head, whichever of the two pieces took each out;
+      which types the row means waits on this scope's TBD-007.
+  - from: DEL-04-01
+    condition: >-
       IF-07, forming a combination through MOD-08's published entry: a
       combination formed only when every case in it solved and every
       combination in it was formed, not formed if it rests on itself directly
@@ -89,6 +97,19 @@ needs:
       own (REQ-008, AC-008, VER-007).
   - from: DEL-07-01
     condition: >-
+      IF-05's declaration of how each kind of result combines: each kind
+      declared once, stating how it combines, and a kind added in files of its
+      own changing no file of an existing kind (section 14, IF-05; DEL-07-01:
+      AC-007, AC-008). This piece's REQ-019, AC-018 and VER-011 declare a kind
+      for the test through IF-05 in the test's own files, which no file of
+      MOD-08 names, and require it enveloped as its declaration says, with no
+      change to the forming's code; where DEL-07-01's vocabulary for how a kind
+      combines gives an envelope more than one way to take a kind, a second
+      test kind is declared the other way. That envelopes read that statement
+      is IF-05's second promise, which DEL-07-01 does not examine (its AC-008,
+      TBD-005); here it waits on this scope's TBD-005.
+  - from: DEL-07-01
+    condition: >-
       IF-04, the result reader: pages of rows, arrays for the 3D view and a
       CSV stream, each naming the solve and model state it comes from, each
       number identified by its case or combination, its kind and its place,
@@ -131,36 +152,65 @@ needs:
       names, each value naming the case or combination that gave it, at least
       one envelope taking another, and in at least one envelope a part's
       greatest and least coming from different cases or combinations, each
-      value independent of product code and covered by a criterion of
-      agreement (DEL-02-04: AC-001, AC-007, AC-009, AC-011, AC-012), merged
-      before this piece (DEL-02-04: AC-015; section 21, DL-14). Each envelope
-      is formed by the product from the set's models solved by the product,
-      each value compared by PRD/CON-02's rule and its source with the set's
-      (REQ-010, AC-010, AC-014, VER-005). DEL-02-04's AC-011 still states each
-      set's criterion as its README states it; that it applies PRD/CON-02's
-      rule awaits the reconciliation of DEL-02-04's scope with the PRD.
+      value independent of product code and covered by a criterion of agreement
+      (DEL-02-04: AC-001, AC-007, AC-009, AC-011, AC-012), merged before this
+      piece (DEL-02-04: AC-015; section 21, DL-14). Each envelope is formed by
+      the product from the set's models solved by the product, each value
+      compared by PRD/CON-02's rule, the place of a greatest stress by the
+      criterion the set states (a set that gives it without one reported as
+      lacking it), and its source with the operand that attains the published
+      extremum in the set, any of those whose expected values there are equal
+      to it (REQ-010, AC-010, AC-014, VER-005). DEL-02-04's AC-011 still states
+      each set's criterion as its README states it; that it applies
+      PRD/CON-02's rule awaits the reconciliation of DEL-02-04's scope with the
+      PRD.
+  - from: DEL-02-04
+    gating: false
+    condition: >-
+      In DEL-02-04's subject (f) set, the source of each greatest and least
+      decided by the set: where the set's expected value of the operand that
+      attains the extremum and that of another operand there are unequal, they
+      differ as PRD/CON-02's sentence on a reference showing a physical effect
+      requires (this scope's VER-005). DEL-02-04's scope asks that each value
+      name the case or combination that gave it and that in at least one
+      envelope the greatest and the least come from different ones (its
+      REQ-007, REQ-012), not that the operands differ by that measure. It does
+      not stop this piece starting; a source the set does not decide is
+      reported as the set's lack, and that comparison is not passed.
   - from: DEL-02-04
     condition: >-
       Subject (e), the combinations of the stress parts, with independent
       values and a stated criterion of agreement (DEL-02-04: AC-006, AC-009,
-      AC-011). Each met at the base commit, the list fixed by running there
-      before the change, is still met after it (REQ-012, AC-011, VER-006).
+      AC-011). Every expected value of a combined result it gives that bears on
+      a requirement here is met after the change, by PRD/CON-02's rule as
+      DEL-04-01's CLM-008 applies it; the base commit is run before the change,
+      a value met at the base and missed at the head failing, and one missed at
+      both reported by name as an inherited miss, unmet and not counted as this
+      piece's regression (REQ-012, AC-011, VER-006).
   - from: DEL-02-02
     condition: >-
       The carried package `w16_exact_combinations`, whose envelopes
       `comb:E-min` and `comb:E-max` over its cases A, B and C give the least
-      and the greatest of each of its rows and whose file gives each case's
-      own expected values, with `comb:E-min_abs` and `comb:E-max_abs`, and the
-      other carried packages DEL-04-01's CLM-004 lists, moved with no expected
-      value or stated criterion changed and run by the package runner by
-      their entry points (DEL-02-02: AC-003, AC-005, AC-006, AC-007). The
-      product's envelope over A, B and C is compared row by row with E-max as
-      its greatest and E-min as its least, each source checked against the
-      cases' own values, and every expected value of a combination met at the
-      base commit is still met after the change (REQ-011, REQ-012; AC-010,
-      AC-011; VER-006). DEL-02-02's AC-007 compares by each set's own
-      criterion; that it applies PRD/CON-02's rule awaits the reconciliation
-      of DEL-02-02's scope with the PRD.
+      and the greatest of each of its rows and whose file gives each case's own
+      expected values, and the other carried packages DEL-04-01's CLM-004
+      lists, moved with no expected value or stated criterion changed and run
+      by the package runner by their entry points (DEL-02-02: AC-003, AC-005,
+      AC-006, AC-007). The product's envelope over A, B and C is compared row
+      by row with E-max as its greatest and E-min as its least, each source
+      compared with the case whose expected value in the file attains that
+      extremum, any of those equal to it; and every expected value of a
+      combined result these packages give that bears on a requirement here is
+      compared at the base commit and at the head, a value met at the base and
+      missed at the head failing and one missed at both reported by name as an
+      inherited miss (REQ-011, REQ-012; AC-010, AC-011; VER-006). Not held, and
+      listed for the owner with no expected file changed (this scope's
+      CLM-004): `w16_exact_combinations`' `comb:E-min_abs` and
+      `comb:E-max_abs`, which expect the earlier modes PRD/REQ-013 does not
+      have, and its factor sets, which expect the admissions of a gate decision
+      DL-15 takes out; every other expected value it gives of a solved result
+      is held. DEL-02-02's AC-007 compares by each set's own criterion; that it
+      applies PRD/CON-02's rule awaits the reconciliation of DEL-02-02's scope
+      with the PRD.
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
       NI-06, the earlier version's code in this repository at commit
@@ -180,18 +230,6 @@ needs:
       stops AC-012 and REQ-013 (VER-005), which cannot be examined and are
       not passed until it is settled; the statement's rule (AC-005) does not
       wait.
-  - from: unknown
-    gating: false
-    condition: >-
-      What is to become of the carried envelopes `comb:E-min_abs` and
-      `comb:E-max_abs` of `w16_exact_combinations`, which the classification
-      says carry while PRD/REQ-013 asks for the greatest and the least of each
-      quantity, which they are not. The owner settles it (this scope's
-      TBD-002); no piece of work is given it. It does not stop this piece
-      starting. While either entry met at the base commit is not met at the
-      head, REQ-012 and AC-011 (VER-006) are not passed, the two entries are
-      listed by name in the pull request and not changed, and this piece's
-      pull request does not merge until the owner settles it.
   - from: unknown
     gating: false
     condition: >-
@@ -221,10 +259,32 @@ needs:
       reference set's values, which reference sets are bound to which of the
       owner's decisions, and the measurement PRD/CON-02's last paragraph
       requires before machinery PRD/CON-03 excludes is taken out, as it bears
-      on the certificate number types of account row P-14c. The accepted
-      decomposition does not give it; the decomposition's coming follow-up,
-      for the owner to approve, is expected to give it to a piece (this
-      scope's TBD-006). It does not stop this piece starting, and stops no
-      criterion: it settles which comparison VER-005 and VER-006 run through,
-      and each criterion citing PRD/CON-02 passes on whichever means applies
-      that rule.
+      on the certificate number types of account row P-14c; and whether an
+      inherited miss of AC-011 stops this piece. The accepted decomposition
+      does not give these; a follow-up to the decomposition, which the owner
+      has to approve, says it (this scope's TBD-006). It does not stop this
+      piece starting. It settles which comparison VER-005 and VER-006 run
+      through, each criterion citing PRD/CON-02 passing on whichever means
+      applies that rule, and it stops whether an inherited miss reported by
+      AC-011 stops the piece; meanwhile such a miss is reported by name, unmet.
+  - from: unknown
+    gating: false
+    condition: >-
+      Envelopes reading how to combine from each kind of result's declaration,
+      which IF-05, defined by DEL-07-01, says must hold ("combinations and
+      envelopes read how to combine from the declaration", section 14). Neither
+      this piece's row nor its check names it, and the accepted decomposition
+      gives the act to no piece (this scope's TBD-005; DEL-07-01's TBD-005,
+      DEL-04-01's TBD-004). It does not stop this piece starting. It stops
+      REQ-019, AC-018 and VER-011, which are not examined and not passed until
+      it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Which types account row P-14c means by "certificate number types": the
+      row names both DEL-04-01 and this piece and says the types go, and
+      neither the row nor the decomposition names them (this scope's TBD-007;
+      DEL-04-01's scope says the same). It is settled when the decomposition,
+      or the account, names them. It does not stop this piece starting. It
+      stops REQ-020, AC-019 and VER-012, which are not examined and not passed
+      until it is settled.

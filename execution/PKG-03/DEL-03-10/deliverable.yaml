@@ -181,53 +181,66 @@ needs:
   - from: DEL-02-02
     condition: >-
       The carried hanger-sizing reference package (`hanger_sizing`) in
-      `product/reference/`, with its README, checksum list and five value
-      files (`r3_arithmetic.json`, `r125_derived_solves.json`,
-      `ex_sizing.json`, `preload.json`, `preload_directed.json`), its models
-      and hanger hardware records, each expected value as at `a47e75ffc9`
-      (DEL-02-02: AC-001, AC-003, AC-005). This piece's AC-001, AC-003,
-      AC-005, AC-006, AC-009, AC-014 and AC-017 compare sizing with them by
-      PRD/CON-02's rule, or for `r3_arithmetic.json` by the criterion the
-      package states, which PRD/CON-02 keeps.
+      `product/reference/`, with its README, checksum list and five value files
+      (`r3_arithmetic.json`, `r125_derived_solves.json`, `ex_sizing.json`,
+      `preload.json`, `preload_directed.json`), its models and hanger hardware
+      records, each expected value as at `a47e75ffc9` (DEL-02-02: AC-001,
+      AC-003, AC-005). This piece's AC-001, AC-003, AC-005, AC-006, AC-009,
+      AC-014 and AC-017 compare sizing with them by PRD/CON-02's rule, or for
+      `r3_arithmetic.json` by the criterion the package states, which
+      PRD/CON-02 keeps. One entry waits on the owner: case R-3b of
+      `r3_arithmetic.json`, the expected refusal of a hanger whose load held
+      rigid is not positive, is held only if PRD/REQ-022 is decided not to ask
+      for sizing such a hanger; meanwhile it is reported with the outcome
+      sizing gives, listed for the owner, and AC-003's part for it is not
+      passed (this scope's "Not settled"; VER-003). Every other entry is held.
   - from: DEL-02-02
     condition: >-
       Every carried reference package and benchmark run by its entry point
       through DEL-02-02's package runner. This piece's REQ-007, AC-009 and
-      VER-009 fix at the base commit the list of those solvable there and hold
-      each to its expected values after the change by PRD/CON-02's rule, or by
-      the reference's own criterion where PRD/CON-02 keeps it. DEL-02-02's
-      AC-007 still compares each by its criterion as its reference set states
-      it, which does not yet promise PRD/CON-02's rule.
+      VER-009 fix at the base commit the list of those solvable there and hold,
+      after the change, every expected value of a solved result each gives that
+      bears on a requirement here, by PRD/CON-02's rule, or by the reference's
+      own criterion where PRD/CON-02 keeps it: a value met at the base commit
+      and missed after fails, and one missed at both is reported by name as an
+      inherited miss, unmet and not excused. DEL-02-02's AC-007 still compares
+      each by its criterion as its reference set states it, which does not yet
+      promise PRD/CON-02's rule.
   - from: DEL-02-02
     gating: false
     condition: >-
-      What the carried `hanger_sizing` package must hold before three of this
-      piece's checks mean anything: for each criterion that decides an
-      outcome, values on either side of a value that decides it, given or
-      allowed by the package (VER-002, AC-002); an EXS candidate whose verified
-      value differs from its value at sizing by at least a hundred times the
-      error PRD/CON-02 allows (VER-003, AC-003); and EXS-A positions for O1 and
-      O2 that differ by more than PRD/CON-02's rule allows (VER-005, AC-005).
-      Each check fails, and its criterion is not passed, against a package
-      lacking it. DEL-02-02's scope does not require this of the package; it
-      carries the package's values unchanged (its AC-003).
+      What the carried `hanger_sizing` package must hold for three of this
+      piece's checks to mean anything, in this scope's words (CLM-006): for
+      each criterion that decides an outcome, values or choices on either side
+      of a value that decides it, given or allowed by the package (VER-002,
+      AC-002); at least one EXS candidate whose verified value differs from its
+      value at sizing by the margin PRD/CON-02's sentence on what shows a
+      physical effect sets (VER-003, AC-003); and EXS-A positions of which at
+      least one changes by that margin when O2 is named in place of O1
+      (VER-005, AC-005). DEL-02-02's scope does not require this of the
+      package; it carries the package's values unchanged (its AC-003), and this
+      piece does not change them. It does not stop this piece starting. Where
+      the package lacks one, that check fails, its criterion is not passed, and
+      the lack is brought to the owner, through Agent 0, with the pull request.
   - from: DEL-02-03
     condition: >-
       DEL-02-03's packages of independent expected values for how supports
-      behave, with the criterion each states (DEL-02-03: AC-004, AC-010).
-      Those present and solvable at the base commit are in the list this
-      piece's REQ-007, AC-009 and VER-009 hold to their values after the
-      change by PRD/CON-02's rule (this piece's CLM-006); DEL-02-03's scope
-      does not yet promise that rule. Those that arrive later are not a
-      condition of this piece.
+      behave, with the criterion each states (DEL-02-03: AC-004, AC-010). Those
+      present and solvable at the base commit are in the list this piece's
+      REQ-007, AC-009 and VER-009 hold after the change, every expected value
+      of a solved result compared by PRD/CON-02's rule, an inherited miss
+      reported by name (this piece's CLM-006); DEL-02-03's scope does not yet
+      promise that rule. Those that arrive later are not a condition of this
+      piece.
   - from: DEL-02-04
     condition: >-
       DEL-02-04's reference sets of independent expected values for loads,
       stresses and combinations, with the criterion each states (DEL-02-04:
-      AC-009, AC-011). Those present and solvable at the base commit are in
-      the list this piece's REQ-007, AC-009 and VER-009 hold to their values
-      after the change by PRD/CON-02's rule (this piece's CLM-006); DEL-02-04's
-      scope does not yet promise that rule. Those that arrive later are not a
+      AC-009, AC-011). Those present and solvable at the base commit are in the
+      list this piece's REQ-007, AC-009 and VER-009 hold after the change,
+      every expected value of a solved result compared by PRD/CON-02's rule, an
+      inherited miss reported by name (this piece's CLM-006); DEL-02-04's scope
+      does not yet promise that rule. Those that arrive later are not a
       condition of this piece.
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
@@ -264,10 +277,28 @@ needs:
     gating: false
     condition: >-
       The measurement PRD/CON-02's last paragraph asks for the values of the
-      carried hanger-sizing references first given through the sizing path
-      when this piece lands, with its report and what it brings to the owner.
-      The accepted decomposition does not yet say which piece of work makes
-      it, or how; the follow-up to the decomposition, which the owner
-      approves, is expected to give it to one (this scope's TBD-004). It does
-      not stop this piece starting. It stops REQ-007's last sentence, which
-      AC-009 and VER-009 do not stand in for.
+      carried hanger-sizing references first given through the sizing path when
+      this piece lands, with its report and what that paragraph has brought to
+      the owner; and whether an inherited miss, an expected value missed at the
+      base commit and still missed after the change, stops a piece. The
+      accepted decomposition does not yet say which piece of work makes the
+      measurement, or how, nor settle the second; a follow-up to the
+      decomposition, which the owner approves, will (this scope's TBD-004). It
+      does not stop this piece starting. It stops REQ-007's last sentence,
+      which AC-009 and VER-009 do not stand in for, and whether an inherited
+      miss AC-009 reports stops this piece; AC-009 reports it and does not
+      decide it.
+  - from: external:owner-decision
+    gating: false
+    condition: >-
+      The owner's decision, through Agent 0, whether PRD/REQ-022 asks for
+      anything the earlier sizing refuses, so that PRD/CON-09 overturns that
+      refusal: a case with a test condition, a candidate another model object
+      refers to, a candidate moved or without one active state in a named case,
+      a candidate sharing its node and degree of freedom with another support,
+      and a hanger whose load held rigid is not positive (this scope's "Not
+      settled"). This scope carries those refusals as they are and lists them
+      for the owner. It does not stop this piece starting. The carried package
+      expects the last of them (`r3_arithmetic.json`, case R-3b), and whether
+      that expectation is held waits on the decision: AC-003's part for it, and
+      VER-003's comparison of it, are not passed meanwhile.

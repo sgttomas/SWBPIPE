@@ -8,16 +8,17 @@ needs:
   - from: DEL-04-02
     condition: >-
       Combinations and proposed cases (MOD-08) as DEL-04-02 leaves it: the
-      three arithmetic kinds formed by PRD/REQ-018's rules and envelopes
-      giving the greatest and least of each quantity with the source of each
-      and the mixed-source statement, every combination and envelope test of
-      MOD-08 passing, and every independent expected value of a combination
-      met at its base still met (DEL-04-02: AC-001 to AC-007, AC-011). This
-      piece is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 >
+      three arithmetic kinds formed by PRD/REQ-018's rules and envelopes giving
+      the greatest and least of each quantity with the source of each and the
+      mixed-source statement, every combination and envelope test of MOD-08
+      passing, and every expected value of a combined result that DEL-04-02's
+      packages give and that bears on a requirement here met at its head, none
+      met at its base missed (DEL-04-02: AC-001 to AC-007, AC-011). This piece
+      is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 >
       DEL-04-01 > DEL-04-02 > DEL-04-03"), after DEL-04-02's change; it adds
-      the proposals there and leaves every combination and envelope formed
-      as at its base commit (CLM-002; REQ-011, REQ-012; AC-011, AC-013;
-      VER-012, VER-014).
+      the proposals there and leaves every combination and envelope formed as
+      at its base commit (CLM-002; REQ-011, REQ-012; AC-011, AC-013; VER-012,
+      VER-014).
   - from: DEL-04-01
     condition: >-
       IF-07, MOD-08's published entry, "Form a combination or envelope;
@@ -96,27 +97,40 @@ needs:
   - from: DEL-02-04
     condition: >-
       Subjects (e) and (f), the combinations and the envelopes of the stress
-      parts, each value independent of product code and covered by a
-      criterion of agreement (DEL-02-04: AC-006, AC-007, AC-009, AC-011). The
-      list of those meeting their expected values is fixed at the base commit
-      before the change, each still meets them at the head by PRD/CON-02 as
-      the PRD states it, and their combinations and envelopes are formed byte
-      for byte as at the base (REQ-011; AC-011, AC-012; VER-012, VER-013).
-      DEL-02-04's AC-011 still states each set's criterion as its README
-      states it; that it applies PRD/CON-02's rule awaits the reconciliation
-      of DEL-02-04's scope with the PRD.
+      parts, each value independent of product code and covered by a criterion
+      of agreement (DEL-02-04: AC-006, AC-007, AC-009, AC-011). Every expected
+      value they give for a combination or an envelope that bears on a
+      requirement here is held at the head by the criterion PRD/CON-02 gives it
+      as the PRD states it, read from the sets' files and compared at the base
+      commit and at the head: a value met at the base and missed at the head
+      fails, and one missed at both is reported by name as an inherited miss;
+      their combinations and envelopes are formed byte for byte as at the base
+      (REQ-011; AC-011, AC-012; VER-012, VER-013). DEL-02-04's AC-011 still
+      states each set's criterion as its README states it; that it applies
+      PRD/CON-02's rule awaits the reconciliation of DEL-02-04's scope with the
+      PRD.
   - from: DEL-02-02
     condition: >-
       The carried packages whose classification names PRD/REQ-018, which
       DEL-04-01's CLM-004 lists, moved with no expected value or stated
       criterion changed and run by the package runner by their entry points
-      (DEL-02-02: AC-003, AC-005, AC-006, AC-007). The list of those meeting
-      their expected values is fixed at the base commit before the change,
-      each still meets them at the head by PRD/CON-02 as the PRD states it,
-      and their combinations and envelopes are formed byte for byte as at the
-      base (REQ-011; AC-011, AC-012; VER-012, VER-013). DEL-02-02's AC-007
-      compares by each set's own criterion; that it applies PRD/CON-02's rule
-      awaits the reconciliation of DEL-02-02's scope with the PRD.
+      (DEL-02-02: AC-003, AC-005, AC-006, AC-007). Every expected value they
+      give for a combination or an envelope that bears on a requirement here is
+      held at the head by the criterion PRD/CON-02 gives it as the PRD states
+      it, read from the sets' files and compared at the base commit and at the
+      head: a value met at the base and missed at the head fails, and one
+      missed at both is reported by name as an inherited miss; their
+      combinations and envelopes are formed byte for byte as at the base
+      (REQ-011; AC-011, AC-012; VER-012, VER-013). The entries
+      `ReferenceClassification.csv` says do not carry are not among them. Not
+      held, and listed for the owner with no expected file changed (REQ-011):
+      the admission decisions of `w16_exact_combinations`' ten factor sets,
+      which expect a gate PRD/REQ-030 and decision DL-15 take out, and its
+      envelopes `comb:E-min_abs` and `comb:E-max_abs`, which expect modes the
+      envelope of PRD/REQ-013 does not have. Everything else the packages hold
+      is held. DEL-02-02's AC-007 compares by each set's own criterion; that it
+      applies PRD/CON-02's rule awaits the reconciliation of DEL-02-02's scope
+      with the PRD.
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
@@ -138,12 +152,14 @@ needs:
   - from: DEL-10-01
     condition: >-
       The native side holding the open model and serving the window from the
-      one capability list, solving among the capabilities served to the
-      window, a solve's outcome reaching the window for the revision solved
-      (DEL-10-01: AC-004, AC-005, AC-010). P-full and P-cases are solved in the
-      real window by the person's steps, and the model read from the native
-      side after each step holds none of the proposals the proposal entry
-      gives for it (AC-010, VER-011).
+      one capability list, solving among the capabilities served to the window,
+      a solve's outcome reaching the window for the revision solved (DEL-10-01:
+      AC-004, AC-005, AC-010). P-full and P-cases are solved in the real window
+      by the person's steps, and the model and its change history read from the
+      native side after each step hold exactly the cases and combinations the
+      file held, each with its identity, its content and, where the records
+      hold it, its origin, nothing more, and no change to a case or combination
+      recorded (AC-010, VER-011).
   - from: unknown
     gating: false
     condition: >-
@@ -157,3 +173,16 @@ needs:
       It does not stop this piece starting. It stops REQ-009 and AC-009
       (VER-010), which cannot be examined and are not passed until it is
       settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      A decision whether an expected value missed at the base commit and still
+      missed at the head, an inherited miss, stops this piece. PRD/CON-02 binds
+      every expected value a reference gives for a solved result and says what
+      is measured and brought to the owner; how that measurement is made, by
+      which piece, and what an inherited miss means for a piece that changes
+      nothing it computes, the accepted decomposition does not yet say (this
+      scope's TBD-002). It does not stop this piece starting. It stops whether
+      AC-012 is passed while any inherited miss stands; AC-012 is not passed
+      meanwhile, every inherited miss is reported by name as unmet, and a value
+      met at the base and missed at the head fails AC-012 now.

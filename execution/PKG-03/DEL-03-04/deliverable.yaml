@@ -70,31 +70,17 @@ needs:
   - from: DEL-02-03
     gating: false
     condition: >-
-      In DEL-02-03's subject (a) packages, for each nonlinear kind and each
-      state (a gap open and closed; a rest resting and lifted off; a
-      friction support holding, sliding and out of contact), a case whose
-      expected values or states differ beyond PRD/CON-02's rule from those
-      the package's own generator gives, run apart from the product, with
-      the support's direction rounded to its nearest axis (this piece's
-      REQ-005, AC-001, VER-001). DEL-02-03's subject (a) names no behaviour
-      its cases must exclude (DEL-02-03: REQ-006 (a)), so its scope does not
-      yet require this of its sets. It does not stop this piece starting;
-      AC-001 is not passed against a set that lacks such a case for a pair
-      of kind and state.
-  - from: DEL-02-03
-    gating: false
-    condition: >-
-      In DEL-02-03's subject (a) or (b) packages, a friction support along a
-      direction with components on all three axes, loaded along both
-      directions of its plane and sliding, with the generator's values for
-      that case with the direction rounded to its nearest axis and with
-      friction acting along each direction of the plane separately (this
-      piece's REQ-005, AC-002, VER-002). DEL-02-03's subject (b) asks for
-      friction loaded both ways and sliding, and its control for friction
-      along each direction separately (DEL-02-03: REQ-006 (b), AC-008), but
-      not for such a support on an inclined direction, so its scope does not
-      yet require this. It does not stop this piece starting; AC-002 is not
-      passed while the sets hold no such case or no such generator values.
+      DEL-02-03's subject (b) package showing friction acting as one
+      resultant in the plane of the support against friction acting along
+      each direction of the plane separately, as PRD/CON-02's sentence on a
+      reference showing a physical effect defines showing it, with the values
+      its generator gives, run apart from the product, for friction acting
+      along each direction separately (this piece's REQ-005, AC-002,
+      VER-002). DEL-02-03's subject (b) asks that the two give different
+      values, and its control that they differ by more than the criterion of
+      agreement the package states (DEL-02-03: REQ-006 (b), AC-008), not by
+      the measure that sentence gives. It does not stop this piece starting;
+      AC-002 is not passed against a package that does not show it.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -124,24 +110,54 @@ needs:
       never-solved packages and the direct-kernel benchmarks on their own
       inputs, and each package not yet solvable reported with the piece of
       work that first makes it solvable (DEL-02-02: REQ-006, REQ-007, AC-006,
-      AC-007). This piece fixes the runnable ones at its base and requires
-      each to meet its expected values at its head by PRD/CON-02's rule
-      (REQ-006, AC-005, VER-005). DEL-02-02's criteria still say each is met
-      by its criterion as its reference set states it, not yet by
-      PRD/CON-02's rule.
+      AC-007). This piece fixes the runnable ones at its base and compares
+      every expected value of a solved result each gives that bears on a
+      requirement here, by PRD/CON-02's rule, at the base and at the head: a
+      value met at the base and missed at the head fails, unless it waits on
+      independent values under friction in the plane, and a value missed at
+      both is reported by name as an inherited miss (REQ-006, AC-005,
+      VER-005). The entries this scope's CLM-008 names are not held, and
+      every other entry is: in `skew_restraints`, the `negatives` entries for
+      `SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`,
+      `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
+      `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED` and
+      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED`, that for
+      `SUPPORT_DIRECTION_RECORD_UNSUPPORTED` as to an anchor, a guide, a
+      nonlinear member and two degrees of freedom, the `s_k1_refusal`
+      marking of each case naming one of those codes, and the `rank`,
+      `attribution`, `pivot_on_F`, `particular_solution_u0` and `tau` entries
+      of those cases. DEL-02-02's criteria still say each is met by its
+      criterion as its reference set states it, not yet by PRD/CON-02's rule.
+  - from: DEL-02-02
+    condition: >-
+      The carried `skew_restraints` package in `product/reference/`, its
+      expected values and its `negatives` entries unchanged from
+      `a47e75ffc9`, run by each section's own entry point (DEL-02-02: AC-001,
+      AC-003, AC-007). This piece first makes solvable the cases of its
+      `product` and `kernel` sections whose `s_k1_refusal` names
+      `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
+      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED` or
+      `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED`, and each gives its
+      expected displacements and support reactions by PRD/CON-02's rule, or
+      the `SUPPORT_CONSTRAINT_REDUNDANT` refusal it expects (REQ-016, AC-014,
+      VER-016); every `negatives` entry CLM-008 holds whose refusal the solve
+      draws at the base is drawn at the head (AC-015, VER-017).
   - from: unknown
     gating: false
     condition: >-
       The measurement PRD/CON-02's last paragraph requires of a carried
       reference the solver could not solve before the machinery PRD/CON-03
       excludes was taken out: it "is measured, reported and brought to the
-      owner in the same way when it first can". The accepted decomposition
-      gives this to no piece of work; a follow-up to the decomposition, which
-      the owner has still to approve, is expected to give it to a piece and
-      say how it is made (this scope's TBD-001). This piece lands after the
-      removals, so a carried reference first solvable when it lands falls
-      under it. What waits: REQ-014, AC-011 and VER-013, which cannot be
-      examined and are not passed meanwhile.
+      owner in the same way when it first can", with what is brought to the
+      owner, among it whether an expected value missed before this change and
+      still missed after it, an inherited miss, stops the piece. The accepted
+      decomposition gives these to no piece of work; a follow-up to the
+      decomposition, which the owner approves, will say how the measurement
+      is made and by which piece (this scope's TBD-001). This piece lands
+      after the removals, so a carried reference first solvable when it lands
+      falls under it, among them the `skew_restraints` cases of CLM-006. What
+      waits: REQ-014, AC-011 and VER-013, which cannot be examined and are
+      not passed meanwhile, and the bearing of an inherited miss on AC-005.
   - from: unknown
     gating: false
     condition: >-
@@ -158,11 +174,12 @@ needs:
     gating: false
     condition: >-
       Independent expected values for an inclined anchor, guide, line stop,
-      linear spring, variable spring and constant-effort hanger in a model
-      with a nonlinear support, and for two inclined stops at one node, an
-      imposed displacement at an inclined support and a prescribed
-      translation at an inclined stop's node. The accepted decomposition
-      gives these to no piece of work: DEL-02-03's subject (a) covers gaps,
-      friction supports and rests only (this scope's TBD-003). What waits:
-      the values of REQ-002 and REQ-003, AC-013 and VER-015, which cannot be
+      linear spring, variable spring and constant-effort hanger, and for two
+      inclined stops at one node, an imposed displacement at an inclined
+      support and a prescribed translation at an inclined stop's node, each
+      in a model with a nonlinear support. The accepted decomposition gives
+      these to no piece of work: DEL-02-03's subject (a) covers gaps,
+      friction supports and rests only, and the carried inclined values
+      (`skew_restraints`) are for models whose supports are all linear (this
+      scope's TBD-003). What waits: AC-013 and VER-015, which cannot be
       examined and are not passed meanwhile.

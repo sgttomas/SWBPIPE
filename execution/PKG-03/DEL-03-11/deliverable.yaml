@@ -64,11 +64,22 @@ needs:
       the package runner that runs each by its entry point (DEL-02-02 OUT-001
       to OUT-003, AC-005, AC-007). This piece's REQ-009 and REQ-010 run every
       package and benchmark solvable at its base commit, and the requests that
-      declare none that it brings onto the exact route, each by its entry
-      point through the solve entry (AC-004, AC-006, AC-011, AC-013; VER-011).
-      This piece judges them by PRD/CON-02's rule; DEL-02-02's AC-007 compares
-      "by its criterion, as its reference set states it", and does not yet
-      promise PRD/CON-02's rule.
+      declare none that it brings onto the exact route, each by its entry point
+      through the solve entry (AC-004, AC-006, AC-011, AC-013; VER-011). Every
+      expected value of a solved result they give that bears on a requirement
+      here is held: a value met at the base commit and missed after fails, and
+      one missed at both is reported by name as an inherited miss; a request of
+      a kind DEL-03-13 takes is named with its kind and not counted as a
+      failure (REQ-009, AC-011, VER-011). Two carried entries are not held, and
+      are listed for the owner: `hydrostatic_test`'s
+      REFUSE-TEST-ON-PRESSURE-FREE-ROUTE, an expected refusal on the route
+      PRD/CON-01 and PRD/CON-10 take out, and `t4_i12`'s
+      `U3-SYS-DEMO-CONNECTOR-001`,
+      `refusal_variants.annotation_only_joint_on_exact_route`, an expected
+      refusal of a family REQ-005 has the exact route take; every other entry
+      is held. This piece judges them by PRD/CON-02's rule; DEL-02-02's AC-007
+      compares "by its criterion, as its reference set states it", and does not
+      yet promise PRD/CON-02's rule.
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       The classification's `CON01` column, which gives package by package what
@@ -129,11 +140,24 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its
-      expected value under PRD/CON-02's rule (this scope's TBD-006). The
-      accepted decomposition gives it to no piece of work; the decomposition's
-      coming follow-up, which the owner has still to approve, is expected to
-      give it to a piece. It does not stop this piece starting. It stops
-      VER-011's comparison under the rule, and with it the agreement parts of
-      AC-004, AC-006, AC-011 and AC-013, which are not passed until it is
-      settled; PRD/CON-02 stands as the criterion.
+      The one comparison by which a solved result is compared with its expected
+      value under PRD/CON-02's rule (this scope's TBD-006). The accepted
+      decomposition gives it to no piece of work; it is settled when a
+      follow-up to the decomposition, which the owner approves, gives it to
+      one. It does not stop this piece starting. It stops VER-011's comparison
+      under the rule, and with it the agreement parts of AC-004, AC-006, AC-011
+      and AC-013, which are not passed until it is settled; PRD/CON-02 stands
+      as the criterion.
+  - from: unknown
+    gating: false
+    condition: >-
+      Whether an expected value of a solved result missed at the base commit
+      and still missed after the change, an inherited miss, stops this piece.
+      This scope's REQ-009 makes it "the open condition of TBD-005", the
+      measurement PRD/CON-02 requires before any of the machinery PRD/CON-03
+      excludes is taken out, which the accepted decomposition gives to no piece
+      of work. TBD-005's own list of what waits on it does not yet name this.
+      It does not stop this piece starting. Meanwhile each inherited miss
+      AC-011 and VER-011 report is reported by name, unmet, not excused and not
+      counted as this piece's regression, and whether it stops the piece is not
+      decided.
