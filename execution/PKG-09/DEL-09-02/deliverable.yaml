@@ -128,6 +128,13 @@ needs:
       documentation without product code (AC-001, VER-001); and the
       independent reviewer builds from it the list of the format's sections,
       record kinds and fields (AC-002, VER-002).
+  - from: DEL-03-01
+    condition: >-
+      The unit definitions and conversions the units part publishes
+      (IF-01), with the solver's units moved (DEL-03-01; written from the
+      decomposition's words, its scope not yet being authored). This
+      piece's checks compare each value brought in with the file's number
+      and unit as a quantity, converted by those definitions (AC-001, AC-003, VER-001).
   - from: unknown
     gating: false
     condition: >-

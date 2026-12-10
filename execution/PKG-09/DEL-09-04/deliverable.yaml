@@ -153,6 +153,13 @@ needs:
       are not settled (REQ-016). It does not stop this piece starting; it
       stops AC-013's private run and VER-014.
     when: When AC-013 is judged.
+  - from: DEL-03-01
+    condition: >-
+      The unit definitions and conversions the units part publishes
+      (IF-01), with the solver's units moved (DEL-03-01; written from the
+      decomposition's words, its scope not yet being authored). This
+      piece's checks compare each value brought in with the file's number
+      and unit as a quantity, converted by those definitions (AC-001, AC-002, VER-001, VER-002).
   - from: unknown
     gating: false
     condition: >-
