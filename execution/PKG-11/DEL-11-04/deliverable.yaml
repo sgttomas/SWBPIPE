@@ -1,3 +1,131 @@
 id: DEL-11-04
 name: The conversation panel
-needs: []
+code_paths:
+  - product/window/shell/**
+needs:
+  - from: DEL-10-06
+    condition: >-
+      IF-28, the shell's extension point for adding a panel: a panel in files
+      of its own is added by a change that adds files and modifies none, and
+      is shown and opened through the shell; every panel but the 3D view and
+      the layout table is added so, the shell's own files naming none; and
+      the shell test that shows it (DEL-10-06: AC-002, AC-003). The
+      conversation panel is added through it, the pull request modifies or
+      deletes no file of the shell, and DEL-10-06's shell test passes
+      unchanged (this piece's REQ-009, AC-009, VER-009).
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the boundary between window and native side: a change made in
+      the assistant layer reaches the window, before that layer's next call
+      is answered, with the assistant as its author and its request; the
+      session's start and its ending with a reason reach the window; and the
+      window receives a read-only view of the model for each revision, the
+      window holding no model of its own (DEL-10-01: AC-004, AC-005). The
+      panel shows each change from what reaches it there, shows the mark from
+      what the native side holds when opened again over the same session,
+      and tells why a session ended from the reason sent (this piece's
+      REQ-002, REQ-003, REQ-006, AC-002, AC-003, AC-006, VER-002, VER-003,
+      VER-006).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, on which every operation of the one
+      list of operations is served as a window command (DEL-10-01: AC-008,
+      AC-010). In the checks the person changes a value, and confirms one,
+      through the window, and every act the panel offers is a capability of
+      the list (this piece's "Choices that define the product"; AC-002,
+      AC-003, AC-004, VER-002, VER-003, VER-004).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: each change records its author and
+      request, and a value the assistant entered keeps the assistant's mark
+      after other changes, a further change by the assistant and the
+      assistant's confirming it, and loses it when the person changes it or
+      confirms it (DEL-05-02: AC-005, AC-006). The panel shows each change as
+      the assistant's with its request, and shows the mark as the model keeps
+      it (this piece's REQ-002, REQ-003, AC-002, AC-003, VER-002, VER-003).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history: one of the assistant's changes of a later
+      request undone on its own, then that request's changes undone together
+      by one act, the earlier request's changes and the person's change
+      remaining (DEL-05-03: AC-004). The panel undoes a change and a request
+      through it, and after a session ends the model is compared with the
+      changes the history records (this piece's REQ-004, REQ-007, AC-004,
+      AC-007, VER-004, VER-007).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint, which the scripted client calls with no
+      harness and no provider: a change made through it is in the model as
+      soon as its call returns, with no act of the person, recorded as the
+      assistant's for the request it was made in (DEL-11-01: AC-003, AC-004,
+      AC-009). Every real-window step of this piece but VER-001 and VER-011
+      makes the assistant's changes through it (this piece's AC-002 to
+      AC-008, VER-002 to VER-008).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built, reads what the window draws with its labels and
+      acts on the window's controls as the person, and its scripted client,
+      which calls SWBPIPE's tools as a harness would with no harness and no
+      provider key (DEL-01-04: AC-001 to AC-004). This piece's real-window
+      steps run through it (this piece's OUT-001; VER-001 to VER-005, VER-007,
+      VER-008, VER-011).
+  - from: DEL-11-03
+    gating: false
+    condition: >-
+      A harness running in SWBPIPE: a request to the assistant on each of the
+      three harnesses completing with a tool call through the Engine's tool
+      path, in the Engine's contained session (DEL-11-03: AC-003, AC-007).
+      It does not stop this piece starting; it stops AC-001 and AC-011, which
+      "cannot be examined until a harness runs in SWBPIPE (DEL-11-03)" and are
+      not passed meanwhile (this piece's CLM-002; VER-001, VER-011). DEL-11-03
+      is itself held by the external hold on the Chirality Engine (OI-07).
+  - from: DEL-11-02
+    gating: false
+    condition: >-
+      The connection to the provider (IF-26) and the offer check for each
+      harness: a request refused by the offer check stops the session with
+      nothing sent to the provider, and the relay carries a harness's request
+      to the provider the person chose, a provider endpoint a check controls
+      among them (DEL-11-02: AC-003, AC-006). It does not stop this piece
+      starting; it stops AC-011, whose sessions end because the provider
+      refuses the key, cannot be reached, or the offer check refuses a
+      request (this piece's AC-011, VER-011).
+  - from: unknown
+    gating: false
+    condition: >-
+      Adding undo and redo to the one capability list (IF-29), so that they
+      can be called as the window's commands; the accepted decomposition
+      gives this act to no piece of work (this scope's TBD-001; DEL-05-03,
+      DEL-10-08 and DEL-10-01 state the same). It does not stop this piece
+      starting. It stops REQ-004, AC-004 and VER-004, which are not examined
+      or passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      The native side of Stop and of a session's ending when the session is
+      the scripted client's: refusing the assistant's calls after Stop,
+      dealing with a call in progress when Stop comes, and ending a session
+      with its reason when the scripted client ends it or its connection is
+      lost. Account row P-61 moves stop handling to the tools and names
+      DEL-11-03, which section 15 does not land in the tools; the accepted
+      decomposition gives these acts to no piece of work (this scope's
+      TBD-002; DEL-11-01's TBD-002 and DEL-11-03's TBD-001 state the same). It
+      does not stop this piece starting. It stops AC-005 and VER-005, and
+      AC-007 and VER-007, which are not examined or passed until it is
+      settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Dividing account row P-62, the conversation panel, between this piece
+      and DEL-11-03, and saying what becomes of the provider settings, with
+      their key field, and of the starting of a session in
+      `EmbeddedAgentPanel.tsx` at `a47e75ffc9`; the accepted decomposition
+      says neither (this scope's TBD-003; DEL-11-03's TBD-002 and DEL-11-02's
+      TBD-001 state the same about the provider's choice in the window). The
+      owner decides. It does not stop this piece starting. It stops the pull
+      request that moves `EmbeddedAgentPanel.tsx`, and with it this piece's
+      landing, which does not merge until the owner has chosen; and the part
+      of AC-010 on the provider settings, the starting of a session and
+      `CodexInstallation.tsx`, which is not examined or passed until then.

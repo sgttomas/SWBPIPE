@@ -1,3 +1,95 @@
 id: DEL-11-01
 name: The assistant's tools
-needs: []
+code_paths:
+  - product/crates/assistant-tools/**
+needs:
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, each capability declared once with the
+      layers that may serve it (window command, assistant tool), and file
+      acts declared for the person only: the entries the assistant layer
+      dispatches are, entry for entry, the list's entries for that layer; a
+      synthetic capability, or a synthetic file act, added through IF-29 in a
+      file of its own is served from that one declaration, the file act as a
+      window command and not in the assistant layer; and every operation of
+      the one list of operations, solving and reading results are on the list
+      (DEL-10-01: AC-008, AC-009, AC-010). The tools are served from the list
+      and nothing else, a synthetic capability and the synthetic file acts of
+      the six kinds are added through it in the checks, and the window-command
+      layer is read against the tool layer (this piece's REQ-001, REQ-002,
+      REQ-005, AC-001, AC-002, AC-006, VER-001, VER-002, VER-006).
+  - from: DEL-10-01
+    condition: >-
+      The application core holding the open model and its change history in
+      a native session with no window process, with a revision number that
+      every change replaces: a call in the assistant layer naming a revision
+      earlier than the current one, or none, is refused with the model, its
+      revision and its history unchanged; and a test client in the window's
+      place calls the window layer and receives the view of the model after
+      each change (DEL-10-01: AC-001, AC-002, AC-004). The tools pass on the
+      revision their caller names and rely on this refusal; the person's
+      change and the comparison with the same capability called as a window
+      command are made through the test client; and the scripted client's
+      whole session runs with no window process (this piece's REQ-003,
+      REQ-009, AC-003, AC-004, AC-012, VER-003, VER-004, VER-012).
+  - from: DEL-10-01
+    condition: >-
+      Solving the model the native session holds, and reading its results in
+      the assistant layer, a result solved at the current revision presented
+      as current and one read after a later change presented as not current
+      (DEL-10-01: AC-001, AC-006, AC-010). A solve or a read through the tools
+      gives the answer the person gets from the same capability, for the case
+      and place the call names (this piece's REQ-003, REQ-006, AC-003,
+      AC-008, VER-003, VER-008).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: a change by the assistant applies
+      directly, whole or not at all, with nothing asking for an acceptance;
+      each change records its author and request, a caller's claim of another
+      origin is not recorded, and each operation applies for the assistant as
+      for the person, the model then holding what was asked (DEL-05-02:
+      AC-004, AC-005, AC-008). A change made through a tool is in the model
+      when its call returns, recorded as the assistant's for its request
+      whatever the call's arguments say of its author (this piece's REQ-003,
+      AC-003, AC-004, VER-003, VER-004).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history: a change made as the assistant is undone and
+      redone, and a later request's changes are undone together by one act
+      while an earlier request's and the person's stand (DEL-05-03: AC-001,
+      AC-004). A change made through a tool is undone by the change
+      history's own call until undo is on the capability list, and the
+      history is read to see each change under its author and request (this
+      piece's REQ-003, AC-004, AC-005, VER-004, VER-005).
+  - from: external:chirality-engine
+    condition: >-
+      NI-09, the Chirality Engine, another project: a revision of it, as a
+      full commit, newer than `9f2e3906628793b84bc79c06a1f4ad7e28ea328c`, the
+      earlier version's pin, to be pinned (IF-24, the Engine's embedding and
+      tool path at a pinned revision). The revision is chosen when this piece
+      starts, and this piece is not held by the external hold on the Engine
+      (decomposition section 19, OI-07) (this piece's REQ-008, AC-010,
+      VER-010).
+  - from: external:chirality-engine
+    condition: >-
+      NI-09, the Chirality Engine's tool path at the pinned revision, a
+      session-bound loopback endpoint with a bearer secret, through which the
+      scripted client calls SWBPIPE's tools as a harness would, with no harness
+      and no provider. Whether it can be used so is untried (UB-03,
+      decomposition section 18); if it cannot, the scripted client calls the
+      tool endpoint (IF-25) directly, the pull request records the attempt
+      and what prevented it, and the Engine's path is first shown at
+      DEL-11-03 (this piece's REQ-007, AC-009, VER-009).
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting on the capability list (IF-29) capabilities PRD/REQ-070 asks the
+      assistant to have that section 15 gives no piece of work to add: undo
+      and redo, reading the setup step's items and totals, and writing or
+      changing a rule pack. The accepted decomposition gives this act to no
+      piece of work (this scope's TBD-001; DEL-05-03, DEL-10-01, DEL-05-05 and
+      DEL-08-02 state the same). It does not stop this piece starting. It
+      stops the part of REQ-002 and AC-002 that concerns these capabilities,
+      which is not passed for them meanwhile, and the undo through the tool
+      path in AC-005, which is examined meanwhile by the change history's own
+      call.

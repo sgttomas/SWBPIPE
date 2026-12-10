@@ -1,3 +1,99 @@
 id: DEL-11-02
 name: Key, provider connection and harness limits
-needs: []
+code_paths:
+  - product/crates/assistant-host/**
+needs:
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint, offering as tools exactly the capabilities of
+      the one capability list whose layers include the assistant tool, a
+      capability added through IF-29 then offered with no change to the tools
+      (DEL-11-01: AC-001). The offer check for each harness compares a
+      request's tools with the tools SWBPIPE serves, and a synthetic tool
+      added to them must then be sent on (this piece's CLM-001, "the tools a
+      harness calls at IF-25 (DEL-11-01), which the offer check compares a
+      harness's offer against"; REQ-006, AC-006, VER-006).
+  - from: DEL-11-01
+    condition: >-
+      IF-24, the one revision of the Chirality Engine SWBPIPE pins, as a full
+      commit named in the pull request, first set by DEL-11-01 (DEL-11-01:
+      AC-010). Each harness's profile is handed to the Engine's launch wrapper
+      at that revision, and the providers on each harness's list are read
+      against its supplier's documentation for the harness version that
+      revision installs (this piece's CLM-001, "It relies on IF-24"; REQ-007,
+      AC-002, AC-005, AC-007, VER-002, VER-004, VER-007). Section 15 also has
+      DEL-11-03 change the pin and gives no order between it and this piece.
+  - from: external:chirality-engine
+    condition: >-
+      NI-09, the Chirality Engine's launch wrapper at the pinned revision, its
+      means of launching a harness, through which the sandbox profile SWBPIPE
+      sets for each harness is applied, and at whose call what MOD-22, the
+      assistant host, hands a harness is captured (account row P-60; this
+      piece's REQ-007, AC-002, AC-007, VER-002, VER-007).
+  - from: external:chirality-engine
+    gating: false
+    condition: >-
+      The external hold on the Chirality Engine (decomposition section 19,
+      OI-07), accepted by the owner: the Engine has a contained session (a
+      harness run inside limits for one host) for Codex only; Claude Code's
+      and Antigravity's are not built, and "the per-harness limits of
+      DEL-11-02" are held until the Engine has them. It does not stop this
+      piece starting: its containment is first shown on a stand-in process
+      (section 16). It stops the parts of AC-002, AC-007, AC-008, AC-009 and
+      AC-010 that observe Claude Code's or Antigravity's profile, which stay
+      in force and are not passed meanwhile (this piece's CLM-003). Placing or
+      lifting the hold is the owner's.
+  - from: external:harness-supplier-documentation
+    condition: >-
+      Each harness supplier's documentation (Codex, Claude Code, Antigravity)
+      of the model providers that harness supports and of which it accepts at
+      a loopback address, for the harness version the pinned Engine revision
+      installs (UB-09, decomposition section 18, whose cheap trial is "A
+      reading of each supplier's documentation"). The independent reviewer
+      reads each harness's provider list against it (this piece's REQ-005,
+      AC-005, VER-004).
+  - from: external:provider-protocol-documentation
+    condition: >-
+      The public documentation of each provider protocol of the providers on
+      the three harnesses' lists: where the protocol carries the key, the
+      target, host and path a request uses, and the tools the protocol runs
+      at the provider. The stand-in providers are written from it and accept
+      the key only where it puts it, and the offer check's refusals include a
+      tool of each kind the protocol runs at the provider (this piece's
+      AC-003, AC-006, VER-003, VER-006).
+  - from: external:harnesses
+    condition: >-
+      Codex, Claude Code and Antigravity, the three harnesses the Chirality
+      Engine offers (PRD/REQ-078), each made by another party: a request
+      recorded from each harness, in its own protocol, offering exactly the
+      tools SWBPIPE serves, from which the altered requests of the offer
+      check are made (this piece's REQ-006, AC-006, VER-006, "recorded from
+      that harness"). Whether Codex 0.174.0's offer passes the earlier check
+      (UB-04) and Claude Code's launch through a relay for its own protocol
+      (UB-05) are untried (section 18).
+  - from: DEL-06-01
+    condition: >-
+      The project file and its saving: a project saved where chosen and
+      reopened (DEL-06-01: AC-001). AC-001's run saves a project with the
+      provider in use, and the project file is among what is searched for the
+      key (this piece's REQ-001, AC-001, VER-001).
+  - from: DEL-06-02
+    condition: >-
+      Crash recovery: unsaved work held for recovery by the native side, in
+      SWBPIPE's own folder and not in the project file (DEL-06-02: AC-001,
+      AC-004). AC-001's run holds unsaved work until what SWBPIPE keeps for
+      crash recovery is written, and those files are among what is searched
+      for the key (this piece's REQ-001, AC-001, VER-001).
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting the person's choice and configuration of a model provider, the
+      key among it, into the window. SOW-149 is given to this piece, which
+      section 15 lands in MOD-22 alone, while account row P-62 adds "the
+      choice of harness and provider" by DEL-11-04 and DEL-11-03 and divides
+      nothing; the accepted decomposition gives this act to no piece of work
+      (this scope's TBD-001; DEL-11-03's TBD-002 and DEL-11-04's TBD-003 state
+      the same). It does not stop this piece starting. It stops the part of
+      REQ-005 and AC-005 that the person chooses and configures a provider in
+      the window: VER-004 examines the choice at MOD-22's provider settings,
+      and AC-005 is not passed until the person can do it in the window.
