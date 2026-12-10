@@ -43,7 +43,7 @@ DEL-08-02,PKG-08,M,Low,None,
 DEL-09-01,PKG-09,L,Medium,Keep as one; examined by its own check,Broadens the carried MBF engine from a few record kinds to everything the format can hold.
 DEL-09-02,PKG-09,M,Low,None,
 DEL-09-03,PKG-09,M,Low,None,
-DEL-09-04,PKG-09,M,Low,None,Held until the owner decides OQ-6.
+DEL-09-04,PKG-09,L,Medium,Keep as one; examined by its own check,"Resized from M when REQ-066 was rewritten (DL-48): reader, classification, joining, values and units, kept attributes, listing and the small-bore filter on one parsed file; the split was considered and not taken."
 DEL-10-01,PKG-10,L,Medium,Keep as one; examined by its own check,Moves the holding of the model from the window to the native side and declares capabilities once.
 DEL-10-02,PKG-10,M,Low,None,
 DEL-10-03,PKG-10,L,Medium,Keep as one; examined by its own check,Carries the view and writes the fitting and support symbols again.
