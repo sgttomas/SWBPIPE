@@ -518,12 +518,17 @@ application.
     drawing notes; what the file carries of a neighbouring line only for
     the drawing; and the component the format uses to bridge two lines that
     are not connected.
-  - The one exception to the first bullet is the person's choice. At import
-    the person can have SWBPIPE leave out every component all of whose ends
-    are below a nominal size the person gives. SWBPIPE leaves nothing out
-    this way unless the person chooses it, lists what it left out with the
-    rest, and leaves the ends beside it unjoined, even within the joining
-    distance.
+  - The one exception to the first and third bullets is the person's choice.
+    At import the person can have SWBPIPE leave out every component all of
+    whose ends are below a nominal size the person gives, and the supports
+    on those components. The size is given in the file's own sizes, inch or
+    millimetre, and SWBPIPE does not convert one to the other. A branch
+    connection the file gives as a point on its run and a branch end goes by
+    the size of its branch end, whatever the file records at the run. Any
+    other component with an end whose size the file does not record comes
+    in. SWBPIPE leaves nothing out this way unless the person chooses it,
+    lists what it left out with the rest, and does not join the ends that
+    remain across what it left out, even within the joining distance.
   - An imported component still unclassified, and an imported support
     neither defined nor removed, are not yet defined. SWBPIPE does not solve
     as though they were absent, so with one in it the model cannot be solved
