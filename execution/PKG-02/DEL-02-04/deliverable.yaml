@@ -1,3 +1,12 @@
 id: DEL-02-04
 name: 'New expected values: loads, stresses and combinations'
-needs: []
+code_paths:
+  - product/reference/**
+needs:
+  - from: DEL-01-05
+    condition: >-
+      The repository scans, run on every change in `harness`, refusing a
+      change that adds protected standards content (DEL-01-05: REQ-001,
+      REQ-003, AC-001, AC-003). This piece's reference sets pass them, run on
+      the change, beside the reviewer's reading that every value is invented
+      (AC-010, VER-008).

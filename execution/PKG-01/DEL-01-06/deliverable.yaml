@@ -115,17 +115,6 @@ needs:
       carried part whose location no file's history reaches, so it passes
       only once every piece of work the account names for a carried part
       has landed (CLM-002; REQ-003; AC-007; VER-003).
-  - from: DEL-02-01
-    condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-02-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-19a (Command-line runner). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-02-01). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-02-02
     condition: >-
       The parts of the earlier version that the account

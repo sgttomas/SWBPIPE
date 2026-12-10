@@ -1,3 +1,75 @@
 id: DEL-02-05
 name: The 1,000-node rack committed
-needs: []
+code_paths:
+  - product/reference/**
+needs:
+  - from: external:invented-pipe-rack
+    condition: >-
+      NI-01, the invented 1,000-node pipe-rack model of `docs/PRD.md` §7,
+      held by Agent 0 outside the repository on the shared development host,
+      standing "Invented. Committed by DEL-02-05". The committed rack is that
+      model in the rebuilt model format (REQ-006, AC-007): Agent 0, or one
+      given the model, compares the committed rack's nodes, elements,
+      supports, loads, cases and differences with it, apart from format
+      (VER-006).
+  - from: doc:core/solver/performance_harness/rack/rack_model.py
+    condition: >-
+      The earlier version's 1,000-node rack generator (P-19c of
+      `EarlierVersionAccount.csv`, adapted), at its location as at
+      `a47e75ffc9`, with its four profiles, `nonlinear-pf` the one on the
+      pressure-free route. It is moved with its history into
+      `product/reference/` and changed only there, its pressure-free profile
+      taken out (REQ-007, AC-008, AC-009, VER-007, VER-008).
+    when: When the generator is moved.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, including every field the requirements
+      name, among them combination factors and kinds (section 15, MOD-02),
+      written to their stored form and read back unchanged (DEL-05-01:
+      AC-002, AC-003). The rack is committed in that format and read through
+      the product's own reading of the records, the one the translated
+      reference models go through, with no reader of its own; its nodes,
+      bends, supports, its one sustained and two operating cases, and its
+      three differences as algebraic sums with factors one and minus one are
+      counted as that reading returns them (REQ-002, REQ-003, AC-001 to
+      AC-003, VER-001).
+  - from: DEL-03-01
+    condition: >-
+      IF-06, case solving: a model and a case in; results, one of three
+      outcomes, and the support states out (decomposition section 14,
+      defined by DEL-03-01). The property check solves each of the rack's
+      three cases through it and reads, from the solve's output and not from
+      the model, that each ends solved or solved with a named warning and
+      that among the reported support states at least one gap is closed, one
+      rest lifted off and one friction support sliding (REQ-004, AC-004,
+      VER-002, VER-003). Provider's scope not yet authored.
+  - from: DEL-01-02
+    condition: >-
+      The generator comparison, which holds every file a generator in the
+      repository writes, passes when the file is as its generator writes it,
+      and fails, naming the file, when it is edited by hand (DEL-01-02:
+      REQ-005, AC-005, AC-006). It holds the committed rack against its
+      generator's output (REQ-006, AC-006, VER-005).
+  - from: DEL-01-05
+    condition: >-
+      The repository scans for protected standards content and private data,
+      run on every change in `harness` (DEL-01-05: REQ-001, AC-001, AC-003,
+      AC-004). They are run on this piece's change where they exist, beside
+      the reviewer's judgment that every value in the generator and the rack
+      is invented (AC-005, VER-004). It does not stop this piece starting:
+      VER-004 rests on the reviewer's judgment, with the scans where they
+      exist.
+    gating: false
+  - from: unknown
+    condition: >-
+      Keeping the committed rack, and its generator, in the rebuilt model
+      format when a later piece of work changes the form of the model's
+      records. Section 15 has a change to the model records update the
+      translator, "not every package", and names no piece that updates the
+      rack or its generator. The accepted decomposition gives this act to no
+      piece of work (this scope's TBD-001); the owner decides, through Agent
+      0. It does not stop this piece starting: REQ-002 and AC-002 hold when it
+      lands. It stops their being examined after a later change to the
+      records, on which the measurements of DEL-10-07, DEL-06-01 and DEL-12-05
+      rely.
+    gating: false
