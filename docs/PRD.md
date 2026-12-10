@@ -24,7 +24,9 @@ what the owner decided at the first two checkpoints of the decomposition, on
 one sentence of CON-01, and step 4 of section 3. Pull request 737 records
 the revision of REQ-066, one sentence of section 7 and section 8 that
 followed what the owner decided on 2026-12-09 and 2026-12-10 about the
-import of a layout.
+import of a layout. Pull request 740 records the revision of CON-02 and one
+sentence of CON-03 that followed what the owner decided on 2026-12-10 about
+agreement with expected values.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -691,10 +693,10 @@ These bind the rebuild as much as the requirements do.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard, and CON-02 states it as a rule. Machinery that certifies results
-  beyond that is not built. What
-  the earlier version had of it is taken out of the kept solver. Because some
-  of it supplied values the earlier version gave, every recorded case that
-  CON-01 covers is held to CON-01's test before and after it goes.
+  beyond that is not built. What the earlier version had of it is taken out
+  of the kept solver. Because some of it supplied values the earlier version
+  gave, every recorded case that CON-01 covers is held to CON-01's test
+  before and after it goes.
 - **CON-04 The change is what gets proved.** Every change passes a check that
   runs the tests it bears on before it merges. Generated files are checked
   against their generators. Nothing is kept correct by hand.
