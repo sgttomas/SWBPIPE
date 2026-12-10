@@ -672,9 +672,26 @@ These bind the rebuild as much as the requirements do.
   analysis wait with it. Those that exist only to test the pressure-free
   route or machinery CON-03 excludes do not carry. An expected value changes
   only on independent grounds.
+
+  A solved result agrees with its expected value when, in SI units, it
+  differs from it by no more than the larger of 1e-6 of the expected value's
+  magnitude and 1e-8 of the largest expected magnitude among all values of
+  its kind in that case or combination, plus the allowance CON-01 gives its
+  kind; and every support that can change state ends in the state expected.
+  This holds wherever a reference asserts accuracy. For solved results it
+  takes the place of any tighter tolerance a carried reference states, and
+  of any criterion that rests on machinery CON-03 excludes. The reference's
+  files and its expected values stay as they are. A quantity formed without
+  a solve, such as an element's matrix or a generated load, and the forming
+  of a combination from given results of its cases, keep the criterion their
+  reference states. Before the machinery CON-03 excludes is taken out, every
+  carried reference is measured against this rule without that machinery,
+  and a result that uses more than a tenth of the rule, or a support that
+  ends in another state, is brought to the owner first.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
-  standard. Machinery that certifies results beyond that is not built. What
+  standard, and CON-02 states it as a rule. Machinery that certifies results
+  beyond that is not built. What
   the earlier version had of it is taken out of the kept solver. Because some
   of it supplied values the earlier version gave, every recorded case that
   CON-01 covers is held to CON-01's test before and after it goes.
