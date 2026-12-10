@@ -498,12 +498,13 @@ application.
     others: the weight of a component, the weight of pipe per unit length,
     an outside diameter and a wall thickness. Where the file does not state
     a value's unit, as the format states none for the last two, the person
-    is asked once for the file, and SWBPIPE assumes none (REQ-005). A value the file does not
-    state stays missing. SWBPIPE does not turn a nominal size into pipe
-    dimensions, and puts no material, wall thickness, weight or restraint in
-    place of one the file lacks (REQ-002, REQ-003). An entered value that
-    looks wrong on the evidence of the file and the model alone, such as one
-    weight repeated across unlike components, is a finding (REQ-093).
+    is asked once for the file, and SWBPIPE assumes none (REQ-005). A value
+    the file does not state stays missing. SWBPIPE does not turn a nominal
+    size into pipe dimensions, and puts no material, wall thickness, weight
+    or restraint in place of one the file lacks (REQ-002, REQ-003). An
+    entered value that looks wrong on the evidence of the file and the model
+    alone, such as one weight repeated across unlike components, is a
+    finding (REQ-093).
   - Whatever else the file says of a line, a component or a support, a
     numbered or free-text attribute that holds a pressure, a temperature, a
     material name or a wall thickness included, is kept with it as the file
