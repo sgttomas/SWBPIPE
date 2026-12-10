@@ -21,7 +21,9 @@ from plant design software, CON-10 on what is carried over, and two open
 questions in section 8. Pull request 735 records the revision that wrote in
 what the owner decided at the first two checkpoints of the decomposition, on
 2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
-one sentence of CON-01, and step 4 of section 3.
+one sentence of CON-01, and step 4 of section 3. Pull request 737 records
+the revision that settled OQ-6 in REQ-066, on what the owner decided on
+2026-12-09 about the import of a layout.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -464,14 +466,40 @@ application.
   them as they choose. SWBPIPE itself sends them nowhere.
 - **REQ-062** SWBPIPE's public text says nothing about how CAEPIPE performs or
   how closely the two agree. It states file-format facts only.
-- **REQ-066** The person can import the layout of a line from plant design
-  software, as a PCF file: the geometry of the line, its components and the
-  sizes the file records. What cannot be brought in is listed at import, by
-  name, and the rest is imported. SWBPIPE does not turn a nominal size into
-  pipe dimensions, which are the person's to enter (REQ-002). What a solve
-  still needs after an import is listed by the setup step (REQ-004). OQ-6
-  asks which components and which of the file's entries the first release
-  reads.
+- **REQ-066** The person can import the layout of a line, or of several, from
+  plant design software, as PCF files.
+  - The geometry always comes in: straight pipe, bends and elbows, tees and
+    other branch connections, reducers, and valves, flanges and the other
+    components in the line, each with the nominal size the file records. A
+    branch connection becomes a branch where the file places it, and
+    SWBPIPE assigns it no factor. A component SWBPIPE cannot classify, a
+    mitre bend among them (section 5), comes in at its place with its ends
+    and its length, for the person to classify. Lines are joined where
+    their ends meet within a distance the person can see and change.
+  - A support comes in as a place on the line with the name and symbol the
+    file gives it, and with no restraint. An end the file connects to
+    equipment comes in named as that, with no restraint.
+  - A value the file states is entered and marked as from the file: a
+    weight, and an outside diameter and wall thickness once the person has
+    confirmed their unit, which the format does not state. A value the file
+    does not state stays missing. SWBPIPE does not turn a nominal size into
+    pipe dimensions, and puts no material, wall thickness, weight or
+    restraint in place of one the file lacks (REQ-002, REQ-003).
+  - Whatever else the file says of a line or a component is kept with it as
+    the file wrote it, where the person and the assistant can read it and
+    find by it. SWBPIPE does not interpret it.
+  - What is not brought in is listed at import, by name: what belongs only
+    to the drawing or to fabrication, and what the file marks as part of a
+    neighbouring line or as joining lines that are not connected. A value
+    from the file that looks wrong is a finding (REQ-093).
+  - An imported component the person has not classified, and an imported
+    support the person has neither defined nor removed, are incomplete and
+    prevent a solve. The setup step lists them with whatever else the solve
+    needs (REQ-004).
+  - The reader is written from the facts of the format, each cited to its
+    publisher's reference, and reproduces none of that reference. The first
+    release is shown on invented files and on files from AutoCAD Plant 3D,
+    and says that these are the files it has been shown on.
 
 ### 4.8 The assistant
 
@@ -660,8 +688,8 @@ Solver results are shown against the reference packages and the benchmark
 models. Exchange is shown by round trip through CAEPIPE's file format, and by
 the owner opening an exported file of an invented model in CAEPIPE 15.10 and
 running there the cases the export listed for choosing. Importing a layout
-is shown on invented PCF files, which can be committed, and on files the
-owner supplies, which stay private.
+is shown on invented PCF files, which can be committed, and on files from
+AutoCAD Plant 3D that the owner supplies, which stay private.
 Importing results is shown on result files the owner holds from earlier
 validation, which stay private, and on invented files of the same layout,
 which can be committed. Any comparison with CAEPIPE's results stays private.
@@ -697,16 +725,8 @@ before either reviewer scores.
 
 ## 8. Open questions
 
-OQ-1 and OQ-2 are settled in CON-01 and REQ-033, OQ-4 in REQ-078 and OQ-5
-in REQ-080. One is open.
-
-**OQ-6 How much the import of a layout covers.** REQ-066 brings in a layout
-from a PCF file. Not settled: which components and which of the file's
-entries the first release reads, from which plant design programs' files it
-is shown to work, and on what documentation of the format, which belongs to
-its publisher. Agent 0 examines the format's documentation and the readers
-that exist and proposes an answer. The owner decides it before the import is
-designed.
+OQ-1 and OQ-2 are settled in CON-01 and REQ-033, OQ-4 in REQ-078, OQ-5 in
+REQ-080 and OQ-6 in REQ-066. None is open.
 
 ## 9. Delivery
 
