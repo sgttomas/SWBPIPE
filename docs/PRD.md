@@ -24,7 +24,9 @@ what the owner decided at the first two checkpoints of the decomposition, on
 one sentence of CON-01, and step 4 of section 3. Pull request 737 records
 the revision of REQ-066, one sentence of section 7 and section 8 that
 followed what the owner decided on 2026-12-09 and 2026-12-10 about the
-import of a layout.
+import of a layout. Pull request 740 records the revision of CON-02 and one
+sentence of CON-03 that followed what the owner decided on 2026-12-10 about
+agreement with expected values.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -672,12 +674,58 @@ These bind the rebuild as much as the requirements do.
   analysis wait with it. Those that exist only to test the pressure-free
   route or machinery CON-03 excludes do not carry. An expected value changes
   only on independent grounds.
+
+  A solved result agrees with its expected value when, in SI units, it
+  differs from it by no more than the allowance CON-01 gives its kind plus
+  the larger of 1e-6 of the expected value's magnitude and 1e-8 of the
+  largest expected magnitude among the values of its kind compared under
+  this rule in that case. The case solves, and a result is given for every
+  expected value of a quantity a requirement here asks for. For a
+  combination compared with an independently worked result, the largest is
+  taken within that combination. A result of a kind CON-01 does not name,
+  such as a ratio, is compared among the values of its own quantity, with an
+  allowance of 1e-9 where it has no unit and none where it has one. Where
+  along a member a stress is greatest is checked by the criterion its
+  reference states, which this rule does not replace, and a reference that
+  gives that place states one. In each solved case the final states of the
+  supports that can change state, taken together, are a combination the
+  reference admits on at least one of the readings it gives. A load the
+  reference gives as a range for that combination is held to the range, each
+  end it has taken as an expected value under this rule; every other load
+  and total it gives for that combination is held to this rule.
+
+  This holds for every expected value a reference gives for a solved result,
+  carried or new, except where the reference as carried says it asserts no
+  accuracy; that exception is not widened without the owner. For solved
+  results it is the criterion in place of any tolerance a reference states,
+  and of any criterion that rests on machinery CON-03 excludes. Adopting
+  this rule changes no reference's files and no expected value. A quantity
+  formed without a solve, such as an element's matrix, a generated load or a
+  displacement imposed at a support, and the forming of a combination from
+  given results, keep the criterion their reference states, and take this
+  rule where it states none. A reference shows a physical effect by a case
+  in which leaving that effect out would change at least one response
+  compared by at least a hundred times the error allowed for it.
+
+  Before any of the machinery CON-03 excludes is taken out, every carried
+  reference the solver can then solve is measured against this rule with
+  none of that machinery supplying a value the solver gives. Each
+  reference's largest use of the rule is reported. A result that uses more
+  than a tenth of it, a support whose state differs between that measurement
+  and the solve with the machinery, and a final combination of states the
+  reference does not admit are each brought to the owner first, with the
+  cause. The states before and after are compared as each part of the
+  machinery is taken out, and a change is brought to the owner in the same
+  way. A carried reference the solver cannot yet solve, or a value it cannot
+  yet give without that machinery, is measured, reported and brought to the
+  owner in the same way when it first can.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
-  standard. Machinery that certifies results beyond that is not built. What
-  the earlier version had of it is taken out of the kept solver. Because some
-  of it supplied values the earlier version gave, every recorded case that
-  CON-01 covers is held to CON-01's test before and after it goes.
+  standard, and CON-02 states it as a rule. Machinery that certifies results
+  beyond that is not built. What the earlier version had of it is taken out
+  of the kept solver. Because some of it supplied values the earlier version
+  gave, every recorded case that CON-01 covers is held to CON-01's test
+  before and after it goes.
 - **CON-04 The change is what gets proved.** Every change passes a check that
   runs the tests it bears on before it merges. Generated files are checked
   against their generators. Nothing is kept correct by hand.
