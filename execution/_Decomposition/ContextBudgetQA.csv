@@ -23,6 +23,7 @@ DEL-03-10,PKG-03,M,Low,None,
 DEL-03-11,PKG-03,L,Medium,Keep as one; examined by its own check,Separates two routes woven through one large file and admits a model with no pressure; examined by identical results on the exact route and expected values.
 DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"Each step is small but touches the kernel, the solve loop and the adapter; held to CON-01 case by case, and carried models outside CON-01 to their expected values."
 DEL-03-13,PKG-03,L,Medium,Keep as one; examined by its own check,"Imposed support motion, operating conditions and inclined linear supports brought onto the exact route; held to CON-01 on recorded cases and to each kind's expected values."
+DEL-03-14,PKG-03,L,Medium,Keep as one; examined by its own check,"Re-sequences refusals made inside the solve so that they run without solving, across pressure preparation (3,545 lines at a47e75ffc9), basis resolution and load application (in a solver file of 26,106 lines with 175 places graded blocking), held to CON-01, and adds REQ-066's two refusals; one part (case solving), several components; kept whole because the check alone must equal the solve across all of them at once. Split from DEL-05-05 (DL-49)."
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
 DEL-04-02,PKG-04,M,Low,None,
 DEL-04-03,PKG-04,M,Low,None,
@@ -30,7 +31,7 @@ DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the d
 DEL-05-02,PKG-05,L,Medium,Keep as one; examined by its own check,Moves the operation engine and separates the person's batches from the approval queue CON-10 leaves.
 DEL-05-03,PKG-05,M,Low,None,
 DEL-05-04,PKG-05,M,Low,None,
-DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers into one part the model checks in case solving that only warn or inform, gives the on-demand reading the operation engine gave, extends the solver's admission check to REQ-066's two items that prevent a solve, and adds seven checks with REQ-066's finding; one decision, what is checked."
+DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers into one part the model checks in case solving that only warn or inform, gives the on-demand reading the operation engine gave, and adds seven checks with REQ-066's finding and the totals, with its window; one decision, what is checked. Its work on the solver's admission check was split into DEL-03-14 (DL-49)."
 DEL-06-01,PKG-06,L,Medium,Keep as one; examined by its own check,"Writes the project file again around the carried relationship of states and solves; one decision, how a project is stored."
 DEL-06-02,PKG-06,M,Low,None,
 DEL-06-03,PKG-06,M,Low,None,
