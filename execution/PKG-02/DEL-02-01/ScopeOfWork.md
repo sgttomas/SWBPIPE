@@ -142,6 +142,39 @@ Not settled by the sources, and stated here as such:
   11's words: "those of every crate that solves a carried package's request,
   and the Python tests that reach the runner". The work names the suites it
   runs (REQ-001).
+- Whether solving through the runner gives what a request's tests saw. The
+  description in `Deliverables.csv` says "Each request of the bound set is
+  solved there in sparse mode through the command-line runner, case by case
+  as its tests solve it"; section 16 says "every request of the bound set (G1
+  to G3, section 11) is solved in sparse mode, case by case as its tests
+  solve it"; section 11 says "A model here is a request the earlier version
+  actually solves for a carried package, and the case where its tests solve
+  one case at a time." At `a47e75ffc9`, the entry a request is solved through
+  can change what is published: in `core/product_physics/src/lib.rs`, the
+  value entry `run_linear_static_preview_value_with_mode` (`lib.rs:2796`),
+  which the runner's `solve` calls, passes a captured invocation, and the
+  typed entry `run_linear_static_preview_with_mode` (`lib.rs:2786`) passes
+  none, and a case is offered to retained-source recovery only with one
+  (`source_eligible`, `lib.rs:1627-1629`, called at `lib.rs:4991-4996`). On
+  `fixtures/product_preview/pressure_source/load_reference_source/n05.request.json`,
+  in sparse mode, the value entry publishes on the retained-source path
+  (producer `pressure-source-1`, 132 result rows) and the typed entry on
+  `pressure-3` (145 rows), and 19 of the rows both give differ in value. It is
+  reproduced by a small Rust program, built against
+  `core/product_physics` of a checkout of `a47e75ffc9`, that solves the
+  request through both entries in sparse mode and compares the producer, the
+  row count and each shared row's value by its `id` and case. Of the
+  committed carried requests in the current format (schema 0.9.0, exact
+  pressure contract), all 50 run (the 38 of `t4_u5b` under
+  `core/runner/headless/tests/t4_u5b_requests/`, the 11 of
+  `validation/references/rt_a3_s6/requests/`, and
+  `fixtures/reference_system/reference_system.json`) gave the same producer,
+  the same rows and the same values through both entries. The requests the
+  tests build were not checked, nor which entry each test uses. Which entry's
+  result is the earlier version's for such a request the sources do not
+  say. Meanwhile this scope records through the runner, as the description
+  states (REQ-004), and the record keeps the path that published each case
+  (REQ-005).
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -231,7 +264,7 @@ Choices that define the product:
 | OUT-001 | OBJ-008 | REQ-002 | AC-004 | VER-004 | A serializer added to the earlier version's code where it stands shows in the diff. |
 | OUT-001 | OBJ-008 | REQ-003, CLM-003 | AC-005 | VER-002, VER-005 | A rule that sorts by where a request was found rather than where it came from moves requests between G3 and G4 and changes the bound set; the counts show the size of a move and the reviewer judges the rule and every difference. |
 | OUT-002 | OBJ-008 | REQ-004, CLM-001 | AC-006 | VER-006 | A recording made in dense mode, or with a runner changed for the capture, fails on its build source or mode; a bound request silently dropped is in neither the records nor the list. |
-| OUT-002 | OBJ-008 | REQ-005, CLM-002 | AC-007 | VER-007, VER-008 | A record that keeps only some kinds, drops the condition estimate or the publication path, or rounds a value, differs from the runner's own output solved again. Which kinds PRD/CON-01 binds is a judgment, since the sources give no list (ontology). |
+| OUT-002 | OBJ-008 | REQ-005, CLM-002 | AC-007 | VER-007, VER-008 | A record that keeps only some kinds, drops the condition estimate or the publication path, or rounds a value, differs from the runner's own output solved again. Which kinds PRD/CON-01 binds is a judgment, since the sources give no list (ontology). The reference is the runner's output, so a request whose tests solved it through the typed entry and saw other values passes unnoticed (ontology, the entry a request is solved through). |
 | OUT-003 | OBJ-008 | REQ-006, CLM-003, CLM-006 | AC-008 | VER-009, VER-010 | Recording G4, or a request that declares none, shows as a record outside G1 to G3; a package with nothing bound that has records, or one bound that has none, shows against the classification. For every listed request, nothing recorded means a difference from the earlier version is not detected (R-1). |
 | OUT-004 | OBJ-008 | REQ-007 | AC-009 | VER-011 | A translator that drops a field gives a model that solves differently from its record, or refuses; one that handles only the bound set fails by name on another captured request. Whether a translation outside the bound set is faithful is not examined, since nothing is recorded for it. |
 | OUT-005 | OBJ-008 | REQ-008, CLM-006 | AC-010 | VER-012 | The earlier version solved again is the reference: a comparison that misreads a unit, a place or a kind fails a solve that is the earlier version's own. A comparison that passes everything passes here too, which VER-013 closes. |
