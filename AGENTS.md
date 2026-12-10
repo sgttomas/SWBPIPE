@@ -8,15 +8,18 @@ metadata:
 # SWBPIPE repository instructions
 
 This repository owns SWBPIPE. The product is defined by `docs/PRD.md`, the PRD
-the owner accepted; agents do not amend it. Prefer a check to a rule: when an
+the owner accepted; agents do not amend it. The owner's accepted decomposition
+of it is `execution/_Decomposition/DECOMPOSITION.md`. The structure of the
+product (its parts, what each publishes and where each deliverable lands) is
+kept in `execution/PRODUCT_STRUCTURE.md`; read it before choosing work. Prefer a check to a rule: when an
 instruction here can be enforced by a test, a lint or the hosted check, make
 the check and delete the instruction.
 
 ## How the work is organised
 
-This section applies once a decomposition of `docs/PRD.md` has been accepted.
+This section applies to each deliverable once its locality holds a scope of work.
 The decomposition names the packages and deliverables, listed in
-its package tables. Each deliverable has a
+`execution/_Decomposition/Deliverables.csv`. Each deliverable has a
 locality, `execution/PKG-nn/DEL-nn-nn/`, holding only its
 scope of work (`ScopeOfWork.md`: what the part must achieve, under what
 conditions, and what would show it adequate) and its needs and code paths
@@ -26,13 +29,13 @@ difference is work to do or a finding to report.
 
 From a purpose, find the part in that list, open its scope, then check its
 declared inputs and consumers with `<query> neighborhood DEL-nn-nn`. From a
-change, ask which deliverables it bears on: `<query> touches main...HEAD`.
+change, ask which deliverables it bears on: `<query> touches origin/main...HEAD`.
 `<query>` is `python3 -m tools.deliverables --project .`, run from the repository root with Python 3 and PyYAML. Read the scope and its needs, then the code. A query that
 fails is not an empty answer: read the files and say the check was
 unavailable.
 
 Before a pull request merges, whoever did the work reconciles it with each
-scope, need and code path that `<query> touches main...HEAD` shows it bears on
+scope, need and code path that `<query> touches origin/main...HEAD` shows it bears on
 (method: `bounded-reconciliation`), making the warranted edits within their
 authority in the same pull request; whoever integrates checks that they agree.
 
@@ -119,7 +122,10 @@ what it showed. For a change to numerical meaning, reference data,
 persistence, permissions or export controls, or a destructive operation, the
 author adds a targeted regression check and the reviewer runs the decisive
 comparison itself at the reviewed head. An expected
-value is never changed to make a comparison pass.
+value is never changed to make a comparison pass. The review a pull request
+already gets examines a change to what a part of the product publishes against
+what `execution/PRODUCT_STRUCTURE.md` says that entry must hold; this adds no
+reviewer and no gate.
 
 ## Standing Git grant
 

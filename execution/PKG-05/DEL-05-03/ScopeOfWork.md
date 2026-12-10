@@ -2,139 +2,145 @@
 schema: chirality-deliverable-sow/v1
 deliverable_id: DEL-05-03
 package_id: PKG-05
-decomposition_basis: execution/_Decomposition/SOFTWARE_DECOMP.md
-project_scope_refs: [SOW-015]
-package_objective_refs: [OBJ-003]
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-022, SOW-032, SOW-146]
+package_objective_refs: [OBJ-001, OBJ-005]
 ---
 
-# Scope of Work — DEL-05-03 Fundamental stress recovery module
+# Undo and redo for every change
 
 ## Purpose and Objective Traceability
 
-This deliverable turns the forces and moments of a solved model into the stresses an engineer publishes. At the ends of every member and at stations along it, it gives the axial, bending and torsional stresses in the pipe wall and, where the model carries pressure, the membrane, hoop and radial stresses of the pressurized wall, with their extremes around the section and their maximum along the member. It also defines the cross-section those stresses are taken on: the wall as specified, and the wall reduced by mill tolerance and corrosion allowance, with every stress published on both. And it defines how a straight pipe accounts for shear deformation. These are fundamental mechanics quantities. Which of them a design code limits, and to what value, is for the user's rule pack.
+Every change to a model can be undone and redone, whoever made it. A change
+of many things at once is one step. Everything the assistant did in answer
+to one request can be undone together, and any one of its changes on its
+own. This is what lets the engineer "change a support, solve again, and keep
+the change or undo it" (`docs/PRD.md` §3, activity A step 5), and lets them
+undo one change of the assistant's or everything it did for one request
+(`docs/PRD.md` §3, activity E).
 
-It serves SOW-015 under OBJ-003 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, PKG-05, row DEL-05-03: does not encode code stress equations), and PRD §12.7 and §22.3 with FR-SOL-003 and FR-SOL-008. No exit criterion of `docs/RELEASE_TARGET_v1.0.md` names it. Fundamental stresses are among the results a user's engineer issues under their own responsibility, and the stiffness and section definitions stated here are part of every analysis of criterion 1. It carries two requirements: stresses are published on the nominal and the reduced section, and the product chooses no governing one; and the shear model is an explicit selection whose authored default is the Timoshenko straight pipe with the energy-matched annular shear factor.
+The piece of work is DEL-05-03 in PKG-05, "The model and how it is changed",
+of the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md)
+(`Deliverables.csv`; sections 14 to 16). It is in phase 2, the thin path, and
+of size M.
 
-- **OUT-001** — Fundamental stress recovery: the stress definitions, the section bases, the shear model, the section quantities and member maxima, and their findings.
+| Scope item | What this piece contributes | Objectives | PRD |
+|---|---|---|---|
+| SOW-022 | Every change can be undone and redone, whoever made it. DEL-10-08 shares the item: the window's tables, tree, inspector and forms commit each change directly. | OBJ-001 (activity A, by the person and by the assistant); OBJ-005 (activity E) | PRD/REQ-007 |
+| SOW-032 | A change of many things at once is undone as one change, and what is joined stays joined. DEL-05-04 shares the item: it makes the changes of many things. | OBJ-001 | PRD/REQ-092 |
+| SOW-146 | Every change the assistant makes can be undone, singly or as the whole of what it did in answer to one request. DEL-11-04 shares the item: it gives the person this in the conversation panel. | OBJ-005 (activity E: undo one change or everything done for one request) | PRD/REQ-071 |
 
 ## Deliverable Definition — Ontology
 
-**Stresses of the wall.**
+Words, as the decomposition uses them (section 3), with three of this piece's
+own:
 
-- *Sign convention.* Actions act on the positive-x cut face of the member's local frame: N tensile, T about +x, M_y and M_z by the right-hand rule, so that σ_x(y, z) = N/A + M_y·z/I − M_z·y/I.
-- *Component stresses.* Axial normal σ = N/A; bending normal about each local axis, M_y/Z and M_z/Z; torsional shear τ = T·r_o/J. A, I, J = 2I and Z = I/r_o are those of the section basis, and r_o is half the outside diameter.
-- *Wall force and effective force.* On a pressurized straight member the wall carries N_w = N_m + 2ν·p·A_i and the effective axial force is S = N_m + (2ν − 1)·p·A_i, with N_m the recovered mechanical force and A_i the area of the pressure bore. Both are formed once, not per basis.
-- *Pressure-derived stresses.* On each basis: the axial membrane stress σ_m = N_w/A_b; and the closed thick-wall annulus solution of that basis's own section under internal pressure p at its inner radius r_i,b, with radial stress −p at the inner surface and 0 at the outer, and hoop stress 2p·π·r_i,b²/A_b at the outer surface and that plus p at the inner. On a realized arc the hoop is the toroidal membrane hoop at the intrados, crown and extrados, with the radial surface values. On the nominal basis the membrane stress carries the end thrust of the pressure bore, so it is not half the hoop stress; results say so.
-- *Stations.* A member's two ends and the stations asked for along it, each with an identity and a fraction of the length in [0, 1]. A station keeps its identity and fraction, and a sweep keeps the order it was asked in. On a realized arc the actions at a station are in the arc's tangent frame there.
-- *Section extremes.* At one station and basis, the largest and smallest normal stress around the outer surface, σ_N ± hypot(σ_y, σ_z), with the fibre at which each occurs.
-- *Transverse-shear maximum.* At one station and basis, τ_v = c_b·hypot(V_y, V_z), with c_b = ((3 + 2ν)·r_o² + (1 + 2ν)·r_i,b²)/(4(1 + ν)·I_b), the Saint-Venant solution for the annulus.
-- *Intensified bending.* At a station of a component that carries the user's directional stress-intensification factors i_ip and i_op, hypot(i_ip·M_z, i_op·M_y)/Z, with each factor on the moment of its own plane. It has no axial or torsional term, the factors are the user's, and it is never combined across cases.
-- *Elastic normal-stress maximum.* For a member and basis, the maximum over the whole span of |σ_axial| + hypot(M_y, M_z)/Z. It is published as an enclosure: a value and a bound that contain the maximum of the member's stress field between stations, not the largest sampled station.
-- *Headline.* For a case and basis, the largest elastic normal-stress maximum among the members whose rows are eligible, with the member it occurs on. Rows that a component marks as reference-section results of a scaled body (DEL-03-05) are published but are not part of any maximum or headline. It is withheld when that basis's stress rows are incomplete.
-- *Stress range.* The component-wise absolute difference of two recovered stress states.
+- A **change** is one application of an operation from the one list of
+  operations that change a model (IF-08, the one list of operations, defined
+  by DEL-05-02), applied whole or not at all, with the author, the request and
+  the origin of its values recorded on it (IF-08). The author is the person or
+  the assistant.
+- A **step** is what one undo takes back and one redo restores. A change of
+  many things at once, applied whole, is one step (PRD/REQ-092; IF-08).
+- A **request group** is the set of changes recorded for one request of the
+  assistant's (PRD/REQ-071; IF-08 records the request).
+- The **change history** (IF-09) is this piece's: the record of steps that
+  undo and redo move through. It is not the **history of the model's saved
+  states** and the solves recorded against them (PRD/REQ-035), which belongs
+  to the project file (DEL-06-01). The decomposition keeps the two apart, and
+  so does this scope.
 
-**Section bases.** On the exact route a pipe with outside diameter D, wall t, mill tolerance c_m and corrosion allowance c_a (c_m, c_a ≥ 0, c_m + c_a < t) has:
+Outputs:
 
-| Name | Wall | Inner radius | Used for |
-|---|---|---|---|
-| Nominal section | t | D/2 − t | stiffness, the Timoshenko shear area, pipe metal mass, nominal-basis stresses |
-| Reduced section | t_r = (t − c_m) − c_a | D/2 − t_r | reduced-basis stresses |
-| Pressure bore | — | D/2 − t_r | the pressure end-thrust area A_i, contents mass |
+- **OUT-001** — The change history in MOD-09, operations and history (the part that holds "the one list of operations that change a model, applied whole or not at all, with who made each change, for which request, from what source, and undo", and hides how a change is checked, applied and undone). It publishes IF-09, the change history: undo, redo, and groups for one request. Planned code location: `product/crates/operations/` (`execution/PRODUCT_STRUCTURE.md`, Locations). Serves SOW-022, SOW-032 and SOW-146.
+- **OUT-002** — The history tests that show every operation kind undone and redone, a change of many things undone as one step, and one request's changes undone together, and that serve as this piece's targeted regression check. Serves SOW-022, SOW-032 and SOW-146.
 
-The binary64 order is as written: t_r = (t − c_m) − c_a, then the radius. Corrosion allowance is required on every pipe section of an exact-route document, zero included, and is refused on a pressure-free document. A pressure-free document keeps one section, the wall less mill tolerance, for stiffness, mass and stress alike.
+Claims:
 
-**Shear model.** A document selects `euler_bernoulli` or `timoshenko_annulus_energy_v1` for all its straight members: on the exact route in the pressure contract, where the selection is required; on the pressure-free route in the model settings, where absence means Euler–Bernoulli. Realized arcs are Euler–Bernoulli under either selection and say so in their results. For the Timoshenko selection, from the stiffness section's inner and outer radii and the member's Poisson's ratio ν:
+- **CLM-001** — Where the work lands (section 15). DEL-05-03 changes MOD-09, operations and history, and defines IF-09, the change history. IF-09 as the register gives it: kind, in-process and stored inside the project file; what it gives, the change history: undo, redo, groups for one request; what must hold, every change can be undone, whoever made it, and one request's changes undo together; how it may change, free (section 14). Who stores the change history in the project file is TBD-002. MOD-09 is high consequence (section 13). MOD-09's order is DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03: DEL-05-02, which moves the operations, declares them once and records author, request and origin (IF-08), lands before this piece; DEL-10-09, which removes MOD-09's browser build, and DEL-06-03, which moves library apply out of MOD-09, land after it. This piece removes no departure from the order (section 13). The part comes from P-25c of `EarlierVersionAccount.csv`, "Undo, redo and the queue state", at `apps/desktop/src/features/workspace/operationsSessionState.ts`, `apps/desktop/src/features/workspace/sessionModel.ts` and the undo and queue parts of `apps/desktop/src/features/workspace/workspaceSession.ts` at `a47e75ffc9`. Its disposition is written again: that code is read for what it learned, and new code in MOD-09 replaces it. What changes: "Undo per change, grouped by request, held natively, surviving recovery" (P-25c, serving PRD/REQ-007, PRD/REQ-071 and PRD/REQ-081).
+- **CLM-002** — What relies on this piece. The thin end-to-end path (section 16) runs through it: in step 5 a scripted client builds and solves the cantilever through SWBPIPE's tools and one of its changes is undone. DEL-05-04's check undoes each block edit as one change; DEL-06-02's check recovers unsaved work and its change history, the assistant's included; DEL-10-08 brings the window's own edits to direct changes that undo as one change before the queue screens go (section 11); DEL-11-01's check undoes a change applied through a tool; DEL-11-04's check undoes a request from the conversation panel (section 16).
+- **CLM-003** — What neighbouring pieces own, which a builder might take for this piece's: the operations themselves, their declaration in one list, applying a change whole, and recording its author, request and origin are `DEL-05-02`'s; the changes of many things at once (generating a run or repeating a pattern, copying, mirroring, rotating, splitting, renumbering, finding and changing a value over a range) are `DEL-05-04`'s; the model's records and the identities that stay the same through edits are `DEL-05-01`'s; the one capability list (IF-29) itself, through which the window's commands and the assistant's tools are served (who adds undo and redo to it is TBD-001), the revision a call expects, and never presenting a result as current after a change to the model (PRD/REQ-032), an undo included, are `DEL-10-01`'s; the window's undo and redo commands, and its callers committing directly, are `DEL-10-08`'s; serving undo to a harness or scripted client as a tool is `DEL-11-01`'s; showing the assistant's changes and offering undo of a change or a request in the conversation panel is `DEL-11-04`'s; recovering unsaved work and its change history after a crash is `DEL-06-02`'s; the project file and the history of saved states are `DEL-06-01`'s; moving library apply out of MOD-09 is `DEL-06-03`'s; removing MOD-09's browser build is `DEL-10-09`'s; removing the earlier version's code at P-25c's location once nothing new depends on it is `DEL-01-06`'s (`docs/PRD.md` §6, the condition on one repository; section 11).
+- **CLM-004** — This piece carries no comparison under PRD/CON-01 (the kept solver's results against its recorded results): section 15 does not name MOD-09 among the parts that comparison travels with, and section 16 gives this piece none. It uses no reference package.
 
-```
-m = r_i/r_o;  m2 = m*m;  a = 1 + m2;  b = 1 - m2;  n1 = 1 + nu
-c = (8*nu + 14)*nu + 7
-D = c*(b*b) + 48*(m2*(n1*n1))
-kappa_E = (6*(n1*n1))*(a*a) / D
-A_s = kappa_E * A;   phi = 12*E*I / (G*A_s*L*L)
-```
+Not allocated by the decomposition:
 
-in that operation order, without fused multiply-add. κ_E is the energy-matched shear factor of the annulus; it is not 5/6 and not Cowper's. On the exact route ν is the member's selected value. On the pressure-free route, where E and G are authored, ν = E/(2G) − 1, and the factor is formed from the moduli without forming 1 + ν. A published nodal rotation of a Timoshenko member is the section's rotation, not the slope of the centreline.
+- **TBD-001** — No piece of work is given the act of adding undo and redo to the one capability list (IF-29, through which the window's commands and the assistant's tools are served), so that they can be called as commands and as tools. Section 15 gives this piece no addition to MOD-19, the application core, through IF-29, and gives no other piece this addition. The accepted decomposition does not yet give this act to a piece of work. It is settled when the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to one; a pull request then reconciles this scope and removes this entry. The owner decides, through Agent 0. Pull request 739 of `sgttomas/SWBPIPE` records it as open. What waits on it here: REQ-001's undo and redo called as the assistant through its tools, and the thin path's step 5 (CLM-002), which undoes a change made by the scripted client. AC-001 is examined through MOD-09's own calls (IF-09) until it is settled.
+- **TBD-002** — No piece of work is given the act of storing the change history in the project file, which IF-09's kind ("stored inside the project file") requires. The project file is DEL-06-01's (phase 4), and neither its row nor its check names the change history. The accepted decomposition does not yet give this act to a piece of work. It is settled when the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to one; a pull request then reconciles this scope and removes this entry. The owner decides, through Agent 0. Pull request 739 of `sgttomas/SWBPIPE` records it as open. What waits on it here: IF-09's stored kind (CLM-001), and how far back the change history reaches across saving and reopening (below).
 
-**Boundary.** This deliverable defines stresses, sections and the shear selection. The following belong elsewhere:
+Not settled by the sources, and stated here as such:
 
-- the frame element's stiffness, which is formed from the shear definition above, and the kernel's integrity check, with the definition of which recovery a case's stresses and maxima are formed from and the bound an established case's stresses carry through the resultants they scale (DEL-04-01/REQ-015): DEL-04-01. A change to the shear definition changes that element with it;
-- a member's end actions and station resultants, and the Timoshenko behaviour of member loads: DEL-04-02;
-- the area, second moment, section modulus and torsion constant of an annulus as formulas, and mass per length: DEL-03-08. The product's computation of them, the pressure loads, the solve and the publication of every row (DEL-04-07/REQ-010, DEL-04-07/AC-011): DEL-04-07;
-- the desktop's pressure authoring, whose code DEL-07-03 lists, its model-settings editor, whose code DEL-02-01 lists, and its new-document builder, whose code DEL-02-05 lists, are where a document's shear selection is written. The selection a new document states, what activation writes, and the authoring clause of AC-004 remain this deliverable's;
-- a retained-precision or retained-source verified bound on a published stress: DEL-04-08. Ranges and combinations across load cases as published results: DEL-05-02;
-- the stress rows' place in the result and export formats: DEL-08-04. The stress benchmark suite: DEL-09-02. The local-analysis handoff: DEL-10-03;
-- stress-intensification and flexibility factors as component data: DEL-03-03, DEL-03-04. Pressure-dependent corrections of those factors are outside the product;
-- code stress equations, stress categories, allowables and the choice of a governing basis: the user's rule pack (PKG-06).
-
-**Not decided.** Whether the optional principal, von Mises and Tresca equivalent stresses of PRD §12.7 are recovered. They are not among the quantities above.
+- How far back the change history reaches: from the opening of the model, or
+  also across saving and reopening (TBD-002 bears on it).
+- Whether undoing one earlier change, or one request's changes, takes back
+  only those changes while later changes stay, or can be made only after the
+  later changes are undone first.
+- Whether an undo or redo is itself recorded with its author and request.
+- Where the origin recorded for each value and the mark on a value the
+  assistant entered are held: as fields of the model's records, and so saved
+  with the model, or only with the change history. IF-08 says each change
+  records the origin of its values; the fields section 15 lists for the
+  model's records (MOD-02) name neither.
+- How an undone request group is redone: all of it together, or change by
+  change.
+- Whether undoing back to a state that was solved brings that state's
+  results back as current.
 
 ## Completion and Reliance Basis — Epistemology
 
-A recovered stress is a statement about the discrete model's forces and the section the user entered. Its correctness is examined against closed forms and references made without product code, and for the quantities a reader must reproduce, bit for bit.
+- **REQ-001** — Every change can be undone and redone, whoever made it: every operation kind declared on the one list of operations (IF-08), whether the person or the assistant made the change. Undo and redo can be called for the person and for the assistant, since the assistant can do whatever the person can. Source: PRD/REQ-007; PRD/REQ-070; `docs/PRD.md` §3 activity A step 5; SOW-022; IF-09 (section 14); decomposition section 4 (each activity holds whether the person or the assistant does the work); section 16, DEL-05-03's row.
+- **REQ-002** — Undoing a change returns the model to its state before the change, and redoing it returns the model to its state after the change, in every record: identities, labels, units, source notes and kept attributes (whatever a PCF file says of a line, a component or a support beyond what is brought in as the layout and the four values, kept as the file wrote it, unchangeable and not interpreted). The origin recorded for each value and the mark on a value the assistant entered are restored exactly as well, wherever they are held (undecided, ontology). A redone change keeps the author and request recorded on it. Source: PRD/REQ-007; PRD/REQ-008 (an identity stays the same through edits); PRD/REQ-071 (every change the assistant makes is recorded as the assistant's; a value the assistant entered stays marked until the person changes or confirms it); PRD/REQ-066 and SOW-234 (a kept attribute is kept as the file wrote it and cannot be changed); decomposition section 3 ("kept attribute"); IF-02 and IF-08, what must hold (section 14).
+- **REQ-003** — A change of many things at once, applied whole, is one step: one undo takes all of it back and one redo restores all of it. After the undo, what was joined before the change is joined as it was; after the redo, as it was after the change. Source: PRD/REQ-092; SOW-032; IF-08 (applied whole or not at all); `Deliverables.csv`, DEL-05-03 ("a change of many things is one step").
+- **REQ-004** — Each change the assistant makes can be undone on its own, and the whole of what it did in answer to one request can be undone together, as one act. Each of those changes can be redone, as every change can (REQ-001); how an undone request group is redone is undecided (ontology). The request group is read from the request IF-08 records on each change. Source: PRD/REQ-071; PRD/REQ-007; `docs/PRD.md` §3 activity E; SOW-146; IF-09; section 16, DEL-05-03's row.
+- **REQ-005** — The change history is held on the native side, in MOD-09, and the window holds none of it. It holds changes that have been applied; nothing of the earlier version's queue state is carried, and no change waits in it for approval. Source: P-25c ("held natively"); decomposition section 17 (one native authority holds the open model, its history and its results); PRD/CON-10 (not carried: the queue in which a person approved each of the assistant's changes).
+- **REQ-006** — The change history survives a crash: when crash recovery restores unsaved work, the change history comes back with it, the assistant's changes and their request groups included, and undo and redo work on it as before. Source: P-25c ("surviving recovery"); PRD/REQ-081; PRD/REQ-076 (unsaved work held for crash recovery includes the assistant's); `Deliverables.csv`, DEL-06-02.
+- **REQ-007** — DEL-05-03 shall perform no act owned by another deliverable, and shall perform no act owned by another package: the acts named in CLM-003 belong to `DEL-05-02`, `DEL-05-04`, `DEL-05-01`, `DEL-10-01`, `DEL-10-08`, `DEL-11-01`, `DEL-11-04`, `DEL-06-02`, `DEL-06-01`, `DEL-06-03`, `DEL-10-09` and `DEL-01-06`; each is cited to its owner in CLM-003. Source: decomposition section 15, Allocation; `Deliverables.csv`.
 
-### Requirements
-
-- **REQ-001** — The module recovers fundamental mechanics stresses from force resultants, moments, pressure and section properties: axial, bending and torsional stresses on every member and, on a pressurized member, the pressure-derived membrane, hoop and radial stresses (SOW-015; PRD §12.7; FR-SOL-008).
-- **REQ-002** — The module is mechanics only. It encodes no code stress category, allowable, stress index or compliance decision, and no output of it states or implies one (the decomposition's row; `docs/CONTRACT.md` OPS-K-MECH-2, OPS-K-RULE-1, OPS-K-IP-1).
-- **REQ-003** — Inputs and outputs are unit-aware and dimensionally checked across force, moment, pressure, section-property and stress quantities (PRD §5.6; `docs/CONTRACT.md` OPS-K-UNIT-1).
-- **REQ-004** — A missing, non-finite or non-positive input that recovery requires is a finding that names it. Nothing is defaulted (PRD §5.5; `docs/CONTRACT.md` OPS-K-DATA-2, OPS-K-AGENT-1).
-- **REQ-005** — A recovered stress keeps its source and provenance, is recovered only from a mechanics-solved result, carries the human-review notice, and never carries certification, compliance or human approval (decomposition AB-00-03, AB-00-06; PRD §21.2).
-- **REQ-006** — Recovery is deterministic: the same actions and section give the same stresses bit for bit, so every check of it is deterministic (`docs/CONTRACT.md` OPS-K-SOLVER-1).
-- **REQ-007** — Adapters, reports and rule packs take stresses from the published mechanics result. None recomputes a stress on a definition of its own or reaches around the result (decomposition AB-00-02; `docs/CONTRACT.md` OPS-K-MECH-2).
-- **REQ-008** — Station stresses keep the station's identity, and a sweep of stations keeps the order it was asked in (SOW-015).
-- **REQ-009** — A stress range is the component-wise difference of two recovered states, formed only when both states are complete and unblocked. It is not a fatigue, equivalent-stress or code-range result (SOW-015; PRD §22.3).
-- **REQ-010** — *Section bases.* On the exact route every stress is recovered on the nominal section and on the reduced section, each result names its basis, each basis has its own member maxima and its own headline, and the product names no governing basis. Both are published where they coincide. The bases are formed in the stated binary64 order, so that a reader forms the same sections from the published inputs.
-- **REQ-011** — *Shear model.* Straight members are Euler–Bernoulli or Timoshenko as the document selects, with the factor, shear area and Poisson's ratio defined above; realized arcs are Euler–Bernoulli and disclose it; and a results record names each member's theory and, for Timoshenko, its factor and shear area. A missing selection on the exact route, a selection where it does not belong, a missing ν or G, or a ν outside −1 < ν < 1/2 is refused by name. On the pressure-free route under the Timoshenko selection, a wind exposed-span entry on a straight member is refused by name (`PF_TIMOSHENKO_PARTIAL_SPAN_UNSUPPORTED`), whatever its fractions. Marking the whole member with `equivalent_static.wind.exposed_pipe_refs` avoids this refusal. For v1.0 this narrows PRD §12.5's wind load on that route (LIM-034 in `docs/RELEASE_LIMITATIONS_v1.0.md`). No default factor exists. A new document is an exact-route document: it states `timoshenko_annulus_energy_v1` in `pressure_contract.shear_model` and has no `model_settings.shear_model`. Activating the exact route writes into the contract the selection the model settings state, or `timoshenko_annulus_energy_v1` when no choice is made, and removes the selection from the model settings in the same operation. A contract selection that differs from the stated one is refused by name (`OP-PRESSURE-PROFILE-SHEAR-MODEL-CONFLICT`). A pressure-free document that states no selection solves as Euler–Bernoulli, and no other operation writes a selection the user did not make.
-- **REQ-012** — *Section quantities and maxima.* The section extremes, the transverse-shear maximum, the toroidal hoop and radial values and the intensified bending are each a fixed sequence of correctly rounded binary64 operations, so that a reader recomputes each published value bit for bit from the published rows. The elastic normal-stress maximum of a member contains the maximum of the member's stress field over its whole span (PRD §12.7, §12.8; FR-SOL-008).
-
-### Acceptance criteria
-
-- **AC-001** — For known end actions on a straight member, the axial, bending and torsional stresses at the ends and at every station equal N/A, M_y/Z, M_z/Z and T·r_o/J at the analytic tolerance (1e-9 relative, with a stated absolute floor near zero), with the signs of the stated convention, on both routes.
-- **AC-002** — On a pressurized straight member the radial and hoop stresses at the inner and outer surfaces equal the closed thick-wall solution of each basis's own annulus, and the membrane stress equals N_w/A_b with N_w formed on the pressure bore. On a realized arc the hoop and radial values agree with their independent references at the intrados, crown and extrados.
-- **AC-003** — On an exact-route document every stress row appears once per basis, at the same member, station and component, each naming its basis. The reduced wall and radius have the bits of the stated order, and a reader forms both sections from the published dimensions bit for bit. Each basis has its own maximum and headline, and no result names a governing basis. A row marked as a reference-section result is published and is excluded from its basis's maximum and headline. With zero mill tolerance and corrosion allowance the two bases give the same values. A pressure-free document publishes one section and no pressure stress.
-- **AC-004** — κ_E and A_s have the bits of the stated order against values computed in exact rational arithmetic. A Timoshenko member's deflections, rotations and end actions agree with the closed-form Timoshenko beam for tip load, distributed load and prescribed movement, and an Euler–Bernoulli twin differs from it by the closed-form shear term. A realized arc between Timoshenko members is Euler–Bernoulli and says so. Each refusal of REQ-011 is raised with its code and names the document, member or case; a pressure-free document with no selection gives the results of an explicit Euler–Bernoulli selection. A new document is an exact-route document and states `timoshenko_annulus_energy_v1` in `pressure_contract.shear_model` with no `model_settings.shear_model`. Activating the exact route carries the stated selection into the contract, writes `timoshenko_annulus_energy_v1` for a document activated without an explicit choice, and writes an explicit Euler–Bernoulli choice as chosen; it leaves no selection in the model settings. A differing contract selection is refused with `OP-PRESSURE-PROFILE-SHEAR-MODEL-CONFLICT`, and no other authoring writes a selection unprompted.
-- **AC-005** — Each section quantity has the bits of its stated sequence against values computed in exact rational arithmetic, including a toroidal hoop one unit in the last place from the edge of its domain. A member's published maximum and bound contain the exact maximum of its closed-form stress field for uniform and partially loaded spans, including a maximum that falls between stations.
-- **AC-006** — A stress range equals the component-wise absolute difference of its two states, and a range of a blocked or incomplete state is refused with a finding.
-- **AC-007** — A missing resultant or section property, a non-finite value, a non-positive area or modulus, a quantity whose dimension does not fit its use, or a station fraction outside 0 to 1 is reported as a finding that names it, and no stress is recovered from it. A sweep returns its stations in the order asked, each with its identity.
-- **AC-008** — Recovery refuses a result that is not mechanics solved and adds the human-review notice to what it recovers. The module's sources, tests and fixtures contain no code stress equation, allowable, stress-intensification or flexibility table or pipe table and only invented values, and no message or record states or implies approval or compliance.
-- **AC-009** — Repeated recovery from the same result gives bit-identical stresses, section quantities and maxima.
+- **AC-001** — For every operation kind declared on the one list (IF-08) when the check runs, a change of that kind made as the person and one made as the assistant are each undone and then redone, by calls made as the person and as the assistant. The check takes the kinds from the list itself: a kind on the list that cannot be undone or redone fails it, and so does a kind on the list for which the check has no change to apply, named by the failure, so that a kind added later through IF-08 fails the check until a change of that kind is given to it. Verified by VER-001.
+- **AC-002** — After each undo in AC-001 the model's records equal the records before the change, and after each redo they equal the records after it, compared in full: identities, labels, units, source notes and kept attributes included, on a model whose records carry a kept attribute. The origin of each value and the assistant's marks, wherever they are held, equal those before the change after the undo and those after it after the redo, and a redone change carries the same author and request it carried before its undo. Verified by VER-001 and VER-005.
+- **AC-003** — A change of many things applied whole, on a test model with joined nodes, is taken back by one undo and restored by one redo; after each, the model's records and which nodes are joined equal those before and after the change. Verified by VER-002.
+- **AC-004** — On a test model where the person has made a change, then the assistant has made several changes for one request, then several changes for a second, later request: one of the assistant's changes of the later request is undone on its own; the later request's changes are then undone together by one act, and the earlier request's changes and the person's change remain as they were. Verified by VER-003.
+- **AC-005** — The change history is held in MOD-09 on the native side: the history tests drive undo, redo and request undo against MOD-09 with no window running, and MOD-09 holds no change awaiting approval. Verified by VER-004.
+- **AC-006** — After a simulated crash with unsaved changes by the person and by the assistant, the recovered change history holds the same steps and request groups, and undo and redo on it give the same models they gave before the crash. Verified by VER-006.
+- **AC-007** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-007.
 
 ## Production and Verification Method — Praxeology
 
-**Method choices that define the module.**
+Choices that define the product:
 
-- Stresses are closed-form functions of a member's actions and the section; nothing is fitted or interpolated between stations. Which recovery of the actions they are formed from, the certified recovery retained at precision or the fallback recovery from the published actions, is defined once, by DEL-04-01/REQ-015. A member's maximum is found from the polynomial stress field between stations, not by sampling more stations.
-- The exact route forms its three section geometries once per pipe and uses them by name; no later step forms a wall from the dimensions again.
-- A quantity a reader must reproduce is defined by its operation sequence, not by a formula and a tolerance.
-- The shear selection is per document, not per member.
-- The closed forms of the shear factor are the oracle for the Timoshenko member. No published benchmark is formulation-matched to κ_E.
+- The change history is built on IF-08: it reads the author and request
+  DEL-05-02 records on each change, and treats what IF-08 applies whole as one
+  step. One way of undoing serves every operation kind, whoever made the
+  change and however many things it changes (section 14, IF-08 and IF-09).
+- P-25c is written again in MOD-09, at `product/crates/operations/`; the
+  earlier version's code at P-25c's location is read, not moved (section 11).
+- MOD-09 is a part of high consequence (section 13), and IF-09 is stored
+  inside the project file (section 14). Under `AGENTS.md`, Verification, the
+  author adds VER-001 as the targeted regression check, and the reviewer runs
+  VER-005, the decisive comparison, at the reviewed head.
 
-**How each criterion is examined.**
+- **VER-001** — Executable check (observes the model's records before each change, after it, after its undo and after its redo, for every operation kind enumerated from the one list, IF-08, each made and undone as the person and as the assistant, with the origin of each value, the assistant's marks, and the author and request of each redone change): the history tests compare the state after undo with that before the change and after redo with that after it, in full, and fail, naming the kind, on any operation kind on the list they cannot undo or redo or have no change to apply for.
+- **VER-002** — Executable check (observes the model's records and which nodes are joined before a change of many things applied whole, after it, after one undo and after one redo): a history test applies such a change through IF-08 to a test model with joined nodes and compares.
+- **VER-003** — Executable check (observes which changes each undo takes back, read against the author and request IF-08 records): a history test with a person's change followed by several assistant changes for one request and then several for a second request undoes one change of the second request, then the second request's changes by one act, and compares the model after each act with the state it should return to, the first request's changes and the person's change included.
+- **VER-004** — Executable check (observes that undo, redo and request undo run against MOD-09 with no window process) and Judgment by the independent reviewer (reads MOD-09's change history for any state held in the window or any change held awaiting approval): the history tests run natively, and the reviewer reads the code.
+- **VER-005** — Executable check, run by the independent reviewer at the reviewed head (observes, for every operation kind on the one list, the model's records, the origin of each value and the assistant's marks before a change against those after its undo, and after the change against those after its redo, with the author and request of each redone change): the reviewer runs the decisive comparison and reports any difference.
+- **VER-006** — Executable check (observes the change history and the models undo and redo give, before a simulated crash and after recovery, with changes by the person and by the assistant unsaved): where this check is carried, and by which piece of work, is TBD-003.
 
-- **VER-001** — Comparison with named references (closed-form stress formulas and the hand calculations under `validation/hand_calcs/stress/`: axial, bending and torsional stress, the station sweep and the stress range): stresses recovered from known actions on both routes, for AC-001 and AC-006.
-- **VER-002** — Comparison with named references (the thick-wall annulus closed form; `validation/references/t4_i8` and `validation/references/t4_u6` for the two bases; `validation/references/t4_u4b` for arcs): pressure-derived stresses and the per-basis rows, maxima and headlines, with an executable check that a reader forms both sections from the published dimensions and that a row marked as a reference-section result is published and left out of its basis's maximum and headline.
-- **VER-003** — Comparison with named references (the SHEAR_REFERENCE closed forms, private `sgttomas/chirality@f2211ecef6`; `validation/references/t4_u8`, `validation/references/kd5_timoshenko` and `validation/references/pf_timoshenko`): the factor's bits, Timoshenko members against closed forms and their Euler–Bernoulli twins on both routes and in both solver modes, with an executable check of each refusal and disclosure and of the selection that authoring writes.
-- **VER-004** — Comparison with a named reference (the frozen bits of `core/loads/stress_recovery/tests/u4b_section_bits/`, computed in exact rational arithmetic by a generator that imports no product code) for the section quantities; and comparison of each member maximum and bound with the exact maximum of the closed-form stress field.
-- **VER-005** — Executable check: observes each finding of AC-007 with the input it names, the absence of a stress for it, the order and identity of swept stations, the refusal of a result that is not mechanics solved, and bit-identical output on repeated recovery.
-- **VER-006** — Judgment by a named role (an independent reviewer who did not write the code): examines the module's sources, tests, fixtures and messages against PRD §20.1, §21.2 and `docs/claims_registry.md`, with the protected-content scan's result for the same files.
+- **TBD-003** — No piece of work is given the act of checking that the change history survives a crash (REQ-006, "surviving recovery" from P-25c). The check that shows it, a simulated crash that recovers unsaved work and its history, the assistant's included, is DEL-06-02's (crash recovery and backups, phase 4, section 16), while this piece is in phase 2. The accepted decomposition does not yet give this act to a piece of work. It is settled when the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to one; a pull request then reconciles this scope and removes this entry. The owner decides, through Agent 0. Pull request 739 of `sgttomas/SWBPIPE` records it as open. What waits on it here: VER-006, and so the examination of AC-006. REQ-006 and AC-006 stand as written meanwhile.
+- **VER-007** — Judgment by the independent reviewer (reads the pull request's diff against CLM-003 and names any act that belongs to another piece of work).
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *Mechanics, not code stress.* Where a quantity could be shaped to a code's equation or category, the plain mechanics quantity is the better one. A user's convenience never justifies a built-in code formula, allowable or governing choice.
-- **AX-002** — *Reproducible to the bit.* Better is more published stress quantities that a reader can recompute exactly from the published rows. Speed or a shorter formula never justifies a sequence the reader cannot follow.
-- **AX-003** — *A maximum that cannot be missed.* Better is a tighter bound on a member's maximum stress. Tightness is never bought by a value that could lie below the true maximum.
-- **AX-004** — *Nothing assumed.* Better is fewer values the module could supply by itself; the target is none. No section property, corrosion allowance, shear factor or Poisson's ratio is supplied to make a stress recoverable.
+- **AX-001** — Better is less code for undo: one way of taking a step back and forward, driven by the one list of operations and the records IF-08 keeps, rather than undo written for each operation kind or each author. That may never be gained by an undo that does not return the model exactly to the state it names, identities and the assistant's marks included, or by losing who made a change and for which request.
+- **AX-002** — Better is a history the engineer can predict: a step is what was applied as one, and a request's changes go back together. That may never be gained by leaving a change, of any kind or by any author, out of the history.
 
 ## Output and Evaluation Matrix
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | SOW-015 OBJ-003 | REQ-001 REQ-003 | AC-001 | VER-001 | Outside source: closed-form stress formulas and the hand calculations under `validation/hand_calcs/stress/`, which import no product code |
-| OUT-001 | SOW-015 OBJ-003 | REQ-001 | AC-002 | VER-002 | Outside source: the thick-wall annulus closed form and `validation/references/t4_i8`, `t4_u6` and `t4_u4b`, generated without product code |
-| OUT-001 | SOW-015 OBJ-003 | REQ-010 | AC-003 | VER-002 | Outside source `validation/references/t4_u6` for the values. The reader forming the sections again compares the product with its own published inputs and only guards against change. The exclusion of a marked row is stated by the criterion |
-| OUT-001 | SOW-015 OBJ-003 | REQ-011 | AC-004 | VER-003 | Outside source: the SHEAR_REFERENCE closed forms and `validation/references/t4_u8`, `kd5_timoshenko` and `pf_timoshenko`, generated without product code |
-| OUT-001 | SOW-015 OBJ-003 | REQ-012 | AC-005 | VER-004 | Outside source: bits computed in exact rational arithmetic by a generator that imports no product code, and the exact maximum of a closed-form stress field |
-| OUT-001 | SOW-015 OBJ-003 | REQ-009 | AC-006 | VER-001 | Outside source: `validation/hand_calcs/stress/stress_range.md`; the criterion states the refusal |
-| OUT-001 | SOW-015 OBJ-003 | REQ-004 REQ-008 | AC-007 | VER-005 | The criterion states the expected finding for each defect; PRD §5.5 says that none is defaulted |
-| OUT-001 | SOW-015 OBJ-003 | REQ-002 REQ-005 REQ-007 | AC-008 | VER-005 VER-006 | PRD §20.1 and §21.2 list what must not appear, and DEL-05-04 states what a recovered result may carry |
-| OUT-001 | SOW-015 OBJ-003 | REQ-006 | AC-009 | VER-005 | The product's own earlier output: it guards against change and shows nothing about correctness |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-001, CLM-001, TBD-001 | AC-001 | VER-001 | The population is the one list of operations (IF-08), through which every change passes (IF-08, IF-29); it is not a list the test writes out. An implementation missing undo or redo for any listed kind, or refusing one author, fails. A kind on the list with no change for the check to apply fails it by name, so a kind added later through IF-08 cannot pass unexamined. The check shows the history works through MOD-09's calls (IF-09), called as each author. That the window's commands and the assistant's tools reach those calls cannot be examined until TBD-001 is settled, since no piece of work yet adds undo and redo to the capability list; DEL-10-08's, DEL-11-01's and the thin path's checks then observe it. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-002 | AC-002 | VER-001, VER-005 | The expected state is the model's own records before and after the change, which the criterion fixes; an undo that leaves a new identity, a lost source note, a lost assistant's mark or origin, or a lost or altered kept attribute differs from them and fails, and so does a redo that records a different author or request. Where the origin and the assistant's mark are held is undecided (ontology); the check compares them wherever the implementation holds them. The kept attribute is put in the test model's records directly; no importer is needed. VER-005 repeats the comparison independently at the reviewed head. |
+| OUT-001 | OBJ-001 | REQ-003, CLM-002 | AC-003 | VER-002 | Before DEL-05-04 lands, the change of many things is a batch applied whole through IF-08; an implementation that undoes a batch in parts, or rejoins nodes differently, fails. Each block edit of DEL-05-04 is shown by DEL-05-04's own check. |
+| OUT-001 | OBJ-005 | REQ-004 | AC-004 | VER-003 | The request group is read from the request IF-08 records; two successive requests let the check tell them apart: an implementation that cannot take a request back in one act, or that takes back every consecutive change of the assistant's whatever its request, or also the person's change, fails. Redoing an undone request group is not examined as one act, since how it is redone is undecided (ontology); each change's redo is examined under AC-001. The case where later changes follow the request's is not settled (ontology) and is not examined here. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-005, CLM-001 | AC-005 | VER-004 | A history held in the window cannot be driven with no window running and fails the executable part. Whether anything awaits approval is the reviewer's reading of the code. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-006, CLM-002, TBD-003 | AC-006 | VER-006 | This piece's own history tests cannot show recovery: crash recovery is DEL-06-02's and lands in phase 4. The criterion cannot be examined until TBD-003 settles where VER-006 is carried, and it is not passed meanwhile. |
+| OUT-002 | OBJ-001, OBJ-005 | REQ-007, CLM-003, CLM-004 | AC-007 | VER-007 | The owners come from section 15 and `Deliverables.csv`. The reviewer's reading establishes the boundary; no test does. |

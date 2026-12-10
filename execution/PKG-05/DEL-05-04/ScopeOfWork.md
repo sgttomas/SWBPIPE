@@ -2,118 +2,157 @@
 schema: chirality-deliverable-sow/v1
 deliverable_id: DEL-05-04
 package_id: PKG-05
-decomposition_basis: execution/_Decomposition/SOFTWARE_DECOMP.md
-project_scope_refs: [SOW-047]
-package_objective_refs: [OBJ-005, OBJ-011]
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-028, SOW-029, SOW-030, SOW-031, SOW-032, SOW-234]
+package_objective_refs: [OBJ-001, OBJ-004]
 ---
 
-# Scope of Work — DEL-05-04 Analysis status semantics
+# Changing many things at once
 
 ## Purpose and Objective Traceability
 
-This deliverable fixes what the product may say about how far an analysis has got. A model can be incomplete; its mechanics can be solved; a user's rule pack can lack inputs, can have been evaluated, or can have reported a result beyond the user's limit; and every result needs a competent person's review before it is relied on. These are different facts, and the deliverable gives each one status, one meaning and one authority, so that a solve, a rule check and a person's acceptance can never be read as the same thing. Acceptance by a person is kept out of the software's statuses altogether: it exists only as a separate record that a person makes, tied to exactly what that person reviewed.
+The person can change many things in a model at once. They can generate a run
+or repeat a pattern; copy, mirror, rotate and split; renumber the nodes of a
+run or a range; and find a value and change it over a chosen range. Each of
+these is undone as one change, and what is joined stays joined
+(`docs/PRD.md` §4.1, PRD/REQ-092). The person, and the assistant as the person
+can, chooses what a change applies to by an attribute kept from an imported
+file, and no change alters that attribute (`docs/PRD.md` §4.7, PRD/REQ-066).
 
-It serves SOW-047 under OBJ-005 and OBJ-011 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, PKG-05, row DEL-05-04: a small state model with high governance value), and PRD §5.9, §17.5, §21.1, §21.2 and §21.3. No exit criterion of `docs/RELEASE_TARGET_v1.0.md` names it. It reaches criterion 4 (a released report carries the required notice) and criterion 13 (the documentation says that the product does not determine code compliance) through the deliverables that publish a status, all of which take its meaning from here. It carries the requirement that the user's engineer issues the product's mechanics results under their own responsibility.
+This piece of work serves two objectives (decomposition §4). OBJ-001: activity
+A works from start to finish in the real window, and the person can do each
+step, and so can the assistant. OBJ-004: activity D works from start to
+finish, so the person can import a CAEPIPE model, or the layout of a line from
+a PCF file, and keep working on it. It lies in the area of work PKG-05, the
+model and how it is changed, and is in phase 4, capability (decomposition
+§10).
 
-- **OUT-001** — The analysis status semantics: the status vocabulary and the meaning and authority of each status, the status envelope that carries them, and the human acceptance record that stands apart from them.
+| Scope item | What it asks | This piece contributes | Objective |
+|---|---|---|---|
+| SOW-028 | The person can generate a run or repeat a pattern. | The operations that generate a run and repeat a pattern | OBJ-001 |
+| SOW-029 | The person can copy, mirror, rotate and split. | The operations that copy, mirror, rotate and split | OBJ-001 |
+| SOW-030 | The person can renumber the nodes of a run or a range. | The operation that renumbers nodes | OBJ-001 |
+| SOW-031 | The person can find a value and change it over a chosen range. | The operation that finds a value and changes it over a range | OBJ-001 |
+| SOW-032 | Each change of many things at once is undone as one change, and what is joined stays joined. | Each operation above enters the history as one change and keeps what is joined. The history itself, in which such a change is one step, is DEL-05-03's, which shares this item | OBJ-001 |
+| SOW-234 | An attribute a PCF file gives a line, a component or a support is kept as the file wrote it and cannot be changed; the person reads it in the tables and can choose by it what a change applies to; the assistant can read it and use it as the person can; SWBPIPE does not interpret it. | A change applied to what is chosen by a kept attribute, by the person and by the assistant. No block edit alters a kept attribute. The importer is DEL-09-04's and reading the attribute in the tables is DEL-10-04's; both share this item | OBJ-004 |
 
 ## Deliverable Definition — Ontology
 
-**The statuses.**
+Words, as the decomposition uses them (decomposition §3):
 
-| Status | Meaning | Authority |
-|---|---|---|
-| `MODEL_INCOMPLETE` | Physical inputs the solve requires are missing. Mechanics are not solved for the affected subject. | Software finding |
-| `MECHANICS_SOLVED` | The numerical mechanics were computed for one model snapshot. It says nothing about rule inputs or compliance. | Solver result |
-| `RULE_INPUTS_INCOMPLETE` | Values a user's rule pack requires are missing. Mechanics may be solved all the same. | Rule-pack finding |
-| `USER_RULE_CHECKED` | A user's rule pack was evaluated on the result, with the user's data and rules. | Software computation on user data |
-| `USER_RULE_FAILED` | A user's rule pack reported at least one check beyond the user's limit. | Software computation on user data |
-| `HUMAN_REVIEW_REQUIRED` | Professional use needs competent human review. It is a notice, not a failure. | Professional-boundary notice |
-| `HUMAN_APPROVED_FOR_PROJECT` | A person recorded acceptance of specific content for a project. | Human record only |
+- A **run** is a length of piping entered in sequence in the layout table.
+- A **node** is a point of the model. Its **number** is a label the person
+  gives and can change. Its **identity** stays the same through edits, saving
+  and exchange (PRD/REQ-008, PRD/REQ-091).
+- An **element** is what the person enters as a row of the layout table,
+  ending at a node.
+- A **kept attribute** is whatever a PCF file says of a line, a component or
+  a support beyond what is brought in as the layout and the four values. It is
+  kept as the file wrote it, cannot be changed and is not interpreted
+  (PRD/REQ-066).
+- A **block edit** is one of the eight changes of many things at once that
+  PRD/REQ-092 names: generate a run, repeat a pattern, copy, mirror, rotate,
+  split, renumber the nodes of a run or a range, and find a value and change
+  it over a chosen range. The name is the decomposition's (decomposition §16).
+- A **range** is what the person chooses for a renumbering or a
+  find-and-change to apply to. The sources do not define it further.
 
-**Further terms.**
+- **OUT-001** — The block operations: the eight block edits, and the choice of what a change applies to by a kept attribute. Each is an operation added to MOD-09, operations and history, through IF-08, the one list of operations, in files of its own, at the planned code location `product/crates/operations/`. Serves SOW-028, SOW-029, SOW-030, SOW-031, SOW-032 and SOW-234.
+- **OUT-002** — Tests on test models. They apply each block edit and observe its geometry and connectivity, its undo as one change, and what IF-08 requires of it. On a model whose records carry a kept attribute, they apply a change to what is chosen by the attribute and observe that the attribute is left unchanged. Serves SOW-028 to SOW-032 and SOW-234.
 
-- *Automatic status.* A status software may emit: the first six. `HUMAN_APPROVED_FOR_PROJECT` is never one.
-- *Positive rule outcome.* A rule check with nothing beyond the user's limit is `USER_RULE_CHECKED` with its details. There is no passed status, and no status named for compliance, certification, sealing, approval or authentication.
-- *Coexistence.* Statuses are not a sequence. One subject and snapshot carry every status that is true of them.
-- *Status envelope.* The record that carries statuses: the subject, a primary automatic status and the set of automatic statuses, rule-check details where a rule was checked, the source and actor, at least one hash of the content the statuses describe, references to diagnostics, the human-review notice, and professional-boundary fields that are fixed false for compliance, certification, sealing, approval and authentication.
-- *Human acceptance record.* A record apart from the envelope's statuses: a human actor, a time, references to and hashes of the model, result, rule pack and report that were reviewed, an outcome that is either acceptance or an explicit non-acceptance, and a notice of what was accepted. Software, an agent and an external system cannot be its accepting actor. It applies only to content whose hashes it binds.
+Where it lands and what it rests on:
 
-**Boundary.** This deliverable defines what a status means. The following belong elsewhere:
+- **CLM-001** — This piece of work adds to MOD-09, operations and history, through IF-08, the one list of operations (section 15, Allocation; kept current in `execution/PRODUCT_STRUCTURE.md`). It defines no published entry and removes no departure. An addition through an extension point is not contention, so this piece is in no part's order (section 15). It rests on entries defined by phase-2 pieces of work, which land before this phase-4 piece (decomposition §10; section 14):
+  - IF-08, the one list of operations, defined by DEL-05-02, which must hold "declared once; applied whole or not at all; each change records author, request and the origin of its values";
+  - IF-09, the change history, defined by DEL-05-03, which must hold "every change can be undone, whoever made it; one request's changes undo together";
+  - IF-02, the model's records, defined by DEL-05-01, which must hold that "identities never change through edits, saving and exchange" and which holds every field the requirements name, the kept attribute among them;
+  - IF-29, the one capability list, defined by DEL-10-01, from which the window's commands and the assistant's tools are served;
+  - IF-25, the tool endpoint a scripted client calls, defined by DEL-11-01.
 
-- the analysis boundary record, which states for each status of a subject who produced it and on what evidence: DEL-02-03. The status vocabulary and its meaning are this deliverable's, and so is the envelope schema; DEL-02-03's record carries that vocabulary;
-- emitting a status: the product solve (DEL-04-07), the completeness checker (DEL-06-03), the rule-pack runner (PKG-06) and the reports and exports (PKG-08) each emit the statuses of their own work. The interface part of AC-001, the solve and rule-check part of AC-002 and the report part of AC-004 are observed on the surfaces of the emitting deliverables, and a shortfall there is repaired in that deliverable;
-- the numerical standing of a result, which says whether its integrity checks passed and what a reader may use it for, is not an analysis status: DEL-04-07 publishes it and DEL-04-08 defines what a reader makes of it;
-- the display form and authority domain shown for each status, the evidence labels, the report notice and the words a claim may not use: DEL-01-04. The desktop's label table carries that registry for the statuses defined here. A user-rule outcome is shown as within or exceeding the user's limit, not as passed or failed (`docs/RELEASE_TARGET_v1.0.md`, rule packs), and that applies to the display form of `USER_RULE_FAILED`;
-- the result envelope and its outcome kinds: DEL-00-06.
+  An operation on the one list of operations (IF-08) is, by that fact, a capability that the one capability list serves, through DEL-10-01's and DEL-11-01's work. Every capability, "each operation" among them, is declared once in that list, from which the window's commands and the assistant's tools are served (the description of DEL-10-01 in `Deliverables.csv`). The assistant's tools are "generated from the one list of operations" (`EarlierVersionAccount.csv` row P-58). So the block edits reach the window's commands and the tool path with no further declaration by this piece.
 
-**Not decided.**
+  The rule that a kept attribute cannot be changed rests on DEL-05-01 and DEL-05-02. DEL-05-01 defines the field as kept and unchangeable, and DEL-05-02's operations, through which every change passes, refuse a change to it (PRD/REQ-066; SOW-234; which part holds the rule: settled by Agent 0 (HELP_HUMAN) and recorded in pull request 739 of `sgttomas/SWBPIPE`; the follow-up to the decomposition writes it into the decomposition). No order in section 15 names this piece, and nothing in the decomposition waits on it. MOD-09 is not among the parts, nor the paths a recorded result passes through, whose change carries CON-01's comparison, so this piece carries none (section 15).
+- **CLM-002** — Neighbouring work that a builder might take for this piece's:
+  - `DEL-05-02`: defining the one list of operations (IF-08), moving the earlier version's operations with their history, recording author, request and origin, and refusing a change to a kept attribute.
+  - `DEL-05-03`: the change history, with undo, redo and grouping by request (IF-09).
+  - `DEL-05-01`: the model's records, with identities, labels and the fields every requirement names (IF-02), the kept attribute defined as kept and unchangeable among them.
+  - `DEL-10-01`: owning the one capability list (IF-29), from which the window's commands and the assistant's tools are served.
+  - `DEL-11-01`: serving the assistant's tools from that list, and the tool endpoint a scripted client calls (IF-25).
+  - `DEL-10-05` and `DEL-10-08`: adapting the window's forms for geometry and for changes over a selection (P-54).
+  - `DEL-10-02`: the layout table (P-50).
+  - `DEL-10-04`: the shared selection, the model listed by kind, and reading a kept attribute in the table that lists the model by kind, where a change to it is refused.
+  - `DEL-09-04`: importing a layout from a PCF file and keeping its attributes unchanged (IF-18).
+  - `DEL-05-05`: findings about input that looks wrong, such as two nodes at one place that are not joined.
+  - PKG-10, the integration owner, with DEL-01-04's runner: activity A walked through in the real window by the person and by the scripted client.
 
-- Who stores a human acceptance record, and which surface of the product, if any, presents one with the content it was made for. PRD §21.3 requires no acceptance workflow.
-- How a hash is formed for reviewed content that is not JSON.
+  It is undecided who builds the window's form for the four block edits that have none: generating a run, repeating a pattern, renumbering the nodes of a run or a range, and find-and-change. No source names an owner for those forms. Sources: decomposition §10, §11, §15, §16; `EarlierVersionAccount.csv` rows P-22, P-50 and P-54; the description of DEL-10-04 in `Deliverables.csv`; IF-18 (section 14).
+- **CLM-003** — Some of these operations exist in the earlier version, and other work carries them. At `a47e75ffc9`, `core/model_operations/operation_applier/src/geometry_operations.rs` holds the operations `split_pipe_run` and `transform_pipe_run`. The second translates, rotates or mirrors a run, in place or as a copy, and the applier reaches both through `geometry_operations::resolve_geometry` (`lib.rs:1780`). They are among the operations of account row P-22, which DEL-05-02 adapts and moves with their history. At the same commit, `apps/desktop/src/features/bulk-change/` and `apps/desktop/src/features/geometry-tools/` hold the window's forms that assemble a change over a selection, or a split into parts, from existing operations. They are account row P-54, adapted by DEL-10-05 and DEL-10-08. No row of the account names this piece. The allocation gives this piece additions only, so it does not settle whether this piece may change a carried operation that misses a criterion here (section 15; `EarlierVersionAccount.csv`).
 
 ## Completion and Reliance Basis — Epistemology
 
-A status is a claim about what software did. The semantics are adequate when every surface that carries a status can carry only the automatic ones, each with the meaning above, and when nothing software produces can be read as a person's approval.
+- **REQ-001** — The person can generate a run and can repeat a pattern, each as one block edit. Source: SOW-028; PRD/REQ-092.
+- **REQ-002** — The person can copy, mirror, rotate and split, each as one block edit. The sources give no criterion of agreement for a position a block edit computes, such as one after a rotate or a mirror; it is undecided. Source: SOW-029; PRD/REQ-092.
+- **REQ-003** — The person can renumber the nodes of a run or a range. A node's number is a label: renumbering changes the numbers the person asks to change, and no identity. Whether node numbers must stay unique after a renumbering is undecided. Source: SOW-030; PRD/REQ-092; PRD/REQ-091; PRD/REQ-008; IF-02 (section 14).
+- **REQ-004** — The person can find a value and change it over a chosen range. Where the value is found within the range, it is changed. A value that does not match, and any value outside the range, is left as it was. Source: SOW-031; PRD/REQ-092.
+- **REQ-005** — Each block edit is undone as one change, and redone as one. Source: SOW-032; PRD/REQ-092; PRD/REQ-007; the description of DEL-05-03 in `Deliverables.csv` ("a change of many things is one step").
+- **REQ-006** — What is joined stays joined: no block edit breaks a joint between parts of the model it keeps. It is undecided what this requires in two cases: an edit that moves part of the model in place while that part is joined to a part the edit does not move, and the element that a split replaces. Source: SOW-032; PRD/REQ-092.
+- **REQ-007** — Each block edit is an operation on the one list of operations (IF-08). It is declared once, applied whole or not at all, and records who made it, for which request, and where its values came from. A value it enters is one the request gives, one the edited records already hold, or one the requested edit determines from them, such as a mirrored position. SWBPIPE supplies no value of its own. Being an operation on IF-08, a block edit is a capability that the one capability list (IF-29) serves to the window's commands and the assistant's tools, so the assistant can do what the person can (CLM-001). Source: IF-08 and IF-29 (section 14); OBJ-001 and the paragraph above its table (decomposition §4); PRD/REQ-070; PRD/REQ-003.
+- **REQ-008** — This deliverable shall perform no act owned by another deliverable and shall perform no act owned by another package. The acts it excludes: defining or changing the one list of operations itself, moving the earlier version's operations, recording authorship, and the operations' refusal of a change to a kept attribute (`DEL-05-02`); the change history and its undo and redo (`DEL-05-03`); defining or adding fields of the model's records, the kept attribute's definition as unchangeable among them (`DEL-05-01`); owning the one capability list (`DEL-10-01`); serving the assistant's tools and the tool endpoint (`DEL-11-01`); the window's forms (`DEL-10-05`, `DEL-10-08`); the layout table (`DEL-10-02`); selection, the model listed by kind, and reading a kept attribute there (`DEL-10-04`); importing a PCF file and keeping its attributes (`DEL-09-04`); and findings about suspect input (`DEL-05-05`). Each is cited to its owner in CLM-002.
+- **REQ-009** — The person, and the assistant as the person can, can choose by a kept attribute what a change applies to. No block edit, and no change chosen by a kept attribute, alters a kept attribute. The rule that a kept attribute cannot be changed is held by DEL-05-01 and DEL-05-02 (CLM-001). This piece shows its own edits leaving every kept attribute unchanged. A find-and-change can have a range that holds a kept attribute matching the value it looks for. Whether it then passes the attribute over or is refused whole is undecided, and either way it leaves the attribute unchanged. A copy or a split creates records. Whether such a record carries the kept attribute of the record it came from is undecided. Source: SOW-234; PRD/REQ-066; PRD/REQ-092; PRD/REQ-070; the description of DEL-05-04 in `Deliverables.csv`; which part holds the rule: settled by Agent 0 (HELP_HUMAN) and recorded in pull request 739 of `sgttomas/SWBPIPE`; the follow-up to the decomposition writes it into the decomposition.
 
-### Requirements
-
-- **REQ-001** — The mechanics-solved state, the rule-pack evaluation states, the incomplete-data findings and human acceptance are distinct, each with its own status and authority (SOW-047; decomposition AB-00-03).
-- **REQ-002** — `MECHANICS_SOLVED` means mechanics outputs were computed for one model snapshot. It implies neither complete rule inputs nor code compliance (PRD §5.1, §21.1; `docs/CONTRACT.md` OPS-K-MECH-2).
-- **REQ-003** — `MODEL_INCOMPLETE` means missing solve-required physical input, and mechanics are not solved for the affected subject (PRD §5.5, §12.8; `docs/CONTRACT.md` OPS-K-DATA-2).
-- **REQ-004** — `RULE_INPUTS_INCOMPLETE` means missing rule-pack-required user, code or project data, and it may coexist with `MECHANICS_SOLVED` (PRD §17.5).
-- **REQ-005** — `USER_RULE_CHECKED` and `USER_RULE_FAILED` describe the outcome of a user's rule pack on the user's data. Neither declares professional code compliance (PRD §21.1, §21.2; `docs/CONTRACT.md` OPS-K-AUTH-1).
-- **REQ-006** — `HUMAN_REVIEW_REQUIRED` is carried by every reportable result (PRD §19.3; `docs/CONTRACT.md` OPS-K-REPORT-1).
-- **REQ-007** — Software never emits `HUMAN_APPROVED_FOR_PROJECT`. That value exists only in a human acceptance record (PRD §21.2, §21.3; `docs/CONTRACT.md` OPS-K-AUTH-1).
-- **REQ-008** — A human acceptance record binds to the hashes of the specific model, result, rule pack, report and manifest reviewed, and does not apply to content whose hash has changed (`docs/CONTRACT.md` OPS-K-AUTH-2).
-- **REQ-009** — A status envelope keeps the references to the diagnostics, rule-pack identity, warnings, assumptions and limitations that a report needs to audit the status (decomposition AB-00-06; `docs/CONTRACT.md` OPS-K-REPORT-1).
-- **REQ-010** — Mechanics solved, rule checked, rule inputs incomplete, human review required and human approved cannot collapse into one flag: no surface that carries a status has a single compliance or approval value (`docs/CONTRACT.md` OPS-K-AUTH-1, OPS-K-MECH-2).
-- **REQ-011** — The schema, its examples and the deliverable's documents hold no protected standards text, tables or formulas, no proprietary or private rule values and no approval claim (`docs/CONTRACT.md` OPS-K-IP-1; PRD §20.1).
-- **REQ-012** — An undecided part of human acceptance (who stores a record, where it is shown, how non-JSON content is hashed) is stated as undecided, and nothing is invented for it (`docs/CONTRACT.md` OPS-K-AGENT-1).
-- **REQ-013** — A status envelope identifies at least the software status, the diagnostic references, the human-review notice and, where one exists, a reference to a human acceptance record, without implying approval (decomposition AB-00-03, AB-00-06).
-- **REQ-014** — No product surface gives automatic approval or an automatic code-compliance claim, in a status or in the wording around one, and a human acceptance record is never reused for content that changed after it was made (`docs/CONTRACT.md` OPS-K-AUTH-1, OPS-K-AUTH-2).
-
-### Acceptance criteria
-
-- **AC-001** — The status schema admits exactly the six automatic statuses as software output. Every schema and interface that carries an analysis status (results, analysis run, headless runner, the API contract) admits only those six, and each refuses `HUMAN_APPROVED_FOR_PROJECT`, a passed status and any compliance, certification, sealing, approval or authentication token as a software status.
-- **AC-002** — A model that lacks a solve-required input is reported `MODEL_INCOMPLETE` and publishes no mechanics result for the affected subject. A solved model whose rule pack lacks an input carries `MECHANICS_SOLVED` and `RULE_INPUTS_INCOMPLETE` together, keeps its mechanics result and reports no rule outcome. The status schema refuses an envelope whose status set holds `MODEL_INCOMPLETE` with `MECHANICS_SOLVED` for the same subject and snapshot, or `RULE_INPUTS_INCOMPLETE` with a user-rule outcome, and admits `MECHANICS_SOLVED` with `RULE_INPUTS_INCOMPLETE`.
-- **AC-003** — An envelope with `USER_RULE_CHECKED` validates only with its rule-check details, and one with `USER_RULE_FAILED` names the rule pack, its version and checksum and the checks beyond the limit. Neither validates with a compliance claim.
-- **AC-004** — Every status envelope carries the human-review notice and the five professional-boundary fields as false, and validates with neither absent nor true. Every report and export of a result carries `HUMAN_REVIEW_REQUIRED`.
-- **AC-005** — A human acceptance record validates only with a human actor, a time, the hashes of the reviewed content, an outcome and a scope notice; a record naming software, an agent or an external system as accepting actor is refused; and a record of non-acceptance carries no `HUMAN_APPROVED_FOR_PROJECT`. Where the product presents a human acceptance record with content, a record whose bound hash differs from that content's hash is presented as not applying to it.
-- **AC-006** — A status envelope validates only with its subject, statuses, source, actor and at least one hash, and its diagnostic and rule-pack references reach a report unchanged.
-- **AC-007** — The schema's examples, the semantics document and the status wording on the desktop, in reports and in the runner's output contain no protected or private content and no word that states or implies approval or compliance. Where such a term appears, it is negated, named as prohibited, or names the human acceptance record. Each undecided part of human acceptance appears as one statement of what is undecided.
+- **AC-001** — Each of the eight block edits that PRD/REQ-092 names is applied on a test model built for it: generate a run, repeat a pattern, copy, mirror, rotate, split, renumber the nodes of a run or a range, and find a value and change it over a chosen range. Each gives the geometry, numbers or values its request determines. A find-and-change changes the value it looks for wherever that value is found within the range. It leaves a non-matching value within the range, and a matching value outside it, as they were. Verified by VER-001.
+- **AC-002** — After each block edit, one undo returns the model to its state before the edit, record for record, with identities and labels included. One redo returns it to its state after the edit. The history holds the edit as one step. Verified by VER-002.
+- **AC-003** — For each block edit, every joint between parts of the model that the edit keeps exists after the edit. Verified by VER-003.
+- **AC-004** — Renumbering the nodes of a run or a range changes the numbers it is asked to change and leaves every node's identity unchanged. Verified by VER-004.
+- **AC-005** — Each of the eight block edits is found once on the one list of operations. Each of the eight, with any part of it refused, leaves the model unchanged. Each applied block edit records its author, its request and the origin of each value it enters. Every value it enters is one the request gives, one the edited records held, or one the requested edit determines from them. Verified by VER-005.
+- **AC-006** — The work adds the block edits through IF-08 in files of their own. It contains none of the acts REQ-008 excludes. Verified by VER-006.
+- **AC-007** — On a model whose records carry a kept attribute, built without the importer, a change applied to the elements chosen by that attribute applies to exactly those elements. This holds when the person makes the change, and when the scripted client makes it through the tool path. Verified by VER-007.
+- **AC-008** — On a model whose records carry kept attributes, each of the eight block edits, and a change chosen by a kept attribute, leaves unchanged every kept attribute on a record that exists both before and after the edit. This includes a find-and-change whose search value matches a kept attribute's text. Verified by VER-008.
 
 ## Production and Verification Method — Praxeology
 
-**Method choices that define the semantics.**
+Choices that define the product:
 
-- The vocabulary is a closed set in one schema. A surface that carries a status takes the automatic set from it and adds no status of its own.
-- Human acceptance is a separate record, not a status value, so that it can bind to hashes and cannot be produced by a solve, a rule check, an import or a report.
-- Statuses are a set per subject and snapshot, not a state machine.
-- The professional boundary is carried as explicit false fields, so that a reader does not have to infer it from the absence of a claim.
+- Each block edit is an operation added through IF-08 in files of its own,
+  under `product/crates/operations/` (section 15; `execution/PRODUCT_STRUCTURE.md`, Locations).
+- The checks run on test models built for the purpose. The kept-attribute
+  checks run on model records that carry the field, which DEL-05-01 defines,
+  with no importer. They are cheap enough to run on every change while the
+  work is under way (decomposition §16).
+- Section 13 marks MOD-09 as high consequence: a part where a change bears on
+  numerical meaning, stored data, permissions or what crosses a boundary. It
+  is undecided whether a block edit is one of the changes `AGENTS.md`
+  (Verification) singles out for a targeted regression check. If it is,
+  VER-002, VER-003, VER-004 and VER-008 are the targeted regression checks
+  the author adds. The decisive comparison is then VER-002, the model after an
+  edit and its undo against the model before it, record by record, and the
+  reviewer runs it at the reviewed head.
+- An expected value in these checks is the value the request determines. It
+  is never changed to make a check pass (`AGENTS.md`, Verification).
 
-**How each criterion is examined.**
-
-- **VER-001** — Executable check (observes what each schema admits and refuses, not what a solve emits): validates envelopes and acceptance records that should pass and fail against the status schema, and reads the status enumerations of the results, analysis-run, headless-runner and API schemas, for AC-001 and AC-003 to AC-006.
-- **VER-002** — Executable check: observes the statuses and results a solve and a rule check publish for an incomplete model and for a solved model with a rule input missing, the status carried by a generated report and an export, and what the status schema refuses and admits among the status sets of AC-002.
-- **VER-003** — Executable check: on a surface that presents a human acceptance record, presents one with content whose hash differs from the bound hash and observes that it is presented as not applying.
-- **VER-004** — Judgment by a named role (an independent reviewer who did not write the text): reads the schema's examples, the semantics document and the status wording of the desktop, reports and runner against PRD §21.1 to §21.3, `docs/claims_registry.md` and PRD §20.1.
+- **VER-001** — Executable check (observes geometry, node numbers and values on a test model): applies each of the eight block edits that AC-001 lists, taken from PRD/REQ-092 and not from the operations present, and compares node positions, elements, numbers and changed values with those the request determines; its find-and-change runs over a range holding a matching and a non-matching value, with a matching value outside the range.
+- **VER-002** — Executable check (observes the model and its history): after each block edit, compares the model after one undo with the model before the edit, record by record with identities and labels, compares the model after one redo with the model after the edit, and counts the steps the edit added to the history.
+- **VER-003** — Executable check (observes connectivity): for each block edit, lists which parts meet at each node before and after the edit, and fails on any joint between kept parts that is missing after it.
+- **VER-004** — Executable check (observes identities and labels): renumbers the nodes of a run and of a range on a test model, and compares every node's identity before and after, and its number with the number asked for.
+- **VER-005** — Executable check (observes the operation list and the recorded change): finds each of the eight block edits once on the list, applies each of the eight with one part made to be refused and compares the model with its state before, and reads the author, request and origin recorded for each value an applied block edit entered against the request, the records and what the edit determines from them.
+- **VER-006** — Judgment by the reviewer of the pull request: reads the diff against REQ-008 and CLM-002, and confirms that the block edits are added through IF-08 in files of their own and that no act REQ-008 excludes is in it.
+- **VER-007** — Executable check (observes which elements a change reaches): on a model whose records carry a kept attribute, held by some elements and not by others, applies a change to the elements chosen by it, once as the person's change and once by the scripted client through the tool path, and compares the elements changed with those that hold the attribute.
+- **VER-008** — Executable check (observes kept attributes): on a model whose records carry kept attributes, applies each of the eight block edits, its find-and-change with a search value matching a kept attribute's text within the range, and a change chosen by a kept attribute, and compares every kept attribute on a record present before and after with its value before.
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *Computation is not judgment.* Where a status or its wording could be read as a person's approval or as compliance, the reading that claims less is the better one. Clearer or friendlier wording is never bought with a word that implies approval.
-- **AX-002** — *One meaning everywhere.* Better is fewer places that define a status; the target is one, with every other surface reading it. Convenience for one surface never justifies a status of its own or a merged flag.
-- **AX-003** — *Missing data is a result.* Better is a missing input reported under its own status. A status is never advanced by assuming a value or skipping a check.
-- **AX-004** — *Acceptance belongs to a person and to exact content.* Better is a tighter binding between an acceptance record and what was reviewed. Ease of reuse never justifies applying a record to changed content.
+- **AX-001** — Better is fewer operations and less code for the same block edits and the choice by a kept attribute, each declared once on the list and checked by the build's own tests rather than by machinery of its own. That may never be gained by giving up undo as one change, what is joined staying joined, an identity kept through a renumbering, or a kept attribute left as the file wrote it.
+- **AX-002** — Better is a block edit whose every entered value the person can trace to the request, to the records, or to what the requested edit determines from them. That may never be gained by supplying a value silently (PRD/REQ-003).
 
 ## Output and Evaluation Matrix
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | SOW-047 OBJ-011 | REQ-001 REQ-007 REQ-010 | AC-001 | VER-001 | PRD §21.2 and `docs/CONTRACT.md` OPS-K-AUTH-1 say what software may not claim; the check compares each schema with that list |
-| OUT-001 | SOW-047 OBJ-005 | REQ-002 REQ-003 REQ-004 | AC-002 | VER-002 | PRD §17.5 and §5.5 say what a solve and a rule check do when data is missing; the scenario states the expected statuses |
-| OUT-001 | SOW-047 OBJ-005 | REQ-005 | AC-003 | VER-001 | PRD §21.1 and §21.2; the criterion states what validates |
-| OUT-001 | SOW-047 OBJ-011 | REQ-006 REQ-013 | AC-004 | VER-001 VER-002 | PRD §19.3 and §21.2; the criterion states the required fields |
-| OUT-001 | SOW-047 OBJ-011 | REQ-008 REQ-014 | AC-005 | VER-001 VER-003 | `docs/CONTRACT.md` OPS-K-AUTH-2 and PRD §21.3, both conditional on a record being used; the changed hash is computed from the content presented, not written by the record. While no surface presents a record, only the schema's hash binding is examined, and nothing yet establishes that a record is not applied to changed content |
-| OUT-001 | SOW-047 OBJ-005 OBJ-011 | REQ-009 REQ-013 | AC-006 | VER-001 | The criterion states the required fields; decomposition AB-00-06 lists what a diagnostic reference carries |
-| OUT-001 | SOW-047 OBJ-011 | REQ-011 REQ-012 REQ-014 | AC-007 | VER-004 | PRD §20.1, §21.1 and §21.2 and the claims registry; the reviewer compares the texts with them |
+| OUT-001 | OBJ-001 | REQ-001, REQ-002, REQ-003, REQ-004, CLM-003 | AC-001 | VER-001 | The list of eight is PRD/REQ-092's, so a block edit that is absent, or present but giving the wrong geometry, numbers or values, fails. A find-and-change that overwrites the non-matching value in its range, misses the matching one, or touches the matching value outside it, fails. Agreement with the earlier version's operations is not the measure. How closely a computed position must agree is undecided (REQ-002). |
+| OUT-001 | OBJ-001 | REQ-005, CLM-001 | AC-002 | VER-002 | An edit that enters the history as several steps, or whose undo leaves any record, identity or label different from before, fails the record-by-record comparison. |
+| OUT-001 | OBJ-001 | REQ-006 | AC-003 | VER-003 | A joint lost by any of the eight edits fails. The check observes connectivity only; whether the geometry is right is AC-001's. |
+| OUT-001 | OBJ-001 | REQ-003, CLM-001 | AC-004 | VER-004 | A renumbering that changes an identity, or a number not asked for, fails. |
+| OUT-001 | OBJ-001 | REQ-007, CLM-001 | AC-005 | VER-005 | A block edit missing from the list or declared twice, any of the eight half-applied when one part is refused, or a value without its origin or supplied by SWBPIPE of its own, fails. The check observes the recording; serving the edit to the window and the assistant is DEL-10-01's and DEL-11-01's work on IF-29, and is shown by PKG-10's walk-through of activity A. |
+| OUT-002 | OBJ-001 | REQ-008, CLM-002 | AC-006 | VER-006 | The reviewer reads the diff against the owners in CLM-002, so an act that belongs to a neighbour is found by reading and not by a test. |
+| OUT-001 | OBJ-004 | REQ-009, CLM-001 | AC-007 | VER-007 | Because some elements of the model lack the attribute, a change that reaches an element without the attribute, or misses one with it, fails. Running the change both as the person's and through the scripted client's tool path shows that the assistant can do what the person can. The edit reaches the tool path as an operation on IF-08 (CLM-001). |
+| OUT-001 | OBJ-004 | REQ-009, CLM-001 | AC-008 | VER-008 | Every block edit is tried. A split or a copy that drops or rewrites a kept attribute on a record it keeps fails. So does a find-and-change whose matching search value reaches a kept attribute. The check observes the attribute left unchanged, not how the operation behaves when it meets one, which is undecided (REQ-009). It does not try other pieces' operations. What a record created by a copy or a split carries is undecided, and the check does not judge it. |

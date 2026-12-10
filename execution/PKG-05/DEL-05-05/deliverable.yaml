@@ -1,69 +1,180 @@
 id: DEL-05-05
-name: Concentrated and distributed user load application
-needs:
-- from: DEL-05-01
-  condition: >-
-    The primitive load engine prepares a force or moment at a node, and a uniform load per length
-    on a member over its whole span or a stated part, into solver contributions in a deterministic
-    order, reports each invalid load as a finding with its identity, and gives a blocked case no
-    partial set of loads. The user-load crate takes its load dimensions, its boundary-record
-    vocabulary and the prepared `PrimitiveAxialEffectContribution` records from the primitive-load
-    crate.
-  gating: true
-- from: DEL-04-02
-  condition: >-
-    The straight pipe element gives the work-consistent equivalent nodal loads of a full-span
-    uniform load, a partial-span uniform load and a point force at a station, in global axes, for
-    Euler-Bernoulli members; for a Timoshenko member it gives the exact Timoshenko loads of a
-    partial span and refuses a point member force by name.
-  when: Solving a load on a straight member
-  gating: true
-- from: DEL-04-01
-  condition: >-
-    The frame kernel's curved-bend element gives the equivalent nodal loads of a uniform load per
-    unit arc length over a whole realized arc.
-  when: Applying a distributed load on a realized arc
-  gating: true
-- from: DEL-02-01
-  condition: >-
-    The model document carries a load case's concentrated force, concentrated moment and
-    distributed load with its target, direction, dimension, magnitude with unit, optional span and
-    provenance, each kept as authored.
-  gating: true
-- from: DEL-02-02
-  condition: >-
-    The unit catalog has the force, moment and force-per-length dimensions with their conversions
-    to the consistent basis, and reports an unknown, missing or incompatible unit as a named
-    finding.
-  gating: true
-- from: DEL-00-06
-  condition: >-
-    A diagnostic record has the fields code, class, severity, source, affected object, message,
-    remediation and provenance.
-  gating: false
-- from: DEL-09-01
-  condition: >-
-    The mechanics benchmark suite holds the hand calculations under
-    `validation/hand_calcs/mechanics/`, each expected value with a derivation that imports, reads
-    and runs no product code and a provenance record (DEL-09-01 AC-005).
-  when: Examining the criteria against the hand calculations
-  gating: false
+name: 'Auditing the model: the setup step'
 code_paths:
-# The user-load crate. The product solve does not link it; only the mechanics benchmark suite
-# (DEL-09-01) does. Whether it stays part of this deliverable is not decided (see the scope).
-- core/loads/user_loads/**
-# On the product route a user load is applied in the product solve crate, through DEL-05-01's
-# preparation and DEL-04-02's element: the nodal and uniform member loads and their formed load
-# primitives are in these two files, which DEL-05-01 lists for the loads it generates and
-# DEL-04-07 for their composition. In lib.rs the constant-effort and variable-spring
-# classification, their loads and the not-consumed warning are DEL-04-03's.
-- core/product_physics/src/lib.rs
-- core/product_physics/src/certified_loads.rs
-# The desktop's user-load vocabulary: which target, directions and dimension each kind takes. The
-# panel that uses it is DEL-07-03's.
-- apps/desktop/src/features/load-cases/primitiveLoadVocabulary.ts
-checks:
-- core/loads/user_loads/src/lib.rs
-- core/solver/straight_pipe/tests/timoshenko_loads.rs
-- apps/desktop/src/features/load-cases/primitiveLoadVocabulary.test.ts
-- apps/desktop/src/features/load-cases/LoadCaseManagerPanel.test.tsx
+  - product/crates/model-audit/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+  - product/window/shell/**
+needs:
+  - from: DEL-03-06
+    condition: >-
+      Case solving (MOD-07) as DEL-03-06, a case solved on another case's lifted
+      rests, leaves it, having held PRD/CON-01's test. This piece's change to
+      case solving comes last in MOD-07's order (DEL-03-06 > DEL-05-05) and
+      starts, moving the model checks out, only after that.
+    when: Before this piece's change to case solving.
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case, which this piece's REQ-011 names among the entries
+      it uses. The setup step's grading reads the solver's own admission check,
+      which decides whether case solving refuses a model as it stands, so that
+      an item prevents a solve only where that check refuses the model. Which
+      checks form the admission check is undecided in this scope (CLM-001).
+  - from: DEL-03-07
+    condition: >-
+      The weights the loads part (MOD-05) gives, completed with lining and
+      coating. This piece's REQ-008 rests the totals of weight and centre of
+      gravity on them: MOD-10 depends on MOD-05, and DEL-03-07 completes those
+      weights before this piece in case solving's order.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding every field the requirements of
+      `docs/PRD.md` section 4 name. The audit's checks and totals read the
+      model from these records; for the distance and the length of two of
+      PRD/REQ-093's checks, each check applies the value the model holds
+      (this piece's REQ-003).
+  - from: DEL-05-01
+    condition: >-
+      The fields of IF-02, the model's records, for an imported layout: a
+      component not yet classified, a support not yet defined, and a value
+      marked as from the file (this piece's REQ-011). The checks of REQ-014
+      and REQ-015 read them from test records, with no importer.
+  - from: DEL-05-01
+    condition: >-
+      The field of IF-02, the model's records, that holds a finding marked as
+      intended. The marking operation writes the mark there, and the setup
+      step shows the finding as intended from it.
+  - from: DEL-05-01
+    condition: >-
+      IF-02 holding a default as a default, apart from an entered value, until
+      the person or the assistant puts it in. A value SWBPIPE offers for the
+      distance or the length of PRD/REQ-093's checks is held this way.
+    when: If SWBPIPE offers a value for the distance or the length, which this scope states undecided (REQ-003).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, as an extension point: an operation
+      added in files of its own needs no change to those already on the list,
+      and each change records its author, its request and the origin of its
+      values. Marking a finding as intended is added to it this way.
+  - from: unknown
+    gating: false
+    condition: >-
+      The solver's own admission check made to refuse a model with an
+      unclassified component or an undefined support, so that each prevents a
+      solve and SWBPIPE does not solve as though either were absent. The
+      accepted decomposition gives this act to no piece of work; it is settled
+      when the decomposition gives it to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-001). It does
+      not stop this piece starting. It stops the refusal in AC-018, and
+      VER-002's comparison of the grade with the admission check on VER-009's
+      first two models.
+  - from: unknown
+    gating: false
+    condition: >-
+      The operation engine's model checks taken out of operations (MOD-09), and
+      a place for the document validator that every apply calls. The accepted
+      decomposition gives these acts to no piece of work; it is settled when the
+      decomposition gives them to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-003). It does
+      not stop this piece starting, nor the gathering of the checks that move
+      out of case solving. It stops REQ-010 and AC-014 being met for the
+      operation engine's checks.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, through which a new panel needs no
+      change to the window shell (MOD-25). The setup step's panel is added this
+      way.
+  - from: DEL-10-06
+    condition: >-
+      The window shell making the setup step and solve reachable in the real
+      window (SOW-016 gives this to DEL-10-06), so that the person reaches the
+      setup step and can request a solve without first visiting it.
+  - from: DEL-10-02
+    condition: >-
+      The layout table, where the person enters the layout's values. This
+      piece's REQ-001 and REQ-005 name it as a place where a missing value is
+      reported in place and whose field the value's item opens (AC-002,
+      AC-008).
+  - from: DEL-10-05
+    condition: >-
+      The forms for cases and loads in the window, where the person enters
+      their values. This piece's REQ-001 and REQ-005 name them as a place
+      where a missing value is reported in place and whose field the value's
+      item opens (AC-002, AC-008).
+  - from: unknown
+    gating: false
+    condition: >-
+      A missing value reported by name in the place where it is entered, the
+      layout table and the forms. This piece lands in neither, and its REQ-001
+      states that which piece writes the report there is undecided; pull
+      request 739 of `sgttomas/SWBPIPE` lists it for Agent 0. It does not stop
+      this piece starting. It stops AC-002, and that part of VER-005's step.
+  - from: DEL-10-04
+    condition: >-
+      The selection shared by every view: what is selected in one view is
+      selected in every view. This piece's REQ-005 rests taking the person to a
+      place in the model on it, so that choosing an item takes the person to
+      the place a finding concerns (AC-008).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, from which the window's commands and the
+      assistant's tools are served (this piece's AC-013 gives serving the tools
+      from it to DEL-10-01 and DEL-11-01). The marking operation reaches the
+      person and the assistant through it, as the same operation.
+  - from: unknown
+    gating: false
+    condition: >-
+      Reading the setup step's items and totals added to the one capability
+      list (IF-29), so that the assistant can read them. The accepted
+      decomposition gives this act to no piece of work; it is settled when the
+      decomposition gives it to one, and pull request 739 of
+      `sgttomas/SWBPIPE` records it as open (this scope's TBD-002). It does
+      not stop this piece starting, nor the marking, which reaches the
+      assistant through the list of operations. It stops the reading half of
+      AC-013, and the scripted client's reading in VER-005.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools, served from the one capability list and reached by
+      a scripted client through the tool path. A scripted client marks a
+      finding as intended through them, and reads the setup step's items and
+      totals once that reading is on the capability list.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the real window step by step
+      and the assistant's tool path with a scripted client. This piece's step
+      file runs in it.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the bound set (the groups G1
+      to G3 of decomposition section 11), with the comparison that applies
+      PRD/CON-01's test. This piece runs that comparison through case solving
+      as it leaves it, and shows that no item prevents a solve on a recorded
+      case the solver admits.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages with their expected values, run against
+      the moved parts. This piece runs them with PRD/CON-01's comparison
+      through case solving as it leaves it.
+  - from: DEL-02-03
+    condition: >-
+      The new expected values for how supports behave, produced without product
+      code. This piece runs them with PRD/CON-01's comparison through case
+      solving as it leaves it.
+  - from: DEL-02-04
+    condition: >-
+      The new expected values for loads, stresses and combinations, produced
+      without product code. This piece runs them with PRD/CON-01's comparison
+      through case solving as it leaves it.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's independent expected values for the totals of PRD/REQ-094,
+      the weight and centre of gravity, with the criterion of agreement its
+      reference set states. AC-011 compares MOD-10's totals with them, in each
+      of the three forms where the reference set has them, beside the hand
+      calculation.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency against the order of the
+      product's parts. This piece shows model audit (MOD-10) as its own build
+      unit depending only on units (MOD-01), model records (MOD-02), loads
+      (MOD-05) and case solving (MOD-07).

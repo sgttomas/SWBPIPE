@@ -2,165 +2,276 @@
 schema: chirality-deliverable-sow/v1
 deliverable_id: DEL-05-02
 package_id: PKG-05
-decomposition_basis: execution/_Decomposition/SOFTWARE_DECOMP.md
-project_scope_refs: [SOW-014]
-package_objective_refs: [OBJ-003, OBJ-005]
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-143, SOW-144, SOW-145, SOW-147, SOW-202, SOW-207, SOW-208]
+package_objective_refs: [OBJ-001, OBJ-002, OBJ-003, OBJ-004, OBJ-005, OBJ-006, OBJ-011, OBJ-016, OBJ-017]
 ---
 
-# Scope of Work — DEL-05-02 Load-case algebra engine
+# One list of operations, acting directly
 
 ## Purpose and Objective Traceability
 
-This deliverable combines the results of solved load cases into the results an engineer assesses. A piping assessment is rarely one case: the expansion range is the difference between an operating case and a sustained case, a three-axis static seismic demand is the square root of the sum of squares, or the absolute sum, of three directional cases, and a design basis asks for weighted sums and envelopes of these. The deliverable defines the arithmetic of each kind of combination, decides when combining results is a valid statement about the model and withholds the combination when it is not, and says how far a combined value can be relied on. Which combinations a design code requires, and with what factors, are the user's: the product ships none.
+Everything that changes a model, whether the person or the assistant makes
+the change, goes through one list of operations. The person and the assistant
+use the same operations, and both apply directly. Each change records who made
+it, which request it was made for, and where each of its values came from.
+SWBPIPE then supplies nothing silently, and the person can see and undo what
+the assistant did.
 
-It serves SOW-014 under OBJ-003 and OBJ-005 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, PKG-05, row DEL-05-02: a bounded algebra surface), and PRD §12.6 with FR-SOL-009. Exit criterion 1 of `docs/RELEASE_TARGET_v1.0.md` names it with DEL-05-01 for loads, cases and combinations: among the analyses one route must run are expansion as the operating minus sustained difference (its declared basis on the exact route is built before release, LIM-038) and three-axis static seismic with SRSS and absolute-sum combination, and the release target judges combination coverage under that criterion. Under criterion 2 each of those analyses passes closed-form or hand-calculation references made by an independent generator.
+This piece of work moves the earlier version's operation engine into the new
+structure with its history. It also:
 
-- **OUT-001** — The load-case algebra: the combination bases and their arithmetic, the rules that withhold a combination, the declared difference basis and the held-status subtrahend, the reliance statement of a combination, and their findings.
-- **OUT-002** — The ordinary result reader and its base semantic tables: the one reading of a published result on the pressure-free and exact routes, which classifies the result, gives each row its meaning and the result its standing, so that every product surface says the same thing about the same result, a combination's rows included.
+- declares each operation once;
+- separates the person's own editing from the approval queue, which the PRD
+  does not carry;
+- removes the acceptance marker and the acceptance record, as REQ-004 states
+  them;
+- removes the refusals that kept the assistant from doing what the person can.
+
+The allocation is the DEL-05-02 row of `execution/_Decomposition/Deliverables.csv`
+in area of work PKG-05, "The model and how it is changed". Its size is L,
+kept whole (`ContextBudgetQA.csv`). Its phase is 2, the thin path. It is one
+of the pieces the thin end-to-end path runs through
+(`DECOMPOSITION.md` §16), whose step 5 builds the model through SWBPIPE's
+tools.
+
+| Scope item | What this piece of work contributes | Objectives | PRD |
+|---|---|---|---|
+| SOW-143 | One list of operations that add, change and delete anything in the model, the same for the person and the assistant. No operation is refused or changed because of who calls it, except the one difference PRD/REQ-071 makes (REQ-006). Serving the operations as the assistant's tools belongs to DEL-11-01. | OBJ-001 to OBJ-006 | `docs/PRD.md` §4.8, PRD/REQ-070; §3 E |
+| SOW-144 | A change, or a batch of changes, applies directly, with no approval to wait for and no acceptance asked for or recorded. | OBJ-005, OBJ-016 | PRD/REQ-070 |
+| SOW-145 | Each change records the assistant as its author when the assistant made it. Showing the change as it is made belongs to DEL-11-04. | OBJ-005 | PRD/REQ-071; §3 E |
+| SOW-147 | A value the assistant entered stays marked as entered by the assistant until the person changes or confirms it. Showing the mark belongs to DEL-11-04. | OBJ-005, OBJ-011 | PRD/REQ-071 |
+| SOW-202 | The operations are moved into the new structure with their history, and are changed only there. | OBJ-017 | PRD/CON-07; PRD/CON-10 |
+| SOW-207 | The refusals OBJ-016 names for this piece are taken out: the assistant's changes held for a person's approval, and the assistant barred from entering values only the person was allowed to enter. | OBJ-016 | PRD/CON-09 |
+| SOW-208 | The operations that change a model are adapted, not started over. | OBJ-017 | PRD/CON-10 |
+
+How the objectives rest on this piece of work:
+
+- OBJ-001 to OBJ-006 hold only when the work can be done by the person or by
+  the assistant (`DECOMPOSITION.md` §4, PRD/REQ-070). This piece supplies the
+  operations both of them use.
+- OBJ-011 needs a value the assistant entered to stay marked, and no value
+  to enter silently. Here every value carries the origin it actually came
+  from.
+- OBJ-016 needs the overturned refusals shown happening.
+- OBJ-017 needs what works carried with its history.
+
+One more obligation is not among this piece's scope items. PRD/REQ-066 says
+an attribute a PCF file gives "cannot be changed" (SOW-234). Every change
+passes through the operations, so the operations refuse such a change. Which
+part holds this rule was settled by Agent 0 (HELP_HUMAN) and recorded in pull
+request 739 of `sgttomas/SWBPIPE`; the follow-up to the decomposition writes
+it into the decomposition. It serves OBJ-004.
 
 ## Deliverable Definition — Ontology
 
-**Terms the deliverable implements.**
+Terms, in the decomposition's words (`DECOMPOSITION.md` §3, §13, §14):
 
-- *Combination.* A named result formed from the results of load cases or of other combinations, row by row, on one of five bases. It is never solved. Its operands are named by id; an id resolves to a load case first, then to a combination.
-- *Mechanics combination.* Σ fᵢ·xᵢ with finite user factors: the exact sum of the exact products, rounded once to binary64.
-- *Result-state subtraction.* Minuend minus subtrahend, two distinct operands.
-- *Range envelope.* Over its operands, the minimum, the maximum, the minimum absolute value or the maximum absolute value, as its mode says.
-- *Absolute sum.* A = RN(Σ |fᵢ·xᵢ|), the exact sum rounded once.
-- *SRSS.* With zᵢ = RN(fᵢ·xᵢ), R = RN(√Σ zᵢ²), the square root of the exact sum of squares, correctly rounded.
-- *Unsigned row.* A row of an absolute sum or an SRSS, or of a combination that contains one. It is a magnitude and not an equilibrium state, and results say so.
-- *Nested combination.* A combination with a combination as operand. The operand graph is acyclic; evaluation is in dependency order, and among independent combinations in document order.
-- *Fixed-load count κ.* How many times a combination carries the loads that do not scale with a case's factors (a constant-effort support's force, a variable spring hanger's cold load, an installed reference state). A load case has κ = 1; a mechanics combination Σ fᵢκᵢ; a subtraction κ of the minuend less κ of the subtrahend; an envelope its operands' common κ, otherwise undefined; an absolute sum or SRSS 0 when every operand's κ is exactly 0, otherwise undefined. κ is an exact dyadic rational of at most 4096 bits.
-- *Modulus basis and resolved stiffness.* The elastic moduli a case was solved with, and each member's stiffness as solved. A load case selects its moduli by an exact basis reference, which uses the user's entered E and G at that point, or by a solve temperature, which interpolates the user's E, G and expansion coefficient linearly between adjacent entered points.
-- *Declared difference basis.* A subtraction the user declares as `operating_minus_sustained`. Its rows read "operating minus sustained difference". The word "expansion" belongs to the user's rule pack.
-- *Held-status subtrahend.* A subtraction that sets `subtrahend_support_state` to `minuend_final`: the subtrahend's loads are solved once with every nonlinear support held in the state it ended in for the minuend. What is held is the state (closed or open, stuck or sliding, on or off its seat), not a displacement or a force.
-- *Held-status evidence.* The record published with a held-status subtrahend (REQ-013), the result's `held_status_derivation`: the hold's outcome and standing, each nonlinear support's held state, any support the subtrahend's loads would release and, where the record carries them, the condition applied to each support with its class. When a `strict_ball` condition carries the pair `published_bits` and `radius_bits`, the pair copies the published value and the radius component of the row that the hold's confirmation keeps in the support's own slot, and omits that row's rounding gap and remainder. That row is the contact reaction of a one-way or lift-off support in contact, the tangential reaction of a sticking friction support, the friction force of a sliding support whose friction coefficient is positive, and the zero row, whose two stored members both encode zero, for a separated one-way or lift-off support and for a sliding support whose friction coefficient is zero. For a `strict_ball` condition, comparisons on certified rows use each tested row's wide midpoint and decision radius. The pair has no field for either. Separation and slip test displacement against the support's ground offset. For derived-normal friction, the sign check uses the source reaction, and the sticking capacity check uses both the source reaction and the tangential reaction. The record omits the complete deciding rows and stores the ordinary classifier's binary64 inputs separately. The pair is therefore insufficient to reconstruct the enclosure or the strict comparison that decided the condition. The Rust reader and the Python verifier accept a `strict_ball` condition with both members absent. When the pair is present, each member must encode a finite binary64 value in 16 lowercase hexadecimal digits, and the radius must be nonnegative. Neither forms an interval from the pair.
-- *Operand standing.* For a subtraction or envelope in a model with nonlinear supports, the published record of each operand's load case, modulus basis and final support states, and whether those states agree between operands.
-- *Combination certificate.* For each group of force or moment rows of a mechanics combination or subtraction whose operands are load cases that each carry a bound Bᵢ from their own solve: the bound B_D = RU(Σ |fᵢ|·Bᵢ + ‖v_D − Σ fᵢ·vᵢ‖), and a verdict. The group is *established within its stated bound* when B_D ≤ 10⁻⁹ times the group's magnitude, *not established* when B_D exceeds that or the comparison cannot be made, and *not assessed* when the magnitude is below the floor at which the operand cases are themselves assessed. Present account for v1.0: the operand bounds Bᵢ are those of DEL-04-01/REQ-015, which the product verifies for no case (LIM-026). A group's verdict is therefore conditional on operand bounds that are not verified. It is published as computed, and its arithmetic and the reader's re-derivation are unchanged; where the desktop shows "established within its stated bound" it is one of the solver's own messages, under the heading that SWBPIPE has not independently checked the error bound they rest on.
-- *Base semantic table.* For each ordinary result identity, the reviewed table that gives every row signature its kind, unit, dimension and component, the metadata that identifies the row (location, coordinate system, section basis, sign convention) where the kind has it, and its category and disposition. A result is bound to its table by the table's identifier and SHA-256 digest.
-- *Ordinary result reader.* The reader of a published result of an ordinary identity: it classifies the result by its identity and binds it to its table, checks the statement, gives each row its meaning from the table and returns the result's standing.
-- *Standing.* What the reader says a result may be used for: numerically eligible, needing recomputation, or unsupported, with the findings that decide it; and, separately, whether the reader can read the result at all, with the findings that decide that. A result that is not numerically eligible can still be read. Numerically eligible is an admission standing only. On the ordinary routes it says that the solver reports every load case checks passed and that the reader has no other finding; it asserts no verified error bound and no confirmed support state. On the retained-precision and pressure-source routes the same status names eligibility under that route's own rules (DEL-04-08), and the integrity bound's status speaks only of the ordinary solve's check: it says nothing against that route's own certificate. The reader's verdict names that status `solver_checks_passed`, and carries beside it the status of the integrity bound: for v1.0, `integrity_bound` with status `not_verified` and reason `inverse_norm_bound_not_verified` on every result the reader reads, because the product verifies that bound for no case (DEL-04-01/REQ-015, LIM-026). Every consumer that passes on the verdict passes on that status with it. Where the desktop words the standing for a person it calls it numerically eligible, an admission standing (DEL-07-05). The reader also derives the result's standing record. Where supported row evidence is published, it derives each figure's evidence status from that evidence's premise sets; it never reads a premise from a zero remainder and never gives an unknown tag a known meaning. Present account: no numerical evidence member is yet produced (DEL-04-07/REQ-014), so the reader derives every standing record with its historical reader, from the result's published integrity codes, numerical quality and fixed diagnostic text, under historical tags it keeps for results made before typed emission; what that text does not record is stated as not recorded, never inferred. Per-row figures are therefore unavailable with that reason, and confirmation intervals carry the provisional inverse-norm qualification stated in DEL-08-01/REQ-024. The member's format versions remove this present account as they are published.
+- An **operation** is a declared kind of change to the model: adding,
+  changing or deleting something in it (PRD/REQ-070).
+- **The one list of operations** is IF-08, the published entry of MOD-09,
+  operations and history. It is an extension point: other work adds
+  operations to it in files of its own.
+- A **change** is one application of an operation. A **batch** is several
+  changes applied as one, whole or not at all.
+- The **author** of a change is the person or the assistant. The
+  **request** is the one the change was made for (PRD/REQ-071; IF-08).
+- The **origin** of a value is where it came from, as the `Deliverables.csv`
+  description lists it:
+  - entered;
+  - carried from the row above;
+  - proposed;
+  - from a library file and version;
+  - imported;
+  - entered by the assistant until confirmed.
 
-**Boundary.** This deliverable defines combinations of solved results. The following belong elsewhere:
+  "Imported" covers the values PRD/REQ-066 enters from a PCF file and marks
+  as from the file: a bend radius the file states as a length (SOW-227), and
+  the four values the file states in their own entries (SOW-232).
+- The **assistant's mark** on a value says that the assistant entered it and
+  the person has not yet changed or confirmed it (PRD/REQ-071).
+- A **kept attribute** is anything a PCF file says of a line, a component or
+  a support beyond the layout and those four values. It is kept as the file
+  wrote it, cannot be changed, and is not interpreted (PRD/REQ-066;
+  SOW-234; `DECOMPOSITION.md` §3).
+- **The approval queue** is the earlier version's queue screens and the
+  batch service in which a proposed batch was reviewed and applied (account
+  row X-09; `operationBatchService.ts`). It carried the person's own batches
+  as well as the assistant's proposals, and the layout table sent its rows
+  through it (`DECOMPOSITION.md` §5, "Where a kept part shares a location
+  with something not carried"). PRD/CON-10 does not carry it. About 34
+  callers in the window use it. This piece applies their changes directly
+  on the native side, and DEL-10-08 moves the callers to that route
+  (`DECOMPOSITION.md` §11).
 
-- load cases, primitive loads and their generation: DEL-05-01. Solving a case, the held-status solve step itself (DEL-04-07/REQ-012), and publication of every row: DEL-04-07. Final support states and the active-set classifier: DEL-04-04;
-- the stress definitions and section bases of the rows combined: DEL-05-03. The bound a load case's own force and moment rows carry from the solve's integrity check: DEL-04-01's code, composed by DEL-04-07. Combinations on the retained-precision routes: DEL-04-08;
-- the exact accumulator the sums use: DEL-04-01. The model-document members of a combination: DEL-02-01. The combination editor and its seismic template: DEL-07-03. Result formats: DEL-08-04;
-- code-specific combinations, factors, stress categories and limits: the user's rule pack (PKG-06). The rule-pack expression evaluator: DEL-06-02;
-- the reader of retained-precision and retained-source statements, their tables, the test verifier that shares no code with the readers, and the comparison of the readers' native and WebAssembly outcomes: DEL-04-08. What each row's value is, and its publication: DEL-04-07, with the stress rows defined by DEL-05-03.
+Outputs:
 
-**Withheld in v1.0.**
+- **OUT-001** — The operations, moved from `core/model_operations/operation_applier/` into MOD-09, operations and history, at the planned location `product/crates/operations/`, with their history, and adapted as the accepted account's row P-22 states. Serves SOW-202, SOW-208.
+- **OUT-002** — IF-08, the one list of operations, defined by this piece of work: "Declared once; applied whole or not at all; each change records author, request and the origin of its values" (`DECOMPOSITION.md` §14). Its operations refuse a change to a kept attribute. Serves SOW-143, SOW-144, and SOW-234 for the refusal.
+- **OUT-003** — The record of each change's author and request, and of the origin of each value it enters with the assistant's mark. This is the earlier version's recording of who made a change, written again natively (account row P-25b). Serves SOW-145, SOW-147.
+- **OUT-004** — Direct application with the approval queue separated out. The person's batches and the assistant's changes apply directly through the native operations, with no acceptance marker or acceptance record, and without the refusals against the assistant. Serves SOW-144, SOW-207.
+- **OUT-005** — MOD-09's dependencies, set at the move:
+  - the dependency on the report-standing crate, which is left, is detached, together with the result-reader exports that use it;
+  - the test that uses the rules (MOD-12) is detached;
+  - library apply and the test that uses library import remain only as the recorded departures D-7 and D-9.
 
-- A combination that includes a hydrostatic test case is withheld by name (DEL-05-01). v1.0 does not define what such a combination means.
-- The held-status subtrahend (REQ-013) is offered on the pressure-free route only today. On the exact route a subtraction that asks for it is refused by name, and it is required there before release (Agent 0, 2026-12-03, reversing the declaration of PR #363; release target, Direction, "One route"; LIM-004).
-- The declared difference basis (REQ-012) is offered on the pressure-free route only. On the exact route a combination that declares one is refused by name (`LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED`), and its gate (issue #451) is built before release (Agent 0, 2026-12-03, reversing its deferral of 2026-11-20; release target, Direction, "One route"). AC-012's declared basis stays unmet until it is.
+  Serves SOW-202, SOW-208.
 
-Each is a release limitation (exit criterion 3; LIM-003, LIM-004 and LIM-038 in `docs/RELEASE_LIMITATIONS_v1.0.md`).
+Claims that define the piece of work and its boundary:
+
+- **CLM-001** — Where the work lands (`DECOMPOSITION.md` §13 to §15). This piece adds MOD-09, operations and history, and defines IF-08. MOD-09 depends on MOD-01, units; MOD-02, model records; MOD-03, the solver kernel; and MOD-07, case solving. It is marked high consequence. DEL-03-01 first adds the parts MOD-09 depends on. In MOD-09's order this piece comes first: DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03. The work does not change MOD-02 to MOD-07, the solve process, the project file or hanger sizing, so PRD/CON-01's comparison does not travel with it (§15, "CON-01 travels with consequence"). It sets no numerical tolerance, and no reference set's criterion bears on it.
+- **CLM-002** — What waits on this piece of work (`DECOMPOSITION.md` §11, §13, §15, §20; `EarlierVersionAccount.csv`):
+  - DEL-05-03, undo and redo, comes next in MOD-09's order and defines IF-09, the change history.
+  - DEL-10-09 follows in phase 2. Once the operation engine moves, the window's browser copy of the core stops building, and the window cannot apply an edit until DEL-10-09 answers it natively.
+  - DEL-06-03 moves library apply out to MOD-11, libraries, and so removes departure D-7. Among the libraries' tests it also moves the operations test that uses library import, removing departure D-9.
+  - DEL-08-01 restores among the rules' tests the vocabulary test this piece detaches.
+  - DEL-10-08 moves the window's callers of the queue to direct application, then leaves the queue screens.
+  - DEL-11-01 serves the assistant's tools, generated from the one list (account row P-58).
+  - These add operations through IF-08: DEL-03-03, DEL-03-05, DEL-03-06, DEL-03-07, DEL-03-10, DEL-04-01, DEL-04-03, DEL-05-04 and DEL-05-05.
+- **CLM-003** — What neighbouring pieces own:
+  - `DEL-05-01`: the model's records (IF-02), including the source note an entered value can carry (PRD/REQ-002), a default held as a default, and the field for a kept attribute, defined as kept and unchangeable.
+  - `DEL-05-03`: undo, redo and the change history, with one request's changes undone together (IF-09).
+  - `DEL-05-04`: the operations that change many things at once, choosing what a change applies to by a kept attribute, and showing in its own check that a find-and-change leaves the attribute unchanged.
+  - `DEL-10-04`: reading a kept attribute in the table that lists the model by kind and through the tool path, and showing in its own check that a change to it there is refused. The refusal itself is this piece's (REQ-013).
+  - The operations each adds through IF-08: `DEL-03-03`, `DEL-03-05`, `DEL-03-06`, `DEL-03-07`, `DEL-03-10`, `DEL-04-01`, `DEL-04-03`, `DEL-05-05`.
+  - `DEL-10-01`: holding the open model in the application with its revision, refusing an operation sent against a stale revision, and the one capability list (IF-29), from which the window's commands and the assistant's tools are served.
+  - `DEL-10-08`: the window's callers of the queue, the operation routing in the window, and the queue screens.
+  - `DEL-10-09`: the browser build of the operation engine and its loaders, and native answers to what the window computed with it.
+  - `DEL-11-01`: the assistant's tools and their endpoint (IF-25), which mark each change as the assistant's for its request, and which refuse the assistant the acts on files.
+  - `DEL-11-04`: showing each change as it is made, with the assistant's mark.
+  - `DEL-06-03`: library apply and library files.
+  - `DEL-08-01`: the rules and their vocabulary test.
+  - `DEL-07-01`: reading results, and the support-state tags written again in place of the report-standing crate.
+  - `DEL-10-02`: carrying values from the row above in the layout table.
+  - `DEL-09-02`: bringing in imported values from a CAEPIPE model.
+  - `DEL-09-04`: bringing in a layout from a PCF file, with the values marked as from the file and the kept attributes.
+  - `DEL-01-03`: the build's order check, which honours a recorded departure.
+  - `DEL-01-06`: removing what is left of the earlier version. This includes the operation helpers (account row P-23), and the constraint, equipment-interface and assumption records, which are left with their operations (account row P-30; `DECOMPOSITION.md` §21, DL-22).
 
 ## Completion and Reliance Basis — Epistemology
 
-A combination is a statement about solved results and the user's factors. Its arithmetic is examined against exact rational arithmetic, and its gates against models whose closed-form answer shows why the gate is needed.
+- **REQ-001** — Each operation is declared once, in the one list (IF-08). The operations are served from that declaration, and no operation is declared a second time anywhere else. Source: IF-08; `Deliverables.csv` DEL-05-02 ("declared once"); account row P-22 ("one declared list of operations").
+- **REQ-002** — The list holds every kind of change the earlier engine accepts at `a47e75ffc9`, except 9. The 55 kinds are named in `check_kinds` in `src/lib.rs` (lines 3032 to 3069) and in the change kinds of `model_data_authoring.rs`, `model_settings_authoring.rs`, `project_units_authoring.rs` and `condition_set_authoring.rs`. The 9 left out are the operations on constraint, equipment-interface and assumption records. The decomposition leaves those records "with their operations" (DL-22; account row P-30), so the list holds none of them. Source: SOW-208; account rows P-22 and P-30; OBJ-017; `DECOMPOSITION.md` §21, DL-22.
+- **REQ-003** — Other work adds an operation through IF-08 in files of its own. The addition needs no change to the operations already on the list. Source: `DECOMPOSITION.md` §3 ("extension point") and §15 ("the piece of work that defines it shows a second, synthetic addition in its own check").
+- **REQ-004** — A change applies directly, and a batch applies whole or not at all: if any of its operations is refused, the model is left as it was.
+  - Nothing an operation is given, nothing an apply returns, and nothing it records asks for, waits for or records a person's acceptance of a change.
+  - What goes from the earlier engine at `a47e75ffc9`:
+    - the acceptance marker, `requires_user_acceptance`, which each operation of a batch had to carry (`atomic_batch.rs:416-431`) and every outcome stated (`src/lib.rs:2908-2914`; `atomic_batch.rs:204-209`);
+    - the acceptance record each apply returned, which named every applied change as "user_initiated_apply_in_local_session" (`src/lib.rs:2865-2877`; `atomic_batch.rs:194-198`).
+  - The person's own batches and single changes apply by the same direct route as the assistant's.
+  - Checking an operation without applying it stays available. A form's own preview before a reconnect or a bend insertion uses it, and it is not an approval.
 
-### Requirements
+  Source: SOW-144; PRD/REQ-070; PRD/REQ-071 (a change records who made it); IF-08; account row P-22 ("the required user-acceptance marker" goes); `DECOMPOSITION.md` §11 (the approval queue is separated by DEL-05-02, direct apply, native) and §21, DL-23.
+- **REQ-005** — Each change records its author, the request it was made for, and, for each value it enters, the origin that value actually has. "Actually has" means:
+  - "entered" only where the person entered it;
+  - "entered by the assistant" only where the assistant did;
+  - "carried from the row above" only where the layout table carried it;
+  - "proposed" only where a proposal SWBPIPE offered was put in;
+  - "from a library file and version" only where the value was taken from a library, recorded with that file and that version;
+  - "imported" only where an import brought it in. That includes the values PRD/REQ-066 marks as from the file. An assistant's change never records it, because importing is the person's act.
 
-- **REQ-001** — User-defined combinations are unit-aware: operands and results carry dimension and unit, and rows are combined only with rows of the same quantity, object and component (SOW-014; PRD §12.6).
-- **REQ-002** — A dimensionally incompatible operation is refused with a finding. Nothing is converted or coerced to make it possible (PRD §5.6; `docs/CONTRACT.md` OPS-K-UNIT-1, OPS-K-DATA-2).
-- **REQ-003** — Subtraction and ranging of result states are mechanics-result operations. They state and imply no code compliance, and the product gives a subtraction no code name (the decomposition's row; `docs/CONTRACT.md` OPS-K-MECH-2).
-- **REQ-004** — Code-specific combinations come from the user: the product bundles no design-code combination, default factor or protected formula. An interface by which a rule pack supplies combinations to the algebra is deferred until after v1.0; until it exists, a user authors combinations in the model (SOW-014; `docs/CONTRACT.md` OPS-K-DATA-1; `docs/RELEASE_TARGET_v1.0.md`, which defers the rule-pack extensions).
-- **REQ-005** — The algebra is a closed set of bases with typed operands. It contains no parser of expressions and no way to run arbitrary rules (`docs/CONTRACT.md` OPS-K-RULE-2).
-- **REQ-006** — A missing load case, operand or source result, an empty or duplicate operand list, a cycle, a non-finite factor or an unknown basis or mode is reported as a finding that names it. Nothing is defaulted (PRD §5.5; `docs/CONTRACT.md` OPS-K-DATA-2).
-- **REQ-007** — A combination keeps the mechanics, rule-input and user-rule statuses of its operands, adds that human review is required, and never carries human acceptance (decomposition AB-00-03; PRD §21.2).
-- **REQ-008** — Each finding carries code, class, severity, source, affected object, message, remediation and provenance, and a combined row names the rows it was formed from (decomposition AB-00-06).
-- **REQ-009** — Evaluation is deterministic and independent of operand order: the same operands and factors give the same rows and findings bit for bit, so every check of it is deterministic (`docs/CONTRACT.md` OPS-K-SOLVER-1).
-- **REQ-010** — *Bases.* Mechanics combinations, subtractions, range envelopes, absolute sums and SRSS, and combinations of combinations, are evaluated on both routes by the arithmetic defined above. A value outside the binary64 range is withheld as not representable, never published as an infinity (release target, exit criterion 1; FR-SOL-009).
-- **REQ-011** — *Validity gates.* A combination is withheld by name, whole, when its rows would not be a statement about the model:
-  - a mechanics combination in a model with a fixed-load source whose κ differs from 1 by more than 2⁻⁴⁶, and an absolute sum or SRSS any of whose operands has κ other than exactly 0;
-  - a mechanics combination in a model with nonlinear supports, which requires a solve of the combined loads. The one exception is a single solved case with factor exactly 1 plus one or more terms that are each a combination with κ = 0;
-  - a mechanics combination, absolute sum or SRSS whose reached load cases differ in modulus basis or, on the exact route, in any member's resolved stiffness;
-  - any combination with a withheld operand. This is tested first.
-  Subtractions and envelopes carry no gate of their own (PRD §12.4, §12.6).
-- **REQ-012** — *Declared difference basis.* On both routes, a subtraction declared `operating_minus_sustained` is published only when the subtrahend's primitive loads are contained, by content and with multiplicity, in the minuend's (G-1) and the two cases have the same modulus basis (G-2). Its operands are load cases. Each failure is a named refusal (release target, exit criterion 1: expansion as the operating minus sustained difference; the declared basis on the exact route is built before release, LIM-038, and AC-012 stays unmet until it is).
-- **REQ-013** — *Held-status subtrahend (should).* On request the subtrahend is solved once with every nonlinear support held at the minuend's final state, under the subtrahend's own loads. A support whose held state the subtrahend's loads would release is disclosed and not altered, and a hold that cannot be formed or solved is a named refusal. The held subtrahend's rows are published under the combination, each marked as a held-status operand row with its held standing and evidence, so that no reader takes one for a row of the combination's result. The hold is one function of a source case and a target case, so that another analysis can ask for the same comparison (sustained may take the operating support status, as a Should; PRD §12.6).
-- **REQ-014** — *Operand standing.* A subtraction or envelope in a model with nonlinear supports is published with its operands' standing, whatever that standing is. It is never withheld for it (PRD §12.6, §21.2).
-- **REQ-015** — *Reliance.* A subtraction or mechanics combination whose operands are load cases carries, for each certificate group, its bound and verdict in the words defined above. A range envelope, an absolute sum, an SRSS, a combination with a combination as operand and a combination with a held-status subtrahend are not assessed, and each says so with its reason. The product never calls a combination certified, and a certificate neither adds to nor removes from a result's numerical eligibility (PRD §12.8).
-- **REQ-016** — *Exact-route rows.* On the exact route combination rows pair operand rows by a typed structural key and by section basis; a row kind that has no meaning when combined is not published for a combination; and headlines and member maxima are formed from load cases only (PRD §12.7).
-- **REQ-017** — *Readable without the model.* A reader forms every combination row, gate and certificate bound again from the published operand rows, factors and evidence, bit for bit, and refuses a result in which one differs (PRD §12.8; decomposition AB-00-06).
-- **CLM-007** — *Load-case modulus selection.* A load case selects its moduli by exact basis reference or by solve temperature, never both. A solve temperature interpolates only between strictly bracketing adjacent entered points, requires a valid entered G at both, records both source points and the method, and blocks at or beyond the range edges without extrapolating or falling back to a base value. The selection is made in DEL-04-07's solve; this deliverable's gates read its outcome.
-- **REQ-018** — *Ordinary result reader.* A published result of an ordinary identity is classified by its identity and bound to that route's base semantic table by identifier and digest. Each row is given the kind, unit, dimension, component and identifying metadata its signature has in the table, in the published order, and a source row the table does not define is named. The result's standing is returned with its findings and the route's published limitations. A result whose identity, version, table binding, rows or statement the reader does not admit is refused by name; nothing is defaulted or repaired to read it (PRD §5.5, §5.6, §12.8).
-- **REQ-019** — *One product reader.* The ordinary result reader is one implementation, in Rust, built natively and for WebAssembly. The desktop, the headless runner's read command and Python product code each take its verdict, and no other product code classifies an ordinary result or decides its standing; other product code gives a row a meaning only from the table the reader bound, by the row's signature. A second reading exists only as a test verifier outside the product.
-- **REQ-020** — *Tables.* Each base semantic table states the meaning of every row signature its route publishes, and changes only as a reviewed input whose new digest the reader binds.
+  A caller cannot set the origin to one the change did not have. A value the assistant puts in carries its mark (REQ-006) whatever else its origin is.
 
-### Acceptance criteria
+  Two points are undecided:
+  - **One origin or two.** For a value the assistant takes from a library or a proposal, the sources do not settle whether the record holds the mark and that origin as one origin or as two.
+  - **Where the record is held.** The sources do not settle whether a value's origin and the assistant's mark are fields of the model's records, and so saved with the model, or are held only with the change history. IF-08 says each change records the origin of its values; the fields `DECOMPOSITION.md` §15 lists for the model's records (MOD-02) name neither.
 
-- **AC-001** — For each basis, on both routes, every published row equals the value computed in exact rational arithmetic from the operands' published rows and the factors, rounded as defined, bit for bit, in any operand order, including nested combinations to depth three and factors that cancel. A value outside the binary64 range is withheld with the not-representable finding.
-- **AC-002** — Each gate of REQ-011 withholds its combination with its named finding on a model built to trip it and publishes on the twin that does not: a constant-effort support and a nonzero installed reference for κ, including an operand whose κ is 2⁻⁴⁶; a nonlinear support for the solve requirement, with the exception published; two modulus bases; and a dependant of a withheld operand, withheld whole with the operand named. For a gated model the closed-form result of the combined loads differs from the sum the gate withheld.
-- **AC-003** — A declared difference basis whose operands satisfy G-1 and G-2 is published with the row text and its derivation evidence; one that fails either, or names a combination as operand, is refused by name. For a linear model the published difference equals the closed-form response to the loads the operating case has beyond the sustained case.
-- **AC-004** — A held-status subtrahend on a model with a gap, a one-way support and a friction support gives the closed-form response of the subtrahend's loads on the structure with those supports in the minuend's final states; a released support is disclosed; each named refusal is raised on the model built for it; and every held subtrahend row published under the combination carries the operand mark with its held standing and evidence.
-- **AC-005** — A subtraction and an envelope in a nonlinear model are published with each operand's load case, modulus basis and support states, and with the statement that the states differ where they do.
-- **AC-006** — For each certificate group the published bound is not less than the exact difference between the published combination rows and the exact combination of the operands' true values within their bounds; the verdict follows the three classes; a nearly cancelling subtraction is not established; a group below the floor is not assessed; a combination on another basis, with a combination as operand or with a held-status subtrahend is named as not assessed; and no product text says "certified".
-- **AC-007** — On the exact route a combination's rows pair only rows of the same key and section basis, no row of a kind without combined meaning appears, and headlines and maxima are unchanged by the presence of combinations.
-- **AC-008** — A reader given a result without the model reproduces every combination row, gate decision and certificate bound, and refuses each of a set of altered results: a changed row, factor, operand reference, gate record or bound.
-- **AC-009** — An operation on rows of different dimension, a missing operand or source result, an empty or duplicate operand list, an operand cycle, a non-finite factor and an unknown basis or mode are each reported as a finding that names it, and no row is formed from it. A basis or member the route does not evaluate is refused by name.
-- **AC-010** — A combination carries its operands' statuses with human review required, and one that would carry human acceptance is refused. The deliverable's sources, tests and fixtures contain no design-code combination, default factor or protected formula and only invented values, and no message or record states or implies approval or compliance.
-- **AC-011** — A load case selecting both an exact basis and a solve temperature, a temperature at or beyond the entered range, or a bracketing point without a valid G is blocked with a named finding; an interpolated modulus equals the linear interpolation of the two entered points and names both.
-- **AC-012** — On the invented reference system, on the exact route in the desktop, the operating-minus-sustained difference with its declared basis, and the three-axis static seismic combinations by SRSS and by absolute sum, are published and are neither withheld nor refused, and their rows reproduce the system's independent references.
-- **AC-013** — For each ordinary identity, every committed result of the base-reader corpus is classified to its route, bound to that route's table by identifier and digest, and given for each row the kind, unit, dimension, component and identifying metadata the table holds for the row's signature, in the published order, with every row the table does not define named; its standing is one of the three, with its findings. A result altered in its identity, its version, its table binding, a row or its statement is refused by name.
-- **AC-014** — The desktop, the headless runner's read command and Python product code each return the reader's verdict for the same result text; no other product code classifies an ordinary result or decides its standing, and any other product code that gives a row a meaning takes it from the table the reader bound, by the row's signature.
-- **AC-015** — The test verifier reaches the reader's outcome on every statement of the base-reader corpus.
-- **AC-016** — Each base semantic table gives each row signature the kind, unit, dimension and identifying metadata of the row its producer publishes under that signature.
+  Source: IF-08; `Deliverables.csv` DEL-05-02; SOW-145; PRD/REQ-071; PRD/REQ-090 (carried values); PRD/REQ-003 (a default enters only when the person or the assistant puts it there); PRD/REQ-080 (each value from a library records its file and version); PRD/REQ-076 (importing stays with the person); PRD/REQ-066, SOW-227 and SOW-232 (the values marked as from the file); account row P-25b.
+- **REQ-006** — A value the assistant entered keeps the assistant's mark until the person changes it or confirms it. Nothing else removes the mark: not a further change by the assistant, and not the assistant confirming the value.
+  - Confirming is an operation of the list. It is the one operation whose effect on the model's record depends on who calls it, beyond recording the author and the origin that follows from it, because PRD/REQ-071 says so: confirming by the person removes the mark, and confirming by the assistant leaves it.
+  - What a value's origin becomes once the person confirms it is undecided.
+
+  Source: SOW-147; PRD/REQ-071 ("stays marked as entered by the assistant until the person changes or confirms it"); MOD-09 ("the one list of operations that change a model").
+- **REQ-007** — An edit by any operation leaves the identity of what it edits unchanged. Source: PRD/REQ-008; IF-02 ("Identities never change through edits"); `DECOMPOSITION.md` §16, DEL-05-02 ("identity unchanged through an edit").
+- **REQ-008** — The assistant can make, through the list, every change the person can. No operation is refused, or gives a different result, because of who calls it. The only differences are the recorded author, the origin that follows from it (REQ-005), and the one difference PRD/REQ-071 makes for confirming (REQ-006). An operation may still be refused for what the change would do to the model, such as a change to a kept attribute (REQ-013); such a refusal applies to the person and the assistant alike. The refusals the earlier engine and its window made against this go, and the changes they refused are applied with the value requested:
+  - the bar on an assistant-authored operation writing the bend flexibility factor k, a SIF, or another component modifier or its source (`src/lib.rs:1724-1759` at `a47e75ffc9`), on every route it covered, library apply among them;
+  - the refusal of a value only the person may enter, in operations the window stamped as the assistant's (`apps/desktop/src/services/operationAuthorship.ts`, account row P-25b).
+
+  Source: SOW-143; SOW-207; PRD/REQ-070; PRD/REQ-002 (engineering data comes from the person, "or from the assistant at the person's request"); PRD/CON-09; account rows P-22 and P-25b; OBJ-016.
+- **REQ-009** — Operations act on the open model held natively, not on a model document passed in with every call. Source: account row P-22 ("Holds the open model instead of receiving it with every call").
+- **REQ-010** — The moved code is moved with its history and changed only in the new structure. The earlier version's code is not edited where it stands. Source: SOW-202; PRD/CON-07; account row P-22.
+- **REQ-011** — MOD-09 does not depend on the report-standing crate.
+  - The result-reader exports go from the operations. These are the retained-precision, numerical-health, reader dispatch, report-standing, validation, transport, row-semantics and recorded-run readers, at `src/lib.rs:990-1170` at `a47e75ffc9`, which include the uses of report standing at lines 1027 and 1075-1082.
+  - The operations' test that uses the rules (the rule-pack checksum vocabulary in `document_validator_tests.rs:294`) is detached at the move.
+  - Library apply (`src/library_apply.rs`) stays in MOD-09 only as departure D-7, and the test that uses library import (`document_validator_tests.rs:293`) only as departure D-9, both until DEL-06-03.
+
+  Source: `DECOMPOSITION.md` §13, D-7 and D-9; §21, DL-40; account row P-22 ("the result-reader exports go"); `Deliverables.csv` DEL-05-02.
+- **REQ-012** — This piece of work shall perform no act owned by another deliverable. Each act and its owner is named in CLM-003: the model's records; undo, redo and the change history; the operations other pieces add; holding the open model with its revision and the capability list; the window's callers, routing and queue screens; the browser build and its native replacements; the assistant's tools and their endpoint; showing changes and the assistant's mark; library apply and library files; the rules' tests; reading results; carrying values in the layout table; importing models and layouts; the build's order check; and removing what is left of the earlier version. Source: CLM-003; `DECOMPOSITION.md` §15.
+- **REQ-013** — Every operation on the list, including one added later through IF-08, refuses a change to a kept attribute.
+  - The refusal applies whoever makes the change, the person and the assistant alike, and it leaves the model as it was. It is for what the change would do, not for who makes it.
+  - A change to anything else on the same line, component or support is not refused because the attribute is there, since the person can choose by the attribute what a change applies to.
+  - PRD/REQ-066 has the person define or remove an imported support, so removing a support is not refused for the attributes kept with it.
+  - PRD/REQ-066 does not say whether these are a change to a kept attribute, and that is undecided:
+    - deleting another record that carries one, such as an imported component or line;
+    - creating or copying a record that carries one.
+
+  Source: PRD/REQ-066 ("kept with it as the file wrote it and cannot be changed"; "an imported support neither defined nor removed"); SOW-234; which part holds the rule: settled by Agent 0 (HELP_HUMAN) and recorded in pull request 739 of `sgttomas/SWBPIPE`; the follow-up to the decomposition writes it into the decomposition.
+
+- **AC-001** — Every operation on the list is declared exactly once, in IF-08, and a test caller is served each operation from that declaration. Verified by VER-001.
+- **AC-002** — The list holds each of the 46 change kinds that remain when the 9 operations on constraint, equipment-interface and assumption records are taken from the 55 the earlier engine accepts at `a47e75ffc9` (REQ-002). It holds none of those 9. Verified by VER-002.
+- **AC-003** — A synthetic second operation, added through IF-08 in a file of its own, is declared, served and applied with no change to the operations already on the list. Verified by VER-003.
+- **AC-004** — A batch with one refused operation leaves the model exactly as it was. A batch with none refused applies every change. A single change by the person and one by the assistant each apply directly. Nothing either call is given asks for an acceptance, and nothing it returns or records asks for or records one. An operation can still be checked without being applied. Verified by VER-004.
+- **AC-005** — The recorded origin of each value is the one the change actually gave it, as REQ-005 lists. "Entered" is recorded only for the person's value and "entered by the assistant" only for the assistant's. A value from a library records the file and version it was taken from. No assistant's change records "imported". A caller's claim of another origin is not recorded. Each change records its author and request. Verified by VER-005.
+- **AC-006** — A value the assistant entered keeps the assistant's mark after other changes, after a further change by the assistant, and after the assistant confirms it. It loses the mark when the person changes it, and, separately, when the person confirms it. Verified by VER-006.
+- **AC-007** — After an edit by each operation on the list, the identity of what it edited is unchanged. Verified by VER-007.
+- **AC-008** — Each operation on the list applies for the person and for the assistant, and the model then holds what the operation asked for: the value requested, in the field an operation writes; the record present, for an operation that adds one; the record gone, for an operation that deletes one. Apart from the recorded author, the origin that follows from it and the assistant's mark, the two models are the same. This includes writing k, a SIF and another component modifier and its source, directly and through library apply, and a change carrying a value that only the person could enter before. Verified by VER-008.
+- **AC-009** — The operations live at `product/crates/operations/`, and the history of each moved file reaches its location under `core/model_operations/operation_applier/` at `a47e75ffc9`. Each file there at `a47e75ffc9` has either been moved or is unchanged: none was edited where it stood. Verified by VER-009.
+- **AC-010** — MOD-09 builds with no dependency on the report-standing crate and no test dependency on the rules. It holds no result-reader export. Library apply and the library-import test are present only as the recorded departures D-7 and D-9, which the build's order check honours. Verified by VER-010.
+- **AC-011** — An operation is applied to the open model held natively, with no model document passed in the call. Verified by VER-011.
+- **AC-012** — The work contains none of the acts CLM-003 assigns to another piece of work. Verified by VER-012.
+- **AC-013** — On a model whose records carry a kept attribute, every operation on the list that can address it refuses a change to that attribute. This includes the synthetic operation of AC-003, and the refusal holds when the change comes from the person, from the assistant, or inside a batch. Each refusal leaves the model exactly as it was. A change to another value of the same record applies and leaves the attribute as the file wrote it. Removing a support that carries a kept attribute is not refused for it. Verified by VER-013.
 
 ## Production and Verification Method — Praxeology
 
-**Method choices that define the algebra.**
+Choices that define the product:
 
-- Sums are formed exactly and rounded once. No combination is a running floating-point sum, so no result depends on operand order.
-- A combination is derived from published rows only. It reads no solver state, and a reader can form it again.
-- κ is carried as an exact rational through the operand graph. The unit rule for a mechanics combination has the tolerance 2⁻⁴⁶; the zero rule for unsigned bases has none, because a tolerance there admits a multiple of the fixed load.
-- Gates are tested in a fixed order, a withheld operand first, and a gated combination publishes no rows.
-- The certificate is a statement about arithmetic and the operands' own bounds. It takes no part in deciding whether a result is numerically eligible.
-- A row means what its route's reviewed table says its signature means. The reader reads the text the producer published and binds the table by digest, so that a result and its meaning cannot drift apart unnoticed.
+- The earlier engine is moved with its history and then adapted; it is not
+  written again (PRD/CON-10; account row P-22). Recording who made a change is
+  written again natively (account row P-25b).
+- Whether a change applies depends on what it does to the model, never on
+  who makes it (PRD/REQ-070). What confirming does to the assistant's mark is
+  the one effect that depends on the author (PRD/REQ-071; REQ-006).
+- This piece of work changes permissions. It removes the earlier engine's
+  bar on the assistant writing k, SIFs and other component modifiers, and the
+  acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
+  the targeted regression check. The reviewer runs VER-008, and VER-004's
+  direct-apply cases, at the reviewed head as the decisive comparison.
+- The check is cheap and runs on every change (`DECOMPOSITION.md` §16). What
+  it observes is the operation tests.
 
-**How each criterion is examined.**
-
-- **VER-001** — Comparison with a named reference (`validation/references/rt_a4_combinations` and `validation/references/w16_exact_combinations`, whose generators use exact rational arithmetic and import no product code): every basis on both routes, with operands permuted and with nested combinations.
-- **VER-002** — Comparison with a named reference (the closed-form models of `validation/references/rt_a4_combinations`, in which the combined loads have a known response): each gate of AC-002 tripped and not tripped, with the finding observed.
-- **VER-003** — Comparison with named references (`validation/references/op1b_difference_basis` for the declared basis; `validation/references/op_mf_held_status` for the held-status subtrahend; both closed-form and generated without product code): publication, refusals and disclosures of AC-003 on each route and of AC-004 on the pressure-free route and, once the exact route admits the held-status subtrahend, on the exact route as well; with an executable check that observes the operand mark, held standing and evidence on every held subtrahend row of AC-004.
-- **VER-004** — Comparison with a named reference (`validation/references/combination_certificate`, exact rationals with no product code): bounds and verdicts of AC-006; with an executable check of the standing record of AC-005 and a search of product text for the word the criterion forbids.
-- **VER-005** — Executable check: observes the pairing, the absent row kinds and the unchanged headlines of AC-007; reproduction of rows, gates and bounds by the Rust reader and by a separately written verifier that shares no code with the product, and their refusal of each altered result of AC-008.
-- **VER-006** — Executable check: observes each finding of AC-009 and AC-011 with the input it names and the absence of rows, the interpolated moduli against the two entered points, the statuses of AC-010 and bit-identical output on repeated evaluation.
-- **VER-007** — Judgment by a named role (an independent reviewer who did not write the code): examines the deliverable's sources, tests, fixtures and messages against PRD §20.1 and §21.2 and `docs/claims_registry.md`, with the protected-content scan's result for the same files.
-- **VER-008** — Executable check with comparison to named references. Require RS-EXP, RS-EQ-SRSS and RS-EQ-ABS to publish without combination withholding or refusal on the exact route in the desktop, with `operating_minus_sustained` declared for RS-EXP. Compare RS-EXP on RS-OPE-REF and RS-SUS with EQ-3 in `validation/references/reference_system_ope_ref`. Compare RS-EQ-SRSS and RS-EQ-ABS on RS-dEQX, RS-dEQY and RS-dEQZ with EQ-4 in `validation/references/reference_system_pending_cases`. Recompute published magnitude rows from the combined components and account for the specified row exclusions.
-- **VER-009** — Executable check: observes the reader's classification, table binding, row meanings and standing for every committed result of the base-reader corpus against the table entries for the rows' signatures, and its named refusal of results altered in identity, version, table binding, a row and the statement.
-- **VER-010** — Executable check: observes the verdict the desktop, the headless runner's read command and the Python product binding return for the same result texts, and searches product code outside the reader for any other classification, row meaning or standing decision.
-- **VER-011** — Comparison with a named reference (the test verifier under `tests/verifiers/`, written separately and sharing no code with the reader): the verifier's outcome on every corpus statement against the reader's.
-- **VER-012** — Judgment by a named role (an independent reviewer with knowledge of the result families' mechanics who did not write the tables): examines each base semantic table's entries against the producers' definitions of the rows they publish (DEL-04-07, DEL-05-03).
+- **VER-001** — Executable check (observes the operation tests' test caller and the list): each operation is obtained from its one declaration in IF-08. A search of the product for each operation's kind name finds it declared nowhere else.
+- **VER-002** — Comparison with a named reference (the change kinds accepted at `a47e75ffc9` by `check_kinds` in `core/model_operations/operation_applier/src/lib.rs` and by the four authoring modules named in REQ-002, less P-30's records): each of the 46 kinds that remain is on the list, and none of the 9 on P-30's records is on it.
+- **VER-003** — Executable check (observes a synthetic operation added in its own file): it is declared, served to the test caller and applied, and the diff touches no file of an existing operation.
+- **VER-004** — Executable check (observes the model before and after, the inputs each call reads, and everything each apply returns and records): a batch with one operation built to be refused leaves the model byte-identical. A batch with none refused applies all its changes. A person's change and an assistant's change apply with no acceptance input, and no field of the outcome, the change record or the history asks for or records an acceptance. A check without applying returns its finding and leaves the model unchanged.
+- **VER-005** — Executable check (observes the recorded origin against what each test change did): changes that enter a value as the person and as the assistant, carry one from the row above, put a proposal in, take one from a test library file of known name and version, and bring one in by the import route, each record the origin of REQ-005. A library value records that file's name and version. The same changes with a caller's claim of another origin, "entered" for the assistant's or "entered by the assistant" for the person's among them, record the actual origin. An assistant's change records no "imported". Each change records its author and its request.
+- **VER-006** — Executable check (observes a value's mark across a sequence of changes): a value the assistant entered keeps the mark through another change, a further change by the assistant and the assistant's confirm. It loses the mark after the person changes it and, on a fresh value, after the person confirms it.
+- **VER-007** — Executable check (observes identities before and after): for each operation on the list, the identity of every record it edits is unchanged by the edit.
+- **VER-008** — Executable check (observes, for each author, whether the change applied and the value of the field it writes, then the two models compared): each operation on the list is applied once as the person and once as the assistant. Each application must apply, and the model must hold what the operation asked for: the value requested in the field an operation writes (for library apply, the library's value), the record present for an operation that adds one, and the record gone for an operation that deletes one. The writes of k, a SIF and another component modifier and its source are included, directly and through library apply. The two resulting models must then be equal apart from author, origin and the assistant's mark.
+- **VER-009** — Executable check (observes Git history and the tree): `git log --follow` on each moved file reaches its path at `a47e75ffc9`. In the move commit, each file under `core/model_operations/operation_applier/` is a rename with no content change, or is left unchanged.
+- **VER-010** — Executable check (observes MOD-09's build graph and its exports): the build and DEL-01-03's order check pass with no dependency on the report-standing crate or test dependency on the rules. Removing D-7 or D-9 from the recorded departures makes the order check fail. No result-reader export is present.
+- **VER-011** — Executable check (observes the call surface of IF-08): no call that applies or checks an operation takes a model document.
+- **VER-012** — Judgment by the reviewer of the pull request (an agent that did not write it): reads the diff against CLM-003 and names any act there assigned to another piece of work.
+- **VER-013** — Executable check (observes the model and each outcome, on test records carrying a kept attribute, no importer needed): each operation on the list that can address the attribute, the synthetic one of VER-003 included, is applied to change it as the person, as the assistant and inside a batch, and each is refused with the model byte-identical; a change to another value of the same record applies, and the attribute stays byte-identical to what the record held; removing a support that carries a kept attribute applies.
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *A combination is a statement about the model, or it is withheld.* Better is fewer published combinations that are not the response of the model to any loads. Coverage is never bought by publishing a sum the model's nonlinearity or fixed loads make false.
-- **AX-002** — *More of what users combine is evaluated.* Better is fewer named refusals of bases, operands and routes. A refusal is never removed by weakening a gate.
-- **AX-003** — *Exact arithmetic, reproducible to the bit.* Better is more combination rows a reader can form again exactly. Speed never justifies an order-dependent sum.
-- **AX-004** — *The user's combinations, not a code's.* Where a combination could be given a code name or a default factor, the reading that claims less is the better one. Convenience never justifies a bundled combination.
-- **AX-005** — *Reliance stated, not implied.* Better is a tighter stated bound on a combined value. Tightness is never bought by a bound that could lie below the true error, or by wording stronger than the bound supports.
-- **AX-006** — *One reading of a result.* Better is fewer places where a result's meaning or standing is decided; a second product reader is a defect. A reading is never made more lenient to admit a result: what the reader cannot classify it refuses by name.
+- **AX-001** — Better is fewer places where an operation is named, and less code in MOD-09 than was moved: the acceptance marker and record, the bar on the assistant, the result-reader exports and the report-standing dependency go. That may never be traded for an operation applied in part, a change that loses its author, request or origin, or an identity that changes through an edit.
+- **AX-002** — Better is the person and the assistant differing in nothing but what PRD/REQ-071 makes them differ in: the recorded author, the origin that follows from it, and the mark only the person clears. That may never be gained by dropping a check that refuses an operation for what it would do to the model. Such a check applies equally whoever makes the change.
 
 ## Output and Evaluation Matrix
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | SOW-014 OBJ-003 | REQ-001 REQ-009 REQ-010 | AC-001 | VER-001 | Outside source: exact rational arithmetic in generators that import no product code |
-| OUT-001 | SOW-014 OBJ-003 | REQ-011 | AC-002 | VER-002 | Outside source: closed-form response of the combined loads on each gated model, which shows the withheld sum is not that response |
-| OUT-001 | SOW-014 OBJ-003 | REQ-003 REQ-012 | AC-003 | VER-003 | Outside source: closed form in `validation/references/op1b_difference_basis`. The row text is the criterion's own, under REQ-003 |
-| OUT-001 | SOW-014 OBJ-003 | REQ-013 | AC-004 | VER-003 | Outside source: closed form in `validation/references/op_mf_held_status`, generated without product code. The operand mark is the criterion's own |
-| OUT-001 | SOW-014 OBJ-003 | REQ-014 | AC-005 | VER-004 | The criterion states the expected record; the support states are the solve's own output, so the check only guards against change |
-| OUT-001 | SOW-014 OBJ-003 | REQ-015 | AC-006 | VER-004 | Outside source: exact rationals in `validation/references/combination_certificate`. No independent grounds for the 1e-9 criterion and the floor beyond their use for the operand cases |
-| OUT-001 | SOW-014 OBJ-003 | REQ-016 | AC-007 | VER-005 | Outside source: `validation/references/w16_exact_combinations` for the paired rows; the unchanged headlines compare the product with its own output and only guard against change |
-| OUT-001 | SOW-014 OBJ-003 | REQ-017 | AC-008 | VER-005 | A verifier written separately from the product, and altered results whose refusal the criterion states |
-| OUT-001 | SOW-014 OBJ-005 | REQ-002 REQ-005 REQ-006 REQ-008 | AC-009 | VER-006 | The criterion states the expected finding for each defect; PRD §5.5 and §5.6 say that none is defaulted |
-| OUT-001 | SOW-014 OBJ-005 | REQ-004 REQ-007 | AC-010 | VER-006 VER-007 | PRD §20.1 and §21.2 list what must not appear, and DEL-05-04 states what a derived result may carry |
-| OUT-001 | SOW-014 OBJ-003 | CLM-007 | AC-011 | VER-006 | Outside source: linear interpolation between two entered points; the criterion states each block |
-| OUT-001 | SOW-014 OBJ-003 | REQ-010 REQ-012 | AC-012 | VER-008 | Exit criterion 1 says what must be published for v1.0. The declared difference basis that VER-008 also requires is AC-012's and is built before release (LIM-038). Outside sources are EQ-3 in `validation/references/reference_system_ope_ref` and EQ-4 in `validation/references/reference_system_pending_cases` |
-| OUT-002 | SOW-014 OBJ-003 | REQ-018 | AC-013 | VER-009 | The altered results are constructed, so the criterion states each refusal. The row meanings are compared with the reviewed tables, which only shows the reader applies them; AC-016 carries whether the tables are right. The corpus outcomes are the product's own earlier output and only guard against change |
-| OUT-002 | SOW-014 OBJ-003 | REQ-019 | AC-014 | VER-010 | The criterion determines the expected result: one verdict for one result text on every surface |
-| OUT-002 | SOW-014 OBJ-003 | REQ-018 | AC-015 | VER-011 | A verifier written separately from the reader. Agreement between two readings shows they are consistent, not that either is right |
-| OUT-002 | SOW-014 OBJ-003 | REQ-020 | AC-016 | VER-012 | Judgment of each table against the producers' definitions of their rows, by a reviewer who did not write it. No outside reference fixes a row's meaning; the tables' digests only show that they have not changed since review |
+| OUT-002 | OBJ-001, OBJ-002, OBJ-003, OBJ-004, OBJ-005, OBJ-006 | REQ-001, CLM-001 | AC-001 | VER-001 | The test caller alone cannot show "declared once"; the search for a second declaration can. A list served correctly while a kind is declared again elsewhere fails the search. |
+| OUT-001 | OBJ-017 | REQ-002, CLM-003 | AC-002 | VER-002 | The population comes from the earlier engine at `a47e75ffc9` and the account, not from the new list. A kind missing from the list fails, and so does a P-30 kind present in it. |
+| OUT-002 | OBJ-001, OBJ-005 | REQ-003, CLM-002 | AC-003 | VER-003 | An extension point that needs an edit to existing operations to accept the addition fails on the diff. |
+| OUT-004 | OBJ-005, OBJ-016 | REQ-004 | AC-004 | VER-004 | A partial batch fails the byte comparison. An acceptance asked for in the input fails, and so does one stamped on the outcome, the change record or the history whatever the input. Removing the check-only mode fails its case. |
+| OUT-003 | OBJ-005, OBJ-011 | REQ-005 | AC-005 | VER-005 | The expected origin is what the test change did, not what the caller or the test asks to be recorded. False provenance fails its case: "entered by the assistant" on the person's value, "entered" on the assistant's, "imported" on the assistant's, or a library value with the wrong file or version or none. The library file and version come from the test file, independent of the record. |
+| OUT-003 | OBJ-005, OBJ-011 | REQ-006 | AC-006 | VER-006 | A mark cleared by the assistant's own change or by its confirm fails the sequence. So does a mark kept after the person changes or confirms the value. A confirm that acts the same whoever calls it fails one of the two cases. |
+| OUT-002 | OBJ-001 | REQ-007 | AC-007 | VER-007 | Each operation on the list is exercised. An operation that re-creates a record under a new identity fails. |
+| OUT-004 | OBJ-001, OBJ-005, OBJ-016 | REQ-008 | AC-008 | VER-008 | Each author's application is checked on its own against the value requested, so a refusal kept for both authors fails even though the two models would agree. The comparison then catches any other difference by author. This is the targeted regression check for the change of permissions, and the reviewer's decisive comparison. |
+| OUT-001 | OBJ-017 | REQ-010 | AC-009 | VER-009 | A copy without history, or an edit at the old location, fails. |
+| OUT-005 | OBJ-017 | REQ-011, CLM-001 | AC-010 | VER-010 | The build graph shows the dependencies. A remaining report-standing or rules dependency, or an unrecorded library dependency, fails the order check. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-009 | AC-011 | VER-011 | It observes the call surface, a proxy for where the model is held. Which part holds the open model in the session is DEL-10-01's, and is checked there. |
+| OUT-001 | OBJ-017 | REQ-012, CLM-003 | AC-012 | VER-012 | The owners come from `DECOMPOSITION.md` §15 and the account. The reviewer's reading is the only examination; no check derives it. |
+| OUT-002 | OBJ-004 | REQ-013, REQ-008 | AC-013 | VER-013 | The population is every operation on the list, not only those built to change attributes. Including the synthetic operation shows that the rule is held by the list, not by each operation. A change let through for either author or inside a batch fails. So do a refusal that leaves any trace in the model, a record made unchangeable as a whole, and a support that cannot be removed. The undecided cases of REQ-013 are not examined. |

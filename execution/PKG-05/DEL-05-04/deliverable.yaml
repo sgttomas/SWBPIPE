@@ -1,55 +1,59 @@
 id: DEL-05-04
-name: Analysis status semantics
-needs:
-- from: DEL-01-04
-  condition: >-
-    The claims registry gives each automatic status one display form in one authority domain,
-    registers no display form for human acceptance, and no registered statement or display form
-    states or implies a claim PRD §21.2 prohibits.
-  gating: false
-- from: DEL-00-06
-  condition: >-
-    The result envelope distinguishes invalid input, incomplete model, mechanics result, rule-check
-    result and human-review-needed, and carries diagnostics that a status envelope can reference.
-  gating: false
-- from: DEL-10-05
-  when: Examining the interface part of AC-001 on the headless runner
-  condition: >-
-    The analysis status of every runner result is one of the six automatic statuses, a rule-check
-    outcome maps only to the three user-rule statuses, and no output states compliance,
-    certification, sealing or approval (DEL-10-05 AC-010).
-  gating: false
-- from: DEL-14-02
-  when: Examining the interface part of AC-001 on the analysis-run record
-  condition: >-
-    The analysis statuses of a run record are those of this vocabulary, and no status, field or
-    label of a run states approval, certification, sealing, authentication or code compliance
-    (DEL-14-02 AC-011).
-  gating: false
-- from: DEL-06-03
-  when: Examining the rule-check part of AC-002
-  condition: >-
-    A rule-check run emits only the three user-rule statuses, leaves the mechanics status and every
-    mechanics result unchanged when a rule input is missing, and reports no outcome within or
-    exceeding the limit on a basis whose required values are not all present (DEL-06-03 AC-002,
-    AC-011, REQ-008).
-  gating: false
+name: Changing many things at once
 code_paths:
-# The status envelope schema and the semantics document. DEL-02-03 also lists the schema; the
-# status vocabulary and the envelope are this deliverable's, and the analysis boundary record
-# (schemas/analysis_boundary.schema.yaml) is DEL-02-03's.
-- schemas/analysis_status.schema.yaml
-- docs/architecture/analysis_status_semantics.md
-- tests/test_analysis_status_schema.py
-# The desktop's label table for the statuses defined here. Its display forms are DEL-01-04's
-# registry, and DEL-07-11 lists the file for the shell that shows them.
-- apps/desktop/src/features/workspace/statusLabels.ts
-checks:
-- tests/test_analysis_boundary_schema.py
-- tests/test_analysis_status_schema.py
-- tests/test_api_boundary_contract.py
-- tests/test_report_generator_contract.py
-- tests/test_report_sections_contract.py
-- tests/test_results_schema.py
-- apps/desktop/src/features/workspace/statusLabels.test.ts
-- apps/desktop/src/features/workspace/statusLabels.tokens.test.ts
+  - product/crates/operations/**
+needs:
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, as an extension point: an operation
+      added in files of its own needs no change to those already on the list;
+      each operation is declared once, applied whole or not at all, and each
+      change records its author, its request and the origin of its values. Each
+      of the eight block edits, and the choice of what a change applies to by a
+      kept attribute, is added to it this way.
+  - from: DEL-05-02
+    condition: >-
+      The operations' refusal of a change to a kept attribute, held by the list
+      for every operation, including one added later through IF-08, whoever
+      makes the change. This piece's CLM-001 rests the rule on DEL-05-01 and
+      DEL-05-02; its own check shows every kept attribute left unchanged by its
+      block edits and by a change chosen by a kept attribute.
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history, in which every change can be undone and
+      redone, whoever made it, and a change of many things applied whole is one
+      step. Each block edit is undone and redone as one change and counted as
+      one step in it.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, with a node's number held as a label apart
+      from its identity, and identities that never change through edits. A
+      renumbering changes the numbers asked for and no identity, and an undo
+      returns identities and labels as they were.
+  - from: DEL-05-01
+    condition: >-
+      The kept attribute in IF-02, the model's records: held with its line,
+      component or support exactly as the file wrote it, and marked kept and
+      unchangeable. This piece's checks build test models whose records carry
+      it, with no importer, choose by it what a change applies to, and compare
+      it before and after each change.
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, on which every capability, each
+      operation among them, is declared once and from which the window's
+      commands and the assistant's tools are served (DEL-10-01's description in
+      `Deliverables.csv`, which this piece's CLM-001 cites). Being operations on
+      IF-08, the block edits and the change chosen by a kept attribute reach
+      the tool path through it with no declaration by this piece; AC-007's
+      change by the scripted client is made that way.
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint a scripted client calls, serving the assistant's
+      tools from the one capability list (this piece's CLM-001). AC-007's
+      change chosen by a kept attribute is made through it by the scripted
+      client.
+  - from: DEL-01-04
+    condition: >-
+      The scripted client that drives the assistant's tool path, part of the
+      real-window test runner. AC-007 is checked with it, making the change
+      chosen by a kept attribute through the tool path.
