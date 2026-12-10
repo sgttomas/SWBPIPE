@@ -8,15 +8,18 @@ metadata:
 # SWBPIPE repository instructions
 
 This repository owns SWBPIPE. The product is defined by `docs/PRD.md`, the PRD
-the owner accepted; agents do not amend it. Prefer a check to a rule: when an
+the owner accepted; agents do not amend it. The owner's accepted decomposition
+of it is `execution/_Decomposition/DECOMPOSITION.md`. The structure of the
+product (its parts, what each publishes and where each deliverable lands) is
+kept in `execution/PRODUCT_STRUCTURE.md`; read it before choosing work. Prefer a check to a rule: when an
 instruction here can be enforced by a test, a lint or the hosted check, make
 the check and delete the instruction.
 
 ## How the work is organised
 
-This section applies once a decomposition of `docs/PRD.md` has been accepted.
+This section applies to each deliverable once its locality holds a scope of work.
 The decomposition names the packages and deliverables, listed in
-its package tables. Each deliverable has a
+`execution/_Decomposition/Deliverables.csv`. Each deliverable has a
 locality, `execution/PKG-nn/DEL-nn-nn/`, holding only its
 scope of work (`ScopeOfWork.md`: what the part must achieve, under what
 conditions, and what would show it adequate) and its needs and code paths
@@ -119,7 +122,10 @@ what it showed. For a change to numerical meaning, reference data,
 persistence, permissions or export controls, or a destructive operation, the
 author adds a targeted regression check and the reviewer runs the decisive
 comparison itself at the reviewed head. An expected
-value is never changed to make a comparison pass.
+value is never changed to make a comparison pass. The review a pull request
+already gets examines a change to what a part of the product publishes against
+what `execution/PRODUCT_STRUCTURE.md` says that entry must hold; this adds no
+reviewer and no gate.
 
 ## Standing Git grant
 
