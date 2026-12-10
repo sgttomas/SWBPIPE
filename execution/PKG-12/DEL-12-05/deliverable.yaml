@@ -1,3 +1,164 @@
 id: DEL-12-05
 name: Section 7's measurement, final
-needs: []
+code_paths: []
+needs:
+  - from: DEL-02-05
+    condition: >-
+      The committed 1,000-node rack in the rebuilt model format, NI-01's
+      model, with exactly 1,000 nodes, at least one bend, gap, friction
+      support and rest that lifts off, one sustained and two operating cases
+      and three combinations each the algebraic sum of a distinct pair of
+      them with factors one and minus one, each case solved with gaps
+      closing, rests lifting off and friction supports sliding, and the
+      committed file byte for byte what its generator writes (DEL-02-05:
+      AC-001, AC-003, AC-004, AC-006, AC-007). The measurement opens that
+      file, byte for byte, and records the gaps that close, the rests that
+      lift off and the friction supports that slide (this piece's REQ-001,
+      AC-001, VER-001).
+  - from: DEL-06-04
+    condition: >-
+      Opening a model file in the real application window, the opened model
+      equal to the one saved (DEL-06-04: AC-001, AC-003). The committed rack
+      is opened from its file in the real window (this piece's REQ-001,
+      AC-001). Whether the rack as committed still opens once a later piece
+      changes the form of the model's records is this scope's TBD-002.
+  - from: DEL-04-01
+    condition: >-
+      Combinations formed by PRD/REQ-018's rules in the product, the
+      operating-minus-sustained values formed (section 14, IF-07; section 16,
+      DEL-04-01's row). The rack's three differences are formed in the
+      measured solve, and section 16 says they "first become possible in
+      phase 4 (DEL-04-01, DEL-07-02), and are measured in full at DEL-12-05"
+      (this piece's CLM-003, REQ-001, AC-001, AC-002). Written from the
+      decomposition; DEL-04-01's scope is not yet authored.
+  - from: DEL-07-01
+    condition: >-
+      Each kind of result declared once through IF-05, every number the
+      reader serves belonging to a declared kind, and the carried results
+      table in the real window showing each number with its label and unit
+      (section 14, IF-04, IF-05; DEL-07-01: AC-007, AC-009, AC-013). The
+      results asked for in the timed run are every result the build gives
+      for each of the three cases and three differences, of every kind it
+      declares, and the clock stops when each can be read in the tables
+      (this piece's AC-002, VER-001).
+  - from: DEL-07-02
+    condition: >-
+      The tables of results of PRD/REQ-040's list for each case and
+      combination, and the support table of PRD/REQ-045, each sorted by each
+      column, filtered and searched in the real window over every row of
+      every page (DEL-07-02: AC-001, AC-003). At least 100 sorts, filters and
+      searches of the largest table are timed afterwards with the results
+      open, and the record lists every table of results with its rows and
+      columns (this piece's CLM-003, REQ-001, AC-006, VER-003).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view showing a solved model's results: the displaced shape, the
+      support loads and the model coloured by a chosen quantity with a key
+      naming it (DEL-10-03: AC-005, AC-006, AC-007). The timed run's clock
+      stops when every result asked for can be seen on the 3D model (this
+      piece's AC-002).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view coloured by a quantity the person chooses, with a key
+      naming the quantity, its unit and the case, drawing the last revision
+      the native side sent (DEL-10-03: AC-006, AC-010). At least 100 frames
+      are timed while the view is turned, during the solve and again
+      afterwards with a result shown in colour, the quantity recorded as the
+      view reports it (this piece's AC-005, VER-002, VER-003). DEL-10-03's
+      criteria do not say that the view reports its angle, which AC-005
+      records at each frame.
+  - from: DEL-10-04
+    condition: >-
+      One selection shown in every view: a node, member or support selected
+      in one view is selected in every other, and choosing a number in a
+      table of results gives the 3D view that item as its selection
+      (DEL-10-04: AC-001, AC-006). At least 100 selections in each phase are
+      timed until each is shown in both the tables and the 3D view (this
+      piece's CLM-003, AC-004, VER-002, VER-003). The 3D view's showing the
+      selection it is given waits on DEL-10-04's TBD-002 (and DEL-10-03's
+      TBD-001), and is not passed there meanwhile.
+  - from: DEL-10-01
+    condition: >-
+      IF-23, the solve process: started by the application and not its own
+      process, within a memory grant, reporting its peak physical footprint,
+      its memory counted toward PRD/REQ-033's memory limit (section 14;
+      section 17; DEL-10-01: AC-011). The solve process is among the
+      processes counted during the solve (this piece's CLM-003, CLM-005,
+      AC-003, VER-003).
+  - from: DEL-11-03
+    condition: >-
+      A harness started by the build for the assistant: a harness chosen in
+      the window, installed through the Chirality Engine's installation and
+      launched by the Engine in its contained session under SWBPIPE's
+      profile (DEL-11-03: AC-002, AC-003, AC-005). The memory is measured
+      with such a harness running, its processes named apart (this piece's
+      CLM-003, AC-003, VER-001). DEL-11-03, and the per-harness limits of
+      DEL-11-02, are held until the Engine has them (section 19, OI-07), and
+      this piece waits on that hold (CLM-003).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, carrying row P-56's real-window driver
+      into `product/checks/real-window/` with its history, which runs in the
+      window of the SWBPIPE application as built (DEL-01-04: AC-001,
+      AC-005). The nine measurements are made in the real application
+      window with the real-window driver (this piece's CLM-003, REQ-001,
+      AC-001).
+  - from: DEL-10-07
+    condition: >-
+      The probe on the least machine and row P-56's performance runner as the
+      probe leaves it: the rack's time until its results are shown, its
+      memory with every process counted and each lifetime maximum, and frame
+      time with the rack coloured by a result, taken with that runner in the
+      new structure, its files' histories reaching
+      `apps/desktop/native-smoke/` at `a47e75ffc9` (DEL-10-07: AC-002,
+      AC-003, AC-004, AC-007). This piece takes the nine values with that
+      runner and adds to it only those of the nine it does not yet make
+      (this piece's OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's AC-007
+      waits on its TBD-001, which is this scope's TBD-003.
+  - from: doc:execution/_Decomposition/Deliverables.csv
+    condition: >-
+      The phase of each piece of work, from which VER-004 takes the pieces
+      of phases 1 to 4. "With every capability in place" means a build at
+      which every piece whose phase there is 1 to 4 has landed; VER-004
+      confirms each had landed at the commit measured, taking the list from
+      that file and not from the pull request (this piece's ontology,
+      REQ-001, AC-001, VER-004).
+  - from: external:least-machine
+    condition: >-
+      NI-08, the least machine: a MacBook Air with an Apple M3 and 16 GB of
+      memory, linked to the development host, standing "Available" (section
+      7; PRD/REQ-033). The nine measurements are made on it, and its hardware
+      as the operating system reports it is named in the record (this
+      piece's REQ-001, AC-001, AC-007, VER-001).
+  - from: unknown
+    gating: false
+    condition: >-
+      Bringing the product within a limit of PRD/REQ-033 that this
+      measurement finds missed. The accepted decomposition gives the
+      measurement to this piece and the change that would meet a missed limit
+      to no piece of work (this scope's TBD-001). It does not stop this piece
+      starting. Only where a limit is missed, it stops the part of REQ-002
+      that limit falls under and the criterion among AC-002 to AC-006 that
+      states it, which stays unmet.
+  - from: unknown
+    gating: false
+    condition: >-
+      Keeping the committed rack and its generator in the rebuilt model
+      format when a later piece of work changes the form of the model's
+      records. Section 15 names no piece that updates the rack, and the
+      accepted decomposition gives the act to no piece of work (this scope's
+      TBD-002; DEL-02-05's TBD-001). It does not stop this piece starting.
+      If at the build measured the rack as committed does not open, it stops
+      REQ-001, AC-001, and VER-001 and VER-003.
+  - from: unknown
+    gating: false
+    condition: >-
+      Moving row P-56's performance runner into the new structure with its
+      history, and saying where it goes. The account names DEL-01-04 and
+      DEL-10-07 for the row and does not say which carries the runner, and
+      `execution/PRODUCT_STRUCTURE.md` names no place for it; the accepted
+      decomposition gives the act to neither piece alone (this scope's
+      TBD-003; DEL-10-07's TBD-001). It does not stop this piece starting. If
+      at the build measured the runner is not in the new structure, it stops
+      REQ-004, AC-008 and VER-005, and VER-001 to VER-003, which cannot be
+      examined and are not passed.

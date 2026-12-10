@@ -1,3 +1,137 @@
 id: DEL-12-01
 name: Signed and notarized application
-needs: []
+code_paths:
+  - product/app/**
+needs:
+  - from: DEL-10-08
+    condition: >-
+      The application core (MOD-19) as DEL-10-08 leaves it, the piece
+      immediately before this one in section 15's order "MOD-19 order:
+      DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01": the window working from
+      the native side, with no model of its own, a model entered, solved and
+      read in the real window, and DEL-10-08's change landing only in MOD-19,
+      MOD-24 and MOD-25 (DEL-10-08: AC-002, AC-003, AC-013). This piece's
+      change to MOD-19's packaging, signing and notarization lands after it
+      (this piece's CLM-003).
+  - from: DEL-10-01
+    condition: >-
+      P-47's files, `tauri.conf.json` and the two icons it lists among them,
+      moved with their history into the application core at `product/app/`,
+      each reached by the history of a file in the new structure and moved,
+      not written afresh (DEL-10-01: OUT-001, AC-017). This piece changes the
+      packaging files where DEL-10-01 put them, and `git log --follow` on each
+      must reach its path under `apps/desktop/src-tauri/` at `a47e75ffc9`
+      (this piece's REQ-006, AC-007, VER-007).
+  - from: DEL-10-01
+    condition: >-
+      IF-23, the solve process: started by the application and not the
+      application's own process, solving within its memory grant (section 14;
+      DEL-10-01: AC-011). On the clean machine the owner's signed build
+      solves the thin path's cantilever in a solve process started from an
+      executable inside the bundle, seen in the execution record (this
+      piece's REQ-003, AC-003, VER-003).
+  - from: DEL-10-02
+    condition: >-
+      The layout table in the real window: a row typed and entered is in the
+      model the native side holds at once, its element joining the node
+      before to that row's node (DEL-10-02: AC-001, AC-011). The thin path's
+      cantilever is entered in the layout table of the owner's signed build
+      on the clean machine (this piece's CLM-003, AC-003, VER-003).
+  - from: DEL-10-10
+    condition: >-
+      Entering a load case and a point load in the real window, with nothing
+      filled in for the person, the model the native side holds then holding
+      the case and its force (DEL-10-10: AC-001, AC-002). The thin path's
+      cantilever solved in VER-003 carries its load case and the force at its
+      free end (section 16, the thin end-to-end path, step 1); this piece's
+      CLM-003 names "the thin path's cantilever (§16)" among what its check
+      uses (AC-003, VER-003).
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, added through IF-28,
+      each number it shows with its column's label and unit, served in pages
+      from results held once on the native side (DEL-07-01: AC-009, AC-013).
+      VER-003 reads the cantilever's tip deflection and the anchor's force
+      and moment in the results table of the owner's signed build (this
+      piece's AC-003, VER-003).
+  - from: DEL-11-02
+    condition: >-
+      IF-27, the limits on a harness: SWBPIPE's sandbox profile for each
+      harness, handed to the Chirality Engine's launch wrapper when that
+      harness is launched, MOD-22 starting no harness by any other path, and
+      under it file access outside the harness's own program, the operating
+      system's libraries and the session's private directory denied, and no
+      network but the relay (section 14; DEL-11-02: AC-007, AC-008, AC-009).
+      On the clean machine the owner's signed build starts a harness under
+      those limits, and a probe outside the sandbox must find a read of a
+      document in the test account's home and a connection off the machine
+      both denied for the harness's process (this piece's REQ-003, AC-004,
+      VER-004). The per-harness limits of DEL-11-02 are held until the Engine
+      has them (section 19, OI-07).
+  - from: DEL-11-03
+    condition: >-
+      A harness installed through the Chirality Engine's installation, which
+      the window offers for a chosen harness that is absent and performs only
+      once the person accepts, and launched by the Engine in its contained
+      session under the sandbox profile SWBPIPE sets for it (DEL-11-03:
+      AC-003, AC-005, AC-006). The owner's signed build, on the clean
+      machine, starts at least one harness installed that way; until a
+      harness is available to the build, AC-004 is not passed (this piece's
+      REQ-003, AC-004, VER-004). DEL-11-03 is held until the Engine has a
+      contained session for each harness (section 19, OI-07).
+  - from: DEL-01-02
+    condition: >-
+      The change check's selection of the tests a change bears on: a change
+      touching a part runs that part's tests and `harness` is red when a
+      selected test fails (DEL-01-02: AC-001, AC-002). This piece's cheap
+      checks, the bundle's minimum and architecture (VER-001) and its
+      run-time exceptions against the regression check's list (VER-008),
+      must run on every later change they bear on, a planted change to the
+      packaging configuration among them (this piece's AC-001, AC-008,
+      praxeology). VER-001 also requires them selected by a planted change
+      to a part whose code the bundle holds; whether a change to a part runs
+      the tests of the parts that depend on it waits on DEL-01-02's TBD-001,
+      and that part of DEL-01-02's AC-002 is not passed meanwhile.
+  - from: DEL-01-01
+    condition: >-
+      The hosted check `harness` building every build unit of the new
+      structure and running its tests on macOS on Apple silicon, with
+      nothing in the workspace or the build that ties the product to one
+      platform beyond the native shell (DEL-01-01: AC-006, AC-012). VER-006
+      observes the change check's build of every part completing on a host
+      with no signing identity and no notarization profile (this piece's
+      REQ-005, AC-006, VER-006).
+  - from: external:signing-and-notarization-credentials
+    gating: false
+    condition: >-
+      NI-10, the signing and notarization credentials, held by the owner and
+      never in Git (section 7), and the owner's acts of signing and
+      notarizing a build of this piece's reviewed head with them through this
+      piece's configuration (`docs/PRD.md` §9; this piece's CLM-006). The
+      owner's signed build is what AC-002, AC-003, AC-004 and VER-008's
+      reviewer reading examine; this piece holds no credential (REQ-004,
+      AC-005). It does not stop this piece starting; it stops AC-002 to
+      AC-004 and the reviewer's part of VER-008.
+  - from: external:apple-notary-service-and-gatekeeper
+    gating: false
+    condition: >-
+      Apple's notary service accepting the bundle, and Gatekeeper on macOS 15
+      assessing it as notarized Developer ID software, with the hardened
+      runtime letting the build start its solve process and a sandboxed
+      harness. Section 18 lists this as untried: UB-12, "Notarization of a
+      Tauri application that starts a solve process and sandboxed harnesses",
+      not cheaply tried because it needs the owner's credentials. AC-002 to
+      AC-004 observe it (this piece's REQ-002, REQ-003, VER-002 to VER-004).
+      It does not stop this piece starting; it stops AC-002 to AC-004.
+  - from: unknown
+    gating: false
+    condition: >-
+      A clean macOS 15 machine on Apple silicon: a fresh installation with no
+      developer tools, no Rosetta, nothing of SWBPIPE and no exception added
+      to Gatekeeper, on which the owner's signed build is examined. Section 7
+      names no such input and no one who holds it, and the least machine it
+      names (NI-08) is linked to the development host; the accepted
+      decomposition gives it to no piece of work and to no one (this scope's
+      TBD-001). It does not stop this piece starting. It stops REQ-002 and
+      REQ-003, AC-002, AC-003 and AC-004, and VER-002, VER-003 and VER-004,
+      which cannot be examined and are not passed meanwhile.

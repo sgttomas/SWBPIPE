@@ -1,3 +1,118 @@
 id: DEL-12-04
 name: Interface criteria and scoring
-needs: []
+code_paths: []
+needs:
+  - from: DEL-12-05
+    condition: >-
+      Section 7's final measurement on the least machine, with every piece of
+      work of phases 1 to 4 landed at the commit it names, its record in its
+      pull request naming the build's commit (DEL-12-05: AC-001, AC-007).
+      Section 16, "What follows it", item 2, puts it before this piece: "The
+      final measurement is DEL-12-05, with everything in place, before the
+      interface is scored (DEL-12-04)". Each scoring names a build that is
+      the commit DEL-12-05's measurement names or a descendant of it, and the
+      measurement is made before either reviewer is assigned (this piece's
+      REQ-005, AC-006, VER-007).
+  - from: package:PKG-10
+    condition: >-
+      OBJ-001's check, carried by the integration owner PKG-10 with
+      DEL-01-04's runner: "Activity A walked through in the real window on
+      the 27-node reference system, by the person's steps and by the
+      scripted client" (section 16, "Each objective"). VER-008 reads that
+      check's result on the build put before the owner; activity A whose
+      check has not passed on that build fails AC-007 (this piece's REQ-006,
+      AC-007, VER-008). No scope of the integration owner states this check
+      as a criterion; it is written from the decomposition.
+  - from: DEL-08-02
+    condition: >-
+      OBJ-002's check, which section 16 gives to DEL-08-02: activity B walked
+      through, a rule pack written in the real window, saved as a file of its
+      own, opened in another project and evaluated, its outcomes within or
+      exceeding (DEL-08-02: AC-005, AC-008). VER-008 reads its result on the
+      build put before the owner (this piece's AC-007, VER-008).
+  - from: DEL-09-01
+    condition: >-
+      OBJ-003's check, in its part carried by DEL-09-01: invented models
+      round-tripped through the model batch file, exported in the real window,
+      and an exported invented model opened by the owner in CAEPIPE 15.10,
+      whose observation stays private (DEL-09-01: AC-010, AC-013, AC-014).
+      VER-008 reads that check's result on the build put before the owner,
+      and of the owner's private run only that the owner reports it made
+      (this piece's AC-007, VER-008).
+  - from: DEL-09-03
+    condition: >-
+      OBJ-003's check, in its part carried by DEL-09-03: invented results
+      files imported and shown side by side in the real window (DEL-09-03:
+      AC-003, AC-011). VER-008 reads its result on the build put before the
+      owner (this piece's AC-007, VER-008).
+  - from: DEL-09-02
+    condition: >-
+      OBJ-004's check, in its part carried by DEL-09-02: an invented MBF file
+      imported in the real window and the imported model then changed and
+      undone (DEL-09-02: AC-004, AC-007). VER-008 reads its result on the
+      build put before the owner (this piece's AC-007, VER-008).
+  - from: DEL-09-04
+    condition: >-
+      OBJ-004's check, in its part carried by DEL-09-04: an invented PCF file
+      imported through the import panel in the real window, then completed
+      through the setup step and solved, by the person and by the scripted
+      client (DEL-09-04: AC-015, AC-016). VER-008 reads its result on the
+      build put before the owner (this piece's AC-007, VER-008).
+  - from: DEL-11-01
+    condition: >-
+      OBJ-005's check, in its part carried by DEL-11-01: the scripted client
+      calling every capability the assistant may use through the Chirality
+      Engine's tool path, or the tool endpoint directly under the fallback
+      (DEL-11-01: AC-003, AC-009). VER-008 reads its result on the build put
+      before the owner (this piece's AC-007, VER-008).
+  - from: DEL-11-03
+    condition: >-
+      OBJ-005's check, in its part carried by DEL-11-03: each of the three
+      harnesses completing a request with a tool call through the Engine's
+      tool path, inside its limits (DEL-11-03: AC-003, AC-007, AC-011).
+      VER-008 reads its result on the build put before the owner (this
+      piece's AC-007, VER-008). DEL-11-03 is held until the Engine has a
+      contained session for each harness (section 19, OI-07).
+  - from: DEL-07-03
+    condition: >-
+      OBJ-006's check, which section 16 gives to DEL-07-03: a report made
+      from the 27-node reference system with every optional part (DEL-07-03:
+      AC-014). VER-008 reads its result on the build put before the owner
+      (this piece's AC-007, VER-008).
+  - from: DEL-01-05
+    condition: >-
+      The repository scans, run by `harness`, refusing an invented stand-in
+      for each private input the sources name, the real system of the fitness
+      trial among them, by kind (DEL-01-05: AC-001, AC-004). VER-010 observes
+      them on the pull request's head (this piece's AC-009, VER-010).
+  - from: external:owner-steering
+    gating: false
+    condition: >-
+      The owner's steering for the session naming the models the agents run
+      on: "Models and effort come from the owner's steering for the session,
+      never from a file" (`AGENTS.md`). The two reviewers must run on two
+      models that resolve to different models (this piece's CLM-003, REQ-003,
+      AC-003, VER-004); if the owner's steering gives no two different
+      models, that goes to the owner (CLM-003). It does not stop this piece
+      starting; it stops AC-003 and the scorings that rest on it.
+  - from: external:agent-host-thread-records
+    gating: false
+    condition: >-
+      The agent host's record of each agent's thread: how it was started,
+      whether it is a fork of or continued from another, its model, when it
+      started, what it held and what it did. What the repository cannot show
+      is taken from it, not from an agent's account of itself (this piece's
+      praxeology; AC-001, AC-003, AC-004, AC-005, AC-010, AC-013; VER-001,
+      VER-003, VER-004, VER-006, VER-011, VER-014). Where it is missing, the
+      criterion that reads it is not passed (this piece's matrix, AC-001). It
+      does not stop this piece starting.
+  - from: unknown
+    gating: false
+    condition: >-
+      Bringing a part of the interface that a scoring finds below 4 up to 4.
+      The accepted decomposition gives the criteria and the scoring to this
+      piece and the change that would raise a score to no piece of work (this
+      scope's TBD-001). It does not stop this piece starting. Only where a
+      criterion is scored below 4, it stops AC-004, AC-005 and AC-010, with
+      VER-005, VER-006 and VER-011: the criterion stays unmet and the pull
+      request does not merge.
