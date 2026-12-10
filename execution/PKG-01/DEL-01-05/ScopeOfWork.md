@@ -58,7 +58,10 @@ own:
   or standard, a rule pack that reproduces one included (`docs/PRD.md` §5;
   PRD/REQ-053; PRD/CON-05).
 - **Shipped text** is the text the application ships: examples, packs and
-  templates (P-39a of `EarlierVersionAccount.csv`).
+  templates (P-39a of `EarlierVersionAccount.csv`). Whether the user guide
+  and the notes on the theory are among it, and where the population of
+  shipped text is taken from before the application is packaged, are not
+  settled by the sources (below).
 - **The private inputs the sources name** are the CAEPIPE results files from
   the owner's earlier validation (`docs/PRD.md` §7; NI-02), the PCF files from
   AutoCAD Plant 3D the owner supplies (`docs/PRD.md` §7; NI-05) and the real
@@ -101,9 +104,22 @@ Not settled by the sources, and stated here as such:
   disclosing the private file in the repository.
 - What a refusal may show of what it matched, in the hosted check's log,
   which is public.
+- Where the population of shipped text is taken from, when this piece lands
+  and as the product grows. P-39a names its kinds (examples, packs,
+  templates) and no source of the files. Packaging the application is
+  DEL-12-01's, in phase 5 (`Deliverables.csv`, DEL-12-01, "packaging"); the
+  build from phase 1 builds and tests the product's build units and does not
+  package the application (`Deliverables.csv`, DEL-01-01; decomposition
+  section 16, DEL-01-01's row); and the examples, packs and templates of the
+  rebuilt product arrive with later pieces, the example rule pack with
+  DEL-08-02 and the report's content with DEL-07-03, both in phase 4. So
+  from phase 2 to phase 5 nothing the sources name says which files are
+  shipped. AC-008 stays whole meanwhile; its evidence expectation says what
+  can be examined before the application is packaged.
 - Whether the user guide and the notes on the theory, which the first
-  release comes with (`docs/PRD.md` §9), are shipped text in P-39a's sense.
-  Protected standards content in them is refused either way (REQ-003).
+  release comes with (`docs/PRD.md` §9), are shipped text in P-39a's sense,
+  and so within AC-008's population. Protected standards content in them is
+  refused either way (REQ-003).
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -120,12 +136,12 @@ Not settled by the sources, and stated here as such:
 
 - **AC-001** — The hosted check `harness` runs the checks on a change that touches only documentation and on one that touches only a part of the product; each, carrying one planted item, fails `harness`, and each, without it, passes. Verified by VER-001.
 - **AC-002** — On a change made against the repository as it stands, with the material P-43c leaves in place, a change adding text of none of the five kinds passes; the same change with one planted item added is refused. Verified by VER-003.
-- **AC-003** — A change planting invented protected standards content is refused, naming that kind, both in a shipped text file and in a file that is not shipped; the same change without it passes. The planted content includes an invented rule pack written as if reproducing a published code. Verified by VER-002.
+- **AC-003** — A change planting invented protected standards content is refused, naming that kind, both in a file of a kind P-39a names as shipped text (an example, a pack or a template) and in a file that is not shipped; the same change without it passes. The planted content includes an invented rule pack written as if reproducing a published code. Verified by VER-002.
 - **AC-004** — A change planting an invented stand-in for each private input the sources name (a CAEPIPE results file, a PCF file from AutoCAD Plant 3D, the real system of the fitness trial), each treated by the checks as the owner's private file, is refused for each, naming that kind; a change adding an invented file of each layout, as an invented file, passes. Verified by VER-002.
 - **AC-005** — A change planting a comparison of CAEPIPE's results with SWBPIPE's, a change planting text that evaluates CAEPIPE, a change planting text saying how CAEPIPE performs, and a change planting text saying how closely the two agree are each refused, naming the kind, whether the planted item is in a file or in a commit message; a change adding only file-format facts of CAEPIPE's formats passes. Run with the configuration the hosted check uses, planted text naming CAEPIPE itself is refused, though that text is in no file of the repository. Verified by VER-002 and VER-004.
 - **AC-006** — A change planting text claiming code compliance for SWBPIPE, its results, its report or a rule outcome is refused, naming the kind; a change adding a statement that a report is not a statement of code compliance passes. Verified by VER-002.
 - **AC-007** — Each source file of the linter at its place in `product/checks/` has a history that `git log --follow` traces to its path under `core/reporting/protected_content_linter/` at `a47e75ffc9`. Verified by VER-006.
-- **AC-008** — The linter examines every shipped text file, the population taken from what the build packages into the application and not from a list the check writes out; a shipped text file it does not examine fails the check by name. No part of the product depends on the linter. Verified by VER-005 and VER-007.
+- **AC-008** — The linter examines every shipped text file, the population taken from a source other than a list the check writes out; a shipped text file it does not examine fails the check by name. Where the population is taken from, and whether the user guide and the notes on the theory are in it, are undecided (ontology). No part of the product depends on the linter. Verified by VER-005 and VER-007.
 - **AC-009** — Run over the change that adds them, the checks pass on their own tests and fixtures, and the independent reviewer finds in those files nothing of the five kinds read as public text. Verified by VER-008.
 - **AC-010** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-009.
 
@@ -152,7 +168,7 @@ Choices that define the product:
 - **VER-002** — Executable check (observes the checks' verdict and the kind each refusal names, on synthetic changes with a base and a head in a scratch repository): one change per planted item of AC-003 to AC-006 is refused naming its kind, the same change with the item removed passes, and the invented files, file-format facts and statement on compliance those criteria allow pass.
 - **VER-003** — Executable check (observes the checks' verdict on changes made against the repository at the work's head, the material P-43c leaves in place): a change adding text of none of the five kinds passes, and the same change with one planted item is refused.
 - **VER-004** — Executable check (observes the checks' verdict, run with the configuration the hosted check uses, on text naming CAEPIPE that the test assembles when it runs and that no file of the repository holds): text saying how closely CAEPIPE and SWBPIPE agree, and text saying how CAEPIPE performs, are each refused.
-- **VER-005** — Executable check (observes the set of files the linter examines against the files the build packages into the application that hold text): every shipped text file is examined, and a shipped text file left unexamined fails the check by name.
+- **VER-005** — Executable check (observes the set of files the linter examines against the population of shipped text, taken from outside the linter's own list, whose source is undecided, ontology): every shipped text file is examined, and a shipped text file left unexamined fails the check by name.
 - **VER-006** — Executable check (observes `git log --follow` on each source file of the linter at its place in `product/checks/`): each history reaches the file's path under `core/reporting/protected_content_linter/` at `a47e75ffc9`.
 - **VER-007** — Executable check (observes the dependency graph of the product's build units; a proxy for "not a gate on the person's exports", since it observes dependency, not use): no part of the product depends on the linter.
 - **VER-008** — Executable check (observes the checks run over the change that adds them, their tests and fixtures included) and Judgment by the independent reviewer (reads those tests and fixtures for protected standards content, private data, an evaluation of CAEPIPE, or text on how CAEPIPE performs or how closely the two agree).
@@ -174,6 +190,6 @@ Choices that define the product:
 | OUT-001 | OBJ-015 | REQ-005, REQ-006 | AC-005 | VER-002, VER-004 | Four planted items of distinct kinds, in a file and in a commit message, with file-format facts as the control, fail checks that catch only one form or refuse every mention of CAEPIPE. Fixtures may stand in a name for CAEPIPE (REQ-009); VER-004 then shows the hosted check's own configuration refuses the real name, so checks tested only on a stand-in name fail. Pull request text is not examined (undecided, ontology). |
 | OUT-001 | OBJ-015 | REQ-007 | AC-006 | VER-002 | The claim and the report's negative statement differ only in what they say, so checks that refuse every mention of compliance fail the control and checks that miss the claim fail the planted item. |
 | OUT-002 | OBJ-015 | REQ-008, CLM-001 | AC-007 | VER-006 | A linter written afresh in `product/checks/` has no history reaching `a47e75ffc9` and fails; finding the code in its new place is not enough. |
-| OUT-002 | OBJ-015 | REQ-008 | AC-008 | VER-005, VER-007 | The population is what the build packages, so a shipped text file the linter's own list leaves out fails by name. VER-007 observes dependency, a proxy: a product part reaching the linter fails it. |
+| OUT-002 | OBJ-015 | REQ-008 | AC-008 | VER-005, VER-007 | Taken from outside the linter's own list, the population makes a shipped text file that list leaves out fail by name. Where it comes from is undecided (ontology). From phase 2 what can be examined is that the linter runs on every change and refuses planted content in files of the kinds P-39a names (AC-003), and VER-007. That every shipped text file is examined can be examined only once the population has a source: when the application is packaged (DEL-12-01, phase 5), or sooner if the population is decided otherwise. Until then that part is not passed. VER-007 observes dependency, a proxy: a product part reaching the linter fails it. |
 | OUT-003 | OBJ-015 | REQ-009 | AC-009 | VER-008 | The checks running clean over their own files shows only that they do not recognise their fixtures; the reviewer's reading establishes that the fixtures, read as public text, hold none of the five kinds. |
 | OUT-003 | OBJ-015 | REQ-010, CLM-003, CLM-004 | AC-010 | VER-009 | The owners come from section 15, `Deliverables.csv` and `EarlierVersionAccount.csv`. The reviewer's reading establishes the boundary; no test does. |

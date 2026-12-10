@@ -51,25 +51,18 @@ needs:
       If UB-03 proves false: the scripted client cannot call SWBPIPE's
       tools through the Engine's tool path with no harness and no
       provider.
-  - from: DEL-10-01
+  - from: unknown
     condition: >-
-      The rebuilt application, its application core (MOD-19) with the
-      native side adapted from the earlier version's row P-47, built and
-      opening its window on macOS (DEL-10-01). This piece's own check runs
-      a synthetic step in the window of the SWBPIPE application as built,
-      which is the rebuilt application's because the earlier version stops
-      building from the first move (CLM-001; AC-001). The earlier driver's
-      application side, `native_smoke.rs`, lies in row P-47's location,
-      which DEL-10-01 adapts, and this piece writes nothing in the native
-      side (CLM-002; REQ-007). CLM-001 says the sources do not order this
-      piece against DEL-10-01.
-  - from: DEL-10-06
-    condition: >-
-      The window shell (MOD-25), rebuilt, arranging the window of the
-      SWBPIPE application (DEL-10-06). The runner's synthetic step acts in
-      that window and reads back a value shown with its label (AC-001).
-      CLM-001 names DEL-10-06 among the pieces that build the window and
-      says the sources do not order this piece against them.
+      What the rebuilt application must carry so that the runner can drive
+      its window and read what it shows. The accepted decomposition gives
+      this act to no piece of work: this piece lands in no part of the
+      product and writes nothing in the native side, and no source gives
+      it to another (this scope's TBD-002). The sources also leave
+      undecided which build of the application, and what of its window,
+      the runner's synthetic step runs in (CLM-001). It stops REQ-001,
+      AC-001 and VER-001, and through them every piece's real-window
+      steps.
+    gating: false
   - from: unknown
     condition: >-
       The act of showing each requirement of `docs/PRD.md` section 4 by
