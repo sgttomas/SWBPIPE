@@ -18,7 +18,10 @@ direction of 2026-12-06 to 2026-12-09: the work of section 3 set out as the
 engineer does it, the requirements that work asks for, the answers the owner
 gave at the first checkpoint of the decomposition, the import of a layout
 from plant design software, CON-10 on what is carried over, and two open
-questions in section 8.
+questions in section 8. Pull request 735 records the revision that wrote in
+what the owner decided at the first two checkpoints of the decomposition, on
+2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
+one sentence of CON-01, and step 4 of section 3.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -77,8 +80,9 @@ more than once:
    step that asks for anything missing and points out what looks wrong.
 3. *Set up the cases.* They define the operating conditions, and the load
    cases and combinations to solve.
-4. *Solve and read.* They read the largest values first, in tables and on the
-   3D model, and go from any number to the place in the model it came from.
+4. *Solve and read.* They read the results in tables, sorting any table by
+   any column to bring the largest values first, and on the 3D model, and go
+   from any number to the place in the model it came from.
 5. *Change and solve again.* They change a support, solve again, and keep the
    change or undo it.
 6. *Size the hangers* from the solved loads and movements.
@@ -230,8 +234,9 @@ application.
   combinations, the envelope says so, so that it is not read as one load
   acting at one time.
 - **REQ-014** Each load case and combination carries a category the person
-  gives it, such as sustained, operating, expansion, occasional or test.
-  SWBPIPE attaches no check and no limit to a category. A rule pack can
+  gives it. SWBPIPE offers sustained, operating, expansion, occasional and
+  test, and the person can give any other name. SWBPIPE attaches no check
+  and no limit to a category. A rule pack can
   choose the cases and combinations it applies to by category (REQ-050).
 - **REQ-015** From the operating conditions and loads the person has
   entered, SWBPIPE can propose load cases and combinations of them: for
@@ -248,9 +253,12 @@ application.
   acts as designed, is locked or is left out, and whether friction acts.
   Locked means held rigid where it was installed, with neither its spring
   nor its load acting. Left out means it neither restrains nor loads the
-  pipe. Acting as designed is offered as the default and shown as one. A
-  hydrostatic test case is one such case. Snubbers follow REQ-021. No choice
-  is applied silently.
+  pipe. Acting as designed is offered as the default and shown as one.
+  Whether friction acts is one choice for the case, covering every friction
+  support, which the person can change for any individual friction support
+  in that case; SWBPIPE shows the case's choice and each support changed
+  from it. A hydrostatic test case is one such case. Snubbers follow
+  REQ-021. No choice is applied silently.
 - **REQ-017** The person can have a load case solved with the rests that
   lifted off in another, solved, case left out, so that weight can be solved
   on the supports that carry it in operation. Every other support responds
@@ -362,8 +370,10 @@ application.
 
 - **REQ-040** For each case and combination the person can read
   displacements and rotations, forces and moments in every member, stresses,
-  and the load on every support, in tables that can be sorted, filtered and
-  searched.
+  and the load on every support, in tables that can be sorted by any column,
+  filtered and searched. The person finds the largest values by sorting a
+  table: beyond the greatest and least support loads of REQ-045, SWBPIPE
+  gives no separate summary of them.
 - **REQ-044** The stresses are the parts a check of the person's own is
   built from, each as its own number: from pressure, the hoop, radial and
   longitudinal stress; from the forces and moments, the axial, bending,
@@ -507,11 +517,18 @@ application.
 
 ### 4.9 Files and reports
 
-- **REQ-080** A project is a file the person saves where they choose; OQ-5
-  asks what that file holds. Apart
-  from what the assistant sends to the person's model provider (REQ-073),
-  nothing of it leaves the person's machine, and SWBPIPE collects no
-  telemetry.
+- **REQ-080** A project is a file the person saves where they choose. That
+  one file holds the model, the history of its saved states (REQ-035), the
+  solves recorded against them with their results, the record of each export
+  (REQ-064) and the results the person imported (REQ-065), so that moving or
+  copying the file moves all of it. Libraries and rule packs are files of
+  their own (REQ-009, REQ-050), and for each value taken from a library and
+  each outcome a rule pack gave, the project records which file it came from
+  and which version of it. What is held for crash recovery, and backups
+  (REQ-081), are kept on the person's machine and not in the project file.
+  Apart from what the assistant sends to the person's model provider
+  (REQ-073), nothing of a project leaves the person's machine, and SWBPIPE
+  collects no telemetry.
 - **REQ-081** Work is not lost: SWBPIPE recovers unsaved work after a crash
   and keeps a backup when it overwrites a file.
 - **REQ-082** The person can produce a report of the model, the cases, the
@@ -577,7 +594,10 @@ These bind the rebuild as much as the requirements do.
   independent expected values (CON-02) stands beside this test and is not
   replaced by it. The earlier version's other route, the pressure-free one,
   which took only models with no pressure at all, is not kept: a model with
-  no pressure is solved on the exact pressure route.
+  no pressure is solved on the exact pressure route. A carried model that
+  did not declare how its pressure was to be treated is not part of this
+  test, however the earlier version solved it, and is held to its
+  independent expected values (CON-02) alone.
 - **CON-02 The expected values are kept.** The reference packages, whose
   expected values were produced without product code, and the benchmark models
   carry over where they bear on a requirement here. Those for dynamic
@@ -677,16 +697,8 @@ before either reviewer scores.
 
 ## 8. Open questions
 
-OQ-1 and OQ-2 are settled in CON-01 and REQ-033, and OQ-4 in REQ-078. Two
-are open.
-
-**OQ-5 What a project file holds.** REQ-080 makes a project a file, and
-REQ-035, REQ-064 and REQ-065 keep in the project the history of saved
-states, the recorded solves, the records of exports and the imported
-results. Whether all of that is in the one file, or some of it beside the
-file, is not settled. It bears on how large the file is and on what moves
-when the person moves it. The decomposition proposes an answer with the
-design of storage, and the owner decides it there.
+OQ-1 and OQ-2 are settled in CON-01 and REQ-033, OQ-4 in REQ-078 and OQ-5
+in REQ-080. One is open.
 
 **OQ-6 How much the import of a layout covers.** REQ-066 brings in a layout
 from a PCF file. Not settled: which components and which of the file's
