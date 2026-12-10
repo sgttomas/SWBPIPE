@@ -20,11 +20,12 @@ needs:
       REQ-005, AC-001, AC-002, AC-006, VER-001, VER-002, VER-006).
   - from: DEL-10-01
     condition: >-
-      The application core holding the open model and its change history in
-      a native session with no window process, with a revision number that
-      every change replaces: a call in the assistant layer naming a revision
-      earlier than the current one, or none, is refused with the model, its
-      revision and its history unchanged; and a test client in the window's
+      The application core holding the open model and its change history in a
+      native session with no window process, with a revision number that every
+      change replaces: a call in the assistant layer naming a revision earlier
+      than the current one, or none, is refused with the model, its revision
+      and its history unchanged (the history once DEL-05-03 has landed, which
+      DEL-10-01's CLM-003 places after it); and a test client in the window's
       place calls the window layer and receives the view of the model after
       each change (DEL-10-01: AC-001, AC-002, AC-004). The tools pass on the
       revision their caller names and rely on this refusal; the person's
@@ -54,13 +55,27 @@ needs:
       AC-003, AC-004, VER-003, VER-004).
   - from: DEL-05-03
     condition: >-
-      IF-09, the change history: a change made as the assistant is undone and
-      redone, and a later request's changes are undone together by one act
-      while an earlier request's and the person's stand (DEL-05-03: AC-001,
-      AC-004). A change made through a tool is undone by the change
-      history's own call until undo is on the capability list, and the
-      history is read to see each change under its author and request (this
-      piece's REQ-003, AC-004, AC-005, VER-004, VER-005).
+      IF-09, the change history: a change made as the assistant undone and
+      redone, and a later request's changes undone together by one act while
+      an earlier request's and the person's stand (DEL-05-03: AC-001, AC-004).
+      The history is read to see each change under its author and request
+      (this piece's REQ-003, AC-004, VER-004), and after an undo the model is
+      as it was before that change, an earlier change standing (AC-005,
+      VER-005).
+  - from: DEL-05-03
+    condition: >-
+      Undo offered in the one capability list, to the assistant as to the
+      person (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
+      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
+      "undo and redo offered in the one capability list and used by the
+      scripted client"). A change made through a tool is undone by the undo
+      the list offers, called through the tool path (this piece's CLM-002,
+      REQ-003, AC-005, VER-005); the decomposition places this piece after
+      DEL-05-03 in phase 2 (section 21, DL-49, quoted in this scope's
+      CLM-002). DEL-05-03's scope was written before the decomposition's
+      follow-up and still states this addition as open (its TBD-001), so no
+      criterion of it yet makes this true; to be tested when that scope is
+      reconciled.
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine, another project: a revision of it, as a
@@ -83,13 +98,15 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Putting on the capability list (IF-29) capabilities PRD/REQ-070 asks the
-      assistant to have that section 15 gives no piece of work to add: undo
-      and redo, reading the setup step's items and totals, and writing or
-      changing a rule pack. The accepted decomposition gives this act to no
-      piece of work (this scope's TBD-001; DEL-05-03, DEL-10-01, DEL-05-05 and
-      DEL-08-02 state the same). It does not stop this piece starting. It
-      stops the part of REQ-002 and AC-002 that concerns these capabilities,
-      which is not passed for them meanwhile, and the undo through the tool
-      path in AC-005, which is examined meanwhile by the change history's own
-      call.
+      Putting on the capability list (IF-29) writing or changing a rule pack,
+      which PRD/REQ-070 asks the assistant to have ("read, write and evaluate
+      rule packs") and which section 15 gives no piece of work to add:
+      DEL-08-02, whose work rule packs as files are, has no landing in MOD-19,
+      and section 15 gives DEL-08-01, the rule language and its evaluation, an
+      addition through IF-29 without saying that it includes writing or
+      changing a pack. The accepted decomposition gives this act to no piece
+      of work (this scope's TBD-001; DEL-10-01's TBD-001 states the same of
+      the rule pack's acts). It does not stop this piece starting. It stops
+      the part of REQ-002 and AC-002 that concerns writing or changing a rule
+      pack, which is not passed for it meanwhile; once it is on the list,
+      AC-001 serves it with no change to MOD-21.

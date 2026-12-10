@@ -4,22 +4,28 @@ code_paths:
   - product/crates/report/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-07-03/**
 needs:
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units, in which every quantity carries its unit
-      (section 14; `Deliverables.csv`, DEL-03-01, "result records and
-      units"). MOD-17 depends on MOD-01 (section 13); each number of the
-      results part is shown with its unit (REQ-006, AC-007, VER-008).
-      DEL-03-01's scope is not yet authored.
+      (section 14; `Deliverables.csv`, DEL-03-01, "result records and units").
+      MOD-17 depends on MOD-01 (section 13); each number of the results part,
+      and each entered value of the input listing, is shown with its own unit
+      (REQ-004, REQ-006, AC-005, AC-007, VER-006, VER-008). DEL-03-01's scope
+      is not yet authored.
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, holding every field the requirements name,
-      with every entered value able to carry a source note that comes back
-      with it through writing and reading (DEL-05-01: AC-002, AC-003, AC-007).
-      The input listing lists every entered value of a test model holding
-      every record kind, and shows beside each value the note it carries,
-      taken by the check from the records (REQ-004, AC-005, VER-006).
+      IF-02, the model's records, defined once with every record kind and
+      field the requirements name, every quantity field carrying its unit, and
+      every entered value able to carry a source note that comes back with it
+      through writing and reading (DEL-05-01: AC-002, AC-003, AC-006, AC-007).
+      The check takes the record kinds and their entered-value fields from
+      that definition, not from the test model, and fails by name for a kind
+      the test model holds no record of or a field it leaves unfilled; the
+      input listing lists every entered value of the test model with its unit
+      and shows beside each value the note it carries, taken by the check from
+      the records (REQ-004, AC-005, VER-006).
   - from: DEL-05-01
     condition: >-
       The one canonical form of the model and its hashing (P-24), moved into
@@ -31,12 +37,15 @@ needs:
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: for a solve, each case and combination, each
-      kind and each place, the values it holds, served in pages and naming
-      the solve and the model state they come from (DEL-07-01: AC-003,
-      AC-004, AC-005). Every number of the results part is the value the
-      reader gives for that solve, case or combination, quantity and place,
-      and the warnings part is compared with the solve's outcomes as the
-      reader gives them (REQ-006, REQ-008, AC-007, AC-009, VER-008, VER-010).
+      kind and each place, the values it holds, served in pages and naming the
+      solve and the model state they come from (DEL-07-01: AC-003, AC-004,
+      AC-005). Every number of the results part is the value the reader gives
+      for that solve, case or combination, quantity and place, and not the
+      value of another solve of the project, so that a report of one of two
+      solves of different states prints that solve's values only; and the
+      warnings part is compared with the solve's outcomes as the reader gives
+      them (REQ-006, REQ-008, AC-003, AC-007, AC-009, VER-003, VER-008,
+      VER-010).
   - from: DEL-07-01
     condition: >-
       IF-05, the one declaration of each kind of result, stating its unit,
@@ -58,16 +67,17 @@ needs:
       stops the criteria on combinations formed by those rules until IF-07
       exists at the head. DEL-04-01's scope is not yet authored.
   - from: DEL-08-01
-    gating: false
     condition: >-
       IF-12, rule evaluation: an outcome only when every value it needs is
       present, reading "within" or "exceeding" and labelled with the name of
       the rule pack that gave it, never pass or fail or compliance with a code
-      (DEL-08-01: AC-005, AC-009). The rule outcomes part shows within or
-      exceeding under the pack's name, and no outcome for a rule missing a
-      value (REQ-009, AC-001, AC-010, AC-014, VER-011, VER-016). No order of
-      section 15 names this piece (CLM-001), so this does not stop the piece
-      starting; it stops those criteria until IF-12 exists at the head.
+      (DEL-08-01: AC-005, AC-009). The rule outcomes part shows an outcome for
+      every rule that has every value it needs and for no other, each within
+      or exceeding under the pack's name (REQ-009, AC-001, AC-010, AC-014,
+      VER-011, VER-016). No order of section 15 names this piece (CLM-001), so
+      this does not stop the piece starting; it stops those criteria until
+      IF-12 exists at the head.
+    gating: false
   - from: DEL-03-10
     gating: false
     condition: >-
@@ -80,7 +90,6 @@ needs:
       criteria until IF-14 exists at the head. DEL-03-10's scope is not yet
       authored.
   - from: DEL-06-01
-    gating: false
     condition: >-
       IF-15 as the project file: each recorded solve naming the state it was
       solved from, that state's model being the model the solve was solved
@@ -88,11 +97,15 @@ needs:
       (DEL-06-01: AC-001, AC-002, AC-003). The report's model identification
       equals the one the project holds for the state the solve was recorded
       against, and its solve identification the project's record of that
-      solve; with the model changed after a solve, a report of that solve
-      never pairs the changed model with its results (REQ-002, REQ-010,
-      AC-002, AC-003, VER-002, VER-003). No order of section 15 names this
-      piece (CLM-001), so this does not stop the piece starting; it stops
-      those criteria until the project file exists at the head.
+      solve; with the model changed after a solve and the changed model solved
+      again, the project holds two recorded solves of different states, a
+      report of the first never identifies the changed model nor prints the
+      second solve's results, and a report of the second is made with its own
+      (REQ-002, REQ-010, AC-002, AC-003, AC-007, VER-002, VER-003). No order
+      of section 15 names this piece (CLM-001), so this does not stop the
+      piece starting; it stops those criteria until the project file exists at
+      the head.
+    gating: false
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once with the
@@ -122,12 +135,13 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file makes a
-      report from the report panel and reads the PDF written (AC-012,
-      VER-013), and the scripted client's choose, compose and refused write
-      calls are made through it (AC-011, VER-012, VER-021).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-07-03/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file makes a report from the report panel and reads the PDF
+      written (AC-012, VER-013), and the scripted client's choose, compose and
+      refused write calls are made through it (AC-011, VER-012, VER-021).
   - from: DEL-03-09
     condition: >-
       Each solve ending solved, solved with a named warning, or not solved
@@ -196,4 +210,74 @@ needs:
       piece starting, and no order of section 15 names the two; it stops
       AC-007 for this item, which cannot be examined and is not passed
       until that piece has landed.
+    gating: false
+  - from: unknown
+    condition: >-
+      A decision on whether this piece carries PRD/CON-01's comparison with
+      the earlier version's recorded results through the report. The
+      decomposition disagrees with itself: section 15's sentence gives the
+      comparison to every piece that changes a path a recorded result passes
+      through on its way to the person, which the report is, while the list
+      under that sentence, section 16's row for this piece and OBJ-008's
+      carriers name neither this piece nor the report part (MOD-17); the
+      accepted decomposition settles it for no piece of work (this scope's
+      TBD-002); the owner decides, through Agent 0. It does not stop this
+      piece starting. It stops REQ-018, AC-019 and VER-022, which cannot be
+      examined and are not passed until it is settled, and which are removed
+      if it is settled against.
+    gating: false
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator that turns each captured request
+      into a model in the rebuilt format, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, and runs with no
+      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
+      AC-011, AC-013). Used only if this scope's TBD-002 settles that the
+      comparison travels with the report: every recorded case of the bound set
+      is then solved, reported with its results chosen, its values read from
+      the PDF and held to that test (REQ-018, AC-019, VER-022). It does not
+      stop this piece starting; if TBD-002 is settled against, AC-019 is
+      removed and this need with it.
+    when: Only if TBD-002 settles that the comparison travels with the report.
+    gating: false
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`, with the models translated from captured requests
+      and the package runner that runs each by its own entry point and
+      compares it with its expected values by the criterion its set states
+      (DEL-02-02: AC-005, AC-006, AC-007). Used only if this scope's TBD-002
+      settles that the comparison travels with the report: those solvable at
+      the head are then met by the values read from the report, each by its
+      own reference set's criterion (REQ-018, AC-019, VER-022). It does not
+      stop this piece starting; if TBD-002 is settled against, AC-019 is
+      removed and this need with it.
+    when: Only if TBD-002 settles that the comparison travels with the report.
+    gating: false
+  - from: DEL-02-03
+    condition: >-
+      The new reference packages for how supports behave, with their models,
+      independent expected values and the criterion of agreement each package
+      states (DEL-02-03: AC-001, AC-004, AC-010). Used only if this scope's
+      TBD-002 settles that the comparison travels with the report: those
+      solvable at the head are then met by the values read from the report, by
+      the criterion their set states (REQ-018, AC-019, VER-022). It does not
+      stop this piece starting; if TBD-002 is settled against, AC-019 is
+      removed and this need with it.
+    when: Only if TBD-002 settles that the comparison travels with the report.
+    gating: false
+  - from: DEL-02-04
+    condition: >-
+      The new reference sets for loads, stresses, combinations, envelopes and
+      totals, with their models, independent expected values and the criterion
+      of agreement each README states (DEL-02-04: AC-001, AC-011, AC-013).
+      Used only if this scope's TBD-002 settles that the comparison travels
+      with the report: those solvable at the head are then met by the values
+      read from the report, by the criterion their set states (REQ-018,
+      AC-019, VER-022). It does not stop this piece starting; if TBD-002 is
+      settled against, AC-019 is removed and this need with it.
+    when: Only if TBD-002 settles that the comparison travels with the report.
     gating: false

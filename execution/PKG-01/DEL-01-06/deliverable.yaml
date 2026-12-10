@@ -74,7 +74,9 @@ needs:
       the repository's own tooling and the files `AGENTS.md` and the
       hosted check use. The accepted decomposition does not yet say
       whether such a file is part of the earlier version (this scope's
-      TBD-003, which states the answer decided and not yet merged). Until
+      TBD-003, which states the answer the next follow-up to the
+      decomposition proposes; it holds once the owner approves it and it
+      merges). Until
       it is there the removal takes none of them away, and REQ-001,
       AC-001 and VER-001 are not passed for those paths.
     gating: false

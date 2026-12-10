@@ -7,9 +7,7 @@ entrypoints:
 - in `execution/`: any file kind outside the declarative set (Markdown, YAML, JSON, CSV, text, SHA256
   lists, patches; a `.gitattributes` restricted to whitespace/text/eol attributes), executable modes,
   symlinks and submodules, tool-discovery names (`package.json`, `tsconfig*.json`, `action.yml`) and
-  shebang-led files. The 22 accepted SCA-011 helper sources are FIDELITY exceptions: they must stay at
-  their exact paths with their exact accepted SHA256 and mode 100644. That is integrity only; the guard
-  forbids executing them exactly as it forbids executing anything else in `execution/`;
+  shebang-led files. There are no exceptions;
 - outside `execution/`: Python imports of an `execution` package, and an execution path (a literal,
   an f-string, a constant concatenation, or a component-built `Path(...) / "execution" / ...`, followed
   through assignments, containers, same-file calls/returns and module-level names imported or
@@ -40,7 +38,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -54,33 +51,6 @@ DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha25
 DISCOVERY_NAMES = {"package.json", "package-lock.json", "deno.json", "action.yml", "action.yaml",
                    "pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py"}
 GITATTRIBUTES_ALLOWED = re.compile(r"^-?(whitespace(=[\w,-]+)?|text(=auto)?|eol=(lf|crlf)|binary|linguist-[\w-]+(=\w+)?)$")
-
-SCA011 = "execution/_ScopeChange/SCA-011_2026-09-22_OWNERSHIP/"
-# Accepted historical SCA-011 helper sources (ACCEPTED_MANIFEST.csv). Fidelity evidence only: never run.
-FIDELITY = {SCA011 + path: digest for path, digest in {
-    "application/carriers/apply_carriers.py": "2e69a2a95bd37cf140f2a30eeaff7cafb3e1c25335ac160117ed41b1986fc0f9",
-    "application/carriers/validate_controls.py": "38880f8d97eab8f51cae57c4fc3a4f38d8a5a97dacafe3016c17d35fcfd88603",
-    "application/dependencies/apply_dependencies.py": "0d735cd3490c7948bf161cf7d85426b690c85d822c14593ed3ce55f871635c17",
-    "application/dependencies/backcheck_local_sources.py": "27c489966c9d74b68139454b51f9d3181c00e02a0b9e3158c43664cae6fdfa29",
-    "application/dependencies/repair_metadata.py": "0c27d18ba6a23198b3c7035de15297dd8e0d6fb45962b7017db7c681a4c7c556",
-    "application/dependencies/validate_repaired.py": "bf2504c486bc88df9512bcbedf255926f4682f3cfbccfbba9fab7b337c36a30c",
-    "application/dependencies/validate_staged.py": "d7a25b2b1f1866d91535f3047b86adafd945789c99c34e3f34ce67683e5f8923",
-    "application/freeze_applied.py": "2d7d9f508a6e2105ad1a839a0e057ea65851ba8fcdb48d3c1460c79ed7035140",
-    "application/postchange_audit/assemble_report.py": "cd8f33dcc032cc6c6154ccf131af05c3ad509624cfecd60729ff8c453d56237c",
-    "application/postchange_audit/audit_poststate.py": "27bd7086a5f59adaf9602dd718734d2c7cfcf504ba4b0da4921d6b4d4c554c68",
-    "application/postchange_audit/initial_exact_application/assemble_report.py": "63c56114404d1e7ccda5e19ec3352e9e0c991593af58569bb6540df237b260b0",
-    "application/postchange_audit/initial_exact_application/audit_poststate.py": "d202a53c018c468b168055f7db13ff16f80a924733e43329daf96ec9278b592b",
-    "application/reconciliation/build_crosswalk.py": "14684d8b78a9040d8c563f66f7399d99e762d8f5adb6f1468ac7f0df8e5c9a4a",
-    "application/review/independent_checks.py": "81b045961eb5d2a3f411378c445c40959ede71c9959bf6911e7e0eb8b683ec0d",
-    "application/verify_application.py": "c73920a20ef2d7db6300bd740b3b4e899b0b578a5035b702e88be80760d61493",
-    "dependencies/build_candidate.py": "a614974085acb520cf45aa3cbff814728f8e12bbb3a427c4972a6e428cd67423",
-    "dependencies/build_local_previews.py": "68614e5156a09894e5a218cea7da8597cd8ac63b422a378bc2dd7617d237df5e",
-    "dependencies/validate_candidate.py": "403ab94263c969bd1d308ba5a677e5b674cf803a690f7bdd3aebfc3ca70702cc",
-    "evidence/build_review_package.py": "cc074a4153fd7c395b6627de943c887f88015c5078db99f4989002fd7a19206e",
-    "evidence/prechange_audit/audit_baseline.py": "b3191acf0e83f114c9cd13b5b5e44679eeb2cb011db0596a419cd95bfce8a691",
-    "evidence/validate_all_sows.py": "c6f9ccfbd8789e0fbc49e095989455f35f4f4117ff46c3305ba772105a92e68d",
-    "interfaces/check_drafts.py": "99424ddf09ca6ded671091ac0ffed11d4f641c20b0cffe3517770791b36f7796",
-}.items()}
 
 # Maintained document readers: they read (never run) declarative specifications and run on the
 # documentation route or in the repository checks, which carry execution/.
@@ -898,8 +868,8 @@ def blobs(root: Path, oids: list[str]) -> dict[str, bytes]:
     return out
 
 
-def execution_findings(entries, contents, fidelity) -> list[tuple[str, str, int, str]]:
-    found, present = [], set()
+def execution_findings(entries, contents) -> list[tuple[str, str, int, str]]:
+    found = []
     for mode, oid, path in entries:
         if not declarative(path):
             continue
@@ -908,11 +878,6 @@ def execution_findings(entries, contents, fidelity) -> list[tuple[str, str, int,
             found.append(("tree", path, 0, f"mode {mode} (executable, link or submodule) in execution/"))
             continue
         data = contents[oid]
-        if path in fidelity:
-            present.add(path)
-            if hashlib.sha256(data).hexdigest() != fidelity[path]:
-                found.append(("tree", path, 0, "accepted SCA-011 helper bytes changed"))
-            continue
         if name in DISCOVERY_NAMES or name.startswith("tsconfig") or name.endswith(".pth"):
             found.append(("tree", path, 0, "tool-discovery file in execution/"))
         elif name == ".gitattributes":
@@ -929,20 +894,17 @@ def execution_findings(entries, contents, fidelity) -> list[tuple[str, str, int,
                 data.decode("utf-8")
             except UnicodeDecodeError:
                 found.append(("tree", path, 0, "not UTF-8 text"))
-    for path in sorted(set(fidelity) - present):
-        found.append(("tree", path, 0, "accepted SCA-011 helper missing or not a regular 100644 file"))
     return found
 
 
-def check(root: Path = ROOT, fidelity: dict[str, str] = FIDELITY,
-          classified: dict[str, str] = CLASSIFIED) -> list[tuple[str, str, int, str]]:
+def check(root: Path = ROOT, classified: dict[str, str] = CLASSIFIED) -> list[tuple[str, str, int, str]]:
     entries = tracked(root)
     # Read headers regardless of suffix: a regular non-executable file may still be
     # invoked by an interpreter. Only executable/shebang sources are analyzed below;
     # other unknown formats remain data rather than acquiring executable exemptions.
     wanted = [oid for mode, oid, path in entries if mode != "160000"]
     contents = blobs(root, sorted(set(wanted)))
-    found = execution_findings(entries, contents, fidelity)
+    found = execution_findings(entries, contents)
     tops = frozenset(path.split("/")[1] for _, _, path in entries if declarative(path) and path.count("/") >= 1)
     python = {}
     for mode, oid, path in entries:
@@ -1015,7 +977,7 @@ def main() -> int:
     found = check(args.root.resolve())
     for kind, path, line, message in found:
         print(f"{path}:{line}: [{kind}] {message}")
-    print(f"execution boundary: {len(found)} finding(s); {len(FIDELITY)} fidelity-only exceptions hash-checked")
+    print(f"execution boundary: {len(found)} finding(s)")
     return 1 if found else 0
 
 

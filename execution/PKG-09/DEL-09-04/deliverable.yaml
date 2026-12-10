@@ -4,6 +4,7 @@ code_paths:
   - product/crates/pcf-import/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-04/**
 needs:
   - from: DEL-05-01
     condition: >-
@@ -119,13 +120,14 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files added under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file imports
-      an invented PCF file through the panel and carries the model to a solve
-      (AC-015, AC-016, VER-016), and reads the statement where the import is
-      offered (AC-013, VER-013); real-window steps and the scripted client
-      run VER-008, VER-011, VER-015 and VER-018.
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-04/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file imports an invented PCF file through the panel and
+      carries the model to a solve (AC-015, AC-016, VER-016), and reads the
+      statement where the import is offered (AC-013, VER-013); real-window
+      steps and the scripted client run VER-008, VER-011, VER-015 and VER-018.
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting invented protected

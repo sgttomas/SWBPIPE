@@ -3,6 +3,7 @@ name: No second copy of the core in the window
 code_paths:
   - product/app/**
   - product/crates/operations/**
+  - product/checks/real-window/steps/DEL-10-09/**
 needs:
   - from: DEL-10-01
     condition: >-
@@ -37,12 +38,11 @@ needs:
       each file of `core/model_operations/operation_applier/` at `a47e75ffc9`
       moved with its history or left unchanged, with library apply present
       only as departure D-7 (DEL-05-02: AC-009, AC-010). This scope's REQ-006
-      locates in that engine the code of three answers: the document check
-      (`document_validator`), the number display (`display_number_text`) and
-      the derived shear modulus (`derived_shear_modulus_pa`, in
-      `library_apply.rs`). Each of those native answers is computed by that
-      moved code and by nothing else in the product (this piece's REQ-006,
-      AC-003, AC-004, AC-006, VER-007).
+      locates in that engine the code of two answers: the number display
+      (`display_number_text`) and the derived shear modulus
+      (`derived_shear_modulus_pa`, in `library_apply.rs`). Each of those
+      native answers is computed by that moved code and by nothing else in the
+      product (this piece's REQ-006, AC-003, AC-006, VER-004, VER-007).
   - from: DEL-05-01
     condition: >-
       Canonical JSON and hashing (account row P-24, adapted by DEL-05-01,
@@ -52,6 +52,22 @@ needs:
       The model hash the window asks for is computed natively by that moved
       code and by nothing else in the product (this piece's REQ-006, AC-003,
       AC-006, VER-007).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator, the earlier operation engine's document
+      validator (`document_validator::validation_report`,
+      `document_validator.rs:230` at `a47e75ffc9`), placed by DEL-05-01 in the
+      model's records (MOD-02), every opening and every change calling it
+      (`Deliverables.csv`, DEL-05-01; section 15, Allocation, DEL-05-01:
+      "defines IF-02 (with the records' validator, moved from the operation
+      engine)"; section 13, MOD-02 built from "P-22 (its document validator)";
+      section 16, DEL-05-01's check: "the records' validator refuses a
+      malformed document on opening and a change whose result it finds
+      malformed"). The document check the window asks for is computed natively
+      by that moved code and by nothing else in the product (this piece's
+      CLM-004, REQ-006, AC-004, AC-006, VER-005, VER-007). DEL-05-01's scope
+      was written before the decomposition's follow-up and names no criterion
+      for the validator; to be tested when that scope is reconciled.
   - from: DEL-03-01
     condition: >-
       Case solving moved into the new structure with its history, unchanged,
@@ -86,10 +102,13 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check (DEL-01-04: AC-001,
-      AC-002, AC-004). This piece's real-window step is run by it (this
-      piece's OUT-004, AC-010, VER-012). It does not stop this piece starting;
-      it stops AC-010.
+      application as built and in the change check (DEL-01-04: AC-001, AC-002,
+      AC-004). This piece's real-window step, in its own folder
+      `product/checks/real-window/steps/DEL-10-09/` (OUT-004), is run by it
+      (this piece's AC-010, VER-012). It does not stop this piece starting; it
+      stops AC-010. DEL-01-04's criteria have the runner run a step file added
+      "under `steps/`" (its AC-002) and do not say that it runs the step files
+      kept in a piece's own folder below it.
   - from: DEL-01-01
     condition: >-
       The hosted check `harness`, building every build unit of the new

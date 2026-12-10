@@ -67,6 +67,13 @@ def real_graph():
     return declared_index(project, manifests), ci.cargo_dependencies(project, manifests)
 
 
+def tracked_paths(root):
+    """Every path Git tracks under root, whole. NUL-delimited: a tracked path may hold spaces, and a whitespace
+    split would cut it into pieces that are not paths."""
+    listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
+    return [path for path in listed.split('\0') if path]
+
+
 @cache
 def real_artifact_derivation():
     """The artifact-reader derivation of the real profile's declaration on this snapshot: (readers, inputs, result)."""
@@ -1378,11 +1385,24 @@ class ReachabilitySafetyTests(unittest.TestCase):
             ROOT, ci.readiness.discover_cargo_manifests(ROOT), readers, inputs)
         self.assertEqual(producers, fresh_producers)
         self.assertEqual(missing, fresh_missing)
-        # NUL-delimited: tracked paths may hold spaces, and a whitespace split would skip them.
-        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
-        tracked = [path for path in listed.split('\0') if path]
-        self.assertTrue(any(' ' in path for path in tracked), 'expected at least one tracked path with a space')
-        self.assertEqual([resource_crates(p) for p in tracked], [fresh_resources(p) for p in tracked])
+        # The listing keeps a tracked path with spaces whole, whether or not this tree holds one.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', 'init', '-q', tmp], check=True)
+            planted = 'has space/planted table.json'
+            Path(tmp, 'has space').mkdir()
+            Path(tmp, planted).write_text('{}\n')
+            subprocess.run(['git', '-C', tmp, 'add', '--', planted], check=True)
+            self.assertEqual(tracked_paths(tmp), [planted], 'the tracked-path listing cuts a path with spaces')
+        tracked = tracked_paths(ROOT)
+        # Tracked paths need not hold a space, so each also gets a spaced sibling under the same directory.
+        spaced = [f'{path.rpartition("/")[0]}/with space/{path.rpartition("/")[2]}' for path in tracked if '/' in path]
+        self.assertTrue(any(resource_crates(p) for p in spaced), 'expected a spaced path under a resource root')
+        answers = [(p, resource_crates(p), fresh_resources(p)) for p in tracked + spaced]
+        differing = [answer for answer in answers if answer[1] != answer[2]]
+        if differing:
+            path, reused, fresh = differing[0]
+            self.fail(f'the reused and fresh derivations differ on {len(differing)} path(s), first {path!r}: '
+                      f'{sorted(map(str, reused))} against {sorted(map(str, fresh))}')
         # Inside the snapshot helper, another declaration or another root is derived afresh.
         with real_snapshot():
             manifests = ci.readiness.discover_cargo_manifests(ROOT)

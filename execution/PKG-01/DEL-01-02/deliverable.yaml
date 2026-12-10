@@ -75,8 +75,9 @@ needs:
       of the parts that depend on it. PRD/CON-04 asks for "the tests it
       bears on" and section 16 says "that part's tests and not others";
       the accepted decomposition does not yet say which holds (this
-      scope's TBD-001, which states the answer decided and not yet
-      merged). Until it is there, the part of REQ-002 and AC-002 that
+      scope's TBD-001, which states the answer the next follow-up to the
+      decomposition proposes; it holds once the owner approves it and it
+      merges). Until it is there, the part of REQ-002 and AC-002 that
       concerns the tests of dependent parts cannot be examined and is not
       passed.
     gating: false

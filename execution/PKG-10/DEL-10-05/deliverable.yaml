@@ -2,6 +2,7 @@ id: DEL-10-05
 name: Cases and loads in the window
 code_paths:
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-05/**
 needs:
   - from: DEL-10-06
     condition: >-
@@ -23,17 +24,40 @@ needs:
       form's own state (this piece's REQ-013, AC-001 to AC-012).
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, holding every field section 15 lists for
-      DEL-05-01 that these forms enter: operating conditions, the loads of
+      IF-02, the model's records, holding every field these forms enter: those
+      section 15 lists for DEL-05-01 (operating conditions, the loads of
       PRD/REQ-010, a load case with no field fixing it to a kind, combination
-      factors and kinds, envelopes and categories, per-case support
-      behaviour, a case marked for snubbers and the loads a snubber resists;
-      every quantity with its unit; and a default held as a default,
-      distinguishable from an entered value, acting as designed among them
-      (DEL-05-01: AC-002, AC-006, AC-008, AC-018). The forms enter these
-      fields and add none, and VER-009 takes its population of defaulted
+      factors and kinds, envelopes and categories, per-case support behaviour,
+      a case marked for snubbers and the loads a snubber resists); a
+      hydrostatic test case with its own pressure and the operating condition
+      whose contents it selects (PRD/REQ-012; this piece's REQ-003, from
+      account row P-09d); every quantity with its unit; and a default held as
+      a default, distinguishable from an entered value, acting as designed
+      among them (DEL-05-01: AC-002, AC-006, AC-008, AC-018). The forms enter
+      these fields and add none (this piece's CLM-003 gives the fields of the
+      records to DEL-05-01), and VER-009 takes its population of defaulted
       fields from the definition (this piece's REQ-001 to REQ-012, AC-001 to
-      AC-011, VER-009).
+      AC-011, VER-002, VER-009). No criterion of DEL-05-01 names the test
+      case's own pressure or its selected condition; its AC-002, whose
+      inventory of fields is built from the requirements of `docs/PRD.md` §4,
+      PRD/REQ-012 among them, is the nearest.
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included").
+      VER-010 reads the model whole before and after an entry and sets apart,
+      among the fields that differ, the origin held with each value the step
+      entered, so the check needs the origin known as such in the records
+      (this piece's CLM-003, AC-010, VER-010). DEL-05-01's scope was written
+      before the decomposition's follow-up and still states as undecided
+      whether the origin is a field of the records (its REQ-002); its AC-002,
+      whose inventory of fields is built from section 15's MOD-02 list, which
+      now names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly with nothing asking
@@ -64,9 +88,12 @@ needs:
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built and in the change check, and its scripted client
-      (DEL-01-04: AC-001 to AC-004). This piece's step files are run by it,
-      and the model is read through IF-22's view or the scripted client
-      (this piece's OUT-002, VER-001 to VER-012).
+      (DEL-01-04: AC-001 to AC-004). This piece's step files, in its own
+      folder `product/checks/real-window/steps/DEL-10-05/`, are run by it, and
+      the model is read through IF-22's view or the scripted client (this
+      piece's OUT-002, VER-001 to VER-012). DEL-01-04's criteria have the
+      runner run a step file added "under `steps/`" (its AC-002) and do not
+      say that it runs the step files kept in a piece's own folder below it.
   - from: unknown
     gating: false
     condition: >-

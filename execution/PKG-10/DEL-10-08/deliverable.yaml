@@ -4,6 +4,7 @@ code_paths:
   - product/app/**
   - product/window/tables/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-08/**
 needs:
   - from: DEL-10-09
     condition: >-
@@ -52,6 +53,20 @@ needs:
       is one step (DEL-05-03: AC-001, AC-003, AC-005). Each commit from a
       surface this piece carries gains one step there, undone and redone
       through IF-09 (this piece's REQ-004, AC-004, VER-005).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo offered in the one capability list (IF-29), to the person
+      as to the assistant (`Deliverables.csv`, DEL-05-03; section 15,
+      Allocation, DEL-05-03: "MOD-19 adds (through IF-29)"; section 16,
+      DEL-05-03's check: "undo and redo offered in the one capability list and
+      used by the scripted client"). The window's undo and redo commands are
+      served from that list, and from the window the person undoes and redoes,
+      each as one step, a change made through a surface this piece carries and
+      one the assistant made through the tool path (this piece's CLM-001,
+      CLM-003, REQ-005, AC-005, VER-007). DEL-05-03's scope was written before
+      the decomposition's follow-up and still states this addition as open
+      (its TBD-001), so no criterion of it yet makes this true; to be tested
+      when that scope is reconciled.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel needs no change
@@ -93,9 +108,12 @@ needs:
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built and in the change check, and its scripted client,
       which calls SWBPIPE's tools with no harness and no provider key
-      (DEL-01-04: AC-001 to AC-004). This piece's step files are run by it
-      (this piece's OUT-004, VER-001, VER-002, VER-004, VER-005, VER-007,
-      VER-008, VER-010, VER-011).
+      (DEL-01-04: AC-001 to AC-004). This piece's step files, in its own
+      folder `product/checks/real-window/steps/DEL-10-08/` (OUT-004, AC-013),
+      are run by it (VER-001, VER-002, VER-004, VER-005, VER-007, VER-008,
+      VER-010, VER-011). DEL-01-04's criteria have the runner run a step file
+      added "under `steps/`" (its AC-002) and do not say that it runs the step
+      files kept in a piece's own folder below it.
   - from: DEL-02-01
     gating: false
     when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
@@ -115,20 +133,14 @@ needs:
     condition: >-
       The carried reference packages and benchmark models in
       `product/reference/`, with the package runner that runs each by its own
-      entry point and compares it with its expected values by the criterion
-      its set states (DEL-02-02: AC-005, AC-006, AC-007). The carried
-      expected values runnable when the work lands still hold after it, the
-      set fixed before the change (this piece's REQ-011, AC-012, VER-014).
-  - from: unknown
-    gating: false
-    condition: >-
-      Adding undo and redo to the one capability list (IF-29), so that the
-      window's undo and redo commands, served from that list, can be called.
-      Section 15 gives this addition to no piece of work (this scope's
-      TBD-001; DEL-05-03's TBD-001 and DEL-10-01's TBD-001 state the same).
-      It does not stop this piece starting. It stops REQ-005, AC-005 and
-      VER-007, which cannot be examined and are not passed meanwhile; AC-004
-      is examined through IF-09.
+      entry point and compares it with its expected values (DEL-02-02: AC-005,
+      AC-006, AC-007). The carried expected values runnable when the work
+      lands still agree with their solved results by PRD/CON-02's rule as
+      `docs/PRD.md` states it, the set fixed before the change (this piece's
+      REQ-011, AC-012, VER-014). DEL-02-02's AC-007 still compares "by its
+      criterion, as its reference set states it", as written before PRD/CON-02
+      stated its rule, so no criterion of DEL-02-02 yet makes the comparison
+      by that rule true.
   - from: unknown
     gating: false
     condition: >-

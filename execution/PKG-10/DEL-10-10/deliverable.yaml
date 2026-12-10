@@ -2,15 +2,16 @@ id: DEL-10-10
 name: Entering a load case and a point load
 code_paths:
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-10/**
 needs:
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell, added in files of its own (section 14; DEL-10-06:
-      AC-002, AC-003). The entry is added through it, and every file the work
-      adds is under `product/window/shell/` or its step file, with no
-      existing file of the shell changed (this piece's REQ-005, AC-005,
-      VER-004).
+      to the shell, added in files of its own (section 14; DEL-10-06: AC-002,
+      AC-003). The entry is added through it, and every file the work adds is
+      under `product/window/shell/` or is one of its step files under
+      `product/checks/real-window/steps/DEL-10-10/`, with no existing file of
+      the shell changed (this piece's REQ-005, AC-005, VER-004).
   - from: DEL-10-01
     condition: >-
       The one capability list (IF-29), on which each operation of IF-08 is
@@ -44,6 +45,24 @@ needs:
       a record field with no field of the entry failing by name; and VER-003
       leaves each such field untouched in turn (this piece's REQ-002,
       REQ-003, REQ-004, AC-001 to AC-004, VER-001, VER-002, VER-003).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included").
+      This scope counts it among what is not a value the person enters, and
+      AC-001, AC-002, VER-001 and VER-002 set apart, among the fields of each
+      new case and point-load record, its identity and the origin held with
+      each value, so the checks need the origin known as such in the records
+      (this piece's AC-001, AC-002, VER-001, VER-002). DEL-05-01's scope was
+      written before the decomposition's follow-up and still states as
+      undecided whether the origin is a field of the records (its REQ-002);
+      its AC-002, whose inventory of fields is built from section 15's MOD-02
+      list, which now names it, and its AC-003, every field of every record
+      kind round-tripping, are the nearest criteria; to be tested again when
+      that scope is reconciled.
   - from: DEL-10-09
     gating: false
     condition: >-
@@ -57,7 +76,10 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, on macOS, in the change check, reporting each
-      step run and passed (DEL-01-04: AC-001, AC-002, AC-004). This piece's
-      step file is run by it (this piece's REQ-006, AC-007, VER-001 to
-      VER-003, VER-005).
+      application as built, on macOS, in the change check, reporting each step
+      run and passed (DEL-01-04: AC-001, AC-002, AC-004). This piece's step
+      files, in its own folder `product/checks/real-window/steps/DEL-10-10/`,
+      are run by it (this piece's REQ-006, AC-007, VER-001 to VER-003,
+      VER-005). DEL-01-04's criteria have the runner run a step file added
+      "under `steps/`" (its AC-002) and do not say that it runs the step files
+      kept in a piece's own folder below it.

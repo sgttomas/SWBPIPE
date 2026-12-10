@@ -5,6 +5,7 @@ code_paths:
   - product/crates/operations/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-06-03/**
 needs:
   - from: DEL-10-09
     condition: >-
@@ -107,11 +108,16 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file opens a
-      test library in the real window and applies a record (AC-008, VER-006);
-      the scripted client makes the assistant's calls of AC-007 (VER-005).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-06-03/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file opens a test library in the real window and applies a
+      record (AC-008, VER-006), and, once DEL-06-01 has landed, applies
+      records from two library files through the panel, saves the project,
+      moves its file, quits and restarts SWBPIPE and opens the moved file
+      (AC-014, VER-013); the scripted client makes the assistant's calls of
+      AC-007 (VER-005).
   - from: DEL-01-03
     condition: >-
       The build-order check, which reads the recorded departures from section
@@ -129,3 +135,22 @@ needs:
       this piece's change beside the reviewer's reading that every library
       file in the product and its tests holds invented values only (REQ-012,
       AC-012, VER-010).
+  - from: DEL-06-01
+    condition: >-
+      IF-15 as DEL-06-01 changes it to the project file: one file holding, for
+      each value taken from a library, which library file and which version of
+      it the value came from, kept in the file by the route by which it is
+      applied, so that a project saved, moved and opened again shows each such
+      value's file name and version (DEL-06-01: REQ-002, AC-020). This piece's
+      real-route check rests on it: records from two library files, or two
+      versions of one, are applied through the library panel, the project is
+      saved, moved, SWBPIPE quit and started again and the moved project
+      opened, and each value's source, file name and version are read
+      (REQ-004, AC-014, VER-013). It does not stop this piece starting; AC-014
+      cannot be examined until the project file exists at the head and is not
+      passed meanwhile (this scope's CLM-004). DEL-06-01's AC-020 in turn
+      cannot be examined until this piece has landed; that reliance is stated
+      in DEL-06-01's scope (its CLM-003 and AC-020) and declared as a need
+      here only, so that the two pieces form no cycle.
+    when: Examining AC-014.
+    gating: false
