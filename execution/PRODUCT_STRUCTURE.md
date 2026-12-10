@@ -52,7 +52,7 @@ several trust boundaries, so a shorter form would hide what matters.
 | MOD-13 | Hanger sizing | Sizes spring hangers from named cases and criteria, places a selection, checks it in place, and gives the schedule. | The sizing procedure | PKG-03 | MOD-01, MOD-02, MOD-04, MOD-07, MOD-09, MOD-11 | native | yes | P-18 | accepted |
 | MOD-14 | Project store | Keeps the model file, then the project file: states, recorded solves, exports, imported results; recovery and backups beside it. | Where and how a project is stored (OQ-5) | PKG-06 | MOD-02, MOD-04, MOD-09 | native | yes | P-26b, P-26c, P-27, P-28, P-29a | accepted |
 | MOD-15 | CAEPIPE exchange | Writes and reads CAEPIPE 15.10 model files, and reads CAEPIPE's printed results for the side-by-side. | CAEPIPE's formats | PKG-09 | MOD-01, MOD-02, MOD-04, MOD-09 | native | yes | P-41a, P-42; P-43a (written again) | accepted |
-| MOD-16 | PCF import | Reads a line's layout from a PCF file. | The PCF format (OQ-6) | PKG-09 | MOD-01, MOD-02, MOD-09 | native | yes | none (new) | accepted |
+| MOD-16 | PCF import | Reads the layout of a line, or of several, from PCF files. | The PCF format, read from its facts (REQ-066) | PKG-09 | MOD-01, MOD-02, MOD-09 | native | yes | none (new) | accepted |
 | MOD-17 | Report | Composes the report the person chooses, including the hanger schedule and rule outcomes, and writes it as a PDF. | Report content and the PDF writer | PKG-07 | MOD-01, MOD-02, MOD-04, MOD-08, MOD-12, MOD-13, MOD-14 | native | no | P-38a, P-38d; P-38b (written again) | accepted |
 | MOD-18 | Solve process | Runs case solving in its own process, bound to one revision of the model, within a memory grant. | The protocol between the application and the solve process | PKG-10 | MOD-07 | solve process | no | P-47 (solve worker) | accepted |
 | MOD-19 | Application core | Holds the open model, its history and results; declares every capability once; serves the window; makes every file act the person asks for; lets nothing leave the application but the provider connection. | The boundary between window and native side | PKG-10 | MOD-01, MOD-02, MOD-04, MOD-05, MOD-07 to MOD-18 | native | yes | P-47, P-28c | accepted |
@@ -187,7 +187,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-15 | MOD-14 | stored format | The model file, then the project file (DEL-06-01 changes it to the project file) | Reopens to the same model and results; holds what REQ-080 says | DEL-06-04 | free; versioned from the first release | accepted |
 | IF-16 | MOD-15 | stored format | CAEPIPE 15.10 model batch file, written and read | Follows CAEPIPE 15.10; what cannot be carried is listed by name | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
 | IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
-| IF-18 | MOD-16 | stored format | PCF file, read | What cannot be brought in is listed by name; no nominal size becomes a dimension | TBD (OQ-6) | in step | accepted |
+| IF-18 | MOD-16 | stored format | PCF file, read | Reads what REQ-066 names: the geometry, ends' nominal sizes as labels, supports and ends, four values marked as from the file, every other attribute kept unchanged; what is not brought in is listed by name; no nominal size becomes a dimension and nothing is put in place of a missing value | DEL-09-04 | in step | accepted |
 | IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
 | IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; a read-only view of the model for each revision; pages and arrays; solve progress and outcomes; the assistant's session and changes | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current | DEL-10-01 | free | accepted |
 | IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts declared for the person only | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
@@ -261,7 +261,7 @@ code land in none.
 | DEL-09-01 | MOD-15 adds; MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-02 | MOD-15 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-03 | MOD-15 changes; MOD-04 adds (through IF-05); MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-09-04 | MOD-16 adds; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-09-04 | MOD-16 adds, defines IF-18; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-10-01 | MOD-19 adds, defines IF-22, IF-29; MOD-18 adds, defines IF-23 |
 | DEL-10-02 | MOD-24 adds |
 | DEL-10-03 | MOD-23 adds |
