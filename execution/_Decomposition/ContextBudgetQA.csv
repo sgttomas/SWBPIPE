@@ -26,11 +26,11 @@ DEL-03-13,PKG-03,L,Medium,Keep as one; examined by its own check,"Imposed suppor
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
 DEL-04-02,PKG-04,M,Low,None,
 DEL-04-03,PKG-04,M,Low,None,
-DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the definition every other part reads, examined by round trip and identical results."
+DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the definition every other part reads, with its generated projections and the one validator of what a valid model is (moved from the operation engine, DL-49), all within the records part; examined by round trip, the validator's own tests and identical results."
 DEL-05-02,PKG-05,L,Medium,Keep as one; examined by its own check,Moves the operation engine and separates the person's batches from the approval queue CON-10 leaves.
 DEL-05-03,PKG-05,M,Low,None,
 DEL-05-04,PKG-05,M,Low,None,
-DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers model checks now spread over the mechanics adapter and the operation engine into one part, and adds seven checks; one decision, what is checked."
+DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers into one part the model checks in case solving that only warn or inform, gives the on-demand reading the operation engine gave, extends the solver's admission check to REQ-066's two items that prevent a solve, and adds seven checks with REQ-066's finding; one decision, what is checked."
 DEL-06-01,PKG-06,L,Medium,Keep as one; examined by its own check,"Writes the project file again around the carried relationship of states and solves; one decision, how a project is stored."
 DEL-06-02,PKG-06,M,Low,None,
 DEL-06-03,PKG-06,M,Low,None,
@@ -43,7 +43,7 @@ DEL-08-02,PKG-08,M,Low,None,
 DEL-09-01,PKG-09,L,Medium,Keep as one; examined by its own check,Broadens the carried MBF engine from a few record kinds to everything the format can hold.
 DEL-09-02,PKG-09,M,Low,None,
 DEL-09-03,PKG-09,M,Low,None,
-DEL-09-04,PKG-09,L,Medium,Keep as one; examined by its own check,"Resized from M when REQ-066 was rewritten (DL-48): reader, classification, joining, values and units, kept attributes, listing and the small-bore filter on one parsed file; the split was considered and not taken."
+DEL-09-04,PKG-09,L,Medium,Keep as one; examined by its own check,"Several components in one part (MOD-16): reader, classification, joining, values and units, kept attributes, listing and the small-bore filter. Kept whole because the filter and the joining act on one parsed file and cannot be checked apart; splitting off the person's choices at import was considered and not taken for that reason (DL-48); the two operations that classify an imported component and define an imported support are small and act on the import's own records (DL-49)."
 DEL-10-01,PKG-10,L,Medium,Keep as one; examined by its own check,Moves the holding of the model from the window to the native side and declares capabilities once.
 DEL-10-02,PKG-10,M,Low,None,
 DEL-10-03,PKG-10,L,Medium,Keep as one; examined by its own check,Carries the view and writes the fitting and support symbols again.
