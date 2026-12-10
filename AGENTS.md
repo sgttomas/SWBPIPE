@@ -71,18 +71,22 @@ and whoever integrates the affected work.
 No agent approves its own work. Every pull request is reviewed before it
 merges; the only exception is the one the project's verification rules state
 for ordinary within-boundary code pull requests under an owner-accepted gate.
-The owner's steering says how many reviewers. Each review uses a fresh agent
-that did not write the work, examines the artifacts and what governs them
-directly and not the author's account, builds and runs the code where
-practical, and says what it read and what it did not. A blocking finding is a
+The owner's steering says how many reviewers. A review has two rounds, and its
+reviewers are kept across them, each in a thread of its own. Each reviewer
+starts as a fresh agent that did not write the work, examines the artifacts
+and what governs them directly and not the author's account, builds and runs
+the code where practical, and says what it read and what it did not. A
+blocking finding is a
 failing check, a reproduction (or trial-by-use miss), or a named written
 acceptance criterion or contract requirement that is unmet; anything else is a
-note the integrator may drop, and a reproduced defect lands as a check. One
-round is normal. When blocking findings require repair, at most one second
-check runs, by a fresh agent given the findings and the repair, and re-runs
-only what failed, including any landed defect check. Stop at two rounds: the integrator then
-decides what is unresolved within its authority, and that waives no required
-check or reserved choice. For an instruction or workflow change that claims
+note the integrator may drop, and a reproduced defect lands as a check. The
+first round examines the work, and is the only round when it finds nothing
+blocking. When blocking findings require repair, the second round goes to the
+same reviewers, each given every finding and the repair: it verifies that
+what the first round found is properly and completely repaired, and re-runs
+only what failed, including any landed defect check. Stop at two rounds: the
+integrator then decides what is unresolved within its authority, and that
+waives no required check or reserved choice. For an instruction or workflow change that claims
 agents will act differently, normal evidence by use is a blind trial alongside
 review, commissioned by the author or reviewer: a fresh agent tries it on a
 representative case without the author's conclusions. Removing redundant text
