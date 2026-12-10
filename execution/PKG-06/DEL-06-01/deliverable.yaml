@@ -153,3 +153,15 @@ needs:
       does not stop this piece starting, and AC-018 does not examine that
       location meanwhile. It stops the part of REQ-014 that concerns that
       location.
+  - from: DEL-10-01
+    condition: >-
+      The application's memory grant: the memory pool the application
+      core holds, from which an act that reads or writes stored results
+      takes what it will use before it starts (DEL-10-01; the account's
+      row P-47; written from the decomposition's words, its scope not yet
+      being authored). This piece's store takes its grant from it for
+      opening a project, reading its history and reading results
+      (REQ-005, AC-007, VER-007). The project store's "Depends on" entry
+      does not name the application core, and the sources do not say how
+      the store receives its grant; this scope requires the behaviour and
+      names no mechanism.

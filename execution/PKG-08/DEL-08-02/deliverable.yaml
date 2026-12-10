@@ -90,3 +90,16 @@ needs:
       starting. It stops REQ-008, AC-008 and AC-009 with their checks VER-010
       and VER-011, and the real-window part of AC-005 (VER-005), which are not
       passed meanwhile.
+  - from: DEL-08-01
+    condition: >-
+      The rule language and its evaluation (IF-12), which DEL-08-01
+      defines: an expression evaluated on results and on the data a pack
+      names, reading only those and changing nothing, with each outcome
+      within or exceeding (DEL-08-01). This piece's criteria that
+      evaluate a rule pack rest on it (AC-002 to AC-005, AC-008 and
+      AC-009). Section 15 gives no order between the two pieces inside
+      the rules part, and DEL-08-01's scope says three things it carries
+      reach for code this piece carries; that reach is stated in both
+      scopes and declared in neither as a need, so that no order is
+      invented in either direction. It does not stop this piece starting.
+    gating: false

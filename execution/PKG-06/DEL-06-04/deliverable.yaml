@@ -69,3 +69,14 @@ needs:
       TBD-001; DEL-06-01's scope states it as its TBD-003). It does not stop
       this piece starting, nor AC-009, which is about the native half. It
       stops the part of REQ-008 that concerns that location.
+  - from: unknown
+    condition: >-
+      A decision on whether the model file holds results, and so whether
+      the comparison with the earlier version's recorded results travels
+      through it. The model file's published entry says it reopens "to
+      the same model and results"; this piece's check asks only for a
+      model round trip, and saving and reading results is tied to the
+      project file. The accepted decomposition does not settle it (this
+      scope's TBD-003); the owner decides, through Agent 0. Until then
+      AC-011 and VER-011 are neither carried nor waived.
+    gating: false
