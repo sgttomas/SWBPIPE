@@ -80,3 +80,18 @@ needs:
       piece starting; it stops REQ-008's condition on the confirmation,
       AC-009 and VER-009, and so the move of the 34 documents (AC-008).
     gating: false
+  - from: DEL-03-01
+    condition: >-
+      The solver's parts and the command-line runner in the new structure,
+      moved with their history (DEL-03-01; this scope's CLM-003). This
+      piece's package runs are made against those parts: each carried
+      package and benchmark run by its entry point and compared with its
+      expected values by the criterion its set states (REQ-007, AC-007,
+      VER-007). It does not stop this piece starting, which moves the
+      packages and generates their models first; it stops AC-007, which
+      cannot be examined until those parts are moved and is not passed
+      meanwhile. This piece is in phase 1 and DEL-03-01 in phase 2; the
+      sources do not say whether this piece lands after that move or
+      whether the runs are first made by DEL-03-01 (this scope, "Not
+      settled").
+    gating: false

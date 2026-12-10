@@ -22,6 +22,17 @@ needs:
       scope requires it to be read.
     when: When the expected values of subject (d) are written.
     gating: false
+  - from: DEL-01-02
+    condition: >-
+      The change check's selection of the tests a change bears on
+      (DEL-01-02): a change to the reference data under
+      `product/reference/` runs every test whose outcome it can alter,
+      among them each package's check that its generator reproduces its values and the search of what it reads (this piece's AC-002 and AC-004), and a change the selection holds no kind for runs
+      every test or fails (its CLM-003, AC-003 and AC-004). It does not
+      stop this piece starting; this piece's own checks exist as tests
+      from when it lands, and the selection is what runs them on each
+      later change.
+    gating: false
   - from: unknown
     condition: >-
       Running the expected values of subject (h), support loads in the
