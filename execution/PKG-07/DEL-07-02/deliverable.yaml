@@ -117,16 +117,22 @@ needs:
       case, its support, its component, its axes and its unit, and the end
       state of every support that can change state (DEL-02-01: REQ-005,
       AC-007). On a recorded model with at least two supports and at least
-      three cases, the support table's values for cases, and its greatest and
-      least over cases with what gave each, are compared with those the check
-      forms from the recorded values (REQ-002, AC-003, VER-003).
+      three cases, in which the greatest of different components come from
+      different cases, the support table's values for cases, and its greatest
+      and least over cases with what gave each, are compared with those the
+      check forms from the recorded values (REQ-002, AC-003, VER-003). Where
+      the record holds no such model, the check compares every recorded
+      model with several supports and cases and reports the attributions
+      across different cases as not yet examinable, not passed.
   - from: DEL-02-01
     condition: >-
       The recorded values of forces, moments and support loads, each in the
       set of axes it states (DEL-02-01: REQ-005, AC-007). The values read in
       each set of axes are compared, under PRD/CON-01's test as the PRD states
-      it, with the recorded values that hold that set (REQ-003, AC-007,
-      VER-007).
+      it, with the recorded values that hold that set, and every other value
+      in a member's or support's axes with the recorded model-axes values the
+      check itself carries into those axes from the model's geometry
+      (REQ-003, AC-007, VER-007).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -206,6 +212,26 @@ needs:
       act for no one piece (this scope's TBD-001). It does not stop this piece
       starting. It stops AC-013 for these files, and where REQ-001's sorting,
       filtering and searching of the carried results table lands.
+  - from: DEL-03-03
+    gating: false
+    condition: >-
+      A spring support locked or left out in a case, which solving each case with its own support behaviour first makes possible (DEL-03-03; written from the PRD's and the decomposition's words, its
+      scope not yet being authored). The support table says that state in
+      words in its case, and shows such a support as such and not as one
+      that carried no load (REQ-002, AC-005, VER-005). The sources set no
+      order between the two pieces; it does not stop this piece starting,
+      and until that piece has landed the state is reported as not yet
+      examinable, not passed.
+  - from: DEL-03-06
+    gating: false
+    condition: >-
+      A rest left out of a case because it lifted off in another case, with the other case named (DEL-03-06; written from the PRD's and the decomposition's words, its
+      scope not yet being authored). The support table says that state in
+      words in its case, and shows such a support as such and not as one
+      that carried no load (REQ-002, AC-005, VER-005). The sources set no
+      order between the two pieces; it does not stop this piece starting,
+      and until that piece has landed the state is reported as not yet
+      examinable, not passed.
   - from: unknown
     gating: false
     condition: >-

@@ -110,13 +110,42 @@ needs:
       AC-013). Those of REQ-011's set are held to their expected values after
       passing through the path this piece changes, by the criterion their set
       states (REQ-011, AC-012, VER-010).
+  - from: DEL-05-01
+    condition: >-
+      The definition of every kind of record a model holds (DEL-05-01).
+      This piece's test models hold a record of each kind that definition
+      names, so that recovered work is compared kind by kind and a kind
+      the recovery drops fails by name (AC-001, AC-002, VER-001).
+  - from: DEL-07-01
+    gating: false
+    condition: >-
+      The result reader (IF-04), serving pages of a held result
+      (DEL-07-01). Where recovered work holds results, this piece reads
+      them back through it and compares every result that comes back with
+      the solve made before the crash (VER-009). It does not stop this
+      piece starting; whether recovered work holds results is undecided,
+      and the check has nothing to compare where it holds none.
+  - from: DEL-06-03
+    gating: false
+    condition: >-
+      A value applied from a library file, recorded with its file and
+      version (DEL-06-03). This piece's test models hold a value of each
+      origin the list of operations records, a library value among them,
+      so that recovered work keeps each origin (AC-001, AC-002, VER-001).
+      The sources set no order between the two pieces, both in phase 4,
+      nor between this piece and the pieces that first give a value the
+      other origins (imported, proposed, carried from the row above);
+      until a piece that gives an origin has landed, that origin is not
+      examined and the criterion is not passed for it.
   - from: unknown
     gating: false
     condition: >-
       Making SWBPIPE keep a backup when it writes over a file other than the
       project file (and the model file before it) and the CAEPIPE model file:
-      library files, rule pack files, results tables as CSV, the hanger
-      schedule as a table and the report as a PDF (section 5, S-03). The
+      rule pack files, results tables as CSV, the hanger schedule saved as a
+      table and the report as a PDF, each a file a requirement of the PRD
+      has SWBPIPE write (this scope's REQ-006), and library files if
+      SWBPIPE writes them, which the library scope leaves open. The
       accepted decomposition gives this act to no piece of work:
       `ScopeLedger.csv` gives SOW-167 to DEL-06-02 alone, while section 15
       gives DEL-06-02 no landing in the parts that write those files (this

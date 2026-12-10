@@ -156,3 +156,14 @@ needs:
       one piece (this scope's TBD-003). It does not stop this piece starting.
       It stops the part of REQ-015 that concerns P-37a; AC-016 does not
       examine it meanwhile. AC-013 holds whichever piece moves the files.
+  - from: unknown
+    condition: >-
+      Making combinations and envelopes read how to combine from each
+      kind's declaration, which the entry for adding a kind of result
+      (IF-05), defined by this piece, says must hold, and the check that
+      shows it. The accepted decomposition gives this act to no piece of
+      work (this scope's TBD-005); the owner decides, through Agent 0. It
+      stops the part of REQ-008 that concerns that promise: AC-008 and
+      VER-008 examine that each declaration states how its kind combines,
+      not that anything reads it.
+    gating: false
