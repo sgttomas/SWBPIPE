@@ -104,9 +104,10 @@ built.
   records (MOD-05) are one build unit. DEL-03-01, which moves them, settles
   which of the two roots holds it meanwhile.
 - The window's types and the tool schemas are generated from the model records
-  (IF-02). The generated files are kept in the model records' root, with their
-  generator, where the parts that use them read them. They are never written
-  by hand.
+  (IF-02). The generator is kept with the model records. Each generated file
+  is kept in the part that uses it, in a folder named `generated/`, so that no
+  part reads another part's files against the order. They are never written by
+  hand.
 
 Outside the product, and belonging to no part:
 

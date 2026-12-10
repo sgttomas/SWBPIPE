@@ -3,6 +3,7 @@ name: The model's records
 code_paths:
   - product/crates/model-records/**
   - product/crates/case-solving/**
+  - product/**/generated/**
   - product/reference/translator/**
 needs:
   - from: DEL-03-01
