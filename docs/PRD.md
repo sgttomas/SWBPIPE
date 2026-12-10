@@ -676,19 +676,22 @@ These bind the rebuild as much as the requirements do.
   only on independent grounds.
 
   A solved result agrees with its expected value when, in SI units, it
-  differs from it by no more than the larger of 1e-6 of the expected value's
-  magnitude and 1e-8 of the largest expected magnitude among the values of
-  its kind compared under this rule in that case, plus the allowance CON-01
-  gives its kind. The case solves, and a result is given for every expected
-  value of a quantity a requirement here asks for. For a combination
-  compared with an independently worked result, the largest is taken within
-  that combination. A result of a kind CON-01 does not name, such as a
-  ratio, is compared among the values of its own quantity, with an allowance
-  of 1e-12 where it has no unit and none where it has one. Where along a
-  member a stress is greatest is checked by the criterion its reference
-  states, and a reference that gives that place states one. In each solved
-  case, every support that can change state ends in the state its reference
-  expects.
+  differs from it by no more than the allowance CON-01 gives its kind plus
+  the larger of 1e-6 of the expected value's magnitude and 1e-8 of the
+  largest expected magnitude among the values of its kind compared under
+  this rule in that case. The case solves, and a result is given for every
+  expected value of a quantity a requirement here asks for. For a
+  combination compared with an independently worked result, the largest is
+  taken within that combination. A result of a kind CON-01 does not name,
+  such as a ratio, is compared among the values of its own quantity, with an
+  allowance of 1e-12 where it has no unit and none where it has one. Where
+  along a member a stress is greatest is checked by the criterion its
+  reference states, which this rule does not replace, and a reference that
+  gives that place states one. In each solved case the final states of the
+  supports that can change state, taken together, are a combination the
+  reference admits. Where it admits more than one, a load it does not
+  determine is held to the range it gives for that combination, and every
+  load and total it does determine to this rule.
 
   This holds for every expected value a reference gives for a solved result,
   carried or new, except where the reference as carried says it asserts no
@@ -705,12 +708,15 @@ These bind the rebuild as much as the requirements do.
   Before any of the machinery CON-03 excludes is taken out, every carried
   reference the solver can then solve is measured against this rule with
   none of that machinery supplying a value the solver gives. Each
-  reference's largest use of the rule is reported, and a result that uses
-  more than a tenth of it is brought to the owner first, with its cause. As
-  each part of the machinery is taken out, a support whose state differs
-  from the one expected, and every support whose state changes when that
-  part goes, is brought to the owner in the same way. A carried reference
-  the solver cannot yet solve is measured when it first can.
+  reference's largest use of the rule is reported. A result that uses more
+  than a tenth of it, a support whose state differs between that measurement
+  and the solve with the machinery, and a final combination of states the
+  reference does not admit are each brought to the owner first, with the
+  cause. The states are compared again as each part of the machinery is
+  taken out, and a change is brought to the owner in the same way. A carried
+  reference the solver cannot yet solve, or a value it cannot yet give
+  without that machinery, is measured, reported and brought to the owner in
+  the same way when it first can.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard, and CON-02 states it as a rule. Machinery that certifies results
