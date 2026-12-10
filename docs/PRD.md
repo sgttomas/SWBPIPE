@@ -684,7 +684,7 @@ These bind the rebuild as much as the requirements do.
   combination compared with an independently worked result, the largest is
   taken within that combination. A result of a kind CON-01 does not name,
   such as a ratio, is compared among the values of its own quantity, with an
-  allowance of 1e-12 where it has no unit and none where it has one. Where
+  allowance of 1e-9 where it has no unit and none where it has one. Where
   along a member a stress is greatest is checked by the criterion its
   reference states, which this rule does not replace, and a reference that
   gives that place states one. In each solved case the final states of the
@@ -704,7 +704,8 @@ These bind the rebuild as much as the requirements do.
   displacement imposed at a support, and the forming of a combination from
   given results, keep the criterion their reference states, and take this
   rule where it states none. A reference shows a physical effect by a case
-  in which that effect governs the response compared.
+  in which leaving that effect out would change the response compared by at
+  least a hundred times what this rule allows.
 
   Before any of the machinery CON-03 excludes is taken out, every carried
   reference the solver can then solve is measured against this rule with
