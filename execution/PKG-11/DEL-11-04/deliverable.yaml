@@ -2,6 +2,7 @@ id: DEL-11-04
 name: The conversation panel
 code_paths:
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-11-04/**
 needs:
   - from: DEL-10-06
     condition: >-
@@ -37,12 +38,33 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: each change records its author and
-      request, and a value the assistant entered keeps the assistant's mark
-      after other changes, a further change by the assistant and the
-      assistant's confirming it, and loses it when the person changes it or
-      confirms it (DEL-05-02: AC-005, AC-006). The panel shows each change as
-      the assistant's with its request, and shows the mark as the model keeps
-      it (this piece's REQ-002, REQ-003, AC-002, AC-003, VER-002, VER-003).
+      request; a value the assistant entered keeps the assistant's mark after
+      other changes, a further change by the assistant and the assistant's
+      confirming it, and loses it when the person changes it or confirms it,
+      the person's confirming being an operation recorded as the person's
+      change (DEL-05-02: AC-005, AC-006; `Deliverables.csv`, DEL-05-02). The
+      panel shows each change as the assistant's with its request, and the
+      mark as those changes leave it (this piece's REQ-002, REQ-003, AC-002,
+      AC-003, VER-002, VER-003).
+  - from: DEL-05-01
+    condition: >-
+      The assistant's mark on a value it entered, held with the value in the
+      model's records and saved with the model until the person changes or
+      confirms it (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "a value
+      the assistant entered carries the assistant's mark until the person
+      changes or confirms it"; section 15, MOD-02's treatment, "held with the
+      value and saved with the model"; section 16, DEL-05-01's check: "Round
+      trip of every record kind, an entered value's origin and the assistant's
+      mark included"); this scope's Words and CLM-005 give holding it to
+      DEL-05-01. The panel, opened again in a fresh window over the same
+      native session, shows the mark from what the native side holds (this
+      piece's REQ-003, AC-003, VER-003). DEL-05-01's scope was written before
+      the decomposition's follow-up and still states as undecided whether the
+      mark is a field of the records (its REQ-002); its AC-002, whose
+      inventory of fields is built from section 15's MOD-02 list, which now
+      names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: one of the assistant's changes of a later
@@ -52,6 +74,18 @@ needs:
       through it, and after a session ends the model is compared with the
       changes the history records (this piece's REQ-004, REQ-007, AC-004,
       AC-007, VER-004, VER-007).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo offered in the one capability list, to the person as to
+      the assistant (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
+      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
+      "undo and redo offered in the one capability list and used by the
+      scripted client"). From the panel the person undoes one change of a
+      request and then that request's changes by one act, calling undo as the
+      capability list offers it (this piece's REQ-004, AC-004, VER-004).
+      DEL-05-03's scope was written before the decomposition's follow-up and
+      still states this addition as open (its TBD-001), so no criterion of it
+      yet makes this true; to be tested when that scope is reconciled.
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint, which the scripted client calls with no
@@ -69,8 +103,11 @@ needs:
       acts on the window's controls as the person, and its scripted client,
       which calls SWBPIPE's tools as a harness would with no harness and no
       provider key (DEL-01-04: AC-001 to AC-004). This piece's real-window
-      steps run through it (this piece's OUT-001; VER-001 to VER-005, VER-007,
-      VER-008, VER-011).
+      steps, in its own folder `product/checks/real-window/steps/DEL-11-04/`,
+      run through it (this piece's OUT-001; VER-001 to VER-005, VER-007,
+      VER-008, VER-011). DEL-01-04's criteria have the runner run a step file
+      added "under `steps/`" (its AC-002) and do not say that it runs the step
+      files kept in a piece's own folder below it.
   - from: DEL-11-03
     gating: false
     condition: >-
@@ -92,15 +129,6 @@ needs:
       starting; it stops AC-011, whose sessions end because the provider
       refuses the key, cannot be reached, or the offer check refuses a
       request (this piece's AC-011, VER-011).
-  - from: unknown
-    gating: false
-    condition: >-
-      Adding undo and redo to the one capability list (IF-29), so that they
-      can be called as the window's commands; the accepted decomposition
-      gives this act to no piece of work (this scope's TBD-001; DEL-05-03,
-      DEL-10-08 and DEL-10-01 state the same). It does not stop this piece
-      starting. It stops REQ-004, AC-004 and VER-004, which are not examined
-      or passed until it is settled.
   - from: unknown
     gating: false
     condition: >-

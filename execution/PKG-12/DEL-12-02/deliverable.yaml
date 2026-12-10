@@ -49,6 +49,18 @@ needs:
       (DEL-05-05: AC-001, AC-002, AC-008, AC-010). Activity A2, passing
       through the setup step, is walked (this piece's AC-001, VER-001 item
       A2).
+  - from: DEL-05-05
+    condition: >-
+      The setup step's items and totals read through the one capability list,
+      by the person and by the assistant (`Deliverables.csv`, DEL-05-05;
+      section 15, Allocation, DEL-05-05: "MOD-19 adds (through IF-29)";
+      section 16, DEL-05-05's check: "the setup step's items and the totals
+      read by the scripted client through the one capability list"). Activity
+      E's asking the assistant to work through what the audit found is walked
+      (this piece's CLM-004, AC-001, VER-001 item E). DEL-05-05's scope was
+      written before the decomposition's follow-up and still states this
+      addition as open (its TBD-002), so no criterion of it yet makes this
+      true; to be tested when that scope is reconciled.
   - from: DEL-10-05
     condition: >-
       Entering in the real window operating conditions with their own
@@ -80,13 +92,27 @@ needs:
       Activity A5, keeping a change or undoing it, and activity E, undoing one
       change and everything the assistant did for one request, are walked
       (this piece's AC-001, VER-001 items A5 and E).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo offered in the one capability list, to the assistant as to
+      the person (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
+      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
+      "undo and redo offered in the one capability list and used by the
+      scripted client"). Activity A5's undoing of a change, and activity E's
+      undoing of one change and of everything the assistant did for one
+      request, call undo as that list offers it; this scope's matrix says they
+      "wait on those pieces landing, not on an open condition" (this piece's
+      CLM-004, AC-001, VER-001 items A5 and E). DEL-05-03's scope was written
+      before the decomposition's follow-up and still states this addition as
+      open (its TBD-001), so no criterion of it yet makes this true; to be
+      tested when that scope is reconciled.
   - from: DEL-10-08
     condition: >-
       Undo and redo from the window, each as one step, of a change the person
-      made and a change the assistant made (DEL-10-08: AC-005). Activity A5,
-      a support changed, solved again and the change undone in the window, is
-      walked (this piece's AC-001, VER-001 item A5). DEL-10-08's AC-005 waits
-      on its TBD-001 and is not passed meanwhile.
+      made and a change the assistant made, the window's commands served from
+      the one capability list (DEL-10-08: AC-005). Activity A5, a support
+      changed, solved again and the change undone in the window, is walked
+      (this piece's AC-001, VER-001 item A5).
   - from: DEL-03-10
     condition: >-
       Hanger sizing in the window: spring hangers sized from named cases with
@@ -170,9 +196,9 @@ needs:
       request and then that request's changes by one act (DEL-11-04: AC-001,
       AC-002, AC-004, AC-005). Activity E, seeing each change as it is made,
       stopping it, undoing one change and everything it did for one request,
-      is walked (this piece's AC-001, VER-001 item E). DEL-11-04's AC-004
-      waits on its TBD-001 and its AC-005 on its TBD-002, each not passed
-      meanwhile.
+      is walked (this piece's AC-001, VER-001 item E). DEL-11-04's AC-001
+      waits on a harness running in SWBPIPE and on its TBD-005, and its AC-005
+      on its TBD-002 and TBD-005, each not passed meanwhile.
   - from: DEL-11-02
     condition: >-
       The person's key held in the operating system's keychain and added by
@@ -231,16 +257,16 @@ needs:
       AC-001, AC-003, AC-004, AC-005, AC-006). The change that adds the guide
       and the example files passes them (this piece's AC-004, AC-005,
       VER-005).
-  - from: external:model-provider-key
+  - from: external:provider-key
     gating: false
     condition: >-
       A model provider configured, with the person's key in the operating
       system's keychain, on the machine where the walkthrough is made (this
-      piece's ontology, "Activity E needs a model provider configured with
-      the person's key"; PRD/REQ-073). Credentials are the owner's, and the
+      piece's ontology, "Activity E needs a model provider configured with the
+      person's key"; PRD/REQ-073). Credentials are the owner's, and the
       walkthrough agent holds none. It does not stop this piece starting.
-      Until the owner configures a provider there, activity E cannot be
-      walked and AC-001 is not passed.
+      Until the owner configures a provider there, activity E cannot be walked
+      and AC-001 is not passed.
   - from: unknown
     gating: false
     condition: >-
@@ -254,16 +280,6 @@ needs:
       the part of AC-002 and VER-003 that rests on that selection, the
       throwaway-change control included; VER-003 run at the work's head does
       not wait.
-  - from: unknown
-    gating: false
-    condition: >-
-      Adding undo and redo to the one capability list (IF-29), which the
-      accepted decomposition gives to no piece of work (this scope's TBD-002;
-      DEL-05-03's TBD-001, DEL-10-01's TBD-001, DEL-10-08's TBD-001 and
-      DEL-11-04's TBD-001 state the same). It does not stop this piece
-      starting. Until it is settled the walkthrough's undo in activity A step
-      5 and activity E's undo of one change and of one request cannot be
-      completed, and AC-001 is not passed.
   - from: unknown
     gating: false
     condition: >-
@@ -301,13 +317,3 @@ needs:
       DEL-10-01's TBD-001 state the same). It does not stop this piece
       starting. Until it is settled activity B's writing of a rule pack cannot
       be completed, and AC-001 is not passed.
-  - from: unknown
-    gating: false
-    condition: >-
-      Adding the reading of the setup step's items and totals to the
-      capability list, without which the assistant cannot read them, and which
-      the accepted decomposition gives to no piece of work (this scope's
-      TBD-007; DEL-05-05's TBD-002 and DEL-10-01's TBD-001 state the same). It
-      does not stop this piece starting. Until it is settled activity E's
-      working through what the audit found cannot be completed, and AC-001 is
-      not passed.

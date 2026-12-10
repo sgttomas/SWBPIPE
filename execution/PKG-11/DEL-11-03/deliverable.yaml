@@ -3,6 +3,7 @@ name: Three harnesses through the Chirality Engine
 code_paths:
   - product/crates/assistant-host/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-11-03/**
 needs:
   - from: DEL-11-01
     condition: >-
@@ -83,11 +84,28 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: a change by the assistant applies
-      directly with no acceptance asked, records its author and request, and
-      a value the assistant entered keeps the assistant's mark (DEL-05-02:
-      AC-004, AC-005, AC-006). With each harness, a change is applied without
-      waiting for approval, recorded as the assistant's for its request and
-      marked as entered by the assistant (this piece's AC-007, VER-007).
+      directly with no acceptance asked and records its author and request
+      (DEL-05-02: AC-004, AC-005). With each harness, a change is applied
+      without waiting for approval and recorded as the assistant's for its
+      request (this piece's AC-007, VER-007).
+  - from: DEL-05-01
+    condition: >-
+      The assistant's mark on a value it entered, held with the value in the
+      model's records until the person changes or confirms it
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "a value the
+      assistant entered carries the assistant's mark until the person changes
+      or confirms it"; section 15, MOD-02's treatment, "held with the value
+      and saved with the model"; section 16, DEL-05-01's check: "Round trip of
+      every record kind, an entered value's origin and the assistant's mark
+      included"); this scope's CLM-004 gives it to DEL-05-01. With each
+      harness, a value the assistant entered is marked as entered by the
+      assistant (this piece's AC-007, VER-007). DEL-05-01's scope was written
+      before the decomposition's follow-up and still states as undecided
+      whether the mark is a field of the records (its REQ-002); its AC-002,
+      whose inventory of fields is built from section 15's MOD-02 list, which
+      now names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: one of the assistant's changes undone on its
@@ -103,9 +121,13 @@ needs:
       application as built, reads what the window shows with its label, and
       acts on the window's controls as the person, a step file being added
       under `steps/` with no other file of the runner changed (DEL-01-04:
-      AC-001, AC-002, AC-004). VER-001, VER-002 and VER-005 drive the real
-      window through it, and VER-007 and VER-008 read what the window shows
-      (this piece's "How the criteria are examined").
+      AC-001, AC-002, AC-004). This piece's step files are in its own folder
+      `product/checks/real-window/steps/DEL-11-03/` (AC-014, VER-014);
+      VER-001, VER-002 and VER-005 drive the real window through it, and
+      VER-007 and VER-008 read what the window shows (this piece's "How the
+      criteria are examined"). DEL-01-04's criteria have the runner run a step
+      file added "under `steps/`" (its AC-002) and do not say that it runs the
+      step files kept in a piece's own folder below it.
   - from: DEL-02-05
     condition: >-
       The committed 1,000-node rack, read through the product's own reading

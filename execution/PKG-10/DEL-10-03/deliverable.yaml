@@ -2,6 +2,7 @@ id: DEL-10-03
 name: The 3D view
 code_paths:
   - product/window/view3d/**
+  - product/checks/real-window/steps/DEL-10-03/**
 needs:
   - from: DEL-10-01
     condition: >-
@@ -61,6 +62,25 @@ needs:
       is read before and after drawing, so that a value the person did not
       enter, on a drawn record or written into an existing one, is found
       (this piece's REQ-002, REQ-004, AC-002, AC-004, VER-002, VER-004).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included"). In
+      a drawn record every field other than its identity, labels, place,
+      joining and kind, and the origin held with each value a step entered,
+      must be empty or hold what a step entered, so the check needs the origin
+      known as such in the records (this piece's CLM-003, which gives
+      DEL-05-01 "the model records, with each entered value's origin held with
+      the value"; AC-002, VER-002). DEL-05-01's scope was written before the
+      decomposition's follow-up and still states as undecided whether the
+      origin is a field of the records (its REQ-002); its AC-002, whose
+      inventory of fields is built from section 15's MOD-02 list, which now
+      names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, holding the change kinds that add an
@@ -132,12 +152,17 @@ needs:
       AC-009, AC-010).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs this piece's step file in the
-      window of the SWBPIPE application as built and in the change check, and
-      its scripted client, through which VER-001 reads the model the native
-      side holds (DEL-01-04: AC-001, AC-002, AC-003, AC-004). Every executable
-      check of this scope is a step it runs (this piece's VER-001 to
-      VER-011).
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, and its scripted client,
+      through which VER-001 reads the model the native side holds (DEL-01-04:
+      AC-001, AC-002, AC-003, AC-004). This piece's step file, with the models
+      built for its checks and VER-009's hand calculation, is in its own
+      folder `product/checks/real-window/steps/DEL-10-03/` (this piece's
+      OUT-004), and every executable check of this scope is a step the runner
+      runs (VER-001 to VER-011). DEL-01-04's criteria have the runner run a
+      step file added "under `steps/`" (its AC-002) and do not say that it
+      runs the step files kept in a piece's own folder below it.
   - from: DEL-01-03
     condition: >-
       The build-order check on the product's TypeScript build, which fails an

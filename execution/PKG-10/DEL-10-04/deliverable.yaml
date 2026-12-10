@@ -2,6 +2,7 @@ id: DEL-10-04
 name: One selection, and the model by kind
 code_paths:
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-04/**
 needs:
   - from: DEL-10-06
     condition: >-
@@ -86,12 +87,16 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, comparing the value
-      shown with its label against the step's, and its scripted client,
-      which calls SWBPIPE's tools with no harness and no provider key
-      (DEL-01-04: AC-001 to AC-004). This piece's step files, steps of the
-      scripted client among them, are run by it (this piece's OUT-004,
-      VER-001, VER-004 to VER-009).
+      application as built and in the change check, comparing the value shown
+      with its label against the step's, and its scripted client, which calls
+      SWBPIPE's tools with no harness and no provider key (DEL-01-04: AC-001
+      to AC-004). This piece's step files, steps of the scripted client among
+      them, are in its own folder
+      `product/checks/real-window/steps/DEL-10-04/` and are run by it (this
+      piece's OUT-004, VER-001, VER-004 to VER-009). DEL-01-04's criteria have
+      the runner run a step file added "under `steps/`" (its AC-002) and do
+      not say that it runs the step files kept in a piece's own folder below
+      it.
   - from: DEL-01-03
     condition: >-
       The build-order check on the product's TypeScript build, which fails an

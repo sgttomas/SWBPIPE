@@ -2,6 +2,7 @@ id: DEL-10-02
 name: The layout table
 code_paths:
   - product/window/tables/**
+  - product/checks/real-window/steps/DEL-10-02/**
 needs:
   - from: DEL-05-01
     condition: >-
@@ -13,18 +14,37 @@ needs:
       and adds no field of its own; each carried value takes the form the
       records give it (this piece's REQ-001, REQ-002, REQ-004, REQ-006,
       AC-001, AC-005, AC-007).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      and saved with the model, "carried from the row above" among the origins
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included").
+      Each value a row enters carries the origin it actually has, read from
+      the native model's records, and the window shows where a carried value
+      went from those origins, in the session the rows were entered in and
+      after the model is saved and opened again in an application started
+      afresh (this piece's REQ-007, REQ-009, AC-008, AC-010, VER-006,
+      VER-008). DEL-05-01's scope was written before the decomposition's
+      follow-up and still states as undecided whether the origin is a field of
+      the records (its REQ-002); its AC-002, whose inventory of fields is
+      built from section 15's MOD-02 list, which now names it, and its AC-003,
+      every field of every record kind round-tripping, are the nearest
+      criteria; to be tested again when that scope is reconciled.
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly on the native side
       with nothing asking for an acceptance, each change recording its author
-      and, for each value, the origin it actually has, "carried from the row
-      above" only where the layout table carried it (DEL-05-02: AC-004,
-      AC-005; its REQ-005). Each row is applied as a change through it when
-      the person enters it, with no queue, and records "carried from the row
-      above" for exactly the carried values and "entered" for the typed ones;
-      the window shows where a carried value went from those recorded
-      origins, not from equal values in neighbouring rows (this piece's
-      REQ-007, REQ-009, REQ-010, AC-008, AC-010, AC-011, VER-006, VER-008).
+      and, for each value it enters, the origin that value actually has,
+      "carried from the row above" among them (DEL-05-02: AC-004, AC-005;
+      `Deliverables.csv`, DEL-05-02; section 14, IF-08). Each row is applied
+      as a change through it when the person enters it, with no queue, and the
+      change records the person as its author and "carried from the row above"
+      for exactly the carried values and "entered" for the typed ones, the
+      same origins as the values hold (this piece's REQ-007, REQ-010, AC-008,
+      AC-011, VER-006).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with its revision number, the
@@ -63,9 +83,13 @@ needs:
       `product/checks/real-window/steps/` in the window of the SWBPIPE
       application as built, compares the value shown with its label against
       the value the step expects, and runs in the change check (DEL-01-04:
-      AC-001, AC-002, AC-004). This piece's step file is run by it, and every
-      real-window check of this scope observes through it (REQ-015, VER-001
-      to VER-009, VER-011).
+      AC-001, AC-002, AC-004). This piece's step files, in its own folder
+      `product/checks/real-window/steps/DEL-10-02/` (OUT-002, REQ-015;
+      `execution/PRODUCT_STRUCTURE.md`, Locations), are run by it, and every
+      real-window check of this scope observes through it (VER-001 to VER-009,
+      VER-011). DEL-01-04's criteria have the runner run a step file added
+      "under `steps/`" (its AC-002) and do not say that it runs the step files
+      kept in a piece's own folder below it.
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails an import planted in the product's
