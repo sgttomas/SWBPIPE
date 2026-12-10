@@ -26,7 +26,7 @@ class Repo:
     def write(self, path, text, mode=None):
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
+        target.write_bytes(text) if isinstance(text, bytes) else target.write_text(text)
         subprocess.run(["git", "-C", str(self.root), "add", "--", path], check=True)
         if mode:
             subprocess.run(["git", "-C", str(self.root), "update-index", f"--chmod={mode}", "--", path], check=True)
@@ -294,8 +294,9 @@ def test_execution_holds_only_declarative_regular_files(tmp_path):
         ("exec", "tools/shortcut.py")}
 
 
-# The 22 helper sources that were admitted by path and SHA-256 until `execution/_ScopeChange/` left `main`
-# (they remain in Git at commit a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1); no path under execution/ is admitted.
+# The 22 helper sources that were admitted by path and SHA-256 until `execution/_ScopeChange/` left `main`;
+# they remain in Git at the earlier version's last commit. No path or content under execution/ is admitted.
+EARLIER_VERSION = "a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1"
 FORMERLY_PINNED = "execution/_ScopeChange/SCA-011_2026-09-22_OWNERSHIP/"
 FORMERLY_PINNED_SOURCES = (
     "application/carriers/apply_carriers.py",
@@ -323,14 +324,31 @@ FORMERLY_PINNED_SOURCES = (
 )
 
 
-@pytest.mark.parametrize("path", [
-    "execution/x.py", "execution/PKG-01/DEL-01-01/x.py", "execution/_Decomposition/a/b/x.py",
-    "execution/_ScopeChange/x.py", "execution/_Coordination/x.py",
-    *(FORMERLY_PINNED + source for source in FORMERLY_PINNED_SOURCES),
-])
+def earlier_bytes(path: str) -> bytes:
+    """A file's exact bytes in Git at the earlier version's last commit. The nightly run of `main` checks out the
+    full history without contents (`filter: blob:none`), so Git fetches the contents when first read."""
+    shown = subprocess.run(["git", "-C", str(ROOT), "cat-file", "blob", f"{EARLIER_VERSION}:{path}"], capture_output=True)
+    if shown.returncode:
+        pytest.fail(f"{path} cannot be read from Git at {EARLIER_VERSION}; this test needs that commit and its "
+                    f"contents: {shown.stderr.decode(errors='replace').strip()}")
+    return shown.stdout
+
+
+@pytest.mark.parametrize("path", ["execution/x.py", "execution/PKG-01/DEL-01-01/x.py", "execution/_Decomposition/a/b/x.py",
+                                  "execution/_ScopeChange/x.py", "execution/_Coordination/x.py"])
 def test_python_source_is_refused_anywhere_under_execution(tmp_path, path):
     repo = Repo(tmp_path)
     repo.write(path, "print('accepted')\n")
     # The guard's own defaults: no exception may be configured for any path.
+    assert ("tree", path, 0, "not a declarative specification file kind") in guard.check(tmp_path)
+    assert ("tree", path) in repo.findings()
+
+
+@pytest.mark.parametrize("source", FORMERLY_PINNED_SOURCES)
+def test_formerly_pinned_helpers_are_refused_with_their_exact_bytes(tmp_path, source):
+    # At its former path and with its former bytes, so an exception keyed on path, content or both is caught.
+    path = FORMERLY_PINNED + source
+    repo = Repo(tmp_path)
+    repo.write(path, earlier_bytes(path))
     assert ("tree", path, 0, "not a declarative specification file kind") in guard.check(tmp_path)
     assert ("tree", path) in repo.findings()
