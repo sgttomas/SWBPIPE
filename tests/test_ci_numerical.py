@@ -1381,7 +1381,10 @@ class ReachabilitySafetyTests(unittest.TestCase):
         # NUL-delimited: tracked paths may hold spaces, and a whitespace split would skip them.
         listed = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
         tracked = [path for path in listed.split('\0') if path]
-        self.assertTrue(any(' ' in path for path in tracked), 'expected at least one tracked path with a space')
+        # Tracked paths need not hold a space, so each also gets a spaced sibling under the same directory.
+        spaced = [f'{path.rpartition("/")[0]}/with space/{path.rpartition("/")[2]}' for path in tracked if '/' in path]
+        self.assertTrue(any(resource_crates(p) for p in spaced), 'expected a spaced path under a resource root')
+        tracked += spaced
         self.assertEqual([resource_crates(p) for p in tracked], [fresh_resources(p) for p in tracked])
         # Inside the snapshot helper, another declaration or another root is derived afresh.
         with real_snapshot():
