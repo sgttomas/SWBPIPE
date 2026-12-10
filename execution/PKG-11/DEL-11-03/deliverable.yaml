@@ -59,9 +59,16 @@ needs:
       IF-26, the connection to the provider: the key held in the keychain,
       added by the relay to a harness's requests and never reaching the
       harness, and nothing sent but to the chosen provider (DEL-11-02: AC-001,
-      AC-002, AC-003). Each harness reaches the stand-in provider, and a real
-      provider, only through it, and the key is searched for in the harness
-      (this piece's AC-009, AC-011, VER-009, VER-011). It can be examined only
+      AC-002, AC-003). Each harness reaches the stand-in provider, and a real provider, only
+      through it, and the key is searched for in the harness (this piece's
+      AC-009, AC-011, VER-009, VER-011). The real provider of AC-011 is one
+      on the chosen harness's provider list, which holds every provider the
+      harness supports and no other, configured at MOD-22's provider
+      settings (DEL-11-02: REQ-005, AC-005). While a list holds a provider
+      the relay has no route for (UB-09), DEL-11-02's AC-003 and AC-005 are
+      not passed, so for such a provider no criterion of DEL-11-02 makes its
+      key added by the provider connection true; AC-011 for that harness is
+      then unmet and goes to the owner (this piece's REQ-006). It can be examined only
       once DEL-11-02's connection exists (this piece's CLM-002).
   - from: DEL-10-06
     condition: >-
@@ -118,16 +125,19 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, reads what the window shows with its label, and
-      acts on the window's controls as the person, a step file being added
-      under `steps/` with no other file of the runner changed (DEL-01-04:
-      AC-001, AC-002, AC-004). This piece's step files are in its own folder
+      application as built, reads what the window shows with its label, and acts on the window's controls as the person, running the step files
+      a piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
+      piece writing any other file of the runner, and its scripted client,
+      which makes a tool call with no harness present and no provider key
+      given and reports the result the tool returned (DEL-01-04: REQ-002,
+      REQ-003, AC-001 to AC-004). This piece's step files are in its own folder
       `product/checks/real-window/steps/DEL-11-03/` (AC-014, VER-014);
       VER-001, VER-002 and VER-005 drive the real window through it, and
       VER-007 and VER-008 read what the window shows (this piece's "How the
-      criteria are examined"). DEL-01-04's criteria have the runner run a step
-      file added "under `steps/`" (its AC-002) and do not say that it runs the
-      step files kept in a piece's own folder below it.
+      criteria are examined"); and VER-007 compares each call made through
+      each harness, byte for byte, with the same call made on the same model
+      by the scripted client, run by the check itself (this piece's AC-007,
+      VER-007).
   - from: DEL-02-05
     condition: >-
       The committed 1,000-node rack, read through the product's own reading
@@ -213,3 +223,35 @@ needs:
       it is settled. VER-003 and VER-008 also have the person send a request
       from the window, an act DEL-11-04's scope states as given to no piece
       (DEL-11-04's TBD-005); that part of them waits on that entry.
+  - from: DEL-11-04
+    gating: false
+    when: Examining AC-007 and AC-008
+    condition: >-
+      The conversation panel: each of the assistant's changes shown in the
+      panel as it is made, before the assistant's next call, named by its
+      labels, marked as the assistant's and with its request; a value the
+      assistant entered shown as entered by it; the person stopping the
+      assistant from the panel, the changes completed before Stop standing
+      and shown; and, when a session ends, the panel telling the person why
+      in words of that reason's own (DEL-11-04: AC-002, AC-003, AC-005,
+      AC-006, AC-007, AC-011). With each harness, AC-007 and VER-007 require
+      a change made through the harness to be shown in the window as made
+      and marked as entered by the assistant, and AC-008 and VER-008 require
+      the person to stop the assistant, the completed changes standing and
+      shown, and the window to tell the person in words why the session
+      ended. DEL-11-04's AC-005 (Stop) waits on its own TBD-002 and TBD-005,
+      and this piece's Stop runs wait on this scope's TBD-001. DEL-11-04
+      rests on this piece for a harness running in SWBPIPE, and this piece
+      rests on DEL-11-04 for the panel these criteria read, so the query
+      reports the two as a cycle; neither stops the other starting.
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, showing each number of a
+      solve with its column's label and unit, its pages naming the solve and
+      model state they come from and identifying each number by its case or
+      combination, kind and place (DEL-07-01: AC-005, AC-009, AC-013).
+      VER-012's reviewer reads the assistant's explanation of a solved model
+      of at least two cases against SWBPIPE's results tables for the same
+      solve, and AC-012 passes only if each value the explanation names is
+      the one the tables give for that case and place (this piece's AC-012,
+      VER-012).

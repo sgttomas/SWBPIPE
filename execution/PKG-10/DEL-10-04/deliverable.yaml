@@ -79,24 +79,27 @@ needs:
       IF-25, the tool endpoint a scripted client calls, offering the
       assistant's tools from the one capability list, each read through it
       giving the model the person has open, every value with the label of the
-      record it belongs to (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The
-      scripted client reads each kept attribute through the tool path, with
-      the record it belongs to, exactly as the record holds it (this piece's
-      REQ-007, AC-007, VER-008).
+      record it belongs to (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The scripted client reads each kept attribute through the tool path,
+      with the record it belongs to, exactly as the record holds it (this
+      piece's REQ-007, AC-007, VER-008). DEL-11-01's AC-008 says that, for
+      values of the model read as such, it waits on that scope's TBD-003
+      (putting reading the model on the capability list, which the accepted
+      decomposition gives to no piece of work; DEL-10-01's TBD-003 states
+      the same act) and is not passed meanwhile, so until it is settled no
+      criterion of DEL-11-01 makes this read of the model through the tools
+      true, and the scripted client's half of AC-007 and VER-008 waits on
+      it.
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, comparing the value shown
-      with its label against the step's, and its scripted client, which calls
-      SWBPIPE's tools with no harness and no provider key (DEL-01-04: AC-001
-      to AC-004). This piece's step files, steps of the scripted client among
+      application as built and in the change check, comparing the value shown with its label against the step's, running
+      the step files a piece adds in a folder of its own,
+      `steps/DEL-nn-nn/`, without that piece writing any other file of the
+      runner, and its scripted client, which calls SWBPIPE's tools with no
+      harness and no provider key (DEL-01-04: REQ-002, AC-001 to AC-004). This piece's step files, steps of the scripted client among
       them, are in its own folder
-      `product/checks/real-window/steps/DEL-10-04/` and are run by it (this
-      piece's OUT-004, VER-001, VER-004 to VER-009). DEL-01-04's criteria have
-      the runner run a step file added "under `steps/`" (its AC-002) and do
-      not say that it runs the step files kept in a piece's own folder below
-      it.
+      `product/checks/real-window/steps/DEL-10-04/` and are run by it (this piece's OUT-004, VER-001, VER-004 to VER-009).
   - from: DEL-01-03
     condition: >-
       The build-order check on the product's TypeScript build, which fails an

@@ -106,14 +106,13 @@ needs:
     condition: >-
       The real-window test runner, which runs step files under
       `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, and its scripted client,
-      which calls SWBPIPE's tools with no harness and no provider key
-      (DEL-01-04: AC-001 to AC-004). This piece's step files, in its own
+      application as built and in the change check, including the step files a piece adds in a folder
+      of its own, `steps/DEL-nn-nn/`, without that piece writing any other
+      file of the runner, and its scripted client, which calls SWBPIPE's
+      tools with no harness and no provider key (DEL-01-04: REQ-002, AC-001
+      to AC-004). This piece's step files, in its own
       folder `product/checks/real-window/steps/DEL-10-08/` (OUT-004, AC-013),
-      are run by it (VER-001, VER-002, VER-004, VER-005, VER-007, VER-008,
-      VER-010, VER-011). DEL-01-04's criteria have the runner run a step file
-      added "under `steps/`" (its AC-002) and do not say that it runs the step
-      files kept in a piece's own folder below it.
+      are run by it (VER-001, VER-002, VER-004, VER-005, VER-007, VER-008, VER-010, VER-011).
   - from: DEL-02-01
     gating: false
     when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
@@ -161,10 +160,37 @@ needs:
       (`load-cases/`, `condition-sets/`, `pressure-authoring/`,
       `support-configuration/`, `boundary-authoring/`,
       `self-weight-authoring/`, `wind-exposure/`, `material-temperature/` and
-      `bulk-change/`) between this piece and DEL-10-05; the other seven are
-      this piece's. The account gives P-54 to both and divides nothing (this
-      scope's TBD-003; DEL-10-05's CLM-001 says the same). It does not stop
-      this piece starting. It stops AC-010, and the forms among the members of
-      AC-001, AC-004 and AC-009, for those of the nine the pull request does
-      not name this piece's, which are reported as waiting and not passed;
-      P-54 as a whole is not passed by this piece meanwhile.
+      `bulk-change/`) between this piece and DEL-10-05, and saying which of the two adapts two
+      controls in folders that are otherwise this piece's, which enter a
+      load PRD/REQ-010 names: the choice to include pressure elongation for
+      chosen cases (`model-settings/`) and a component's weight with its
+      centre of gravity (`component-creation/`). The account gives P-54 to
+      both pieces and divides nothing, and the accepted decomposition gives
+      the division to no piece of work (this scope's TBD-003; DEL-10-05's
+      CLM-001 says the same). It does not stop this piece starting. It stops
+      AC-010, and the forms among the members of AC-001, AC-004 and AC-009,
+      for those of the nine the pull request does not name this piece's,
+      and AC-004 for either of the two controls the pull request names
+      DEL-10-05's, which are reported as waiting and not passed (VER-005);
+      the files holding the two controls are carried by this piece either
+      way, and P-54 as a whole is not passed by this piece meanwhile.
+  - from: DEL-10-01
+    condition: >-
+      A solve's progress and its outcome reaching the window across IF-22,
+      each naming the revision solved, and a result solved at an earlier
+      revision never presented as current (DEL-10-01: AC-005, AC-006). In
+      the real window a model entered through the layout table and the
+      surfaces this piece carries is solved and read, and the check compares
+      the revision the solve names with the revision holding every entered
+      value, so that a solve of another revision fails (this piece's REQ-003,
+      AC-003, VER-004).
+  - from: DEL-10-06
+    condition: >-
+      The shell's command for a solve: in the real window, with a solvable
+      model open, the person requests a solve through it without first
+      opening any panel, and the native side solves its current revision,
+      the one the window shows, including after a change made since the
+      model was opened (DEL-10-06: AC-005). In the real window the model entered through the layout table and
+      this piece's surfaces is solved and read (this piece's REQ-003,
+      AC-003, VER-004); this scope's trace for AC-003 names DEL-10-06 as
+      where the solve panels come from.

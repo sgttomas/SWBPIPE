@@ -87,14 +87,21 @@ needs:
       AC-003, VER-003).
   - from: DEL-11-03
     condition: >-
-      A harness started by the build for the assistant: a harness chosen in
-      the window, installed through the Chirality Engine's installation and
-      launched by the Engine in its contained session under SWBPIPE's
-      profile (DEL-11-03: AC-002, AC-003, AC-005). The memory is measured
-      with such a harness running, its processes named apart (this piece's
-      CLM-003, AC-003, VER-001). DEL-11-03, and the per-harness limits of
-      DEL-11-02, are held until the Engine has them (section 19, OI-07), and
-      this piece waits on that hold (CLM-003).
+      The assistant's harnesses in SWBPIPE as DEL-11-03 lands them: a harness
+      chosen in the window, installed through the Chirality Engine's
+      installation and launched by the Engine in its contained session under
+      SWBPIPE's profile (DEL-11-03: AC-002, AC-003, AC-005). The measurement
+      is made at a commit at which every piece of work of phases 1 to 4,
+      DEL-11-03 among them, has landed (this piece's AC-001, VER-004), and
+      DEL-11-03, with the per-harness limits of DEL-11-02, is held until the
+      Engine has them (section 19, OI-07), so this piece waits on that hold
+      (CLM-003). The memory is measured on the workload `docs/PRD.md` §7
+      states, with no harness required; a further run with a harness
+      running, which this scope neither requires nor forbids, is kept apart
+      in the record with its own values where it is made (this piece's
+      AC-003, VER-001). Which run the memory's verdict rests on waits on the
+      owner, and AC-003 is not passed until it is decided (this scope's
+      Words).
   - from: DEL-01-04
     condition: >-
       The real-window test runner, carrying row P-56's real-window driver

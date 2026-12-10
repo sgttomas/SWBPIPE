@@ -66,12 +66,16 @@ needs:
       The selection of the tests a change bears on, which runs, for a change
       that bears on results, cases, combinations or storage, the regression
       of the committed rack's solve time and peak memory from when this piece
-      adds it (DEL-01-02: AC-003; its CLM-003). A change to any of ten parts,
-      the model records (MOD-02), the solver kernel (MOD-03), result records
-      (MOD-04), loads (MOD-05), stress recovery (MOD-06), case solving
-      (MOD-07), combinations (MOD-08), hanger sizing (MOD-13), the project
-      store (MOD-14) and the solve process (MOD-18), runs the regression
-      through that selection before it merges (this piece's REQ-005, AC-009,
+      adds it (DEL-01-02: AC-003; its CLM-003). A change to any part that,
+      by what section 13 says it does, defines a case, forms, holds, stores
+      or shows a result, or forms a combination, runs the regression through
+      that selection before it merges: the model records (MOD-02), the
+      solver kernel (MOD-03), result records (MOD-04), loads (MOD-05),
+      stress recovery (MOD-06), case solving (MOD-07), combinations
+      (MOD-08), hanger sizing (MOD-13), the project store (MOD-14), the
+      solve process (MOD-18), the application core (MOD-19), the 3D view
+      (MOD-23), and the result tables DEL-07-01 and DEL-07-02 add to the
+      window shell (MOD-25) through IF-28 (this piece's REQ-005, AC-009,
       VER-007).
   - from: external:least-machine
     condition: >-
@@ -102,3 +106,31 @@ needs:
       TBD-002). It does not stop this piece starting. It stops REQ-005's
       failing part, AC-010 and VER-008, which cannot be run and are not
       passed meanwhile.
+  - from: DEL-10-01
+    condition: >-
+      The application core (MOD-19) built at its location `product/app/`,
+      with that location marked built in `execution/PRODUCT_STRUCTURE.md`
+      and the files of P-47's location carried into it with their history
+      (DEL-10-01: AC-017, AC-019). The regression's selection covers MOD-19,
+      which "Holds the open model, its history and results", and VER-007
+      makes a synthetic change to each of its source files, taken from that
+      location, and finds the regression selected (this piece's REQ-005,
+      AC-009, VER-007).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view (MOD-23) carried into `product/window/view3d/`, each file
+      of P-48's location moved there by a commit of DEL-10-03 and reached by
+      the history of a file there (DEL-10-03: REQ-008, AC-013). The
+      regression's selection covers MOD-23, which draws "its results", and
+      VER-007 makes a synthetic change to each of its source files, taken
+      from that location, and finds the regression selected (this piece's
+      REQ-005, AC-009, VER-007).
+  - from: DEL-07-01
+    condition: >-
+      The carried results table added to the window shell (MOD-25) through
+      IF-28, in files of its own, the pull request changing no file of the
+      shell outside the extension point (DEL-07-01: REQ-012, AC-013). The
+      regression's selection covers the result tables DEL-07-01 adds to
+      MOD-25, and VER-007 makes a synthetic change to each of their files,
+      taken from the pull request that adds them, and finds the regression
+      selected (this piece's REQ-005, AC-009, VER-007).

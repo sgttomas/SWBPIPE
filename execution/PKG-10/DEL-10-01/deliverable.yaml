@@ -116,8 +116,12 @@ needs:
       use of the rule reported (this piece's REQ-012, AC-016, VER-016).
       DEL-02-02's AC-007 still compares "by its criterion, as its reference
       set states it", as written before PRD/CON-02 stated its rule, so no
-      criterion of DEL-02-02 yet makes the comparison by that rule, or the
-      report of its largest use, true.
+      criterion of DEL-02-02 yet makes the comparison by that rule true. The
+      final state of each support recorded at the base commit and compared at
+      the head, with any difference brought to the owner (this piece's
+      AC-016, VER-016), is read from this piece's own runs of these packages
+      and models; DEL-02-02 is relied on for the packages, models, expected
+      values and runner only.
   - from: unknown
     gating: false
     condition: >-
@@ -149,3 +153,66 @@ needs:
       that code: AC-017 passes such a file only if moved with its history or
       named as left in place for its row's piece, and AC-018 does not examine
       where that code of `lib.rs` goes.
+  - from: DEL-07-01
+    gating: false
+    when: Examining AC-006
+    condition: >-
+      IF-04, pages of result rows and arrays: one reader serving, for each
+      solve held, pages of rows and arrays of a kind's values by place, each
+      naming the solve and the model state it comes from, with no message to
+      the window carrying more of the result than the page or array it asked
+      for (DEL-07-01: AC-001, AC-004, AC-005, AC-006). The pages and arrays
+      that cross IF-22 are those this reader serves (this piece's CLM-001,
+      "It relies on ... IF-04, pages of result rows and arrays (DEL-07-01)";
+      REQ-003), and AC-006 and VER-006 read one result's page and array
+      across IF-22 and find them current after a solve and not current after
+      each change. DEL-07-01 rests on this piece for IF-22 and the capability
+      list, and this piece rests on DEL-07-01 for the pages and arrays AC-006
+      examines, so the query reports the two as a cycle; this piece is the
+      one needed to start, and DEL-07-01 is needed only to examine AC-006.
+  - from: DEL-06-04
+    gating: false
+    when: Examining AC-014's saved case, once DEL-06-04 has landed
+    condition: >-
+      Saving the open model to a model file in a folder and under a name the
+      person chooses, declared on the capability list for the person only
+      and served as a window command (DEL-06-04: AC-001, AC-003, AC-008).
+      AC-014 and VER-014 require that, after a change saved with DEL-06-04's
+      save, closing the window or quitting proceeds without asking; that
+      clause cannot be examined until DEL-06-04's save has landed and is not
+      passed before. DEL-06-04 rests on this piece for the open model and the
+      capability list, and this piece rests on DEL-06-04 for the save in
+      AC-014's saved case, so the query reports the two as a cycle; this
+      piece is the one needed to start, and DEL-06-04 is needed only for that
+      clause.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting reading the model on the capability list (IF-29), so that the
+      assistant can "read the model" (PRD/REQ-070) through the tools served
+      from it. The capabilities this piece's description lists, and so those
+      REQ-006 puts on the list, are each operation, solving and reading
+      results; the read-only view of the model that IF-22 gives the window is
+      not a capability on the list, and section 15 gives no piece of work an
+      addition through IF-29 that holds it. The accepted decomposition gives
+      this act to no piece of work (this scope's TBD-003; DEL-11-01's TBD-003
+      states the same act). It does not stop this piece starting. It stops
+      the part of REQ-005 ("every capability SWBPIPE has" declared once) that
+      concerns reading the model; AC-010 does not examine it, and no
+      criterion of this scope is passed for it meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02 asks for before any of the machinery
+      PRD/CON-03 excludes is taken out ("every carried reference the solver
+      can then solve is measured against this rule with none of that
+      machinery supplying a value the solver gives"), with its reports and
+      what it brings to the owner, and the comparison of support states as
+      each part of that machinery is taken out. Whether the release machinery
+      this piece removes (X-07) is such machinery is open, and the accepted
+      decomposition gives that measurement and comparison to no piece of
+      work; this piece cannot make it as PRD/CON-02 states it, since at its
+      phase-2 base the certifying machinery is still in the solver (this
+      scope's TBD-004). It does not stop this piece starting. It stops
+      AC-012, which is not passed until it is settled, and REQ-008 with it;
+      AC-016 and VER-016's base run do not stand in for the measurement.

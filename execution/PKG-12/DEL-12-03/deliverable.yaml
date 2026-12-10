@@ -166,9 +166,11 @@ needs:
     condition: >-
       The release commit, the commit from which the first release is built;
       publishing a release is the owner's (this piece's ontology; `AGENTS.md`,
-      "The owner's"). VER-007 repeats the trace, the completeness count and
-      the reader's account at it for each member whose code changed after the
-      work's head (this piece's REQ-001 to REQ-003, AC-001 to AC-003,
-      VER-007). It does not stop this piece starting. Until the release
-      commit exists, VER-007 cannot be examined and the release-commit part
-      of AC-001 to AC-003 is not passed.
+      "The owner's"). VER-007 repeats the trace, the completeness count and the reader's
+      account at it for each formula and procedure in a note changed after
+      the work's head and for each member whose code or passage in the notes
+      changed after it, or that is new since (this piece's REQ-001 to
+      REQ-003, AC-001 to AC-003, VER-007). It does not stop this piece starting. Until the release commit exists, VER-007 cannot be examined and the
+      release-commit part of AC-001 to AC-003 is not passed; AC-004 to
+      AC-008, and AC-001 to AC-003 at the work's head, can be passed when
+      this piece's pull request merges (this scope's Words).

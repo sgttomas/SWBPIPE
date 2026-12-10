@@ -10,9 +10,8 @@ needs:
       Section 16, "What follows it", item 2, puts it before this piece: "The
       final measurement is DEL-12-05, with everything in place, before the
       interface is scored (DEL-12-04)". Each scoring names a build that is
-      the commit DEL-12-05's measurement names or a descendant of it, and the
-      measurement is made before either reviewer is assigned (this piece's
-      REQ-005, AC-006, VER-007).
+      the commit DEL-12-05's measurement names or a descendant of it, and the measurement is made before either reviewer begins scoring (this
+      piece's REQ-005, AC-006, VER-007).
   - from: package:PKG-10
     condition: >-
       OBJ-001's check, carried by the integration owner PKG-10 with
@@ -95,24 +94,31 @@ needs:
       AC-003, VER-004); if the owner's steering gives no two different
       models, that goes to the owner (CLM-003). It does not stop this piece
       starting; it stops AC-003 and the scorings that rest on it.
-  - from: external:agent-host-thread-records
+  - from: external:records-outside-agents-own-accounts
     gating: false
     condition: >-
-      The agent host's record of each agent's thread: how it was started,
-      whether it is a fork of or continued from another, its model, when it
-      started, what it held and what it did. What the repository cannot show
-      is taken from it, not from an agent's account of itself (this piece's
-      praxeology; AC-001, AC-003, AC-004, AC-005, AC-010, AC-013; VER-001,
-      VER-003, VER-004, VER-006, VER-011, VER-014). Where it is missing, the
-      criterion that reads it is not passed (this piece's matrix, AC-001). It
-      does not stop this piece starting.
+      Records, outside an agent's own account of itself, of how each agent
+      of this piece was started, on which model and provider, when it was
+      started or began scoring, what it held and what it did: the host's
+      record of its thread, the assignment and choice of model made by the
+      agent that started it, a provider's record of the model served,
+      GitHub's records of when a commit reached `sgttomas/SWBPIPE`, or any
+      other record of the kind, no one kind required (this scope's ontology,
+      "A record outside the agent's own account"). The pull request quotes
+      what it relies on and says where each is kept, and what the
+      repository cannot show is taken from them, not from an agent's account
+      of itself (this piece's AC-001, AC-002, AC-003, AC-005; VER-001,
+      VER-003, VER-004, VER-006). Where no such record can be read, the
+      condition it would show is not shown: the criterion it bears on is
+      neither passed nor failed on that account, and the point is taken to
+      whoever integrates. It does not stop this piece starting.
   - from: unknown
     gating: false
     condition: >-
       Bringing a part of the interface that a scoring finds below 4 up to 4.
       The accepted decomposition gives the criteria and the scoring to this
       piece and the change that would raise a score to no piece of work (this
-      scope's TBD-001). It does not stop this piece starting. Only where a
-      criterion is scored below 4, it stops AC-004, AC-005 and AC-010, with
-      VER-005, VER-006 and VER-011: the criterion stays unmet and the pull
-      request does not merge.
+      scope's TBD-001). It does not stop this piece starting. Only where a criterion is scored below 4, it stops AC-004, AC-005 and
+      AC-010, with VER-005, VER-006 and VER-011: the criterion stays unmet,
+      this piece changes no product code to raise it, and the owner is not
+      asked for the trial.
