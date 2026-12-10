@@ -1,3 +1,176 @@
 id: DEL-09-04
 name: Import of a layout from a PCF file
-needs: []
+code_paths:
+  - product/crates/pcf-import/**
+  - product/app/**
+  - product/window/shell/**
+needs:
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding the fields PRD/REQ-066 names for an
+      imported layout: an end's nominal size held as a label; a value marked
+      as from the file, a bend radius among them; a component not yet
+      classified, with each of its ends; a support with the name and symbol
+      the file gives it and no restraint; an end named as connected to
+      equipment or as a nozzle with no restraint; a closed end; and a
+      component or support not yet defined (DEL-05-01: REQ-002, AC-002). The
+      import brings a file's layout into these fields (REQ-002 to REQ-010,
+      AC-001 to AC-007).
+  - from: DEL-05-01
+    condition: >-
+      IF-02's kept attribute: a numbered or free-text attribute held with the
+      line, component or support it belongs to, written and read back byte
+      for byte, the definition and each generated projection marking it kept
+      and unchangeable (DEL-05-01: AC-016). The import keeps every other
+      attribute of the file there, as the file wrote it (REQ-011, AC-008,
+      VER-008).
+  - from: DEL-05-01
+    condition: >-
+      IF-02 holding no value of pipe dimensions, material properties,
+      flexibility factors or stress intensification factors of its own, and a
+      default held as a default, apart from an entered value (DEL-05-01:
+      AC-008, AC-009). No nominal size becomes a dimension, a branch
+      connection carries no factor, and a value the file lacks stays missing
+      with nothing in its place (REQ-003, REQ-005, REQ-009, AC-003, AC-007,
+      VER-003, VER-007).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, recording the origin "imported" only
+      where an import brought a value in and never on an assistant's change
+      (DEL-05-02: REQ-005, AC-005). The values the import enters are marked
+      as from the file through that origin (ontology, "marked as from the
+      file"; REQ-009, REQ-010, AC-002, AC-007, VER-002, VER-007).
+  - from: DEL-05-02
+    condition: >-
+      IF-08's refusal of a change to a kept attribute: every operation that
+      can address it refuses the change, from the person, from the assistant
+      or inside a batch, leaving the model exactly as it was, while removing a
+      support that carries one is not refused for it (DEL-05-02: AC-013).
+      On an imported model a change to each kept attribute, by the person and
+      by the scripted client, is refused with the model byte-identical
+      (REQ-011, AC-008, VER-008), and the person can still remove an
+      imported support (AC-011).
+  - from: DEL-05-02
+    condition: >-
+      IF-08's operations applying for the person and for the assistant alike
+      (DEL-05-02: AC-008). After an import the person in the window, and the
+      scripted client through the tool path, define the supports and give
+      what the setup step asks for, and the model solves (REQ-018, AC-016,
+      VER-016, VER-018).
+  - from: DEL-05-05
+    gating: false
+    condition: >-
+      The setup step (IF-10, MOD-10), which lists each missing value by name
+      (DEL-05-05: AC-001), and lists an unclassified component and an
+      undefined support with the missing values, names each and grades it as
+      preventing a solve, no longer listing it once classified, defined or
+      removed (DEL-05-05: REQ-014, AC-017). DEL-05-05 is in the same phase,
+      and this scope states that the sources give no order between the two
+      (CLM-003); it does not stop this piece starting. It stops check (k),
+      AC-011 and VER-011, and the setup step's part of AC-016 (VER-016,
+      VER-018).
+    when: Before AC-011 and AC-016 are examined.
+  - from: DEL-10-04
+    condition: >-
+      The table that lists the model by kind, in which the person reads an
+      attribute kept from an imported file and cannot change it, the
+      assistant reading it through the tool path (`Deliverables.csv`,
+      DEL-10-04; decomposition section 16, DEL-10-04's check, on model
+      records with no importer). On an imported model the person reads each
+      kept attribute there (REQ-011, AC-008, VER-008). The provider's scope
+      is not yet authored.
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list in the application core (MOD-19): each
+      capability declared once with the layers that may serve it, the
+      window's commands and the assistant's tools served from it, and file
+      acts declared for the person only (decomposition section 14;
+      `Deliverables.csv`, DEL-10-01). The import is added through it as a
+      file act for the person only, declared once and not again (REQ-001,
+      REQ-017, AC-014, AC-017, VER-015, VER-017). The provider's scope is not
+      yet authored.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell (decomposition section 14; section 16, DEL-10-06's check).
+      The import panel, with the joining distance, the unit question, the
+      small-bore filter, what is said at import and the statement of which
+      files the import has been shown on, is added through it (REQ-017,
+      AC-015, AC-017, VER-016, VER-017). The provider's scope is not yet
+      authored.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools served from the one capability list through the
+      tool path (IF-25), each file act refused (decomposition section 16,
+      DEL-11-01's check). The scripted client's call to import a PCF file is
+      refused, leaving the model unchanged (REQ-001, AC-014, VER-015). The
+      provider's scope is not yet authored.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools served from the one capability list through the
+      tool path (IF-25), acting directly on the open model, each change
+      recorded as the assistant's for its request (decomposition section 16,
+      DEL-11-01's check). Through them the scripted client reads each kept
+      attribute of an imported model and is refused a change to it (REQ-011,
+      AC-008, VER-008), and defines the supports and gives what the setup
+      step lists until the model solves (REQ-018, AC-016, VER-018). The
+      provider's scope is not yet authored.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files added under
+      `product/checks/real-window/steps/`, and its scripted client, which
+      calls SWBPIPE's tools by the tool path with no harness and no provider
+      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file imports
+      an invented PCF file through the panel and carries the model to a solve
+      (AC-015, AC-016, VER-016), and reads the statement where the import is
+      offered (AC-013, VER-013); real-window steps and the scripted client
+      run VER-008, VER-011, VER-015 and VER-018.
+  - from: DEL-01-05
+    condition: >-
+      The repository checks that refuse a change planting invented protected
+      standards content, or a PCF file from AutoCAD Plant 3D treated as the
+      owner's private file, and pass a change adding an invented file of that
+      layout as an invented file (DEL-01-05: AC-003, AC-004). This scope
+      relies on its committed files passing them (CLM-003; REQ-015, REQ-016).
+  - from: external:pcf-documentation-and-files
+    condition: >-
+      NI-05, the PCF format's publisher's reference (the PCF documentation),
+      held by the format's publisher. Each format fact the reader rests on is
+      cited to it where it covers the fact, and otherwise stated as observed
+      in files; the reader, its list of format facts and the invented files
+      reproduce none of it, and the reviewer reads them against it (REQ-015,
+      AC-012, VER-012). The terms on which it is relied on are the owner's,
+      as PRD/REQ-066 states them (CLM-007).
+  - from: external:pcf-documentation-and-files
+    gating: false
+    condition: >-
+      NI-05, the PCF files from AutoCAD Plant 3D that the owner supplies,
+      private. The import is run on them privately, nothing of them enters
+      the repository or a pull request, and the owner confirms the run, so
+      that the statement of which files the import has been shown on is true
+      (REQ-016, AC-013, VER-014). What the run must show, and who makes it,
+      are not settled (REQ-016). It does not stop this piece starting; it
+      stops AC-013's private run and VER-014.
+    when: When AC-013 is judged.
+  - from: unknown
+    gating: false
+    condition: >-
+      The solver's own admission check made to refuse a model with an
+      unclassified component or an undefined support, so that each prevents a
+      solve (IF-10 lets an item prevent a solve only where that check would
+      refuse the model). The accepted decomposition gives this act to no piece
+      of work (this scope's TBD-001; the same open condition is DEL-05-05's
+      TBD-001). It does not stop this piece starting. It stops the refusal in
+      REQ-014 and AC-011, and that part of VER-011, which are not passed
+      meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      A means for the person, and the assistant as the person can, to classify
+      an imported component: an operation on the one list (IF-08) and the
+      means in the window to do it. The accepted decomposition gives this act
+      to no piece of work (this scope's TBD-002). It does not stop this piece
+      starting. It stops the part of REQ-014 and AC-011 in which the solve is
+      allowed once the component is classified, and that part of VER-011,
+      which are not passed meanwhile.
