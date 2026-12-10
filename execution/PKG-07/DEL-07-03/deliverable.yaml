@@ -157,3 +157,43 @@ needs:
       each part with what the product gives for that model; it is used as the
       model of OBJ-006's check, not as expected values (REQ-014, AC-014,
       VER-016).
+  - from: DEL-03-05
+    condition: >-
+      In the results the result reader serves: whether each snubber acted in each case, which PRD/REQ-021 makes part of every result ("Every result says, for each snubber and case, whether it acted") (DEL-03-05; written from
+      the PRD's and the decomposition's words, its scope not yet being
+      authored). The report's results part prints it as the reader gives
+      it (this scope's REQ-006, AC-007, VER-008). It does not stop this
+      piece starting, and no order of section 15 names the two; it stops
+      AC-007 for this item, which cannot be examined and is not passed
+      until that piece has landed.
+    gating: false
+  - from: DEL-03-03
+    condition: >-
+      In the results the result reader serves: supports locked or left out in a case, shown as such and not as ones that carried no load (PRD/REQ-023) (DEL-03-03; written from
+      the PRD's and the decomposition's words, its scope not yet being
+      authored). The report's results part prints it as the reader gives
+      it (this scope's REQ-006, AC-007, VER-008). It does not stop this
+      piece starting, and no order of section 15 names the two; it stops
+      AC-007 for this item, which cannot be examined and is not passed
+      until that piece has landed.
+    gating: false
+  - from: DEL-03-06
+    condition: >-
+      In the results the result reader serves: for a case solved on another case's lifted rests, the other case and the rests left out, which the result names (PRD/REQ-017) (DEL-03-06; written from
+      the PRD's and the decomposition's words, its scope not yet being
+      authored). The report's results part prints it as the reader gives
+      it (this scope's REQ-006, AC-007, VER-008). It does not stop this
+      piece starting, and no order of section 15 names the two; it stops
+      AC-007 for this item, which cannot be examined and is not passed
+      until that piece has landed.
+    gating: false
+  - from: DEL-04-02
+    condition: >-
+      In the results the result reader serves: for each envelope value, which case or combination gave it, and the statement that one load's components come from different cases (PRD/REQ-013) (DEL-04-02; written from
+      the PRD's and the decomposition's words, its scope not yet being
+      authored). The report's results part prints it as the reader gives
+      it (this scope's REQ-006, AC-007, VER-008). It does not stop this
+      piece starting, and no order of section 15 names the two; it stops
+      AC-007 for this item, which cannot be examined and is not passed
+      until that piece has landed.
+    gating: false
