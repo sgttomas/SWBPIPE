@@ -60,6 +60,10 @@ jobs:
           suite: piping-desktop-rust
 
       - name: Build the window (frontend)
+        # Run 48616208029: the type check `tsc -b` ran out of Node's default heap (about 2 GB) on this runner's
+        # 7 GiB and aborted ("JavaScript heap out of memory"). The heap is raised for this step only.
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
         run: |
           start=$(date +%s)
           npm run build:desktop
