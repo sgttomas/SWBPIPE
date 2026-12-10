@@ -22,8 +22,9 @@ questions in section 8. Pull request 735 records the revision that wrote in
 what the owner decided at the first two checkpoints of the decomposition, on
 2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
 one sentence of CON-01, and step 4 of section 3. Pull request 737 records
-the revision that settled OQ-6 in REQ-066, on what the owner decided on
-2026-12-09 about the import of a layout.
+the revision of REQ-066, one sentence of section 7 and section 8 that
+followed what the owner decided on 2026-12-09 about the import of a layout;
+it settles OQ-6.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -468,38 +469,60 @@ application.
   how closely the two agree. It states file-format facts only.
 - **REQ-066** The person can import the layout of a line, or of several, from
   plant design software, as PCF files.
-  - The geometry always comes in: straight pipe, bends and elbows, tees and
-    other branch connections, reducers, and valves, flanges and the other
-    components in the line, each with the nominal size the file records. A
-    branch connection becomes a branch where the file places it, and
-    SWBPIPE assigns it no factor. A component SWBPIPE cannot classify, a
-    mitre bend among them (section 5), comes in at its place with its ends
-    and its length, for the person to classify. Lines are joined where
-    their ends meet within a distance the person can see and change.
+  - The geometry always comes in: straight pipe, bends and elbows, tees,
+    olets and other branch connections, reducers, valves, flanges, in-line
+    instruments, caps and the other components in the line. Each end keeps
+    the nominal size the file records for it, as a label. A bend takes the
+    radius the file's points give. A branch connection becomes a branch on
+    the run at the point the file gives, with the branch end where the file
+    puts it, and SWBPIPE assigns it no flexibility or stress intensification
+    factor. A component SWBPIPE cannot classify, a mitre bend (section 5) or
+    a component with more than two ends among them, comes in at its place,
+    with each of its ends where the file puts it, for the person to
+    classify.
+  - Components and lines are joined where an end of one meets an end of
+    another, or a point along it, within a distance the person can see and
+    change. Where the file marks two lines as not connected, they stay
+    unjoined, even within that distance.
   - A support comes in as a place on the line with the name and symbol the
-    file gives it, and with no restraint. An end the file connects to
-    equipment comes in named as that, with no restraint.
-  - A value the file states is entered and marked as from the file: a
-    weight, and an outside diameter and wall thickness once the person has
-    confirmed their unit, which the format does not state. A value the file
-    does not state stays missing. SWBPIPE does not turn a nominal size into
-    pipe dimensions, and puts no material, wall thickness, weight or
-    restraint in place of one the file lacks (REQ-002, REQ-003).
-  - Whatever else the file says of a line or a component is kept with it as
-    the file wrote it, where the person and the assistant can read it and
-    find by it. SWBPIPE does not interpret it.
-  - What is not brought in is listed at import, by name: what belongs only
-    to the drawing or to fabrication, and what the file marks as part of a
-    neighbouring line or as joining lines that are not connected. A value
-    from the file that looks wrong is a finding (REQ-093).
-  - An imported component the person has not classified, and an imported
-    support the person has neither defined nor removed, are incomplete and
-    prevent a solve. The setup step lists them with whatever else the solve
-    needs (REQ-004).
-  - The reader is written from the facts of the format, each cited to its
-    publisher's reference, and reproduces none of that reference. The first
-    release is shown on invented files and on files from AutoCAD Plant 3D,
-    and says that these are the files it has been shown on.
+    file gives it. SWBPIPE gives it no restraint: what it restrains is not
+    defined until the person defines it. An end the file connects to
+    equipment, or gives as a nozzle, comes in named as the file names it,
+    with no restraint. An end the file closes comes in closed.
+  - A value the file states in an entry the format defines for it is entered
+    and marked as from the file: the weight of a component, the weight of
+    pipe per unit length, an outside diameter and a wall thickness. Where
+    the file does not state a value's unit, as the format states none for
+    the last two, the person is asked once for the file, and SWBPIPE assumes
+    none (REQ-005). A value the file does not state stays missing. SWBPIPE
+    does not turn a nominal size into pipe dimensions, and puts no material,
+    wall thickness, weight or restraint in place of one the file lacks
+    (REQ-002, REQ-003). An entered value that looks wrong on the evidence of
+    the file and the model alone, such as one weight repeated across unlike
+    components, is a finding (REQ-093).
+  - Whatever else the file says of a line or a component, a numbered or
+    free-text attribute that holds a pressure, a temperature, a material
+    name or a wall thickness included, is kept with it as the file wrote it
+    and cannot be changed. The person reads it in the tables (REQ-095) and
+    can choose by it what a change applies to (REQ-092). The assistant can
+    read it and use it as the person can (REQ-070). SWBPIPE does not
+    interpret it.
+  - Whatever is not brought in is listed at import, by name: the items that
+    belong only to the drawing or to fabrication, such as bolts, welds and
+    drawing notes; what the file carries of a neighbouring line only for
+    the drawing; and the component the format uses to mark lines as not
+    connected.
+  - An imported component still unclassified, and an imported support
+    neither defined nor removed, are not yet defined. SWBPIPE does not solve
+    as though they were absent, so with one in it the model cannot be solved
+    as it stands, and each prevents a solve (REQ-093). The setup step lists
+    them with whatever else the solve needs (REQ-004).
+  - The reader is written in this public repository from the facts of the
+    format, each cited to its publisher's reference where that covers it and
+    otherwise stated as observed in files, and reproduces none of that
+    reference. The first release is shown on invented files and on files
+    from AutoCAD Plant 3D, and says that these are the files it has been
+    shown on.
 
 ### 4.8 The assistant
 
