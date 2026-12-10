@@ -689,10 +689,10 @@ These bind the rebuild as much as the requirements do.
   reference states, which this rule does not replace, and a reference that
   gives that place states one. In each solved case the final states of the
   supports that can change state, taken together, are a combination the
-  reference admits, on any reading it gives. A load the reference gives as a
-  range for that combination is held to the range, each end taken as an
-  expected value under this rule; every other load and total it gives is
-  held to this rule.
+  reference admits on at least one of the readings it gives. A load the
+  reference gives as a range for that combination is held to the range, each
+  end it has taken as an expected value under this rule; every other load
+  and total it gives for that combination is held to this rule.
 
   This holds for every expected value a reference gives for a solved result,
   carried or new, except where the reference as carried says it asserts no
@@ -704,8 +704,8 @@ These bind the rebuild as much as the requirements do.
   displacement imposed at a support, and the forming of a combination from
   given results, keep the criterion their reference states, and take this
   rule where it states none. A reference shows a physical effect by a case
-  in which leaving that effect out would change the response compared by at
-  least a hundred times what this rule allows.
+  in which leaving that effect out would change at least one response
+  compared by at least a hundred times the error allowed for it.
 
   Before any of the machinery CON-03 excludes is taken out, every carried
   reference the solver can then solve is measured against this rule with
