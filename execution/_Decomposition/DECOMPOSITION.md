@@ -165,7 +165,7 @@ apart are kept apart here.
 | contended | | A part that more than one piece of work changes; each has a treatment (section 15). |
 | departure | | A dependency against the order, recorded with the piece of work that removes it (D-1 to D-8). |
 | capability list | | The one list of everything SWBPIPE can do, from which the window's commands and the assistant's tools are served (IF-29). |
-| translator | | The program that turns each reference package's captured request into a model in the rebuilt format (DEL-02-01). |
+| translator | | The program that turns each captured request (a request the earlier version solves for a carried package, committed or built by its tests) into a model in the rebuilt format (DEL-02-01). |
 
 ## 4. Objectives
 
@@ -644,8 +644,9 @@ expected values that show it (OBJ-016):
 **Reference packages (CON-02), and which carried models CON-01 covers.** The
 classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
 
-- **Reference packages:** of 72, 58 carry, 3 wait with dynamic analysis and
-  11 do not carry. Each that does not carry exists only for the certifying
+- **Reference packages:** of 72, 59 carry, 3 wait with dynamic analysis and
+  10 do not carry. `op1b_difference_basis` carries its V-1 and V-2 values;
+  its G-1 admission assertions do not. Each that does not carry exists only for the certifying
   machinery or the pressure-free route, or holds every support's state, which
   no requirement asks for.
 - **Benchmark crates, hand calculations and the 27-node reference system:**
@@ -661,28 +662,62 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   is left out of CON-01 and held to its independent expected values only.
   Nothing is recorded for it, on either route. The column `CON01` says which
   applies to each package.
-- **How many that takes out.** Counted from the models committed as files in
-  the carried packages:
-  - 317 models in all; 251 declare a pressure treatment (324 cases), and
-    are recorded;
-  - 66 declare none (159 cases), and are held to expected values only. They
-    are in `hanger_sizing` (10 models, 29 cases), `kd5_nonlinear` (7, 15),
-    `kd5_nonlinear_preload` (2, 4), `w16_nonlinear_motion` (31, 94),
-    `t4_u4a` (12 of its 20), `t4_u4b` (2 of its 8),
-    `demo_friction_reversal_preload` (1, 2) and the `mechanics` benchmark
-    (1, 1).
-  - These counts correct the ones the owner was shown (248 and 318 recorded,
-    64 and 157 not). The first count missed the models in `t4_u4b`, which
-    are laid out differently, and wrongly counted three entries of the
-    reference-system packages that hold staged data with no load case (DL-39).
-  - The benchmark groups `numerical_integrity`, `numerical_robustness` and
-    `physics_audit_regression` build their models in Rust and declare no
-    pressure treatment anywhere, so all of them are held to expected values
-    only.
-  - The other 46 carried packages and groups build their models in test or
-    benchmark code, mostly on both routes; three of them also hold staged
-    data with no load case. Their split is established model
-    by model when DEL-02-01 extracts them; it cannot be counted from files.
+- **What counts as a model.** A model here is a request the earlier version
+  actually solves for a carried package: a committed file, or a request its
+  maintained tests build from the package, after those tests have brought an
+  older file up to the current format. Most committed files are in formats
+  the earlier version no longer reads as files; its tests convert them before
+  solving. Where a test solves one case of a request at a time, the case is
+  the unit. This was established by logging every request the earlier
+  version's maintained tests solve at `a47e75ffc9` (DL-39).
+- **How many that takes out.** Counted as distinct requests (some are lower
+  bounds, where requests differ only in values):
+  - **recorded:** 542 requests with 728 cases declare a pressure treatment
+    and are solved, in 36 carried packages and groups;
+  - **expected values only:** 142 requests with 266 cases declare none, in 20
+    packages and groups. Among them: all of `w16_nonlinear_motion` (31
+    requests, 94 cases), the `numerical_integrity` and
+    `physics_audit_regression` benchmarks, `skew_restraints`, `rt_g5_s2`,
+    `t4_o13`, `demo_friction_reversal_preload`, the V-1 and V-2 requests of
+    `op1b_difference_basis`, and the pressure-free requests of `t4_u4a` (12),
+    `t4_u4b` (2), `kd5_nonlinear` and `kd5_nonlinear_preload` (one each),
+    `rt_a4`, `seismic_component_weight` and the `w15` and `w16` packages;
+  - **not models:** the three reference-system packages hold staged data that
+    their generators read; their values are checked through the reference
+    system's own requests, which are recorded;
+  - **refusal controls:** requests the earlier version refuses by design;
+    nothing to record;
+  - **below the request level:** `t4_i6`, `t4_i9` and the `mechanics`,
+    `nonlinear` and `numerical_robustness` benchmarks call the solver's parts
+    directly and cannot be recorded as requests. They are held to their
+    expected values, run against the moved parts;
+  - **never solved by the earlier version:** seven carried packages
+    (`annular_bend_elasticity`, `exact_difference_basis`,
+    `exact_difference_basis_completed`, `friction_lift_off_normal`,
+    `kd5_gap`, `rt_a3_friction_pressure`, `snubber_static`), which carry for
+    their expected values only.
+  - Where the earlier version's tests solve the same reference both ways,
+    the request that declares a pressure treatment is the one recorded. This
+    is why most of `hanger_sizing` and `kd5_nonlinear` are now recorded:
+    their tests build exact requests from the committed files.
+  - The risky cases: the scale cases of `numerical_robustness` (near the
+    1.5e-8 limit) are inside CON-01, as 124 requests built from the `t3_r1`
+    cases. `kd5_nonlinear` is mostly inside. `numerical_integrity` and
+    `w16_nonlinear_motion` are outside.
+  - These counts correct the ones the owner was shown (248 models and 318
+    cases recorded; 64 and 157 not), which counted pressure declarations in
+    committed files, most of which the earlier version does not read as they
+    are (DL-39).
+  - Of the requests held to expected values only, the earlier version's exact
+    route would refuse some even with the missing data supplied: imposed
+    support motion (most of `w16_nonlinear_motion`, `w16_imposed_motion`,
+    `op1b_difference_basis` V-2), operating conditions (`rt_g5_s2`,
+    `seismic_component_weight`), a declared difference basis
+    (`op1b_difference_basis`, `rt_g5_s2`), supports along an inclined
+    direction (`skew_restraints`, sixteen hanger preload variants), and a bend
+    family not admitted (`demo_friction_reversal_preload`). Each is solvable
+    on the one route only after the piece of work that admits it (DEL-03-11,
+    DEL-03-03, DEL-03-04, DEL-04-01); section 19 states the gap.
 - **The local branch `claude/confirmation-references` (NI-07):** not used. Its
   one new package is a portal frame, not the inclined friction the PRD needs.
 
@@ -1068,7 +1103,7 @@ every change while the work is under way.
 | DEL-01-04 | A synthetic step runs in the real window, and a scripted tool call reaches a stub tool | runner output | yes |
 | DEL-01-05 | Planted protected text, private data and CAEPIPE evaluation text are each refused | scan results | yes |
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location | build and history check | yes |
-| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; the translator's output solves at `a47e75ffc9` for every carried model that declares a pressure treatment; every model that declares none is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; every request the earlier version's maintained tests solve for a carried package is captured at `a47e75ffc9`, and the translator's output of each that declares a pressure treatment solves there in sparse mode with the same results, case by case as its tests solve it; every request that declares none is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved, its model translated, its generator reproduces its values; each is then run by the piece of work that first makes it solvable | generator output; package runs | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code | generator output | yes |
 | DEL-02-04 | As DEL-02-03 | as DEL-02-03 | yes |
@@ -1291,20 +1326,20 @@ were to be held both to CON-01's record and to expected values. For the
 models outside CON-01 they are now held to expected values alone:
 
 - **DEL-03-02 and DEL-03-12, taking out the certifying machinery.** The
-  constructed ill-conditioned cases and the mechanism cases are in the
-  `numerical_integrity` and `numerical_robustness` groups, and many
-  nonlinear-support models are in `kd5_nonlinear`, `kd5_nonlinear_preload`
-  and `w16_nonlinear_motion`. None of them declares a pressure treatment.
-  Section 11 named the risk where it is greatest: moderately ill-conditioned
-  cases, and a gap closing exactly at its clearance. Where those models fall
-  outside CON-01, the removal is checked against their expected values alone.
-  Expected values show agreement with an independent reference to engineering
-  practice (CON-03). They do not show that nothing changed.
-- **DEL-03-04, friction acting in the plane.** Most of the carried friction
-  and lift-off models that declare no pressure treatment are among those
-  above.
-- **DEL-03-10, hanger sizing.** The `hanger_sizing` package's ten committed
-  models declare none.
+  constructed ill-conditioned cases of `numerical_integrity` and the
+  nonlinear-support requests of `w16_nonlinear_motion` declare no pressure
+  treatment. Section 11 named the risk where it is greatest: moderately
+  ill-conditioned cases, and a gap closing exactly at its clearance. Where
+  those models fall outside CON-01, the removal is checked against their
+  expected values alone. Expected values show agreement with an independent
+  reference to engineering practice (CON-03). They do not show that nothing
+  changed. The scale cases built from `t3_r1` and most of `kd5_nonlinear`
+  are inside CON-01.
+- **DEL-03-04, friction acting in the plane.** `skew_restraints`,
+  `demo_friction_reversal_preload` and the pressure-free friction and
+  lift-off requests are outside CON-01.
+- **DEL-03-10, hanger sizing.** Most of its requests are recorded; the
+  pressure-free preload variants are outside.
 - **DEL-03-11, one solve route.** By construction, every model that only the
   pressure-free route solved is now checked against its expected values alone.
 
@@ -1374,7 +1409,7 @@ not hold. They are corrected here, and each is put to the owner:
 | Contended parts without a treatment | none |
 | Recorded departures from the order | 8 (D-1 to D-8), each with the piece of work that removes it |
 | Earlier version's parts accounted for | 136: 11 moved, 72 adapted, 14 written again, 34 left, 5 left for later |
-| Reference packages | 72: 58 carry, 3 wait, 11 do not carry |
+| Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
 | Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). Brought to the owner after the audit: 6 (section 19). |
 | Open for the owner | at this checkpoint, the corrections the audit brought to what the owner accepted (DL-39 to DL-42; section 19); F-08 at setup; OQ-6 before DEL-09-04 |
 
@@ -1420,7 +1455,7 @@ not hold. They are corrected here, and each is put to the owner:
 | DL-36 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1, keeping its name. | The owner, 2026-12-09 | "Yes, accept that (Recommended)". |
 | DL-37 | The earlier version's largest-value summaries are left out. | The owner, 2026-12-09 | "Leave them out". |
 | DL-38 | The basis moves to `docs/PRD.md` at `592eb3829b` (pull request 735). Items reconciled with its words, identifiers kept: SOW-003 (section 3 A step 4 and REQ-040), SOW-061 (REQ-014), SOW-066 (REQ-016), SOW-104 (REQ-040), SOW-164 (REQ-080; was TBD, now IN, home PKG-06, covered by DEL-06-01) and the notes of SOW-189 (CON-01). One item is added, SOW-226 (REQ-080: the file and version each library value and rule-pack outcome came from), covered by DEL-06-03 and DEL-08-02. No disagreement in substance between the decomposition and the revised PRD was found. | WORKING_ITEMS | Agent 0's direction of 2026-12-10. |
-| DL-39 | The CON-01 counts are corrected: 317 carried models in all; 251 declare a pressure treatment (324 cases) and are recorded; 66 declare none (159 cases) and are held to expected values only. `t4_u4b` holds 8 committed models (6 recorded, 2 not), which the first count missed because they are laid out differently; three entries of the reference-system packages hold staged data with no load case and are not models. The owner was shown 248 and 318, 64 and 157. | The first round of the audit (Gemini 4 Neon, N-2), 2026-12-10 | Section 11, section 19 (R-1) and `ReferenceClassification.csv` corrected; the owner's answer to OI-04 is unchanged and is brought back with the corrected counts. |
+| DL-39 | The CON-01 counts are corrected. A model is a request the earlier version actually solves for a carried package, committed or built by its tests after they bring an older file to the current format; most committed files are in formats it no longer reads as files. Logging every request its maintained tests solve at `a47e75ffc9` gives 542 requests (728 cases) that declare a pressure treatment and are recorded, and 142 requests (266 cases) that declare none and are held to expected values only; the rest are staged data, refusal controls, direct calls below the request level, or packages it never solved. `op1b_difference_basis` carries its V-1 and V-2 values (59 carry, 10 do not). The owner was shown 248 and 318, 64 and 157. | The first round of the audit (Gemini 4 Neon N-2; GPT-6.2 Astra findings 1 and 2; Claude Fable 5.2 finding 1), 2026-12-10 | Section 11, section 19 (R-1) and `ReferenceClassification.csv` corrected; the owner's answer to OI-04 is unchanged and is brought back with the corrected counts. |
 | DL-40 | What the second checkpoint accepted in sections 13 and 14 is corrected where it did not match the earlier version's code. DependsOn adds MOD-03 to MOD-04 and to MOD-05, MOD-03 and MOD-05 to MOD-06, MOD-03 and MOD-05 to MOD-08, and MOD-03 and MOD-07 to MOD-09, each in the order. D-8 is added (the cycle between the solver kernel and the load records, removed by DEL-03-09). D-2, D-4, D-5 and D-7 are rewritten to the dependencies the code has; D-4's modal dependency and D-7's report-standing dependency are detached at the move by DEL-03-01 and DEL-05-02. Parts and entries the owner accepted are marked `accepted`. IF-02's rule is free and versioned from the first release, with later changes in MOD-02's order; IF-15 has one definer. SOW-110 moves to DEL-10-04, whose check shows it. SOW-226 stays with OBJ-002 and OBJ-011: libraries already serve OBJ-001 through SOW-024 and SOW-086, and its rule-pack half does not. | The first round of the audit (Gemini 4 Neon, B-2 to B-4, N-4), 2026-12-10 | Brought to the owner at the third checkpoint as a change to what was accepted at the second. |
 | DL-41 | Further corrections from the audit. CON-01 releases only the recorded result a requirement changes, named with its case and requirement, and no longer whole cases; DEL-03-03 releases nothing. CON-01's comparison also runs through the solve process (DEL-10-01), the project file (DEL-06-01) and hanger sizing (DEL-03-10); combinations carry their independent expected values. DEL-10-09 moves to phase 2, before the thin path is run in the window, which cannot start without the browser copy it replaces; MOD-19's order becomes DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01. Section 12 no longer lets results be dropped and solved again. The activity objectives are qualified at the acts on files REQ-076 keeps with the person, and DEL-11-01 carries the fallback of section 16. The phase-3 probe states what it can observe. The removal checks name each model outside CON-01 that cannot yet be solved, with the piece of work that can. | The first round of the audit (GPT-6.2 Astra, findings 3, 5, 6, 8 and 9), 2026-12-10 | Brought to the owner at the third checkpoint (section 19). |
 | DL-42 | Corrections from the third reviewer's first round. The account: P-07a, P-11b, P-24, P-52 and P-64 state a change, so are `adapted` (11 moved, 72 adapted); P-64 and P-66 are translated (DL-31); P-08's change goes to DEL-03-11, which now says that the exact route takes a model with no pressure without asking for pressure data it does not need, and that a bend takes a flexibility factor in each plane; P-19a is run as it is by DEL-02-01 and moved by DEL-03-01. DEL-03-03, DEL-03-05 and DEL-03-06 change the nonlinear solve loop, so land in MOD-03, whose order grows to nine. SOW-124 is a prohibition, so `IN` (DL-05); SOW-002 says what PRD section 2 says, without an added list. The terms of OI-07 and OI-10 are written out again in section 19. | The first round of the audit (Claude Fable 5.2), 2026-12-10 | The account totals change what the owner accepted at OI-02; brought to the owner at the third checkpoint (section 19). |
