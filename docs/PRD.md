@@ -23,7 +23,8 @@ what the owner decided at the first two checkpoints of the decomposition, on
 2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
 one sentence of CON-01, and step 4 of section 3. Pull request 737 records
 the revision of REQ-066, one sentence of section 7 and section 8 that
-followed what the owner decided on 2026-12-09 about the import of a layout.
+followed what the owner decided on 2026-12-09 and 2026-12-10 about the
+import of a layout.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -517,6 +518,12 @@ application.
     drawing notes; what the file carries of a neighbouring line only for
     the drawing; and the component the format uses to bridge two lines that
     are not connected.
+  - The one exception to the first bullet is the person's choice. At import
+    the person can have SWBPIPE leave out every component all of whose ends
+    are below a nominal size the person gives. SWBPIPE leaves nothing out
+    this way unless the person chooses it, lists what it left out with the
+    rest, and leaves the ends beside it unjoined, even within the joining
+    distance.
   - An imported component still unclassified, and an imported support
     neither defined nor removed, are not yet defined. SWBPIPE does not solve
     as though they were absent, so with one in it the model cannot be solved
