@@ -153,3 +153,17 @@ needs:
       the loads at DEL-03-07 in phase 4 (this scope's TBD-002). It does not
       stop this piece starting. It stops REQ-008, AC-009 and VER-011; AC-008
       holds for every other build unit meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      A way to take the thin path's cantilever into the window for this
+      piece's real-window step: opening it from a model file (DEL-06-04), or
+      entering it in the layout table with its load case and point load
+      (DEL-10-02 and DEL-10-10). This scope's list of what the sources do not
+      settle states that they order this piece only after DEL-05-02 and before
+      the thin path is run in the window, and do not say which way the
+      cantilever is taken in; AC-010's row of the matrix says the step cannot
+      be run until the window can take the cantilever in by one of those ways.
+      It does not stop this piece starting. It stops AC-010 and VER-012, which
+      cannot be run, and are not passed, until one of those ways has landed
+      with the shell (DEL-10-06) and the results table (DEL-07-01).

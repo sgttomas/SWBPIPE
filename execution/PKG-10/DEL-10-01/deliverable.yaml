@@ -118,7 +118,9 @@ needs:
       set states it", as written before PRD/CON-02 stated its rule, so no
       criterion of DEL-02-02 yet makes the comparison by that rule true. The
       final state of each support recorded at the base commit and compared at
-      the head, with any difference brought to the owner (this piece's
+      the head, any difference listed and that reference not passed until this
+      scope's TBD-004 is settled and, where PRD/CON-02's comparison of states
+      then covers this removal, the owner has had it (this piece's REQ-012,
       AC-016, VER-016), is read from this piece's own runs of these packages
       and models; DEL-02-02 is relied on for the packages, models, expected
       values and runner only.
@@ -205,14 +207,18 @@ needs:
     condition: >-
       The measurement PRD/CON-02 asks for before any of the machinery
       PRD/CON-03 excludes is taken out ("every carried reference the solver
-      can then solve is measured against this rule with none of that
-      machinery supplying a value the solver gives"), with its reports and
-      what it brings to the owner, and the comparison of support states as
-      each part of that machinery is taken out. Whether the release machinery
-      this piece removes (X-07) is such machinery is open, and the accepted
-      decomposition gives that measurement and comparison to no piece of
-      work; this piece cannot make it as PRD/CON-02 states it, since at its
-      phase-2 base the certifying machinery is still in the solver (this
-      scope's TBD-004). It does not stop this piece starting. It stops
-      AC-012, which is not passed until it is settled, and REQ-008 with it;
-      AC-016 and VER-016's base run do not stand in for the measurement.
+      can then solve is measured against this rule with none of that machinery
+      supplying a value the solver gives"), with its reports and what it
+      brings to the owner, and the comparison of support states as each part
+      of that machinery is taken out. Whether the release machinery this piece
+      removes (X-07) is such machinery is open, and the accepted decomposition
+      gives that measurement and comparison to no piece of work; this piece
+      cannot make it as PRD/CON-02 states it, since at its phase-2 base the
+      certifying machinery is still in the solver (this scope's TBD-004). It
+      does not stop this piece starting. It stops AC-012, which is not passed
+      until it is settled, and REQ-008 with it; and AC-016's clause on a final
+      support state that differs between the base commit and the head, with
+      REQ-012's, which is not passed for that reference until it is settled
+      and, where the comparison of states covers this removal, the owner has
+      had it. AC-016 and VER-016's base run do not stand in for the
+      measurement.

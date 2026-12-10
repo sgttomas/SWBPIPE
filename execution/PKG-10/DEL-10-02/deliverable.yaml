@@ -12,11 +12,12 @@ needs:
       labels as distinct from identities, and every quantity with its unit
       (DEL-05-01: AC-002, AC-004, AC-005, AC-006). A row enters these records
       and adds no field of its own; each carried value takes the form the
-      records give it, and each quantity is held with the unit it was typed
-      in, so that an offset typed in millimetres onto a position held in
-      metres moves the node by the offset in the unit typed (this piece's
-      REQ-001, REQ-002, REQ-004, REQ-006, AC-001, AC-002, AC-005, AC-007,
-      VER-001).
+      records give it (this piece's REQ-002, REQ-004, REQ-006, AC-001, AC-005,
+      AC-007); and each quantity is held with the unit it was typed in, so
+      that an offset typed in millimetres, inches or feet onto a position held
+      in metres moves the node by the offset in the unit typed, rows typed in
+      SI and in US customary units mixed in one model (this piece's REQ-001,
+      AC-002, VER-001).
   - from: DEL-05-01
     condition: >-
       Each entered value's origin held with the value in the model's records
@@ -122,3 +123,16 @@ needs:
       DEL-06-04 for saving and opening, so the query reports the two as a
       cycle; this piece is the one needed to start, and DEL-06-04 is needed
       only for those parts.
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, in the units part
+      (MOD-01): every quantity carries its unit, and SI and US customary units
+      are converted one to the other (section 13, MOD-01: "Carries a unit on
+      every quantity and converts between SI and US customary"; section 14,
+      IF-01, defined by DEL-03-01). In VER-001, three branches typed in
+      inches, feet and millimetres each end at a node whose position, where it
+      is held in another unit, is expressed in metres by IF-01's own
+      conversion and compared exactly with the length typed, rows typed in US
+      customary and SI units being mixed in one model (this piece's REQ-001,
+      AC-002, VER-001). Written from the decomposition's words; provider's
+      scope authored in the next pull request.

@@ -78,17 +78,23 @@ needs:
     condition: >-
       IF-25, the tool endpoint a scripted client calls, offering the
       assistant's tools from the one capability list, each read through it
-      giving the model the person has open, every value with the label of the
-      record it belongs to (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The scripted client reads each kept attribute through the tool path,
-      with the record it belongs to, exactly as the record holds it (this
-      piece's REQ-007, AC-007, VER-008). DEL-11-01's AC-008 says that, for
-      values of the model read as such, it waits on that scope's TBD-003
-      (putting reading the model on the capability list, which the accepted
-      decomposition gives to no piece of work; DEL-10-01's TBD-003 states
-      the same act) and is not passed meanwhile, so until it is settled no
+      giving the model the person has open, every value of the model with the
+      name the person gave the record it is part of, its quantity, and a unit
+      it is in, the person's with the value the person reads or another with
+      the value SWBPIPE holds (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The
+      scripted client reads each kept attribute through the tool path, with
+      the record it belongs to, exactly as the record holds it (this piece's
+      REQ-007, AC-007, VER-008). DEL-11-01's AC-008 says that, for values of
+      the model read as such, it waits on that scope's TBD-003 (putting
+      reading the model on the capability list, which the accepted
+      decomposition gives to no piece of work; DEL-10-01's TBD-003 states the
+      same act) and is not passed meanwhile, so until it is settled no
       criterion of DEL-11-01 makes this read of the model through the tools
-      true, and the scripted client's half of AC-007 and VER-008 waits on
-      it.
+      true, and the scripted client's half of AC-007 and VER-008 waits on it.
+      DEL-11-01's REQ-006 and AC-008 give a value read through the tools as
+      the person reads it or as SWBPIPE holds it; a kept attribute is shown to
+      the person exactly as the record holds it (this piece's AC-007), so
+      either is the attribute as the record holds it.
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which runs step files under

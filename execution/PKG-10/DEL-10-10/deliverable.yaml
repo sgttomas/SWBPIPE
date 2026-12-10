@@ -87,14 +87,15 @@ needs:
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions, in the units part
-      (MOD-01): every quantity carries its unit, and SI and US customary
-      units are converted one to the other (section 13, MOD-01: "Carries a
-      unit on every quantity and converts between SI and US customary";
-      section 14, IF-01, defined by DEL-03-01). In AC-001 each force is
-      typed in pounds-force and the moment in kilonewton-metres, and each
-      component, read with the unit it is held in, must equal the number
-      typed in the unit typed, or, where it is held in another unit, the
-      number IF-01's conversions give for the typed quantity in that unit;
-      VER-002 compares by those conversions (this piece's REQ-003, AC-001,
-      VER-002). Written from the decomposition's words; provider's scope
-      authored in the next pull request.
+      (MOD-01): every quantity carries its unit, and SI and US customary units
+      are converted one to the other (section 13, MOD-01: "Carries a unit on
+      every quantity and converts between SI and US customary"; section 14,
+      IF-01, defined by DEL-03-01). In AC-001 the first case's force is typed
+      in pounds-force and its moment in kilonewton-metres, and the second
+      case's force in newtons and its moment in newton-metres, and each
+      component, read with the unit it is held in, must equal the number typed
+      in the unit typed, or, where it is held in another unit, the number
+      IF-01's conversions give for the typed quantity in that unit; VER-002
+      compares by those conversions (this piece's REQ-003, AC-001, VER-002).
+      Written from the decomposition's words; provider's scope authored in the
+      next pull request.
