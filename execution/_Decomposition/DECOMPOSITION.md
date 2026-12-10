@@ -12,14 +12,13 @@ three checkpoints, each decided by the owner:
    how the product is divided into parts, and, under CON-10, what of the
    earlier version is moved, adapted, written again or left. Accepted (Part
    two, sections 9 to 22).
-3. **The whole, audited** by reviewers who did not write it. This package is
-   assembled for that audit.
+3. **The whole, audited** by reviewers who did not write it. Audited and
+   accepted.
 
-**Standing:** the first checkpoint was accepted by the owner on 2026-12-09
-at `b294256aaa`, and the second on 2026-12-09 at `56415a202a`, each with
-the owner's answers written in (DL-10 to DL-12, DL-34 to DL-37). The final
-package is assembled for the third checkpoint and is not yet audited or
-accepted. The pull request that carries this file records the owner's words
+**Standing:** accepted. The first checkpoint was accepted by the owner on
+2026-12-09 at `b294256aaa`, the second on 2026-12-09 at `56415a202a`, and
+the third on 2026-12-10 at `e70c79adb1`, each with the owner's answers
+written in (DL-10 to DL-12, DL-34 to DL-37, DL-46 and DL-47). The pull request that carries this file records the owner's words
 and the accepted commit at each checkpoint.
 
 Role of this file: the working document. The registers beside it are
@@ -599,7 +598,7 @@ shows nothing was lost.
 | Place | Separated by | What shows nothing was lost |
 | --- | --- | --- |
 | `core/product_physics/src/lib.rs` and the modules beside it: the two solve routes | DEL-03-11, after DEL-03-01 | The helpers the exact route also uses (in `preview_physics.rs`, `imposed_motion.rs`, `held_status::CaseRole`) move first. Every exact-route model of the evidence then gives identical results, byte for byte, before and after (REQ-034), and the exact-route tests pass unchanged. |
-| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the effect of ordinary publication is looked at in advance with the existing switch `U4A_FORCE_BINARY64` (`lib.rs:5504-5505`). It is compiled for tests only and the runner cannot reach it, so the look is made through a test driver in the new structure. It changes displacements, rotations and support reactions as well as member rows, on linear and nonlinear models alike (137 of 321 rows on the connected fixture, 188 of 824 on `rt_a3_s6/c1.json`, as reviewers found by running it), except a request that already publishes on the ordinary basis, such as `rt_a3_s6/c1_gap` (none changed); so the look covers every recorded case. One carried case is already known to miss its independent reference under ordinary publication: `t4_u5b` case AS-F-R misses its displacement criterion: its worst displacement is 1.97 times the allowed error in sparse mode and 1.37 times in dense (`corrected_displacement_tests.rs:123`). DEL-03-12 names it as a finding; the reference stays binding, and whether its criterion stands is the owner's (section 19). |
+| The same file and `core/solver/`: the certifying machinery | DEL-03-02, then DEL-03-12 | CON-01's test on every recorded case before and after each step: (a) parts that change no value; (b) source recovery; (c) the formation check with certified publication and maxima; (d) confirmation and the exact gap check; (e) the refusal gates. Before step (c), the effect of ordinary publication is looked at in advance with the existing switch `U4A_FORCE_BINARY64` (`lib.rs:5504-5505`). It is compiled for tests only and the runner cannot reach it, so the look is made through a test driver in the new structure. It changes displacements, rotations and support reactions as well as member rows, on linear and nonlinear models alike (137 of 321 rows on the connected fixture, 188 of 824 on `rt_a3_s6/c1.json`, as reviewers found by running it), except a request that already publishes on the ordinary basis, such as `rt_a3_s6/c1_gap` (none changed); so the look covers every recorded case. One carried case is already known to miss its independent reference under ordinary publication: `t4_u5b` case AS-F-R misses its displacement criterion: its worst displacement is 1.97 times the allowed error in sparse mode and 1.37 times in dense (`corrected_displacement_tests.rs:123`). DEL-03-12 names it as a finding. The owner decided on 2026-12-10 that engineering practice is enough for this criterion (DL-47); the threshold is the owner's to decide, on Agent 0's proposal. Until it is decided, the criterion as the set states it is neither met by weakening a check nor changed, and DEL-03-12 does not complete its step (c) on this case until the threshold exists. |
 | The approval queue and the person's own editing (`BatchReviewPanel.tsx`, `features/operations/`, `operationBatchService.ts`, about 34 callers) | DEL-05-02 (direct apply, native), then DEL-10-08 (the window's callers) | Each caller's real-window step applies directly and undoes as one change before the queue screens are removed. A search shows no caller of the removed queue remains. |
 | The browser copy of the core, loaded by the window before it first draws | DEL-10-09 | Each use (model hash, document check, number display, derived shear modulus, condition preview, result readers) gives the same answer from the native side as the browser copy gave at `a47e75ffc9`, captured there on the evidence models. The browser copy stops building once the operation engine moves (DEL-05-02). Without it the window still starts, but cannot display quantities, apply an edit or read a result (`main.tsx:9-12`), so DEL-10-09 follows DEL-05-02 in phase 2 and lands before the thin path is run in the window. |
 | The release machinery in the solve worker | DEL-10-01 | The thin path and CON-01's comparison run through the worker after the attestation frame is gone. |
@@ -699,36 +698,33 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
     model the owner was told "declares none"), including the tests' edits of
     it (`kd5_nonlinear`, `kd5_nonlinear_preload`, and `hanger_sizing`'s R125
     and preload models): 86 requests, 91 cases.
-- **Which groups CON-01 binds is the owner's to decide** (section 19). The
-  groups the owner's answer binds are the one thing DEL-02-01 takes from that
-  answer. A request of a bound group is recorded and compared; for a group
-  the answer leaves out, nothing is recorded, the request is held to its
-  expected values only, and a difference in it is not detected. The capture
-  still sorts every request into its group, and can be repeated at
-  `a47e75ffc9` at any time.
-  - **Answer A, G1 to G4:** 1,914 requests (2,230 cases) bound; 1,171
-    requests (1,440 cases) held to expected values only.
-  - **Answer B, G1 only:** 451 (531) bound; 2,634 (3,139) held to expected
-    values only. Twenty-nine packages have nothing bound.
-    (Counts of packages with nothing bound are of the 47 packages and groups
-    whose requests are counted on their own.)
-  - **Answer C, G1 to G3:** 1,828 (2,139) bound; 1,257 (1,531) held to
-    expected values only. Ten packages have nothing bound: the eight below
-    and `kd5_nonlinear` and `kd5_nonlinear_preload`.
-  - **Under every answer**, eight packages have nothing bound, because every
-    request of theirs declares none: `demo_friction_reversal_preload`,
+- **The bound set (the owner's answer C, DL-46).** CON-01 binds G1, G2 and
+  G3: 1,828 requests (2,139 cases). G4, 86 requests (91 cases), is left out:
+  nothing is recorded for it and it is held to its expected values alone,
+  as are the 1,171 requests (1,440 cases) that declare none, 1,257 (1,531)
+  in all. DEL-02-01 records results for the bound set only; for any request
+  outside it nothing is recorded, and a difference in it is not detected.
+  The capture still sorts every request into its group, and can be repeated
+  at `a47e75ffc9` at any time. This document calls this "the bound set".
+  - Ten packages have nothing bound (counted among the 47 packages and
+    groups whose requests are counted on their own): eight because every
+    request of theirs declares none (`demo_friction_reversal_preload`,
     `op1b_difference_basis`, `rt_g5_s2_conditions`, `skew_restraints`,
     `t4_o13`, `w16_nonlinear_motion`, `numerical_integrity` and
-    `physics_audit_regression`. Beyond those 47, `w16_nonlinear_motion_preload`,
-    whose values are checked on another package's solve, and the packages
-    with no request of their own also have nothing bound under any answer.
+    `physics_audit_regression`), and `kd5_nonlinear` and
+    `kd5_nonlinear_preload`, whose declaring requests are all G4. Beyond
+    those 47, `w16_nonlinear_motion_preload`, whose values are checked on
+    another package's solve, and the packages with no request of their own
+    also have nothing bound.
+  - The owner was also shown Answer A (G1 to G4, binding 1,914 requests,
+    2,230 cases) and Answer B (G1 only, binding 451, 531).
   - **Not settled:** one two-case request of `t4_u5b` (its MO-F model with a
     second case, built at `w16_exact_combinations.rs:802-815` and held in the
     committed combination reader corpus) may also be counted under
-    `w16_exact_combinations`; if so, G1 and each answer's bound count
-    fall by one request and two cases. `t4_i7` may hold 324 requests, not
+    `w16_exact_combinations`; if so, G1 and the bound set fall by one
+    request and two cases. `t4_i7` may hold 324 requests, not
     325. Whether the tests' edits of an undeclared model belong in G4 or G3
-    is a reading; G4 includes them.
+    is a reading; G4 includes them, so they are not bound.
 - **Also counted, and not recorded:** 3 requests that solve only in dense mode
   and refuse in sparse (one each in `friction_one_way_normal`, `rt_a3_s6`
   and `t3_r1`), which CON-01 does not bind because the earlier version did
@@ -744,9 +740,9 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   `exact_difference_basis_completed`, `friction_lift_off_normal`, `kd5_gap`,
   `rt_a3_friction_pressure`, `snubber_static`).
 - **The risky cases.** The scale cases of `t3_r1`, near the 1.5e-8 limit, are
-  in G1, bound under every answer. `kd5_nonlinear` is in G4: bound only under
-  Answer A. `numerical_integrity` and `w16_nonlinear_motion` declare none and
-  are outside under every answer.
+  in G1, in the bound set. `kd5_nonlinear` is in G4, so not bound.
+  `numerical_integrity` and `w16_nonlinear_motion` declare none and are
+  outside it.
 - **These counts correct** the ones the owner was told with pull request 735
   (248 models and 318 cases recorded; 64 and 157 not), which counted
   pressure declarations in committed files, and three earlier corrections
@@ -1168,7 +1164,7 @@ every change while the work is under way.
 | DEL-01-04 | A synthetic step runs in the real window, and a scripted tool call reaches a stub tool | runner output | yes |
 | DEL-01-05 | Planted protected text, private data and CAEPIPE evaluation text are each refused | scan results | yes |
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location | build and history check | yes |
-| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; every request the earlier version's maintained tests solve for a carried package is captured at `a47e75ffc9`, written out by the serializer and sorted into its group (G1 to G4, or declaring none); every request of the groups the owner's answer binds (section 19) is solved in sparse mode, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; for every other request nothing is recorded, and it is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The comparison passes against the earlier version itself and fails on a deliberately perturbed value; every request the earlier version's maintained tests solve for a carried package is captured at `a47e75ffc9`, written out by the serializer and sorted into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; for every other request nothing is recorded, and it is listed as held to expected values only | CON-01's four clauses per recorded case; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved; where the earlier version solved a request for it, its model is translated from the captured request; its generator reproduces its values; the never-solved packages and the direct-kernel benchmarks keep their own inputs and run against the moved parts; each is then run by the piece of work that first makes it solvable | generator output; package runs | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code | generator output | yes |
 | DEL-02-04 | As DEL-02-03 | as DEL-02-03 | yes |
@@ -1184,7 +1180,7 @@ every change while the work is under way.
 | DEL-03-09 | A model with one failing case returns the others; three outcomes with place; results in each set of axes; identical results run twice; the solver kernel and the load records built as two units, with only the load records depending on the kernel | outcomes; result bytes; CON-01 on every recorded value and support state, except any single result named as released | yes |
 | DEL-03-10 | Carried hanger-sizing references; sizing with no library open; a selection placed and checked in place; CON-01 on the recorded sizing solves, run through the sizing path | load, travel, variation; CON-01 per case | yes |
 | DEL-03-11 | Identical results on every exact-route model before and after; every model with no pressure whose only refusal was missing pressure data or an element family the exact route did not admit (a geometry-only bend among them) solved on the exact route against its expected values; the requests whose solvability was not settled settled; the models left for DEL-03-13 (imposed support motion, operating conditions, inclined supports, a declared difference) named | result bytes; expected values | yes |
-| DEL-03-12 | CON-01 on every recorded case before and after each of the steps (c) to (e); the expected values of every carried model outside CON-01, as for DEL-03-02; the `t4_u5b` case AS-F-R, which under ordinary publication misses its independent displacement criterion (1.97 times the allowed error in sparse mode, 1.37 in dense), named as a finding for the owner | CON-01 per case; expected values | yes |
+| DEL-03-12 | CON-01 on every recorded case before and after each of the steps (c) to (e); the expected values of every carried model outside CON-01, as for DEL-03-02; the `t4_u5b` case AS-F-R, which under ordinary publication misses its independent displacement criterion (1.97 times the allowed error in sparse mode, 1.37 in dense), named as a finding; the owner has decided that engineering practice is enough for this criterion and the threshold is the owner's to decide on Agent 0's proposal (DL-47); until it exists, step (c) is not completed on this case, and the criterion is neither met by weakening a check nor changed | CON-01 per case; expected values | yes |
 | DEL-03-13 | The expected values of every carried model with imposed support motion, operating conditions or inclined linear supports, solved on the exact route; the operating-minus-sustained differences of `op1b_difference_basis` V-1 and V-2 and of `rt_g5_s2_conditions` formed by the check from their solved cases; identical results on every exact-route model before and after | expected values; result bytes; CON-01 per case | yes |
 | DEL-04-01 | New expected values for combinations on the stress parts and in each set of axes; each REQ-018 rule exercised; a combined hydrostatic test case; cycles refused with the reason; the operating-minus-sustained values of V-1 and V-2 formed in the product | values; messages; each combination against its expected values; CON-01 on every recorded value and support state of the cases combined | yes |
 | DEL-04-02 | New expected values; both values with their source; mixed-source warning | envelope rows | yes |
@@ -1242,7 +1238,7 @@ DEL-11-03, DEL-12-01 to DEL-12-05.
 | OBJ-005 | The scripted client through the tool path for every capability, then each harness completing a request | DEL-11-01, DEL-11-03 |
 | OBJ-006 | A report produced from the reference system with every optional part | DEL-07-03 |
 | OBJ-007 | Every carried and new reference package against the rebuilt solver | DEL-02-02 to DEL-02-04; each piece of work that first makes a package solvable |
-| OBJ-008 | CON-01's comparison on every recorded case (the requests of the groups the owner's answer binds, section 19) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07, the solve process (DEL-10-01), the project file (DEL-06-01) or hanger sizing (DEL-03-10) |
+| OBJ-008 | CON-01's comparison on every recorded case (the bound set, G1 to G3, section 11) | DEL-02-01; every piece of work that changes MOD-02 to MOD-07, the solve process (DEL-10-01), the project file (DEL-06-01) or hanger sizing (DEL-03-10) |
 | OBJ-009 | Section 7's measurements on the least machine, with the regression between | DEL-12-05; DEL-10-07 |
 | OBJ-010 | Two scores of 4 or more on each criterion, then the owner's trial | DEL-12-04; the owner |
 | OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-10-02, DEL-10-05, DEL-04-03 (real window); DEL-01-05 (scan) |
@@ -1365,6 +1361,16 @@ has observed at the version in use:
 
 ## 19. What the owner decided, and open issues
 
+**Decided by the owner at the third checkpoint, 2026-12-10.** The
+decomposition was accepted at `e70c79adb1` ("Confirm, accept"), with these
+answers:
+
+| | Decision | The owner's answer |
+| --- | --- | --- |
+| Point 2 below | Which of the earlier version's solved requests CON-01 binds | "We need to consider what appropriate tolerances would be. In that regard I would prefer option C": G1 to G3 are bound (DL-46). |
+| Point 3 below | The criterion of `t4_u5b` case AS-F-R | "Like my previous answer Engineering practice ought to be enough and we need to decode an appropriate threshold." (DL-47) |
+| Tolerances | What Agent 0's proposal covers | "Both, including CON-01": thresholds for the reference sets' criteria, and a tolerance for CON-01's comparison, the latter a revision of the PRD. Until the owner decides, every reference criterion stays as its set states it and CON-01's test stays as `docs/PRD.md` has it. |
+
 **Decided by the owner at the second checkpoint, 2026-12-09.** The whole
 proposal was accepted at `56415a202a`, with these answers:
 
@@ -1391,19 +1397,17 @@ proposal was accepted at `56415a202a`, with these answers:
 expected values only, a change to the solver is checked against an
 independent reference to engineering practice (CON-03), which shows the
 result is right within that reference's tolerance, not that nothing changed.
-How many requests that covers depends on the owner's answer in section 19:
-1,171 requests (1,440 cases) under Answer A, 1,257 (1,531) under C, 2,634
-(3,139) under B; for each of them nothing is recorded, so a difference from
-the earlier version cannot be detected.
+Under the owner's answer C (DL-46) that covers 1,257 requests (1,531 cases):
+the 86 (91) of G4 and the 1,171 (1,440) that declare none. For each of them
+nothing is recorded, so a difference from the earlier version cannot be
+detected.
 
 - **Taking out the certifying machinery (DEL-03-02, DEL-03-12).** The risk
   is greatest for moderately ill-conditioned cases and for a gap closing
-  exactly at its clearance. Under every answer, `numerical_integrity`'s
-  constructed ill-conditioned cases and `w16_nonlinear_motion`'s gaps and
-  imposed motions (125 requests) are held to expected values; the scale
-  cases of `t3_r1` are bound. Under Answers B and C,
-  `kd5_nonlinear`'s nonlinear-support requests are held to expected values
-  too.
+  exactly at its clearance. `numerical_integrity`'s constructed
+  ill-conditioned cases, `w16_nonlinear_motion`'s gaps and imposed motions
+  (125 requests) and `kd5_nonlinear`'s nonlinear-support requests (G4) are
+  held to expected values; the scale cases of `t3_r1` are in the bound set.
 - **When each is first checked.** Every kind is solvable on the exact route
   before the first removal step: by DEL-03-11, and by DEL-03-13 for imposed
   support motion, operating conditions, inclined linear supports and the
@@ -1415,13 +1419,11 @@ the earlier version cannot be detected.
   work that makes them solvable.
 - **A case that already misses its reference.** Under ordinary publication,
   `t4_u5b` case AS-F-R misses its independent displacement criterion, at 1.97
-  times the allowed error in sparse mode (section 11). Taking out the certifying machinery (DEL-03-12)
-  therefore fails that reference, whose criterion stays binding unless the
-  owner decides otherwise (section 19).
+  times the allowed error in sparse mode (section 11). The owner
+  decided on 2026-12-10 that engineering practice is enough for this criterion (DL-47); the threshold is the owner's to decide, on Agent 0's proposal. Until it is decided, the criterion as the set states it is neither met by weakening a check nor changed, and DEL-03-12 does not complete its step (c) on this case until the threshold exists.
 - **Friction in the plane (DEL-03-04) and hanger sizing (DEL-03-10):** their
-  pressure-free requests are held to expected values; under Answer B so are
-  their test-built forms, and under B and C their declared forms of
-  undeclared models.
+  pressure-free requests, and their declared forms of models committed
+  without a declaration (G4), are held to expected values.
 
 The work carries this risk as the owner decided it. Each of these pieces of
 work names, in its check, which of its models are outside CON-01. The
@@ -1432,8 +1434,9 @@ difference from them cannot be detected.
 this checkpoint over two rounds, and fresh examiners then examined the
 repairs. They found things that do not hold in what the owner accepted at the
 first and second checkpoints, or was told with pull request 735. Each is
-corrected, and each is put to the owner here: what was accepted or told,
-what it is now, and why. Two are questions.
+corrected and was put to the owner here: what was accepted or told, what it
+is now, and why. The owner accepted them all with the third checkpoint;
+points 2 and 3 were questions, decided as they say.
 
 1. **How many carried models are compared with the earlier version's
    recorded results.** Told to you with pull request 735, when you confirmed
@@ -1481,7 +1484,7 @@ what it is now, and why. Two are questions.
    declares a treatment was written after the second checkpoint was accepted,
    and was told to you with pull request 735 ("counted only when they are
    extracted"); you have not decided it. The work is written to go any of
-   these ways.
+   these ways. It now follows Answer C.
 
    Agent 0 recommends A. The owner chose expected values only when told that
    comparing these models would need a fresh run the earlier version never
@@ -1493,6 +1496,10 @@ what it is now, and why. Two are questions.
    given: it leaves out exactly the requests whose committed model declares
    no pressure treatment. B leaves 29 packages with nothing compared. This is
    Agent 0's recommendation; the decision is yours.
+
+   **Decided, 2026-12-10: Answer C.** The owner: "We need to consider what
+   appropriate tolerances would be. In that regard I would prefer option C"
+   (DL-46). The bound set is stated in section 11.
 3. **A question for you: one carried reference the rebuilt solver will miss.**
    In the `t4_u5b` package, case AS-F-R meets its independent displacement
    criterion only because of the certifying machinery CON-03 takes out. With
@@ -1501,6 +1508,14 @@ what it is now, and why. Two are questions.
    expected value stands (CON-02). The work names the case at the removal
    (DEL-03-12) and keeps the criterion binding until you decide whether it
    stands.
+
+   **Decided, 2026-12-10.** The owner: "Like my previous answer Engineering
+   practice ought to be enough and we need to decode an appropriate
+   threshold." (DL-47). Engineering practice is enough for this criterion;
+   the threshold is the owner's to decide, on Agent 0's proposal. Until it
+   is decided, the criterion as the set states it is neither met by
+   weakening a check nor changed, and DEL-03-12 does not complete its step
+   (c) on this case until the threshold exists.
 4. **How the solver parts are moved.** Accepted: each part of the product
    is its own build unit from the first move, with 7 recorded departures from
    the order. Now: the solver kernel and the load records are moved as one
@@ -1578,6 +1593,7 @@ what it is now, and why. Two are questions.
 
 **Open issues the work carries** (no decision asked now):
 
+- **Tolerances:** Agent 0 proposes engineering-practice thresholds for the reference sets' criteria, among them `t4_u5b` AS-F-R's (DL-47), and a tolerance for CON-01's comparison, the latter a possible revision of the PRD; the owner decides both. Until then every reference criterion stays as its set states it and CON-01's test as `docs/PRD.md` has it.
 - **OQ-6:** the scope of PCF import is the owner's open question. IF-18's definer and DEL-09-04 wait on it.
 - **OI-07:** the external hold on the Chirality Engine (above). IF-24's pinned revision is chosen when DEL-11-01 starts.
 - **UB-01 to UB-10, UB-12:** behaviours of outside programs nobody has tried (section 18).
@@ -1592,7 +1608,7 @@ what it is now, and why. Two are questions.
 
 | | |
 | --- | --- |
-| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair |
+| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair; accepted by the owner at the third checkpoint, 2026-12-10, at `e70c79adb1` |
 | Items | 226: 198 IN, 27 OUT, 1 TBD |
 | Areas of work | 12 |
 | Pieces of work | 64 (size S 6, M 38, L 20, XL 0) |
@@ -1609,8 +1625,8 @@ what it is now, and why. Two are questions.
 | Recorded departures from the order | 9 (D-1 to D-9), each with the piece of work that removes it |
 | Earlier version's parts accounted for | 136: 12 moved, 72 adapted, 14 written again, 33 left, 5 left for later |
 | Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
-| Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). Brought to the owner after the audit: 15, two of them questions (section 19). |
-| Open for the owner | at this checkpoint, the corrections the audit brought to what the owner accepted, the question which groups of solved requests CON-01 binds, and the question on `t4_u5b` AS-F-R (DL-39 to DL-45; section 19); F-08 at setup; OQ-6 before DEL-09-04 |
+| Open issues by type | Owner's open question: 1 (OQ-6, held at DEL-09-04). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 1 tried (UB-01 to UB-13; UB-03 and UB-13 would change the structure if false). Expensive checks: 9 (DEL-02-01, DEL-09-04, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: 1 (F-08). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). Owner's pending decision: 1 (the tolerances, on Agent 0's proposal; section 19). |
+| Open for the owner | the tolerances, on Agent 0's proposal (section 19); F-08 at setup; OQ-6 before DEL-09-04 |
 
 ## 21. Decisions taken in preparing this
 
@@ -1661,6 +1677,8 @@ what it is now, and why. Two are questions.
 | DL-43 | After the audit's second round, Agent 0 as integrator decided three choices. The solver kernel and the load records move as one build unit until DEL-03-09 removes their cycle (D-8), allowed by DEL-01-03 as that unit and no other; the runner is adapted, its detachments named. A kind of model is made solvable on the exact route before the certifying machinery that bears on it is removed: DEL-03-13 is added in phase 3, after DEL-03-11 and before DEL-03-02, for imposed support motion, operating conditions, inclined linear supports and the declared difference, because DEL-03-11 is already large. Whether test-built requests are carried models is put to the owner with both answers. DEL-02-01 grows from M to L for its request serializer. Also: IF-03 and the checks of DEL-03-04 and DEL-03-08 release single results only; OBJ-008's carrier widened; DEL-02-02 at 59 and 10; D-9 for two tests against the order; MOD-19 declares MOD-01 and MOD-05; the U4A text corrected. | Agent 0 (HELP_HUMAN), as integrator, 2026-12-10 | Repair of the candidate after the review's two rounds; the corrections to what the owner accepted are in section 19. |
 | DL-44 | Repairs after the first round of the examination of DL-43's repair. The inventory is regrouped into G1 to G4 and three answers are put to the owner (DL-39). The user-loads crate (P-14b) moves with the mechanics benchmark as its test support, outside the product, because the carried benchmark and the moved runner need it. DEL-01-03 checks the calls inside the interim unit; DEL-03-09 shows the two units build apart. DEL-03-11's check is limited to what it owns; DEL-03-13 also lands in MOD-03 (the inclined-direction gate), takes operating conditions as solve input from DEL-03-03, and is named in P-09b, P-09c and P-11a. Every check that said "CON-01 on every other recorded case" now keeps every recorded value and state except a named single result; DEL-04-01 checks its combinations against expected values. `t4_u5b` AS-F-R is named at DEL-03-12 and put to the owner. D-3 covers case solving's dependency on combinations. | WORKING_ITEMS, from the examination's first round (GPT-6.2 Astra, Claude Fable 5.2), 2026-12-10 | The changes to what the owner accepted are in section 19. |
 | DL-45 | After the examination's second round, Agent 0 as integrator decided its repair. Recorded means bound: DEL-02-01 records results only for the groups the owner's answer binds; for a group left out nothing is recorded and a difference in it is not detected; the capture still sorts every request and can be repeated at `a47e75ffc9`. One request counted under two packages is counted once (pressure-free 1,171/1,440). Thirteen hanger requests built from models written in the test code move from G4 to G3 (18 in G3 in all), and six preload requests move to G4 (23 in G4, where 17 were) (G4 86/91; Answer C 1,828/2,139). DEL-03-03 solves each case with its own pressure and contents (REQ-012), which neither earlier route did, in phase 4, and grows from M to L; DEL-03-13 keeps the uses the earlier version admitted. DEL-01-03's source check applies each part's own permissions to every call it makes, in the interim unit and out of it, and grows from S to M. Section 19 says what was told with pull request 735 rather than accepted at a checkpoint, compares the serial orders like for like, gives AS-F-R as 1.97 and 1.37 times, and gives Agent 0's recommendation as Agent 0's. | Agent 0 (HELP_HUMAN), as integrator, 2026-12-10 | The changes to what the owner accepted are in section 19. |
+| DL-46 | CON-01 binds G1, G2 and G3 (Answer C): 1,828 requests (2,139 cases). G4, the declared forms of models committed without a declaration, is left out with the requests that declare none: nothing is recorded for them and they are held to their expected values alone. Section 11, DEL-02-01, `ReferenceClassification.csv`, OBJ-008's check and R-1 follow. | The owner, 2026-12-10 | "We need to consider what appropriate tolerances would be. In that regard I would prefer option C". Accepted with the third checkpoint at `e70c79adb1` ("Confirm, accept"). |
+| DL-47 | For the criterion of `t4_u5b` case AS-F-R, engineering practice is enough; the threshold is the owner's to decide, on Agent 0's proposal, which also covers the other reference criteria and CON-01's tolerance (a possible PRD revision). Until it is decided, the criterion as the set states it is neither met by weakening a check nor changed, and DEL-03-12 does not complete its step (c) on that case. | The owner, 2026-12-10 | "Like my previous answer Engineering practice ought to be enough and we need to decode an appropriate threshold." Proposal to cover "Both, including CON-01". |
 
 ## 22. Files of this decomposition
 
