@@ -13,7 +13,9 @@ three checkpoints, each decided by the owner:
    earlier version is moved, adapted, written again or left.
 3. **The whole, audited** by reviewers who did not write it.
 
-**Standing:** first-checkpoint candidate. It is not accepted. The pull
+**Standing:** the first checkpoint was accepted by the owner on 2026-12-09
+at `b294256aaa`; the owner's answers to F-01 to F-03 are written in. The
+second checkpoint is in preparation and is not accepted. The pull
 request that carries this file records the owner's words and the accepted
 commit at each checkpoint.
 
@@ -74,7 +76,8 @@ Every one of the PRD's 64 requirements and 10 conditions is the source of
 at least one item. Each of the five activities of section 3, and the
 report, is an objective (section 4). The steps of activity A are covered by
 the requirements they rest on, except "read the largest values first"
-(SOW-003, see F-03).
+(SOW-003), which the owner settled as met by sorting the tables of results
+(F-03).
 
 How the items are cut:
 
@@ -346,9 +349,9 @@ owner can see it.
 
 | | Kind | Where | What is open | Recommendation |
 | --- | --- | --- | --- | --- |
-| F-01 | Owner | REQ-016 | "For each load case the person states ... whether friction acts." It does not say whether that is one choice for the whole case or a choice for each friction support. | One choice per case for all friction supports, which the person can change for a single support in that case. |
-| F-02 | Owner | REQ-014 | Categories are given "such as sustained, operating, expansion, occasional or test". It does not say whether the person can give a category that is not on that list. | Those five are offered, and the person can type any other name. A rule pack chooses by whatever name the person used (REQ-050). |
-| F-03 | Owner | PRD 3 A, step 4 | "They read the largest values first, in tables and on the 3D model." No requirement says how. Sorting a table (REQ-040) is one way, but it is not the whole of "first". | For each case and combination, SWBPIPE shows the largest value of each kind of result (displacement, member force and moment, each stress part, support load), with where it is. Choosing one goes to its place, as REQ-041 says. |
+| F-01 | Settled | REQ-016 | Friction per case. | **The owner, 2026-12-09:** one choice per case covers every friction support, and the person can change it for a single support in that case. The setting and any change are shown, never applied silently. Written into SOW-066 (DL-10). |
+| F-02 | Settled | REQ-014 | Categories. | **The owner, 2026-12-09:** the five are offered and the engineer can type any other name. A rule pack chooses by whatever name was used. SWBPIPE attaches no check or limit to any category. Written into SOW-061 (DL-11). |
+| F-03 | Settled | PRD 3 A, step 4 | Reading the largest values first. | **The owner, 2026-12-09:** "Sorting is enough." There is no summary of largest values. SOW-003 is met by sorting any table of results, largest first, under REQ-040 (DL-12). No item is added. |
 | F-04 | Work | CON-01; CON-03 | CON-01's recorded results are "those the earlier version gives" at `a47e75ffc9`. They are not in the repository. CON-03 has the certifying machinery taken out under CON-01's test, so the comparison needs them first. | Record them once, from the earlier version's code at `a47e75ffc9` in sparse mode, for the models CON-02 carries, and keep them as reference data. The second checkpoint places this work ahead of any change to the solver. |
 | F-05 | Work | PRD 7; SOW-099 | The 1,000-node model of section 7 is "committed to the repository". It is not yet. It exists outside the repository, in the earlier version's model format (NI-01). | Commit it in the rebuilt project's own format, with a check that under its loads some gaps still close, some rests lift off and some friction supports slide. |
 | F-06 | Work | REQ-073; REQ-074; REQ-078; CON-06 | Pull request 723 recorded what nobody had shown for the three harnesses: working against a real provider with the key in the keychain and no supplier sign-in; what a harness can read under SWBPIPE's limits; any of it in a built product; Antigravity's telemetry stopped only by the sandbox; Antigravity writing a session secret to disk; Codex showing the model built-in tools beside SWBPIPE's. | The second checkpoint lists each as an untried behaviour of an outside program at the version in use, and tries the cheap ones. If a harness cannot meet a rule, that goes back to the owner, as pull request 723 says. |
@@ -389,7 +392,7 @@ To the second checkpoint:
   standing of NI-07.
 - The design of storage, with a proposed answer to OQ-5.
 - The checks and the environment that CON-04 asks for (DL-04).
-- F-04, F-05, F-06, and the owner's answers to F-01 to F-03.
+- F-04, F-05 and F-06.
 - The programming language, framework and process layout the PRD does not
   name (S-01).
 
@@ -414,8 +417,8 @@ To setup:
 | IN items without a piece of work | 195 (second checkpoint) |
 | Objectives without a piece of work | all 17 (second checkpoint); every objective has items |
 | Size of each piece of work, parts of the product, published interfaces | none yet (second checkpoint) |
-| Points open | Owner: F-01, F-02, F-03, F-07 (OQ-6), F-08. Work: F-04, F-05, F-06. And OQ-5 (SOW-164). |
-| Items marked as open (`OpenIssue` `TRUE`) | 14 |
+| Points open | Owner: F-07 (OQ-6), F-08. Work: F-04, F-05, F-06. And OQ-5 (SOW-164). F-01 to F-03 were settled by the owner on 2026-12-09. |
+| Items marked as open (`OpenIssue` `TRUE`) | 11 |
 
 ## 10. Decisions taken in preparing this
 
@@ -430,6 +433,9 @@ To setup:
 | DL-07 | Items are kept only in `ScopeLedger.csv`. This document counts and groups them and does not copy them. | WORKING_ITEMS | One copy, so the two cannot disagree. |
 | DL-08 | Host paths, private material and anything about how CAEPIPE performs are not written here. Inputs are named by what they are and who holds them. | WORKING_ITEMS | `docs/IP_AND_DATA_BOUNDARY.md`; CON-05; REQ-062. The repository is public. |
 | DL-09 | Items and objectives are renumbered in the order of the revised PRD. | Agent 0 | Nothing in the withdrawn candidate was accepted, and nothing refers to its numbers. |
+| DL-10 | Friction is one choice per case covering every friction support, which the person can change for a single support in that case; the setting and any change are shown, never applied silently (SOW-066). | The owner, 2026-12-09 | Answer to F-01, given with the acceptance of the first checkpoint. |
+| DL-11 | The five categories are offered and the engineer can type any other name; a rule pack chooses by whatever name was used; SWBPIPE attaches no check or limit to any category (SOW-061). | The owner, 2026-12-09 | Answer to F-02. |
+| DL-12 | "Sorting is enough": reading the largest values first is met by sorting any table of results under REQ-040, with no summary of largest values and no new item (SOW-003). | The owner, 2026-12-09 | Answer to F-03. It differs from the candidate's recommendation. |
 
 ## 11. Files of this decomposition
 
