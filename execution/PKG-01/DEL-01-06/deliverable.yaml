@@ -68,6 +68,18 @@ needs:
       removal (AC-003; VER-006; VER-004).
   - from: unknown
     condition: >-
+      The decomposition saying what becomes of files of the repository
+      itself that were present when the earlier version stopped and that
+      nothing in the new structure depends on: `LICENSE`, `README.md`,
+      the repository's own tooling and the files `AGENTS.md` and the
+      hosted check use. The accepted decomposition does not yet say
+      whether such a file is part of the earlier version (this scope's
+      TBD-003, which states the answer decided and not yet merged). Until
+      it is there the removal takes none of them away, and REQ-001,
+      AC-001 and VER-001 are not passed for those paths.
+    gating: false
+  - from: unknown
+    condition: >-
       Confirmation, made before they are carried by someone allowed to
       open them, that the 55 files of
       `validation/caepipe_correlation/authored/` and `cases/` and the 34

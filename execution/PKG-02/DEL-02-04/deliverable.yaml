@@ -10,3 +10,25 @@ needs:
       REQ-003, AC-001, AC-003). This piece's reference sets pass them, run on
       the change, beside the reviewer's reading that every value is invented
       (AC-010, VER-008).
+  - from: DEL-01-02
+    condition: >-
+      The change check's selection of the tests a change bears on
+      (DEL-01-02): a change to the reference data under
+      `product/reference/` runs every test whose outcome it can alter,
+      among them each set's check that its generator reproduces its values (this piece's AC-009 and AC-013), and a change the selection holds no kind for runs
+      every test or fails (its CLM-003, AC-003 and AC-004). It does not
+      stop this piece starting; this piece's own checks exist as tests
+      from when it lands, and the selection is what runs them on each
+      later change.
+    gating: false
+  - from: unknown
+    condition: >-
+      First running, against the rebuilt solver, the expected sums of
+      support loads and of applied loads this piece gives (subject (g)).
+      The accepted decomposition gives this act to no piece of work (this
+      scope's TBD-003): showing the sums is DEL-07-02's, whose check names
+      no expected values. The owner decides, through Agent 0. Until it is
+      settled this piece's AC-015, that the values land before the
+      mechanics they check, cannot be examined for the sums and is not
+      passed for them.
+    gating: false

@@ -10,8 +10,9 @@ needs:
       reads the dependencies between the product's build units from the
       build graphs the build tools resolve, and fails a build unit under
       `product/` that is at no location the record gives (OUT-001,
-      REQ-001, REQ-002; CLM-001 names DEL-01-01 as creating the workspace
-      with one build unit for each part).
+      REQ-001, REQ-002; CLM-001 names DEL-01-01 as creating the workspace.
+      Which piece creates the build unit of a part whose code has not yet
+      arrived is undecided: DEL-01-01's TBD-001).
   - from: DEL-01-01
     condition: >-
       `harness`, which builds and tests the new structure on each pull
