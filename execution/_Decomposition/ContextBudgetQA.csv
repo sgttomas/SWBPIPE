@@ -6,11 +6,11 @@ DEL-01-04,PKG-01,M,Low,None,
 DEL-01-05,PKG-01,S,Low,None,
 DEL-01-06,PKG-01,M,Low,None,
 DEL-02-01,PKG-02,M,Low,None,
-DEL-02-02,PKG-02,L,Medium,Keep as one; examined by its own check,"Many packages, one kind of work: each is moved and its model re-authored; examined package by package."
+DEL-02-02,PKG-02,L,Medium,Keep as one; examined by its own check,"Many packages, one kind of work; each is moved and its model translated."
 DEL-02-03,PKG-02,M,Low,None,
 DEL-02-04,PKG-02,M,Low,None,
 DEL-02-05,PKG-02,S,Low,None,
-DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that 12 others import; the work is mechanical and examined by identical results.
+DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
 DEL-03-02,PKG-03,M,Low,None,
 DEL-03-03,PKG-03,M,Low,None,
 DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,Changes the nonlinear support laws in the kept kernel; held to CON-01 for every carried case and to new expected values for the rest.
@@ -25,14 +25,15 @@ DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"Each step is s
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
 DEL-04-02,PKG-04,M,Low,None,
 DEL-04-03,PKG-04,M,Low,None,
-DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Moves and adapts the record definitions every other part reads; one cohesive definition, examined by round-trip and identity tests."
-DEL-05-02,PKG-05,L,Medium,Keep as one; examined by its own check,Moves the operation engine and separates the person's batches from the approval queue that CON-10 leaves; one domain.
+DEL-05-01,PKG-05,L,Medium,Keep as one; examined by its own check,"Extracts the definition every other part reads, examined by round trip and identical results."
+DEL-05-02,PKG-05,L,Medium,Keep as one; examined by its own check,Moves the operation engine and separates the person's batches from the approval queue CON-10 leaves.
 DEL-05-03,PKG-05,M,Low,None,
 DEL-05-04,PKG-05,M,Low,None,
 DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers model checks now spread over the mechanics adapter and the operation engine into one part, and adds seven checks; one decision, what is checked."
 DEL-06-01,PKG-06,L,Medium,Keep as one; examined by its own check,"Writes the project file again around the carried relationship of states and solves; one decision, how a project is stored."
 DEL-06-02,PKG-06,M,Low,None,
 DEL-06-03,PKG-06,M,Low,None,
+DEL-06-04,PKG-06,S,Low,None,
 DEL-07-01,PKG-07,L,Medium,Keep as one; examined by its own check,Writes again how results are held and read; one decision.
 DEL-07-02,PKG-07,M,Low,None,
 DEL-07-03,PKG-07,L,Medium,Keep as one; examined by its own check,"Carries the report content and writes the PDF output again; one decision, what a report holds and how it is printed."
@@ -42,7 +43,7 @@ DEL-09-01,PKG-09,L,Medium,Keep as one; examined by its own check,Broadens the ca
 DEL-09-02,PKG-09,M,Low,None,
 DEL-09-03,PKG-09,M,Low,None,
 DEL-09-04,PKG-09,M,Low,None,Held until the owner decides OQ-6.
-DEL-10-01,PKG-10,L,Medium,Keep as one; examined by its own check,"Moves the holding of the model from the window to the native side; one boundary, examined by the thin path."
+DEL-10-01,PKG-10,L,Medium,Keep as one; examined by its own check,Moves the holding of the model from the window to the native side and declares capabilities once.
 DEL-10-02,PKG-10,M,Low,None,
 DEL-10-03,PKG-10,L,Medium,Keep as one; examined by its own check,Carries the view and writes the fitting and support symbols again.
 DEL-10-04,PKG-10,M,Low,None,
@@ -51,7 +52,8 @@ DEL-10-06,PKG-10,M,Low,None,
 DEL-10-07,PKG-10,M,Low,None,
 DEL-10-08,PKG-10,L,Medium,Keep as one; examined by its own check,"About 200 window files read the model today; the change is uniform (read the view, commit directly) and examined by the real-window walkthrough."
 DEL-10-09,PKG-10,M,Low,None,
-DEL-11-01,PKG-11,L,Medium,Keep as one; examined by its own check,Widens the tools from seven to all operations by generating them from one list.
+DEL-10-10,PKG-10,S,Low,None,
+DEL-11-01,PKG-11,L,Medium,Keep as one; examined by its own check,Widens the tools from seven to every capability by serving them from one list.
 DEL-11-02,PKG-11,M,Low,None,Partly held on the Chirality Engine (contained sessions for Claude Code and Antigravity).
 DEL-11-03,PKG-11,M,Low,None,External hold on the Chirality Engine.
 DEL-11-04,PKG-11,M,Low,None,
@@ -59,3 +61,4 @@ DEL-12-01,PKG-12,S,Low,None,
 DEL-12-02,PKG-12,M,Low,None,
 DEL-12-03,PKG-12,M,Low,None,
 DEL-12-04,PKG-12,S,Low,None,
+DEL-12-05,PKG-12,M,Low,None,
