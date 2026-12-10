@@ -6,31 +6,31 @@ code_paths:
 needs:
   - from: DEL-03-01
     condition: >-
-      Model records (MOD-02) as DEL-03-01, the kept solver moved, leaves them:
-      the earlier version's model document schema, the solver's readers of the
-      model, the unit and load-reference schemas and canonical JSON moved into
-      `product/crates/model-records/` with their history. This piece changes
-      them there, next in MOD-02's order (DEL-03-01 > DEL-05-01).
+      Model records (MOD-02) as DEL-03-01, the kept solver moved, leaves the
+      part: section 15 of the product structure gives DEL-03-01 as adding to
+      MOD-02 and puts this piece next in MOD-02's order (DEL-03-01 >
+      DEL-05-01). This piece changes the part from that state. What DEL-03-01
+      adds to it is not stated by the sources.
   - from: DEL-03-01
     condition: >-
-      Case solving (MOD-07) as DEL-03-01 leaves it, moved with its history and
-      giving identical results on every exact-route model of the evidence. This
-      piece is next in MOD-07's order (DEL-03-01 > DEL-05-01): it takes the
-      model's records out of case solving, and the before-and-after comparison
-      of its results starts from case solving in this state.
+      Case solving (MOD-07) as DEL-03-01 leaves it: moved with its history and
+      unchanged, every exact-route model of the evidence giving identical
+      results before and after the move. This piece is next in MOD-07's order
+      (DEL-03-01 > DEL-05-01): it takes the model's records out of case solving
+      and compares its results before and after doing so.
   - from: DEL-03-01
     condition: >-
-      Departure D-1 exists as recorded: after the move, the model's records are
-      defined inside case solving (MOD-07) as `PreviewModel` in the mechanics
-      adapter, and D-1 is listed among the recorded departures with this piece
-      as the one that removes it. This piece removes D-1.
+      Departure D-1 exists as recorded: the model's records are defined inside
+      case solving (MOD-07), as `PreviewModel` in the mechanics adapter, and
+      D-1 is listed among the recorded departures with this piece as the one
+      that removes it. This piece removes D-1.
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions, published by units (MOD-01)
-      with every quantity carrying its unit. The record definition takes the
-      unit of each quantity field from it, so that a model can hold SI and US
-      customary quantities together; MOD-02 depends on MOD-01 and on no other
-      part.
+      with every quantity carrying its unit. Every quantity in the records
+      carries its unit from it, so that a model can hold SI and US customary
+      quantities together (this piece's REQ-005 cites IF-01); MOD-02 depends
+      on MOD-01 and on no other part.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (the groups G1 to
@@ -42,9 +42,9 @@ needs:
     condition: >-
       The translator that turns each captured request of the earlier version
       into a model in the rebuilt format, with the captured requests. Where the
-      revised records change the form of a model, this piece updates the
-      translator and generates each affected reference model again from its
-      captured request; no request or result is captured again.
+      revised records change the form of a model, the translator is updated and
+      each affected reference model is generated again from its captured
+      request; no request or result is captured again.
     when: Where the revised records change the form of a model.
   - from: DEL-01-02
     condition: >-

@@ -30,6 +30,17 @@ needs:
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, with identities that never change through
-      edits, and labels, units and source notes held in the records. The
-      history tests compare the records after an undo with those before the
-      change, and after a redo with those after it, in full.
+      edits, and labels, units, source notes and kept attributes held in the
+      records. The history tests compare the records after an undo with those
+      before the change, and after a redo with those after it, in full, on a
+      model whose records carry a kept attribute.
+  - from: unknown
+    gating: false
+    condition: >-
+      Undo and redo added to the one capability list (IF-29), so that they can
+      be called as the window's commands and as the assistant's tools. No piece
+      of work is yet given this addition; the follow-up to the decomposition
+      settles who makes it (this scope's TBD-001). It does not stop this piece
+      starting, nor AC-001, which is examined through the change history's own
+      calls meanwhile; it stops undo and redo being called as the assistant
+      through its tools (REQ-001) and the thin path's step 5.

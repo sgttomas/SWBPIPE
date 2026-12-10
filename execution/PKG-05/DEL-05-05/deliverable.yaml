@@ -14,16 +14,24 @@ needs:
       solving, moving the model checks out, only after that.
   - from: DEL-03-01
     condition: >-
-      IF-06, solving a case, with case solving's own admission check, which
-      decides whether a model is refused as it stands and stays in case
-      solving. The setup step's grading reads that check, so that an item
-      prevents a solve where, and only where, the check refuses the model.
+      IF-06, solving a case, which this piece's REQ-011 names among the entries
+      it uses. The setup step's grading reads the solver's own admission check,
+      which decides whether case solving refuses a model as it stands, so that
+      an item prevents a solve only where that check refuses the model. Which
+      checks form the admission check is undecided in this scope (CLM-001).
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, holding every field the requirements name,
-      among them the distance and the length that two of PRD/REQ-093's checks
-      apply. The audit's checks and totals read the model from these records,
-      and each check applies the value the model holds.
+      IF-02, the model's records, holding every field the requirements of
+      `docs/PRD.md` section 4 name. The audit's checks and totals read the
+      model from these records; for the distance and the length of two of
+      PRD/REQ-093's checks, each check applies the value the model holds
+      (this piece's REQ-003).
+  - from: DEL-05-01
+    condition: >-
+      The fields of IF-02, the model's records, for an imported layout: a
+      component not yet classified, a support not yet defined, and a value
+      marked as from the file (this piece's REQ-011). The checks of REQ-014
+      and REQ-015 read them from test records, with no importer.
   - from: DEL-05-01
     condition: >-
       The field of IF-02, the model's records, that holds a finding marked as
@@ -34,12 +42,21 @@ needs:
       IF-02 holding a default as a default, apart from an entered value, until
       the person or the assistant puts it in. A value SWBPIPE offers for the
       distance or the length of PRD/REQ-093's checks is held this way.
+    when: If SWBPIPE offers a value for the distance or the length, which this scope states undecided (REQ-003).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
       added in files of its own needs no change to those already on the list,
       and each change records its author, its request and the origin of its
       values. Marking a finding as intended is added to it this way.
+  - from: unknown
+    condition: >-
+      The solver's own admission check made to refuse a model with an
+      unclassified component or an undefined support, so that each prevents a
+      solve and SWBPIPE does not solve as though either were absent. No piece
+      of work is yet given this; the follow-up to the decomposition settles who
+      makes it (this scope's TBD-001). AC-018, and the grading comparison on
+      those two models, wait on it.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, through which a new panel needs no
@@ -48,35 +65,45 @@ needs:
   - from: DEL-10-06
     condition: >-
       The window shell making the setup step and solve reachable in the real
-      window, so that the person reaches the setup step and can request a solve
-      without passing through it.
+      window (SOW-016 gives this to DEL-10-06), so that the person reaches the
+      setup step and can request a solve without passing through it.
   - from: DEL-10-02
     condition: >-
-      The layout table, where the person enters the layout's values. A missing
-      layout value is reported by name in its place there, and choosing its
-      item in the setup step takes the person to that field.
+      The layout table, where the person enters the layout's values: this
+      piece's REQ-001 names it as a place where a missing value is reported in
+      place, and choosing that value's item takes the person to its field
+      there (AC-008).
   - from: DEL-10-05
     condition: >-
       The forms for cases and loads in the window, where the person enters
-      their values. A missing value of a case or a load is reported by name in
-      its place there, and choosing its item takes the person to that field.
-  - from: DEL-10-04
+      their values: this piece's REQ-001 names them as a place where a missing
+      value is reported in place, and choosing that value's item takes the
+      person to its field there (AC-008).
+  - from: unknown
     condition: >-
-      The one selection shared by every view, with the model listed by kind
-      leading to a thing's place. Choosing a finding takes the person to the
-      place it concerns.
+      A missing value reported by name in the place where it is entered, the
+      layout table and the forms. This piece lands in neither, and its REQ-001
+      states that which piece writes the report there is undecided, with
+      Agent 0. AC-002 waits on it.
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list, from which the window's commands and the
-      assistant's tools are served, with each operation on the list of
-      operations declared on it. The marking operation reaches the person and
-      the assistant this way, as the same operation.
+      assistant's tools are served (this piece's AC-013 gives serving the tools
+      from it to DEL-10-01 and DEL-11-01). The marking operation reaches the
+      person and the assistant through it, as the same operation.
+  - from: unknown
+    condition: >-
+      Reading the setup step's items and totals added to the one capability
+      list (IF-29), so that the assistant can read them. No piece of work is
+      yet given this addition; the follow-up to the decomposition settles who
+      makes it (this scope's TBD-002). The reading half of AC-013, and the
+      scripted client's reading in VER-005, wait on it.
   - from: DEL-11-01
     condition: >-
       The assistant's tools, served from the one capability list and reached by
-      a scripted client through the tool path. A scripted client reads the
-      setup step's items and totals and marks a finding as intended through
-      them.
+      a scripted client through the tool path. A scripted client marks a
+      finding as intended through them, and reads the setup step's items and
+      totals once that reading is on the capability list.
   - from: DEL-01-04
     condition: >-
       The real-window test runner, which drives the real window step by step
@@ -102,9 +129,8 @@ needs:
   - from: DEL-02-04
     condition: >-
       The new expected values for loads, stresses and combinations, produced
-      without product code. This piece runs those that pass through case
-      solving with PRD/CON-01's comparison, through case solving as it leaves
-      it.
+      without product code. This piece runs them with PRD/CON-01's comparison
+      through case solving as it leaves it.
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a dependency against the order of the
