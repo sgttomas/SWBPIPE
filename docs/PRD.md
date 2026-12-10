@@ -675,40 +675,42 @@ These bind the rebuild as much as the requirements do.
   route or machinery CON-03 excludes do not carry. An expected value changes
   only on independent grounds.
 
-  A solved result agrees with its expected value when the case solves, every
-  expected value a requirement here asks for is given, and each such value,
-  in SI units, differs from the expected one by no more than the larger of
-  1e-6 of the expected value's magnitude and 1e-8 of the largest expected
-  magnitude among the values of its kind compared under this rule in that
-  case, plus the allowance CON-01 gives its kind. For a combination compared
-  with an independently worked result, the largest is taken within that
-  combination. A result of a kind CON-01 does not name, such as a ratio, is
-  compared among the values of its own quantity, with an allowance of 1e-12
-  where it has no unit. Where along a member a stress is greatest is checked
-  by the criterion its reference states. In each solved case, every support
-  that can change state ends in the state its reference expects.
+  A solved result agrees with its expected value when, in SI units, it
+  differs from it by no more than the larger of 1e-6 of the expected value's
+  magnitude and 1e-8 of the largest expected magnitude among the values of
+  its kind compared under this rule in that case, plus the allowance CON-01
+  gives its kind. The case solves, and a result is given for every expected
+  value of a quantity a requirement here asks for. For a combination
+  compared with an independently worked result, the largest is taken within
+  that combination. A result of a kind CON-01 does not name, such as a
+  ratio, is compared among the values of its own quantity, with an allowance
+  of 1e-12 where it has no unit and none where it has one. Where along a
+  member a stress is greatest is checked by the criterion its reference
+  states, and a reference that gives that place states one. In each solved
+  case, every support that can change state ends in the state its reference
+  expects.
 
   This holds for every expected value a reference gives for a solved result,
   carried or new, except where the reference as carried says it asserts no
   accuracy; that exception is not widened without the owner. For solved
   results it is the criterion in place of any tolerance a reference states,
-  and of any criterion that rests on machinery CON-03 excludes; a reference
-  whose expected values are given to fewer figures than this rule needs
-  keeps the precision it states. Adopting this rule changes no reference's
-  files and no expected value. A quantity formed without a solve, such as an
-  element's matrix, a generated load or a displacement imposed at a support,
-  and the forming of a combination from given results, keep the criterion
-  their reference states, and take this rule where it states none. A
-  reference shows a physical effect by a case in which that effect governs
-  the response compared.
+  and of any criterion that rests on machinery CON-03 excludes. Adopting
+  this rule changes no reference's files and no expected value. A quantity
+  formed without a solve, such as an element's matrix, a generated load or a
+  displacement imposed at a support, and the forming of a combination from
+  given results, keep the criterion their reference states, and take this
+  rule where it states none. A reference shows a physical effect by a case
+  in which that effect governs the response compared.
 
-  Before any part of the machinery CON-03 excludes is taken out, every
-  carried reference the solver can then solve is measured against this rule
-  without that part. Each reference's largest use of the rule is reported,
-  and a result that uses more than a tenth of it, or a support that ends in
-  a state other than the one expected or the one it ends in with that part,
-  is brought to the owner first, with its cause. A carried reference the
-  solver cannot yet solve is measured the same way when it first can.
+  Before any of the machinery CON-03 excludes is taken out, every carried
+  reference the solver can then solve is measured against this rule with
+  none of that machinery supplying a value the solver gives. Each
+  reference's largest use of the rule is reported, and a result that uses
+  more than a tenth of it is brought to the owner first, with its cause. As
+  each part of the machinery is taken out, a support whose state differs
+  from the one expected, and every support whose state changes when that
+  part goes, is brought to the owner in the same way. A carried reference
+  the solver cannot yet solve is measured when it first can.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard, and CON-02 states it as a rule. Machinery that certifies results
