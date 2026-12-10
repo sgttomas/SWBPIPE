@@ -689,9 +689,10 @@ These bind the rebuild as much as the requirements do.
   reference states, which this rule does not replace, and a reference that
   gives that place states one. In each solved case the final states of the
   supports that can change state, taken together, are a combination the
-  reference admits. Where it admits more than one, a load it does not
-  determine is held to the range it gives for that combination, and every
-  load and total it does determine to this rule.
+  reference admits, on any reading it gives. A load the reference gives as a
+  range for that combination is held to the range, each end taken as an
+  expected value under this rule; every other load and total it gives is
+  held to this rule.
 
   This holds for every expected value a reference gives for a solved result,
   carried or new, except where the reference as carried says it asserts no
@@ -712,11 +713,11 @@ These bind the rebuild as much as the requirements do.
   than a tenth of it, a support whose state differs between that measurement
   and the solve with the machinery, and a final combination of states the
   reference does not admit are each brought to the owner first, with the
-  cause. The states are compared again as each part of the machinery is
-  taken out, and a change is brought to the owner in the same way. A carried
-  reference the solver cannot yet solve, or a value it cannot yet give
-  without that machinery, is measured, reported and brought to the owner in
-  the same way when it first can.
+  cause. The states before and after are compared as each part of the
+  machinery is taken out, and a change is brought to the owner in the same
+  way. A carried reference the solver cannot yet solve, or a value it cannot
+  yet give without that machinery, is measured, reported and brought to the
+  owner in the same way when it first can.
 - **CON-03 Numerics are shown to engineering practice, and no further.**
   Agreement with independent references and worked calculations is the
   standard, and CON-02 states it as a rule. Machinery that certifies results
