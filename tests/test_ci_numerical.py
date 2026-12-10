@@ -1398,9 +1398,10 @@ class ReachabilitySafetyTests(unittest.TestCase):
         spaced = [f'{path.rpartition("/")[0]}/with space/{path.rpartition("/")[2]}' for path in tracked if '/' in path]
         self.assertTrue(any(resource_crates(p) for p in spaced), 'expected a spaced path under a resource root')
         differing = [p for p in tracked + spaced if resource_crates(p) != fresh_resources(p)]
-        self.assertFalse(differing, f'the reused and fresh derivations differ on {len(differing)} path(s), first '
-                                    f'{differing[:1]}: {[resource_crates(p) for p in differing[:1]]} against '
-                                    f'{[fresh_resources(p) for p in differing[:1]]}')
+        if differing:
+            first = differing[0]
+            self.fail(f'the reused and fresh derivations differ on {len(differing)} path(s), first {first!r}: '
+                      f'{sorted(resource_crates(first))} against {sorted(fresh_resources(first))}')
         # Inside the snapshot helper, another declaration or another root is derived afresh.
         with real_snapshot():
             manifests = ci.readiness.discover_cargo_manifests(ROOT)
