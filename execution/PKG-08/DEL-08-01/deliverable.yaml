@@ -4,6 +4,7 @@ code_paths:
   - product/crates/rules/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-08-01/**
 needs:
   - from: DEL-05-02
     condition: >-
@@ -34,20 +35,22 @@ needs:
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of result rows, each naming the solve
-      and the model state it comes from, read without parsing a whole result
-      (section 14; `Deliverables.csv`, DEL-07-01). MOD-12 depends on MOD-04
-      (section 13); evaluation reads the results of the cases and
-      combinations a rule applies to through it, and an evaluation whose
-      result is absent reports no outcome (REQ-003, REQ-005, AC-003, AC-005,
-      AC-006, VER-002, VER-005).
+      and the model state it comes from, read from the holding with no
+      readable form of the whole result built, each number identified by its
+      case or combination, its kind and its place (DEL-07-01: AC-003, AC-005).
+      MOD-12 depends on MOD-04 (section 13); evaluation reads the results of
+      the cases and combinations a rule applies to through it, and an
+      evaluation whose result is absent reports no outcome (REQ-003, REQ-005,
+      AC-003, AC-005, AC-006, VER-002, VER-005).
   - from: DEL-03-09
     condition: >-
       Each solve ending solved, solved with a named warning, or not solved
       with the reason and the place, and one case that does not solve no
       longer withholding the others (`Deliverables.csv`, DEL-03-09). On a
-      model with one case solved and one that did not solve, the rules on the
-      solved case report their outcomes and those needing the unsolved case
-      report none for it (REQ-005, AC-006, VER-005).
+      model with one case solved, one solved with a named warning and one that
+      did not solve, the rules on the two solved cases report their outcomes
+      and those needing the unsolved case report none for it (REQ-005, AC-006,
+      VER-005).
   - from: DEL-10-01
     condition: >-
       Solving through the application core: the native side holding the open
@@ -82,12 +85,13 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file
-      evaluates an invented pack in the real window and reads the stress and
-      ratio table, and the scripted client evaluates the same pack through the
-      tool path (REQ-014, AC-010, AC-011, VER-008).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-08-01/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file evaluates an invented pack in the real window and
+      reads the stress and ratio table, and the scripted client evaluates the
+      same pack through the tool path (REQ-014, AC-010, AC-011, VER-008).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails the build for a dependency between

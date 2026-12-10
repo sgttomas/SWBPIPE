@@ -4,18 +4,22 @@ code_paths:
   - product/crates/project-store/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-06-01/**
 needs:
   - from: DEL-06-04
     condition: >-
       The project store (MOD-14) as DEL-06-04 leaves it: the model file, the
       first form of IF-15, read and written at `product/crates/project-store/`
-      from P-27's native files moved with their history, with the atomic
-      write, the re-open check and the file hash kept and the screening of
-      library dispositions gone (DEL-06-04: AC-004, AC-005, AC-006, AC-007,
-      AC-009). This piece is next in MOD-14's order (DEL-06-04 > DEL-06-01)
-      and changes the model file into the project file; its save keeps P-27's
-      atomic write and re-open check (REQ-006, AC-008), and its history check
-      follows P-27's native half through this change (REQ-014, AC-018).
+      from P-27's native files moved with their history, with the atomic write
+      (the new file synced to disk before it takes the place of the earlier
+      one, and a failed sync refusing the save), the re-open check and the
+      file hash kept and the screening of library dispositions gone
+      (DEL-06-04: AC-004, AC-005, AC-006, AC-007, AC-009, AC-012). This piece
+      is next in MOD-14's order (DEL-06-04 > DEL-06-01) and changes the model
+      file into the project file; its save keeps P-27's atomic write and
+      re-open check (REQ-006, AC-008) and gives the SHA-256 of the bytes it
+      wrote (REQ-006, AC-021, VER-021), and its history check follows P-27's
+      native half through this change (REQ-014, AC-018).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, "stored inside the project file": every
@@ -27,13 +31,16 @@ needs:
       same model in every record and identity (REQ-002, AC-001, VER-001).
   - from: DEL-07-01
     condition: >-
-      IF-04, the result reader: pages of result rows, each naming the solve
-      and the model state it comes from, with no reader parsing a whole
-      result (section 14; `Deliverables.csv`, DEL-07-01). A recorded solve's
-      results are stored as numbers and read from the project file in pages,
-      never as a whole, and every check of this piece reads results back
-      through the reader after the project is reopened (REQ-004, AC-001,
-      AC-006, AC-015, VER-001, VER-006, VER-015).
+      IF-04, the result reader: the holding stores each solve's values as
+      binary numbers, with nothing written out or parsed as text between the
+      solve and the page; serving a page reads that page's rows only, and no
+      reader builds a readable form of the whole result; and every page names
+      the solve and the model state it comes from (DEL-07-01: AC-002, AC-003,
+      AC-005). A recorded solve's results are stored as numbers and read from
+      the project file in pages, never as a whole, and every check of this
+      piece reads results back through the reader after the project is
+      reopened (REQ-004, AC-001, AC-005, AC-006, AC-015, VER-001, VER-005,
+      VER-006, VER-015).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with a revision number, and the
@@ -74,13 +81,14 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/`, and its scripted client, through
-      which a step calls SWBPIPE's tools by the tool path with no harness and
-      no provider key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step
-      file reads the history panel of a reopened project against the file's
-      records (AC-014, VER-014), and the scripted client's open, save, change,
-      solve and history calls are made through it (AC-012, AC-013, VER-012,
-      VER-013).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-06-01/`, and its
+      scripted client, through which a step calls SWBPIPE's tools by the tool
+      path with no harness and no provider key (DEL-01-04: AC-001, AC-002,
+      AC-003). This piece's step file reads the history panel of a reopened
+      project against the file's records (AC-014, VER-014), and the scripted
+      client's open, save, change, solve and history calls are made through it
+      (AC-012, AC-013, VER-012, VER-013).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -129,8 +137,9 @@ needs:
       each solve through case solving (DEL-02-05: AC-001, AC-002, AC-004). The
       rack's project, with one recorded solve and with several, is saved,
       reopened and a page of its results read, and its file size and peak
-      memory measured (REQ-013, AC-017, VER-017); the paging and memory-grant
-      checks read its recorded solve (AC-006, AC-007, VER-006, VER-007).
+      memory measured (REQ-013, AC-017, VER-017), the two peaks being reported
+      for AC-022 (VER-022); the paging and memory-grant checks read its
+      recorded solve (AC-006, AC-007, VER-006, VER-007).
   - from: unknown
     gating: false
     condition: >-

@@ -3,6 +3,7 @@ name: Result tables as the engineer reads them
 code_paths:
   - product/crates/results/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-07-02/**
 needs:
   - from: DEL-07-01
     condition: >-
@@ -119,11 +120,13 @@ needs:
       AC-007). On a recorded model with at least two supports and at least
       three cases, in which the greatest of different components come from
       different cases, the support table's values for cases, and its greatest
-      and least over cases with what gave each, are compared with those the
-      check forms from the recorded values (REQ-002, AC-003, VER-003). Where
-      the record holds no such model, the check compares every recorded
-      model with several supports and cases and reports the attributions
-      across different cases as not yet examinable, not passed.
+      and least over cases with what gave each, are compared, by PRD/CON-01's
+      test as the PRD states it, with those the check forms from the recorded
+      values, each attribution naming a case whose recorded value is the
+      greatest or least, or agrees with it by that test (REQ-002, AC-003,
+      VER-003). Where the record holds no such model, the check compares every
+      recorded model with several supports and cases and reports the
+      attributions across different cases as not yet examinable, not passed.
   - from: DEL-02-01
     condition: >-
       The recorded values of forces, moments and support loads, each in the
@@ -188,10 +191,11 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/` (DEL-01-04: AC-001, AC-002). This
-      piece's step file sorts, filters and searches each table of results in
-      the real window (AC-001, VER-001), and reads both sums for each solved
-      case of subject (g)'s models (AC-010, VER-010).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-07-02/` (DEL-01-04:
+      AC-001, AC-002). This piece's step file sorts, filters and searches each
+      table of results in the real window (AC-001, VER-001), and reads both
+      sums for each solved case of subject (g)'s models (AC-010, VER-010).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a dependency between the product's

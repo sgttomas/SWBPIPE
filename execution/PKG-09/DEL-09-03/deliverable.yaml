@@ -6,6 +6,7 @@ code_paths:
   - product/crates/project-store/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-03/**
 needs:
   - from: DEL-09-02
     condition: >-
@@ -47,9 +48,10 @@ needs:
     condition: >-
       Crash-recovery data and backups kept only in SWBPIPE's own folder on the
       machine and not in the project file (DEL-06-02: AC-003, AC-004). The
-      check of what this piece writes allows imported results in the project
-      file, in that data and those backups, and in the CSV the person names,
-      and nowhere else (REQ-008, AC-009, VER-008).
+      check searches every file written during an import, the side-by-side and
+      the saves for the planted imported values, and fails on one found in any
+      file but the project file, that data and those backups, and the CSV the
+      person names (REQ-008, AC-009, VER-008).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its
@@ -117,11 +119,13 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files added under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file reads
-      the side-by-side panel row by row in the window (AC-011, VER-010); the
-      scripted client makes the assistant's calls of AC-001 (VER-001).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-03/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file reads the side-by-side panel row by row in the window
+      (AC-011, VER-010); the scripted client makes the assistant's calls of
+      AC-001 (VER-001).
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting a CAEPIPE results

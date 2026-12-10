@@ -4,6 +4,7 @@ code_paths:
   - product/crates/project-store/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-06-02/**
 needs:
   - from: DEL-06-01
     condition: >-
@@ -66,12 +67,14 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file crashes
-      and restarts SWBPIPE, recovers, reads the shown value with its label and
-      checks the backup kept by a save over the file (AC-006, VER-005); the
-      scripted client makes the assistant's calls of AC-008 (VER-004).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-06-02/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file crashes and restarts SWBPIPE, recovers, reads the
+      shown value with its label and checks the backup kept by a save over the
+      file (AC-006, VER-005); the scripted client makes the assistant's calls
+      of AC-008 (VER-004).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -112,31 +115,36 @@ needs:
       states (REQ-011, AC-012, VER-010).
   - from: DEL-05-01
     condition: >-
-      The definition of every kind of record a model holds (DEL-05-01).
-      This piece's test models hold a record of each kind that definition
-      names, so that recovered work is compared kind by kind and a kind
-      the recovery drops fails by name (AC-001, AC-002, VER-001).
+      IF-02, the definition of every kind of record a model holds and of the
+      fields of each kind, every record kind written to its stored form and
+      read back with every field unchanged (DEL-05-01: AC-002, AC-003). This
+      piece's test models hold a record of each kind that definition names,
+      with every field the definition gives the kind filled, so that recovered
+      work is compared kind by kind and field by field, and a kind or a field
+      the recovery drops fails by name (REQ-001, AC-001, AC-002, VER-001).
   - from: DEL-07-01
-    gating: false
     condition: >-
-      The result reader (IF-04), serving pages of a held result
-      (DEL-07-01). Where recovered work holds results, this piece reads
-      them back through it and compares every result that comes back with
-      the solve made before the crash (VER-009). It does not stop this
-      piece starting; whether recovered work holds results is undecided,
-      and the check has nothing to compare where it holds none.
+      The result reader (IF-04), serving pages of a held result read from the
+      holding, each page naming the solve and the model state it comes from
+      (DEL-07-01: AC-003, AC-005). Where recovered work holds results, this
+      piece reads them back through it and compares every result that comes
+      back with the solve made before the crash (REQ-010, AC-010, VER-009). It
+      does not stop this piece starting; whether recovered work holds results
+      is undecided, and the check has nothing to compare where it holds none.
+    gating: false
   - from: DEL-06-03
-    gating: false
     condition: >-
-      A value applied from a library file, recorded with its file and
-      version (DEL-06-03). This piece's test models hold a value of each
-      origin the list of operations records, a library value among them,
-      so that recovered work keeps each origin (AC-001, AC-002, VER-001).
-      The sources set no order between the two pieces, both in phase 4,
-      nor between this piece and the pieces that first give a value the
-      other origins (imported, proposed, carried from the row above);
-      until a piece that gives an origin has landed, that origin is not
-      examined and the criterion is not passed for it.
+      A value applied from a library file as one change on the one list of
+      operations, recorded with that library file and the version of it that
+      was opened (DEL-06-03: AC-002, AC-005). This piece's test models hold a
+      value of each origin the list of operations records, a library value
+      among them, so that recovered work keeps each origin (AC-001, AC-002,
+      VER-001). The sources set no order between the two pieces, both in phase
+      4, nor between this piece and the pieces that first give a value the
+      other origins (imported, proposed, carried from the row above); until a
+      piece that gives an origin has landed, that origin is not examined and
+      the criterion is not passed for it.
+    gating: false
   - from: unknown
     gating: false
     condition: >-

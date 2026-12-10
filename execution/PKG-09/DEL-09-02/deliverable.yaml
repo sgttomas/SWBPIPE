@@ -4,6 +4,7 @@ code_paths:
   - product/crates/caepipe-exchange/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-02/**
 needs:
   - from: DEL-09-01
     condition: >-
@@ -103,13 +104,14 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files added under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file imports
-      an invented MBF file chosen in the window, reads the import list and the
-      setup step's list by name, and makes and undoes a change (AC-004,
-      AC-007, VER-005); the scripted client makes the assistant's change of
-      AC-004 (VER-004).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-02/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file imports an invented MBF file chosen in the window,
+      reads the import list and the setup step's list by name, and makes and
+      undoes a change (AC-004, AC-007, VER-005); the scripted client makes the
+      assistant's change of AC-004 (VER-004).
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting text that evaluates
@@ -125,9 +127,11 @@ needs:
       only are taken (PRD/REQ-062). Each format fact the reader rests on is
       cited to it or stated as observed format behaviour (REQ-009, AC-010);
       each expected model is written from its invented file and this
-      documentation without product code (AC-001, VER-001); and the
-      independent reviewer builds from it the list of the format's sections,
-      record kinds and fields (AC-002, VER-002).
+      documentation without product code, and the options that govern how a
+      file's other records are read, each of whose choices the invented files
+      cover, are taken from it alone (AC-001, VER-001); and the independent
+      reviewer builds from it the list of the format's sections, record kinds
+      and fields and of those options (AC-001, AC-002, VER-002).
   - from: DEL-03-01
     condition: >-
       The unit definitions and conversions the units part publishes
