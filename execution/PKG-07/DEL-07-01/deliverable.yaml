@@ -3,6 +3,7 @@ name: Results held once and read in pages
 code_paths:
   - product/crates/results/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-07-01/**
 needs:
   - from: DEL-03-01
     condition: >-
@@ -56,8 +57,9 @@ needs:
       and an old result never presented as current (section 14;
       `Deliverables.csv`, DEL-10-01). The window side of the results channel,
       which this piece writes again (P-37e), receives over it only the pages
-      and arrays the window asks for; the check counts the holdings of one
-      solve and compares each message from the native side to the window with
+      and arrays the window asks for; the check searches the native side's
+      live memory for each of the solve's values, held in at most one place
+      there, and compares each message from the native side to the window with
       the page or array asked for (REQ-001, REQ-012, AC-001, VER-001).
   - from: DEL-10-01
     condition: >-
@@ -79,12 +81,13 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files under
-      `product/checks/real-window/steps/` (DEL-01-04: AC-001, AC-002). This
-      piece's step file enumerates the results tables the window registers,
-      sorts each, saves it as CSV to a folder it chooses and compares the file
-      with the table shown (AC-009, VER-009), and reads the carried results
-      table's numbers, with their labels and units, against a carried
-      package's expected values (AC-013, VER-013).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-07-01/` (DEL-01-04:
+      AC-001, AC-002). This piece's step file enumerates the results tables
+      the window registers, sorts each, saves it as CSV to a folder it chooses
+      and compares the file with the table shown (AC-009, VER-009), and reads
+      the carried results table's numbers, with their labels and units,
+      against a carried package's expected values (AC-013, VER-013).
   - from: DEL-01-03
     condition: >-
       The build-order check, which reads the recorded departures from the

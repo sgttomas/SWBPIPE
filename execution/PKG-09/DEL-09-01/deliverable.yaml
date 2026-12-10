@@ -5,6 +5,7 @@ code_paths:
   - product/crates/project-store/**
   - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-01/**
 needs:
   - from: DEL-06-02
     condition: >-
@@ -82,12 +83,13 @@ needs:
     condition: >-
       The real-window test runner, which drives the window of the SWBPIPE
       application, as built, from step files added under
-      `product/checks/real-window/steps/`, and its scripted client, which
-      calls SWBPIPE's tools by the tool path with no harness and no provider
-      key (DEL-01-04: AC-001, AC-002, AC-003). This piece's step file exports
-      an invented model through the dialog and reads each option and the
-      not-carried list in the window (AC-010, VER-012); the scripted client
-      makes the assistant's calls of AC-009 (VER-011).
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-01/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file exports an invented model through the dialog and reads
+      each option and the not-carried list in the window (AC-010, VER-012);
+      the scripted client makes the assistant's calls of AC-009 (VER-011).
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting a comparison of
@@ -179,3 +181,13 @@ needs:
       starting. It stops the part of REQ-014 and AC-016 on the checks that
       read the moved corpus, and the part of REQ-013 and AC-015 on the parity
       vectors, which are not passed meanwhile.
+  - from: DEL-06-02
+    condition: >-
+      Backups kept on the person's machine in SWBPIPE's own folder, each a
+      file of its own, and none written outside that folder or into the
+      project file or sent over any connection (DEL-06-02: REQ-005, AC-004,
+      AC-005). This scope takes from it where the export's backups go (its
+      REQ-009 cites DEL-06-02/REQ-005 with section 12): each backup of a file
+      the export replaces is kept in that folder and not in the folder the
+      export writes to, which holds no file but those the export writes
+      (REQ-009, AC-011, VER-013).
