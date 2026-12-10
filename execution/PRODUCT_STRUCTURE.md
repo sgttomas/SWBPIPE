@@ -117,6 +117,8 @@ Outside the product, and belonging to no part:
 | `product/reference/translator/` | The translator that turns each captured request into a model in the rebuilt format (DEL-02-01). A piece of work that changes the form of the model's records updates it. |
 | `product/checks/` | The checks of the working environment (the pieces of work of PKG-01). |
 | `product/checks/real-window/` | The real-window test runner and its scripted client (DEL-01-04). Each capability's step file is under `steps/` there, written by the piece of work that adds the capability. |
+| `product/docs/user-guide/` | The user guide (DEL-12-02). |
+| `product/docs/theory/` | The notes on the theory (DEL-12-03). |
 
 MOD-08 holds two decisions, how combined values are formed (REQ-018) and what
 SWBPIPE proposes (REQ-015). They are kept together because what is proposed is
