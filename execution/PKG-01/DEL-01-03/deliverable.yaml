@@ -1,3 +1,31 @@
 id: DEL-01-03
 name: The order between the product's parts is enforced by the build
-needs: []
+code_paths:
+  - product/checks/**
+needs:
+  - from: DEL-01-01
+    condition: >-
+      The workspace at `product/` with the product's Rust and TypeScript
+      build units, its members found by pattern (DEL-01-01). This piece
+      reads the dependencies between the product's build units from the
+      build graphs the build tools resolve, and fails a build unit under
+      `product/` that is at no location the record gives (OUT-001,
+      REQ-001, REQ-002; CLM-001 names DEL-01-01 as creating the workspace
+      with one build unit for each part).
+  - from: DEL-01-01
+    condition: >-
+      `harness`, which builds and tests the new structure on each pull
+      request and fails when a build or a job it waits on fails
+      (DEL-01-01). A change that breaks the order fails the build, and so
+      `harness` (REQ-007, which cites DEL-01-01 for `harness`; AC-008).
+  - from: unknown
+    condition: >-
+      A statement, for the one build unit that holds the solver kernel
+      (MOD-03) and the load records (MOD-05) while departure D-8 is live,
+      of which of its code is the kernel's and which the load records', so
+      that the source-level call check can apply each part's own
+      permissions to it. The accepted decomposition gives this act to no
+      piece of work (this scope's TBD-001). It stops REQ-005 as applied to
+      the unit DEL-03-01 moves, and VER-006 run on that unit; AC-006 is
+      examined on a planted unit and does not wait on it.
+    gating: false

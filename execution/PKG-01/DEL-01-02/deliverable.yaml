@@ -1,3 +1,62 @@
 id: DEL-01-02
 name: Every change runs the tests it bears on
-needs: []
+code_paths:
+  - product/checks/**
+  - .github/workflows/governance-harness.yml
+  - tools/software_workflow/documentation_ci.py
+  - tools/ci/repository_checks.py
+needs:
+  - from: DEL-01-01
+    condition: >-
+      The workspace at `product/`, whose members are declared by pattern,
+      with the build units of the product's parts (DEL-01-01). This piece
+      takes the build units from the workspace when its check runs, not
+      from a list it holds, and finds the tests a change bears on from the
+      build's own graph and the workspace (this scope's AC-002, and its
+      first choice under "Production and Verification Method").
+  - from: DEL-01-01
+    condition: >-
+      `harness`, the change check, under its present name, building and
+      testing the new structure on each pull request, its result the
+      result of every job it waits on (DEL-01-01). The tests this piece
+      selects run in `harness` on the change's exact head, and `harness`
+      is green only when each of them has run and passed (this scope's
+      definition of the change check, "DEL-01-01 points it at the new
+      structure", and REQ-001).
+  - from: DEL-02-01
+    condition: >-
+      The translator at `product/reference/translator/` that turns each
+      captured request of the earlier version into a model in the rebuilt
+      format, with the captured requests and the reference models it
+      generates (DEL-02-01). This piece's generator comparison holds the
+      translated reference models once they exist: it runs the translator
+      again, compares its output with each committed model, and writes
+      nothing (CLM-004, AC-006, AC-009). It does not stop this piece
+      starting, since the comparison is first shown on a generator of its
+      own; it stops AC-006 for the translated reference models until they
+      exist.
+    gating: false
+  - from: DEL-02-01
+    condition: >-
+      PRD/CON-01's comparison of a later solve with the earlier version's
+      recorded results, run on the recorded cases a change can affect
+      (DEL-02-01). This piece selects it as a test that a change to model
+      records, the solver kernel, result records, loads, stress recovery,
+      case solving, the solve process, the project file or hanger sizing,
+      or to a path a recorded result passes through, bears on, and runs it
+      as its owner states it, setting no tolerance (CLM-001, CLM-003,
+      REQ-003). It does not stop this piece starting; until the comparison
+      exists AC-003 reports that kind of change by name, and the
+      comparison stops AC-003 for that kind.
+    gating: false
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models with their
+      independent expected values, and the check that each package's
+      generator reproduces its values (DEL-02-02). This piece selects
+      them, with PRD/CON-01's comparison, as tests a change of the same
+      kinds bears on ("together with the carried and new expected
+      values"), and runs each criterion as its reference set states it
+      (CLM-001, CLM-003, REQ-003). It does not stop this piece starting;
+      it stops AC-003 for that kind of change until they exist.
+    gating: false

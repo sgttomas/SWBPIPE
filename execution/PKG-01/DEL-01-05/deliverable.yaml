@@ -1,3 +1,33 @@
 id: DEL-01-05
 name: What must never enter the repository stays out
-needs: []
+code_paths:
+  - product/checks/**
+needs:
+  - from: DEL-01-01
+    condition: >-
+      `harness`, under its present name, pointed at the new structure and
+      failing when a job it waits on fails, with the route choice and the
+      checks that are not the earlier version's build and tests kept in it
+      (DEL-01-01). This piece's checks run in `harness` on every change,
+      whatever files it touches, one touching only documentation and one
+      touching only a part of the product among them, and a change they
+      refuse does not pass it (REQ-001; CLM-002, which names DEL-01-01 for
+      it; AC-001).
+  - from: DEL-01-01
+    condition: >-
+      The build units of the product's parts in the workspace at
+      `product/`, whose dependency graph the build tools resolve
+      (DEL-01-01). This piece shows that no part of the product depends on
+      the protected-content linter by observing that graph (AC-008;
+      VER-007).
+  - from: unknown
+    condition: >-
+      A check that keeps credentials out of the repository: the owner's
+      signing and notarization credentials (NI-10, "Never in Git") and the
+      person's provider key (PRD/REQ-073). The accepted decomposition
+      gives this act to no piece of work and does not say whether a
+      credential is "a user's private data" under PRD/CON-05 (this scope's
+      TBD-001). It stops whether REQ-004, AC-004 and VER-002 include a
+      planted credential; they are examined without one until it is
+      settled.
+    gating: false
