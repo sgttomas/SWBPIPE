@@ -30,17 +30,22 @@ needs:
   - from: DEL-03-02
     condition: >-
       DEL-03-02's measurement before any part of the certifying machinery is
-      taken out, made before its first step, and its test driver in the new
-      structure that turns the machinery off: every carried reference the
-      solver can then solve measured against PRD/CON-02's rule through
-      DEL-02-01's one comparison with no part of the machinery supplying a
-      value, each one's largest use of the rule reported and each item
-      PRD/CON-02 names brought to the owner with its cause (DEL-03-02:
-      REQ-014, AC-015). This piece's pull request cites that measurement as
-      made and reported before its first step (REQ-016, AC-018, VER-015), and
-      this piece runs the driver at its base to give, with the machinery
-      turned off, the values step (c)'s published values are compared with
-      (AC-005, VER-006).
+      taken out, made before its first step, and its retained test-only driver
+      in the new structure: every carried reference the solver can then solve
+      measured against PRD/CON-02's rule through DEL-02-01's one comparison on
+      the value entry with all of the certifying machinery switched off, each
+      one's largest use of the rule reported and each item PRD/CON-02 names
+      brought to the owner with its cause; and the test-only driver with its
+      per-step switches for this piece's sites kept compiling at DEL-03-02's
+      head and runnable over every recorded case of DEL-02-01's record with
+      step (c)'s machinery switched off independently of steps (d) and (e)
+      (DEL-03-02: OUT-004, REQ-014, AC-015). This piece's pull request cites
+      that measurement as made and reported before its first step (REQ-016,
+      AC-018, VER-015), runs the retained driver at its base with step (c)'s
+      machinery switched off to give the values step (c)'s published values are
+      compared with (AC-005, VER-006), and removes the test-only driver and all
+      of its remaining switches once step (e) is complete (REQ-004, AC-013,
+      VER-004).
   - from: DEL-03-01
     condition: >-
       The loads part (MOD-05) as DEL-03-01 moves it: the load records and

@@ -36,15 +36,14 @@ needs:
       nothing a solve admits (DEL-03-01: REQ-012, AC-014). This piece's REQ-013,
       AC-014 and VER-015 call it beside the runner's solve on every captured
       request, at the base commit and after each step, since taking out the
-      receipts changes the request parse both read (this scope's CLM-004); its
-      AC-017 and VER-018 call it, beside the solve, on a model with one field
-      no record declares added to one of its load cases; and its AC-018 and
-      VER-019 on the requests refused for a whole-number factor too large to
-      be held exactly. DEL-03-01's AC-014 promises that the check run alone
-      gives the solve's refusals before a stiffness is formed, byte for byte
-      as the earlier version's check did; it does not promise that the
-      refusal names the field and the load case, which AC-017 asks at the base
-      commit as well as after each step.
+      receipts changes the request parse both read (this scope's CLM-004); and
+      its AC-017 and VER-018 call it, beside the solve, on a model with one
+      field no record declares added to one of its load cases. DEL-03-01's
+      AC-014 promises that the check run alone gives the solve's refusals
+      before a stiffness is formed, byte for byte as the earlier version's
+      check did; it does not promise that the refusal names the field and the
+      load case, which AC-017 asks at the base commit as well as after each
+      step.
   - from: DEL-03-01
     condition: >-
       The command-line runner moved and adapted to `product/runner/`, its
@@ -56,10 +55,10 @@ needs:
       step (a), and every case published otherwise than by source recovery
       before and after step (b) (AC-001, AC-002, VER-002), the cases source
       recovery publishes before and after step (b) (AC-002, VER-003, VER-010),
-      the model with an undeclared field (AC-017, VER-018) and the requests
-      refused for a too-large whole-number factor (AC-018, VER-019). How the
-      runner is changed where it binds source recovery's output is given to no
-      piece (the need on `unknown` below).
+      the enabled baseline and disabled driver run of the pre-removal
+      measurement (REQ-014, AC-015, VER-016), and the model with an undeclared
+      field (AC-017, VER-018). How the runner is changed where it binds source
+      recovery's output is given to no piece (the need on `unknown` below).
   - from: DEL-01-02
     condition: >-
       The change check, which runs, for a change touching a build unit of the
@@ -97,19 +96,20 @@ needs:
       solve for a carried package, with its translation into the rebuilt
       format, and the list of captured requests for which nothing is recorded,
       each with its reason: those held to their expected values only (G4 and
-      those declaring none) and those refused before any result, the requests
-      refused for a whole-number factor too large to be held exactly among
-      them (DEL-02-01: OUT-001, OUT-003, OUT-004, REQ-006, AC-005, AC-008,
-      AC-009). This piece's populations are read from it, not from its runs:
-      every published value of every translated model before and after step
-      (a) (AC-001, VER-002), the requests outside PRD/CON-01 held to their
-      expected values and named (REQ-005, REQ-006, AC-006, VER-004, VER-005),
-      every captured request for the admission check (AC-014, VER-015), the
-      requests refused for a too-large whole-number factor (AC-018, VER-019),
-      the population of the measurement beside `ReferenceClassification.csv`
-      (VER-016), and a translated model that solves at the base commit, to
-      which AC-017 and VER-018 add one field no record declares (a model of
-      DEL-02-02's packages that solves there serves the same use).
+      those declaring none) and those refused before any result, `t3_r1`'s 29
+      requests refused by the earlier `canonical_json` check among them
+      (DEL-02-01: OUT-001, OUT-003, OUT-004, REQ-006, AC-005, AC-008, AC-009).
+      This piece's populations are read from it, not from its runs: every
+      published value of every translated model before and after step (a)
+      (AC-001, VER-002), the requests outside PRD/CON-01 held to their expected
+      values and named (REQ-005, REQ-006, AC-006, VER-004, VER-005), every
+      captured request for the admission check (AC-014, VER-015), `t3_r1`'s 29
+      upstream-refused requests whose disposition waits on the owner under
+      PRD/CON-09 (TBD-005, AC-018, VER-019), the population of the measurement
+      beside `ReferenceClassification.csv` (VER-016), and a translated model
+      that solves at the base commit, to which AC-017 and VER-018 add one field
+      no record declares (a model of DEL-02-02's packages that solves there
+      serves the same use).
   - from: DEL-02-01
     when: Before the commit that makes step (b).
     condition: >-
@@ -143,9 +143,9 @@ needs:
       `source_block_recovery`, which this piece removes, and the clauses the
       named sets give as resting on machinery PRD/CON-03 excludes; the
       certified rows of the sets judged by the machinery's own bound are held
-      to the rule. `rt_a3_constant_effort`'s expectation, at
+      to the rule. The disposition of `rt_a3_constant_effort`'s expectation, at
       `references.json`, `cases[10].results.combinations[8]`, field `gate`,
-      that the value entry refuses those factors upstream is held (REQ-002,
+      waits on the owner under PRD/CON-09 and is not passed meanwhile (TBD-005,
       AC-018, VER-019). The reference packages are moved before any piece of
       work that changes solver code (decomposition DL-14).
   - from: DEL-02-02
@@ -217,3 +217,18 @@ needs:
       piece starting. What waits is the part of REQ-005, AC-005 and VER-004
       that passes such a miss because the owner has let it stand; until the
       list exists no miss is on it, so such a miss stops this piece.
+  - from: external:owner-decision
+    gating: false
+    when: Before passing AC-018.
+    condition: >-
+      The owner's decision under PRD/CON-09 on whether the rebuilt product
+      imposes any safe-integer or upper-magnitude input limit on JSON requests
+      (this scope's TBD-005). Agent 0 withdrew its earlier ruling carrying over
+      the earlier `canonical_json` `|v| > 2^53 - 1` refusal because `PRD/CON-01`
+      binds solved cases only, `2^53` is exact in binary64, the check rejects
+      every finite float of magnitude `>= 2^53` anywhere in a request, and
+      carrying over an earlier limitation is reserved to the owner under
+      PRD/CON-09. It does not stop this piece starting; what waits on it is
+      AC-018 and VER-019 (the disposition of `t3_r1`'s 29 upstream-refused
+      requests and `rt_a3_constant_effort` `cases[10].results.combinations[8]`
+      `gate` expectation), neither passed meanwhile.

@@ -55,9 +55,10 @@ needs:
       AC-011, VER-002, VER-009). This piece's AC-002 and VER-002 also define a
       hydrostatic test case with its own pressure and the contents of the
       condition it selects (PRD/REQ-012; this piece's REQ-003, from account
-      row P-09d); DEL-05-01's scope holds no criterion that makes a test case's
-      own pressure, or the condition it selects, a field of the records, and
-      its author found that the sources do not name that pressure as a field.
+      row P-09d); DEL-05-01's REQ-002 and AC-002 cover the condition each case
+      is solved with and a hydrostatic test case, while DEL-05-01's scope holds
+      no criterion for a hydrostatic test case's own test-pressure field, which
+      its author found the sources do not name as a field.
   - from: DEL-05-01
     condition: >-
       Each entered value's origin, and the assistant's mark on a value the
@@ -151,16 +152,15 @@ needs:
       AC-008, VER-008).
   - from: DEL-03-07
     condition: >-
-      The operations DEL-03-07 adds through IF-08, each declared once,
-      applied whole or not at all and recording its author, request and the
-      origin of its values (DEL-03-07: REQ-011, AC-011), among them those by
-      which wind varying with elevation, lining and coating are entered
-      (`Deliverables.csv`, DEL-03-07; section 15: "MOD-09 adds (through
-      IF-08)"). These forms offer them among the loads of PRD/REQ-010, with
+      The operations DEL-03-07 adds through IF-08, covering every load form
+      DEL-03-07 adds that MOD-09 lacks at DEL-03-07's base commit (entering,
+      editing and removing a wind profile varying with elevation, a lining and
+      a coating among them), each declared once, applied whole or not at all,
+      recording its author, request and the origin of its values, undoable and
+      served in both layers of the capability list (DEL-03-07: REQ-011,
+      AC-011). These forms offer them among the loads of PRD/REQ-010, with
       wind entered at more than one elevation (this piece's REQ-001 (b),
-      AC-002, VER-002). DEL-03-07's scope holds no criterion naming which
-      operations it adds, so none makes it true that an operation entering a
-      wind profile, a lining or a coating is on the list.
+      AC-002, VER-002).
   - from: DEL-04-01
     condition: >-
       The operations of the one list by which the person and the assistant
@@ -188,16 +188,16 @@ needs:
       what this piece's description names but sit in folders the account
       divides between no pieces of work: the switch for the pressure's
       lengthening of the pipe (`model-settings/` at `a47e75ffc9`) and the
-      entry of a component's weight (`component-creation/`). This scope's
-      CLM-001 states that which of DEL-10-05 and DEL-10-08 carries each folder
-      of the row, and each of these two controls, is undecided, and neither
-      claims nor disclaims them (DEL-10-08's TBD-003 states the same division
-      as open); the accepted decomposition gives the division to no piece of
-      work. It does not stop this piece starting. It stops the parts of AC-002
-      and VER-002 that enter the pressure's lengthening of the pipe and a
-      component's weight in the real window, until whichever piece the
-      division names has carried them; if it names this piece, nothing waits.
-      It also stops the part of AC-013 and VER-013 for a modified or deleted
-      shell file whose history reaches a folder of the row other than
-      REQ-015's five and the two controls' files, which is reported by name as
-      waiting on that division and is not passed meanwhile.
+      entry of a component's weight (`component-creation/`), and dividing row
+      P-54's remaining folders between DEL-10-05 and DEL-10-08 (this scope's
+      TBD-004; DEL-10-08/TBD-003 holds the same open condition). The accepted
+      decomposition gives the division to no piece of work. It does not stop
+      this piece starting. It stops the parts of AC-002 and VER-002 that enter
+      the pressure's lengthening of the pipe and a component's weight in the
+      real window, until whichever piece the division names has carried them
+      (if neither piece has carried them, AC-002 is not passed for them
+      meanwhile; if the division names this piece, nothing waits). It also
+      stops the part of AC-013 and VER-013 for a modified or deleted shell
+      file whose history reaches a folder of the row other than REQ-015's five
+      and the two controls' files, which is reported by name as waiting on
+      TBD-004 and is not passed meanwhile.

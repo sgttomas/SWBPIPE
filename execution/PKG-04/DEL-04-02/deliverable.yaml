@@ -281,13 +281,17 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Which types account row P-14c means by "certificate number types": the
-      row names both DEL-04-01 and this piece and says the types go, and
-      neither the row nor the decomposition names them (this scope's TBD-007;
-      DEL-04-01's scope says the same). It is settled when the decomposition,
-      or the account, names them. It does not stop this piece starting. It
-      stops AC-019 (VER-012) for any type beyond those DEL-04-01's pull request
-      names, which for those is not passed meanwhile.
+      Which types account row P-14c means by "certificate number types" beyond
+      those DEL-04-01's pull request identifies from
+      `core/loads/load_case_algebra/` at `a47e75ffc9`: the row names both
+      DEL-04-01 and this piece and says the types go, and neither the row nor
+      the decomposition names the complete set (this scope's TBD-007;
+      `DEL-04-01/TBD-008` holds the same open condition). It is settled when
+      the decomposition, or the account, names them. It does not stop this
+      piece starting. It stops AC-019 (VER-012) only for any further type
+      beyond those DEL-04-01's pull request names, which for those is not
+      passed meanwhile; every type DEL-04-01's pull request names is examined
+      now.
   - from: unknown
     gating: false
     condition: >-
@@ -295,5 +299,6 @@ needs:
       and makes DEL-02-01's comparison read it (this scope's TBD-008, under
       REQ-012). The accepted decomposition gives this act to no piece of
       work. It does not stop this piece starting. What waits on it: the part
-      of AC-011 that lets an inherited miss on that list stand; until it is
-      placed, no miss is on it, and an inherited miss stops the piece.
+      of AC-010 and AC-011 (VER-005 and VER-006) that lets an inherited miss on
+      that list stand; until it is placed, no miss is on it, and an inherited
+      miss stops the piece.

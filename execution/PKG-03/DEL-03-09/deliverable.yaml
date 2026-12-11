@@ -262,7 +262,10 @@ needs:
       axes REQ-005 fixes for each support; DEL-02-03's scope requires each
       value to name its axes (its AC-006) and requires those axes, a support
       along the model's vertical axis among its cases (its REQ-006 (h),
-      AC-008).
+      AC-008), holding the second and third axes of a directed support and its
+      vertical-direction case on the same vertical-axis open condition
+      (DEL-02-03/TBD-001, matching this scope's TBD-003; neither passed
+      meanwhile).
   - from: DEL-02-04
     when: At the base of this piece's change.
     gating: false
@@ -279,16 +282,20 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      A statement in the model of which axis is vertical and which is its
-      first horizontal axis, on which Agent 0's settlement of a directed
-      support's own axes rests (REQ-005): no source states it, DEL-05-01's
-      model records define no such field, and the accepted decomposition gives
-      the act to no piece of work (this scope's TBD-003). It does not stop
-      this piece starting. It stops, in AC-007 and VER-007, the second and
-      third axes of a support along a chosen direction and the case of a
-      direction along the vertical, which are not passed meanwhile; the first
-      axis, the right-handedness of the set and the other kinds of support do
-      not wait.
+      How the model's vertical axis is determined — whether by adding a
+      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing one
+      vertical axis in the model's convention — on which Agent 0's settlement
+      of a directed support's own axes rests (REQ-005): no source states it,
+      DEL-05-01 defines none, and the choice between those two options is for
+      the decomposition and the owner and is not pre-decided here (this scope's
+      TBD-003; same open condition in DEL-02-03/TBD-001, DEL-05-01/TBD-002 and
+      DEL-07-02/TBD-005). It does not stop this piece starting. It stops, in
+      AC-007, AC-008, VER-007 and VER-008, the second and third axes of a
+      support along a chosen direction and the case of a direction parallel or
+      anti-parallel to vertical (`+vertical` or `-vertical`), which are not
+      passed meanwhile; the first axis along the support's direction, the
+      right-handedness of the set and supports with no direction of their own
+      do not wait.
   - from: unknown
     gating: false
     condition: >-

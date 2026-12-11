@@ -30,6 +30,16 @@ needs:
       solves the thin path's cantilever in a solve process started from an
       executable inside the bundle, seen in the execution record (this
       piece's REQ-003, AC-003, VER-003).
+  - from: DEL-10-01
+    condition: >-
+      The real-window runner's hook (`native_smoke.rs`) carried into MOD-19
+      behind a test-only build feature (`native-smoke`), absent in default
+      builds (`Cargo.toml` default features, `tauri.conf.json` `build.features`,
+      and every hook entry point compiled out of default binaries) (DEL-10-01:
+      REQ-017, AC-021). This piece's packaging configuration, signing build
+      invocation, and packaged/signed macOS bundle keep that test-only feature
+      disabled and verify no part of `native_smoke` is compiled into any
+      packaged or signed executable (this piece's REQ-010, AC-011, VER-011).
   - from: DEL-10-02
     condition: >-
       The layout table in the real window: a row typed and entered is in the
@@ -86,13 +96,15 @@ needs:
       touching a build unit running that unit's tests and those of every unit
       that depends on it, directly or through others (DEL-01-02: AC-001,
       AC-002). This piece's cheap checks, the bundle's minimum and
-      architecture (VER-001) and the whole set of entitlements it carries,
+      architecture (VER-001), the whole set of entitlements it carries,
       run-time exceptions among them, against the regression check's list
-      (VER-008), kept with the application core's tests, must run on every
-      later change they bear on: a planted change to the packaging
-      configuration, and, for VER-001, a planted change to a part the
-      application core depends on, directly or through others (this piece's
-      REQ-007, AC-001, AC-008, VER-001, VER-008).
+      (VER-008), and the absence of the test-only `native-smoke` hook from
+      the packaged bundle (VER-011), kept with the application core's tests,
+      must run on every later change they bear on: a planted change to the
+      packaging configuration, and, for VER-001, a planted change to a part
+      the application core depends on, directly or through others (this
+      piece's REQ-007, REQ-010, AC-001, AC-008, AC-011, VER-001, VER-008,
+      VER-011).
   - from: DEL-01-05
     condition: >-
       The repository scans run by `harness` on every change, credentials
@@ -120,10 +132,10 @@ needs:
       a build with them through this piece's configuration, the pull request
       recording which build the owner signed (`docs/PRD.md` §9; this piece's
       CLM-006); no criterion rests on a commit recorded in the bundle. The
-      owner's signed build is what AC-002, AC-003, AC-004 and VER-008's
-      reviewer reading examine; this piece holds no credential (REQ-004,
-      AC-005). It does not stop this piece starting; it stops AC-002 to AC-004
-      and the reviewer's part of VER-008.
+      owner's signed build is what AC-002, AC-003, AC-004, VER-008's reviewer
+      reading and VER-011's reviewer check examine; this piece holds no
+      credential (REQ-004, AC-005). It does not stop this piece starting; it
+      stops AC-002 to AC-004 and the reviewer's parts of VER-008 and VER-011.
   - from: external:apple-notary-service-and-gatekeeper
     gating: false
     condition: >-

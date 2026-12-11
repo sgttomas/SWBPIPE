@@ -174,9 +174,11 @@ needs:
       folder (this piece's OUT-004); every executable check of this scope is a
       step the runner runs (VER-001 to VER-011), VER-010 and VER-011 may make
       their changes through the scripted client, and VER-016 reads the
-      runner's report with this piece's step files alone, which must name
-      neither PRD/REQ-006 nor PRD/REQ-041 (this piece's REQ-010, AC-015,
-      VER-016).
+      runner's report with this piece's step files alone to verify that each
+      step shows this piece's own clauses (`SOW-019`, `SOW-020`, `SOW-109`)
+      without prematurely clearing whole-requirement coverage of `PRD/REQ-006`
+      or `PRD/REQ-041` while `DEL-10-02`'s and `DEL-10-04`'s complementary
+      actions lack evidence (this piece's REQ-010, AC-015, VER-016).
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the product's

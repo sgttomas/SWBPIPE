@@ -248,7 +248,8 @@ needs:
       2⁵³·A − 2⁵³·B, whose entry (`combinations[8]`, field `gate`) expects
       that only a typed entry reaches the gate, which withholds it (CLM-009);
       that entry's other expectation, the value entry refusing those factors
-      upstream, is not this piece's (DEL-03-02's scope gives its standing);
+      upstream, is not this piece's (an open owner disposition under
+      PRD/CON-09, `DEL-03-02/TBD-005`);
       `rt_a3_nonlinear`'s `combinations.rule` and `combinations.withheld`;
       `exact_load_state_generated_interactions`' CEF-EQ-SRSS-OF-CASES and
       CEF-EQ-SIGNED-SUM expected withheld whole (`combinations[2]` and `[3]`,
@@ -350,3 +351,15 @@ needs:
       on that list; until the list is placed none is, so such a miss stops
       this piece and AC-013, AC-015 and AC-016 are not passed while one
       stands.
+  - from: unknown
+    gating: false
+    condition: >-
+      Which types account row P-14c means by "certificate number types" beyond
+      those this piece's pull request identifies from
+      `core/loads/load_case_algebra/` at `a47e75ffc9` (this scope's TBD-008;
+      `DEL-04-02/TBD-007` holds the same open condition). The row names both
+      this piece and DEL-04-02 and says the types go, yet neither the row nor
+      the decomposition names the complete set. It does not stop this piece
+      starting. Every type identified from `load_case_algebra` is examined now
+      under AC-024 and VER-014; what waits on TBD-008 is only any further
+      unidentified type, which is not passed meanwhile.

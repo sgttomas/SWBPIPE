@@ -141,16 +141,18 @@ needs:
     condition: >-
       The probe on the least machine and row P-56's performance runner as the
       probe leaves it: the rack's time until its results are shown, its memory
-      with every process counted and any upper bound on their footprints taken
-      together that its record establishes, with the evidence the bound rests
-      on, and frame time with the rack coloured by a result, taken with that
-      runner in the new structure, its files' histories reaching
-      `apps/desktop/native-smoke/` at `a47e75ffc9` (DEL-10-07: AC-002, AC-003,
-      AC-004, AC-007). This piece takes the nine values with that runner and
-      adds to it only those of the nine it does not yet make (this piece's
-      OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's move of the runner, its
-      AC-007, waits on its TBD-001, where the runner goes, which is this
-      scope's TBD-003.
+      with every process counted, every overlapping process's OS-reported
+      lifetime-maximum physical footprint and their sum collected, and any
+      tighter upper bound on their footprints taken together that its record
+      establishes, with the evidence the bound rests on, and frame time with
+      the rack coloured by a result distinguishing actual redraws from
+      compositor repeats, taken with that runner in the new structure, its
+      files' histories reaching `apps/desktop/native-smoke/` at `a47e75ffc9`
+      (DEL-10-07: AC-002, AC-003, AC-004, AC-007). This piece takes the nine
+      values with that runner and adds to it only those of the nine it does not
+      yet make (this piece's OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's
+      move of the runner, its AC-007, waits on its TBD-001, where the runner
+      goes, which is this scope's TBD-003.
   - from: doc:execution/_Decomposition/Deliverables.csv
     condition: >-
       The phase of each piece of work, from which VER-004 takes the pieces
@@ -200,14 +202,19 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Writing a step for a requirement the window can show but no piece of
-      work's step shows. The runner leaves such a requirement on its report,
-      which this piece must find empty, and each step file is written by the
-      piece of work that adds the capability; the accepted decomposition
-      gives writing that step to no piece of work (this scope's TBD-005). It
-      does not stop this piece starting. Only where such a requirement is
-      left on the report, it stops REQ-006 and AC-010, which are not passed
-      while it is left; this piece writes no such step.
+      Writing a real-window step for a genuinely unallocated window-showable
+      requirement of `docs/PRD.md` §4 that no piece of work in the accepted
+      decomposition has been assigned. The runner leaves such an unallocated
+      requirement on its report, which this piece must find empty, and each
+      step file is written by the piece of work that adds the capability (this
+      scope's TBD-005). An omitted or failing step for a capability already
+      assigned to a piece of work (such as `DEL-10-03` or `DEL-10-04`) is NOT
+      covered by this entry: it stays unmet and goes back to that owning piece
+      for repair (`AGENTS.md`, "Whoever owns a result owns its repair"). It
+      does not stop this piece starting. Only where a genuinely unallocated
+      window-showable requirement is left on the report, it stops REQ-006 and
+      AC-010, which are not passed while any requirement is left; this piece
+      writes no such step.
   - from: unknown
     gating: false
     condition: >-
