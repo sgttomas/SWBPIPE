@@ -61,3 +61,11 @@ needs:
       per-package counts are set against `CON01`, each difference named
       (this scope's AC-002, VER-002), and every package with nothing bound
       has no record (AC-008, VER-010).
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
+      CLM-008 and AC-017). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting; until the list
+      exists no miss is on it, so OUT-005 reports and stops on every miss.

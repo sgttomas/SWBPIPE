@@ -280,6 +280,35 @@ Claims:
   text "says nothing about how CAEPIPE performs or how closely the two agree.
   It states file-format facts only" (PRD/REQ-062). Nothing under
   `validation/caepipe_*` is opened for this piece beyond file names.
+- **CLM-008** — A miss a piece did not cause, as Agent 0 settled it: "A piece is
+  stopped by an expected value that agreed at its base and misses at its head,
+  and by a miss at its base that is larger at its head. A miss present and no
+  larger at both is reported by name with both values and stays unmet for the
+  product; it stops the piece unless it is on a list of misses the owner has let
+  stand for the time being, kept in the repository with the owner's decision
+  beside each entry. Nothing goes on that list except by the owner's decision,
+  which CON-02 already brings about: the measurement reports each miss to the
+  owner with its cause. A miss on the list that grows fails." Its reason:
+  "letting a known miss stand is accepting a risk, which is the owner's; and
+  without such a list CON-04's check could pass no change while any inherited
+  miss exists." Authority: `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a
+  matter of precision or detail that cannot otherwise be resolved, by a
+  practical resolution within normative engineering practice, recording the
+  resolution and its reason in the governing scope"). It concerns `PRD/CON-02`'s
+  expected values only; the comparison with the earlier version's recorded
+  results under `PRD/CON-01` stays blocking (AC-018). Which piece keeps the list
+  is TBD-001.
+
+Not allocated by the decomposition:
+
+- **TBD-001** — The list of misses the owner has let stand, and the piece that
+  keeps it and makes DEL-02-01's comparison read it. Agent 0 decided how a miss
+  a piece did not cause is treated (CLM-008); the accepted decomposition places
+  the list with no piece. It is settled when the decomposition, and section 15
+  of `execution/PRODUCT_STRUCTURE.md`, give it to a piece; a pull request then
+  reconciles this scope and removes this entry. The owner decides, through Agent
+  0. Waiting on it: AC-019's and VER-020's exception for a miss on that list;
+  until the list exists no miss is on it.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -368,22 +397,33 @@ Requirements:
   beside it, carries each item's identity, so that it stays the same through
   exchange. Each file's content is also compared with the format
   documentation independently of the writer. Every value comes back from the
-  round trip, those the file's text holds exactly and the others alike. For a
-  value the file's text cannot hold exactly, the value read back equals the
-  model's value written in the field's unit to the places the format's
-  documentation gives the field, which is the nearest value that field can
-  hold. Agent 0 (HELP_HUMAN) settled this criterion as a matter of precision,
-  for the reason that "that is exact, it is checkable without the writer, and
-  it fails a writer that truncates, writes the wrong unit or drops places",
-  under `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a matter of
-  precision or detail that cannot otherwise be resolved, by a practical
-  resolution within normative engineering practice, recording the resolution
-  and its reason in the governing scope"). A value exactly halfway between
-  two values the field can hold may come back as either: Agent 0 settled this
-  under the same authority, for the reason that the settlement names the
-  nearest value the field can hold, and at an exact half there are two. What
-  applies to a field for which the documentation gives no places is not
-  settled by the sources or by Agent 0; it is a point for the builder.
+  round trip, those the file's text holds exactly and the others alike. For
+  values the file's text cannot hold exactly in fields for which CAEPIPE
+  15.10's documentation states decimal places, Agent 0 (HELP_HUMAN) settled and
+  amended the round-trip criterion into three parts as a matter of precision,
+  under `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a matter of precision
+  or detail that cannot otherwise be resolved, by a practical resolution within
+  normative engineering practice, recording the resolution and its reason in the
+  governing scope"): (1) each written raw MBF text field equals the
+  independently rounded value — from the model value, or relative offset for
+  offset fields, converted to the field's unit and rounded to the CAEPIPE 15.10
+  documented places — accepting either neighbour when the pre-rounded value lies
+  at or within `64 * 2^-52 * scale` of an exact half (where `2^-52` is IEEE 754
+  `binary64` machine epsilon); (2) the re-imported model's stored `binary64`
+  value is compared directly against the independently decoded sequence of those
+  encoded MBF fields (summing encoded relative offsets as the format defines,
+  then converting to the model's stored unit), never rounded back to the field's
+  display places: exact equality where no unit conversion or multi-offset
+  summation applies, and absolute error at most `64 * 2^-52 * scale` where unit
+  conversion or offset summation applies (`scale = max(|v_decoded|,
+  sum(|encoded_offsets|))` for summed coordinates, `|v_decoded|` otherwise); and
+  (3) fields for which the CAEPIPE 15.10 documentation gives no decimal places
+  are explicitly carved out of this check and left to the builder. The reason:
+  comparing raw written fields catches truncation, dropped places and wrong
+  units without confusing summed relative offsets with a single rounded endpoint
+  coordinate, while comparing re-imported stored `binary64` values directly
+  against the decoded sequence passes valid IEEE 754 unit conversions (such as
+  inches to metres) and offset sums without masking sub-last-place corruption.
   Source: SOW-216; PRD/REQ-008
   (identity "stays the same through edits, saving and exchange"; SOW-023,
   among OBJ-003's items; DEL-05-01/CLM-003);
@@ -477,10 +517,10 @@ Acceptance criteria:
 - **AC-014** — An invented model is committed, with its export, for the owner to open in CAEPIPE 15.10 and run the cases the export listed for choosing, and the owner gives their word on it; nothing of what the owner observes enters Git or a pull request, and whether and in what words the owner's word is recorded is the owner's. Verified by HUMAN_REVIEW.
 - **AC-015** — Each file at P-41a's location at `a47e75ffc9` other than its lockfile, which is regenerated (section 15), is reached by the history of a file in the new structure: the writer's files (`src/writer/mod.rs`, `src/writer/read.rs`, `src/writer/render.rs`, `src/sidecar.rs`, `src/export_settings.rs`) and the parity tests with their support (`tests/parity.rs`, `tests/writer_parity.rs`, `tests/common/mod.rs`) without exception, and any other file of `src/` or `tests/` unless the pull request names it as part of the Python-parity layer that goes or as serving only the pressure-free route, which is not kept; so is `schemas/caepipe_mbf_export.schema.json`, each file of `fixtures/caepipe_mbf/`, the parity vectors among them, each file of `fixtures/caepipe_external/` but `invented/print_to_file_results.csv` and `invented/print_to_file_results.provenance.json`, which are not carried (CLM-003), and each location of P-42 this piece moves; neither generator script of the vectors is in the new structure, and MOD-15 reads and runs nothing of the Python twin or of either script. Verified by VER-016.
 - **AC-018** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project holding export records made from their states, saved, and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results; no recorded result is released. Verified by VER-019 and VER-021.
-- **AC-019** — Every carried and new reference package and benchmark model in the set fixed at the base commit meets its independent expected values after passing through the same path, held to PRD/CON-02's rule through DEL-02-01's comparison, with what that rule keeps held to its reference's own criterion. Verified by VER-020.
+- **AC-019** — Every carried and new reference package and benchmark model in the set fixed at the base commit meets its independent expected values after passing through the same path, held to PRD/CON-02's rule through DEL-02-01's comparison, with what that rule keeps held to its reference's own criterion: a value met at the base commit and missed after fails, and so does a miss that is larger after; a miss present and no larger at both is reported by name with both values, stays unmet for the product, and fails unless it is on the list of misses the owner has let stand (CLM-008; TBD-001), where a listed miss that grows fails; one that solved at base and does not after fails. Verified by VER-020.
 - **AC-020** — The pull request's diff performs no act CLM-004 gives to another piece of work. Verified by VER-022.
 - **AC-021** — An invented model lacking, among its items, a value for each field the coverage list says the file must hold is exported: the file holds no value the model does not hold, and each lacking value is named to the person by item and field. Verified by VER-023.
-- **AC-022** — Each invented model holding values the file's text cannot hold exactly is exported and its file read back, and every such value comes back on its item, with its unit, equal to the model's value written in the field's unit to the places the format's documentation gives the field, the nearest value that field can hold, either neighbour where the value lies exactly halfway between two (REQ-011, as Agent 0 settled it). Verified by VER-024.
+- **AC-022** — Each invented model holding values the file's text cannot hold exactly, in fields for which CAEPIPE 15.10's documentation states decimal places (fields for which the documentation gives no places are explicitly carved out), is exported and its file read back: (1) each written raw MBF text field equals the independently rounded value (from the model value, or relative offset for offset fields, converted to the field's unit and rounded to the documented places, accepting either neighbour when the pre-rounded value lies at or within `64 * 2^-52 * scale` of an exact half); and (2) each re-imported model's stored `binary64` value equals the independently decoded sequence of those encoded MBF fields (summing encoded relative offsets as the format defines, then converting to the model's stored unit), compared directly without rounding back to display places — exact where no unit conversion or multi-offset summation applies, and absolute error at most `64 * 2^-52 * scale` where unit conversion or offset summation applies (`scale = max(|v_decoded|, sum(|encoded_offsets|))` for summed coordinates, `|v_decoded|` otherwise) (REQ-011, as Agent 0 amended it). Verified by VER-024.
 - **AC-023** — Each vector file under `fixtures/caepipe_mbf/invented/parity/` is the same Git object it was at `a47e75ffc9`, and the carried parity tests replay the vectors from it; each replayed call whose output the change P-41a requires does not alter gives the vector's output; for a call whose output that change alters, the sources do not say what the replay must show, and that part is not passed until they do. Verified by VER-025.
 
 ## Production and Verification Method — Praxeology
@@ -525,11 +565,11 @@ Choices that define the product:
 - **VER-015** — Executable check (observes each item and value read back from each exported invented model, whose identities are not those a fresh numbering would give and whose value-bearing fields of a record each hold a different value, against the model it was written from, item by item by identity, with unit; each P-44 invented MBF file, and each new invented MBF file this piece writes, read and exported again, against its own records; and the paths the round-trip tests read): with values the file's text holds exactly, an item with another identity, or a value missing, on another item, in another unit or unequal, fails; a new MBF file that does not say it is invented fails; a round-trip test that reads a path under `validation/caepipe_*` fails.
 - **VER-016** — Executable check (observes `git log --follow` from the files in `product/crates/caepipe-exchange/`, `product/app/` and `product/window/shell/`, and wherever the moved schema and fixtures land, a search of the new structure for either generator script, and a search of MOD-15 for any path, import or call of `core/handoff/caepipe_mbf/` or of either script): for each file at P-41a's location at `a47e75ffc9` but `Cargo.lock`, read from `git ls-tree` under the location `EarlierVersionAccount.csv` gives, for `schemas/caepipe_mbf_export.schema.json`, each file of `fixtures/caepipe_mbf/` and each file of `fixtures/caepipe_external/` but `invented/print_to_file_results.csv` and `invented/print_to_file_results.provenance.json`, and for each location of P-42 this piece moves, the check fails, naming it, if no file's history reaches it, except a file of P-41a's `src/` or `tests/` outside the writer's five and the three parity test files that the pull request names as part of the Python-parity layer or as serving only the pressure-free route; a generator script in the new structure, or any reach into the Python twin or a script, fails; and Judgment by the independent reviewer (reads each file so named and judges whether it serves only byte parity with the Python twin or only the pressure-free route).
 - **VER-019** — Comparison with a named reference (DEL-02-01's recorded results of the earlier version at `a47e75ffc9`, for the bound set G1 to G3): every recorded case solved in the product, recorded in a project holding export records made from the states solved, saved, and read from the reopened file, held to PRD/CON-01's four clauses as `docs/PRD.md` states them; run by the author and again by the reviewer at the reviewed head.
-- **VER-020** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, through DEL-02-01's one comparison under PRD/CON-02's rule, with what that rule keeps held to its reference's own criterion): each model of the set fixed at the base commit is solved by its own accepted entry point, recorded in a project holding export records, saved, read from the reopened file and compared.
+- **VER-020** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, through DEL-02-01's one comparison under PRD/CON-02's rule, with what that rule keeps held to its reference's own criterion): each model of the set fixed at the base commit is solved by its own accepted entry point (through DEL-03-01's moved command-line runner for runner-driven suites and each package's own direct entry point where the runner does not drive it), recorded in a project holding export records, saved, read from the reopened file and compared at base and head under CLM-008's rule (a value met at base and missed after, a miss larger after, a model that no longer solves, or any inherited miss not on the owner's list of TBD-001 fails; a miss present and no larger at both is reported by name with both values).
 - **VER-021** — Executable check, run by the independent reviewer at the reviewed head (observes VER-019's comparison and VER-013's byte comparisons, rerun by the reviewer): the reviewer runs the decisive comparisons and reports any difference.
 - **VER-022** — Judgment by the independent reviewer (reads the pull request's diff against CLM-004 and names any act that belongs to another piece of work).
 - **VER-023** — Executable check (observes the written file, if any, and what the export names to the person, for an invented model lacking, among its items, a value for each field the coverage list says the file must hold, and a control of the same model with those values entered): each lacking value must be named by item and field, and a value in the file at a lacking place fails; the control must write each value at its place.
-- **VER-024** — Comparison with a named reference (the CAEPIPE 15.10 format documentation, NI-04, through the expected value of each field formed from it independently of the writer: the model's value converted to the field's unit and rounded to the places the documentation gives the field; where the model's value lies exactly halfway between two values the field can hold, both are expected values): each value of each exported invented model that the file's text cannot hold exactly, read back on the same item with its unit, must equal its expected value, or one of the two at an exact half, exactly; a value that differs fails.
+- **VER-024** — Comparison with a named reference (the CAEPIPE 15.10 format documentation, NI-04, covering fields for which the documentation states decimal places and explicitly carving out fields for which it states none): (1) independently of the writer, compute the expected rounded text value of each written raw MBF field from the model value (or relative offset for offset fields) converted to the field's unit and rounded to the documented places, accepting either neighbour when the pre-rounded value lies at or within `64 * 2^-52 * scale` of an exact half, and compare each written raw MBF text field against it; (2) independently decode the sequence of those encoded MBF fields (summing encoded relative offsets as the format defines, then converting to the model's stored unit) and compare each re-imported model's stored `binary64` value directly against that independently decoded value without rounding back to display places — exact equality where no unit conversion or multi-offset summation applies, and absolute error at most `64 * 2^-52 * scale` where unit conversion or offset summation applies (`scale = max(|v_decoded|, sum(|encoded_offsets|))` for summed coordinates, `|v_decoded|` otherwise); any raw field or re-imported stored value outside these rules fails.
 - **VER-025** — Executable check (observes the Git object id of each vector file under `fixtures/caepipe_mbf/invented/parity/`, against `git ls-tree` at `a47e75ffc9`, and the carried parity tests' replay at the reviewed head, run before and after this piece's change) and Judgment by the independent reviewer (reads each replayed call that gives the vector's output before the change and not after, and says whether the change P-41a requires alters that output): a vector file of another object fails; a call that differs where the reviewer finds that change does not alter its output fails; a call the change alters is reported and not passed until the sources say what it must show.
 
 ## Governing Values and Decisions — Axiology
@@ -565,8 +605,8 @@ Choices that define the product:
 | OUT-004 | OBJ-003 | REQ-012, CLM-006, CLM-007 | AC-014 | HUMAN_REVIEW: Judgment by the owner, who opens the exported file of the committed invented model in CAEPIPE 15.10 and runs the cases the export listed, privately | Only the owner can run CAEPIPE here. The observation stays out of Git and pull requests; whether, and in what words, the owner's word is recorded is the owner's, not a check's. |
 | OUT-001 | OBJ-003 | REQ-013, CLM-003 | AC-015 | VER-016 | Each file of `src/` and `tests/` is checked, so moving `Cargo.toml` and `lib.rs` while writing the writer afresh fails, naming each writer file, and so does dropping the crate's tests unnamed; the parity tests cannot be named as the layer that goes, since the account carries them with the vectors; a file dropped as the Python-parity layer or the pressure-free route must be named and is read by the reviewer. All three carried locations of P-44 are checked, the vectors among them, so carrying `fixtures/caepipe_mbf/` alone, or without its vectors, fails; carrying a generator script, or calling one, fails. The locations come from the account and `git ls-tree`, not from what was moved. P-42 as a whole is checked once DEL-09-02 has also landed, by DEL-01-06's check. |
 | OUT-003 | OBJ-003 | REQ-015, CLM-005, CLM-006 | AC-018 | VER-019, VER-021 | A recorded case that no longer solves, loses a value, ends in another support state, or differs beyond PRD/CON-01's test after a save with export records fails. Requests outside the bound set are held to their expected values by AC-019. |
-| OUT-003 | OBJ-003 | REQ-016, CLM-005 | AC-019 | VER-020 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". A solved result is held to PRD/CON-02's rule through DEL-02-01's one comparison, so a check that holds it to a tolerance its reference states instead fails; what the rule keeps keeps its reference's own criterion. No number is set here. |
+| OUT-003 | OBJ-003 | REQ-016, CLM-005, CLM-008, TBD-001 | AC-019 | VER-020 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". A solved result is held to PRD/CON-02's rule through DEL-02-01's one comparison, so a check that holds it to a tolerance its reference states instead fails; what the rule keeps keeps its reference's own criterion. An inherited miss present and no larger at base and head is reported by name with both values and fails unless on the owner's list (CLM-008, TBD-001). No number is set here. |
 | OUT-002 | OBJ-003 | REQ-017, CLM-004 | AC-020 | VER-022 | The owners come from section 15, `Deliverables.csv` and the account. The reviewer's reading establishes the boundary; no test does. |
 | OUT-001 | OBJ-003, OBJ-011 | REQ-018 | AC-021 | VER-023 | A model lacking each value the file must hold fails a writer that fills one with a typical value or zero and lists nothing; the control shows the values are written when entered. Which fields the file must hold is the coverage list's, read against the documentation by VER-003. Whether the rest is written or the file is not is not settled; either passes. |
-| OUT-004 | OBJ-003, OBJ-004 | REQ-011 | AC-022 | VER-024 | The values are those AC-013 and AC-001 leave out. The expected value is formed from the documentation's places without the writer and compared exactly, so a writer that truncates instead of rounding, writes the value in another unit, or writes fewer places than the documentation gives fails; a writer that writes the nearest value the field can hold, in its unit, passes. At an exact half either neighbour passes, as Agent 0 settled it, so a writer rounding half up and one rounding half to even both pass, and one that truncates still fails away from the half. |
+| OUT-004 | OBJ-003, OBJ-004 | REQ-011 | AC-022 | VER-024 | The values are those AC-013 and AC-001 leave out, in fields for which the documentation gives places (fields with no documented places are carved out). Checking raw written MBF fields against independently rounded values catches truncation, dropped places and wrong units without failing a correct writer whose consecutive rounded relative offsets sum differently from a single rounded endpoint; accepting either neighbour within `64 * 2^-52 * scale` of an exact half lets both half-up and half-to-even pass. Checking re-imported stored `binary64` values directly against the independently decoded sequence (exact without conversion/summation; within `64 * 2^-52 * scale` with unit conversion or offset summation, never rounded back to display places) passes valid IEEE 754 conversions (such as inches to metres) and offset sums while failing any sub-last-place corruption, dropped offset or wrong conversion factor (REQ-011, as Agent 0 amended it). |
 | OUT-001 | OBJ-003 | REQ-013 | AC-023 | VER-025 | The object ids fail a vector edited or regenerated on the way; the replay before and after the change fails a writer or reader that alters an output the required change does not touch. A replay the required change does alter is reported and not passed: the sources do not say what it must show, and the vector is not changed to make it pass. |

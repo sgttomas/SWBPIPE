@@ -41,8 +41,10 @@ needs:
   - from: DEL-03-01
     condition: >-
       The runs of every carried reference package and benchmark against the
-      moved solver, each by its own entry point through the moved command-line
-      runner, held to PRD/CON-02's rule through DEL-02-01's comparison, or by
+      moved solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it), held to PRD/CON-02's rule through DEL-02-01's comparison, or by
       the reference's own criterion where that rule keeps it (DEL-03-01:
       REQ-004, REQ-006, AC-005, AC-008; this scope's CLM-006 gives the runs to
       DEL-03-01). This piece fixes the set solvable at its base commit and
@@ -69,10 +71,10 @@ needs:
       (DEL-10-01: REQ-003, REQ-004, AC-006; section 14). The window side of
       the results channel, which this piece writes again (P-37e), receives
       over it only the pages and arrays the window asks for; the check
-      searches the native side's live memory for each of the solve's values,
-      held in at most one place there, and compares each message from the
-      native side to the window with the page or array asked for (REQ-001,
-      REQ-012, AC-001, VER-001).
+      instruments result storage owned by MOD-04 and session result holdings
+      for each of the solve's values, held at most once there, and compares
+      each message from the native side to the window with the page or array
+      asked for (REQ-001, REQ-012, AC-001, VER-001).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once, reading
@@ -173,16 +175,17 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Removing or changing the callers, outside the result records, of the
-      reader-verdict, retained-precision and combination-certificate modules
-      P-35a removes: case solving's tests and its re-export of the result
-      records, the command-line runner's `read` command and hanger sizing's
-      tests. Section 15 gives this piece no landing in case solving (MOD-07)
-      or hanger sizing (MOD-13), and the accepted decomposition gives the act
-      to no piece of work (this scope's TBD-002). It does not stop this piece
-      starting. It stops the part of REQ-011 that concerns those modules and,
-      with it, the removal of D-2; AC-012 and VER-012 cannot be examined until
-      it is settled.
+      Removing or changing the remaining unassigned callers, outside the result
+      records, of the reader-verdict, retained-precision and
+      combination-certificate modules P-35a removes: case solving's tests and
+      its re-export of the result records, and hanger sizing's tests (the
+      command-line runner's `read` command is already DEL-03-01's under P-19a,
+      `DEL-03-01/REQ-006`, `AC-008`, `VER-008`). Section 15 gives this piece no
+      landing in case solving (MOD-07) or hanger sizing (MOD-13), and the
+      accepted decomposition gives the act to no piece of work (this scope's
+      TBD-002). It does not stop this piece starting. It stops the part of
+      REQ-011 that concerns those modules and, with it, the removal of D-2;
+      AC-012 and VER-012 cannot be examined until it is settled.
   - from: unknown
     gating: false
     condition: >-
@@ -220,3 +223,13 @@ needs:
       starting. It stops the part of REQ-011 that concerns these three modules
       and, with it, the removal of D-2; AC-012 and VER-012 cannot be examined
       until it is settled and are not passed meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-008, under
+      CLM-008 and AC-015). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. What waits on it:
+      the exception in AC-015 and VER-015 for a miss present and no larger at
+      the base commit and after the change; until the list exists no miss is
+      on it, so such a miss fails.

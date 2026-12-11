@@ -102,18 +102,6 @@ needs:
       It stops check (k), AC-011 and VER-011, and the setup step's part of
       AC-016 (VER-016, VER-018).
     when: Before this piece is done; before AC-011 and AC-016 are examined.
-  - from: DEL-10-02
-    condition: >-
-      The layout table showing an imported model's bend radius with its unit:
-      a row for each element, ending at its node, with its labels and values
-      (DEL-10-02: REQ-012, AC-013). This piece's check reads the radius a
-      bend's points determine as the layout table shows it and compares it for
-      equality with the radius the invented file was built with, Agent 0's
-      settlement recorded in REQ-004 (REQ-004, AC-002, VER-002). DEL-10-02's
-      REQ-012 and AC-013 cover a model opened from a file, AC-013 one typed
-      in, saved and opened again; neither names a model brought in by an
-      import, so its scope holds no criterion that the layout table shows a
-      model brought in by an import.
   - from: DEL-10-04
     condition: >-
       The table that lists the model by kind, in which the person reads a kept

@@ -27,9 +27,9 @@ needs:
     condition: >-
       The records' validator in model records (MOD-02), the one validator of
       what a valid model is, which refuses each malformed document its tests
-      name when given it as opened, with its diagnostic, and accepts a model
-      holding every record kind with every field filled (DEL-05-01: REQ-016,
-      AC-020). The model file's open calls it and refuses a file holding a
+      name when given it as opened, with its diagnostic, and accepts a valid
+      model holding every record kind with each field filled in at least one
+      valid record of its kind (DEL-05-01: REQ-016, AC-020). The model file's open calls it and refuses a file holding a
       model it finds malformed, with the validator's reason, and the save
       applies it among the open's checks (REQ-004, AC-005, VER-004).
   - from: DEL-10-01
@@ -187,14 +187,15 @@ needs:
     gating: false
     when: Only if TBD-003 settles that the model file holds results.
     condition: >-
-      The carried reference packages and benchmarks run against the moved
-      solver, each by its own entry point, through the moved command-line
-      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). Used only if
-      this scope's TBD-003 settles that the model file holds results: each
-      is then run by DEL-03-01's runner (AC-011, VER-011). If TBD-003 settles
-      that the model file holds none, AC-011 is removed and this need with
-      it. It does not stop this piece
-      starting.
+      Running the carried reference packages and benchmarks against the moved
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it) (DEL-03-01: AC-005, AC-008). Used only if this scope's TBD-003
+      settles that the model file holds results: each is then run by its own
+      accepted entry point (AC-011, VER-011). If TBD-003 settles that the
+      model file holds none, AC-011 is removed and this need with it. It does
+      not stop this piece starting.
   - from: DEL-07-01
     gating: false
     when: Only if TBD-003 settles that the model file holds results.
@@ -207,3 +208,15 @@ needs:
       case's results from the result kinds declared there (AC-011, VER-013).
       If TBD-003 settles that the model file holds none, AC-011 is removed
       and this need with it. It does not stop this piece starting.
+  - from: unknown
+    gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
+      CLM-007 and AC-011). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it (only
+      if TBD-003 settles that the model file holds results): AC-011's and
+      VER-011's exception for an inherited expected-value miss present and no
+      larger at base and head; until the list exists no miss is on it, so such
+      a miss fails.
