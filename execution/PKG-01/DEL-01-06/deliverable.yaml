@@ -707,7 +707,8 @@ needs:
       X-06 (Self-weight plan). DEL-10-09 adapts X-06 by taking its
       browser build out: the self-weight plan has no browser build in
       the new structure, and its build unit declares none (DEL-10-09:
-      REQ-008, AC-009); who removes the browser build, and when, is
+      REQ-008, AC-009); the plan is in the loads part once DEL-03-01 has
+      moved it, where section 15 gives DEL-10-09 no landing, which is
       DEL-10-09's TBD-002, on which REQ-008 and AC-009 wait and are not
       passed meanwhile. DEL-10-09 moves no file of X-06; the plan's
       files are reached through the moves the account gives DEL-03-01

@@ -118,11 +118,13 @@ needs:
     condition: >-
       The table that lists the model by kind, in which the person reads a kept
       attribute with the line, component or support it belongs to, as the file
-      wrote it, and cannot change it there, the assistant reading it through
-      the tool path, shown on model records built without the importer
-      (DEL-10-04: REQ-007, AC-007, AC-008). On an imported model the person
-      reads each kept attribute there and is refused a change to it (REQ-011,
-      AC-008, VER-008).
+      wrote it, and cannot change it there, shown on model records built
+      without the importer (DEL-10-04: REQ-007, AC-007, AC-008). On an
+      imported model the person reads each kept attribute there and is refused
+      a change to it (REQ-011, AC-008, VER-008). The assistant's reading of it
+      through the tool path waits, in DEL-10-04's criterion as in this scope,
+      on reading the model being on the capability list (DEL-11-01/TBD-003;
+      this scope's TBD-003), and is not passed meanwhile.
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
