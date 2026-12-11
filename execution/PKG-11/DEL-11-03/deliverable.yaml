@@ -16,8 +16,9 @@ needs:
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint, offering every capability the assistant may
-      use, and the scripted client of DEL-11-01's check calling every tool
-      through the Engine's tool path with no harness and no provider, a change
+      use, and DEL-01-04's scripted client, pointed by DEL-11-01 at the real
+      tool endpoint, calling every tool through the Engine's tool path with
+      no harness and no provider, a change
       applied and the model then holding what was asked (DEL-11-01: AC-001,
       AC-003, AC-009). A harness's tool call must reach this endpoint through
       the Engine's tool path, and each harness's offer and answers are
@@ -71,19 +72,35 @@ needs:
     condition: >-
       IF-26, the connection to the provider: the key held in the keychain,
       added by the relay to a harness's requests and never reaching the
-      harness, and nothing sent but to the chosen provider (DEL-11-02: AC-001,
-      AC-002, AC-003). Each harness reaches the stand-in provider, and a real
-      provider, only through it, and the key is searched for in the harness
-      (this piece's AC-009, AC-011, VER-009, VER-011). The real provider of
-      AC-011 is one on the chosen harness's provider list, which holds every
-      provider the harness supports and no other, configured at MOD-22's
-      provider settings (DEL-11-02: REQ-005, AC-005). While any pair of a
-      harness and a provider on its list cannot be used through the relay
-      (UB-09), DEL-11-02's AC-003 and AC-005 are not passed, so for such a
-      pair no criterion of DEL-11-02 makes the key added by the provider
-      connection true; AC-011 for that harness is then unmet and goes to the
-      owner (this piece's REQ-006). It can be examined only once DEL-11-02's
-      connection exists (this piece's CLM-002).
+      harness, and nothing sent but to the chosen provider, for each provider
+      protocol of the pairs of a harness and a provider on its list that can
+      be used through the relay (DEL-11-02: AC-001, AC-002, AC-003). Each
+      harness reaches the stand-in provider, and a real provider, only through
+      it, and the key is searched for in the harness (this piece's AC-009,
+      AC-011, VER-009, VER-011). The real provider of AC-011 is one on the
+      chosen harness's provider list that can be used with it through the
+      relay, configured at MOD-22's provider settings, which the conversation
+      panel's carried provider form reaches (DEL-11-02: REQ-005, AC-005; its
+      CLM-008). Under Agent 0's settlement (DEL-11-02's CLM-009) a pair that
+      cannot be used through the relay is held marked as one SWBPIPE cannot
+      use and is not selectable; if a harness has no usable pair with a real
+      provider, AC-011 for that harness is unmet and goes to the owner (this
+      piece's REQ-006). It can be examined only once DEL-11-02's connection
+      exists (this piece's CLM-002).
+  - from: DEL-11-02
+    condition: >-
+      The provider list for each harness, holding every provider that
+      harness's supplier documents as supported and no other, and the pull
+      request's statement, for each pair of a harness and a provider on its
+      list, of whether that pair can be used through the relay, with the
+      documentation that shows it, a pair that cannot being held marked as
+      one SWBPIPE cannot use and not selectable, with the reason in words
+      (DEL-11-02: REQ-005, AC-005; its CLM-009). VER-004 reads that statement
+      as its second reference: where the person chooses a harness, the window
+      shows every provider it supports, each the relay cannot carry marked as
+      one SWBPIPE cannot use, with the reason in words, and not selectable,
+      and none the relay can carry so marked (this piece's REQ-003, AC-004,
+      VER-004). AC-004 also waits on this scope's TBD-003.
   - from: DEL-10-06
     condition: >-
       IF-28, the shell's extension point for adding a panel: a panel in files
@@ -111,22 +128,13 @@ needs:
       request (this piece's AC-007, VER-007).
   - from: DEL-05-01
     condition: >-
-      The assistant's mark on a value it entered, held with the value in the
-      model's records until the person changes or confirms it
-      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "a value the
-      assistant entered carries the assistant's mark until the person changes
-      or confirms it"; section 15, MOD-02's treatment, "held with the value
-      and saved with the model"; section 16, DEL-05-01's check: "Round trip of
-      every record kind, an entered value's origin and the assistant's mark
-      included"); this scope's CLM-004 gives it to DEL-05-01. With each
+      Each entered value's origin and the assistant's mark on a value it
+      entered, held with the value in the model's records and saved with the
+      model, the mark kept until the person changes or confirms the value
+      (DEL-05-01: REQ-015, AC-019; the round trip also in AC-003). With each
       harness, a value the assistant entered is marked as entered by the
-      assistant (this piece's AC-007, VER-007). DEL-05-01's scope was written
-      before the decomposition's follow-up and still states as undecided
-      whether the mark is a field of the records (its REQ-002); its AC-002,
-      whose inventory of fields is built from section 15's MOD-02 list, which
-      now names it, and its AC-003, every field of every record kind
-      round-tripping, are the nearest criteria; to be tested again when that
-      scope is reconciled.
+      assistant, and VER-007 compares each entered value's origin with the
+      scripted client's (this piece's CLM-004; AC-007, VER-007).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: one of the assistant's changes undone on its
@@ -137,21 +145,35 @@ needs:
       VER-008).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, reads what the window shows with its label, and acts on the window's controls as the person, running the step files
-      a piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
-      piece writing any other file of the runner, and its scripted client,
-      which makes a tool call with no harness present and no provider key
-      given and reports the result the tool returned (DEL-01-04: REQ-002,
-      REQ-003, AC-001 to AC-004). This piece's step files are in its own folder
-      `product/checks/real-window/steps/DEL-11-03/` (AC-014, VER-014);
-      VER-001, VER-002 and VER-005 drive the real window through it, and
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step, comparing what is shown, with its
+      label, with what the step expects, and runs this piece's step files
+      from `steps/DEL-11-03/`, each naming the requirements it shows, without
+      this piece writing any other file of the runner, in the product's
+      window through the hook the native side carries (DEL-10-01), and,
+      through its one scripted client, the assistant's tool path; and its
+      report, which takes a requirement off only by a step that exercises
+      it, observes its outcome, has run and passed in a real window and is
+      shown to fail when that outcome is made false (DEL-01-04: REQ-001,
+      AC-001, REQ-002, AC-002, REQ-003, AC-003, REQ-006, AC-007). VER-001,
+      VER-002, VER-004 and VER-005 drive the real window through it, and
       VER-007 and VER-008 read what the window shows (this piece's "How the
-      criteria are examined"); and VER-007 compares each call made through
-      each harness, byte for byte, with the same call made on the same model
-      by the scripted client, run by the check itself (this piece's AC-007,
-      VER-007).
+      criteria are examined"); its step files name the PRD requirements they
+      show (REQ-010, AC-017, VER-016); and VER-007 compares each call made
+      through each harness, byte for byte, with the same call made on the
+      same model by the scripted client, run by the check itself (this
+      piece's AC-007, VER-007).
+  - from: DEL-10-01
+    condition: >-
+      The real-window runner's hook carried into the product: a file in
+      MOD-19 reached by the history of `native_smoke.rs` at `a47e75ffc9`,
+      none of the hook compiled into a build with default features, and the
+      hook's commands registered in a build with the test-only feature
+      (DEL-10-01: REQ-017, AC-021). This piece's real-window steps, those of
+      VER-001, VER-002, VER-004 and VER-005 and the reading of the window in
+      VER-007 and VER-008, run on the product's window through it; DEL-10-06's
+      check is the first real-window step run on the product's window
+      (section 16; `Deliverables.csv`, DEL-01-04).
   - from: DEL-02-05
     condition: >-
       The committed 1,000-node rack, read through the product's own reading
@@ -195,11 +217,12 @@ needs:
     condition: >-
       Each harness supplier's documentation (Codex, Claude Code, Antigravity),
       for the harness version the pinned Engine revision installs: the model
-      providers the harness supports, which it accepts at a loopback address
-      (UB-09, decomposition section 18), and any limit it states on a tool's
-      output. The reviewer reads the providers shown for each harness against
-      it, and VER-007's long answer is chosen from the stated limit (this
-      piece's REQ-003, AC-004, AC-007, VER-004, VER-007).
+      providers the harness supports (UB-09, decomposition section 18) and
+      any limit it states on a tool's output. The reviewer reads the
+      providers shown for each harness against it, beside DEL-11-02's
+      statement of which pairs can be used through the relay, and VER-007's
+      long answer is chosen from the stated limit (this piece's REQ-003,
+      AC-004, AC-007, VER-004, VER-007).
   - from: external:provider-key
     gating: false
     condition: >-
@@ -228,15 +251,16 @@ needs:
     condition: >-
       Putting this piece's window acts on the one capability list (IF-29), or
       saying they are not capabilities: choosing and changing the harness,
-      reading which harnesses are present and the providers each supports,
-      and running the Engine's installation and update on the person's act.
+      reading which harnesses are present and the providers each supports, and
+      running the Engine's installation and update on the person's act.
       Section 15 gives no piece an addition through IF-29 for them (this
       scope's TBD-003). It does not stop this piece starting. It stops AC-001,
       AC-002, AC-004 and the window part of AC-005, with VER-001, VER-002,
       VER-004 and VER-005, which cannot be examined and are not passed until
-      it is settled. VER-003 and VER-008 also have the person send a request
-      from the window, an act DEL-11-04's scope states as given to no piece
-      (DEL-11-04's TBD-005); that part of them waits on that entry.
+      it is settled. The per-harness checks (VER-003, VER-007 to VER-012) do
+      not wait on it, though they wait on this scope's TBD-004: until it is
+      settled they set the chosen harness through MOD-22's own call, not
+      through the window (this scope's TBD-003).
   - from: DEL-11-04
     gating: false
     when: Examining AC-007 and AC-008
@@ -254,7 +278,8 @@ needs:
       the person to stop the assistant, the completed changes standing and
       shown, and the window to tell the person in words why the session
       ended. DEL-11-04's AC-005 (Stop) waits on its own TBD-002 and TBD-005,
-      and this piece's Stop runs wait on this scope's TBD-001. DEL-11-04
+      and this piece's Stop runs wait on this scope's TBD-001 and, with every
+      check that sends a request, on its TBD-004. DEL-11-04
       rests on this piece for a harness running in SWBPIPE, and this piece
       rests on DEL-11-04 for the panel these criteria read, so the query
       reports the two as a cycle; neither stops the other starting.
@@ -269,3 +294,45 @@ needs:
       solve, and AC-012 passes only if each value the explanation names is
       the one the tables give for that case and place (this piece's AC-012,
       VER-012).
+  - from: DEL-11-04
+    gating: false
+    when: Examining AC-011
+    condition: >-
+      The conversation panel's provider settings, with their key field,
+      carried into the window in DEL-11-04's move of `EmbeddedAgentPanel.tsx`
+      (DEL-11-04: REQ-010, AC-010; its CLM-001, recording Agent 0's
+      settlement). With each harness, AC-011's real provider is configured,
+      with the owner's key, through those carried settings, which reach
+      MOD-22's provider settings (this piece's TBD-002, "the choice of a
+      provider is made in those carried settings"; AC-011, VER-011). It does
+      not stop this piece starting; DEL-11-04 already rests on this piece for
+      a harness running in SWBPIPE, so the query reports the two as a cycle.
+  - from: unknown
+    gating: false
+    condition: >-
+      Dividing the rest of row P-62 between DEL-11-04 and this piece: which
+      of the two carries the starting of a session in
+      `EmbeddedAgentPanel.tsx` and `CodexInstallation.tsx`, which serves the
+      installation of a harness; the row divides nothing and the accepted
+      decomposition says neither (this scope's TBD-002; DEL-11-04's TBD-003
+      states the same act). The provider settings are not part of it: they
+      are carried in DEL-11-04's move. It does not stop this piece starting.
+      It stops AC-015's part on `CodexInstallation.tsx`, and the starting of
+      a session from the window wherever a check of this scope starts one
+      (VER-002, and the per-harness checks), which cannot be examined and are
+      not passed until it is settled; this piece does not carry
+      `CodexInstallation.tsx` or change the starting of a session meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting on the one capability list (IF-29), or otherwise carrying from
+      the window to the native side, the person's two acts on the assistant
+      in the panel: sending a request to the assistant, and Stop as the
+      person's command. The sources give no other way for a request to reach
+      a harness's session, and the accepted decomposition gives the act to no
+      piece of work (this scope's TBD-004; DEL-11-04's TBD-005 and DEL-12-02's
+      TBD-008 state the same). It does not stop this piece starting. It stops
+      every check of this scope in which a request is sent to a harness's
+      session, VER-003 and VER-007 to VER-012, and with them AC-003, AC-007 to
+      AC-012 and the parts of AC-006 and AC-013 that VER-003 examines, which
+      cannot be run or examined and are not passed until it is settled.

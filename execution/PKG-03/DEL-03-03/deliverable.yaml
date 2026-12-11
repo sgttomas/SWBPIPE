@@ -5,6 +5,7 @@ code_paths:
   - product/crates/case-solving/**
   - product/crates/operations/**
   - product/app/**
+  - product/reference/**
 needs:
   - from: DEL-03-09
     condition: >-
@@ -37,29 +38,27 @@ needs:
       solved case, the state of each support that can change state in
       PRD/REQ-023's words, locked and left out among the states the kind
       declares, a support locked or left out shown as such and not as one that
-      carried no load, and a spring support a hydrostatic test case holds
-      stated locked in that case with its load given (DEL-03-09: AC-006,
-      AC-009; its REQ-004). This piece's results state each spring support
-      locked or left out where its setting in that case puts it, and neither
-      where it acts as designed (REQ-004, AC-004, VER-004), through those
-      states; DEL-03-09's REQ-004 leaves the first showing of a left-out
-      support to this piece's checks.
+      carried no load (DEL-03-09: REQ-004, AC-006, AC-009). This piece's
+      results state each spring support locked or left out where its setting
+      in that case puts it, and neither where it acts as designed (REQ-004,
+      AC-004, VER-004), through those states; DEL-03-09's REQ-004 leaves the
+      first showing of a left-out support to this piece's checks.
   - from: DEL-03-13
     condition: >-
       Operating conditions made solve input on the exact route in the uses the
-      earlier version admitted: a case's temperature, added weight and wind
-      exposure taken from a condition each solve and meet
-      `rt_g5_s2_conditions`' values, and the resolution of a case's operating
-      condition (P-09c) written again on the exact route, with the carried
-      operating-conditions code (P-09b) moved with its history (DEL-03-13:
-      AC-002, AC-008, AC-011). This piece rests on that ("The earlier
-      version's own uses of operating conditions are restored before it, by
-      DEL-03-13", its description in `Deliverables.csv`; SOW-057, "beside the
-      temperature DEL-03-13 makes solve input"): it adds each case's own
-      pressure and contents to that resolution and solves each case with its
-      own condition's temperature, pressure and contents (REQ-001, AC-001,
-      VER-001), and its history check of P-09b reads that history (REQ-010,
-      AC-011, VER-010).
+      earlier version admitted: a case's use of a condition's temperature, of
+      its set's added weight and of its set's wind exposure each acting in
+      that case's solve and meeting `rt_g5_s2_conditions`' values, with the
+      resolution of a case's operating condition (P-09c) written again on the
+      exact route and the carried operating-conditions code (P-09b) moved with
+      its history (DEL-03-13: OUT-001, REQ-002, AC-002, AC-008). This piece
+      rests on that ("The earlier version's own uses of operating conditions
+      are restored before it, by DEL-03-13", its description in
+      `Deliverables.csv`; SOW-057, "beside the temperature DEL-03-13 makes
+      solve input"): it adds each case's own pressure and contents to that
+      resolution and solves each case with its own condition's temperature,
+      pressure and contents (REQ-001, AC-001, VER-001), and its history check
+      of P-09b reads that history (REQ-010, AC-011, VER-010).
   - from: DEL-03-01
     condition: >-
       The nonlinear solve loop (P-04c) and the hydrostatic test case (P-09d)
@@ -74,22 +73,22 @@ needs:
       outside case solving, without solving, it gives every refusal the solve
       makes before forming a stiffness and in its load generation function, by
       code, and refuses nothing the solve admits (section 14, IF-06; DEL-03-01:
-      AC-014). Through this change the check run alone keeps that, each refusal
-      this piece adds or carries into the per-case settings, the held-support
-      refusals of `hydrostatic.rs` among them, given by its code and the case
-      it names (REQ-015, AC-015, VER-014).
+      REQ-012, AC-014). Through this change the check run alone keeps that,
+      each refusal this piece adds or carries into the per-case settings, the
+      held-support refusals of `hydrostatic.rs` among them, given by its code
+      and the case it names (REQ-015, AC-015, VER-014).
   - from: DEL-05-01
     condition: >-
       The model's records (IF-02) holding per-case support behaviour, every
       field decomposition section 15 lists for MOD-02 found in the record
       definition, and a default offered for a field held as a default,
       distinguishable from an entered value, the support behaviour offered as
-      acting as designed in a case held this way (DEL-05-01: AC-002, AC-008).
-      The solve applies the support behaviour the records hold and writes none
-      into them; a case with a setting still held as the default either is not
-      solved, naming the support, or is solved stating that default, and the
-      records after the solve hold no entered value for it (REQ-005, AC-005,
-      VER-008); the operations of REQ-009 set those fields.
+      acting as designed in a case held this way (DEL-05-01: REQ-007, AC-002,
+      AC-008). The solve applies the support behaviour the records hold and
+      writes none into them; a case with a setting still held as the default
+      either is not solved, naming the support, or is solved stating that
+      default, and the records after the solve hold no entered value for it
+      (REQ-005, AC-005, VER-008); the operations of REQ-009 set those fields.
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: an operation added through it in a
@@ -103,103 +102,124 @@ needs:
       own, for the person and the assistant (REQ-009, AC-010, VER-009).
   - from: DEL-05-03
     condition: >-
-      IF-09, the change history: every change can be undone, whoever made it,
-      the model's records after an undo equal to those before the change; its
-      check takes the operation kinds from the one list as it stands when the
-      check runs (section 14, IF-09; DEL-05-03: AC-001, AC-002). Each change
-      made by this piece's operations, as the person and as the assistant, is
-      undone to the model as it was (AC-010, VER-009).
+      IF-09, the change history: every change of every operation kind on the
+      one list can be undone and redone, whoever made it, the model's records
+      after an undo equal to those before the change; its check takes the
+      operation kinds from the one list as it stands when the check runs
+      (section 14, IF-09; DEL-05-03: AC-001, AC-002). Each change made by this
+      piece's operations, as the person and as the assistant, is undone to the
+      model as it was (AC-010, VER-009).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once with the
-      layers that may serve it; an operation added through IF-08 alone is on
-      the list and served to both layers with no second declaration, and a
-      capability added through IF-29 in a file of its own is served with no
-      change to the list's own files (section 14, IF-29; DEL-10-01: AC-008,
-      AC-010). This piece's operations are served as a window command and an
-      assistant tool from the list (REQ-009, AC-010, VER-009), and it adds
-      through IF-29, in files of its own, the reading of what each case is
-      solved with, declared once and served in both layers (REQ-014, AC-014,
-      VER-013).
+      layers that may serve it; each operation of IF-08's list on the list and
+      served to both layers from its declaration there, with no second
+      declaration; and a capability added through IF-29 in a file of its own
+      served with no change to the list's own files (section 14, IF-29;
+      DEL-10-01: REQ-006, AC-008, AC-010). This piece's operations are served
+      as a window command and an assistant tool from the list (REQ-009,
+      AC-010, VER-009), and it adds through IF-29, in files of its own, the
+      reading of what each case is solved with, declared once and served in
+      both layers (REQ-014, AC-014, VER-013).
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint: the tools offered are exactly the capabilities
       on the one list whose layers include the assistant tool, a capability
       added through IF-29 in a file of its own being offered with no change to
-      any file of MOD-21, and a call by the scripted client through the tool
-      path doing what it asks (section 14, IF-25; DEL-11-01: AC-001, AC-003,
-      AC-009). The scripted client reads, in the assistant layer, what each
-      case of a model with two operating conditions and permuted support
-      behaviour is solved with (REQ-014, AC-014, VER-013). Decomposition
-      section 19 (OI-07) holds parts of the assistant's work on the Chirality
-      Engine; the tools and the scripted client are not held.
+      any file of MOD-21; a call by the scripted client through the tool path
+      doing what it asks; and DEL-01-04's scripted client pointed by DEL-11-01
+      at the tool path (section 14, IF-25; DEL-11-01: AC-001, AC-003, AC-009).
+      The scripted client reads, in the assistant layer, what each case of a
+      model with two operating conditions and permuted support behaviour is
+      solved with (REQ-014, AC-014, VER-013). Decomposition section 19 (OI-07)
+      holds parts of the assistant's work on the Chirality Engine; the tools
+      and the scripted client are not held.
   - from: DEL-01-04
     condition: >-
-      The scripted client, at `product/checks/real-window/`, which with no
-      harness and no provider key makes a tool call and reports the result the
-      tool returned (DEL-01-04: AC-003). This piece's check of the reading of
-      what each case is solved with is made by the scripted client in the
+      The one scripted client of the real-window test runner, at
+      `product/checks/real-window/`, through which a step calls SWBPIPE's
+      tools by the assistant's tool path: with no harness and no provider key
+      it makes a tool call and reports the result the tool returned
+      (DEL-01-04: REQ-003, AC-003). This piece's check of the reading of what
+      each case is solved with is made by the scripted client in the
       assistant layer (REQ-014, AC-014, VER-013).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3), one
       record for every recorded case, the captured requests of the bound set,
-      and the comparison that applies PRD/CON-01's test as `docs/PRD.md`
-      states it (DEL-02-01: AC-005, AC-007, AC-010, AC-011). Every recorded
-      case, solved through case solving as this piece leaves it, passes it at
-      the base and at the head with no release named; the recorded cases that
-      hold supports in a hydrostatic test case, listed from the captured
-      requests, are among them by name, and solved with those supports acting
-      as designed they fail it as a control (REQ-008, AC-008, VER-007).
+      and DEL-02-01's one comparison applying PRD/CON-01's test as
+      `docs/PRD.md` states it (DEL-02-01: REQ-008, AC-005, AC-007, AC-010,
+      AC-011). Every recorded case, solved through case solving as this piece
+      leaves it, passes it at the base and at the head with no release named;
+      the recorded cases that hold supports in a hydrostatic test case, listed
+      from the captured requests, are among them by name, and solved with
+      those supports acting as designed they fail it as a control (REQ-008,
+      AC-008, VER-007).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, and fails on a perturbed
+      value (DEL-02-01: REQ-014, AC-017, AC-018). Every comparison with an
+      expected value in this scope is made through it (ontology): DEL-02-04's
+      and DEL-02-03's sets and the carried packages (REQ-007; AC-001, AC-002,
+      AC-006, AC-007, AC-009; VER-001 to VER-006).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/` with their expected values, `hydrostatic_test`
-      among them with its two-span and four-span models and its refusal
-      scenarios REFUSE-HELD-DUPLICATE-ON-ONE-DOF and
-      REFUSE-HELD-ON-RESTRAINED-DOF, and the package runner that runs each by
-      its entry point (DEL-02-02: AC-001, AC-003, AC-005, AC-007). Every case
-      of `hydrostatic_test` meets its values by PRD/CON-02's rule with each
-      held support solved as a spring support locked in that case, its case
-      outcomes' `held_supports_choice` held as the per-support settings it
-      stands for, and its refusal scenarios refuse by name (REQ-006, AC-007,
-      VER-005, CLM-006). One entry of it is not held: its scenario
+      The carried reference packages and benchmark models moved with their
+      history into `product/reference/`, with their expected values and no
+      expected value or stated criterion edited, each solved package's models
+      generated by DEL-02-01's translator, `hydrostatic_test` among them with
+      its two-span and four-span models and its refusal scenarios
+      REFUSE-HELD-DUPLICATE-ON-ONE-DOF and REFUSE-HELD-ON-RESTRAINED-DOF
+      (DEL-02-02: AC-001, AC-002, AC-003, AC-005). DEL-02-02 runs nothing
+      against product parts; this piece runs each by its entry point. Every
+      case of `hydrostatic_test` meets its values by PRD/CON-02's rule with
+      each held support solved as a spring support locked in that case, its
+      case outcomes' `held_supports_choice` held as the per-support settings
+      it stands for, and its refusal scenarios refuse by name (REQ-006,
+      AC-007, VER-005, CLM-006). One entry of it is not held: its scenario
       REFUSE-TEST-ON-PRESSURE-FREE-ROUTE, which expects a test case on the
       pressure-free route to be refused, a route PRD/CON-01 does not keep; it
       is not run and is listed for the owner, and every other entry of the
       package is held (CLM-006, AC-007). For every package runnable at the
       base, every expected value of a solved result that bears on a
-      requirement here is compared at the base and at the head: one met at
-      the base and missed at the head fails, and one missed at both is
-      reported by name as an inherited miss (REQ-007, AC-009, VER-007).
-      DEL-02-02's runner, written before the PRD stated its rule, compares by
-      each set's own criterion (AC-007), not yet by PRD/CON-02's rule.
+      requirement here is compared at the base and at the head, a miss
+      treated as this scope's CLM-009 says (REQ-007, AC-009, VER-007).
   - from: DEL-02-04
     condition: >-
       DEL-02-04's reference set for its subject (c), several operating
       conditions in one model: at least two conditions whose temperatures,
-      pressures and contents each differ, one case for each, with independent
-      expected values whose cases change when a case takes the other
-      condition's temperature, pressure or contents, each on its own, landed
-      before this piece's change (DEL-02-04: AC-001, AC-004, AC-015). Every
-      case of the set meets its values by PRD/CON-02's rule through case
-      solving as this piece leaves it, and VER-001 fails if the set is not on
-      `main` (REQ-007, AC-001, VER-001). DEL-02-04's criterion of agreement is
-      the one its set's README states (AC-011), not yet PRD/CON-02's rule.
+      pressures and contents each differ, one case for each solved with that
+      condition's own, with independent expected values, landed before this
+      piece's change (DEL-02-04: REQ-004, AC-001, AC-004, AC-015). Every case
+      of the set meets its values by PRD/CON-02's rule through case solving as
+      this piece leaves it, and VER-001 fails if the set is not on `main`
+      (REQ-007, AC-001, AC-012, VER-001).
   - from: DEL-02-04
-    gating: false
     condition: >-
       In DEL-02-04's subject (c) set, for each of temperature, pressure and
-      contents, at least one response the set compares has an expected value
-      for a case and a value for the same case taking the other condition's
-      quantity, as the set gives it or its generator produces it, that differ
-      by the measure of PRD/CON-02's sentence on a reference showing a
-      physical effect (this scope's AC-001 and VER-001). DEL-02-04's scope
-      requires that the values change (its AC-004), not by that measure, and
-      does not ask the set to give, or its generator to produce, the swapped
-      values. It does not stop this piece starting; against a set without
-      such a response for a quantity, that quantity is reported by name and
-      AC-001 is not passed.
+      contents on its own, a case taking the other condition's quantity
+      changes at least one compared response by the measure of PRD/CON-02's
+      sentence on a reference showing a physical effect, as the set gives it
+      or its generator produces it (DEL-02-04: REQ-004, AC-004). This
+      piece's AC-001 and VER-001 are not passed against a set that does not
+      show it, and the product's solve of each case taking the other
+      condition's temperature, then its pressure, then its contents, fails
+      the comparison.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference set for its subject (h), the hydrostatic test
+      case: a model with an operating condition and a hydrostatic test case,
+      the test case solved with the test's contents and pressure and stating
+      how each of its spring supports and its friction act in it, with
+      independent expected values for the test case and the operating case,
+      leaving out the test's contents, and its pressure, each shown as a
+      physical effect by PRD/CON-02's sentence, landed before this piece's
+      change (DEL-02-04: REQ-016, AC-016, AC-015). Every case of the set meets
+      its values by PRD/CON-02's rule through case solving as this piece
+      leaves it, a miss treated as CLM-009 says, and VER-006 fails if the set
+      is not on `main` (REQ-007, AC-006, AC-012, VER-006).
   - from: DEL-02-03
     condition: >-
       DEL-02-03's reference packages for its subjects (e) a spring support
@@ -207,60 +227,41 @@ needs:
       friction switched off in a case: for each spring support kind, cases
       with the same loads acting as designed, locked and left out, and a
       friction support solved with friction acting and switched off, with
-      independent expected values, each package landed before this piece's
-      change (DEL-02-03: AC-001, AC-005, AC-008, AC-009; its REQ-006, (e) to
-      (g)). Each kind in each setting, and friction acting and not, meets its
-      values by PRD/CON-02's rule, its final support states a combination the
-      reference admits (REQ-007, AC-002, VER-002). DEL-02-03's criterion of
-      agreement is the one its package states (AC-010), not yet PRD/CON-02's
-      rule.
+      independent expected values held by PRD/CON-02's rule, each effect shown
+      by PRD/CON-02's sentence on a reference showing a physical effect, each
+      case's admitted final states given, each package landed before this
+      piece's change (DEL-02-03: REQ-004, REQ-006 (e) to (g), REQ-007, AC-001,
+      AC-005, AC-008, AC-009). Each kind in each setting, and friction acting
+      and not, meets its values by PRD/CON-02's rule, its final support states
+      a combination the reference admits (REQ-007, AC-002, VER-002).
+  - from: DEL-02-05
+    condition: >-
+      The committed 1,000-node rack in the rebuilt model format, produced by
+      its generator in `product/reference/` and byte for byte what the
+      generator writes, held by DEL-01-02's generator comparison, its cases
+      using only what the kept route solves by phase 3 and carrying no
+      operating condition of their own, with its check that, solved, some gaps
+      close, some rests lift off and some friction supports slide (DEL-02-05:
+      REQ-004, REQ-006, REQ-009, AC-004, AC-006, AC-011). This piece changes
+      the generator to give each case its own operating condition and writes
+      the rack again by it, and DEL-02-05's check must still pass (REQ-016,
+      AC-017, VER-016).
+  - from: DEL-01-02
+    condition: >-
+      The generator comparison, which holds the committed rack once it exists
+      and fails, naming the file, a generated file edited by hand or left as
+      it was after its generator or an input of it changed (DEL-01-02:
+      REQ-005, AC-005, AC-006). This piece's AC-017 and VER-016 have the
+      committed rack be byte for byte what its changed generator writes,
+      that comparison holding it.
   - from: unknown
     gating: false
     condition: >-
-      New independent expected values for the hydrostatic test case. Section
-      16's row for this piece asks for them; neither DEL-02-03's description
-      nor DEL-02-04's names the test case, and the accepted decomposition gives
-      the act to no piece of work (this scope's TBD-001). It is settled when
-      the decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`,
-      give it to one. It stops REQ-007's new values for the hydrostatic test
-      case, AC-006 and VER-006, which are not passed meanwhile; the carried
-      `hydrostatic_test` package is run in the meantime (AC-007).
-  - from: unknown
-    gating: false
-    condition: >-
-      Independent expected values for a case in which spring supports of one
-      kind are set differently from one another, and for a friction support
-      changed from its case's choice. DEL-02-03's scope neither requires nor
-      forbids such values, and the accepted decomposition gives the act to no
-      piece of work (this scope's TBD-002). It is settled when the
-      decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, give
-      it to one, or when DEL-02-03's packages on `main` hold such cases. It
-      stops the values part of REQ-002 and REQ-003 for supports set
-      individually, AC-003 and VER-003, which are not passed meanwhile.
-  - from: unknown
-    gating: false
-    condition: >-
-      The measurement PRD/CON-02 requires of a carried reference the solver
-      first can solve once the machinery PRD/CON-03 excludes is out: measured
-      against the rule, its largest use of the rule reported, and what it
-      finds brought to the owner first, with the cause. The accepted
-      decomposition does not say which piece makes it, how, or what it
-      reports; a follow-up to the decomposition, which the owner approves, is
-      to say (this scope's TBD-003). It stops the measurement part of REQ-007
-      for a reference first solvable when this piece lands, AC-016 and
-      VER-015, which are not passed meanwhile unless none newly solves; their
-      comparison with expected values by PRD/CON-02's rule does not wait
-      (AC-009).
-  - from: unknown
-    gating: false
-    condition: >-
-      A decision whether an expected value of a solved result that is missed
-      at this piece's base and still missed at its head, an inherited miss,
-      stops this piece. The accepted decomposition does not yet say how a
-      piece treats a miss it inherits, and gives the decision to no piece of
-      work (this scope's TBD-004); it is settled when the decomposition, and
-      section 15 of `execution/PRODUCT_STRUCTURE.md`, say it. It does not
-      stop this piece starting. AC-009 leaves to it whether an inherited miss
-      reported by AC-007, AC-009, VER-005 and VER-007 stops the piece;
-      meanwhile each such miss is reported by name as unmet, neither excused
-      nor counted as this piece's regression.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-005). Agent
+      0's decision recorded in CLM-009 lets an inherited miss pass only when
+      it is on that list; the accepted decomposition gives the act to no piece
+      of work. It does not stop this piece starting. What waits: an inherited
+      miss reported by AC-007, AC-009, VER-005 and VER-007 stops this piece
+      unless it is on that list, so while the list is not placed every such
+      miss stops it.

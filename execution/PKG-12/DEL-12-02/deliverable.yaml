@@ -48,21 +48,19 @@ needs:
       person to it, and a solve requested without first visiting the step
       (DEL-05-05: AC-001, AC-002, AC-008, AC-010). Activity A2, passing
       through the setup step, is walked (this piece's AC-001, VER-001 item
-      A2).
+      A2). DEL-05-05's AC-002, and its AC-008 where it opens a missing value's
+      field, wait on its TBD-004 (reporting a missing value in place, given
+      to no piece of work) and are not passed meanwhile; this scope states no
+      open condition for that part of A2.
   - from: DEL-05-05
     condition: >-
       The setup step's items and totals read through the one capability list,
-      by the person and by the assistant (`Deliverables.csv`, DEL-05-05;
-      section 15, Allocation, DEL-05-05: "MOD-19 adds (through IF-29)";
-      section 16, DEL-05-05's check: "the setup step's items and the totals
-      read by the scripted client through the one capability list"). Activity
-      E's asking the assistant to work through what the audit found is walked
-      (this piece's CLM-004, AC-001, VER-001 item E). The accepted decomposition, as followed up, gives this addition to
-      DEL-05-05 (section 15, Allocation: "MOD-19 adds (through IF-29)";
-      section 21, DL-49), but DEL-05-05's scope was written before that
-      follow-up and still states the addition as open (its TBD-002), so no
-      criterion of it yet makes this true; to be tested when that scope is
-      reconciled.
+      by the person and by the assistant: the scripted client, through the
+      assistant's tools, reads them through the list and marks a finding as
+      intended by the same operation as the person, and the window reads
+      them from the same capability (DEL-05-05: AC-013). Activity E's asking
+      the assistant to work through what the audit found is walked (this
+      piece's CLM-004, AC-001, VER-001 item E).
   - from: DEL-10-05
     condition: >-
       Entering in the real window operating conditions with their own
@@ -77,7 +75,8 @@ needs:
       sorted by each of its columns in both directions over every row of
       every page (DEL-07-02: AC-001). Activity A4, reading the results in a
       table sorted by a column to bring the largest first, is walked (this
-      piece's AC-001, VER-001 item A4).
+      piece's AC-001, VER-001 item A4); reading a combination's results there
+      waits on this scope's TBD-010.
   - from: DEL-07-02
     condition: >-
       The support table: every support with its loads in every case and
@@ -85,7 +84,8 @@ needs:
       or combination that gave it, saved as CSV holding the table as shown
       (DEL-07-02: AC-003, AC-006). Activity A7, giving the support loads to
       whoever designs the supports, is walked (this piece's AC-001, VER-001
-      item A7).
+      item A7); the support loads where they include combinations wait on
+      this scope's TBD-010.
   - from: DEL-05-03
     condition: >-
       Undo and redo of every change, the person's and the assistant's, and
@@ -96,20 +96,14 @@ needs:
       (this piece's AC-001, VER-001 items A5 and E).
   - from: DEL-05-03
     condition: >-
-      Undo and redo offered in the one capability list, to the assistant as to
-      the person (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
-      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
-      "undo and redo offered in the one capability list and used by the
-      scripted client"). Activity A5's undoing of a change, and activity E's
-      undoing of one change and of everything the assistant did for one
-      request, call undo as that list offers it; this scope's matrix says they
-      "wait on those pieces landing, not on an open condition" (this piece's
-      CLM-004, AC-001, VER-001 items A5 and E). The accepted decomposition, as followed up, gives this addition to
-      DEL-05-03 (section 15, Allocation: "MOD-19 adds (through IF-29)";
-      section 21, DL-49), but DEL-05-03's scope was written before that
-      follow-up and still states the addition as open (its TBD-001), so no
-      criterion of it yet makes this true; to be tested when that scope is
-      reconciled.
+      Undo and redo, an undo of one request's changes together among them,
+      each declared once on the one capability list, for the window and for
+      the assistant, the scripted client calling them from the list as the
+      assistant (DEL-05-03: REQ-008, AC-008). Activity A5's undoing of a
+      change, and activity E's undoing of one change and of everything the
+      assistant did for one request, call undo as that list offers it; this
+      scope's matrix says they "wait on those pieces landing, not on an open
+      condition" (this piece's CLM-004, AC-001, VER-001 items A5 and E).
   - from: DEL-10-08
     condition: >-
       Undo and redo from the window, each as one step, of a change the person
@@ -119,12 +113,13 @@ needs:
       (this piece's AC-001, VER-001 item A5).
   - from: DEL-03-10
     condition: >-
-      Hanger sizing in the window: spring hangers sized from named cases with
-      no library open, a selection placed and checked in place, and the
-      hanger schedule given (section 16, DEL-03-10's row; section 15, MOD-13
-      and a panel added through IF-28). Activity A6, sizing the hangers, is
-      walked (this piece's AC-001, VER-001 item A6). Written from the
-      decomposition; DEL-03-10's scope is not yet authored.
+      Hanger sizing in the window: on a carried model, the person sizes its
+      hangers from named cases and entered criteria with no library open and
+      reads each hanger's load and travel by its label, opens a library,
+      places a selection and reads the variation beside the limit, reads the
+      schedule naming the cases, and saves it as a table (DEL-03-10: AC-014).
+      Activity A6, sizing the hangers, is walked (this piece's AC-001,
+      VER-001 item A6).
   - from: DEL-08-02
     condition: >-
       Writing a rule pack in the editor of the real window, with a rule
@@ -207,11 +202,13 @@ needs:
     condition: >-
       The person's key held in the operating system's keychain and added by
       SWBPIPE's provider connection to each request to the chosen provider,
-      and the person able to choose and configure any provider on the chosen
-      harness's list (DEL-11-02: AC-001, AC-003, AC-005). Activity E needs a
-      model provider configured with the person's key in the keychain (this
-      piece's ontology; AC-001). Choosing and configuring the provider in the
-      window waits on DEL-11-02's TBD-001.
+      and the person able to choose and configure, at MOD-22's provider
+      settings, any provider on the chosen harness's list that can be used
+      with it through the relay (DEL-11-02: AC-001, AC-003, AC-005). Activity
+      E needs a model provider configured with the person's key in the
+      keychain (this piece's ontology; AC-001). The form the person
+      configures it in is the panel's, carried by DEL-11-04 (the need on
+      DEL-11-04 below).
   - from: DEL-06-01
     condition: >-
       The project file, which the scripted client cannot open or save, and
@@ -245,22 +242,27 @@ needs:
   - from: DEL-01-02
     condition: >-
       The change check's selection of the tests a change bears on: a
-      selected test that fails makes `harness` red, and a change touching a
+      selected test that fails makes `harness` red, a change that touches no
+      part runs the tests that read what it changed, and a change touching a
       path in a listed location for which the selection holds no kind either
-      runs every test or makes `harness` fail (DEL-01-02: AC-001, AC-004).
-      This piece's checks are run by it at the work's head. Which piece runs
-      VER-003, the check that each example model opens, on later changes to
-      the parts it bears on is not DEL-01-02's by its criteria as they stand;
-      it is this scope's open condition TBD-001, declared below.
+      runs every test or makes `harness` fail (DEL-01-02: REQ-002, AC-001,
+      AC-004). This piece's checks are run by it at the work's head, and a
+      change to the example files, which touches no part, runs VER-003 (this
+      scope's TBD-001, quoting section 16's rule for DEL-01-02). Running
+      VER-003 on later changes to the parts that read a model file is not
+      DEL-01-02's by its criteria as they stand; it is this scope's open
+      condition TBD-001, declared below.
   - from: DEL-01-05
     condition: >-
       The repository scans, run by `harness` on a change that touches only
       documentation, refusing planted protected standards content, private
       inputs, text evaluating CAEPIPE or saying how it performs or how
-      closely the two agree, and compliance wording, each by kind (DEL-01-05:
-      AC-001, AC-003, AC-004, AC-005, AC-006). The change that adds the guide
-      and the example files passes them (this piece's AC-004, AC-005,
-      VER-005).
+      closely the two agree, compliance wording, and credential-shaped text
+      (a provider key's form, a private-key block, a token), each by kind
+      (DEL-01-05: AC-001, AC-003, AC-004, AC-005, AC-006, AC-011). The change
+      that adds the guide and the example files passes them, so a guide that
+      shows a provider key in a provider's form fails (this piece's AC-004,
+      AC-005, VER-005).
   - from: external:provider-key
     gating: false
     condition: >-
@@ -277,13 +279,14 @@ needs:
       Running VER-003, the check that the example models open and say their
       values are invented, in the change check of every change to the model
       records (MOD-02), the project store (MOD-14), the CAEPIPE exchange
-      (MOD-15) and the PCF import (MOD-16). The check belongs to no part of
-      the product, and the change check selects the tests of parts and no
-      others, so the accepted decomposition gives this act to no piece of work
-      (this scope's TBD-001). It does not stop this piece starting. It stops
-      the part of AC-002 and VER-003 that rests on that selection, the
-      throwaway-change control included; VER-003 run at the work's head does
-      not wait.
+      (MOD-15) and the PCF import (MOD-16). VER-003 belongs to no part of the
+      product; a change to the example files, which touches no part, runs it
+      by DEL-01-02's rule, while a change to those parts runs the tests of
+      parts only, and the accepted decomposition gives running a test that
+      belongs to no part on changes to those parts to no piece of work (this
+      scope's TBD-001). It does not stop this piece starting. It stops the
+      part of REQ-005, AC-002 and VER-003 that VER-003 runs in the change
+      check of those changes; VER-003 run at the work's head does not wait.
   - from: unknown
     gating: false
     condition: >-
@@ -296,12 +299,17 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Putting the person's choice and configuration of a model provider, the
-      key among it, into the window, which the accepted decomposition gives to
-      no piece of work (this scope's TBD-004; DEL-11-02's TBD-001, DEL-11-03's
-      TBD-002 and DEL-11-04's TBD-003 state the same). It does not stop this
-      piece starting. Until it is settled activity E cannot be walked as the
-      guide must describe it, and AC-001 is not passed.
+      Which piece carries the starting of a session in the conversation
+      panel: "which of the two carries the starting of a session in
+      `EmbeddedAgentPanel.tsx` [...] and `CodexInstallation.tsx`", row P-62
+      naming DEL-11-04 and DEL-11-03 and dividing nothing; the accepted
+      decomposition does not say (this scope's TBD-004; DEL-11-04's TBD-003
+      and DEL-11-03's TBD-002 state the same act). The provider settings are
+      not part of it: they are carried in DEL-11-04's move. It does not stop
+      this piece starting. Until it is settled activity E, which needs a
+      session started as the guide tells the engineer to, cannot be walked,
+      and AC-001 is not passed; choosing and configuring the provider in the
+      window does not wait on it.
   - from: unknown
     gating: false
     condition: >-
@@ -376,39 +384,81 @@ needs:
       list for OBJ-001 naming DEL-07-01).
   - from: DEL-04-01
     condition: >-
-      Combinations formed by REQ-018's rules: the person forms combinations
-      with a factor on each thing combined, by algebraic sum, absolute sum
-      or square root of the sum of squares, from cases and other
-      combinations; a combination that cannot be formed is not formed and
-      says why; every combined number says what it combined, with what
-      factors and how (`Deliverables.csv`, DEL-04-01; section 14, IF-07).
-      The walkthrough defines the combinations and reads their results
-      (VER-001 items A3 and A4) (this piece's AC-001, VER-001; CLM-004,
-      section 4's list for OBJ-001 naming DEL-04-01). Written from the
-      decomposition's words; provider's scope authored in the next pull
-      request.
+      Combinations formed by PRD/REQ-018's rules: every quantity the case
+      results give has a combined value in each combination of each kind; a
+      combination that cannot be formed gives no value and states why; every
+      combined value says the combination, what it combined with each one's
+      factor, and the kind (DEL-04-01: AC-001, AC-005, AC-008). The
+      walkthrough defines the combinations and reads their results (VER-001
+      items A3 and A4) (this piece's AC-001, VER-001; CLM-004, section 4's
+      list for OBJ-001 naming DEL-04-01). Forming them after a solve, on the
+      path to the person, is this scope's TBD-010, declared below.
   - from: DEL-03-14
     condition: >-
-      The solver's own admission check, complete: it refuses a model with a
-      component the import could not classify or an imported support neither
-      defined nor removed (PRD/REQ-066), and, run alone without solving,
-      gives every refusal a solve makes, each by code and by the case and
-      item it names (`Deliverables.csv`, DEL-03-14). The walkthrough imports
-      the layout of a line from a PCF file and continues working on it
-      (VER-001 item D), which with an unclassified component or an undefined
-      support rests on that refusal (this piece's AC-001, VER-001; CLM-004,
-      section 4's list for OBJ-001 and OBJ-004 naming DEL-03-14). Written
-      from the decomposition's words; provider's scope authored in the next
-      pull request.
+      The solver's own admission check, complete: on a model holding
+      components not yet classified and supports neither defined nor
+      removed, the solve and the check run alone each give a refusal naming
+      each such component and support, and the model is not solved; and for
+      each refusing place of the stage list the check run alone agrees with
+      the solve (DEL-03-14: AC-001, AC-003). The walkthrough imports the
+      layout of a line from a PCF file and continues working on it (VER-001
+      item D), which with an unclassified component or an undefined support
+      rests on that refusal (this piece's AC-001, VER-001; CLM-004, section
+      4's list for OBJ-001 and OBJ-004 naming DEL-03-14).
   - from: DEL-03-10
     condition: >-
-      Sizing a spring hanger and reading the hanger schedule offered in the
-      one capability list, to the assistant as to the person, and placing a
-      selection an operation (`Deliverables.csv`, DEL-03-10: "sizing and
-      reading the schedule are offered in the one capability list, to the
-      assistant as to the person"; section 15, Allocation). The walkthrough
-      asks the assistant to size the hangers (VER-001 item E) (this piece's
-      AC-001, VER-001; CLM-004 names DEL-03-10 for hanger sizing). The need
-      above on DEL-03-10 covers sizing in the window only. Written from the
-      decomposition's words; provider's scope authored in the next pull
-      request.
+      Sizing and reading the hanger schedule each declared once on the one
+      capability list and served to the window and to the assistant, the
+      scripted client sizing, reading the schedule and placing a selection
+      through the tool path, and placing a selection one operation of the
+      list, by the person and by the scripted client (DEL-03-10: AC-004,
+      AC-006). The walkthrough asks the assistant to size the hangers
+      (VER-001 item E) (this piece's AC-001, VER-001; CLM-004 names DEL-03-10
+      for hanger sizing). The need above on DEL-03-10 covers sizing in the
+      window only.
+  - from: unknown
+    gating: false
+    condition: >-
+      Carrying from the window to the native side the person's two acts on
+      the assistant in the conversation panel, sending a request and Stop as
+      the person's command, whether on the one capability list or as part of
+      the session IF-22 carries; the accepted decomposition gives the act to
+      no piece of work (this scope's TBD-008; DEL-11-04's TBD-005 states it).
+      It does not stop this piece starting. Until it is settled every item
+      of activity E, each of which begins with a request sent to the
+      assistant, and E's "stop it" cannot be completed, and AC-001 is not
+      passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Carrying the person's choice of harness from the window to the native
+      side (choosing and changing the harness, reading which harnesses are
+      present and the providers each supports, running the Engine's
+      installation and update on the person's act), whether on the one
+      capability list or as part of the session IF-22 carries; the accepted
+      decomposition gives the act to no piece of work (this scope's TBD-009;
+      DEL-11-03's TBD-003 states it). It does not stop this piece starting.
+      Until it is settled activity E, walked with a harness the engineer
+      chooses (PRD/REQ-078), cannot be walked, and AC-001 is not passed.
+  - from: DEL-11-04
+    condition: >-
+      The conversation panel's provider settings, with their key field,
+      carried into the window in DEL-11-04's move of `EmbeddedAgentPanel.tsx`
+      (DEL-11-04: REQ-010, AC-010; its CLM-001, recording Agent 0's
+      settlement; DEL-11-02's CLM-008). Activity E has the engineer choose and
+      configure a model provider in the window, the key among it, as the
+      guide tells them to (this piece's TBD-004, "Choosing and configuring
+      the provider in the window does not wait on it"; AC-001, VER-001 item
+      E).
+  - from: unknown
+    gating: false
+    condition: >-
+      Forming, from the solves, every combination the model asks for, on the
+      path by which results reach the person, once forming has left case
+      solving; the accepted decomposition gives it to no piece of work (this
+      scope's TBD-010; DEL-04-01's TBD-003, in whose words it is stated, and
+      DEL-07-02's TBD-003 hold the same). It does not stop this piece
+      starting. Until it is settled A4's reading of a combination's or an
+      envelope's results, and A7's support loads where they include
+      combinations, cannot be completed, and AC-001 is not passed; what reads
+      a case does not wait.

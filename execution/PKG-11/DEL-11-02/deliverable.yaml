@@ -49,9 +49,15 @@ needs:
       of the model providers that harness supports and of which it accepts at
       a loopback address, for the harness version the pinned Engine revision
       installs (UB-09, decomposition section 18, whose cheap trial is "A
-      reading of each supplier's documentation"). The independent reviewer
-      reads each harness's provider list against it (this piece's REQ-005,
-      AC-005, VER-004).
+      reading of each supplier's documentation"). The pull request states,
+      for each pair of a harness and a provider on its list, whether that
+      pair can be used through the relay, with the documentation that shows
+      it, a pair that cannot being held marked as one SWBPIPE cannot use and
+      not selectable, with the reason in words (Agent 0's settlement, this
+      scope's CLM-009); the independent reviewer reads each harness's
+      provider list and each pair's statement against the documentation,
+      and the protocols the relay must route are those of the usable pairs
+      (this piece's REQ-005, AC-003, AC-005, VER-003, VER-004).
   - from: external:provider-protocol-documentation
     condition: >-
       The public documentation of each provider protocol of the providers on
@@ -84,16 +90,3 @@ needs:
       AC-004). AC-001's run holds unsaved work until what SWBPIPE keeps for
       crash recovery is written, and those files are among what is searched
       for the key (this piece's REQ-001, AC-001, VER-001).
-  - from: unknown
-    gating: false
-    condition: >-
-      Putting the person's choice and configuration of a model provider, the
-      key among it, into the window. SOW-149 is given to this piece, which
-      section 15 lands in MOD-22 alone, while account row P-62 adds "the
-      choice of harness and provider" by DEL-11-04 and DEL-11-03 and divides
-      nothing; the accepted decomposition gives this act to no piece of work
-      (this scope's TBD-001; DEL-11-03's TBD-002 and DEL-11-04's TBD-003 state
-      the same). It does not stop this piece starting. It stops the part of
-      REQ-005 and AC-005 that the person chooses and configures a provider in
-      the window: VER-004 examines the choice at MOD-22's provider settings,
-      and AC-005 is not passed until the person can do it in the window.

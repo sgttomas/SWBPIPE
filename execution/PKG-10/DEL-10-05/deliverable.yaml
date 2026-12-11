@@ -6,17 +6,20 @@ code_paths:
 needs:
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell, with DEL-10-06's shell test that adds synthetic panels
-      through it (section 14; DEL-10-06: AC-002, AC-003). The forms for cases
-      and loads are added through it, and the check finds no file of the shell
-      at the base commit modified or deleted except one whose history reaches
-      one of the five folders of this piece's REQ-015, or reaches the file of
-      one of the two controls CLM-001 names, every changed hunk of it a change
-      to that control; a shell file whose history reaches another folder of
-      account row P-54 waits on that row's division (the open condition below
-      on those controls states it), with DEL-10-06's shell test passing
-      unchanged (this piece's REQ-014, AC-013, VER-013).
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell, with DEL-10-06's shell test
+      that adds synthetic panels through it (section 14; DEL-10-06: REQ-002,
+      AC-002, AC-003). The forms for cases and loads are added through it,
+      and the check finds no file of the shell at the base commit modified or
+      deleted except one whose history reaches one of the five folders of
+      this piece's REQ-015, or reaches the DEL-10-08-carried file of one of
+      the two disputed controls CLM-001 names, every changed hunk of it a
+      change to that control; a shell file whose history reaches one of the
+      other four open folders of TBD-004's nine-folder set waits on that
+      division (the need below on `unknown` states it), while any modified or
+      deleted shell file reaching DEL-10-08's seven folders outside those two
+      controls' reviewed hunks fails by name, with DEL-10-06's shell test
+      passing unchanged (this piece's REQ-014, AC-013, VER-013).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model, with each edit sent across
@@ -26,78 +29,101 @@ needs:
       AC-004, AC-010). Every entry commits through capabilities on that list,
       and every check reads the model as the native side holds it, not the
       form's own state (this piece's REQ-013, AC-001 to AC-012).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's real-window steps, and VER-017's run of its step files, are in
+      the product's window through it (this piece's VER-001 to VER-012,
+      VER-017).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field these forms enter: those
       section 15 lists for DEL-05-01 (operating conditions, the loads of
       PRD/REQ-010, a load case with no field fixing it to a kind, combination
       factors and kinds, envelopes and categories, per-case support behaviour,
-      a case marked for snubbers and the loads a snubber resists); a
-      hydrostatic test case with its own pressure and the operating condition
-      whose contents it selects (PRD/REQ-012; this piece's REQ-003, from
-      account row P-09d); every quantity with its unit; and a default held as
-      a default, distinguishable from an entered value, acting as designed
-      among them (DEL-05-01: AC-002, AC-006, AC-008, AC-018). The forms enter
-      these fields and add none (this piece's CLM-003 gives the fields of the
+      a case marked for snubbers and the loads a snubber resists); every
+      quantity with its unit; and a default held as a default,
+      distinguishable from an entered value, acting as designed among them
+      (DEL-05-01: AC-002, AC-006, AC-008, AC-018). The forms enter these
+      fields and add none (this piece's CLM-003 gives the fields of the
       records to DEL-05-01), and VER-009 takes its population of defaulted
       fields from the definition (this piece's REQ-001 to REQ-012, AC-001 to
-      AC-011, VER-002, VER-009). No criterion of DEL-05-01 names the test
-      case's own pressure or its selected condition; its AC-002, whose
-      inventory of fields is built from the requirements of `docs/PRD.md` §4,
-      PRD/REQ-012 among them, is the nearest.
+      AC-011, VER-002, VER-009). This piece's AC-002 and VER-002 also define a
+      hydrostatic test case with its own pressure and the contents of the
+      condition it selects (PRD/REQ-012; this piece's REQ-003, from account
+      row P-09d); DEL-05-01's REQ-002 and AC-002 cover the condition each case
+      is solved with and a hydrostatic test case, while DEL-05-01's scope holds
+      no criterion for a hydrostatic test case's own test-pressure field, which
+      its author found the sources do not name as a field.
   - from: DEL-05-01
     condition: >-
-      Each entered value's origin held with the value in the model's records
-      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
-      can carry its source and carries its origin"; section 15, MOD-02's
-      treatment; section 16, DEL-05-01's check: "Round trip of every record
-      kind, an entered value's origin and the assistant's mark included").
-      VER-010 reads the model whole before and after an entry and sets apart,
-      among the fields that differ, the origin held with each value the step
-      entered, so the check needs the origin known as such in the records
-      (this piece's CLM-003, AC-010, VER-010). DEL-05-01's scope was written
-      before the decomposition's follow-up and still states as undecided
-      whether the origin is a field of the records (its REQ-002); its AC-002,
-      whose inventory of fields is built from section 15's MOD-02 list, which
-      now names it, and its AC-003, every field of every record kind
-      round-tripping, are the nearest criteria; to be tested again when that
-      scope is reconciled.
+      Each entered value's origin, and the assistant's mark on a value the
+      assistant entered, held with the value in the model's records and saved
+      with the model (DEL-05-01: REQ-015, AC-019). VER-010 reads the model
+      whole before and after an entry and sets apart, among the fields that
+      differ, the origin held with each value the step entered, so the check
+      needs the origin known as such in the records (this piece's CLM-003,
+      AC-010, VER-010).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly with nothing asking
       for an acceptance, each change recording its author and the origin of
       its values (DEL-05-02: AC-004, AC-005, AC-008). Each act of this piece
-      enters the model directly as a change through it, and an accepted
-      proposal is recorded as put there by the person (this piece's REQ-007,
-      REQ-013, AC-006, AC-012).
+      enters the model directly as a change through it (this piece's REQ-013,
+      AC-012).
+  - from: DEL-05-02
+    condition: >-
+      The operations on operating conditions the earlier engine accepts at
+      `a47e75ffc9`, kept on the one list: creating, changing and deleting a
+      condition set, setting and clearing the condition a load case takes, and
+      setting and clearing a load case's hydrostatic test condition (the
+      change kinds of `condition_set_authoring.rs`, among the 46 DEL-05-02's
+      REQ-002 keeps; DEL-05-02: AC-002, AC-008). These forms offer them: two
+      operating conditions each with its own temperature, pressure and
+      contents, a load case taking each (this piece's AC-001, VER-001), and a
+      hydrostatic test case selecting the contents of a condition (AC-002,
+      VER-002).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history, in which every operation kind is undone and
       redone and a change of many things is one step (DEL-05-03: AC-001,
-      AC-003). Each act committed from these forms is one step: one undo
-      returns the model to its state before it and one redo restores it
-      (this piece's REQ-013, AC-012, VER-012).
-  - from: DEL-04-03
+      AC-003), with undo and redo declared once on the one capability list
+      for the window (DEL-05-03: REQ-008, AC-008). Each act committed from
+      these forms is one step: one undo returns the model to its state before
+      it and one redo restores it (this piece's REQ-013, AC-012, VER-012).
+  - from: unknown
+    gating: false
     condition: >-
-      SWBPIPE's proposals of cases and combinations from the conditions and
-      loads entered, with factors of one and minus one only, shown as
-      proposals and recorded as such when put in, through the proposal entry
-      of IF-07 (`Deliverables.csv`, DEL-04-03; section 14, IF-07). The forms
-      show each proposal the entry returns as SWBPIPE's proposal, absent from
-      the model until accepted, and an accepted one is recorded as from a
-      proposal (this piece's REQ-007, AC-006, VER-006). Written from the
-      decomposition's words; the provider's scope is not yet authored.
+      Serving SWBPIPE's proposals for the open model to the window, and putting
+      one in from there, through the one capability list (IF-29), with the
+      confirmation that what is put in as a proposal is one the proposal entry
+      gives for the model as it stands. The accepted decomposition gives this
+      act to no piece of work: reading the proposals changes nothing in the
+      model, so it is not an operation of the one list, and section 15 gives
+      DEL-04-03, which proposes, no landing in MOD-19 (this scope's TBD-003;
+      DEL-04-03's TBD-001 states the same act). It does not stop this piece
+      starting. It stops REQ-007's window part, AC-006 and VER-006, which
+      cannot be examined and are not passed meanwhile.
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, including the step files a piece adds in a folder
-      of its own, `steps/DEL-nn-nn/`, without that piece writing any other
-      file of the runner, and its scripted client (DEL-01-04: REQ-002,
-      AC-001 to AC-004). This piece's step files, in its own
-      folder `product/checks/real-window/steps/DEL-10-05/`, are run by it, and
-      the model is read through IF-22's view or the scripted client (this
-      piece's OUT-002, VER-001 to VER-012).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-05/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01), and, through its one scripted client,
+      the assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
+      REQ-003, AC-003); and its report of every requirement with no step that
+      shows it (DEL-01-04: REQ-006, AC-007). This piece's step files are run by
+      it, the model is read through IF-22's view or by the scripted client
+      (this piece's OUT-002, VER-001 to VER-012), and VER-017 reads the
+      runner's report with them run in the product's window, any requirement
+      they name still on it failing (this piece's AC-017, VER-017).
   - from: unknown
     gating: false
     condition: >-
@@ -110,76 +136,77 @@ needs:
       be examined and are not passed meanwhile.
   - from: DEL-03-03
     condition: >-
-      The operations DEL-03-03 adds through the one list of operations
-      (section 15: "MOD-09 adds (through IF-08)"), by which, for each case,
-      the person sets the operating condition it is solved with, its
-      pressure and contents, how each spring support behaves (as designed,
-      locked or left out) and whether friction acts, each set for the case
-      and changeable for any individual support in it, a hydrostatic test
-      case being one such case (`Deliverables.csv`, DEL-03-03). These forms
-      offer those operations: a load case taking each of two operating
-      conditions (this piece's AC-001, VER-001), a hydrostatic test case
-      with its own pressure and the contents of the condition it selects
-      (AC-002, VER-002), and support behaviour and friction per case and per
-      support (AC-007, VER-007). Written from the decomposition's words;
-      provider's scope authored in the next pull request.
+      The operations DEL-03-03 adds through IF-08, in files of its own, by
+      which the person and the assistant state support behaviour per case:
+      each spring support's setting in a case (as designed, locked or left
+      out), the case's friction choice, and a friction support's change from
+      it, each for the one support and case named, served in both layers of
+      the capability list (DEL-03-03: REQ-009, AC-010). These forms offer
+      them, per case and per support (this piece's AC-007, VER-007).
   - from: DEL-03-05
     condition: >-
-      The operations DEL-03-05 adds through the one list of operations
-      (section 15: "MOD-09 adds (through IF-08)") for a case marked for
-      snubbers, in which a snubber resists only the occasional loads of the
-      case (`Deliverables.csv`, DEL-03-05). These forms offer marking a case
-      for snubbers and saying which occasional loads a snubber resists (this
-      piece's AC-008, VER-008). Written from the decomposition's words;
-      provider's scope authored in the next pull request.
+      The operations DEL-03-05 adds through IF-08, in files of its own, by
+      which the person and the assistant mark a case as one in which snubbers
+      act and say which of a marked case's loads are the resisted ones, a load
+      named and a load taken off, marking a case naming no load as resisted
+      (DEL-03-05: REQ-002, AC-009). These forms offer marking a case for
+      snubbers and saying which of its loads a snubber resists (this piece's
+      AC-008, VER-008).
   - from: DEL-03-07
     condition: >-
-      The operations DEL-03-07 adds through the one list of operations
-      (section 15: "MOD-09 adds (through IF-08)") for the loads it
-      completes: wind varying with elevation as the person enters it, and
-      lining and coating adding to the weight (`Deliverables.csv`,
-      DEL-03-07). These forms offer them among the loads of PRD/REQ-010,
-      with wind entered at more than one elevation (this piece's REQ-001
-      (b), AC-002, VER-002). Written from the decomposition's words;
-      provider's scope authored in the next pull request.
+      The operations DEL-03-07 adds through IF-08, covering every load form
+      DEL-03-07 adds that MOD-09 lacks at DEL-03-07's base commit (entering,
+      editing and removing a wind profile varying with elevation, a lining and
+      a coating among them), each declared once, applied whole or not at all,
+      recording its author, request and the origin of its values, undoable and
+      served in both layers of the capability list (DEL-03-07: REQ-011,
+      AC-011). These forms offer them among the loads of PRD/REQ-010, with
+      wind entered at more than one elevation (this piece's REQ-001 (b),
+      AC-002, VER-002).
   - from: DEL-04-01
     condition: >-
-      The operations DEL-04-01 adds through the one list of operations
-      (section 15: "MOD-09 adds (through IF-08)") by which the person forms
-      combinations with a factor on each thing combined, by algebraic sum,
-      absolute sum or square root of the sum of squares, from cases and
-      other combinations (`Deliverables.csv`, DEL-04-01; section 14, IF-07).
-      These forms offer combinations of each of the three kinds with the
-      operands and factors the person gives, one taking another combination
-      (this piece's AC-003, VER-003). Written from the decomposition's
-      words; provider's scope authored in the next pull request.
+      The operations of the one list by which the person and the assistant
+      define a combination: creating one of each kind (algebraic sum,
+      absolute sum, square root of the sum of squares) that names cases and
+      other combinations with a factor on each, changing what it names, a
+      factor or its kind, and deleting it, those the list lacks added by
+      DEL-04-01 through IF-08 in files of its own, none supplying a factor
+      not given (DEL-04-01: REQ-010, AC-012). These forms offer combinations
+      of each of the three kinds with the operands and factors the person
+      gives, one taking another combination (this piece's AC-003, VER-003).
   - from: DEL-04-03
     condition: >-
-      The operation DEL-04-03 adds through the one list of operations
-      (section 15: "MOD-09 adds (through IF-08)") by which each case and
-      combination carries the category the person gives it
-      (`Deliverables.csv`, DEL-04-03). These forms offer it, with each of
-      the five categories offered and a name of the person's own (this
-      piece's AC-005, VER-005); the need above on DEL-04-03 covers the
-      proposals only. Written from the decomposition's words; provider's
-      scope authored in the next pull request.
+      The operations of the one list by which the person and the assistant
+      give each load case and each combination, the envelope among them, a
+      category, one of the five offered or a name of the person's own, and
+      change it, those the list lacks added by DEL-04-03 through IF-08 in
+      files of its own (DEL-04-03: REQ-001, AC-001). These forms offer them,
+      with each of the five categories offered and a name of the person's own
+      (this piece's AC-005, VER-005).
   - from: unknown
     gating: false
     condition: >-
-      Carrying into the window the two controls of account row P-54 that enter
-      what this piece's description names but sit in folders the account
-      divides between no pieces of work: the switch for the pressure's
-      lengthening of the pipe (`model-settings/` at `a47e75ffc9`) and the
-      entry of a component's weight (`component-creation/`). This scope's
-      CLM-001 states that which of DEL-10-05 and DEL-10-08 carries each folder
-      of the row, and each of these two controls, is undecided, and neither
-      claims nor disclaims them (DEL-10-08's TBD-003 states the same division
-      as open); the accepted decomposition gives the division to no piece of
-      work. It does not stop this piece starting. It stops the parts of AC-002
-      and VER-002 that enter the pressure's lengthening of the pipe and a
-      component's weight in the real window, until whichever piece the
-      division names has carried them; if it names this piece, nothing waits.
-      It also stops the part of AC-013 and VER-013 for a modified or deleted
-      shell file whose history reaches a folder of the row other than
-      REQ-015's five and the two controls' files, which is reported by name as
-      waiting on that division and is not passed meanwhile.
+      Dividing nine of account row P-54's sixteen folders (`load-cases/`,
+      `condition-sets/`, `pressure-authoring/`, `self-weight-authoring/`,
+      `wind-exposure/`, `support-configuration/`, `boundary-authoring/`,
+      `material-temperature/`, `bulk-change/`) and two disputed controls
+      between DEL-10-05 and DEL-10-08 (this scope's TBD-004; DEL-10-08/TBD-003
+      holds the same open condition): the switch for the pressure's
+      lengthening of the pipe (`model-settings/ModelSettingsSection.tsx`) and
+      the entry of a component's weight (`component-creation/componentIntent.ts`),
+      whose containing files sit in DEL-10-08's seven folders (`geometry-tools/`,
+      `bend-authoring/`, `component-creation/`, `project-units/`,
+      `display-units/`, `model-settings/`, `model-data/`). The accepted
+      decomposition gives the division to no piece of work. It does not stop
+      this piece starting. It stops the parts of AC-002 and VER-002 that enter
+      the pressure's lengthening of the pipe and a component's weight in the
+      real window, until whichever piece the division names has carried them
+      (if neither piece has carried them, AC-002 is not passed for them
+      meanwhile; if the division names this piece, nothing waits). It also
+      stops the part of AC-013 and VER-013 for a modified or deleted shell
+      file whose history reaches one of the four remaining open folders of the
+      nine-folder set (`support-configuration/`, `boundary-authoring/`,
+      `material-temperature/`, `bulk-change/`), which is reported by name as
+      waiting on TBD-004 and is not passed meanwhile (whereas edits to
+      DEL-10-08's seven folders outside reviewed hunks for the two disputed
+      controls fail by name).

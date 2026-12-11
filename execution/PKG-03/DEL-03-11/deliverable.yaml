@@ -6,44 +6,57 @@ needs:
   - from: DEL-05-01
     condition: >-
       Case solving (MOD-07) as DEL-05-01 leaves it: it defines no model record
-      and reads the records from the model records (MOD-02), departure D-1 is
-      removed, and every exact-route model of the evidence gives identical
-      result bytes before and after that change (DEL-05-01 OUT-003, AC-010,
-      AC-012). DEL-05-01 is immediately before this piece in MOD-07's order
-      (DEL-03-01 > DEL-05-01 > DEL-03-11, section 15). This piece takes the
-      pressure-free route out of case solving from that state, its base commit
-      being the one after DEL-05-01 has landed (ontology; CLM-001).
+      and reads the records from the model records (MOD-02), the paths D-1's
+      record names gone and the record removed, and every exact-route model of
+      the evidence giving identical result bytes before and after that change
+      (DEL-05-01: REQ-009, AC-010, AC-012). DEL-05-01 is immediately before
+      this piece in MOD-07's order (DEL-03-01 > DEL-05-01 > DEL-03-11, section
+      15). This piece takes the pressure-free route out of case solving from
+      that state, its base commit being the one after DEL-05-01 has landed
+      (ontology; CLM-001).
   - from: DEL-03-01
     condition: >-
       Departure D-4 recorded: the pressure-free route sits inside case solving
-      (MOD-07), recorded in section 13 with this piece as the one that removes
-      it and honoured by the build-order check meanwhile (DEL-03-01 REQ-008,
-      AC-010). This piece removes D-4: its AC-001 has the build-order check
-      pass with D-4 taken out of the record of departures.
+      (MOD-07), recorded in section 13 with the paths it covers and this piece
+      as the one that removes it, and honoured by the build-order check
+      meanwhile (DEL-03-01: REQ-008, AC-010). This piece removes D-4: its
+      AC-001 and VER-001 show the paths D-4's record names gone and the record
+      removed in the same change, the order check passing.
   - from: DEL-03-01
     condition: >-
       IF-06's admission check run alone, without solving, as DEL-03-01 moves
       and publishes it: model in, the refusals a solve of it would make before
       forming a stiffness and in its load generation function out, refusing
-      nothing a solve admits (DEL-03-01 REQ-012, AC-014). This piece's REQ-004
+      nothing a solve admits (DEL-03-01: REQ-012, AC-014). This piece's REQ-004
       and REQ-005, and AC-005 and AC-006 (VER-005, VER-006), call it beside a
       solve and require that it refuses a model with no pressure neither for
       lacking a pressure declaration nor for holding a family REQ-005 has the
       exact route take in such a model; the refusal of those families in a
-      model under pressure is not lifted by this piece (REQ-005).
+      model under pressure is not lifted by this piece (REQ-005, TBD-009).
+  - from: DEL-03-01
+    condition: >-
+      Every carried package and benchmark the moved solver solves, run by its
+      own entry point against the moved parts and held to PRD/CON-02's rule
+      through DEL-02-01's one comparison, the set fixed before the move,
+      the requests that solve on the pressure-free route included (DEL-03-01:
+      REQ-004, AC-005). This piece's scope gives running them at the move to
+      DEL-03-01 and takes a package's entry point from DEL-03-01's scope
+      (CLM-006); its REQ-009 and VER-011 fix the set solvable at its base
+      commit by running each there, and run each again after the change.
   - from: DEL-01-03
     condition: >-
-      The build-order check, which honours a recorded departure until its
-      removal and, with the departure deleted from the record and nothing else
-      changed, fails the dependency it allowed (DEL-01-03 AC-004, AC-007). This
-      piece's AC-001 and VER-001 have the check pass with D-4 removed from the
-      record and fail on a planted dependency of case solving on a removed
-      module.
+      The check on departure records and their paths, which reads the record
+      itself: a change that removes a departure's record while a path it
+      names still exists fails, and so does a live record whose paths are
+      gone (DEL-01-03: REQ-009, AC-007, AC-010). This piece's AC-001 and
+      VER-001 have the check pass with D-4's paths gone and its record
+      removed together, and fail as the control on the same change with one
+      of those paths left in place.
   - from: DEL-02-01
     condition: >-
       The inventory of the captured requests, sorted into G1 to G4 and
       declaring none, with its counts set against section 11 and
-      `ReferenceClassification.csv` (DEL-02-01 OUT-001, AC-002, AC-005). The
+      `ReferenceClassification.csv` (DEL-02-01: OUT-001, AC-002, AC-005). The
       requests that declare none (1,171 requests, 1,440 cases, by section 11)
       are the population this piece sorts and solves (REQ-010; AC-004, AC-012,
       AC-013; VER-004), and the exact-route models of the evidence, fixed
@@ -53,42 +66,85 @@ needs:
     condition: >-
       The earlier version's recorded results for every recorded case of the
       bound set (G1 to G3), with the comparison that applies PRD/CON-01's test
-      to a later solve (DEL-02-01 OUT-002, OUT-005, AC-007, AC-011). This
+      to a later solve (DEL-02-01: OUT-002, REQ-008, AC-007, AC-011). This
       piece's REQ-008, AC-010 and VER-010 solve every recorded case through
       case solving as this piece leaves it and hold it to that comparison,
       releasing nothing.
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, and fails on a
+      perturbed value (DEL-02-01: REQ-014, AC-017, AC-018). This piece's
+      ontology names it as "agreement with expected values"; VER-011 runs
+      every package solvable at its base commit, and the requests that
+      declare none that it brings onto the exact route, through it (REQ-009;
+      AC-004, AC-006, AC-011, AC-013).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models with their
-      independent expected values in `product/reference/`, the translated
-      models of each solved package generated by DEL-02-01's translator, and
-      the package runner that runs each by its entry point (DEL-02-02 OUT-001
-      to OUT-003, AC-005, AC-007). This piece's REQ-009 and REQ-010 run every
-      package and benchmark solvable at its base commit, and the requests that
-      declare none that it brings onto the exact route, each by its entry point
-      through the solve entry (AC-004, AC-006, AC-011, AC-013; VER-011). Every
-      expected value of a solved result they give that bears on a requirement
-      here is held: a value met at the base commit and missed after fails, and
-      one missed at both is reported by name as an inherited miss; a request of
-      a kind DEL-03-13 takes is named with its kind and not counted as a
-      failure (REQ-009, AC-011, VER-011). Two carried entries are not held, and
-      are listed for the owner: `hydrostatic_test`'s
+      The carried reference packages and benchmarks moved into
+      `product/reference/` with their history, holding only what carries,
+      with no expected value or stated criterion edited, each generator
+      reproducing its values, the translated models of each solved package
+      generated by DEL-02-01's translator and the never-solved packages and
+      direct-kernel benchmarks keeping their own inputs (DEL-02-02: AC-001 to
+      AC-006). DEL-02-02 runs nothing against product parts. This piece's
+      REQ-009 and REQ-010 run every package and benchmark solvable at its base
+      commit, and the requests that declare none that it brings onto the
+      exact route, each by its entry point through the solve entry (AC-004,
+      AC-006, AC-011, AC-013; VER-011); a request of a kind DEL-03-13 takes is
+      named with its kind and not counted as a failure. Two carried entries
+      are not held, and are listed for the owner: `hydrostatic_test`'s
       REFUSE-TEST-ON-PRESSURE-FREE-ROUTE, an expected refusal on the route
       PRD/CON-01 and PRD/CON-10 take out, and `t4_i12`'s
       `U3-SYS-DEMO-CONNECTOR-001`,
       `refusal_variants.annotation_only_joint_on_exact_route`, an expected
       refusal, in a model with no pressure, of a family REQ-005 has the exact
-      route take there; every other entry
-      is held. This piece judges them by PRD/CON-02's rule; DEL-02-02's AC-007
-      compares "by its criterion, as its reference set states it", and does not
-      yet promise PRD/CON-02's rule.
+      route take there; every other entry is held (REQ-009).
+  - from: DEL-02-02
+    condition: >-
+      The named sets: each carried set whose stated criterion for solved
+      results is the certifying machinery's own bound, with the rows that
+      bound judged, the four known today (`kd5_nonlinear`,
+      `kd5_nonlinear_preload`, `w16_nonlinear_motion`,
+      `w16_nonlinear_motion_preload`) confirmed or a difference stated, and
+      each clause of another carried set that rests on that machinery
+      (DEL-02-02: REQ-012, AC-012). This piece holds the named sets by
+      PRD/CON-02's rule for solved results and lists for the owner, as not
+      held, a clause that rests on the excluded machinery and falls away
+      (REQ-009, AC-011, VER-011).
+  - from: DEL-02-03
+    when: At the base of this piece's change.
+    gating: false
+    condition: >-
+      DEL-02-03's packages of independent expected values for how supports
+      behave, every value of a solved result held by PRD/CON-02's rule
+      (DEL-02-03: REQ-008, AC-006, AC-010). Those present at this piece's base
+      commit are among the references VER-011 runs and holds after the change
+      (REQ-009, AC-011). It does not stop this piece starting; the packages on
+      `main` at the base are those AC-011 holds.
+  - from: DEL-02-04
+    when: At the base of this piece's change.
+    gating: false
+    condition: >-
+      DEL-02-04's reference sets of independent expected values for loads,
+      stresses and combinations, every value of a solved result held by
+      PRD/CON-02's rule, a set giving the place of a greatest stress stating
+      a criterion for it (DEL-02-04: REQ-011, AC-011, AC-012). Those present
+      at this piece's base commit are among the references VER-011 runs and
+      holds after the change, a place of greatest stress given without a
+      criterion reported as lacking it (REQ-009, AC-011). It does not stop
+      this piece starting; the sets on `main` at the base are those AC-011
+      holds.
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       The classification's `CON01` column, which gives package by package what
       refused each request that declares none on the exact route once the
-      missing pressure data was supplied (this scope's CLM-005). VER-004 sets
-      this piece's sort of those requests against those counts, and AC-012
-      names every difference.
+      missing pressure data was supplied (this scope's CLM-005), and its
+      `Reason` column, which says which clauses of a carried set rest on the
+      excluded machinery and fall away. VER-004 sets this piece's sort of
+      those requests against those counts, and AC-012 names every difference;
+      REQ-009 and VER-011 list the clauses that fall away as not held.
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The account's rows for the pressure-free route and the parts this piece
@@ -104,21 +160,6 @@ needs:
       state and on a load given as a range, and the criteria it keeps of a
       reference. AC-004, AC-006, AC-011 and AC-013 judge agreement by it; this
       scope copies none of its numbers.
-  - from: external:owner-decision
-    gating: false
-    condition: >-
-      The owner's decision, through Agent 0, whether a requirement asks the
-      exact route to take a geometry-only bend, an expansion joint in the
-      annotation-only mode or a component of another kind in a model under
-      pressure, so that PRD/CON-09 lifts the exact route's refusal of them
-      there (this scope's REQ-005). No source in its own words lifts those
-      refusals under pressure: the register, section 16 and SOW-190 speak of a
-      model with no pressure, and account row P-07b lifts a refusal only
-      "where a requirement asks for it". This piece does not lift them, and
-      the assertions of those refusals on models under pressure in the carried
-      tests stay as they are (REQ-007). It does not stop this piece starting.
-      What waits: P-07b's check of those refusals against PRD/CON-09 for a
-      model under pressure, which is not passed meanwhile.
   - from: unknown
     gating: false
     condition: >-
@@ -157,24 +198,29 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its expected
-      value under PRD/CON-02's rule (this scope's TBD-006). The accepted
-      decomposition gives it to no piece of work; it is settled when a
-      follow-up to the decomposition, which the owner approves, gives it to
-      one. It does not stop this piece starting. It stops VER-011's comparison
-      under the rule, and with it the agreement parts of AC-004, AC-006, AC-011
-      and AC-013, which are not passed until it is settled; PRD/CON-02 stands
-      as the criterion.
+      Removing, with the pressure-free route and ahead of the measurement
+      DEL-03-02 makes before any certifying machinery is taken out, the
+      held-status solve's standing (`core/product_physics/src/held_status.rs`
+      at `a47e75ffc9`, as moved), which computes a standing for a result and
+      so certifies results (this scope's TBD-008). DEL-03-02 comes after this
+      piece in case solving's order; the accepted decomposition does not say
+      whether this removal may come before that measurement and gives the
+      question to no piece, so it waits on the decomposition while this piece
+      carries `held_status.rs` in case solving. A follow-up to the
+      decomposition proposes, for the owner to approve and not in force, that
+      the removal does not wait on the measurement; the alternative is part of
+      the measurement moved ahead of this piece. It does not stop this piece
+      starting. It stops REQ-001 for `held_status.rs`, and with it AC-001's
+      search and line-origin check for that file and the removal of D-4's
+      record while one of its paths holds it; that part of AC-001 cannot be
+      examined and is not passed meanwhile.
   - from: unknown
     gating: false
     condition: >-
-      Whether an expected value of a solved result missed at the base commit
-      and still missed after the change, an inherited miss, stops this piece.
-      This scope's REQ-009 makes it "the open condition of TBD-005", the
-      measurement PRD/CON-02 requires before any of the machinery PRD/CON-03
-      excludes is taken out, which the accepted decomposition gives to no piece
-      of work, and whose list of what waits on it names this. It does not
-      stop this piece starting. Meanwhile each inherited miss
-      AC-011 and VER-011 report is reported by name, unmet, not excused and not
-      counted as this piece's regression, and whether it stops the piece is not
-      decided.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-007, under
+      REQ-009). The accepted decomposition gives this act to no piece of
+      work. It does not stop this piece starting. What waits on it: a miss
+      present and no larger at this piece's base and head, in AC-004, AC-006,
+      AC-011 and AC-013, which stops the piece and cannot be let stand until
+      the list exists.

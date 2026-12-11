@@ -7,13 +7,30 @@ needs:
   - from: DEL-03-01
     condition: >-
       IF-06, solving a case: the kept solver's case solving (MOD-07) moved
-      into the new structure, taking a model and a case and giving results,
-      an outcome and support states (section 14; `Deliverables.csv`,
-      DEL-03-01). The solve process (MOD-18) runs case solving in its own
-      process on the model at one revision, and the native session solves
-      the model it holds with no window process (this piece's REQ-007,
-      AC-001, AC-007, AC-011, AC-015). Written from the decomposition's
-      words; the provider's scope is not yet authored.
+      into the new structure, defining IF-06 as section 14 gives it, taking a
+      model and a case and giving results, an outcome and support states
+      (DEL-03-01: REQ-009; AC-002, the moved units building and their tests
+      running in `harness`; AC-003, every exact-route model giving the same
+      result bytes at the solve entry as at `a47e75ffc9`; AC-004, PRD/CON-01's
+      test holding on every recorded case solved through the moved runner).
+      The solve process (MOD-18) runs case solving in its own process on the
+      model at one revision, and the native session solves the model it holds
+      with no window process (this piece's REQ-007, AC-001, AC-007, AC-011,
+      AC-015).
+  - from: DEL-03-01
+    condition: >-
+      The runs of the carried reference packages and benchmarks against the
+      moved solver: every carried package and benchmark solvable at
+      `a47e75ffc9` run by its entry point against the moved parts and held to
+      PRD/CON-02's rule through DEL-02-01's one comparison (the reference's own
+      criterion where PRD/CON-02 keeps it), the set fixed before the move, and
+      each of the seven never-solved packages named with the piece that first
+      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece runs the same
+      packages and benchmarks at its base commit and at its head, each by its
+      own accepted entry point, through the solve process where it is solved
+      through the product and against the moved parts where a benchmark calls
+      them directly, the set fixed at the base commit (this piece's REQ-012,
+      AC-016, VER-016).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, defined once in MOD-02, with every record
@@ -27,17 +44,28 @@ needs:
       view record for record with the model read through IF-02's own reader,
       not through IF-22 (this piece's REQ-001, REQ-003, AC-001, AC-004,
       VER-001, VER-004).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin, and the assistant's mark on a value the
+      assistant entered, held with the value in the model's records, saved
+      with the model and kept through a write and a read back (DEL-05-01:
+      REQ-015, AC-019). The model AC-001 expects after each change holds each
+      value with the origin the change records for it, and VER-001 compares
+      each value's origin with the layer and author that made the change
+      (this piece's AC-001, VER-001).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied to the open model held
       natively with no model passed in the call, a batch applied whole or
-      not at all, and each change recording its author and the request it
-      was made for (DEL-05-02: AC-004, AC-005, AC-008, AC-011). Every edit
-      across IF-22 is such an operation, refused with nothing applied when
-      its expected revision is not current (single and batch), and a change
-      made in the assistant layer reaches the window's side with the author
-      and request MOD-09 records (this piece's REQ-001, REQ-002, AC-001,
-      AC-002, AC-005).
+      not at all, each change recording its author and the request it was
+      made for, and the origin recorded for each value being the one the
+      change actually gave it (DEL-05-02: AC-004, AC-005, AC-008, AC-011).
+      Every edit across IF-22 is such an operation, refused with nothing
+      applied when its expected revision is not current (single and batch),
+      a change made in the assistant layer reaches the window's side with the
+      author and request MOD-09 records, and each value's origin read from the
+      session after a change is the one that layer and author give it (this
+      piece's REQ-001, REQ-002, AC-001, AC-002, AC-005, VER-001).
   - from: DEL-05-02
     condition: >-
       IF-08's declaration of each operation, once, from which a caller is
@@ -69,61 +97,63 @@ needs:
     gating: false
     when: Once DEL-05-03 has landed, for the undo and redo of AC-001 and AC-006
     condition: >-
-      Undo and redo offered in the one capability list (IF-29), to the
-      assistant as to the person (`Deliverables.csv`, DEL-05-03; section 15,
-      Allocation, DEL-05-03: "MOD-19 adds (through IF-29)"; section 16,
-      DEL-05-03's check: "undo and redo offered in the one capability list and
-      used by the scripted client"). Undo and redo called through the list in
-      each layer act on the model the application core holds, each giving a
-      new revision number, and after one the result solved before it is not
-      presented as current, across IF-22 or in the assistant layer (this
-      piece's REQ-001, REQ-004, AC-001, AC-006, VER-001, VER-006). DEL-05-03's
-      scope was written before the decomposition's follow-up and still states
-      this addition as open (its TBD-001), so no criterion of it yet makes
-      this true; to be tested when that scope is reconciled. It does not stop
-      this piece starting; it stops the undo and redo of AC-001 and AC-006,
-      which are examined once DEL-05-03 has landed and not passed before
-      (CLM-003).
+      Undo and redo, an undo of one request's changes together among them,
+      each declared once on the one capability list (IF-29) for the window and
+      for the assistant, so that the window's commands and the assistant's
+      tools are served from that one declaration, the model after each call
+      being the one IF-09 gives for that act (DEL-05-03: REQ-008, AC-008).
+      Undo and redo called through the list in each layer act on the model the
+      application core holds, each giving a new revision number, and after one
+      the result solved before it is not presented as current, across IF-22
+      or in the assistant layer (this piece's REQ-001, REQ-004, AC-001,
+      AC-006, VER-001, VER-006). DEL-05-03 adds through IF-29, which this
+      piece defines, and lands after it, so DEL-05-03 also needs this piece
+      and the query reports the two as a cycle. It does not stop this piece
+      starting; it stops the undo and redo of AC-001 and AC-006, which are
+      examined once DEL-05-03 has landed and not passed before (CLM-003).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
       bound set (G1 to G3), the translator that turns each captured request
-      into a model in the rebuilt format, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, honours a named
-      release, and runs with no build of the earlier version present
-      (DEL-02-01: AC-007, AC-009, AC-011, AC-012, AC-013). This piece carries
-      that comparison through the solve process: each recorded case's
-      translated model put into a native session, solved through the solve
-      process with the release machinery out, and its results read as the
-      application core receives them (this piece's REQ-011, AC-012, AC-015,
-      VER-015).
+      into a model in the rebuilt format, and the one comparison applying
+      PRD/CON-01's test as `docs/PRD.md` states it to a later solve of every
+      recorded case it is given, which fails a solve in which a recorded case
+      no longer solves, a recorded value is missing, a support ends in another
+      state or a value lies beyond its allowance, honours a named release, and
+      runs with no build of the earlier version present (DEL-02-01: REQ-008,
+      AC-007, AC-009, AC-011, AC-012, AC-013). This piece carries that
+      comparison through the solve process: each recorded case's translated
+      model put into a native session, solved through the solve process with
+      the release machinery out, and its results read as the application core
+      receives them (this piece's REQ-011, AC-012, AC-015, VER-015).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps: a solved result
+      just outside its allowance, a missing result and a final combination of
+      support states no reading of the reference admits fail, the rule
+      replaces any tolerance a reference states for a solved result, a
+      quantity formed without a solve is held to its reference's own
+      criterion, and a run changes no reference file and no expected value
+      (DEL-02-01: REQ-014, AC-017, AC-018). This piece runs every carried
+      package and benchmark solvable at its base commit through it, at the
+      base commit and at the head, a value that agreed at the base and misses
+      at the head, or a miss larger at the head, failing, and a miss present
+      and no larger at both reported by name with both values (this piece's
+      REQ-012, CLM-006, AC-016, VER-016).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests,
-      the inputs of the never-solved packages and the direct-kernel benchmarks
-      kept as their own, and the package runner that runs each by its own
-      entry point against the solver's parts in the new structure and compares
-      it with its expected values (DEL-02-02: AC-005, AC-006, AC-007). The set
-      solvable at this piece's base commit, found by running them at that
-      commit, is fixed before the change, and after it each meets its expected
-      values, through the solve process where it is solved through the
-      product: each solved result by PRD/CON-02's rule as `docs/PRD.md` states
-      it, each quantity formed without a solve by the criterion its reference
-      states (that rule where it states none), with each reference's largest
-      use of the rule reported (this piece's REQ-012, AC-016, VER-016).
-      DEL-02-02's AC-007 still compares "by its criterion, as its reference
-      set states it", as written before PRD/CON-02 stated its rule, so no
-      criterion of DEL-02-02 yet makes the comparison by that rule true. The
-      final state of each support recorded at the base commit and compared at
-      the head, any difference listed and that reference not passed until this
-      scope's TBD-004 is settled and, where PRD/CON-02's comparison of states
-      then covers this removal, the owner has had it (this piece's REQ-012,
-      AC-016, VER-016), is read from this piece's own runs of these packages
-      and models; DEL-02-02 is relied on for the packages, models, expected
-      values and runner only.
+      The carried reference packages, benchmark crates and hand calculations
+      in `product/reference/`, moved with their history, with no expected value
+      and no stated criterion edited; each solved package's models those
+      DEL-02-01's translator generates from the requests captured for it; and
+      the inputs of the seven never-solved packages and the five
+      direct-kernel benchmarks kept as their own (DEL-02-02: AC-001, AC-003,
+      AC-005, AC-006). These are the packages and models, with their
+      expected values, that this piece runs at its base commit and at its head
+      (this piece's REQ-012, AC-016, VER-016). DEL-02-02 runs nothing: the runs
+      are DEL-03-01's and the comparison DEL-02-01's (the needs above).
   - from: unknown
     gating: false
     condition: >-
@@ -146,15 +176,16 @@ needs:
       Saying which piece of work moves the code of P-47's location that
       serves, and depends on, carried parts other pieces move in later
       phases (the files CLM-002 lists as serving a part another row names,
-      and the code of `lib.rs` for the CAEPIPE model file, autosave, saved
-      states and recorded solves), and the driver of the real window in that
-      location, and when. The accepted decomposition gives this act to no
-      piece of work and disagrees with itself on it (this scope's TBD-002;
-      DEL-01-04's TBD-002 states the driver's case). It does not stop this
-      piece starting. It stops the part of REQ-013 and REQ-014 that concerns
-      that code: AC-017 passes such a file only if moved with its history or
-      named as left in place for its row's piece, and AC-018 does not examine
-      where that code of `lib.rs` goes.
+      `native_smoke_inject.rs`, `native_smoke_reach_scan_tests.rs` and
+      `after_worker_perf_tests.rs` among them, and the code of `lib.rs` for
+      the CAEPIPE model file, autosave, saved states and recorded solves), and
+      when. The accepted decomposition gives this act to no piece of work and
+      disagrees with itself on it (this scope's TBD-002). The real-window
+      runner's hook, `native_smoke.rs`, is not part of it: it is this piece's
+      (REQ-017). It does not stop this piece starting. It stops the part of
+      REQ-013 and REQ-014 that concerns that code: AC-017 passes such a file
+      only if moved with its history or named as left in place for its row's
+      piece, and AC-018 does not examine where that code of `lib.rs` goes.
   - from: DEL-07-01
     gating: false
     when: Examining AC-006
@@ -179,14 +210,14 @@ needs:
       Saving the open model to a model file in a folder and under a name the
       person chooses, declared on the capability list for the person only
       and served as a window command (DEL-06-04: AC-001, AC-003, AC-008).
-      AC-014 and VER-014 require that, after a change saved with DEL-06-04's
-      save, closing the window or quitting proceeds without asking; that
-      clause cannot be examined until DEL-06-04's save has landed and is not
-      passed before. DEL-06-04 rests on this piece for the open model and the
-      capability list, and this piece rests on DEL-06-04 for the save in
-      AC-014's saved case, so the query reports the two as a cycle; this
-      piece is the one needed to start, and DEL-06-04 is needed only for that
-      clause.
+      This piece's AC-014 and VER-014 require that, after a change saved with
+      DEL-06-04's save, closing the window or quitting proceeds without
+      asking; that clause cannot be examined until DEL-06-04's save has
+      landed and is not passed before. DEL-06-04 rests on this piece for the
+      open model and the capability list, and this piece rests on DEL-06-04
+      for the save in that saved case, so the query reports the two as a
+      cycle; this piece is the one needed to start, and DEL-06-04 is needed
+      only for that clause.
   - from: unknown
     gating: false
     condition: >-
@@ -205,20 +236,10 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      The measurement PRD/CON-02 asks for before any of the machinery
-      PRD/CON-03 excludes is taken out ("every carried reference the solver
-      can then solve is measured against this rule with none of that machinery
-      supplying a value the solver gives"), with its reports and what it
-      brings to the owner, and the comparison of support states as each part
-      of that machinery is taken out. Whether the release machinery this piece
-      removes (X-07) is such machinery is open, and the accepted decomposition
-      gives that measurement and comparison to no piece of work; this piece
-      cannot make it as PRD/CON-02 states it, since at its phase-2 base the
-      certifying machinery is still in the solver (this scope's TBD-004). It
-      does not stop this piece starting. It stops AC-012, which is not passed
-      until it is settled, and REQ-008 with it; and AC-016's clause on a final
-      support state that differs between the base commit and the head, with
-      REQ-012's, which is not passed for that reference until it is settled
-      and, where the comparison of states covers this removal, the owner has
-      had it. AC-016 and VER-016's base run do not stand in for the
-      measurement.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-006, under
+      Agent 0's settlement recorded in CLM-006). The accepted decomposition
+      gives this act to no piece of work. It does not stop this piece
+      starting. It stops the part of AC-016 and VER-016 that lets a miss on
+      that list stand: until it is settled no list exists, and a miss present
+      and no larger at the base commit and at the head stops this piece.

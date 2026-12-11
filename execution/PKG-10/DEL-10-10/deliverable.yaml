@@ -48,22 +48,14 @@ needs:
       REQ-003, REQ-004, AC-001 to AC-004, VER-001, VER-002, VER-003).
   - from: DEL-05-01
     condition: >-
-      Each entered value's origin held with the value in the model's records
-      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
-      can carry its source and carries its origin"; section 15, MOD-02's
-      treatment; section 16, DEL-05-01's check: "Round trip of every record
-      kind, an entered value's origin and the assistant's mark included").
-      This scope counts it among what is not a value the person enters, and
-      AC-001, AC-002, VER-001 and VER-002 set apart, among the fields of each
-      new case and point-load record, its identity and the origin held with
-      each value, so the checks need the origin known as such in the records
-      (this piece's AC-001, AC-002, VER-001, VER-002). DEL-05-01's scope was
-      written before the decomposition's follow-up and still states as
-      undecided whether the origin is a field of the records (its REQ-002);
-      its AC-002, whose inventory of fields is built from section 15's MOD-02
-      list, which now names it, and its AC-003, every field of every record
-      kind round-tripping, are the nearest criteria; to be tested again when
-      that scope is reconciled.
+      Each entered value's origin, and the assistant's mark on a value the
+      assistant entered, held with the value in the model's records and saved
+      with the model, kept through a write and a read back (DEL-05-01:
+      REQ-015, AC-019). This scope counts it among what is not a value the
+      person enters, and AC-001, AC-002, VER-001 and VER-002 set apart, among
+      the fields of each new case and point-load record, its identity and the
+      origin held with each value, so the checks need the origin known as such
+      in the records (this piece's AC-001, AC-002, VER-001, VER-002).
   - from: DEL-10-09
     gating: false
     condition: >-
@@ -75,27 +67,38 @@ needs:
       checks VER-001 to VER-003 and VER-005.
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, on macOS, in the change check, reporting each step
-      run and passed, including the step files a piece adds in a folder of
-      its own, `steps/DEL-nn-nn/`, without that piece writing any other file
-      of the runner (DEL-01-04: REQ-002, AC-001, AC-002, AC-004). This piece's step
-      files, in its own folder `product/checks/real-window/steps/DEL-10-10/`,
-      are run by it (this piece's REQ-006, AC-007, VER-001 to VER-003,
-      VER-005).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step, a step whose expectation is not met failing the
+      run, and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-10/`, each naming the
+      requirements it shows, without this piece writing any other file of the
+      runner, in the product's window through the hook the native side
+      carries (DEL-10-01), on macOS in the change check (DEL-01-04: REQ-001,
+      AC-001; REQ-002, AC-002; REQ-004, AC-004). This piece's step files are
+      run by it in the change check, every step in them running and passing,
+      and each names, by its stable reference, the requirements of the PRD it
+      shows (this piece's REQ-006, AC-007, VER-001 to VER-003, VER-005).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's step files run in the product's window through it (this piece's
+      CLM-002, VER-001 to VER-003, VER-005).
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions, in the units part
-      (MOD-01): every quantity carries its unit, and SI and US customary units
-      are converted one to the other (section 13, MOD-01: "Carries a unit on
-      every quantity and converts between SI and US customary"; section 14,
-      IF-01, defined by DEL-03-01). In AC-001 the first case's force is typed
+      (MOD-01), moved into the new structure as one build unit and defined by
+      DEL-03-01 as section 14 gives it, every unit of the moved catalogue, SI
+      and US customary, converting to the same value after the move as before
+      (DEL-03-01: REQ-009, AC-002, AC-011). In AC-001 the first case's force is typed
       in pounds-force and its moment in kilonewton-metres, and the second
       case's force in newtons and its moment in newton-metres, and each
       component, read with the unit it is held in, must equal the number typed
       in the unit typed, or, where it is held in another unit, the number
       IF-01's conversions give for the typed quantity in that unit; VER-002
       compares by those conversions (this piece's REQ-003, AC-001, VER-002).
-      Written from the decomposition's words; provider's scope authored in the
-      next pull request.

@@ -57,13 +57,15 @@ needs:
     condition: >-
       The kept solver moved into the new structure, solving cases and
       forming combinations as the earlier version did (combination forming
-      sits in case solving until DEL-04-01, departure D-3), with the
-      command-line runner (`Deliverables.csv`, DEL-03-01). The view's results
-      checks draw solved models of two cases and an algebraic-sum combination
-      of them, and the thin path's cantilever (this piece's CLM-004, AC-005 to
-      AC-009, VER-006 to VER-010). It does not stop this piece starting; it
-      stops those checks. Written from the decomposition's words; the
-      provider's scope is not yet authored.
+      sits in case solving until DEL-04-01, departure D-3): every exact-route
+      model giving the same result bytes at the solve entry as at
+      `a47e75ffc9`, PRD/CON-01's test holding on every recorded case solved
+      through the moved runner, and no change to the moved code changing how
+      a number is computed (DEL-03-01: AC-003, AC-004, AC-007). The view's
+      results checks draw solved models of two cases and an algebraic-sum
+      combination of them, and the thin path's cantilever (this piece's
+      CLM-004, AC-005 to AC-009, VER-006 to VER-010). It does not stop this
+      piece starting; it stops those checks.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: the fitting and support kinds they define,
@@ -76,23 +78,14 @@ needs:
       (this piece's REQ-002, REQ-004, AC-002, AC-004, VER-002, VER-004).
   - from: DEL-05-01
     condition: >-
-      Each entered value's origin held with the value in the model's records
-      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
-      can carry its source and carries its origin"; section 15, MOD-02's
-      treatment; section 16, DEL-05-01's check: "Round trip of every record
-      kind, an entered value's origin and the assistant's mark included"). In
-      a drawn record every field other than its identity, labels, place,
-      joining and kind, and the origin held with each value a step entered,
-      must be empty or hold what a step entered, so the check needs the origin
-      known as such in the records (this piece's CLM-003, which gives
-      DEL-05-01 "the model records, with each entered value's origin held with
-      the value"; AC-002, VER-002). DEL-05-01's scope was written before the
-      decomposition's follow-up and still states as undecided whether the
-      origin is a field of the records (its REQ-002); its AC-002, whose
-      inventory of fields is built from section 15's MOD-02 list, which now
-      names it, and its AC-003, every field of every record kind
-      round-tripping, are the nearest criteria; to be tested again when that
-      scope is reconciled.
+      Each entered value's origin, and the assistant's mark on a value the
+      assistant entered, held with the value in the model's records and saved
+      with the model (DEL-05-01: REQ-015, AC-019). In a drawn record every
+      field other than its identity, labels, place, joining and kind, and the
+      origin held with each value a step entered, must be empty or hold what a
+      step entered, so the check needs the origin known as such in the records
+      (this piece's CLM-003, which gives DEL-05-01 "the model records, with
+      each entered value's origin held with the value"; AC-002, VER-002).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, holding the change kinds that add an
@@ -157,7 +150,8 @@ needs:
     condition: >-
       The assistant's tools at the tool endpoint (IF-25), served from the one
       capability list, which a scripted client calls with no harness and no
-      provider: a change is applied and the model then holds what was asked
+      provider: a change is applied and the model then holds what was asked,
+      DEL-11-01 pointing DEL-01-04's one scripted client at the tools
       (DEL-11-01: AC-001, AC-003, AC-009). VER-010 and VER-011 may make their
       changes to the open model through it (this piece's AC-009, AC-010,
       VER-010, VER-011). No check of this piece reads results or the model
@@ -166,19 +160,37 @@ needs:
       waits on DEL-11-01's TBD-003.
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, including the step files a
-      piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
-      piece writing any other file of the runner, and its scripted client,
-      through which VER-010 and VER-011 may make their changes (DEL-01-04:
-      REQ-002, AC-001, AC-002, AC-003, AC-004). This piece's step file, with
-      the models built for its checks and VER-009's hand calculation, is in
-      its own folder `product/checks/real-window/steps/DEL-10-03/` (this
-      piece's OUT-004), and every executable check of this scope is a step the
-      runner runs (VER-001 to VER-011); VER-001 and VER-002 read the model
-      from what the boundary from window to native side sends, and VER-009
-      reads the solved result from the result reader's array.
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-03/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01), and, through its one scripted client,
+      the assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
+      REQ-003, AC-003); and its report, which names every requirement of the
+      PRD with no step that exercises it, observes its outcome, has run and
+      passed in a real window and is shown to fail when that outcome is made
+      false (DEL-01-04: REQ-006, AC-007). This piece's step file, with the
+      models built for its checks and VER-009's hand calculation, is in that
+      folder (this piece's OUT-004); every executable check of this scope is a
+      step the runner runs (VER-001 to VER-011), VER-010 and VER-011 may make
+      their changes through the scripted client, and VER-016 runs this piece's
+      step files in the product's window through the runner (with made-false
+      controls) to verify that each step exercises and observes `SOW-019`,
+      `SOW-020` and `SOW-109` within DEL-01-04/REQ-006 and AC-007's current
+      whole-requirement contract (this piece's REQ-010, AC-015, VER-016).
+      Multi-piece partial-clause aggregation preventing premature clearance of
+      shared `PRD/REQ-006` or `PRD/REQ-041` waits on the `unknown` need below.
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's steps run in the product's window through it (this piece's
+      VER-001 to VER-011, VER-016).
   - from: DEL-01-03
     condition: >-
       The build-order check on the product's TypeScript build, which fails an
@@ -210,3 +222,19 @@ needs:
       It does not stop this piece starting. It stops whether REQ-001 and
       AC-001 require a drawn element to enter directly; VER-001 does not
       examine directness until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Multi-piece partial-clause aggregation of shared PRD requirements on
+      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
+      other requirement of `docs/PRD.md` §4 split across multiple UI
+      deliverables), so that one piece's steps alone cannot prematurely clear
+      a shared PRD requirement before complementary pieces' steps also pass
+      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
+      DEL-10-04/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
+      The accepted decomposition assigns this extension to no piece of work.
+      It does not stop this piece starting; AC-015 and VER-016 examine this
+      piece's own steps for `SOW-019`, `SOW-020` and `SOW-109` strictly
+      within what DEL-01-04/REQ-006 and AC-007 promise today, and preventing
+      premature whole-requirement clearance of shared `PRD/REQ-006` or
+      `PRD/REQ-041` waits on this open condition.
