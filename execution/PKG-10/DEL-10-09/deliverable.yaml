@@ -1,3 +1,169 @@
 id: DEL-10-09
 name: No second copy of the core in the window
-needs: []
+code_paths:
+  - product/app/**
+  - product/crates/operations/**
+  - product/checks/real-window/steps/DEL-10-09/**
+needs:
+  - from: DEL-10-01
+    condition: >-
+      The application core (MOD-19) as DEL-10-01 leaves it: the native side
+      holding the open model, the boundary IF-22 on which what the window
+      sends is checked before it is acted on, and the one capability list
+      IF-29 from which the window's commands are served, with MOD-19's build
+      unit at `product/app/` (DEL-10-01: AC-001, AC-003, AC-008, AC-019). This
+      piece is next in MOD-19's order (DEL-10-01 > DEL-10-09 > DEL-10-08 >
+      DEL-12-01) and changes MOD-19 to answer the window's six uses natively
+      (this piece's OUT-001, CLM-001).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, each capability declared once and
+      served to the window, a capability not on the list not callable, and a
+      call whose arguments do not meet its declaration refused before it is
+      acted on (DEL-10-01: AC-003, AC-008). The window obtains each of the six
+      uses through a capability declared once on that list, and input a use
+      cannot take is refused with no answer given (this piece's REQ-001,
+      AC-001, VER-002).
+  - from: DEL-05-03
+    condition: >-
+      Operations and history (MOD-09) as DEL-05-03 leaves it: the change
+      history held in MOD-09 on the native side (DEL-05-03: AC-005). This
+      piece is next in MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 >
+      DEL-06-03) and removes MOD-09's browser build, changing its files in
+      place so that their history still reaches `a47e75ffc9` (this piece's
+      REQ-007, AC-007, VER-008, VER-009).
+  - from: DEL-05-02
+    condition: >-
+      The operation engine moved into MOD-09 at `product/crates/operations/`,
+      each file of `core/model_operations/operation_applier/` at `a47e75ffc9`
+      moved with its history or left unchanged, with library apply present
+      only as departure D-7 (DEL-05-02: AC-009, AC-010). This scope's REQ-006
+      locates in that engine the code of two answers: the number display
+      (`display_number_text`) and the derived shear modulus
+      (`derived_shear_modulus_pa`, in `library_apply.rs`). Each of those
+      native answers is computed by that moved code and by nothing else in the
+      product (this piece's REQ-006, AC-003, AC-006, VER-004, VER-007).
+  - from: DEL-05-01
+    condition: >-
+      Canonical JSON and hashing (account row P-24, adapted by DEL-05-01,
+      its second hashing form for state records leaving with the store), in
+      the new structure with its history reaching its location at
+      `a47e75ffc9` (DEL-05-01: CLM-002, AC-011).
+      The model hash the window asks for is computed natively by that moved
+      code and by nothing else in the product (this piece's REQ-006, AC-003,
+      AC-006, VER-007).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator, the earlier operation engine's document
+      validator (`document_validator::validation_report`,
+      `document_validator.rs:230` at `a47e75ffc9`), placed by DEL-05-01 in the
+      model's records (MOD-02), every opening and every change calling it
+      (`Deliverables.csv`, DEL-05-01; section 15, Allocation, DEL-05-01:
+      "defines IF-02 (with the records' validator, moved from the operation
+      engine)"; section 13, MOD-02 built from "P-22 (its document validator)";
+      section 16, DEL-05-01's check: "the records' validator refuses a
+      malformed document on opening and a change whose result it finds
+      malformed"). The document check the window asks for is computed natively
+      by that moved code and by nothing else in the product (this piece's
+      CLM-004, REQ-006, AC-004, AC-006, VER-005, VER-007). DEL-05-01's scope
+      was written before the decomposition's follow-up and names no criterion
+      for the validator; to be tested when that scope is reconciled.
+  - from: DEL-03-01
+    condition: >-
+      Case solving moved into the new structure with its history, unchanged,
+      with the condition preview's code (`operating_conditions.rs`,
+      `preview_operating_conditions`) in it (`Deliverables.csv`, DEL-03-01;
+      this scope's CLM-004). The condition preview the window asks for is
+      computed natively by that moved code (this piece's REQ-006, AC-004,
+      AC-006, VER-005, VER-007). Written from the decomposition's words; the
+      provider's scope is not yet authored.
+  - from: DEL-10-06
+    gating: false
+    condition: >-
+      The window shell (MOD-25), written again, arranging the window and
+      making the solve reachable through the shell's command (DEL-10-06:
+      AC-001, AC-005). The real-window step of AC-010 starts the window and
+      reads the cantilever's results in it (this piece's REQ-010, AC-010,
+      VER-012). It does not stop this piece starting; it stops AC-010.
+  - from: DEL-07-01
+    gating: false
+    condition: >-
+      The carried results table in the real window, each number shown with
+      its column's label and unit, and the native results reader serving
+      pages that name the solve they come from, each kind declared with its
+      unit (DEL-07-01: AC-005, AC-007, AC-013). The step of AC-010 compares the
+      cantilever's tip deflection and anchor's force and moment, as the
+      window shows them, with the value the native results reader gives and
+      the label and unit the native side declares (this piece's REQ-010,
+      AC-010, VER-012). It does not stop this piece starting; it stops
+      AC-010.
+  - from: DEL-01-04
+    gating: false
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, including the step files
+      a piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
+      piece writing any other file of the runner (DEL-01-04: REQ-002,
+      AC-001, AC-002, AC-004). This piece's real-window step, in its own folder
+      `product/checks/real-window/steps/DEL-10-09/` (OUT-004), is run by it
+      (this piece's AC-010, VER-012). It does not stop this piece starting; it stops AC-010.
+  - from: DEL-01-01
+    condition: >-
+      The hosted check `harness`, building every build unit of the new
+      structure and running each unit's tests on every change, a job it
+      waits on failing it when that job fails (DEL-01-01: AC-002, AC-006,
+      AC-007). The check that no code of the product's native parts, and none of the
+      code of the earlier version's browser builds, is built for the
+      browser, and that the window loads no browser copy of the core, runs
+      in `harness` on every change (this piece's OUT-004, REQ-009, AC-008,
+      VER-010).
+  - from: external:swbpipe-at-a47e75ffc9
+    condition: >-
+      This repository at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`
+      (`a47e75ffc9`), where the earlier version still builds and its browser
+      copy of the core is built by the commands it used
+      (`npm run build:wasm --workspace apps/desktop`), and where its
+      answers are captured (section 19, OI-10). The capture is made there,
+      from the browser copy itself, on every JSON file at the evidence
+      locations and on the further inputs VER-004 and VER-005 name there
+      (`fixtures/canonical_hash/cases.json`,
+      `fixtures/operating_conditions/preview_parity.json`,
+      `fixtures/model_operations/condition_set_contract_corpus.json`), and
+      can be made again there by the recorded means (this piece's REQ-002,
+      AC-002, VER-003 to VER-005).
+  - from: unknown
+    gating: false
+    condition: >-
+      Saying which result-reader answers the native side gives, and so what
+      "the same answer" is for them. Section 11, section 16 and
+      `Deliverables.csv` require each answer the browser copy gave, the
+      result readers' among them, while rows P-35a and P-37d and departure
+      D-7 say the modules computing them go; the accepted decomposition
+      contradicts itself (this scope's TBD-001). It does not stop this piece
+      starting. It stops REQ-005, AC-005 and VER-006, which cannot be
+      examined and are not passed meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      Giving one piece of work, at one time, the removal of the self-weight
+      plan's browser build from the new structure. Row X-06 gives it to this
+      piece, while section 15 gives this piece no landing in the loads
+      (MOD-05), where the plan belongs, and the account moves the plan into
+      the loads at DEL-03-07 in phase 4 (this scope's TBD-002). It does not
+      stop this piece starting. It stops REQ-008, AC-009 and VER-011; AC-008
+      holds for every other build unit meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      A way to take the thin path's cantilever into the window for this
+      piece's real-window step: opening it from a model file (DEL-06-04), or
+      entering it in the layout table with its load case and point load
+      (DEL-10-02 and DEL-10-10). This scope's list of what the sources do not
+      settle states that they order this piece only after DEL-05-02 and before
+      the thin path is run in the window, and do not say which way the
+      cantilever is taken in; AC-010's row of the matrix says the step cannot
+      be run until the window can take the cantilever in by one of those ways.
+      It does not stop this piece starting. It stops AC-010 and VER-012, which
+      cannot be run, and are not passed, until one of those ways has landed
+      with the shell (DEL-10-06) and the results table (DEL-07-01).

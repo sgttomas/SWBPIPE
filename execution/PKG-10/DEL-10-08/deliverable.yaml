@@ -1,3 +1,198 @@
 id: DEL-10-08
 name: The window works from the native side
-needs: []
+code_paths:
+  - product/app/**
+  - product/window/tables/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-08/**
+needs:
+  - from: DEL-10-09
+    condition: >-
+      The application core (MOD-19) as DEL-10-09 leaves it: the window's
+      model hash, document check, number display, derived shear modulus,
+      condition preview and result readers answered by the native side
+      through capabilities on IF-29, with no browser build in the new
+      structure and the window starting with none built (DEL-10-09: AC-001,
+      AC-007, AC-008, AC-010). This piece is next in MOD-19's order
+      (DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01) and changes MOD-19 as
+      the window's move to the native side's view needs (this piece's REQ-002,
+      OUT-002).
+  - from: DEL-10-04
+    condition: >-
+      The window shell (MOD-25) as DEL-10-04 leaves it: holding the one
+      selection with P-52's files at `product/window/shell/`, giving it to
+      the 3D view and the tables, and holding the table that lists the model
+      by kind, with no import from MOD-23 or MOD-24 into MOD-25 (DEL-10-04:
+      AC-001, AC-002, AC-003, AC-009). This piece is next in MOD-25's order
+      (DEL-10-06 > DEL-10-04 > DEL-10-08) and changes MOD-25 so that no window
+      file holds a model of its own (this piece's REQ-002, AC-002, AC-010).
+  - from: DEL-10-01
+    condition: >-
+      IF-22 and IF-29 as DEL-10-01 defines them: a read-only view of the
+      model sent for each revision, each edit an operation sent with the
+      revision it expects and refused with nothing applied when that revision
+      is not current or the arguments do not meet the declaration, and the
+      window's commands served from the one capability list (DEL-10-01:
+      AC-002, AC-003, AC-004, AC-008). Every surface this piece carries reads
+      that view and commits through those capabilities, and after a refused
+      edit shows the native side's values at the current revision (this
+      piece's REQ-001, REQ-002, REQ-004, AC-001, AC-002, VER-001, VER-002).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, applied directly to the open model
+      held natively with nothing asking for an acceptance, a batch applied
+      whole, and an operation able to be checked without being applied
+      (DEL-05-02: AC-004, AC-008, AC-011). Each surface's commit is such an
+      operation, and a form's preview before a reconnect or a bend insertion
+      checks the change without applying it (this piece's REQ-004, REQ-006,
+      AC-004, AC-006, VER-005, VER-008).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history held in MOD-09 on the native side, in which
+      every operation kind is undone and redone and a change of many things
+      is one step (DEL-05-03: AC-001, AC-003, AC-005). Each commit from a
+      surface this piece carries gains one step there, undone and redone
+      through IF-09 (this piece's REQ-004, AC-004, VER-005).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo offered in the one capability list (IF-29), to the person
+      as to the assistant (`Deliverables.csv`, DEL-05-03; section 15,
+      Allocation, DEL-05-03: "MOD-19 adds (through IF-29)"; section 16,
+      DEL-05-03's check: "undo and redo offered in the one capability list and
+      used by the scripted client"). The window's undo and redo commands are
+      served from that list, and from the window the person undoes and redoes,
+      each as one step, a change made through a surface this piece carries and
+      one the assistant made through the tool path (this piece's CLM-001,
+      CLM-003, REQ-005, AC-005, VER-007). DEL-05-03's scope was written before
+      the decomposition's follow-up and still states this addition as open
+      (its TBD-001), so no criterion of it yet makes this true; to be tested
+      when that scope is reconciled.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell, and every panel the window presents other than the 3D
+      view and the layout table is one added through it (section 14;
+      DEL-10-06: AC-002, AC-003). The engineering table's, model tree's,
+      inspector's and forms' panels this piece carries reach the window
+      through it, as this scope's CLM-001 says it uses IF-28 (this piece's
+      OUT-001).
+  - from: DEL-10-02
+    condition: >-
+      The layout table (MOD-24) as DEL-10-02 adds it at
+      `product/window/tables/`, its rows entering the model directly and the
+      model it shows read from the native side (DEL-10-02: AC-001, AC-011,
+      AC-015). This piece changes MOD-24, and its checks show changed values,
+      send a refused edit and enter a model through the layout table (this
+      piece's REQ-001, REQ-002, AC-001, AC-002, AC-003, VER-001, VER-002,
+      VER-004).
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, reading pages that name
+      the solve and model state they come from (DEL-07-01: AC-005, AC-009,
+      AC-013). In the walkthrough of AC-003, the results read in the results
+      table are compared with those of the solve of the revision entered
+      (this piece's REQ-003, AC-003, VER-004).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint a scripted client calls, offering the
+      assistant's tools from the one capability list, each change made
+      through it applied directly, in the model as soon as the call returns,
+      and recorded as the assistant's for its request (DEL-11-01: AC-001,
+      AC-003, AC-004, AC-009). The scripted client, as the assistant, makes
+      the rounds of changes outside the window that every surface must then
+      show (this piece's AC-001, VER-001), and the assistant's change undone
+      from the window (AC-005, VER-007).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, including the step files a piece adds in a folder
+      of its own, `steps/DEL-nn-nn/`, without that piece writing any other
+      file of the runner, and its scripted client, which calls SWBPIPE's
+      tools with no harness and no provider key (DEL-01-04: REQ-002, AC-001
+      to AC-004). This piece's step files, in its own
+      folder `product/checks/real-window/steps/DEL-10-08/` (OUT-004, AC-013),
+      are run by it (VER-001, VER-002, VER-004, VER-005, VER-007, VER-008, VER-010, VER-011).
+  - from: DEL-02-01
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, and runs with no
+      build of the earlier version present (DEL-02-01: AC-007, AC-009,
+      AC-011, AC-013). Every recorded case the work can affect is run through
+      the changed path and held to that comparison (this piece's REQ-011,
+      AC-012, VER-014).
+  - from: DEL-02-02
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`, with the package runner that runs each by its own
+      entry point and compares it with its expected values (DEL-02-02: AC-005,
+      AC-006, AC-007). The carried expected values runnable when the work
+      lands still agree with their solved results by PRD/CON-02's rule as
+      `docs/PRD.md` states it, the set fixed before the change (this piece's
+      REQ-011, AC-012, VER-014). DEL-02-02's AC-007 still compares "by its
+      criterion, as its reference set states it", as written before PRD/CON-02
+      stated its rule, so no criterion of DEL-02-02 yet makes the comparison
+      by that rule true.
+  - from: unknown
+    gating: false
+    condition: >-
+      Saying which piece moves to direct application the callers of the
+      queue that lie in parts other pieces carry (`features/viewport/`,
+      `features/library/`, `features/hanger-selection/`,
+      `features/hanger-sizing/` at `a47e75ffc9`), and runs each one's
+      real-window step before the queue screens are left. Section 11 and row
+      X-09 give "the window's callers" to this piece; rows P-48, P-34c, P-34d
+      and P-55 and the phases give those parts to others; the accepted
+      decomposition disagrees with itself (this scope's TBD-002). It does not
+      stop this piece starting. It stops REQ-008, AC-008 and VER-010, which
+      cannot be examined and are not passed meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      Dividing nine of P-54's sixteen folders of model entry forms
+      (`load-cases/`, `condition-sets/`, `pressure-authoring/`,
+      `support-configuration/`, `boundary-authoring/`,
+      `self-weight-authoring/`, `wind-exposure/`, `material-temperature/` and
+      `bulk-change/`) between this piece and DEL-10-05, and saying which of
+      the two adapts two controls in folders that are otherwise this piece's,
+      which enter a load PRD/REQ-010 names: the choice to include pressure
+      elongation for chosen cases (`model-settings/`) and a component's weight
+      with its centre of gravity (`component-creation/`). The account gives
+      P-54 to both pieces and divides nothing, and the accepted decomposition
+      gives the division to no piece of work (this scope's TBD-003;
+      DEL-10-05's CLM-001 says the same). It does not stop this piece
+      starting. It stops AC-010, and the forms among the members of AC-001,
+      AC-004 and AC-009, for those of the nine the pull request does not name
+      this piece's; and AC-004 for either of the two controls this piece does
+      not adapt, which is reported as not settled and not passed whatever the
+      pull request names, since which piece adapts each control is not the
+      pull request's to say (VER-005); the files holding the two controls are
+      carried by this piece either way, and P-54 as a whole is not passed by
+      this piece meanwhile.
+  - from: DEL-10-01
+    condition: >-
+      A solve's progress and its outcome reaching the window across IF-22,
+      each naming the revision solved, and a result solved at an earlier
+      revision never presented as current (DEL-10-01: AC-005, AC-006). In
+      the real window a model entered through the layout table and the
+      surfaces this piece carries is solved and read, and the check compares
+      the revision the solve names with the revision holding every entered
+      value, so that a solve of another revision fails (this piece's REQ-003,
+      AC-003, VER-004).
+  - from: DEL-10-06
+    condition: >-
+      The shell's command for a solve: in the real window, with a solvable
+      model open, the person requests a solve through it without first
+      opening any panel, and the native side solves its current revision,
+      the one the window shows, including after a change made since the
+      model was opened (DEL-10-06: AC-005). In the real window the model entered through the layout table and
+      this piece's surfaces is solved and read (this piece's REQ-003,
+      AC-003, VER-004); this scope's trace for AC-003 names DEL-10-06 as
+      where the solve panels come from.

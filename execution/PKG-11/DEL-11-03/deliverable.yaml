@@ -1,3 +1,271 @@
 id: DEL-11-03
 name: Three harnesses through the Chirality Engine
-needs: []
+code_paths:
+  - product/crates/assistant-host/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-11-03/**
+needs:
+  - from: DEL-11-01
+    condition: >-
+      The pinned revision of the Chirality Engine (MOD-20, IF-24) as DEL-11-01
+      leaves it: one revision, a full commit named in its pull request, newer
+      than the earlier version's (DEL-11-01: AC-010). This piece changes it
+      after, to a revision at which the Engine has a contained session for
+      each of the three harnesses (section 15, "MOD-20 order: DEL-11-01 >
+      DEL-11-03"; this piece's REQ-007, AC-013, VER-013).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint, offering every capability the assistant may
+      use, and the scripted client of DEL-11-01's check calling every tool
+      through the Engine's tool path with no harness and no provider, a change
+      applied and the model then holding what was asked (DEL-11-01: AC-001,
+      AC-003, AC-009). A harness's tool call must reach this endpoint through
+      the Engine's tool path, and each harness's offer and answers are
+      compared in full with the endpoint's tools and the scripted client's
+      answers to the same calls on the same model (this piece's REQ-005,
+      AC-003, AC-007, VER-003, VER-007). If DEL-11-01 took the fallback of
+      section 16 (UB-03), its client called the endpoint directly and the
+      Engine's path is first shown here (this piece's REQ-005). The part of
+      AC-007 and VER-007 in which the assistant on each harness reads the
+      model through a tool waits on DEL-11-01's TBD-003 (putting reading the
+      model on the capability list, which the accepted decomposition gives to
+      no piece of work; DEL-10-01's TBD-003 states the same act): until it is
+      settled the endpoint serves no reading of the model, and that part is
+      reported unexamined and not passed, while every tool the endpoint serves
+      meanwhile is examined now.
+  - from: DEL-11-01
+    condition: >-
+      Each file act refused to the assistant through the tools, with no file
+      made, opened, changed or removed, and what a written file would hold
+      prepared through the tools instead (DEL-11-01: AC-006). With each
+      harness, asking the assistant to open, import, save, export, print or
+      delete a file touches no file of the person's, and the content of the
+      save and the export is prepared (this piece's REQ-006, AC-010, VER-010).
+  - from: DEL-11-01
+    condition: >-
+      Every value read through the tools comes with each name that applies to
+      the record read, each the one the person gave: for a result, its case or
+      combination and the member, node or support it is given at; with its
+      quantity, and with a unit that the value is in, the person's unit with
+      the value the person reads or another unit with the value SWBPIPE holds
+      in it (DEL-11-01: AC-008). With each harness and a real provider, the
+      assistant's explanation of a solved model's results names the cases,
+      members and values by the names and labels the person gave (this piece's
+      REQ-006, AC-012, VER-012). For values of the model read as such,
+      DEL-11-01's AC-008 waits on its TBD-003; values of results, which AC-012
+      explains, do not wait.
+  - from: DEL-11-02
+    condition: >-
+      IF-27, one sandbox profile for each harness, set by SWBPIPE and handed
+      to the Engine's launch wrapper, under which a stand-in process has no
+      network but the relay, no file access outside its own program, the
+      operating system's libraries and the session's private directory, and
+      no shell (DEL-11-02: AC-007, AC-008, AC-009, AC-010). Each harness's tool
+      call comes from a process confined as its profile says, and each
+      harness is held to it in VER-009 (this piece's AC-003, AC-009, VER-003,
+      VER-009). Section 15 has DEL-11-02 add MOD-22 and this piece change it,
+      with no order between them; these criteria can be examined only once
+      DEL-11-02's profiles exist (this piece's CLM-002). DEL-11-02's profiles
+      for Claude Code and Antigravity are themselves held by OI-07.
+  - from: DEL-11-02
+    condition: >-
+      IF-26, the connection to the provider: the key held in the keychain,
+      added by the relay to a harness's requests and never reaching the
+      harness, and nothing sent but to the chosen provider (DEL-11-02: AC-001,
+      AC-002, AC-003). Each harness reaches the stand-in provider, and a real
+      provider, only through it, and the key is searched for in the harness
+      (this piece's AC-009, AC-011, VER-009, VER-011). The real provider of
+      AC-011 is one on the chosen harness's provider list, which holds every
+      provider the harness supports and no other, configured at MOD-22's
+      provider settings (DEL-11-02: REQ-005, AC-005). While any pair of a
+      harness and a provider on its list cannot be used through the relay
+      (UB-09), DEL-11-02's AC-003 and AC-005 are not passed, so for such a
+      pair no criterion of DEL-11-02 makes the key added by the provider
+      connection true; AC-011 for that harness is then unmet and goes to the
+      owner (this piece's REQ-006). It can be examined only once DEL-11-02's
+      connection exists (this piece's CLM-002).
+  - from: DEL-10-06
+    condition: >-
+      IF-28, the shell's extension point for adding a panel: a panel in files
+      of its own is added by a change that adds files and modifies none, and
+      is shown and opened through the shell (DEL-10-06: AC-002). The choice of
+      harness, which are present, the providers each supports and the offer
+      of the Engine's installation and update are added through it in the
+      conversation panel (this piece's OUT-001, REQ-008, AC-014, VER-014).
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the boundary between window and native side, carrying the
+      assistant's session and changes: a change made in the assistant layer
+      reaches the window with the assistant as its author and its request,
+      and the assistant host's session reaches it as its start and its ending
+      with a reason (DEL-10-01: AC-005). With each harness, a change made
+      through the harness is shown in the window as it is made, and the
+      person is told why a session ended (this piece's CLM-001; AC-007,
+      AC-008, VER-007, VER-008).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: a change by the assistant applies
+      directly with no acceptance asked and records its author and request
+      (DEL-05-02: AC-004, AC-005). With each harness, a change is applied
+      without waiting for approval and recorded as the assistant's for its
+      request (this piece's AC-007, VER-007).
+  - from: DEL-05-01
+    condition: >-
+      The assistant's mark on a value it entered, held with the value in the
+      model's records until the person changes or confirms it
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "a value the
+      assistant entered carries the assistant's mark until the person changes
+      or confirms it"; section 15, MOD-02's treatment, "held with the value
+      and saved with the model"; section 16, DEL-05-01's check: "Round trip of
+      every record kind, an entered value's origin and the assistant's mark
+      included"); this scope's CLM-004 gives it to DEL-05-01. With each
+      harness, a value the assistant entered is marked as entered by the
+      assistant (this piece's AC-007, VER-007). DEL-05-01's scope was written
+      before the decomposition's follow-up and still states as undecided
+      whether the mark is a field of the records (its REQ-002); its AC-002,
+      whose inventory of fields is built from section 15's MOD-02 list, which
+      now names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history: one of the assistant's changes undone on its
+      own, and a request's changes undone together by one act (DEL-05-03:
+      AC-001, AC-004). With each harness, a change made through the harness is
+      undone singly and as the whole of its request, and after a session ends
+      each whole change can be undone (this piece's AC-007, AC-008, VER-007,
+      VER-008).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built, reads what the window shows with its label, and acts on the window's controls as the person, running the step files
+      a piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
+      piece writing any other file of the runner, and its scripted client,
+      which makes a tool call with no harness present and no provider key
+      given and reports the result the tool returned (DEL-01-04: REQ-002,
+      REQ-003, AC-001 to AC-004). This piece's step files are in its own folder
+      `product/checks/real-window/steps/DEL-11-03/` (AC-014, VER-014);
+      VER-001, VER-002 and VER-005 drive the real window through it, and
+      VER-007 and VER-008 read what the window shows (this piece's "How the
+      criteria are examined"); and VER-007 compares each call made through
+      each harness, byte for byte, with the same call made on the same model
+      by the scripted client, run by the check itself (this piece's AC-007,
+      VER-007).
+  - from: DEL-02-05
+    condition: >-
+      The committed 1,000-node rack, read through the product's own reading
+      of the model records and solved by case solving (DEL-02-05: AC-001,
+      AC-004). VER-007 calls every tool on a model that includes it solved,
+      to find the longest answer a tool gives (this piece's AC-007).
+  - from: DEL-06-01
+    condition: >-
+      The project file and the person's save: after the scripted client
+      changes the model, with no save by the person, the project file is
+      unchanged byte for byte, and after the person saves, the reopened
+      project holds what was done (DEL-06-01: AC-001, AC-012). With each
+      harness, what the assistant changed reaches the project file on disk
+      only when the person saves it (this piece's AC-010, VER-010).
+  - from: external:chirality-engine
+    condition: >-
+      The external hold on the Chirality Engine (decomposition section 19,
+      OI-07), accepted by the owner: the Engine has a contained session (a
+      harness run inside limits for one host) for Codex only, Claude Code's
+      and Antigravity's are not built, and its port of the Codex session is
+      not merged; "DEL-11-03, and the per-harness limits of DEL-11-02, are
+      held until the Engine has them". This
+      piece needs a revision of the Engine at which it has a contained
+      session for each of Codex, Claude Code and Antigravity, to pin (this
+      piece's CLM-002, REQ-005, REQ-007, AC-003, AC-013, VER-003, VER-013) and
+      to run every per-harness criterion on. Placing or lifting the hold is
+      the owner's.
+  - from: external:chirality-engine
+    condition: >-
+      NI-09, the Chirality Engine at the pinned revision: its installation,
+      update and launch of each harness, its report of whether an update is
+      due, and its tool path, which SWBPIPE calls and does not rebuild
+      (PRD/CON-06). The window offers the Engine's installation and update,
+      the checks arrange each harness with the Engine's installation, and a
+      harness's tool calls reach SWBPIPE through the Engine's tool path (this
+      piece's REQ-004, REQ-005, AC-001, AC-005, AC-006, VER-001, VER-005,
+      VER-006). Where no harness version with an update due can be arranged
+      with the pinned Engine, that part of VER-005 is reported unexamined and
+      not passed.
+  - from: external:harness-supplier-documentation
+    condition: >-
+      Each harness supplier's documentation (Codex, Claude Code, Antigravity),
+      for the harness version the pinned Engine revision installs: the model
+      providers the harness supports, which it accepts at a loopback address
+      (UB-09, decomposition section 18), and any limit it states on a tool's
+      output. The reviewer reads the providers shown for each harness against
+      it, and VER-007's long answer is chosen from the stated limit (this
+      piece's REQ-003, AC-004, AC-007, VER-004, VER-007).
+  - from: external:provider-key
+    gating: false
+    condition: >-
+      A key, the owner's, for a real model provider each harness supports,
+      placed in the keychain by the owner and never written into the
+      repository, a pull request or a check's output (credentials are the
+      owner's, `AGENTS.md`). It does not stop this piece starting; it stops
+      AC-011 and AC-012, which run each harness against a real provider. That
+      each harness works so with no sign-in of its own is untried (UB-01); if
+      it does not for a harness, the criterion is unmet for it and goes to the
+      owner as pull request 723 says (this piece's REQ-006, CLM-006, AC-011,
+      AC-012, VER-011, VER-012).
+  - from: unknown
+    gating: false
+    condition: >-
+      Moving call admission and stop handling into the tools. Account row
+      P-61 says "call admission and stop handling move to the tools" and names
+      this piece, while section 15 gives this piece no landing in MOD-21, the
+      tools; the accepted decomposition gives this act to no piece that lands
+      there (this scope's TBD-001; DEL-11-01's TBD-002 and DEL-11-04's TBD-002
+      state the same). It does not stop this piece starting. It stops the
+      Stop part of AC-008: VER-008's Stop runs are reported unexamined and
+      AC-008 is not passed until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting this piece's window acts on the one capability list (IF-29), or
+      saying they are not capabilities: choosing and changing the harness,
+      reading which harnesses are present and the providers each supports,
+      and running the Engine's installation and update on the person's act.
+      Section 15 gives no piece an addition through IF-29 for them (this
+      scope's TBD-003). It does not stop this piece starting. It stops AC-001,
+      AC-002, AC-004 and the window part of AC-005, with VER-001, VER-002,
+      VER-004 and VER-005, which cannot be examined and are not passed until
+      it is settled. VER-003 and VER-008 also have the person send a request
+      from the window, an act DEL-11-04's scope states as given to no piece
+      (DEL-11-04's TBD-005); that part of them waits on that entry.
+  - from: DEL-11-04
+    gating: false
+    when: Examining AC-007 and AC-008
+    condition: >-
+      The conversation panel: each of the assistant's changes shown in the
+      panel as it is made, before the assistant's next call, named by its
+      labels, marked as the assistant's and with its request; a value the
+      assistant entered shown as entered by it; the person stopping the
+      assistant from the panel, the changes completed before Stop standing
+      and shown; and, when a session ends, the panel telling the person why
+      in words of that reason's own (DEL-11-04: AC-002, AC-003, AC-005,
+      AC-006, AC-007, AC-011). With each harness, AC-007 and VER-007 require
+      a change made through the harness to be shown in the window as made
+      and marked as entered by the assistant, and AC-008 and VER-008 require
+      the person to stop the assistant, the completed changes standing and
+      shown, and the window to tell the person in words why the session
+      ended. DEL-11-04's AC-005 (Stop) waits on its own TBD-002 and TBD-005,
+      and this piece's Stop runs wait on this scope's TBD-001. DEL-11-04
+      rests on this piece for a harness running in SWBPIPE, and this piece
+      rests on DEL-11-04 for the panel these criteria read, so the query
+      reports the two as a cycle; neither stops the other starting.
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, showing each number of a
+      solve with its column's label and unit, its pages naming the solve and
+      model state they come from and identifying each number by its case or
+      combination, kind and place (DEL-07-01: AC-005, AC-009, AC-013).
+      VER-012's reviewer reads the assistant's explanation of a solved model
+      of at least two cases against SWBPIPE's results tables for the same
+      solve, and AC-012 passes only if each value the explanation names is
+      the one the tables give for that case and place (this piece's AC-012,
+      VER-012).

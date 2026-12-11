@@ -1,3 +1,414 @@
 id: DEL-12-02
 name: User guide
-needs: []
+code_paths:
+  - product/docs/user-guide/**
+needs:
+  - from: DEL-10-02
+    condition: >-
+      The layout table in the real window: a line typed row by row, each row
+      in the model the native side holds as soon as it is entered, each node
+      at the node before plus the row's offset, a branch joined at its node
+      (DEL-10-02: AC-001, AC-002, AC-004, AC-011). Activity A1, entering the
+      line by typing it row by row, is walked in the application as built
+      (this piece's REQ-001, AC-001, VER-001 item A1).
+  - from: DEL-10-03
+    condition: >-
+      Drawing a run in the 3D view of the real window, the drawn nodes,
+      elements and supports then held in the model and the drawn run shown in
+      the layout table as rows (DEL-10-03: AC-001, AC-003). Activity A1,
+      entering the line by drawing it, is walked (this piece's AC-001,
+      VER-001 item A1).
+  - from: DEL-10-03
+    condition: >-
+      The 3D view showing a solved model's results: the displaced shape for a
+      chosen case or combination, the model coloured by a chosen quantity
+      with its key, and the support loads with their direction and sign, each
+      agreeing with the results table (DEL-10-03: AC-005, AC-006, AC-007).
+      Activity A4, reading the results on the 3D model, is walked (this
+      piece's AC-001, VER-001 item A4).
+  - from: DEL-10-04
+    condition: >-
+      The table that lists the model by kind, listing every record under its
+      kind and each of the six kinds PRD/REQ-095 names alone (DEL-10-04:
+      AC-003). Activity A2, listing what was entered by kind, is walked (this
+      piece's AC-001, VER-001 item A2).
+  - from: DEL-10-04
+    condition: >-
+      Choosing a number in a table of results gives the 3D view that node,
+      member or support as its selection (DEL-10-04: AC-006). Activity A4,
+      going from a number to its place in the model, is walked (this piece's
+      AC-001, VER-001 item A4). The 3D view's showing on screen the selection
+      it is given waits on DEL-10-04's TBD-002, and a table of results added
+      after DEL-10-04 lands on its TBD-001; each is not passed there
+      meanwhile.
+  - from: DEL-05-05
+    condition: >-
+      The setup step: each missing value listed by name and reported at the
+      place it is entered, the findings graded, choosing an item taking the
+      person to it, and a solve requested without first visiting the step
+      (DEL-05-05: AC-001, AC-002, AC-008, AC-010). Activity A2, passing
+      through the setup step, is walked (this piece's AC-001, VER-001 item
+      A2).
+  - from: DEL-05-05
+    condition: >-
+      The setup step's items and totals read through the one capability list,
+      by the person and by the assistant (`Deliverables.csv`, DEL-05-05;
+      section 15, Allocation, DEL-05-05: "MOD-19 adds (through IF-29)";
+      section 16, DEL-05-05's check: "the setup step's items and the totals
+      read by the scripted client through the one capability list"). Activity
+      E's asking the assistant to work through what the audit found is walked
+      (this piece's CLM-004, AC-001, VER-001 item E). The accepted decomposition, as followed up, gives this addition to
+      DEL-05-05 (section 15, Allocation: "MOD-19 adds (through IF-29)";
+      section 21, DL-49), but DEL-05-05's scope was written before that
+      follow-up and still states the addition as open (its TBD-002), so no
+      criterion of it yet makes this true; to be tested when that scope is
+      reconciled.
+  - from: DEL-10-05
+    condition: >-
+      Entering in the real window operating conditions with their own
+      temperatures, pressures and contents, load cases with their loads, and
+      combinations of each kind with the operands and factors the person
+      gives, each held in the model as entered (DEL-10-05: AC-001, AC-002,
+      AC-003). Activity A3, defining the operating conditions, the load cases
+      and the combinations, is walked (this piece's AC-001, VER-001 item A3).
+  - from: DEL-07-02
+    condition: >-
+      The tables of results of PRD/REQ-040's list in the real window, each
+      sorted by each of its columns in both directions over every row of
+      every page (DEL-07-02: AC-001). Activity A4, reading the results in a
+      table sorted by a column to bring the largest first, is walked (this
+      piece's AC-001, VER-001 item A4).
+  - from: DEL-07-02
+    condition: >-
+      The support table: every support with its loads in every case and
+      combination and the greatest and least of each component with the case
+      or combination that gave it, saved as CSV holding the table as shown
+      (DEL-07-02: AC-003, AC-006). Activity A7, giving the support loads to
+      whoever designs the supports, is walked (this piece's AC-001, VER-001
+      item A7).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo of every change, the person's and the assistant's, and
+      one request's changes undone together by one act, leaving the earlier
+      request's and the person's changes (DEL-05-03: AC-001, AC-004).
+      Activity A5, keeping a change or undoing it, and activity E, undoing one
+      change and everything the assistant did for one request, are walked
+      (this piece's AC-001, VER-001 items A5 and E).
+  - from: DEL-05-03
+    condition: >-
+      Undo and redo offered in the one capability list, to the assistant as to
+      the person (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
+      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
+      "undo and redo offered in the one capability list and used by the
+      scripted client"). Activity A5's undoing of a change, and activity E's
+      undoing of one change and of everything the assistant did for one
+      request, call undo as that list offers it; this scope's matrix says they
+      "wait on those pieces landing, not on an open condition" (this piece's
+      CLM-004, AC-001, VER-001 items A5 and E). The accepted decomposition, as followed up, gives this addition to
+      DEL-05-03 (section 15, Allocation: "MOD-19 adds (through IF-29)";
+      section 21, DL-49), but DEL-05-03's scope was written before that
+      follow-up and still states the addition as open (its TBD-001), so no
+      criterion of it yet makes this true; to be tested when that scope is
+      reconciled.
+  - from: DEL-10-08
+    condition: >-
+      Undo and redo from the window, each as one step, of a change the person
+      made and a change the assistant made, the window's commands served from
+      the one capability list (DEL-10-08: AC-005). Activity A5, a support
+      changed, solved again and the change undone in the window, is walked
+      (this piece's AC-001, VER-001 item A5).
+  - from: DEL-03-10
+    condition: >-
+      Hanger sizing in the window: spring hangers sized from named cases with
+      no library open, a selection placed and checked in place, and the
+      hanger schedule given (section 16, DEL-03-10's row; section 15, MOD-13
+      and a panel added through IF-28). Activity A6, sizing the hangers, is
+      walked (this piece's AC-001, VER-001 item A6). Written from the
+      decomposition; DEL-03-10's scope is not yet authored.
+  - from: DEL-08-02
+    condition: >-
+      Writing a rule pack in the editor of the real window, with a rule
+      choosing cases by category, and saving it as a file of its own outside
+      the project file (DEL-08-02: AC-008). Activity B, writing a rule pack,
+      is walked (this piece's AC-001, VER-001 item B).
+  - from: DEL-08-01
+    condition: >-
+      Evaluating a rule pack on a solved model in the real window, each
+      outcome reading within or exceeding as the result value and the limit
+      determine, labelled with the pack's name and never pass or fail
+      (DEL-08-01: AC-009, AC-010). Activity B, having the pack evaluated and
+      reading where each result is within the limit and where it exceeds it,
+      is walked (this piece's AC-001, AC-004, VER-001 item B).
+  - from: DEL-09-01
+    condition: >-
+      Exporting a model to CAEPIPE 15.10's model batch file from the real
+      window, through the dialog added through IF-28, with the options and
+      the not-carried list shown and the file written (DEL-09-01: AC-010).
+      Activity C, exporting an example model to CAEPIPE's file format, is
+      walked (this piece's AC-001, VER-001 item C).
+  - from: DEL-09-03
+    condition: >-
+      Importing a results file by the person, and the side-by-side panel in
+      the real window showing for each node, member or support, case and
+      quantity the file's value, SWBPIPE's own value and their difference,
+      with units (DEL-09-03: AC-001, AC-003, AC-011). Activity C, bringing a
+      results file back and seeing the two sets side by side, is walked on an
+      invented results file (this piece's AC-001, REQ-007, VER-001 item C).
+  - from: DEL-09-02
+    condition: >-
+      Importing an MBF file chosen in the real window, the import dialog
+      listing by name each thing not brought in and the setup step each
+      missing value, and the imported model then changed through the one list
+      of operations (DEL-09-02: AC-004, AC-007). Activity D, importing a
+      CAEPIPE model and continuing to work on it, is walked on an invented
+      MBF file the guide gives (this piece's REQ-005, AC-001, VER-001 item
+      D).
+  - from: DEL-09-04
+    condition: >-
+      Importing a PCF file through the import panel of the real window, the
+      not-brought-in list and each open branch connection shown, and the
+      imported model then completed through the setup step and solved
+      (DEL-09-04: AC-015, AC-016). Activity D, importing the layout of a line
+      from a PCF file and continuing to work on it, is walked on an invented
+      PCF file the guide gives (this piece's REQ-005, AC-001, VER-001 item D).
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools: every capability serving an activity PRD/REQ-070
+      lists offered as a tool, each call doing what it asks, each change in
+      the model as soon as the call returns and recorded as the assistant's
+      for its request, and no file act offered, the content of a file being
+      prepared for the person instead (DEL-11-01: AC-002, AC-003, AC-004,
+      AC-006). Activity E, asking the assistant to do each part of the work
+      section 3 names for it, the person making the file, is walked (this
+      piece's AC-001, VER-001 item E).
+  - from: DEL-11-03
+    condition: >-
+      A harness chosen in the window and running SWBPIPE's tools through the
+      Chirality Engine's tool path: each tool offered and acting in full
+      through the harness, a change applied without waiting for approval, no
+      file of the person's made or changed by the assistant, and a request
+      completing against a real provider with the person's key added by
+      SWBPIPE's connection (DEL-11-03: AC-002, AC-007, AC-010, AC-011).
+      Activity E is walked with a harness (this piece's AC-001, VER-001 item
+      E). DEL-11-03 is held until the Engine has a contained session for
+      each harness (section 19, OI-07).
+  - from: DEL-11-04
+    condition: >-
+      The conversation panel: the person's requests and the assistant's
+      replies shown in order, each of the assistant's changes shown as it is
+      made, Stop from the panel, and undoing from the panel one change of a
+      request and then that request's changes by one act (DEL-11-04: AC-001,
+      AC-002, AC-004, AC-005). Activity E, seeing each change as it is made,
+      stopping it, undoing one change and everything it did for one request,
+      is walked (this piece's AC-001, VER-001 item E). DEL-11-04's AC-001
+      waits on a harness running in SWBPIPE and on its TBD-005, and its AC-005
+      on its TBD-002 and TBD-005, each not passed meanwhile.
+  - from: DEL-11-02
+    condition: >-
+      The person's key held in the operating system's keychain and added by
+      SWBPIPE's provider connection to each request to the chosen provider,
+      and the person able to choose and configure any provider on the chosen
+      harness's list (DEL-11-02: AC-001, AC-003, AC-005). Activity E needs a
+      model provider configured with the person's key in the keychain (this
+      piece's ontology; AC-001). Choosing and configuring the provider in the
+      window waits on DEL-11-02's TBD-001.
+  - from: DEL-06-01
+    condition: >-
+      The project file, which the scripted client cannot open or save, and
+      which holds what the assistant did only once the person saves it
+      (DEL-06-01: AC-012). Activity E ends with the file saved by the
+      engineer and not the assistant (this piece's AC-001, VER-001 item E).
+  - from: DEL-07-03
+    condition: >-
+      The report panel in the real window: the person chooses parts and makes
+      the PDF, which holds exactly the parts chosen with the identification
+      and the statement that it is not a statement of code compliance
+      (DEL-07-03: AC-004, AC-012). The report, produced as a PDF with the
+      parts the engineer chooses, is walked (this piece's AC-001, VER-001,
+      the report).
+  - from: DEL-05-01
+    condition: >-
+      The model's records (IF-02), each record kind written to its stored form
+      and read back with every field, label and source note unchanged, and
+      every field holding an entered value able to carry a source note
+      (DEL-05-01: AC-003, AC-007). Each example model file holds, in the
+      model as the application opens it, the statement that its values are
+      invented (this piece's REQ-004, AC-002, VER-003); this scope does not
+      say in which field of the records the statement is held.
+  - from: DEL-06-04
+    condition: >-
+      Opening a model file in the real application window, the opened model
+      equal to the one saved and shown in the layout table (DEL-06-04:
+      AC-001, AC-003). Every example model file other than a file for import
+      opens in the application, and VER-003 reads its statement from the
+      opened model (this piece's REQ-005, AC-002, VER-003).
+  - from: DEL-01-02
+    condition: >-
+      The change check's selection of the tests a change bears on: a
+      selected test that fails makes `harness` red, and a change touching a
+      path in a listed location for which the selection holds no kind either
+      runs every test or makes `harness` fail (DEL-01-02: AC-001, AC-004).
+      This piece's checks are run by it at the work's head. Which piece runs
+      VER-003, the check that each example model opens, on later changes to
+      the parts it bears on is not DEL-01-02's by its criteria as they stand;
+      it is this scope's open condition TBD-001, declared below.
+  - from: DEL-01-05
+    condition: >-
+      The repository scans, run by `harness` on a change that touches only
+      documentation, refusing planted protected standards content, private
+      inputs, text evaluating CAEPIPE or saying how it performs or how
+      closely the two agree, and compliance wording, each by kind (DEL-01-05:
+      AC-001, AC-003, AC-004, AC-005, AC-006). The change that adds the guide
+      and the example files passes them (this piece's AC-004, AC-005,
+      VER-005).
+  - from: external:provider-key
+    gating: false
+    condition: >-
+      A model provider configured, with the person's key in the operating
+      system's keychain, on the machine where the walkthrough is made (this
+      piece's ontology, "Activity E needs a model provider configured with the
+      person's key"; PRD/REQ-073). Credentials are the owner's, and the
+      walkthrough agent holds none. It does not stop this piece starting.
+      Until the owner configures a provider there, activity E cannot be walked
+      and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Running VER-003, the check that the example models open and say their
+      values are invented, in the change check of every change to the model
+      records (MOD-02), the project store (MOD-14), the CAEPIPE exchange
+      (MOD-15) and the PCF import (MOD-16). The check belongs to no part of
+      the product, and the change check selects the tests of parts and no
+      others, so the accepted decomposition gives this act to no piece of work
+      (this scope's TBD-001). It does not stop this piece starting. It stops
+      the part of AC-002 and VER-003 that rests on that selection, the
+      throwaway-change control included; VER-003 run at the work's head does
+      not wait.
+  - from: unknown
+    gating: false
+    condition: >-
+      Moving call admission and stop handling to the assistant's tools, on
+      which stopping the assistant in a harness's session rests, and which the
+      accepted decomposition gives to no piece that lands in the tools (this
+      scope's TBD-003; DEL-11-03's TBD-001 states the same). It does not stop
+      this piece starting. Until it is settled activity E's stopping of the
+      assistant cannot be completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Putting the person's choice and configuration of a model provider, the
+      key among it, into the window, which the accepted decomposition gives to
+      no piece of work (this scope's TBD-004; DEL-11-02's TBD-001, DEL-11-03's
+      TBD-002 and DEL-11-04's TBD-003 state the same). It does not stop this
+      piece starting. Until it is settled activity E cannot be walked as the
+      guide must describe it, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Going from a number to its place on the 3D model: showing there the
+      place of a number chosen in a table of results, and making the 3D view
+      show the selection it is given, neither of which the accepted
+      decomposition gives to a piece of work (this scope's TBD-005;
+      DEL-10-04's TBD-001 and TBD-002 and DEL-10-03's TBD-001 state them). It
+      does not stop this piece starting. Until it is settled that item of
+      activity A step 4 cannot be completed, and AC-001 is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Declaring on the capability list opening and saving a rule pack file and
+      writing or changing a rule pack, which the accepted decomposition gives
+      to no piece of work (this scope's TBD-006; DEL-08-02's TBD-001 and
+      DEL-10-01's TBD-001 state the same). It does not stop this piece
+      starting. Until it is settled activity B's writing of a rule pack cannot
+      be completed, and AC-001 is not passed.
+  - from: external:caepipe-15.10-run-by-owner
+    gating: false
+    condition: >-
+      The owner's private confirmation, with CAEPIPE 15.10, which the owner
+      holds (`docs/PRD.md` §7; section 7, NI-03), that the guide's
+      instructions for activity C's step in CAEPIPE itself (opening the
+      exported file there, choosing there the cases to analyse, solving, and
+      the results file CAEPIPE prints) can be followed. The pull request
+      records only that the owner has confirmed it, with no value,
+      screenshot or comparison from CAEPIPE (PRD/REQ-062; PRD/CON-05;
+      `docs/IP_AND_DATA_BOUNDARY.md` §6.2). It does not stop this piece
+      starting. It stops the carrying out of that step in AC-001, VER-001
+      item C and VER-002, which is not passed until the owner has confirmed
+      it (this piece's REQ-001, AC-001, VER-002).
+  - from: DEL-10-08
+    condition: >-
+      The engineering table, the model tree, the property inspector and the
+      model entry forms DEL-10-08 carries, each reading the model from the
+      view the native side sends for each revision and showing a change made
+      outside the window, by the assistant among others, and each change
+      made through them applied when the person commits it; and, in the real
+      window, a model entered, solved and read with the window holding no
+      model of its own (DEL-10-08: AC-001, AC-003, AC-004). The walkthrough
+      enters a line and the values of activity A through the window's
+      surfaces, solves and reads it (VER-001 items A1 to A5), and sees each
+      of the assistant's changes in the window as it is made (item E) (this
+      piece's AC-001, VER-001; CLM-004: "Making each activity work in the
+      product belongs to the pieces section 4 lists for OBJ-001 to OBJ-006",
+      which for OBJ-001 and OBJ-005 name DEL-10-08). The need above on
+      DEL-10-08 covers undo and redo only.
+  - from: DEL-10-01
+    condition: >-
+      The native side holding the open model and solving it in its own
+      process on one revision, a result solved at an earlier revision never
+      presented as current once the model has changed, and every capability
+      declared once in the one capability list, from which the window's
+      commands and the assistant's tools are both served (DEL-10-01: AC-001,
+      AC-006, AC-007, AC-010). The walkthrough solves the model, changes a
+      support and solves again (VER-001 items A4 and A5), and asks the
+      assistant to do each part of the work by the same acts (item E) (this
+      piece's AC-001, VER-001; CLM-004, section 4's list for OBJ-001 naming
+      DEL-10-01).
+  - from: DEL-07-01
+    condition: >-
+      The results tables in the real window, served in pages from results
+      held once, each number shown with its column's label and unit, sorted
+      by a column and saved as a CSV file the person places, holding the
+      table's columns with their labels and units and every row in the
+      order shown (DEL-07-01: AC-004, AC-009, AC-013). The walkthrough reads
+      the results in a table sorted by a column to bring the largest first
+      (VER-001 item A4) and gives the support loads to whoever designs the
+      supports (item A7) (this piece's AC-001, VER-001; CLM-004, section 4's
+      list for OBJ-001 naming DEL-07-01).
+  - from: DEL-04-01
+    condition: >-
+      Combinations formed by REQ-018's rules: the person forms combinations
+      with a factor on each thing combined, by algebraic sum, absolute sum
+      or square root of the sum of squares, from cases and other
+      combinations; a combination that cannot be formed is not formed and
+      says why; every combined number says what it combined, with what
+      factors and how (`Deliverables.csv`, DEL-04-01; section 14, IF-07).
+      The walkthrough defines the combinations and reads their results
+      (VER-001 items A3 and A4) (this piece's AC-001, VER-001; CLM-004,
+      section 4's list for OBJ-001 naming DEL-04-01). Written from the
+      decomposition's words; provider's scope authored in the next pull
+      request.
+  - from: DEL-03-14
+    condition: >-
+      The solver's own admission check, complete: it refuses a model with a
+      component the import could not classify or an imported support neither
+      defined nor removed (PRD/REQ-066), and, run alone without solving,
+      gives every refusal a solve makes, each by code and by the case and
+      item it names (`Deliverables.csv`, DEL-03-14). The walkthrough imports
+      the layout of a line from a PCF file and continues working on it
+      (VER-001 item D), which with an unclassified component or an undefined
+      support rests on that refusal (this piece's AC-001, VER-001; CLM-004,
+      section 4's list for OBJ-001 and OBJ-004 naming DEL-03-14). Written
+      from the decomposition's words; provider's scope authored in the next
+      pull request.
+  - from: DEL-03-10
+    condition: >-
+      Sizing a spring hanger and reading the hanger schedule offered in the
+      one capability list, to the assistant as to the person, and placing a
+      selection an operation (`Deliverables.csv`, DEL-03-10: "sizing and
+      reading the schedule are offered in the one capability list, to the
+      assistant as to the person"; section 15, Allocation). The walkthrough
+      asks the assistant to size the hangers (VER-001 item E) (this piece's
+      AC-001, VER-001; CLM-004 names DEL-03-10 for hanger sizing). The need
+      above on DEL-03-10 covers sizing in the window only. Written from the
+      decomposition's words; provider's scope authored in the next pull
+      request.

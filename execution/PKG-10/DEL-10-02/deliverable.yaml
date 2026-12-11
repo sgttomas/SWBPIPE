@@ -1,3 +1,138 @@
 id: DEL-10-02
 name: The layout table
-needs: []
+code_paths:
+  - product/window/tables/**
+  - product/checks/real-window/steps/DEL-10-02/**
+needs:
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding every field the requirements name,
+      among them the eight element kinds, the support kinds and the snubber,
+      the nine carried values (material, section, and what a run carries),
+      labels as distinct from identities, and every quantity with its unit
+      (DEL-05-01: AC-002, AC-004, AC-005, AC-006). A row enters these records
+      and adds no field of its own; each carried value takes the form the
+      records give it (this piece's REQ-002, REQ-004, REQ-006, AC-001, AC-005,
+      AC-007); and each quantity is held with the unit it was typed in, so
+      that an offset typed in millimetres, inches or feet onto a position held
+      in metres moves the node by the offset in the unit typed, rows typed in
+      SI and in US customary units mixed in one model (this piece's REQ-001,
+      AC-002, VER-001).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      and saved with the model, "carried from the row above" among the origins
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included").
+      Each value a row enters carries the origin it actually has, read from
+      the native model's records, and the window shows where a carried value
+      went from those origins, in the session the rows were entered in and
+      after the model is saved and opened again in an application started
+      afresh (this piece's REQ-007, REQ-009, AC-008, AC-010, VER-006,
+      VER-008). DEL-05-01's scope was written before the decomposition's
+      follow-up and still states as undecided whether the origin is a field of
+      the records (its REQ-002); its AC-002, whose inventory of fields is
+      built from section 15's MOD-02 list, which now names it, and its AC-003,
+      every field of every record kind round-tripping, are the nearest
+      criteria; to be tested again when that scope is reconciled.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, applied directly on the native side
+      with nothing asking for an acceptance, each change recording its author
+      and, for each value it enters, the origin that value actually has,
+      "carried from the row above" among them (DEL-05-02: AC-004, AC-005;
+      `Deliverables.csv`, DEL-05-02; section 14, IF-08). Each row is applied
+      as a change through it when the person enters it, with no queue, and the
+      change records the person as its author and "carried from the row above"
+      for exactly the carried values and "entered" for the typed ones, the
+      same origins as the values hold (this piece's REQ-007, REQ-010, AC-008,
+      AC-011, VER-006).
+  - from: DEL-10-01
+    condition: >-
+      The native side holding the open model with its revision number, the
+      boundary IF-22 over which the window sends each edit as an operation
+      with the revision it expects and receives a read-only view of the
+      model for each revision, and the capability list IF-29 from which each
+      operation is served to the window (DEL-10-01: AC-001, AC-002, AC-004,
+      AC-010). Each row reaches the model the native side holds, and every
+      check reads that model from the native side, not from the table (this
+      piece's REQ-010, AC-001, AC-008, AC-009, VER-001, VER-006, VER-007).
+  - from: DEL-10-09
+    gating: false
+    condition: >-
+      The native side answering what the window computed with the browser
+      copy of the core, through capabilities on IF-29, and the window
+      starting with no browser copy built (DEL-10-09: AC-001, AC-010). This
+      piece's CLM-001 states that without it the window cannot apply an edit.
+      It does not stop this piece starting; it stops the real-window checks
+      that enter rows (VER-001 to VER-009 and VER-011), which cannot pass
+      until it has landed.
+  - from: DEL-10-06
+    gating: false
+    when: Examining this piece's real-window checks (AC-001 to AC-011, AC-013)
+    condition: >-
+      The window shell (MOD-25), written again around the carried view and
+      tables, arranging the layout table in the real window
+      (`Deliverables.csv`, DEL-10-06; DEL-10-06: REQ-001, AC-001). This
+      piece's real-window checks run the layout table in that window
+      (REQ-015, AC-001 to AC-011, AC-013). It does not stop this piece
+      starting; those checks cannot pass until the shell has landed.
+      DEL-10-06 rests on this piece for the layout table its VER-001
+      arranges, and this piece rests on DEL-10-06 for the shell its
+      real-window checks run in, so the query reports the two as a cycle;
+      neither stops the other starting.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built, compares the value shown with its label against
+      the value the step expects, runs the step files a piece adds in a
+      folder of its own, `steps/DEL-nn-nn/`, without that piece writing any
+      other file of the runner, and runs in the change check (DEL-01-04:
+      REQ-002, AC-001, AC-002, AC-004). This piece's step files, in its own
+      folder `product/checks/real-window/steps/DEL-10-02/` (OUT-002, REQ-015;
+      `execution/PRODUCT_STRUCTURE.md`, Locations), are run by it, and every
+      real-window check of this scope observes through it (VER-001 to VER-009,
+      VER-011).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails an import planted in the product's
+      TypeScript build from one part of the window into another that its
+      "Depends on" entry does not name, and runs in `harness` (DEL-01-03:
+      AC-002, AC-008). MOD-24 builds as its own unit with MOD-19 as its only
+      dependency on another part, held by that check (this piece's REQ-014,
+      AC-015, VER-013).
+  - from: DEL-06-04
+    gating: false
+    when: Examining the saved and reopened parts of AC-010 and AC-013, once DEL-06-04 has landed
+    condition: >-
+      Saving the open model to a model file in a folder and under a name the
+      person chooses, and opening a model file, which becomes the open
+      model, in the real application window, with the model opened again
+      unchanged in every record and field, values, units, labels and source
+      notes included, and every identity the same (DEL-06-04: AC-001,
+      AC-002, AC-003). VER-008 saves a model with DEL-06-04's capability,
+      starts the application afresh and opens it, and reads again where
+      each carried value went (AC-010); VER-011 saves a typed model, starts
+      the application afresh, opens a second model file and then the first,
+      and reads the rows (AC-013). Those parts run once DEL-06-04's opening
+      and saving have landed. DEL-06-04 rests on this piece for the layout
+      table its AC-003 reads after reopening, and this piece rests on
+      DEL-06-04 for saving and opening, so the query reports the two as a
+      cycle; this piece is the one needed to start, and DEL-06-04 is needed
+      only for those parts.
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, in the units part
+      (MOD-01): every quantity carries its unit, and SI and US customary units
+      are converted one to the other (section 13, MOD-01: "Carries a unit on
+      every quantity and converts between SI and US customary"; section 14,
+      IF-01, defined by DEL-03-01). In VER-001, three branches typed in
+      inches, feet and millimetres each end at a node whose position, where it
+      is held in another unit, is expressed in metres by IF-01's own
+      conversion and compared exactly with the length typed, rows typed in US
+      customary and SI units being mixed in one model (this piece's REQ-001,
+      AC-002, VER-001). Written from the decomposition's words; provider's
+      scope authored in the next pull request.

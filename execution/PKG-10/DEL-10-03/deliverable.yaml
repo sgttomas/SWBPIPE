@@ -1,3 +1,212 @@
 id: DEL-10-03
 name: The 3D view
-needs: []
+code_paths:
+  - product/window/view3d/**
+  - product/checks/real-window/steps/DEL-10-03/**
+needs:
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the boundary from window to native side: a read-only view of
+      the model for each revision, sent whichever caller changed the model,
+      and results presented as current only for the current revision, with
+      the window's commands served from IF-29 (DEL-10-01: AC-004, AC-006,
+      AC-008). The view draws the last revision the native side sent, a change made by a caller other than the window included, and withdraws or marks results drawn before a change (this piece's REQ-006, REQ-007, AC-009, AC-010, VER-010, VER-011). VER-001 and VER-002 read the model after a drawing, and the revisions before and after it, from the read-only view this boundary sends for each revision (this piece's AC-001, AC-002).
+  - from: DEL-10-01
+    condition: >-
+      IF-22 as built giving what section 14 says it gives: a read-only view of
+      the model for each revision, and pages and arrays, the arrays of a
+      result solved at the current revision presented as current across IF-22
+      (DEL-10-01: AC-004, AC-006, AC-019). The view's declared entry takes no
+      model input other than of the type IF-22 declares for its read-only view
+      of a revision or for its arrays, and no file of the view imports the
+      window's own model state (this piece's REQ-007, AC-010, VER-011); and
+      VER-009 reads the solved result a value shown by the view stands for
+      from the result reader's array, carried through IF-22 as the view takes
+      it (this piece's AC-008, VER-009). No criterion of DEL-10-01 states in
+      so many words that IF-22 declares such a type; AC-019's reading of IF-22
+      against section 14 is the nearest.
+  - from: DEL-07-01
+    condition: >-
+      IF-04, arrays for the 3D view: for each declared kind and each case and
+      combination, an array covering each place of that kind once and naming
+      its solve and model state (DEL-07-01: AC-005, AC-006, AC-007); each
+      value held as a binary number, with nothing written out or parsed as
+      text between the solve and the array that serves it (DEL-07-01: AC-002);
+      and PRD/CON-01's test against DEL-02-01's recorded results holding on
+      values read through the arrays (DEL-07-01: AC-014). The displaced shape,
+      the colour by a chosen quantity and the support loads are drawn from
+      what the native side sends, and VER-006 reports the ratio of each drawn
+      offset to the displacement in the arrays the native side sends (this
+      piece's REQ-005, REQ-007, AC-005 to AC-007, VER-006). VER-009 reads the
+      solved result a value shown by the view stands for from the array for
+      its case, kind and place, and not through the tools, and compares it
+      with the hand calculation by PRD/CON-02's rule (this piece's AC-008,
+      VER-009).
+  - from: DEL-07-01
+    condition: >-
+      The carried results table in the real window, added through IF-28,
+      showing each number with its column's label and unit (DEL-07-01:
+      AC-009, AC-013). The checks of the displaced shape, the colours and
+      the support loads compare what the view draws with the values that table shows for the
+      same place, case and component, and a value the view shows for the
+      cantilever's tip displacement or anchor force and moment must equal
+      the solved result as that table shows it (this piece's AC-005 to
+      AC-008, VER-006 to VER-009).
+  - from: DEL-03-01
+    gating: false
+    condition: >-
+      The kept solver moved into the new structure, solving cases and
+      forming combinations as the earlier version did (combination forming
+      sits in case solving until DEL-04-01, departure D-3), with the
+      command-line runner (`Deliverables.csv`, DEL-03-01). The view's results
+      checks draw solved models of two cases and an algebraic-sum combination
+      of them, and the thin path's cantilever (this piece's CLM-004, AC-005 to
+      AC-009, VER-006 to VER-010). It does not stop this piece starting; it
+      stops those checks. Written from the decomposition's words; the
+      provider's scope is not yet authored.
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: the fitting and support kinds they define,
+      every quantity with its unit, and a default held as a default
+      distinguishable from an entered value (DEL-05-01: AC-002, AC-006,
+      AC-008). The population of kinds drawn with their own symbols includes
+      every further kind the records define, and every field of every record
+      is read before and after drawing, so that a value the person did not
+      enter, on a drawn record or written into an existing one, is found
+      (this piece's REQ-002, REQ-004, AC-002, AC-004, VER-002, VER-004).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included"). In
+      a drawn record every field other than its identity, labels, place,
+      joining and kind, and the origin held with each value a step entered,
+      must be empty or hold what a step entered, so the check needs the origin
+      known as such in the records (this piece's CLM-003, which gives
+      DEL-05-01 "the model records, with each entered value's origin held with
+      the value"; AC-002, VER-002). DEL-05-01's scope was written before the
+      decomposition's follow-up and still states as undecided whether the
+      origin is a field of the records (its REQ-002); its AC-002, whose
+      inventory of fields is built from section 15's MOD-02 list, which now
+      names it, and its AC-003, every field of every record kind
+      round-tripping, are the nearest criteria; to be tested again when that
+      scope is reconciled.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, holding the change kinds that add an
+      element of each of the eight element kinds and place a support of each
+      support kind, the snubber included, each applied for the person to the
+      open model held natively, with every record's identity unchanged by an
+      edit (DEL-05-02: AC-002, AC-007, AC-008, AC-011). A run drawn in the
+      view, with an element of each kind and a support of each kind, is in the
+      model the native side holds at the place drawn, joined as drawn; a
+      support whose kind is changed keeping its identity is redrawn with its
+      new symbol, and only where the list offers no change of a support's kind
+      does the step replace it and say so (this piece's REQ-001, REQ-004,
+      AC-001, AC-004, VER-001, VER-004).
+  - from: DEL-05-02
+    condition: >-
+      IF-08's change kinds that change a load's magnitude, a spring's
+      stiffness and a node's label, and that move a node, each applied to the
+      open model held natively and leaving the model holding the value
+      requested (DEL-05-02: AC-002, AC-008, AC-011). After each of those four
+      changes to a solved model, made by the scripted client or in the
+      window, the displaced shape, colours and support loads are withdrawn or
+      shown as not belonging to the model as it now is (this piece's REQ-006,
+      AC-009, VER-010).
+  - from: DEL-10-06
+    gating: false
+    condition: >-
+      The window shell (MOD-25), written again around the carried view and
+      tables, arranging the 3D view in the real window (`Deliverables.csv`,
+      DEL-10-06; DEL-10-06: REQ-001, AC-001). Every executable check of this
+      scope is a step run in that window (this piece's CLM-004). It does not
+      stop this piece starting; those checks cannot pass until the shell has
+      landed. DEL-10-06 rests on this piece for the view its VER-001 reads,
+      and this piece rests on DEL-10-06 for the shell its checks run in, so
+      the query reports the two as a cycle; neither stops the other
+      starting.
+  - from: DEL-10-02
+    gating: false
+    condition: >-
+      The layout table, whose rows enter the model directly when entered
+      (DEL-10-02: AC-001, AC-011). A change of an offset in the layout table
+      is drawn in the view, and a run drawn in the view appears there as
+      rows, each with no further act (this piece's REQ-003, AC-003, VER-003).
+      It does not stop this piece starting; it stops AC-003.
+  - from: DEL-10-10
+    gating: false
+    condition: >-
+      The entry in the window in which the person defines a load case and
+      puts a force or moment at a node, the model then holding exactly what
+      was entered (DEL-10-10: AC-001, AC-004). The cantilever of VER-009 is
+      entered, solved and shown in the real window with its load case and
+      tip force entered there (this piece's AC-008, VER-009). It does not
+      stop this piece starting; it stops AC-008.
+  - from: DEL-10-09
+    gating: false
+    condition: >-
+      The window starting and reading results with no browser copy of the
+      core built, its answers given by the native side (DEL-10-09: AC-001,
+      AC-010). This piece's CLM-004 names it among what the real-window
+      checks need. It does not stop this piece starting; it stops the
+      real-window checks VER-001 to VER-011.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools at the tool endpoint (IF-25), served from the one
+      capability list, which a scripted client calls with no harness and no
+      provider: a change is applied and the model then holds what was asked
+      (DEL-11-01: AC-001, AC-003, AC-009). VER-010 and VER-011 may make their
+      changes to the open model through it (this piece's AC-009, AC-010,
+      VER-010, VER-011). No check of this piece reads results or the model
+      through the tools: VER-009 reads the solved result from the result
+      reader's array (DEL-07-01), and reading the model through the tools
+      waits on DEL-11-01's TBD-003.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check, including the step files a
+      piece adds in a folder of its own, `steps/DEL-nn-nn/`, without that
+      piece writing any other file of the runner, and its scripted client,
+      through which VER-010 and VER-011 may make their changes (DEL-01-04:
+      REQ-002, AC-001, AC-002, AC-003, AC-004). This piece's step file, with
+      the models built for its checks and VER-009's hand calculation, is in
+      its own folder `product/checks/real-window/steps/DEL-10-03/` (this
+      piece's OUT-004), and every executable check of this scope is a step the
+      runner runs (VER-001 to VER-011); VER-001 and VER-002 read the model
+      from what the boundary from window to native side sends, and VER-009
+      reads the solved result from the result reader's array.
+  - from: DEL-01-03
+    condition: >-
+      The build-order check on the product's TypeScript build, which fails an
+      import from one part of the window into another that its "Depends on"
+      entry does not name, and runs in `harness` (DEL-01-03: AC-002, AC-008).
+      This piece's search of the window's code runs with it, so that only
+      the view's declared entry is reached from outside MOD-23 (this piece's
+      REQ-007, AC-011, VER-012).
+  - from: unknown
+    gating: false
+    condition: >-
+      Giving one piece of work the code in the 3D view (MOD-23) that shows
+      the selection it is given, and saying which piece moves the three files
+      in P-48's location that test only P-52's two files. The accepted
+      decomposition gives these acts to no piece of work consistently (this
+      scope's TBD-001; DEL-10-04's TBD-002 states the same act). It does not
+      stop this piece starting. It stops REQ-008 and AC-013 for those three
+      files, which they neither require nor forbid meanwhile, and REQ-009 and
+      AC-014, under which this piece does not take the act until it is
+      settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Saying which piece moves the view's callers of the window's queue to
+      direct application. Section 11 and row X-09 give "the window's callers"
+      to DEL-10-08, row P-48 gives the view to this piece, and section 15
+      does not land DEL-10-08 in MOD-23; the accepted decomposition disagrees
+      with itself (this scope's TBD-002; DEL-10-08's TBD-002 states the same).
+      It does not stop this piece starting. It stops whether REQ-001 and
+      AC-001 require a drawn element to enter directly; VER-001 does not
+      examine directness until it is settled.

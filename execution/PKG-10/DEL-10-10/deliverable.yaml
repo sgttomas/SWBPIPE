@@ -1,3 +1,101 @@
 id: DEL-10-10
 name: Entering a load case and a point load
-needs: []
+code_paths:
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-10-10/**
+needs:
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell, added in files of its own (section 14; DEL-10-06: AC-002,
+      AC-003). The entry is added through it, and every file the work adds is
+      under `product/window/shell/` or is one of its step files under
+      `product/checks/real-window/steps/DEL-10-10/`, with no existing file of
+      the shell changed (this piece's REQ-005, AC-005, VER-004).
+  - from: DEL-10-01
+    condition: >-
+      The one capability list (IF-29), on which each operation of IF-08 is
+      served to the window with no second declaration, and the boundary IF-22,
+      over which each edit reaches the model the native side holds and the
+      model is read back (DEL-10-01: AC-001, AC-004, AC-010). The entry
+      reaches the model through capabilities already on the list and
+      declares none, and the checks read the model from the native side
+      (this piece's REQ-003, REQ-005, AC-001, AC-006, VER-002).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, holding the change that creates a
+      load case and the one that puts a load in a case, a force or a moment
+      at a node among the loads, applied directly to the open model held
+      natively, the model then holding what the operation asked for
+      (DEL-05-02: AC-002, AC-004, AC-008, AC-011). The entry makes its
+      changes through these operations and adds none (this piece's CLM-001,
+      REQ-003, AC-001).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: the definition of a load case record and a
+      point-load record, a load case being any set of loads with no field
+      fixing it to a kind; every quantity with its unit; and a default held
+      as a default, distinguishable from an entered value, where the
+      definition gives a field one (DEL-05-01: AC-002, AC-006, AC-008,
+      AC-018). A case holds a force and a moment put together. The checks
+      take the fields of each new case and point-load record from that
+      definition: VER-002 finds each holding the value typed, or none, or a
+      default the definition gives; VER-001 takes from it the population of record fields whose setting
+      field of the entry must open with no value or with a value the window
+      draws as a default, never with one drawn as though entered, a record
+      field with no field of the entry failing by name; and VER-003
+      leaves each such field untouched in turn (this piece's REQ-002,
+      REQ-003, REQ-004, AC-001 to AC-004, VER-001, VER-002, VER-003).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
+      can carry its source and carries its origin"; section 15, MOD-02's
+      treatment; section 16, DEL-05-01's check: "Round trip of every record
+      kind, an entered value's origin and the assistant's mark included").
+      This scope counts it among what is not a value the person enters, and
+      AC-001, AC-002, VER-001 and VER-002 set apart, among the fields of each
+      new case and point-load record, its identity and the origin held with
+      each value, so the checks need the origin known as such in the records
+      (this piece's AC-001, AC-002, VER-001, VER-002). DEL-05-01's scope was
+      written before the decomposition's follow-up and still states as
+      undecided whether the origin is a field of the records (its REQ-002);
+      its AC-002, whose inventory of fields is built from section 15's MOD-02
+      list, which now names it, and its AC-003, every field of every record
+      kind round-tripping, are the nearest criteria; to be tested again when
+      that scope is reconciled.
+  - from: DEL-10-09
+    gating: false
+    condition: >-
+      The native side answering what the window computed with the browser
+      copy of the core, through capabilities on IF-29, and the window
+      starting with no browser copy built (DEL-10-09: AC-001, AC-010). This
+      piece's CLM-002 states that without it the window cannot apply an
+      edit. It does not stop this piece starting; it stops the real-window
+      checks VER-001 to VER-003 and VER-005.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built, on macOS, in the change check, reporting each step
+      run and passed, including the step files a piece adds in a folder of
+      its own, `steps/DEL-nn-nn/`, without that piece writing any other file
+      of the runner (DEL-01-04: REQ-002, AC-001, AC-002, AC-004). This piece's step
+      files, in its own folder `product/checks/real-window/steps/DEL-10-10/`,
+      are run by it (this piece's REQ-006, AC-007, VER-001 to VER-003,
+      VER-005).
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, in the units part
+      (MOD-01): every quantity carries its unit, and SI and US customary units
+      are converted one to the other (section 13, MOD-01: "Carries a unit on
+      every quantity and converts between SI and US customary"; section 14,
+      IF-01, defined by DEL-03-01). In AC-001 the first case's force is typed
+      in pounds-force and its moment in kilonewton-metres, and the second
+      case's force in newtons and its moment in newton-metres, and each
+      component, read with the unit it is held in, must equal the number typed
+      in the unit typed, or, where it is held in another unit, the number
+      IF-01's conversions give for the typed quantity in that unit; VER-002
+      compares by those conversions (this piece's REQ-003, AC-001, VER-002).
+      Written from the decomposition's words; provider's scope authored in the
+      next pull request.
