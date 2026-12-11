@@ -8,52 +8,88 @@ needs:
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, defined once with every record kind the
-      requirements name; every record kind written to its stored form and read
-      back with every field, identity, label, unit and source note unchanged;
-      identities that stay the same through writing and reading; quantities in
-      SI and US customary units held together, each with its unit; and a
-      default held as a default, apart from an entered value (DEL-05-01:
-      AC-003, AC-004, AC-006, AC-007, AC-008). The model file holds the model
-      in these records (REQ-001), and the round-trip check enumerates the
-      record kinds and each kind's fields from DEL-05-01's definition, fails
-      by name for a kind the test model holds no record of or a field it
-      leaves unfilled, and compares the reopened model with the one saved in
-      every record, field and identity (REQ-002, AC-001, AC-002, VER-001,
-      VER-010).
+      requirements name; every record kind written to its stored form and
+      read back with every field, identity, label, unit, source note, origin
+      and assistant's mark unchanged; identities that stay the same through
+      writing and reading; quantities in SI and US customary units held
+      together, each with its unit; a default held as a default, apart from
+      an entered value; and each entered value's origin and the assistant's
+      mark held with the value and saved with the model, a confirmed value
+      holding no mark (DEL-05-01: AC-003, AC-004, AC-006, AC-007, AC-008,
+      AC-019). The model file holds the model in these records (REQ-001), and
+      the round-trip check enumerates the record kinds and each kind's fields
+      from DEL-05-01's definition, fails by name for a kind the test model
+      holds no record of or a field filled in no record of its kind, and
+      compares the reopened model with the one saved in every record, field
+      and identity, origins and marks included (REQ-002, AC-001, AC-002,
+      VER-001, VER-010).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator in model records (MOD-02), the one validator of
+      what a valid model is, which refuses each malformed document its tests
+      name when given it as opened, with its diagnostic, and accepts a valid
+      model holding every record kind with each field filled in at least one
+      valid record of its kind (DEL-05-01: REQ-016, AC-020). The model file's open calls it and refuses a file holding a
+      model it finds malformed, with the validator's reason, and the save
+      applies it among the open's checks (REQ-004, AC-005, VER-004).
   - from: DEL-10-01
     condition: >-
-      The native side holding the open model, with a revision number, and the
-      window holding no model of its own (IF-22, "The window holds no model of
-      its own"; `Deliverables.csv`, DEL-10-01). Saving writes the open model
-      to the chosen file, and a model file opened becomes the open model
-      (REQ-001, AC-001, AC-003).
+      The native side holding the open model in a session with no window
+      process, with a revision number that changes with each change, and the
+      window holding no model of its own, a change the window makes to a
+      view it received changing nothing in the open model (DEL-10-01: AC-001,
+      AC-004; IF-22). Saving writes the open model to the chosen file, and a
+      model file opened becomes the open model (REQ-001, AC-001, AC-003).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list: each capability declared once with the
-      layers that may serve it, the window's commands and the assistant's
-      tools served from it, and file acts declared for the person only.
-      Opening and saving a model file are added to it as capabilities for the
-      person only; the check reads the list and what is served from it, and
-      finds both among the window's commands and neither among the
-      assistant's tools (REQ-007, AC-008, VER-007).
+      IF-29, the one capability list: each capability declared once, the
+      window's commands and the assistant layer's entries each exactly the
+      list's entries for that layer, a capability added through IF-29 in a
+      file of its own served from that one declaration, and every file act
+      declared for the person only, not served in the assistant layer
+      (DEL-10-01: AC-008, AC-009). Opening and saving a model file are added
+      to it as capabilities for the person only; the check reads the list and
+      what is served from it, and finds both among the window's commands and
+      neither among the assistant's tools (REQ-007, AC-008, VER-007).
+  - from: DEL-10-06
+    condition: >-
+      The window shell offering as its commands those the capability list
+      declares for the window, a capability added to the list appearing with
+      no change to the shell's files (DEL-10-06: AC-004), the shell's check
+      being the first real-window step run on the product's window (DEL-01-04:
+      REQ-001). This piece's step file saves and opens a model file in the
+      real window through the commands the shell offers for them (REQ-009,
+      AC-003, VER-002).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-06-04/`, and runs a
-      step file added by a change that writes no other file of the runner
-      (DEL-01-04: AC-001, AC-002). This piece's step file saves a model to a
-      folder and name chosen in the window, changes the open model, opens the
-      file again and reads the layout table back (REQ-009, AC-003, VER-002).
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-06-04/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01) (DEL-01-04: REQ-001, REQ-002; AC-001,
+      AC-002). This piece's step file saves a model to a folder and name
+      chosen in the window, changes the open model, opens the file again and
+      reads the layout table back, and the runner reads the requirements it
+      names, PRD/REQ-080 among them (REQ-009, AC-003, VER-002).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the
+      product's window, carried into the product by the native side: `native_smoke.rs` moved
+      into MOD-19 with its history behind a test-only build feature, a build
+      with its default features holding none of it (DEL-10-01: REQ-017,
+      AC-021), driving the product's window through it being the window
+      shell's check, DEL-10-06's, first (DEL-01-04: REQ-001). This
+      piece's step file runs in the product's window through it (AC-003,
+      VER-002).
   - from: DEL-10-02
     condition: >-
-      The layout table, in which the person types a run row by row and the
-      rows enter the model directly, shown in the real window
-      (`Deliverables.csv`, DEL-10-02; section 16, the thin path). The
-      real-window check reads each row of the layout table, with its label and
-      values, after the model file is opened again, against the values entered
-      before the save (AC-003, VER-002).
+      The layout table, in which the person types a run row by row in the
+      real window and each row enters the model the native side holds, a
+      typed model saved and opened again being shown with a row for each
+      element entered, with its labels and values as entered (DEL-10-02:
+      AC-001, AC-013). The real-window check reads each row of the layout
+      table, with its label and values, after the model file is opened
+      again, against the values entered before the save (AC-003, VER-002).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails the build for a dependency between
@@ -68,75 +104,119 @@ needs:
       Moving the window half of P-27, `apps/desktop/src/features/model-file/`,
       into the new structure with its history. The account gives P-27 to
       DEL-06-04 and DEL-06-01 together without saying which moves which
-      location, and section 15 places this piece in no part of the window; the
-      accepted decomposition gives this act to no piece of work (this scope's
-      TBD-001; DEL-06-01's scope states it as its TBD-003). It does not stop
-      this piece starting, nor AC-009, which is about the native half. It
-      stops the part of REQ-008 that concerns that location.
+      location, and section 15 places this piece in no part of the window;
+      the accepted decomposition gives this act to no piece of work (this
+      scope's TBD-001; DEL-06-01's scope states it as its TBD-003). It does
+      not stop this piece starting, nor AC-009, which is about the native
+      half. It stops the part of REQ-008 that concerns that location, and
+      DEL-01-06's criterion that each location of a carried part is reached
+      by history (DEL-01-06/AC-007).
   - from: unknown
-    condition: >-
-      A decision on whether the model file holds results, and so whether the
-      comparison with the earlier version's recorded results travels through
-      it. The model file's published entry says it reopens "to the same model
-      and results"; this piece's check asks only for a model round trip, and
-      saving and reading results is tied to the project file. The accepted
-      decomposition does not settle it (this scope's TBD-003); the owner
-      decides, through Agent 0. Until then AC-011, VER-011 and VER-013 are
-      neither carried nor waived.
     gating: false
+    condition: >-
+      A decision on whether the model file holds results before DEL-06-01
+      changes it to the project file, and so whether PRD/CON-01's comparison
+      travels through it. IF-15, which this piece defines, must hold
+      "Reopens to the same model and results", while section 16 asks of this
+      piece a model saved and reopened unchanged and section 15 names
+      DEL-06-01's project file as the one "which saves and reads results".
+      The accepted decomposition does not settle it (this scope's TBD-003);
+      the owner decides, through Agent 0. It does not stop this piece
+      starting. It stops AC-011 with VER-011 and VER-013, which cannot be
+      examined until it is settled.
   - from: unknown
+    gating: false
     condition: >-
       Saying which piece of work moves the atomic writer
       (`atomic_report_package_save.rs`, in the account's row P-28b) into the
-      project store with its history, and when, so that the model file's save
-      writes through it in phase 2. This piece must carry the atomic write,
-      while the account gives P-28b to DEL-06-02, in phase 4, after this piece
-      and DEL-06-01 in MOD-14's order; the accepted decomposition does not
-      settle the act between the two pieces (this scope's TBD-002; DEL-06-02's
-      TBD-002); the owner decides, through Agent 0. It does not stop this
-      piece starting, and no criterion waits on it: REQ-003, AC-004 and
-      VER-003 hold whichever piece moves the writer. What waits on it is which
-      code provides REQ-003.
-    gating: false
+      project store with its history, and when, so that the model file's
+      save writes through it in phase 2. This piece must carry the atomic
+      write, while the account gives P-28b to DEL-06-02, in phase 4, after
+      this piece and DEL-06-01 in MOD-14's order; the accepted decomposition
+      does not settle the act between the two pieces (this scope's TBD-002;
+      DEL-06-02's TBD-002); the owner decides, through Agent 0. It does not
+      stop this piece starting, and no criterion waits on it: REQ-003,
+      AC-004, AC-012, AC-013 and their checks hold whichever piece moves the
+      writer. What waits on it is which code provides REQ-003.
   - from: DEL-02-01
-    condition: >-
-      The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator that turns each captured request
-      into a model in the rebuilt format, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, and runs with no
-      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
-      AC-011, AC-013). Used only if this scope's TBD-003 settles that the
-      model file holds results: every recorded case is then solved, saved to a
-      model file, opened again and held to that test (REQ-002, AC-011,
-      VER-011). If TBD-003 settles that the model file holds none, AC-011 is
-      removed and this need with it. It does not stop this piece starting.
-    when: Only if TBD-003 settles that the model file holds results.
     gating: false
-  - from: DEL-02-02
-    condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests
-      and the package runner that runs each by its own entry point and
-      compares it with its expected values by the criterion its set states
-      (DEL-02-02: AC-005, AC-006, AC-007). Used only if this scope's TBD-003
-      settles that the model file holds results: PRD/CON-01's comparison then
-      runs through the model file together with the carried and new expected
-      values, the carried ones being these (REQ-002, AC-011, VER-011). If
-      TBD-003 settles that the model file holds none, AC-011 is removed and
-      this need with it. It does not stop this piece starting.
     when: Only if TBD-003 settles that the model file holds results.
-    gating: false
-  - from: DEL-07-01
     condition: >-
-      IF-05, each kind of result declared once in the result records (MOD-04),
-      with its unit, sign meaning, axes, place, section and how it combines
-      (DEL-07-01: AC-007). Used only if this scope's TBD-003 settles that the
-      model file holds results: the exact comparison of every result before
-      the save with the same result after reopening takes each case's results
-      from the result kinds declared there (AC-011, VER-013). If TBD-003
+      The earlier version's recorded results for the bound set (G1 to G3),
+      the translator that turns each captured request into a model in the
+      rebuilt format, and DEL-02-01's one comparison applying PRD/CON-01's
+      test to a later solve, which fails a recorded case that no longer
+      solves, a missing value, a changed support state or a value beyond its
+      allowance, and runs with no build of the earlier version present
+      (DEL-02-01: REQ-008; AC-007, AC-009, AC-010, AC-011, AC-013). Used only
+      if this scope's TBD-003 settles that the model file holds results:
+      every recorded case is then solved, saved to a model file, opened
+      again and held to that test (REQ-002, AC-011, VER-011). If TBD-003
       settles that the model file holds none, AC-011 is removed and this need
       with it. It does not stop this piece starting.
-    when: Only if TBD-003 settles that the model file holds results.
+  - from: DEL-02-01
     gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). Used only if this scope's TBD-003 settles that the
+      model file holds results: each carried package and benchmark of the set
+      solvable at this piece's base commit, a translated model passing
+      through a model file saved and opened again, is then held to its
+      expected values through it (AC-011, VER-011). If TBD-003 settles that
+      the model file holds none, AC-011 is removed and this need with it. It
+      does not stop this piece starting.
+  - from: DEL-02-02
+    gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`: each solved package's models those the
+      translator generates from its captured requests, and the inputs of the
+      never-solved packages and the direct-kernel benchmarks kept as their
+      own (DEL-02-02: AC-005, AC-006). Used only if this scope's TBD-003
+      settles that the model file holds results: each translated model is
+      then saved to a model file and opened again before it is solved, and
+      the packages that keep their own inputs run by their own entry points
+      (AC-011, VER-011). If TBD-003 settles that the model file holds none,
+      AC-011 is removed and this need with it. It does not stop this piece
+      starting.
+  - from: DEL-03-01
+    gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      Running the carried reference packages and benchmarks against the moved
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it) (DEL-03-01: AC-005, AC-008). Used only if this scope's TBD-003
+      settles that the model file holds results: each is then run by its own
+      accepted entry point (AC-011, VER-011). If TBD-003 settles that the
+      model file holds none, AC-011 is removed and this need with it. It does
+      not stop this piece starting.
+  - from: DEL-07-01
+    gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      IF-05, each kind of result declared once in the result records
+      (MOD-04), with its unit, sign meaning, axes, place, section and how it
+      combines (DEL-07-01: AC-007). Used only if this scope's TBD-003 settles
+      that the model file holds results: the exact comparison of every
+      result before the save with the same result after reopening takes each
+      case's results from the result kinds declared there (AC-011, VER-013).
+      If TBD-003 settles that the model file holds none, AC-011 is removed
+      and this need with it. It does not stop this piece starting.
+  - from: unknown
+    gating: false
+    when: Only if TBD-003 settles that the model file holds results.
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
+      CLM-007 and AC-011). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it (only
+      if TBD-003 settles that the model file holds results): AC-011's and
+      VER-011's exception for an inherited expected-value miss present and no
+      larger at base and head; until the list exists no miss is on it, so such
+      a miss fails.

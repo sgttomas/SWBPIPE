@@ -6,57 +6,89 @@ needs:
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
       NI-06, the reference packages, benchmark crates, hand calculations,
-      calculation witness, 27-node reference system and user-loads crate as
-      they are in this repository at commit
-      `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (`a47e75ffc9`), unchanged on
-      `main` since. Every file of the carried set is moved from there with its
-      history (REQ-001, AC-001, VER-001), and every moved file is compared
-      with its blob there (AC-003, VER-002).
+      calculation witness, 27-node reference system, user-loads crate, the
+      shared helper `tools/validation/pressure_elongation.py` and the 34
+      model documents `annular_bend_elasticity` reads, as they are in this
+      repository at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`
+      (`a47e75ffc9`), unchanged on `main` since. Every file of the carried
+      set is moved from there with its history (this scope's REQ-001,
+      AC-001, VER-001), every moved file is compared with its blob there
+      (AC-003, VER-002), every checksum file is read from that tree (AC-011,
+      VER-011), and the 34 documents are byte for byte as there (REQ-008,
+      AC-008).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       CON-02's classification, accepted with the decomposition (section 19,
-      OI-02): its column `CON02` ("carries", "does not carry", "waits (dynamic
-      analysis)") and its `Reason` column. The carried set and what does not
-      carry are read from it, not from what has been moved (REQ-001, REQ-002,
-      AC-001, AC-002, VER-001, VER-003), and it gives the 59 packages whose
-      generators must reproduce their values (AC-004, VER-004).
+      OI-02): its column `CON02` ("carries", "does not carry", "waits
+      (dynamic analysis)") and its `Reason` column. The carried set and what
+      does not carry are read from it, not from what has been moved (this
+      scope's REQ-001, REQ-002, AC-001, AC-002, VER-001, VER-003); it gives
+      the 59 packages whose generators must reproduce their values (AC-004,
+      VER-004); and its `Reason` column's entries citing DL-50, for the nine
+      sets `kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`,
+      `w16_nonlinear_motion_preload`, `t4_u4a`, `w16_timoshenko_partial_wind`,
+      `skew_restraints`, `friction_one_way_normal` and `rt_a3_nonlinear`, are
+      what the named sets confirm or state a difference from (REQ-012,
+      AC-012, VER-012).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
-      The account's rows P-14b (the user-loads crate, moved as the mechanics
-      benchmark's test support), P-64 (the reference packages and the 34
-      model documents `annular_bend_elasticity` reads), P-65 (the benchmark
-      crates, hand calculations and calculation witness), P-66 (the 27-node
-      reference system, translated) and P-43c (the folders under
-      `validation/caepipe_*`, removed by DEL-01-06 after their inputs are
-      moved). With the classification, they are the population of AC-001 and
-      VER-001 and say what each carried item becomes (CLM-002).
+      The account's rows P-14b (the user-loads crate, moved unchanged as the
+      mechanics benchmark's test support), P-64 (the reference packages, the
+      34 model documents `annular_bend_elasticity` reads, which this piece
+      moves first, and the shared helper
+      `tools/validation/pressure_elongation.py`, which six generators import
+      and which moves with them), P-65 (the benchmark crates, hand
+      calculations and calculation witness), P-66 (the 27-node reference
+      system, translated) and P-43c (the folders under `validation/caepipe_*`,
+      removed by DEL-01-06 in phase 5, from which the 34 documents are the
+      one carried input; the files under `validation/caepipe_correlation/authored/`
+      and `cases/` go with them and nothing carried reads them). With the
+      classification, they are the population of AC-001 and VER-001 and say
+      what each carried item becomes (this scope's CLM-002).
+  - from: doc:docs/PRD.md#CON-02
+    condition: >-
+      PRD/CON-02 as `docs/PRD.md` states it: which reference packages and
+      benchmark models carry, that an expected value changes only on
+      independent grounds, the rule by which a solved result agrees with its
+      expected value and what it keeps, its sentence on a reference showing a
+      physical effect, and "Adopting this rule changes no reference's files
+      and no expected value". No expected value or stated criterion is edited
+      in being carried (this scope's REQ-003, AC-003); the named sets are
+      those whose stated criterion for solved results the rule replaces
+      (REQ-012, AC-012); and each credited reference is named by a case that
+      meets that sentence against the error the rule allows (REQ-013,
+      AC-013).
   - from: DEL-01-01
     condition: >-
       The earlier version's own build and tests retired from `harness` and
       from every other workflow under `.github/` before the first part is
-      moved, so that no workflow fails because a carried file left its old
-      place (DEL-01-01: REQ-007, REQ-009, AC-008, AC-010; decomposition
-      section 19, OI-10). This piece moves the benchmark crates, on which the
+      moved, with each workflow that stays on `main` passing after a trial
+      move (DEL-01-01: REQ-007, AC-008; REQ-009, AC-010; decomposition
+      section 19, OI-10), so that no workflow fails because a carried file
+      left its old place. This piece moves the benchmark crates, on which the
       earlier version's command-line runner depends by path, and the
-      reference packages its tests read (this scope's CLM-005 and CLM-006).
+      reference packages its tests read (this scope's CLM-005, CLM-006;
+      REQ-001, AC-001).
     when: Before the first file of the carried set is moved.
   - from: DEL-01-01
     condition: >-
       The new structure at `product/`, in which nothing placed stops a later
       move of kept files from keeping its history: after a move,
-      `git log --follow` on a moved file reaches its location at `a47e75ffc9`
-      (DEL-01-01: REQ-001, REQ-004, AC-001, AC-005). The carried set is moved
-      into `product/reference/` with its history (REQ-001, AC-001, VER-001).
+      `git log --follow` on a moved file reaches its location at
+      `a47e75ffc9` (DEL-01-01: REQ-001, AC-001; REQ-004, AC-005). The
+      carried set is moved into `product/reference/` with its history (this
+      scope's REQ-001, AC-001, VER-001).
   - from: DEL-02-01
     condition: >-
       The captured requests: every request the earlier version's maintained
       tests solve for a carried package, captured at `a47e75ffc9`, each
       counted once and naming every package whose tests solve it (DEL-02-01:
       REQ-001, AC-001). They are the population of this piece's translated
-      models: one model for each request captured for a solved package
-      (REQ-005, AC-005, VER-005), and they tell a solved package from a
-      never-solved one (ontology). It does not stop this piece starting; it
-      stops OUT-002 and AC-005 until the captured requests exist (CLM-003).
+      models: one model for each request captured for a solved package (this
+      scope's REQ-005, AC-005, VER-005), and they tell a solved package from
+      a never-solved one (ontology). It does not stop this piece starting;
+      it stops OUT-002 and AC-005 until the captured requests exist
+      (CLM-003).
     gating: false
   - from: DEL-02-01
     condition: >-
@@ -64,34 +96,7 @@ needs:
       every captured request into a model in the rebuilt format (DEL-02-01:
       REQ-007, AC-009). Each solved package's models are generated by it and
       none is written by hand; VER-005 regenerates them with it and fails on
-      a model that differs (REQ-005, AC-005). It does not stop this piece
-      starting; it stops OUT-002 and AC-005 until the translator exists
-      (CLM-003).
-    gating: false
-  - from: unknown
-    condition: >-
-      A confirmation, by someone allowed to open them, that the 34 documents
-      `validation/caepipe_benchmark/models/cpb-g[234]-*.json` that
-      `annular_bend_elasticity` reads hold invented inputs and nothing that
-      evaluates CAEPIPE (PRD/CON-05; `docs/IP_AND_DATA_BOUNDARY.md` §6.2),
-      made before they are carried. The accepted decomposition gives this act
-      to no piece of work (this scope's TBD-001; the same act is DEL-01-06's
-      TBD-001); the owner decides, through Agent 0. It does not stop this
-      piece starting; it stops REQ-008's condition on the confirmation,
-      AC-009 and VER-009, and so the move of the 34 documents (AC-008).
-    gating: false
-  - from: DEL-03-01
-    condition: >-
-      The solver's parts and the command-line runner in the new structure,
-      moved with their history (DEL-03-01; this scope's CLM-003). This
-      piece's package runs are made against those parts: each carried
-      package and benchmark run by its entry point and compared with its
-      expected values by the criterion its set states (REQ-007, AC-007,
-      VER-007). It does not stop this piece starting, which moves the
-      packages and generates their models first; it stops AC-007, which
-      cannot be examined until those parts are moved and is not passed
-      meanwhile. This piece is in phase 1 and DEL-03-01 in phase 2; the
-      sources do not say whether this piece lands after that move or
-      whether the runs are first made by DEL-03-01 (this scope, "Not
-      settled").
+      a model that differs (this scope's REQ-005, AC-005). It does not stop
+      this piece starting; it stops OUT-002 and AC-005 until the translator
+      exists (CLM-003).
     gating: false

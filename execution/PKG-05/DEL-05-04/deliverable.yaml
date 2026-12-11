@@ -6,56 +6,84 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
-      added in files of its own needs no change to those already on the list;
-      each operation is declared once, applied whole or not at all, and each
-      change records its author, its request and the origin of its values. Each
-      of the eight block edits, and the choice of what a change applies to by a
-      kept attribute, is added to it this way.
+      added in files of its own is declared once, served and applied with no
+      change to those already on the list (DEL-05-02: AC-001, AC-003); a
+      batch with one refused operation leaves the model exactly as it was
+      (DEL-05-02: AC-004); and each change records its author, its request
+      and the origin of its values (DEL-05-02: AC-005). Each of the eight
+      block edits, and the choice of what a change applies to by a kept
+      attribute, is added to it this way (OUT-001, REQ-007, AC-005, AC-006,
+      VER-005, VER-006).
   - from: DEL-05-02
     condition: >-
-      The operations' refusal of a change to a kept attribute, held by the list
-      for every operation, including one added later through IF-08, whoever
-      makes the change. This piece's CLM-001 rests the rule on DEL-05-01 and
-      DEL-05-02; its own check shows every kept attribute left unchanged by its
-      block edits and by a change chosen by a kept attribute.
+      The operations' refusal of a change to a kept attribute: every
+      operation on the list that can address it, a synthetic one added
+      through IF-08 included, refuses the change from the person, from the
+      assistant or inside a batch, leaving the model exactly as it was
+      (DEL-05-02: REQ-013, AC-013), and a batch with any part refused is
+      applied whole or not at all (IF-08; DEL-05-02: AC-004). This piece's
+      check shows a find-and-change that would change a kept attribute
+      refused whole and reported as refused, with the model unchanged, and
+      every kept attribute left unchanged by its block edits and by a change
+      chosen by a kept attribute (REQ-009, AC-008, VER-008).
   - from: DEL-05-03
     condition: >-
-      IF-09, the change history, in which every change can be undone and
-      redone, whoever made it, and a change of many things applied whole is one
-      step. Each block edit is undone and redone as one change and counted as
-      one step in it.
+      IF-09, the change history, in which every change of an operation kind
+      on the list, a kind added later through IF-08 included, can be undone
+      and redone, whoever made it, the records after an undo equal to those
+      before the change, and a change of many things applied whole is one
+      step (DEL-05-03: AC-001, AC-002, AC-003). Each block edit is undone and
+      redone as one change and counted as one step in it (REQ-005, AC-002,
+      VER-002).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, with a node's number held as a label apart
-      from its identity, and identities that never change through edits. A
-      renumbering changes the numbers asked for and no identity, and an undo
-      returns identities and labels as they were.
+      from its identity, renaming leaving the identity unchanged, and
+      identities that never change through edits (DEL-05-01: AC-004, AC-005).
+      A renumbering changes the numbers asked for and no identity, and an
+      undo returns identities and labels as they were (REQ-003, AC-002,
+      AC-004, VER-002, VER-004).
   - from: DEL-05-01
     condition: >-
       The kept attribute in IF-02, the model's records: held with its line,
-      component or support exactly as the file wrote it, and marked kept and
-      unchangeable. This piece's checks build test models whose records carry
-      it, with no importer, choose by it what a change applies to, and compare
-      it before and after each change.
+      component or support exactly as the file wrote it, round-tripping byte
+      for byte, and marked kept and unchangeable (DEL-05-01: REQ-013,
+      AC-016). This piece's checks build test models whose records carry it,
+      with no importer, choose by it what a change applies to, and compare it
+      before and after each change (REQ-009, AC-007, AC-008, VER-007,
+      VER-008).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin, and the assistant's mark on a value it
+      entered, held with the value in the model's records (IF-02; DEL-05-01:
+      REQ-015, AC-019). After each block edit one undo returns each value's
+      origin and mark as they were before the edit, and VER-002 compares them
+      (AC-002, VER-002).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list, on which every capability, each
-      operation among them, is declared once and from which the window's
-      commands and the assistant's tools are served (DEL-10-01's description in
-      `Deliverables.csv`, which this piece's CLM-001 cites). Being operations on
-      IF-08, the block edits and the change chosen by a kept attribute reach
-      the tool path through it with no declaration by this piece; AC-007's
+      IF-29, the one capability list, on which every operation of IF-08's
+      list, an operation added later through IF-08 alone included, is served
+      to the window layer and the assistant layer with no second declaration
+      (DEL-10-01: AC-008, AC-010). Being operations on IF-08, the block edits
+      and the change chosen by a kept attribute reach the tool path through
+      it with no declaration by this piece (CLM-001, REQ-007); AC-007's
       change by the scripted client is made that way.
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a scripted client calls, serving the assistant's
-      tools from the one capability list (this piece's CLM-001). AC-007's
-      change chosen by a kept attribute is made through it by the scripted
-      client.
+      IF-25, the tool endpoint a scripted client calls, offering as tools
+      exactly the capabilities on the list declared for the assistant (an
+      operation added through IF-29 then offered with no change to MOD-21),
+      a call by the scripted client doing what it asks on a model built for
+      it, and the scripted client pointed at the real tool endpoint
+      (DEL-11-01: AC-001, AC-003, AC-009). AC-007's change chosen by a kept
+      attribute is made through it by the scripted client (CLM-001; AC-007,
+      VER-007).
   - from: DEL-01-04
     condition: >-
-      The scripted client that drives the assistant's tool path, part of the
-      real-window test runner. AC-007 is checked with it, making the change
-      chosen by a kept attribute through the tool path. The runner's own check
-      shows the client reaching a stub tool; the tools it calls here are
-      DEL-11-01's.
+      The scripted client of the real-window test runner, which, with no
+      harness present and no provider key given, makes a tool call that
+      reaches the tool it names with the arguments it sent and reports the
+      result (DEL-01-04: REQ-003, AC-003); the one scripted client is
+      DEL-01-04's, pointed at the real tool endpoint by DEL-11-01 (this
+      piece's CLM-001; DL-50, point 10). AC-007 is checked with it, making
+      the change chosen by a kept attribute through the tool path (VER-007).

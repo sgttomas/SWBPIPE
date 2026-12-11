@@ -68,9 +68,13 @@ several trust boundaries, so a shorter form would hide what matters.
 The rebuilt product lives under `product/`, beside the earlier version's code
 (PRD, CON-07). Each part is one build unit at one root: a native part under
 `product/crates/`, the application core at `product/app/`, a part of the window
-under `product/window/`. A part's tests live with the part. A location is
-planned until the pull request that creates its build unit, which marks it
-built.
+under `product/window/`. A part's tests live with the part. DEL-01-01 makes
+a build unit at its location for each part with a location under `product/`
+(every part except the external Chirality Engine, MOD-20), empty, with its
+declared local dependencies under `product/` (the pinned external dependency on
+MOD-20 is declared when DEL-11-01 starts); an empty unit is still planned. A
+location is planned until the pull request that first lands code of the part in
+its build unit, which marks it built.
 
 | Part | Name | Location | Standing |
 | --- | --- | --- | --- |
@@ -102,7 +106,10 @@ built.
 
 - Until DEL-03-09 removes departure D-8, the solver kernel (MOD-03) and the load
   records (MOD-05) are one build unit. DEL-03-01, which moves them, settles
-  which of the two roots holds it meanwhile.
+  which of the two roots holds it meanwhile, and states which part each
+  source file of the unit belongs to.
+- Until DEL-03-07 removes departure D-5, the self-weight plan is a build unit
+  of its own in the loads part (MOD-05), as DEL-03-01 moves it.
 - The window's types and the tool schemas are generated from the model records
   (IF-02). The generator is kept with the model records. Each generated file
   is kept in the part that uses it, in a folder named `generated/`, so that no
@@ -129,7 +136,17 @@ the same rules, and one piece of work builds it (DEL-04-03).
 **Departures from the order while the work is under way.** Moving the kept
 solver unchanged (DEL-03-01) puts code in the part it comes from, not the part
 it belongs to. Each such departure is recorded, the build check honours it,
-and the piece of work named removes it.
+and the piece of work named removes it. A departure that adds a dependency
+against the order is seen in the build graphs. One that only places code in
+the wrong part adds none (D-1, D-4, D-6 and D-7 at the move), so each
+departure names the paths it covers. The record of a path is made by the
+piece of work that places the code there, and is live from then: DEL-03-01
+at the move, DEL-05-02 for D-7's library apply when it moves the operations.
+A departure that several pieces remove has one record for each of them,
+each closing with its piece (D-9). A test detached at a move is kept at its moved path, out of the build, until the piece named restores it, so its record names a path that exists. The order check (DEL-01-03)
+fails a record removed while a path it names still exists, and a live record
+whose paths are gone; and each removing piece of work shows its paths gone
+and its record removed together.
 
 | | Departure | Removed by |
 | --- | --- | --- |
@@ -137,11 +154,11 @@ and the piece of work named removes it.
 | D-2 | Result records (MOD-04) depend on combinations (MOD-08). | DEL-07-01 |
 | D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 |
 | D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-11 (the pressure-free route) |
-| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). | DEL-03-07 |
+| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in the loads part, as it is at `a47e75ffc9`, and not into D-8's unit, which would then depend on case solving while case solving depends on it. | DEL-03-07 |
 | D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 |
 | D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) |
-| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07) |
-| D-9 | Two tests run against the order: a test of the self-weight plan (MOD-05) uses operations (MOD-09); and the records' validator's vocabulary test, which comes with the validator from the operation engine into the records (MOD-02), uses library import (MOD-11) and the rules (MOD-12) to show they share one vocabulary. DEL-05-01 detaches the vocabulary test at the move. | DEL-03-07 (the self-weight test, when self-weight moves into the loads); DEL-06-03 and DEL-08-01 (the vocabulary test, restored among the libraries' tests and the rules' tests, where it runs with the order) |
+| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. DEL-03-01 states which part each source file of the unit belongs to, and the call check fails on a file assigned to neither. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07), and removes the statement of which part each file belongs to |
+| D-9 | Two tests run against the order, with three records: a test of the self-weight plan (MOD-05) uses operations (MOD-09), and since the plan moves at DEL-03-01, before the operations move, DEL-03-01 detaches it at the move; and the records' validator's vocabulary test, which comes with the validator from the operation engine into the records (MOD-02), uses library import (MOD-11) and the rules (MOD-12) to show they share one vocabulary, and DEL-05-01 detaches it at the move, its library half and its rules half each with a record of its own. | DEL-03-07 (the self-weight test, restored among the tests of the application core (MOD-19), which may depend on both the loads and the operations); DEL-06-03 (the vocabulary test's library half, among the libraries' tests); DEL-08-01 (its rules half, among the rules' tests) |
 
 **One implementation.** The Python twin of the MBF engine, the Python import
 check and the browser copy of the core are left, so each responsibility has
@@ -225,7 +242,7 @@ code land in none.
 
 | Piece of work | Lands in |
 | --- | --- |
-| DEL-01-01 | none (workspace, build and hosted check) |
+| DEL-01-01 | none (workspace, build and hosted check; it makes each part's build unit empty, with its declared dependencies, and moves none of the part's code) |
 | DEL-01-02 | none (checks) |
 | DEL-01-03 | none (checks) |
 | DEL-01-04 | none (test runner) |

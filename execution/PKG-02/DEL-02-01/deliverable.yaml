@@ -9,37 +9,63 @@ needs:
       NI-06, the earlier version's code at commit
       `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (`a47e75ffc9`) in this
       repository, with its maintained tests and its command-line runner
-      (P-19a, `core/runner/headless/`) as they are there. The capture is made
-      in a checkout of that commit, with the serializer added only to the
-      checkout (REQ-001, REQ-002); the bound set is solved there in sparse
-      mode through the runner built from that commit unchanged (REQ-004,
-      AC-006); each bound request's translation is solved there (AC-009); and
-      the capture can be repeated there at any time (REQ-011). From the first
-      move of a kept part the earlier version runs only at that commit
-      (decomposition section 19, OI-10).
+      `openpipestress-runner` (P-19a, `core/runner/headless/`), which calls
+      the earlier version's value entry as its product's own solve does, as
+      they are there. The capture is made in a checkout of that commit, with
+      the serializer added only to the checkout (this scope's REQ-001,
+      REQ-002); the bound set is solved there in sparse mode through that
+      runner built from that commit unchanged, not through the crate's other
+      binary, which calls the typed entry (REQ-004, AC-006); each bound
+      request is also solved there through the typed entry its tests may use,
+      to list where the two entries differ (REQ-013, AC-016); each bound
+      request's translation is solved there (AC-009); and the capture can be
+      repeated there at any time (REQ-011). From the first move of a kept
+      part the earlier version runs only at that commit (decomposition
+      section 19, OI-10).
   - from: doc:docs/PRD.md#CON-01
     condition: >-
-      PRD/CON-01's test as `docs/PRD.md` states it: its clauses, the kinds of
-      value it binds, and the allowance and the limit on the condition
-      estimate it states. The comparison applies that test as stated and sets
-      no tolerance of its own (REQ-008, AC-011, CLM-006). A tolerance for the
-      comparison is the owner's to decide on a proposal Agent 0 owes, and
-      would be a revision of `docs/PRD.md`; until then the test stays as the
-      PRD has it (decomposition section 19, "Tolerances").
+      PRD/CON-01's test as `docs/PRD.md` states it, kept unchanged by the
+      owner: its clauses, the kinds of value it binds, and the allowance and
+      the limit on the condition estimate it states. The one comparison
+      applies that test as stated to a later solve of every recorded case,
+      and sets no tolerance of its own (this scope's REQ-008, AC-011,
+      CLM-006).
+  - from: doc:docs/PRD.md#CON-02
+    condition: >-
+      PRD/CON-02's rule, as `docs/PRD.md` states it, by which a solved result
+      agrees with its expected value: its clauses, its clause on the final
+      states of the supports that can change state and on a load given as a
+      range, what it keeps (where along a member a stress is greatest; a
+      quantity formed without a solve and the forming of a combination from
+      given results, which keep the criterion their reference states), and
+      its exception for a reference that, as carried, says it asserts no
+      accuracy. The one comparison applies it, in full, to any solved result
+      against its expected values, without copying a number of it and
+      changing no reference's files and no expected value (this scope's
+      REQ-014, AC-017, AC-018, CLM-006).
   - from: doc:execution/_Decomposition/DECOMPOSITION.md#11
     condition: >-
       Section 11 of the accepted decomposition: what counts as a model, the
       definitions of the groups G1 to G4 and of a request that declares none,
-      the bound set (G1 to G3, the owner's answer C, DL-46), the group totals,
-      and the requests counted and not recorded with their reasons. The
-      capture sorts every request by those definitions (REQ-003, AC-005) and
-      sets its totals against those of section 11, naming each difference
-      (AC-002, VER-002); the list gives section 11's reasons (REQ-006).
+      the bound set (G1 to G3, the owner's answer C, DL-46), the group
+      totals, and the requests counted and not recorded with their reasons.
+      The capture sorts every request by those definitions (this scope's
+      REQ-003, AC-005) and sets its totals against those of section 11,
+      naming each difference (AC-002, VER-002); the list gives section 11's
+      reasons (REQ-006).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       The classification's column `CON01`: for each package, its counts and
       whether anything of it is bound; and column `CON02`, which names the
       carried packages whose requests are captured. The inventory's
       per-package counts are set against `CON01`, each difference named
-      (AC-002, VER-002), and every package with nothing bound has no record
-      (AC-008, VER-010).
+      (this scope's AC-002, VER-002), and every package with nothing bound
+      has no record (AC-008, VER-010).
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
+      CLM-008 and AC-017). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting; until the list
+      exists no miss is on it, so OUT-005 reports and stops on every miss.

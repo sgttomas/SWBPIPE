@@ -55,86 +55,126 @@ needs:
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
-      capability declared once with the layers that may serve it, the
-      window's commands and the assistant's tools served from it, and file
-      acts declared for the person only (decomposition section 14;
-      `Deliverables.csv`, DEL-10-01, "preparing an import or export" among
-      the capabilities). The export is added through it as a file act for the
-      person only, and the check reads the declaration from the list itself
-      (REQ-008, AC-009, VER-011). The provider's scope is not yet authored.
+      capability declared once with the layers that may serve it, the window's
+      commands and the assistant's tools served from it, and file acts
+      declared for the person only, a synthetic file act added through IF-29
+      in a file of its own served as a window command and refused in the
+      assistant layer (DEL-10-01: REQ-005, AC-008, AC-009); preparing an
+      export is added through IF-29 by this piece (DEL-10-01: REQ-006). The
+      export is added through it as a file act for the person only, and the
+      check reads the declaration from the list itself (REQ-008, AC-009,
+      VER-011).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (decomposition section 14; section 16, DEL-10-06's check:
-      a synthetic panel added with no change to the shell). The export dialog
-      is added through it, and the check finds the shell's files unchanged
-      (REQ-008, AC-010, VER-012). The provider's scope is not yet authored.
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell (DEL-10-06: REQ-002,
+      AC-002). The export dialog is added through it, and the check finds the
+      shell's files unchanged (REQ-008, AC-010, VER-012).
   - from: DEL-11-01
     condition: >-
       The assistant's tools served from the one capability list through the
-      tool path (IF-25), each file act refused with what the file would hold
-      prepared instead (decomposition section 16, DEL-11-01's check;
-      `Deliverables.csv`, DEL-11-01, "make no file (preparing what a file
-      will hold, the person making it)"). The scripted client, acting as the
-      assistant, is refused the export with no file and no export record, and
-      obtains what the file would hold and what would be listed (REQ-008,
-      AC-009, VER-011). The provider's scope is not yet authored.
+      tool endpoint (IF-25), no file act offered as a tool and a call naming
+      one refused with no file made, what the file would hold being prepared
+      through the tools (DEL-11-01: REQ-005, AC-001, AC-006); and the scripted
+      client pointed at the real tool endpoint, through the Chirality Engine's
+      tool path or directly (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002).
+      The scripted client, acting as the assistant, is refused the export with
+      no file and no export record, and obtains what the file would hold and
+      what would be listed (REQ-008, AC-009, VER-011).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files added under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-09-01/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
-      piece's step file exports an invented model through the dialog and reads
-      each option and the not-carried list in the window (AC-010, VER-012);
-      the scripted client makes the assistant's calls of AC-009 (VER-011).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `steps/DEL-09-01/`, each naming the requirements it shows, in the
+      product's window through the hook the native side carries (DEL-10-01),
+      and, through its one scripted client, the assistant's tool path
+      (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003). This
+      piece's step file names PRD/REQ-060, PRD/REQ-064 and PRD/REQ-076; it
+      exports an invented model through the dialog and reads each option and
+      the not-carried list in the window (AC-010, VER-012); the scripted
+      client makes the assistant's calls of AC-009 (VER-011).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which DEL-01-04's runner drives the product's window,
+      carried by the native side into the product under a test-only build
+      feature, moved with its history from the earlier application, a build
+      with the default features holding none of it; driving the product's
+      window through it is DEL-10-06's first real-window step (DEL-10-01:
+      REQ-017, AC-021; DEL-01-04 REQ-001 and REQ-007 give the hook to
+      DEL-10-01). This piece's real-window step runs in the product's window
+      through it (AC-010, VER-012, which names the hook DEL-10-01 carries).
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting a comparison of
       CAEPIPE's results with SWBPIPE's, text that evaluates CAEPIPE, or text
       saying how CAEPIPE performs or how closely the two agree, and pass a
       change adding only file-format facts of CAEPIPE's formats (DEL-01-05:
-      AC-005). They run on this piece's change and must refuse nothing
-      (REQ-010, AC-012, VER-014).
+      REQ-005, REQ-006, AC-005). They run on this piece's change and must
+      refuse nothing (REQ-010, AC-012, VER-014).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which fails a
+      bound set (G1 to G3), the translator, and DEL-02-01's one comparison
+      applying PRD/CON-01's test as `docs/PRD.md` states it, which fails a
       solve in which a recorded case no longer solves, a recorded value is
       missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, and runs with no
-      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
-      AC-011, AC-013). This piece carries that comparison through the path it
-      changes: every recorded case solved, recorded in a project holding
-      export records made from the states solved, saved, and read from the
-      reopened file (REQ-015, AC-018, VER-019, VER-021).
+      allowance, and runs with no build of the earlier version present
+      (DEL-02-01: REQ-008, AC-007, AC-009, AC-010, AC-011, AC-013). This piece
+      carries that comparison through the path it changes: every recorded case
+      solved, recorded in a project holding export records made from the
+      states solved, saved, and read from the reopened file (REQ-015, AC-018,
+      VER-019, VER-021).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). Every carried and new reference package and benchmark
+      model of the set fixed at this piece's base commit is held through it
+      after passing through the path this piece changes (REQ-016, AC-019,
+      VER-020).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests
-      and the package runner that runs each by its own entry point and
-      compares it with its expected values by the criterion its set states
-      (DEL-02-02: AC-005, AC-006, AC-007). Those whose results can reach the
-      project store and that are solvable at this piece's base commit are
-      solved, recorded in a project holding export records, saved, read from
-      the reopened file and compared (REQ-016, AC-019, VER-020).
+      The carried reference packages and benchmark models, moved into
+      `product/reference/` with their history, each solved package's models
+      generated by DEL-02-01's translator, and the never-solved packages and
+      direct-kernel benchmarks keeping their own inputs (DEL-02-02: AC-001,
+      AC-003, AC-005, AC-006). Those whose results can reach the project store
+      and that are solvable at this piece's base commit are solved, recorded
+      in a project holding export records, saved, read from the reopened file
+      and compared (REQ-016, AC-019, VER-020).
+  - from: DEL-03-01
+    condition: >-
+      Running every carried reference package and benchmark by its own accepted
+      entry point against the moved solver (through the moved command-line
+      runner at `product/runner/` for runner-driven suites, and through each
+      package's own direct entry point where the runner does not drive it),
+      held to PRD/CON-02's rule through DEL-02-01's comparison, or by the
+      reference's own criterion where that rule keeps it (DEL-03-01: REQ-004,
+      REQ-006, AC-005, AC-008; this scope's CLM-004 gives running the carried
+      packages to DEL-03-01). Each model of the set fixed at this piece's base
+      commit is solved by its own accepted entry point (REQ-016, AC-019,
+      VER-020).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, with their models,
-      independent expected values and the criterion of agreement each package
-      states (DEL-02-03: AC-001, AC-004, AC-010). Those of REQ-016's set are
-      held to their expected values after passing through the path this piece
-      changes, by the criterion their set states (REQ-016, AC-019, VER-020).
+      independent expected values computed by a generator that reads no
+      product code and reproduces them, each value a solved result held by
+      PRD/CON-02's rule or of a kind for which PRD/CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-003, AC-004, AC-010). Those of
+      REQ-016's set are held to their expected values after passing through
+      the path this piece changes, through DEL-02-01's comparison (REQ-016,
+      AC-019, VER-020).
   - from: DEL-02-04
     condition: >-
       The new reference sets for loads, stresses, combinations, envelopes and
-      totals, with their models, independent expected values and the
-      criterion of agreement each README states (DEL-02-04: AC-001, AC-011,
-      AC-013). Those of REQ-016's set are held to their expected values after
-      passing through the path this piece changes, by the criterion their set
-      states (REQ-016, AC-019, VER-020).
+      totals, with their models, independent expected values reproduced by
+      each set's generator, every value of a solved result held by
+      PRD/CON-02's rule and a criterion of its own stated only where
+      PRD/CON-02 keeps one (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Those
+      of REQ-016's set are held to their expected values after passing through
+      the path this piece changes, through DEL-02-01's comparison (REQ-016,
+      AC-019, VER-020).
   - from: external:caepipe-15.10-format-documentation
     condition: >-
       NI-04, CAEPIPE 15.10's public documentation of its file formats and
@@ -144,43 +184,22 @@ needs:
       the export shows about CAEPIPE are taken from it and cite it (REQ-001,
       REQ-002, REQ-005, REQ-010); the expected records of each invented model
       are written by hand from it before the writer's output is seen (AC-001,
-      VER-001), and the reviewer reads it directly (AC-002, VER-003; AC-006,
-      VER-008; AC-012, VER-014).
+      VER-001); the new invented MBF files this piece writes where P-44's do
+      not cover the round trip are written from it (REQ-011, AC-013); the
+      expected value of each field the file's text cannot hold exactly is
+      formed from the places it gives that field (REQ-011, AC-022, VER-024);
+      and the reviewer reads it directly (AC-002, VER-003; AC-006, VER-008;
+      AC-012, VER-014).
   - from: external:caepipe-15.10-run-by-owner
     gating: false
     condition: >-
       NI-03, CAEPIPE 15.10 run by the owner, privately; any comparison stays
-      private. The owner opens the committed invented model's export in it
-      and runs the cases the export listed for choosing, and gives their word;
+      private. The owner opens the committed invented model's export in it and
+      runs the cases the export listed for choosing, and gives their word;
       nothing of what the owner observes enters Git or a pull request
       (REQ-012, AC-014, HUMAN_REVIEW). It does not stop this piece starting;
       it stops AC-014 only.
     when: When AC-014 is judged.
-  - from: unknown
-    gating: false
-    condition: >-
-      Someone allowed to open them confirms that the 55 files of
-      `validation/caepipe_correlation/authored/` and `cases/` hold invented
-      inputs and nothing that evaluates CAEPIPE, and says whether
-      `cpc-06-cantilever-fault-injected.json` belongs among them. The accepted
-      decomposition gives this act to no piece of work (this scope's TBD-001;
-      the same act is DEL-01-06's TBD-001 and, for its own files, DEL-02-02's
-      TBD-001). It does not stop this piece starting. It stops REQ-014's
-      condition on the confirmation, AC-017 and VER-018, and so the move of
-      the corpus (AC-016).
-    when: Before the corpus is carried.
-  - from: unknown
-    gating: false
-    condition: >-
-      A decision on the generators of the MBF parity vectors,
-      `tools/fixtures/caepipe_mbf_import_vectors.py` and
-      `tools/fixtures/caepipe_mbf_writer_vectors.py`: carrying, adapting or
-      replacing them, or leaving them with the vectors. The accepted
-      decomposition gives this act to no piece of work (this scope's TBD-002;
-      the same act is DEL-01-06's TBD-002). It does not stop this piece
-      starting. It stops the part of REQ-014 and AC-016 on the checks that
-      read the moved corpus, and the part of REQ-013 and AC-015 on the parity
-      vectors, which are not passed meanwhile.
   - from: DEL-06-02
     condition: >-
       Backups kept on the person's machine in SWBPIPE's own folder, each a
@@ -191,3 +210,22 @@ needs:
       the export replaces is kept in that folder and not in the folder the
       export writes to, which holds no file but those the export writes
       (REQ-009, AC-011, VER-013).
+  - from: unknown
+    gating: false
+    condition: >-
+      What a replay of a carried parity vector must show for a call whose
+      output the change account row P-41a requires does alter. The sources do
+      not say, and the accepted decomposition gives no piece of work the act
+      of saying it (this scope's AC-023). It does not stop this piece
+      starting. It stops that part of AC-023 and VER-025, which is not passed
+      until it is said; the vectors are never changed to make a replay pass.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
+      CLM-008 and AC-019). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it:
+      AC-019's and VER-020's exception for a miss present and no larger at
+      base and head; until the list exists no miss is on it, so such a miss
+      fails.

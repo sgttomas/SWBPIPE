@@ -10,123 +10,160 @@ needs:
   - from: DEL-10-09
     condition: >-
       Operations and history (MOD-09) as DEL-10-09 leaves it: its browser
-      build removed ("MOD-09 removes (its browser build)", section 15), with
-      what the window computed through the browser build of the core answered
-      by the native side (`Deliverables.csv`, DEL-10-09). This piece is last
-      in MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03) and
-      moves library apply, and the operations test that uses library import,
-      out of MOD-09 (REQ-009, AC-009).
+      build removed, MOD-09's build declaring no `wasm` feature, no
+      dependency on `wasm-bindgen` and no library type built for the browser
+      and holding no browser export module, with the history of each MOD-09
+      file it changes still reaching its place at `a47e75ffc9` (DEL-10-09:
+      AC-007); what the window computed through the browser build of the core
+      answered by the native side (DEL-10-09: AC-001). This piece is last in
+      MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03) and
+      moves library apply out of MOD-09 (REQ-009, AC-009).
   - from: DEL-05-02
     condition: >-
       Departure D-7 as DEL-05-02 creates it: library apply
       (`library_apply.rs`, P-34c) moved with its history into MOD-09,
-      operations and history, at `product/crates/operations/`, present there
-      only as the recorded departure D-7 (DEL-05-02: AC-009, AC-010). This
-      piece removes D-7: it moves library apply into MOD-11 with its history,
-      takes it out of MOD-09 and removes D-7 from the record (REQ-009,
-      REQ-010, AC-009, AC-011, VER-007, VER-009).
-  - from: DEL-05-02
+      operations and history, at `product/crates/operations/` (DEL-05-02:
+      AC-009), and D-7's record, made in the change that moves it, naming
+      each of library apply's paths there, `src/library_apply.rs` and its
+      test `tests/library_apply.rs` at `a47e75ffc9` (DEL-05-02: REQ-015,
+      AC-015). This piece removes D-7: it moves library apply into MOD-11
+      with its history, the paths D-7's record names gone and the record
+      removed in the same change (REQ-009, REQ-010, AC-009, AC-011, VER-007,
+      VER-009).
+  - from: DEL-05-01
     condition: >-
-      Departure D-9 as DEL-05-02 creates it: the operations test
-      `vocabularies_match_their_owning_crates` moved into MOD-09 with its
-      test-only dependency on library import, present only as the recorded
-      departure D-9, which the build's order check honours and which fails
-      once D-9 is removed from the record while the dependency stays
-      (DEL-05-02: AC-010). This piece removes D-9: the test runs among
-      MOD-11's tests, MOD-09 has no dependency on MOD-11, and D-9 is gone from
-      the record (REQ-009, AC-009, VER-007).
+      The library half of the records' validator's vocabulary test, detached
+      by DEL-05-01 at its move: kept out of the build at a moved path of its
+      own in model records (MOD-02), which the rules half's record does not
+      name, named by a live D-9 record of its own (DEL-05-01: REQ-017,
+      AC-021). This piece restores that half among MOD-11's tests from its
+      moved path, where it shows the library vocabulary in MOD-02 and
+      MOD-11's are one and fails when either side changes alone; the path
+      D-9's library-half record names is gone and that record removed in the
+      same change, D-9's other two records staying (REQ-009, AC-009,
+      VER-007).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: each operation declared once and
-      served from that declaration, a change applied whole or not at all, and
-      every operation applying for the person and for the assistant alike,
-      writing k, a SIF and another component modifier included, directly and
-      through library apply (DEL-05-02: AC-001, AC-004, AC-008). Applying a
-      library record is one change made through the list, and a component
-      record holding k and a SIF applies as the assistant (REQ-003, AC-005,
-      VER-004).
+      served from that declaration, a change applied whole or not at all,
+      and every operation applying for the person and for the assistant
+      alike, writing k, a SIF and another component modifier included,
+      directly and through library apply (DEL-05-02: AC-001, AC-004, AC-008).
+      Applying a library record is one change made through the list, and a
+      component record holding k and a SIF applies as the assistant (REQ-003,
+      AC-005, VER-004).
   - from: DEL-05-02
     condition: >-
       IF-08 recording on each change its author and request, and for each
       value the origin it actually has, a value from a library recording the
-      file and version it was taken from (DEL-05-02: AC-005). Each value
-      applied from a library is recorded with the library file and the
+      file and version it was taken from (DEL-05-02: REQ-005, AC-005). Each
+      value applied from a library is recorded with the library file and the
       version of it that was opened, and the assistant's change with its
       author and request (REQ-004, AC-002, AC-005, AC-007, VER-001, VER-004,
-      VER-005).
+      VER-005). DEL-05-02's scope leaves undecided which origin is recorded
+      for a value the assistant takes from a library, "from a library file
+      and version" or "entered by the assistant", and AC-005 is not passed on
+      that case; so no criterion of DEL-05-02 yet makes true the recording of
+      the library file and version on the assistant's application, which
+      this piece's AC-007 and VER-005 examine.
   - from: DEL-05-03
     condition: >-
-      IF-09, the change history: every change of an operation kind on the one
-      list can be undone and redone, whoever made it, and after an undo the
-      model's records equal those before the change (DEL-05-03: AC-001,
+      IF-09, the change history: every change of an operation kind on the
+      one list can be undone and redone, whoever made it, and after an undo
+      the model's records equal those before the change (DEL-05-03: AC-001,
       AC-002). One undo takes back every value a record's application wrote
       (REQ-003, AC-005, VER-004).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: every quantity field carries its unit and a
-      model holds SI and US customary quantities together, and every field
-      that holds an entered value can carry a source note that round-trips
-      with the value (DEL-05-01: AC-006, AC-007). A value applied from a
-      library enters with its unit and carries the source the library file
-      gives for it (REQ-003, REQ-004, AC-002, VER-001).
+      model holds SI and US customary quantities together; every field that
+      holds an entered value can carry a source note that round-trips with
+      the value; and each entered value's origin is held with the value and
+      saved with the model (DEL-05-01: AC-006, AC-007, AC-019). A value
+      applied from a library enters with its unit, carries the source the
+      library file gives for it, and holds the library file and version as
+      its origin (REQ-003, REQ-004, AC-002, AC-014, VER-001, VER-013).
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions between SI and US
-      customary, in which every quantity carries its unit (section 14;
-      `Deliverables.csv`, DEL-03-01, "result records and units"). MOD-11
-      depends on MOD-01 (section 13); each value read from a library file and
-      applied carries its unit, and the check compares each applied value with
-      the record's as a quantity, its unit taken into account (REQ-003,
-      AC-001, AC-002, VER-001, VER-002).
+      customary, in which every quantity carries its unit, each unit of the
+      moved catalogue converting after the move as before (DEL-03-01:
+      REQ-009, AC-011). MOD-11 depends on MOD-01 (section 13); each value
+      read from a library file and applied carries its unit, and the check
+      compares each applied value with the record's as a quantity, its unit
+      taken into account (REQ-003, AC-001, AC-002, VER-001, VER-002).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list: each capability declared once with the
-      layers that may serve it, the window's commands and the assistant's
-      tools served from it, file acts declared for the person only, and a
-      capability not on the list not callable; "opening a library" is among
-      the capabilities `Deliverables.csv` names for it. Opening a library file
-      is added for the person only, and reading an opened library's records
-      and applying a record for the person and the assistant alike (REQ-007,
+      IF-29, the one capability list: each capability declared once, the
+      window's commands and the assistant layer's entries each exactly the
+      list's entries for that layer, a capability added through IF-29 in a
+      file of its own served from that one declaration, and every file act
+      declared for the person only and refused in the assistant layer
+      (DEL-10-01: AC-008, AC-009); "opening a library" is among the
+      capabilities `Deliverables.csv` names for it. Opening a library file is
+      added for the person only, and reading an opened library's records and
+      applying a record for the person and the assistant alike (REQ-007,
       AC-007).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). The library
-      panel is added through it, and the check finds the shell's files
-      unchanged by its addition (REQ-008, AC-008, VER-006).
+      IF-28, adding a panel to the window: a panel added in files of its own
+      by a change that modifies none is shown in the window and opened by the
+      person through the shell, and the shell's own files name no panel
+      (DEL-10-06: AC-002, AC-003). The library panel is added through it, and
+      the check finds the shell's files unchanged by its addition (REQ-008,
+      AC-008, VER-006).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a harness or a scripted client calls, serving
-      the assistant's tools from the one capability list: it reaches only what
-      the person has open, makes no file, refuses each file act, and records
-      every change as the assistant's for its request (section 14; section 16,
-      DEL-11-01's check). Through it the scripted client reads a library the
-      person has opened and applies a record, is refused opening a library
-      file, and cannot reach a library the person has not opened (REQ-007,
-      AC-007, VER-005, VER-012).
+      IF-25, the tool endpoint a scripted client calls, serving the
+      assistant's tools from the one capability list: a call naming an entry
+      declared for the person only refused, no file act offered as a tool and
+      a call naming one refused, nothing given of a library the person has
+      not opened, every change through a tool recorded as the assistant's
+      for its request, and the scripted client pointed at the real tool
+      endpoint (DEL-11-01: AC-001, AC-004, AC-006, AC-007, AC-009). Through
+      it the scripted client reads a library the person has opened and
+      applies a record, is refused opening a library file, and cannot reach a
+      library the person has not opened (REQ-007, AC-007, VER-005, VER-012).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-06-03/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
-      piece's step file opens a test library in the real window and applies a
-      record (AC-008, VER-006), and, once DEL-06-01 has landed, applies
-      records from two library files through the panel, saves the project,
-      moves its file, quits and restarts SWBPIPE and opens the moved file
-      (AC-014, VER-013); the scripted client makes the assistant's calls of
-      AC-007 (VER-005).
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-06-03/`, each naming the
+      requirements it shows, PRD/REQ-009 and PRD/REQ-080 among them, in the
+      product's window through the hook the native side carries (DEL-10-01),
+      and, through its one scripted client, the assistant's tool path
+      (DEL-01-04: REQ-001, REQ-002, REQ-003; AC-001, AC-002, AC-003). This
+      piece's step file opens a test library in the real window and applies
+      a record (AC-008, VER-006), and applies records from two library files
+      through the panel, saves the project through the person's save as it
+      stands, moves its file, quits and restarts SWBPIPE and opens the moved
+      file (AC-014, VER-013); the scripted client makes the assistant's calls
+      of AC-007 (VER-005). No criterion of DEL-01-04 lets a step quit SWBPIPE
+      and start it again within one check, which VER-013 needs; that is
+      missing from DEL-01-04's scope.
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the
+      product's window, carried into the product by the native side: `native_smoke.rs` moved
+      into MOD-19 with its history behind a test-only build feature, a build
+      with its default features holding none of it (DEL-10-01: REQ-017,
+      AC-021), driving the product's window through it being the window
+      shell's check, DEL-10-06's, first (DEL-01-04: REQ-001). This
+      piece's step files run in the product's window through it (AC-008,
+      AC-014, VER-006, VER-013).
   - from: DEL-01-03
     condition: >-
       The build-order check, which reads the recorded departures from section
       13 of `execution/PRODUCT_STRUCTURE.md`, fails a dependency against the
       order, a test-only one included, and fails a dependency once the
       departure that allowed it is deleted from the record (DEL-01-03: AC-001,
-      AC-004, AC-007). With D-7 and D-9 removed from the record it passes, and
-      MOD-11 depends on no part but MOD-01, MOD-02 and MOD-09 (REQ-009, AC-009,
-      VER-007).
+      AC-004, AC-007); and which fails a departure record removed while a
+      path it names still exists and a live record whose paths are gone, a
+      path kept in the repository out of the build counting as present
+      (DEL-01-03: REQ-009, AC-010). With D-7's record and D-9's library-half
+      record each removed together with the paths it names, it passes, and
+      MOD-11 depends on no part but MOD-01, MOD-02 and MOD-09 (REQ-009,
+      AC-009, VER-007).
   - from: DEL-01-05
     condition: >-
       The repository scans, run on every change by the hosted check
@@ -135,22 +172,34 @@ needs:
       this piece's change beside the reviewer's reading that every library
       file in the product and its tests holds invented values only (REQ-012,
       AC-012, VER-010).
+  - from: DEL-06-04
+    condition: >-
+      Saving and opening a model file in the real window: a model saved to a
+      folder and name chosen in the window and opened again from there,
+      equal in every record and field, each entered value's origin included,
+      to the model before the save (DEL-06-04: REQ-002; AC-001, AC-003), with
+      opening and saving declared on the capability list for the person only
+      and served as window commands (DEL-06-04: AC-008). AC-014's real-route
+      check takes the applied values through the person's save as it stands,
+      the model file until DEL-06-01 lands: records from two library files,
+      or two versions of one, are applied through the library panel, the
+      model is saved, moved, SWBPIPE quit and started again and the moved
+      file opened, and each value's source, file name and version are read
+      (REQ-004, AC-014, VER-013; CLM-004).
   - from: DEL-06-01
+    gating: false
+    when: Once DEL-06-01 has landed, required to complete AC-014 for the project file.
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
-      for each value taken from a library, the library file and the version of
-      it that the project store is given for that value through its own entry,
-      and returns them after the project is saved, moved, copied and opened
-      again where nothing but SWBPIPE and that file can be read (DEL-06-01:
-      REQ-002, AC-001, VER-001). This piece's real-route check rests on it:
-      records from two library files, or two versions of one, are applied
-      through the library panel, the project is saved, moved, SWBPIPE quit
-      and started again and the moved project opened, and each value's
-      source, file name and version are read (REQ-004, AC-014, VER-013). It
-      does not stop this piece starting; AC-014 cannot be examined until the
-      project file exists at the head and is not passed meanwhile (this
-      scope's CLM-004). DEL-06-01's scope holds no criterion that waits on
-      this piece: that the file and version reach the store by the real route
-      is this piece's AC-014 (DEL-06-01's CLM-003 says so).
-    when: Examining AC-014.
-    gating: false
+      for each value taken from a library, the library file and the version
+      of it that the project store is given for that value through its own
+      entry, and returns them after the project is saved, moved, copied and
+      opened again where nothing but SWBPIPE and that file can be read
+      (DEL-06-01: REQ-002, AC-001, VER-001). It does not stop this piece
+      starting or running AC-014 early on the model file (DEL-06-04); once
+      both pieces exist (DEL-06-01 has landed), AC-014 requires VER-013 to
+      run and pass through DEL-06-01's project file so the real handoff to
+      the project store is verified (REQ-004, AC-014, VER-013; CLM-004).
+      DEL-06-01's scope holds no criterion that waits on this piece: that the
+      file and version reach the store by the real route is this piece's
+      AC-014 (DEL-06-01's CLM-003 says so).

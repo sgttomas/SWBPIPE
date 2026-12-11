@@ -2,68 +2,83 @@ id: DEL-05-03
 name: Undo and redo for every change
 code_paths:
   - product/crates/operations/**
+  - product/app/**
 needs:
   - from: DEL-05-02
     condition: >-
       Operations and history (MOD-09) as DEL-05-02 leaves it: the operation
       engine moved with its history to `product/crates/operations/`, applying
-      changes directly with no approval queue. This piece is next in MOD-09's
-      order (DEL-05-02 > DEL-05-03) and writes the change history in that part.
+      changes directly with no approval queue (DEL-05-02: AC-004, AC-009).
+      This piece is next in MOD-09's order (DEL-05-02 > DEL-05-03) and writes
+      the change history in that part (CLM-001; REQ-005, AC-005).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, with each operation declared once on
-      it and an operation added later through it in files of its own. The
-      history tests take the operation kinds from the list itself, so that
-      every kind on it, including kinds added later, is undone and redone.
+      it and served from that declaration, and an operation added later
+      through it in files of its own (DEL-05-02: AC-001, AC-003). The history
+      tests take the operation kinds from the list itself, so that every kind
+      on it, including kinds added later, is undone and redone (REQ-001,
+      AC-001, VER-001).
   - from: DEL-05-02
     condition: >-
-      IF-08 applying a change, or a batch of changes, whole or not at all. A
-      change of many things applied whole is one step of the change history:
-      one undo takes it back and one redo restores it.
+      IF-08 applying a change, or a batch of changes, whole or not at all
+      (DEL-05-02: AC-004). A change of many things applied whole is one step
+      of the change history: one undo takes it back and one redo restores it
+      (REQ-003, AC-003, VER-002).
   - from: DEL-05-02
     condition: >-
-      IF-08 recording on each change its author (the person or the assistant),
-      the request it was made for and the origin of each value it enters, and
-      the assistant's mark on a value it entered. The change history groups one
-      request's changes from the recorded request; an undo or redo restores the
-      origins and marks, wherever they are held, and a redone change keeps its
-      author and request.
+      IF-08 recording on each change its author (the person or the
+      assistant), the request it was made for and the origin of each value
+      it enters (DEL-05-02: AC-005). The change history groups one request's
+      changes from the recorded request, and a redone change keeps its author
+      and request (REQ-002, REQ-004, AC-002, AC-004, VER-001, VER-003).
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, with identities that never change through
-      edits, and labels, units, source notes and kept attributes held in the
-      records. The history tests compare the records after an undo with those
-      before the change, and after a redo with those after it, in full, on a
-      model whose records carry a kept attribute.
-  - from: unknown
-    gating: false
+      IF-02, the model's records: identities that never change through edits
+      or through writing and reading (DEL-05-01: AC-004); labels, units,
+      source notes and kept attributes held in the records, every record
+      kind round-tripping unchanged (DEL-05-01: AC-003, AC-016); and each
+      entered value's origin, and the assistant's mark until the person
+      changes or confirms it, held with the value in the records (DEL-05-01:
+      REQ-015, AC-019). The history tests compare the records after an undo
+      with those before the change, and after a redo with those after it, in
+      full, origins and marks included, on a model whose records carry a
+      kept attribute (REQ-002, AC-002, VER-001, VER-005).
+  - from: DEL-10-01
     condition: >-
-      Undo and redo added to the one capability list (IF-29), so that they can
-      be called as the window's commands and as the assistant's tools. The
-      accepted decomposition gives this act to no piece of work; it is settled
-      when the decomposition gives it to one, and pull request 739 of
-      `sgttomas/SWBPIPE` records it as open (this scope's TBD-001). It does not
-      stop this piece starting, nor AC-001, which is examined through the
-      change history's own calls meanwhile. It stops undo and redo being called
-      as the assistant through its tools (REQ-001), and the thin path's step 5.
-  - from: unknown
-    gating: false
+      IF-29, the one capability list, as an extension point: each capability
+      declared once with the layers that may serve it, a capability added
+      through IF-29 in a file of its own served as a window command and in
+      the assistant layer from that one declaration, and a capability not on
+      the list not callable (DEL-10-01: AC-008). This piece adds undo, redo
+      and the undo of one request's changes together to it, for the window
+      and for the assistant (OUT-003, REQ-008, AC-008, VER-008). DEL-10-01
+      lands before this piece (CLM-001: phase 2's longest sequence, DL-49
+      (C)); DEL-10-01's two needs on this piece, for the change history and
+      for undo and redo on the list, do not stop it starting, so the query
+      reports a cycle between the two pieces.
+  - from: DEL-01-04
     condition: >-
-      The change history stored in the project file, as IF-09's kind ("stored
-      inside the project file") requires. The accepted decomposition gives this
-      act to no piece of work; it is settled when the decomposition gives it to
-      one, and pull request 739 of `sgttomas/SWBPIPE` records it as open (this
-      scope's TBD-002). It does not stop this piece starting or any of its
-      criteria. It stops IF-09's stored kind (CLM-001), and settling how far
-      back the change history reaches across saving and reopening.
-  - from: unknown
+      The scripted client of the real-window test runner, which, with no
+      harness present and no provider key given, makes a tool call that
+      reaches the tool it names with the arguments it sent and reports the
+      result (DEL-01-04: REQ-003, AC-003). VER-008 has it call undo, redo and
+      the undo of one request's changes from the capability list as the
+      assistant (AC-008).
+  - from: DEL-11-01
     gating: false
+    when: Running VER-008 through the assistant's tool path.
     condition: >-
-      A check that the change history survives a crash: a simulated crash that
-      recovers unsaved work and its change history, the assistant's changes and
-      request groups included, with undo and redo working on it as before. The
-      accepted decomposition gives this act to no piece of work; it is settled
-      when the decomposition gives it to one, and pull request 739 of
-      `sgttomas/SWBPIPE` records it as open (this scope's TBD-003). It does not
-      stop this piece starting. It stops VER-006, and so the examination of
-      AC-006, which is not passed meanwhile.
+      The assistant's tools served from the one capability list, a capability
+      added through IF-29 then offered as a tool with no change to MOD-21,
+      and the scripted client calling them through the Chirality Engine's
+      tool path, or the tool endpoint directly (DEL-11-01: AC-001, AC-003,
+      AC-009). VER-008's scripted client reaches undo and redo on the list
+      as the assistant by that path (AC-008; the matrix gives the route to
+      the client and the tool path). Decomposition section 19 places the
+      assistant's tools after this piece in phase 2's longest sequence ("undo
+      and redo (DEL-05-03); and … the assistant's tools (DEL-11-01), whose
+      check undoes a change"), and DEL-11-01 needs this piece, so the query
+      reports a cycle; the sources do not say how the scripted client
+      reaches the list when this piece lands. It does not stop this piece starting; it
+      stops VER-008 through the tool path until DEL-11-01 has landed.

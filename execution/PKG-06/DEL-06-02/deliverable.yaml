@@ -8,155 +8,228 @@ code_paths:
 needs:
   - from: DEL-06-01
     condition: >-
-      The project store (MOD-14) as DEL-06-01 leaves it: the project file, the
-      second form of IF-15, one SQLite file holding the model, its history,
-      the recorded solves with their results and what else PRD/REQ-080 names,
-      saved with P-27's atomic write and re-open check, reopening to the same
-      model and results, and holding no crash-recovery data and no backup
-      (DEL-06-01: AC-001, AC-008, AC-010). This piece is next in MOD-14's
-      order (DEL-06-04 > DEL-06-01 > DEL-06-02); it keeps recovery data beside
-      the project file, and adds the backup to the writing of a project file
-      over an existing one (REQ-003, REQ-005, AC-003, AC-005, AC-010).
+      The project store (MOD-14) as DEL-06-01 leaves it: the project file,
+      the second form of IF-15, one SQLite file holding the model, its
+      history, the recorded solves with their results and what else
+      PRD/REQ-080 names, saved with P-27's atomic write and re-open check and
+      the bounded sync of the folder after it, reopening to the same model
+      and results, and holding no crash-recovery data and no backup
+      (DEL-06-01: AC-001, AC-008, AC-010, AC-023). This piece is next in
+      MOD-14's order (DEL-06-04 > DEL-06-01 > DEL-06-02); it keeps recovery
+      data beside the project file, and adds the backup to the writing of a
+      project file over an existing one (REQ-003, REQ-005, AC-003, AC-005,
+      AC-010).
   - from: DEL-05-02
     condition: >-
-      IF-08, the one list of operations, recording on each change its author,
-      the request it was made for and the origin of each value it enters, and
-      keeping the assistant's mark on a value it entered (DEL-05-02: AC-005,
-      AC-006). Recovery restores these records as IF-08 keeps them and keeps
-      no second record of who made a change; the check compares each
-      recovered change's author, request, origin and mark with those just
-      before the crash (REQ-002, AC-002, VER-001).
+      IF-08, the one list of operations, recording on each change its
+      author, the request it was made for and the origin of each value it
+      enters, from the list of origins its REQ-005 gives, a value from a
+      library recording the file and version it was taken from, and keeping
+      the assistant's mark on a value it entered until the person changes or
+      confirms it (DEL-05-02: REQ-005; AC-005, AC-006). Recovery restores
+      these records as IF-08 keeps them and keeps no second record of who
+      made a change; the test models hold a value of each origin enumerated
+      from that list, and the check compares each recovered change's author,
+      request, origin and mark with those just before the crash (REQ-002,
+      AC-001, AC-002, VER-001).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history, held on the native side in MOD-09 with no
-      window running, with the changes one request made grouped so that they
-      undo together (DEL-05-03: AC-004, AC-005). The change history is
+      window running, every change of an operation kind on the list undone
+      and redone whoever made it, and the changes one request made grouped so
+      that they undo together by one act (DEL-05-03: AC-001, AC-004, AC-005).
+      This piece keeps IF-09 through crash recovery: the change history is
       recovered with the unsaved work, its request groups included, and
-      compared in full with the history just before the crash (REQ-002,
-      AC-002, VER-001).
-  - from: DEL-10-01
-    condition: >-
-      The native side holding the open model, with the window holding no model
-      of its own (IF-22, "The window holds no model of its own"; section 14).
-      Unsaved work is held for recovery, and recovered, by the native side
-      from the model it holds, with no window running (REQ-004, AC-004,
-      VER-001, VER-007).
-  - from: DEL-10-01
-    condition: >-
-      IF-29, the one capability list: each capability declared once with the
-      layers that may serve it, the window's commands and the assistant's
-      tools served from it, and file acts declared for the person only. Each
-      capability this piece adds that opens or deletes recovery data or a
-      backup is declared for the person only, and the check reads them from
-      the list itself (REQ-007, AC-008, VER-004).
-  - from: DEL-10-06
-    condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). What this
-      piece adds to the window for recovering unsaved work is added through
-      it (REQ-007, AC-006).
-  - from: DEL-11-01
-    condition: >-
-      IF-25, the tool endpoint a harness or a scripted client calls, serving
-      the assistant's tools from the one capability list and refusing each
-      file act (section 14; section 16, DEL-11-01's check). The scripted
-      client, calling as the assistant each capability this piece adds that
-      opens or deletes recovery data or a backup, is refused and leaves them
-      unchanged (REQ-007, AC-008, VER-004).
-  - from: DEL-01-04
-    condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-06-02/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
-      piece's step file crashes and restarts SWBPIPE, recovers, reads the
-      shown value with its label and checks the backup kept by a save over the
-      file (AC-006, VER-005); the scripted client makes the assistant's calls
-      of AC-008 (VER-004).
-  - from: DEL-02-01
-    condition: >-
-      The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, and runs with no
-      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
-      AC-011, AC-013). This piece carries that comparison through the path it
-      changes: every recorded case solved, recorded in a project, written over
-      an existing project file and read from the reopened file, and, where
-      recovered work holds results, read after a simulated crash and recovery
-      (REQ-010, AC-010, VER-009).
-  - from: DEL-02-02
-    condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests
-      and the package runner that runs each by its own entry point and
-      compares it with its expected values by the criterion its set states
-      (DEL-02-02: AC-005, AC-006, AC-007). Those whose results can reach the
-      project store and that are solvable at this piece's base commit are
-      solved, recorded in a project, written over an existing project file,
-      read from the reopened file and compared (REQ-011, AC-012, VER-010).
-  - from: DEL-02-03
-    condition: >-
-      The new reference packages for how supports behave, with their models,
-      independent expected values and the criterion of agreement each package
-      states (DEL-02-03: AC-001, AC-004, AC-010). Those of REQ-011's set are
-      held to their expected values after passing through the path this piece
-      changes, by the criterion their set states (REQ-011, AC-012, VER-010).
-  - from: DEL-02-04
-    condition: >-
-      The new reference sets for loads, stresses, combinations, envelopes and
-      totals, with their models, independent expected values and the
-      criterion of agreement each README states (DEL-02-04: AC-001, AC-011,
-      AC-013). Those of REQ-011's set are held to their expected values after
-      passing through the path this piece changes, by the criterion their set
-      states (REQ-011, AC-012, VER-010).
+      compared in full with the history just before the crash, and undo and
+      redo, of one change and of one request's changes together, run on the
+      recovered history (REQ-002, REQ-013; AC-002, AC-017; VER-001, VER-017).
   - from: DEL-05-01
     condition: >-
       IF-02, the definition of every kind of record a model holds and of the
-      fields of each kind, every record kind written to its stored form and
-      read back with every field unchanged (DEL-05-01: AC-002, AC-003). This
-      piece's test models hold a record of each kind that definition names,
-      with every field the definition gives the kind filled, so that recovered
-      work is compared kind by kind and field by field, and a kind or a field
-      the recovery drops fails by name (REQ-001, AC-001, AC-002, VER-001).
+      fields of each kind, found complete by an inventory built without it,
+      every record kind written to its stored form and read back with every
+      field unchanged, and each entered value's origin and the assistant's
+      mark held with the value in the records (DEL-05-01: AC-002, AC-003,
+      AC-019). This piece's test models hold records of each kind that
+      definition names, with each field the definition gives a kind filled in
+      at least one valid record of its kind (including an unconfirmed
+      assistant-marked value and a confirmed value without the mark), the
+      origin and mark held on each value, so that recovered work
+      is compared kind by kind and field by field, and a kind or a field the
+      recovery drops fails by name (REQ-001, REQ-002, AC-001, AC-002,
+      VER-001).
+  - from: DEL-10-01
+    condition: >-
+      The native side holding the open model in a session with no window
+      process, the window holding no model of its own, a change the window
+      makes to a view it received changing nothing in the open model
+      (DEL-10-01: AC-001, AC-004; IF-22). Unsaved work is held for recovery,
+      and recovered, by the native side from the model it holds, with no
+      window running (REQ-004, AC-004, VER-001, VER-007).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list: each capability declared once, the
+      window's commands and the assistant layer's entries each exactly the
+      list's entries for that layer, a capability added through IF-29 in a
+      file of its own served from that one declaration, and every file act
+      declared for the person only and refused in the assistant layer
+      (DEL-10-01: AC-008, AC-009). Each capability this piece adds that opens
+      or deletes recovery data or a backup is declared for the person only,
+      and the check reads them from the list itself (REQ-007, AC-008,
+      VER-004).
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window: a panel added in files of its own
+      by a change that modifies none is shown in the window and opened by the
+      person through the shell, and the shell's own files name no panel
+      (DEL-10-06: AC-002, AC-003). What this piece adds to the window for
+      recovering unsaved work is added through it (REQ-007, AC-006, VER-005).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint a scripted client calls, serving the
+      assistant's tools from the one capability list: a call naming an entry
+      declared for the person only refused with the model unchanged, every
+      change through a tool recorded as the assistant's for its request, no
+      file act offered as a tool and a call naming one refused, and the
+      scripted client pointed at the real tool endpoint (DEL-11-01: AC-001,
+      AC-004, AC-006, AC-009). The scripted client, calling as the assistant
+      each capability this piece adds that opens or deletes recovery data or
+      a backup, is refused and leaves them unchanged (REQ-007, AC-008,
+      VER-004); in the real-window step it changes a value as the assistant
+      before the crash (AC-006, VER-005).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-06-02/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01), and, through its one scripted client,
+      the assistant's tool path (DEL-01-04: REQ-001, REQ-002, REQ-003;
+      AC-001, AC-002, AC-003). This piece's step file, naming PRD/REQ-081 and
+      PRD/REQ-076, crashes and restarts SWBPIPE, recovers, reads the shown
+      values with their labels and checks the backup kept by a save over the
+      file (AC-006, VER-005); the scripted client makes the assistant's calls
+      of AC-008 (VER-004). No criterion of DEL-01-04 lets a step crash or quit
+      SWBPIPE and start it again within one check, which VER-005 needs; that
+      is missing from DEL-01-04's scope.
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the
+      product's window, carried into the product by the native side: `native_smoke.rs` moved
+      into MOD-19 with its history behind a test-only build feature, a build
+      with its default features holding none of it (DEL-10-01: REQ-017,
+      AC-021), driving the product's window through it being the window
+      shell's check, DEL-10-06's, first (DEL-01-04: REQ-001). This
+      piece's step file runs in the product's window through it (AC-006,
+      VER-005).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator, and DEL-02-01's one comparison
+      applying PRD/CON-01's test to a later solve, which fails a solve in
+      which a recorded case no longer solves, a recorded value is missing, a
+      support ends in another state or a value lies beyond its allowance, and
+      runs with no build of the earlier version present (DEL-02-01: REQ-008;
+      AC-007, AC-009, AC-010, AC-011, AC-013). This piece carries that
+      comparison through the path it changes: every recorded case solved,
+      recorded in a project, written over an existing project file and read
+      from the reopened file, and, solved again after the last save, read
+      through the result reader after a simulated crash and recovery
+      (REQ-010, AC-010, VER-009).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). This piece runs its solved results through it: each
+      model of REQ-011's set, fixed at the base commit, solved, recorded in a
+      project, written over an existing project file and read from the
+      reopened file (REQ-011, AC-012, VER-010).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`: each solved package's models those the
+      translator generates from its captured requests, and the inputs of the
+      never-solved packages and the direct-kernel benchmarks kept as their
+      own (DEL-02-02: AC-005, AC-006), each carried set read for the
+      criterion it states for solved results (DEL-02-02: AC-012). Those whose
+      results can reach the project store and that are solvable at this
+      piece's base commit are solved, recorded in a project, written over an
+      existing project file, read from the reopened file and held to their
+      expected values through DEL-02-01's comparison (REQ-011, AC-012,
+      VER-010).
+  - from: DEL-03-01
+    condition: >-
+      The carried reference packages and benchmarks run against the moved
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it; DEL-03-01: AC-005, AC-008). Each model of REQ-011's set is
+      solved by its own accepted entry point that way before it passes
+      through the path this piece changes (REQ-011, AC-012, VER-010).
+  - from: DEL-02-03
+    condition: >-
+      The new reference packages for how supports behave, each with its
+      models, independent expected values its generator writes from no
+      product code, and every expected value a solved result held by
+      PRD/CON-02's rule or of a kind for which CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-004, AC-010). Those of REQ-011's set
+      are held to their expected values through DEL-02-01's comparison after
+      passing through the path this piece changes (REQ-011, AC-012, VER-010).
+  - from: DEL-02-04
+    condition: >-
+      The new reference sets for loads, stresses, combinations, envelopes and
+      totals, each with its models and independent expected values its
+      generator reproduces with no product code, every value covered by
+      PRD/CON-02's rule or by a criterion the set states where CON-02 keeps
+      one (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Those of REQ-011's set
+      are held to their expected values through DEL-02-01's comparison after
+      passing through the path this piece changes (REQ-011, AC-012, VER-010).
   - from: DEL-07-01
+    gating: false
     condition: >-
       The result reader (IF-04), serving pages of a held result read from the
       holding, each page naming the solve and the model state it comes from
       (DEL-07-01: AC-003, AC-005). Where recovered work holds results, this
       piece reads them back through it and compares every result that comes
-      back with the solve made before the crash (REQ-010, AC-010, VER-009). It
-      does not stop this piece starting; whether recovered work holds results
-      is undecided, and the check has nothing to compare where it holds none.
-    gating: false
+      back with the solve made before the crash (REQ-010, AC-010, VER-009).
+      It does not stop this piece starting; whether recovered work holds
+      results is undecided, and the check has nothing to compare where it
+      holds none.
   - from: DEL-06-03
+    gating: false
     condition: >-
       A value applied from a library file as one change on the one list of
       operations, recorded with that library file and the version of it that
       was opened (DEL-06-03: AC-002, AC-005). This piece's test models hold a
       value of each origin the list of operations records, a library value
-      among them, so that recovered work keeps each origin (AC-001, AC-002,
-      VER-001). The sources set no order between the two pieces, both in phase
-      4, nor between this piece and the pieces that first give a value the
-      other origins (imported, proposed, carried from the row above); until a
-      piece that gives an origin has landed, that origin is not examined and
-      the criterion is not passed for it.
-    gating: false
+      with its file and version among them, so that recovered work keeps
+      each origin (AC-001, AC-002, VER-001). The sources set no order between
+      the two pieces, both in phase 4, nor between this piece and the pieces
+      that first give a value the other origins (imported, proposed, carried
+      from the row above); until a piece that gives an origin has landed,
+      that origin is not examined and the criterion is not passed for it.
   - from: unknown
     gating: false
     condition: >-
       Making SWBPIPE keep a backup when it writes over a file other than the
       project file (and the model file before it) and the CAEPIPE model file:
       rule pack files, results tables as CSV, the hanger schedule saved as a
-      table and the report as a PDF, each a file a requirement of the PRD
-      has SWBPIPE write (this scope's REQ-006), and library files if
-      SWBPIPE writes them, which the library scope leaves open. The
-      accepted decomposition gives this act to no piece of work:
-      `ScopeLedger.csv` gives SOW-167 to DEL-06-02 alone, while section 15
-      gives DEL-06-02 no landing in the parts that write those files (this
-      scope's TBD-001). It does not stop this piece starting. It stops
-      REQ-006, AC-007 and VER-012 for those kinds of file, which are not
-      passed meanwhile.
+      table and the report as a PDF, each a file a requirement of the PRD has
+      SWBPIPE write (this scope's REQ-006), and library files if SWBPIPE
+      writes them, which is not settled. The accepted decomposition gives
+      this act to no piece of work: `ScopeLedger.csv` gives SOW-167 to
+      DEL-06-02 alone, while section 15 gives DEL-06-02 no landing in the
+      parts that write those files (this scope's TBD-001). It does not stop
+      this piece starting. It stops REQ-006, AC-007 and VER-012, which are
+      not passed meanwhile for those kinds of file.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-003, under
+      CLM-007 and AC-012). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. What waits on it:
+      the exception in AC-012 and VER-010 for a miss present and no larger at
+      the base commit and after the change; until the list exists no miss is
+      on it, so such a miss fails.
