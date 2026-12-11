@@ -20,8 +20,8 @@ needs:
   - from: DEL-09-01
     condition: >-
       The project store (MOD-14) as DEL-09-01, export to CAEPIPE 15.10, leaves
-      it: the project file holding the record of each export against the
-      model state it was made from, kept through save and reopen (DEL-09-01:
+      it: the project file holding the record of each export against the model
+      state it was made from, kept through save and reopen (DEL-09-01:
       REQ-007, AC-008). This piece is last in MOD-14's order (DEL-06-04 >
       DEL-06-01 > DEL-06-02 > DEL-09-01 > DEL-09-03); it adds the imported
       results to the project store (REQ-007, AC-007).
@@ -33,7 +33,9 @@ needs:
       state was saved (DEL-09-01: REQ-007, AC-008). This scope relies on those
       export records (CLM-001), and its check exports two states of one
       invented model and finds the side-by-side naming the state it is
-      compared with (REQ-006, AC-006, VER-005).
+      compared with (REQ-006, AC-006, VER-005), and exports an invented model
+      whose labels are not numbered 1 to n under each vertical axis the export
+      can declare (AC-003, VER-003).
   - from: DEL-06-01
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file (IF-15 is defined by
@@ -54,10 +56,10 @@ needs:
       person names (REQ-008, AC-009, VER-008).
   - from: DEL-07-01
     condition: >-
-      IF-05, adding a kind of result in files of its own with its
-      declaration (unit, sign meaning, axes, place, section, how it combines),
-      where a new kind needs no change to existing kinds and is served in
-      pages, arrays and a CSV stream with its declaration (DEL-07-01: AC-007,
+      IF-05, adding a kind of result in files of its own with its declaration
+      (unit, sign meaning, axes, place, section, how it combines), where a new
+      kind needs no change to existing kinds and is served in pages, arrays
+      and a CSV stream with its declaration (DEL-07-01: REQ-008, AC-007,
       AC-008). The imported kinds of result are added through it, and the
       check finds no file or page of an existing kind changed (REQ-009,
       AC-010, VER-009).
@@ -65,67 +67,86 @@ needs:
     condition: >-
       IF-04, pages of result rows, each naming the solve and the model state
       it comes from and identifying each number by its case, kind and place
-      (DEL-07-01: AC-003, AC-005). SWBPIPE's own values beside the imported
-      ones are those the reader serves for the state compared with (REQ-003,
-      REQ-006, AC-003, AC-006, VER-003, VER-005).
+      (DEL-07-01: REQ-005, AC-003, AC-005). SWBPIPE's own values beside the
+      imported ones are those the reader serves for the state compared with
+      (REQ-003, REQ-006, AC-003, AC-006, VER-003, VER-005).
   - from: DEL-07-01
     condition: >-
       IF-19, results tables saved as CSV, each table as shown with its labels
-      and units, every row in the order shown (DEL-07-01: AC-009). The
-      side-by-side table is saved as CSV this way and compared with the table
-      as shown (REQ-007, AC-008, VER-007).
+      and units, every row in the order shown (DEL-07-01: REQ-009, AC-009).
+      The side-by-side table is saved as CSV this way and compared with the
+      table as shown (REQ-007, AC-008, VER-007).
   - from: DEL-03-01
     condition: >-
-      IF-01, quantities with units and conversions between SI and US
-      customary, every quantity carrying its unit (decomposition section 14).
-      The check compares the same invented file printed in US customary units
-      after conversion by IF-01's definitions (REQ-003, AC-003, VER-003). The
-      provider's scope is not yet authored.
+      IF-01, quantities with units, as DEL-03-01 moves and defines it: the
+      moved units' quantities and conversions, every unit of the catalogue, SI
+      and US customary, converting to the same value as at `a47e75ffc9`
+      (DEL-03-01: REQ-009, AC-011). The check compares the same invented file
+      printed in US customary units after conversion by IF-01's definitions
+      (REQ-003, AC-003, VER-003).
   - from: DEL-10-01
     condition: >-
-      IF-22, the boundary between window and native side, where an old result
-      is never presented as current (decomposition section 14). After a
-      further change to the model the side-by-side still names the state it
-      is compared with and does not present that state's values as the
-      current model's (REQ-006, AC-006, VER-005). The provider's scope is not
-      yet authored.
+      IF-22, the boundary between window and native side: every result names
+      the revision it was solved from and whether that is the open model's
+      current revision, and after any change to the model the old result is
+      not presented as current (DEL-10-01: REQ-004, AC-006, AC-007). After a
+      further change to the model the side-by-side still names the state it is
+      compared with and does not present that state's values as the current
+      model's (REQ-006, AC-006, VER-005).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
-      capability declared once with the layers that may serve it, the
-      window's commands and the assistant's tools served from it, and file
-      acts declared for the person only (decomposition section 14;
-      `Deliverables.csv`, DEL-10-01). The import of a results file is added
-      through it for the person only, and reading the side-by-side for both
-      layers (REQ-001, REQ-010, AC-001, VER-001). The provider's scope is not
-      yet authored.
+      capability declared once with the layers that may serve it, the window's
+      commands and the assistant's tools served from it, entry for entry, and
+      file acts declared for the person only (DEL-10-01: REQ-005, AC-008,
+      AC-009); preparing an import is added through IF-29 by this piece
+      (DEL-10-01: REQ-006), which serves other capabilities to both layers as
+      AC-010 shows for its own. The import of a results file is added through
+      it for the person only, and reading the side-by-side for both layers
+      (REQ-001, REQ-010, AC-001, VER-001).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (decomposition section 14; section 16, DEL-10-06's check).
-      The side-by-side panel is added through it, and the pull request
-      changes no file of the shell outside the extension point (REQ-010,
-      AC-011, VER-010). The provider's scope is not yet authored.
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell (DEL-10-06: REQ-002,
+      AC-002). The side-by-side panel is added through it, and the pull
+      request changes no file of the shell outside the extension point
+      (REQ-010, AC-011, VER-010).
   - from: DEL-11-01
     condition: >-
       The assistant's tools served from the one capability list through the
-      tool path (IF-25), each file act refused (decomposition section 16,
-      DEL-11-01's check). The scripted client's call to import an invented
+      tool endpoint (IF-25): each call by the scripted client through the tool
+      path doing what it asks, a read giving the answer the person gets from
+      the same capability (DEL-11-01: REQ-003, AC-003); no file act offered as
+      a tool and a call naming one refused (DEL-11-01: REQ-005, AC-006); and
+      the scripted client pointed at the real tool endpoint, through the
+      Chirality Engine's tool path or directly (DEL-11-01: REQ-007, AC-009;
+      DEL-01-04: OUT-002). The scripted client's call to import an invented
       results file is refused, leaving no imported results, and the
-      side-by-side it reads through the tool path is compared row for row
-      with the person's (REQ-001, REQ-010, AC-001, VER-001). The provider's
-      scope is not yet authored.
+      side-by-side it reads through the tool path is compared row for row with
+      the person's (REQ-001, REQ-010, AC-001, VER-001).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files added under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-09-03/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
-      piece's step file reads the side-by-side panel row by row in the window
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `steps/DEL-09-03/`, each naming the requirements it shows, in the
+      product's window through the hook the native side carries (DEL-10-01),
+      and, through its one scripted client, the assistant's tool path
+      (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003). This
+      piece's step files name PRD/REQ-063, PRD/REQ-064 and PRD/REQ-065 among
+      the requirements they show; they read the side-by-side panel row by row
+      in the window, and again after the project is saved and reopened there
       (AC-011, VER-010); the scripted client makes the assistant's calls of
       AC-001 (VER-001).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which DEL-01-04's runner drives the product's window,
+      carried by the native side into the product under a test-only build
+      feature, moved with its history from the earlier application, a build
+      with the default features holding none of it; driving the product's
+      window through it is DEL-10-06's first real-window step (DEL-10-01:
+      REQ-017, AC-021; DEL-01-04 REQ-001 and REQ-007 give the hook to
+      DEL-10-01). This piece's real-window steps run in the product's window
+      through it (AC-011, VER-010).
   - from: DEL-01-05
     condition: >-
       The repository checks that refuse a change planting a CAEPIPE results
@@ -138,39 +159,63 @@ needs:
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which fails a
+      bound set (G1 to G3), the translator, and DEL-02-01's one comparison
+      applying PRD/CON-01's test as `docs/PRD.md` states it, which fails a
       solve in which a recorded case no longer solves, a recorded value is
       missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, and runs with no
-      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
-      AC-011, AC-013). This piece carries that comparison through the path it
-      changes: every recorded case solved, recorded in a project file that
-      also holds imported results, saved, reopened and read through the
-      reader (REQ-013, AC-014, VER-012).
+      allowance, and runs with no build of the earlier version present
+      (DEL-02-01: REQ-008, AC-007, AC-009, AC-010, AC-011, AC-013). This piece
+      carries that comparison through the path it changes: every recorded case
+      solved, recorded in a project file that also holds imported results,
+      saved, reopened and read through the reader (REQ-013, AC-014, VER-012).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). Every carried and new reference package and benchmark
+      model of the set fixed at this piece's base commit is held through it
+      after its results pass through the project file (REQ-014, AC-015,
+      VER-013).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests
-      and the package runner that runs each by its own entry point and
-      compares it with its expected values by the criterion its set states
-      (DEL-02-02: AC-005, AC-006, AC-007). Those whose results can reach the
-      project store and that are solvable at this piece's base commit pass
-      through the project file and are compared (REQ-014, AC-015, VER-013).
+      The carried reference packages and benchmark models, moved into
+      `product/reference/` with their history, each solved package's models
+      generated by DEL-02-01's translator, and the never-solved packages and
+      direct-kernel benchmarks keeping their own inputs (DEL-02-02: AC-001,
+      AC-003, AC-005, AC-006). Those whose results can reach the project store
+      and that are solvable at this piece's base commit pass through the
+      project file and are compared (REQ-014, AC-015, VER-013).
+  - from: DEL-03-01
+    condition: >-
+      The command-line runner moved with the solver as the tool that runs the
+      references, running every carried reference package and benchmark by its
+      own entry point against the moved solver, held to PRD/CON-02's rule
+      through DEL-02-01's comparison, or by the reference's own criterion
+      where that rule keeps it (DEL-03-01: REQ-004, REQ-006, AC-005, AC-008).
+      Each model of the set fixed at this piece's base commit is solved by its
+      own accepted entry point before its results pass through the project
+      file (REQ-014, AC-015, VER-013).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, with their models,
-      independent expected values and the criterion of agreement each package
-      states (DEL-02-03: AC-001, AC-004, AC-010). Those of REQ-014's set are
-      held to their expected values after passing through the project file,
-      by the criterion their set states (REQ-014, AC-015, VER-013).
+      independent expected values computed by a generator that reads no
+      product code and reproduces them, each value a solved result held by
+      PRD/CON-02's rule or of a kind for which PRD/CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-003, AC-004, AC-010). Those of
+      REQ-014's set are held to their expected values after passing through
+      the project file, through DEL-02-01's comparison (REQ-014, AC-015,
+      VER-013).
   - from: DEL-02-04
     condition: >-
       The new reference sets for loads, stresses, combinations, envelopes and
-      totals, with their models, independent expected values and the
-      criterion of agreement each README states (DEL-02-04: AC-001, AC-011,
-      AC-013). Those of REQ-014's set are held to their expected values after
-      passing through the project file, by the criterion their set states
-      (REQ-014, AC-015, VER-013).
+      totals, with their models, independent expected values reproduced by
+      each set's generator, every value of a solved result held by
+      PRD/CON-02's rule and a criterion of its own stated only where
+      PRD/CON-02 keeps one (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Those
+      of REQ-014's set are held to their expected values after passing through
+      the project file, through DEL-02-01's comparison (REQ-014, AC-015,
+      VER-013).
   - from: external:caepipe-15.10-format-documentation
     condition: >-
       NI-04, CAEPIPE 15.10's public documentation of its file formats and
@@ -179,7 +224,9 @@ needs:
       printed results relies on is cited to it where it covers the fact, and
       otherwise stated plainly as observed format behaviour (REQ-002, AC-002,
       VER-002; and, where no file establishes a state, the fact AC-006 asks
-      the pull request to state).
+      the pull request to state); the invented printed-results files this
+      piece writes for its tests are written from it and from observed format
+      behaviour (REQ-011, AC-012, VER-011).
   - from: external:owner-caepipe-results-files
     gating: false
     condition: >-

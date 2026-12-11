@@ -10,25 +10,31 @@ needs:
     condition: >-
       The project store (MOD-14) as DEL-06-04 leaves it: the model file, the
       first form of IF-15, read and written at `product/crates/project-store/`
-      from P-27's native files moved with their history, with the atomic write
-      (the new file synced to disk before it takes the place of the earlier
-      one, and a failed sync refusing the save), the re-open check and the
-      file hash kept and the screening of library dispositions gone
-      (DEL-06-04: AC-004, AC-005, AC-006, AC-007, AC-009, AC-012). This piece
-      is next in MOD-14's order (DEL-06-04 > DEL-06-01) and changes the model
-      file into the project file; its save keeps P-27's atomic write and
-      re-open check (REQ-006, AC-008) and gives the SHA-256 of the bytes it
-      wrote (REQ-006, AC-021, VER-021), and its history check follows P-27's
-      native half through this change (REQ-014, AC-018).
+      from P-27's native files moved with their history, with the atomic
+      write (a failed save leaving the chosen path as it was, the new file
+      synced to disk before it takes the place of the earlier one and a
+      failed sync refusing the save, the folder then synced within a bound
+      and an incomplete sync reported as saved of uncertain durability with a
+      line to the log), the re-open check and the file hash kept and the
+      screening of library dispositions gone (DEL-06-04: AC-004, AC-005,
+      AC-006, AC-007, AC-009, AC-012, AC-013). This piece is next in MOD-14's
+      order (DEL-06-04 > DEL-06-01) and changes the model file into the
+      project file; its save keeps P-27's atomic write and re-open check
+      (REQ-006, AC-008, AC-023) and gives the SHA-256 of the bytes it wrote
+      (REQ-006, AC-021, VER-021), and its history check follows P-27's native
+      half through this change (REQ-014, AC-018).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, "stored inside the project file": every
       record kind written to its stored form and read back with every field,
-      identity, label, unit and source note unchanged, and identities that
-      never change through writing and reading (DEL-05-01: AC-003, AC-004).
-      The project file holds the model with every record and identity of
-      IF-02, and a project saved, moved, copied and reopened gives back the
-      same model in every record and identity (REQ-002, AC-001, VER-001).
+      identity, label, unit, source note, origin and assistant's mark
+      unchanged, identities that never change through writing and reading,
+      and each entered value's origin and the assistant's mark held with the
+      value and saved with the model (DEL-05-01: AC-003, AC-004, AC-019). The
+      project file holds the model with every record and identity of IF-02,
+      each origin and mark among them, and a project saved, moved, copied and
+      reopened gives back the same model in every record, field and identity
+      (REQ-002, AC-001, VER-001).
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: the holding stores each solve's values as
@@ -44,92 +50,132 @@ needs:
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with a revision number, and the
-      solve process (IF-23) bound to one revision of the model (section 14;
-      `Deliverables.csv`, DEL-10-01: "the solve is bound to a revision"). A
-      recorded solve is tied to the state it was solved from and accepted only
-      if the model it was solved from hashes to that state's model; the check
-      solves a model, changes it and solves it again, and compares each
-      recorded solve's state with the model the solve was given (REQ-003,
-      AC-002, VER-002).
+      solve process bound to one revision of the model: a solve started at
+      one revision, with a change applied while it runs, gives that
+      revision's results, names that revision and is presented as not
+      current, and a result read after a change names the revision it was
+      solved from (DEL-10-01: AC-006, AC-007). A recorded solve is tied to
+      the state it was solved from and accepted only if the model it was
+      solved from hashes to that state's model; the check solves a model,
+      changes it and solves it again, and compares each recorded solve's
+      state with the model the solve was given (REQ-003, AC-002, VER-002).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list: each capability declared once with the
-      layers that may serve it, the window's commands and the assistant's
-      tools served from it, file acts declared for the person only, and a
-      capability not on the list not callable. Saving and opening a project
-      are added for the person only, and reading the history for the person
-      and the assistant alike (REQ-009, REQ-010, AC-012, AC-013, VER-012,
-      VER-013).
+      IF-29, the one capability list: each capability declared once, the
+      window's commands and the assistant layer's entries each exactly the
+      list's entries for that layer, a capability added through IF-29 in a
+      file of its own served from that one declaration, and every file act
+      declared for the person only and refused in the assistant layer
+      (DEL-10-01: AC-008, AC-009). Saving and opening a project are added for
+      the person only, and reading the history for the person and the
+      assistant alike (REQ-009, REQ-010, AC-012, AC-013, VER-012, VER-013).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). The history
-      panel and the project page are added through it, and the check finds no
-      file of the shell changed outside the extension point (REQ-010, AC-014,
-      VER-014).
+      IF-28, adding a panel to the window: a panel added in files of its own
+      by a change that modifies none is shown in the window and opened by the
+      person through the shell, and the shell's own files name no panel
+      (DEL-10-06: AC-002, AC-003). The history panel and the project page are
+      added through it, and the check finds no file of the shell changed
+      outside the extension point (REQ-010, AC-014, VER-014).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a harness or a scripted client calls, serving
-      the assistant's tools from the one capability list: it reaches only what
-      the person has open, makes no file, refuses each file act with its
-      content prepared instead, and records every change as the assistant's
-      for its request (section 14; section 16, DEL-11-01's check). The
-      scripted client's calls to open and save a project are refused, and the
-      history it reads through the tool path is compared with the person's and
-      with the file's (REQ-009, REQ-010, AC-012, AC-013, VER-012, VER-013).
+      IF-25, the tool endpoint a scripted client calls, serving the
+      assistant's tools from the one capability list: a call naming an entry
+      declared for the person only refused with the model unchanged, every
+      change through a tool recorded as the assistant's for its request, no
+      file act offered as a tool and a call naming one refused with no file
+      made or changed, nothing given of what the person has not opened, and
+      the scripted client pointed at the real tool endpoint (DEL-11-01:
+      AC-001, AC-004, AC-006, AC-007, AC-009). The scripted client's calls to
+      open and save a project are refused, and the history it reads through
+      the tool path is compared with the person's and with the file's
+      (REQ-009, REQ-010, AC-012, AC-013, VER-012, VER-013).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-06-01/`, and its
-      scripted client, through which a step calls SWBPIPE's tools by the tool
-      path with no harness and no provider key (DEL-01-04: AC-001, AC-002,
-      AC-003). This piece's step file reads the history panel of a reopened
-      project against the file's records (AC-014, VER-014), and the scripted
-      client's open, save, change, solve and history calls are made through it
-      (AC-012, AC-013, VER-012, VER-013).
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-06-01/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01), and, through its one scripted client,
+      the assistant's tool path (DEL-01-04: REQ-001, REQ-002, REQ-003;
+      AC-001, AC-002, AC-003). This piece's step file reads the history panel
+      of a reopened project against the file's records, and the runner reads
+      the requirements it names, PRD/REQ-035 and PRD/REQ-080 among them
+      (AC-014, VER-014); the scripted client's open, save, change, solve and
+      history calls are made through it (AC-012, AC-013, VER-012, VER-013).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the
+      product's window, carried into the product by the native side: `native_smoke.rs` moved
+      into MOD-19 with its history behind a test-only build feature, a build
+      with its default features holding none of it (DEL-10-01: REQ-017,
+      AC-021), driving the product's window through it being the window
+      shell's check, DEL-10-06's, first (DEL-01-04: REQ-001). This
+      piece's step file runs in the product's window through it (AC-014,
+      VER-014), and the person's save in VER-012 is made there.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
       bound set (G1 to G3), the translator that turns each captured request
-      into a model in the rebuilt format, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, honours a release
-      only for the single result it names, and runs with no build of the
-      earlier version present (DEL-02-01: AC-007, AC-009, AC-010, AC-011,
-      AC-012, AC-013). This piece carries that comparison through the project
-      file: every recorded case solved, recorded in a project file, saved,
-      reopened and read through the reader (REQ-011, AC-015, VER-015).
+      into a model in the rebuilt format, and DEL-02-01's one comparison
+      applying PRD/CON-01's test to a later solve, which fails a solve in
+      which a recorded case no longer solves, a recorded value is missing, a
+      support ends in another state or a value lies beyond its allowance,
+      honours a release only for the single result it names, and runs with no
+      build of the earlier version present (DEL-02-01: REQ-008; AC-007,
+      AC-009, AC-010, AC-011, AC-012, AC-013). This piece carries that
+      comparison through the project file: every recorded case solved,
+      recorded in a project file, saved, reopened and read through the reader
+      (REQ-011, AC-015, VER-015).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). This piece runs its solved results through it: the
+      set solvable at this piece's base commit is fixed before the change and
+      each meets its expected values after it, through the project file
+      where it is solved through the product (REQ-012, AC-016, VER-016).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests,
-      the inputs of the never-solved packages and direct-kernel benchmarks
-      kept as their own, and the package runner that runs each by its own
-      entry point and compares it with its expected values by the criterion
-      its set states, reporting each not yet solvable with the piece that
-      first makes it solvable (DEL-02-02: AC-005, AC-006, AC-007). The set
-      solvable at this piece's base commit is fixed before the change and
-      each meets its expected values after it, through the project file where
-      it is solved through the product (REQ-012, AC-016, VER-016).
+      `product/reference/`: each solved package's models those the
+      translator generates from its captured requests, and the inputs of the
+      never-solved packages and the direct-kernel benchmarks kept as their
+      own (DEL-02-02: AC-005, AC-006), each carried set read for the
+      criterion it states for solved results (DEL-02-02: AC-012). Those
+      solvable at this piece's base commit are held to their expected values
+      after the change through DEL-02-01's comparison, translated models
+      solved, recorded in a project file, saved, reopened and read through
+      the reader (REQ-012, AC-016, VER-016).
+  - from: DEL-03-01
+    condition: >-
+      The carried reference packages and benchmarks run against the moved
+      solver, each by its own entry point, through the moved command-line
+      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). This piece
+      runs each of the set fixed at its base commit that way, through the
+      project file where it is solved through the product (REQ-012, AC-016,
+      VER-016).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
-      models, independent expected values written by a generator that reads
-      no product code, and the criterion of agreement its package states
-      (DEL-02-03: AC-001, AC-004, AC-010). Those solvable at this piece's base
-      commit are held to their expected values after the change, by the
-      criterion their set states (REQ-012, AC-016, VER-016).
+      models, independent expected values its generator writes from no
+      product code, and every expected value a solved result held by
+      PRD/CON-02's rule or of a kind for which CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-004, AC-010). Those solvable at this
+      piece's base commit are held to their expected values after the change
+      through DEL-02-01's comparison, through the project file (REQ-012,
+      AC-016, VER-016).
   - from: DEL-02-04
     condition: >-
       The new reference sets for loads, stresses, combinations, envelopes and
-      totals, each with its models, independent expected values reproduced by
-      its generator, and the criterion of agreement its README states
-      (DEL-02-04: AC-001, AC-011, AC-013). Those solvable at this piece's base
-      commit are held to their expected values after the change, by the
-      criterion their set states (REQ-012, AC-016, VER-016).
+      totals, each with its models and independent expected values its
+      generator reproduces with no product code, every value covered by
+      PRD/CON-02's rule or by a criterion the set states where CON-02 keeps
+      one (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Those solvable at this
+      piece's base commit are held to their expected values after the change
+      through DEL-02-01's comparison, through the project file (REQ-012,
+      AC-016, VER-016).
   - from: DEL-02-05
     condition: >-
       The committed 1,000-node rack in the rebuilt model format, read through
@@ -143,17 +189,6 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Storing the change history (IF-09, undo and redo with groups for one
-      request) in the project file, which IF-09's kind, "stored inside the
-      project file", requires. The accepted decomposition gives this act to no
-      piece of work; pull request 739 of `sgttomas/SWBPIPE` records it as
-      open, and DEL-05-03's scope states it as its TBD-002 (this scope's
-      TBD-001). It does not stop this piece starting, and AC-001 does not
-      examine it. It stops settling whether REQ-002's list of what the project
-      file holds includes the change history.
-  - from: unknown
-    gating: false
-    condition: >-
       Moving the window half of P-27, `apps/desktop/src/features/model-file/`,
       into the new structure with its history. The account gives P-27 to
       DEL-06-04 and DEL-06-01 together without saying which moves which
@@ -161,16 +196,19 @@ needs:
       (this scope's TBD-003; DEL-06-04's scope states it as its TBD-001). It
       does not stop this piece starting, and AC-018 does not examine that
       location meanwhile. It stops the part of REQ-014 that concerns that
-      location.
+      location, and DEL-01-06's history check does not pass for P-27 until it
+      is settled.
   - from: DEL-10-01
     condition: >-
-      The application's memory grant: the memory pool the application
-      core holds, from which an act that reads or writes stored results
-      takes what it will use before it starts (DEL-10-01; the account's
-      row P-47; written from the decomposition's words, its scope not yet
-      being authored). This piece's store takes its grant from it for
-      opening a project, reading its history and reading results
-      (REQ-005, AC-007, VER-007). The project store's "Depends on" entry
-      does not name the application core, and the sources do not say how
-      the store receives its grant; this scope requires the behaviour and
-      names no mechanism.
+      The application's memory grant: the memory pool the application core
+      holds, carried with the account's row P-47 (DEL-10-01: REQ-007), from
+      which an act that reads or writes stored results takes what it will use
+      before it starts. This piece's store takes its grant from it for
+      opening a project, reading its history and reading and writing results
+      (CLM-001; REQ-005, AC-007, VER-007). DEL-10-01's criteria examine the
+      pool only through the grant a solve process is given (DEL-10-01:
+      AC-011); no criterion of DEL-10-01 shows the pool granting an act of
+      the store, and that is what is missing. The
+      project store's "Depends on" entry does not name the application core,
+      and the sources do not say how the store receives its grant; this
+      scope requires the behaviour and names no mechanism.

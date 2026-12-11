@@ -9,8 +9,8 @@ needs:
     condition: >-
       The result records and reader (MOD-04) as DEL-07-01 leaves them: one
       holding per solve, one reader, every kind of result declared once, and
-      the entries IF-04, IF-05 and IF-19 with the reader checks that show
-      what each must hold (DEL-07-01: AC-001 to AC-009). This piece is next in
+      the entries IF-04, IF-05 and IF-19 with the reader checks that show what
+      each must hold (DEL-07-01: AC-001 to AC-009). This piece is next in
       MOD-04's order (DEL-03-01 > DEL-07-01 > DEL-07-02); its change there
       keeps what the three entries must hold, and DEL-07-01's reader checks
       run unchanged at its head (REQ-006, AC-011, VER-011).
@@ -18,97 +18,126 @@ needs:
     condition: >-
       IF-04, the result reader: pages of rows of every kind of result for each
       case and combination, sorted by any column, filtered, searched and with
-      the position of a located row, each page naming the solve and the model
-      state it comes from and each number identified by its case or
-      combination, its kind and its place (DEL-07-01: AC-004, AC-005). The
-      tables in the window sort, filter and search over those pages (REQ-001,
-      AC-001, VER-001), and every number shown traces to its case, place,
-      solve and model state (REQ-004, AC-009, VER-009).
+      the position of a located row, by the query semantics DEL-07-01 states,
+      each page naming the solve and the model state it comes from and each
+      number identified by its case or combination, its kind and its place
+      (DEL-07-01: REQ-004, REQ-005, AC-004, AC-005). The tables in the window
+      sort, filter and search over those pages (REQ-001, AC-001, VER-001), and
+      every number shown traces to its case, place, solve and model state
+      (REQ-004, AC-009, VER-009).
   - from: DEL-07-01
     condition: >-
       IF-05, the one declaration of each kind of result, stating its unit,
       sign meaning, axes, place, section and how it combines, each sign
-      meaning stating what PRD/REQ-046 asks of its kind (DEL-07-01: AC-007,
-      AC-008). The axes named and the meaning of each sign stated where a
-      number is read are taken from that declaration, for every kind MOD-04
-      declares (REQ-003, AC-008, VER-008).
+      meaning stating what PRD/REQ-046 asks of its kind (DEL-07-01: REQ-007,
+      AC-007, AC-008). The axes named and the meaning of each sign stated
+      where a number is read are taken from that declaration, for every kind
+      MOD-04 declares (REQ-003, AC-008, VER-008).
   - from: DEL-07-01
     condition: >-
       IF-19, a results table saved as CSV: the table as shown, with its
       columns' labels and units, written as a stream at the place the person
-      chooses (DEL-07-01: AC-009). The support table, for one support and for
-      every support, is saved through it and the file compared with the table
-      as shown (REQ-002, AC-006, VER-006).
+      chooses (DEL-07-01: REQ-009, AC-009). The support table, for one support
+      and for every support, is saved through it and the file compared with
+      the table as shown (REQ-002, AC-006, VER-006).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). The tables
-      this piece adds, the support table among them, are added through it in
-      files of their own, and the check finds no change to the shell's files
-      (REQ-006, AC-011, VER-011).
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell (DEL-10-06: REQ-002,
+      AC-002). The tables this piece adds, the support table among them, are
+      added through it in files of their own, and the check finds no change to
+      the shell's files (REQ-006, AC-011, VER-011).
   - from: DEL-03-09
     condition: >-
-      Member forces and support loads produced in the member's and the
-      support's own axes as well as the model's, with the support's own axes
-      stated (`Deliverables.csv`, DEL-03-09; IF-06, results "in model and
-      member or support axes"). Forces, moments and support loads are read in
-      either set of axes, the axes named where read, on a model with a member
-      inclined to every model axis and a support whose own axes differ from
-      the model's (REQ-002, REQ-003, AC-007, VER-007). DEL-03-09's scope is
-      not yet authored.
+      Member forces and moments at both ends of every member, and support
+      loads, produced when a case is solved in the member's and the support's
+      own axes as well as the model's, each number naming its set of axes,
+      with the three directions of a support's own axes as the solve gives
+      them, added as kinds of result through IF-05 (DEL-03-09: REQ-005,
+      REQ-006, AC-007, AC-009). Forces, moments and support loads are read in
+      either set of axes, the axes named where read, and every table that
+      gives loads in a support's own axes states the three directions of
+      those axes, on a model with a member inclined to every model axis and a
+      support whose own axes differ from the model's; a kind of support whose
+      axes DEL-03-09 has not stated is reported as not yet examinable
+      (REQ-002, REQ-003, AC-007, VER-007).
   - from: DEL-03-09
     condition: >-
-      Every result saying the state each support that can change state ended
-      in, with locked and left out among the states (`Deliverables.csv`,
-      DEL-03-09). The support table says each state in words in its case and
-      shows a support locked or left out as such, not as one that carried no
-      load (REQ-002, AC-005, VER-005). DEL-03-09's scope is not yet authored.
+      Every result saying, for each solved case, the state in which each
+      support that can change state ended, in PRD/REQ-023's words, with locked
+      and left out among the states, and a support locked or left out shown as
+      such and not as one that carried no load (DEL-03-09: REQ-004, AC-006).
+      The support table says each state in words in its case and shows a
+      support locked or left out as such (REQ-002, AC-005, VER-005).
   - from: DEL-04-02
     gating: false
     condition: >-
-      Envelopes formed by MOD-08 (IF-07): the greatest and least of each
-      quantity over named cases and combinations, saying which gave each, and
-      saying when the components of one load come from different cases
-      (`Deliverables.csv`, DEL-04-02). The support table's greatest and least,
-      with what gave each and the statement of mixed sources, are those of
-      that envelope (REQ-002, AC-003, AC-004, VER-004). The sources set no
-      order between this piece and DEL-04-02 (CLM-004), so this does not stop
-      the piece starting; it stops AC-004, and the greatest and least of
-      AC-003, until the envelope exists at the head. DEL-04-02's scope is not
-      yet authored.
+      Envelopes formed by MOD-08 through IF-07: the greatest and least of each
+      quantity over named cases and combinations, at each place and in each
+      set of axes, each saying which operand gave it, and saying when the
+      components of one load come from different cases or combinations
+      (DEL-04-02: REQ-001, REQ-002, REQ-005, AC-001, AC-002, AC-005). The
+      support table's greatest and least, with what gave each and the
+      statement of mixed sources, are those of that envelope (REQ-002, AC-003,
+      AC-004, VER-004). The sources set no order between this piece and
+      DEL-04-02 (CLM-004), so this does not stop the piece starting; it stops
+      AC-004, and the greatest and least of AC-003, until the envelope exists
+      at the head.
   - from: DEL-04-01
     gating: false
     condition: >-
       IF-07, forming a combination, in which every combined number says what
       it combined, with what factors and how, by the rules of PRD/REQ-018
-      (section 14; `Deliverables.csv`, DEL-04-01). Each table is read for a
+      (DEL-04-01: REQ-001, REQ-008, AC-008). Each table is read for a
       combination of each kind, and each number from a combination traces to
       what it combined, with what factors and how (REQ-004, AC-001, AC-009,
       VER-001, VER-009). The sources set no order between this piece and
       DEL-04-01 (CLM-004), so this does not stop the piece starting; it stops
-      those parts of AC-001 and AC-009 until IF-07 exists at the head.
-      DEL-04-01's scope is not yet authored.
+      those parts of AC-001 and AC-009 until IF-07 exists at the head, and
+      they also wait on TBD-003.
   - from: DEL-03-08
     gating: false
     condition: >-
       Every stress part of PRD/REQ-044, given at both ends of every member and
       where it is greatest along it, on the nominal and the reduced section,
-      each added as a kind of result through IF-05 (`Deliverables.csv`,
-      DEL-03-08; section 15, "MOD-04 adds (through IF-05)"). The stress tables
-      sort, filter and search, and each stress part's sign meaning is stated
-      where it is read (AC-001, AC-008); a stress part not yet declared is
-      reported and not passed (VER-008). The sources set no order between
-      this piece and DEL-03-08 (CLM-004), so this does not stop the piece
-      starting. DEL-03-08's scope is not yet authored.
+      each added as a kind of result through IF-05 with its sign meaning
+      stating what PRD/REQ-046 asks for its part (DEL-03-08: REQ-001, REQ-005,
+      AC-002, AC-007, AC-008). The stress tables sort, filter and search, and
+      each stress part's sign meaning is stated where it is read (AC-001,
+      AC-008); a stress part not yet declared is reported and not passed
+      (VER-008). The sources set no order between this piece and DEL-03-08
+      (CLM-004), so this does not stop the piece starting.
+  - from: DEL-03-03
+    gating: false
+    condition: >-
+      A spring support locked or left out in a case, which solving each case
+      with its own support behaviour first makes possible, shown as such in
+      the case's result and not as one that carried no load (DEL-03-03:
+      REQ-002, REQ-004, AC-004). The support table says that state in words in
+      its case, and shows such a support as such (REQ-002, AC-005, VER-005).
+      The sources set no order between the two pieces (CLM-004); it does not
+      stop this piece starting, and until that piece has landed the state is
+      reported as not yet examinable, not passed.
+  - from: DEL-03-06
+    gating: false
+    condition: >-
+      A rest left out of a case because it lifted off in another case, the
+      dependent case's result naming the other case and giving each rest left
+      out as left out in that case, not as a support that carried no load
+      (DEL-03-06: REQ-002, AC-001). The support table says that state in words
+      in its case, and shows such a support as such (REQ-002, AC-005,
+      VER-005). The sources set no order between the two pieces; it does not
+      stop this piece starting, and until that piece has landed the state is
+      reported as not yet examinable, not passed.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, honours a release
-      only for the single result it names, and runs with no build of the
-      earlier version present (DEL-02-01: AC-007, AC-009, AC-010, AC-011,
+      bound set (G1 to G3), and DEL-02-01's one comparison applying
+      PRD/CON-01's test as `docs/PRD.md` states it: it fails a solve in which
+      a recorded case no longer solves, a recorded value is missing, a support
+      ends in another state or a value lies beyond its allowance, honours a
+      release only for the single result it names, and runs with no build of
+      the earlier version present (DEL-02-01: REQ-008, AC-007, AC-010, AC-011,
       AC-012, AC-013). This piece carries that comparison through the reader
       and the tables as it leaves them, before and after its change (REQ-007,
       AC-014, VER-014).
@@ -120,13 +149,13 @@ needs:
       AC-007). On a recorded model with at least two supports and at least
       three cases, in which the greatest of different components come from
       different cases, the support table's values for cases, and its greatest
-      and least over cases with what gave each, are compared, by PRD/CON-01's
-      test as the PRD states it, with those the check forms from the recorded
-      values, each attribution naming a case whose recorded value is the
-      greatest or least, or agrees with it by that test (REQ-002, AC-003,
-      VER-003). Where the record holds no such model, the check compares every
-      recorded model with several supports and cases and reports the
-      attributions across different cases as not yet examinable, not passed.
+      and least over cases, are compared by PRD/CON-01's test as the PRD
+      states it with those the check forms from the recorded values; each
+      attribution names the case or combination whose value, among the solve's
+      values, is the extreme, an exact tie named by Agent 0's rule recorded in
+      REQ-002 (REQ-002, AC-003, VER-003). Where the record holds no such
+      model, the check reports the attributions across different cases as not
+      yet examinable, not passed.
   - from: DEL-02-01
     condition: >-
       The recorded values of forces, moments and support loads, each in the
@@ -134,68 +163,115 @@ needs:
       each set of axes are compared, under PRD/CON-01's test as the PRD states
       it, with the recorded values that hold that set, and every other value
       in a member's or support's axes with the recorded model-axes values the
-      check itself carries into those axes from the model's geometry
-      (REQ-003, AC-007, VER-007).
+      check itself carries into those axes from the model's geometry (REQ-003,
+      AC-007, VER-007).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, with the largest taken
+      within a combination compared with an independently worked result, and
+      fails a perturbed value (DEL-02-01: REQ-014, AC-017, AC-018). This piece
+      holds through it the support table's values for combinations (AC-003,
+      VER-003), the support loads in the support's own axes (AC-007, VER-007),
+      the sum of the support loads, and the sum of the loads applied where its
+      reference states no criterion (AC-010, VER-010), and every reference on
+      its list (REQ-007, AC-015, VER-015).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with the models translated from captured requests,
-      the inputs of the never-solved packages and direct-kernel benchmarks
-      kept as their own, and the package runner that runs each by its own
-      entry point and compares it with its expected values by the criterion
-      its set states, reporting each not yet solvable with the piece that
-      first makes it solvable (DEL-02-02: AC-005, AC-006, AC-007). The list
-      solvable when this piece lands is made before the change, and each
-      meets its expected values after it, every combination and envelope
-      among them read through this piece's path (REQ-007, AC-015, VER-015).
+      The carried reference packages and benchmark models, moved into
+      `product/reference/` with their history, each solved package's models
+      generated by DEL-02-01's translator, and the never-solved packages and
+      direct-kernel benchmarks keeping their own inputs (DEL-02-02: AC-001,
+      AC-003, AC-005, AC-006). The list solvable when this piece lands is made
+      before the change, and each meets its expected values after it, every
+      combination and envelope among them read through this piece's path
+      (REQ-007, AC-015, VER-015).
+  - from: DEL-03-01
+    condition: >-
+      The command-line runner moved with the solver as the tool that runs the
+      references, running every carried reference package and benchmark by its
+      own entry point against the moved solver, held to PRD/CON-02's rule
+      through DEL-02-01's comparison, or by the reference's own criterion
+      where that rule keeps it (DEL-03-01: REQ-004, REQ-006, AC-005, AC-008;
+      this scope's CLM-003 names the runner DEL-03-01's). Each reference on
+      the list made before this piece's change is run through it (REQ-007,
+      AC-015, VER-015).
   - from: DEL-02-03
     condition: >-
       Subject (h), independent expected values for support loads in the
       support's own axes, in a package whose supports' own axes are not the
       model's, each value naming its model, case, place, quantity, unit, axes
-      and sign meaning, and covered by the criterion of agreement its package
-      states (DEL-02-03: AC-001, AC-006, AC-010). The support loads read in
-      the support's own axes are compared with them under that criterion
-      (REQ-003, AC-007, VER-007). Which piece first runs them against the
-      rebuilt solver is given to no piece (DEL-02-03's TBD-001); this piece
-      runs them where they are runnable when it lands.
+      and sign meaning, and each a solved result held by PRD/CON-02's rule
+      (DEL-02-03: REQ-001, AC-001, AC-006, AC-010). The support loads read in
+      the support's own axes are compared with them by that rule through
+      DEL-02-01's comparison (REQ-003, AC-007, VER-007). DEL-03-09 runs them
+      first against the rebuilt solver (DEL-03-09: AC-008; this scope's
+      REQ-003); this piece runs them again.
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
-      models, independent expected values written by a generator that reads
-      no product code, and the criterion of agreement its package states
-      (DEL-02-03: AC-001, AC-004, AC-010). Those solvable when this piece
-      lands are on the list made before the change and meet their expected
-      values after it, by the criterion their set states (REQ-007, AC-015,
-      VER-015).
+      models, independent expected values written by a generator that reads no
+      product code and reproduces them, every value a solved result held by
+      PRD/CON-02's rule or of a kind for which PRD/CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-004, AC-007, AC-010). Those solvable
+      when this piece lands are on the list made before the change and meet
+      their expected values after it through DEL-02-01's comparison (REQ-007,
+      AC-015, VER-015).
   - from: DEL-02-04
     condition: >-
-      Subject (g), the totals: for each solved case of the set, the sum of
-      the support loads and the sum of the loads applied, as forces along the
-      model's axes and as moments about one stated point that is not the
-      origin, with the criterion of agreement its README states (DEL-02-04:
-      AC-008, AC-011). The sums shown beside each other for each solved case
-      are compared with them under that criterion, the expected moments
-      carried to the point the product states (REQ-005, AC-010, VER-010).
+      Subject (g), the totals: for each solved case of the set, the sum of the
+      support loads and the sum of the loads applied, as forces along the
+      model's axes and as moments about one stated point, at least one stated
+      about a point other than the origin (DEL-02-04: REQ-008, AC-008). The
+      sums shown beside each other for each solved case are compared with
+      them, the sum of the support loads by PRD/CON-02's rule and the sum of
+      the loads applied, a quantity formed without a solve, by the criterion
+      the set's README states for it, or by that rule where it states none
+      (DEL-02-04: REQ-011, AC-011), the expected moments carried to the point
+      the product states (REQ-005, AC-010, VER-010).
+  - from: DEL-02-04
+    condition: >-
+      Subjects (e) and (f) for support loads: combinations of each kind of
+      support loads in each set of axes, and envelopes of them, each value
+      saying which case or combination gave it, an envelope that takes another
+      envelope, and a load whose components come from different cases or
+      combinations with the envelope saying so (DEL-02-04: REQ-006, REQ-007,
+      AC-006, AC-007). The support table's values for combinations, and a
+      greatest or least a combination gives, are compared with them by
+      PRD/CON-02's rule, the largest taken within each combination (REQ-002,
+      AC-003, VER-003); those parts also wait on TBD-003.
   - from: DEL-02-04
     condition: >-
       The new reference sets for loads, stresses, combinations, envelopes and
-      totals, each with its models, independent expected values reproduced by
-      its generator, and the criterion of agreement its README states
-      (DEL-02-04: AC-001, AC-006, AC-007, AC-011, AC-013). Those solvable when
-      this piece lands are on the list made before the change and meet their
-      expected values after it, every combination and envelope among them
-      read through this piece's path, by the criterion their set states
+      totals, each with its models and independent expected values reproduced
+      by its generator, every value of a solved result held by PRD/CON-02's
+      rule and a criterion of its own stated only where PRD/CON-02 keeps one
+      (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Those solvable when this
+      piece lands are on the list made before the change and meet their
+      expected values after it through DEL-02-01's comparison, every
+      combination and envelope among them read through this piece's path
       (REQ-007, AC-015, VER-015).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-07-02/` (DEL-01-04:
-      AC-001, AC-002). This piece's step file sorts, filters and searches each
-      table of results in the real window (AC-001, VER-001), and reads both
-      sums for each solved case of subject (g)'s models (AC-010, VER-010).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `steps/DEL-07-02/`, each naming the requirements it shows, in the
+      product's window through the hook the native side carries (DEL-10-01)
+      (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002). This piece's step file
+      sorts, filters and searches each table of results in the real window
+      (AC-001, VER-001), and reads both sums for each solved case of subject
+      (g)'s models (AC-010, VER-010).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which DEL-01-04's runner drives the product's window,
+      carried by the native side into the product under a test-only build
+      feature, moved with its history from the earlier application, a build
+      with the default features holding none of it; driving the product's
+      window through it is DEL-10-06's first real-window step (DEL-10-01:
+      REQ-017, AC-021; DEL-01-04 REQ-001 and REQ-007 give the hook to
+      DEL-10-01). This piece's real-window checks run in the product's window
+      through it (AC-001, AC-010, VER-001, VER-010).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a dependency between the product's
@@ -216,34 +292,14 @@ needs:
       act for no one piece (this scope's TBD-001). It does not stop this piece
       starting. It stops AC-013 for these files, and where REQ-001's sorting,
       filtering and searching of the carried results table lands.
-  - from: DEL-03-03
-    gating: false
-    condition: >-
-      A spring support locked or left out in a case, which solving each case with its own support behaviour first makes possible (DEL-03-03; written from the PRD's and the decomposition's words, its
-      scope not yet being authored). The support table says that state in
-      words in its case, and shows such a support as such and not as one
-      that carried no load (REQ-002, AC-005, VER-005). The sources set no
-      order between the two pieces; it does not stop this piece starting,
-      and until that piece has landed the state is reported as not yet
-      examinable, not passed.
-  - from: DEL-03-06
-    gating: false
-    condition: >-
-      A rest left out of a case because it lifted off in another case, with the other case named (DEL-03-06; written from the PRD's and the decomposition's words, its
-      scope not yet being authored). The support table says that state in
-      words in its case, and shows such a support as such and not as one
-      that carried no load (REQ-002, AC-005, VER-005). The sources set no
-      order between the two pieces; it does not stop this piece starting,
-      and until that piece has landed the state is reported as not yet
-      examinable, not passed.
   - from: unknown
     gating: false
     condition: >-
-      Independent expected values for combinations of support loads, and for
-      envelopes of them, including the envelope that says a load's components
-      come from different cases or combinations. The accepted decomposition
-      gives them to no piece of work (this scope's TBD-002; DEL-02-04's
-      TBD-001). It does not stop this piece starting. It stops, in AC-003 and
-      VER-003, the comparison against independent values of the support
-      table's values for combinations and of a greatest or least a
-      combination gives.
+      Forming, from a solve, every combination the model asks for, on the path
+      by which results reach the person, once forming has left case solving.
+      The accepted decomposition gives this act to no piece of work (this
+      scope's TBD-003; DEL-04-01's TBD-003 holds the same act). It does not
+      stop this piece starting. It stops the parts of AC-001, AC-003, AC-004
+      and AC-009, and of VER-001, VER-003, VER-004 and VER-009, that read a
+      combination or an envelope in the tables after a solve; they are not
+      passed meanwhile. What reads a case does not wait.

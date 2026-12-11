@@ -7,11 +7,13 @@ needs:
     condition: >-
       NI-01, the invented 1,000-node pipe-rack model of `docs/PRD.md` §7,
       held by Agent 0 outside the repository on the shared development host,
-      standing "Invented. Committed by DEL-02-05". The committed rack is that
-      model in the rebuilt model format (REQ-006, AC-007): Agent 0, or one
-      given the model, compares the committed rack's nodes, elements,
-      supports, loads, cases and differences with it, apart from format
-      (VER-006).
+      standing "Invented. The rack is committed by DEL-02-05 with its
+      generator; DEL-10-07 commits the measurement tools it uses, with
+      nothing private in them". The committed rack is that model in the
+      rebuilt model format (this scope's REQ-006, AC-007): Agent 0, or one
+      given the model, compares every engineering input of the committed
+      rack with it, setting aside only the file's format and the origin the
+      records hold with each entered value (VER-006).
   - from: doc:core/solver/performance_harness/rack/rack_model.py
     condition: >-
       The earlier version's 1,000-node rack generator (P-19c of
@@ -19,7 +21,7 @@ needs:
       `a47e75ffc9`, with its four profiles, `nonlinear-pf` the one on the
       pressure-free route. It is moved with its history into
       `product/reference/` and changed only there, its pressure-free profile
-      taken out (REQ-007, AC-008, AC-009, VER-007, VER-008).
+      taken out (this scope's REQ-007, AC-008, AC-009, VER-007, VER-008).
     when: When the generator is moved.
   - from: DEL-05-01
     condition: >-
@@ -31,45 +33,54 @@ needs:
       reference models go through, with no reader of its own; its nodes,
       bends, supports, its one sustained and two operating cases, and its
       three differences as algebraic sums with factors one and minus one are
-      counted as that reading returns them (REQ-002, REQ-003, AC-001 to
-      AC-003, VER-001).
+      counted as that reading returns them (this scope's REQ-002, REQ-003,
+      AC-001 to AC-003, VER-001).
   - from: DEL-03-01
     condition: >-
       IF-06, case solving: a model and a case in; results, one of three
-      outcomes, and the support states out (decomposition section 14,
-      defined by DEL-03-01). The property check solves each of the rack's
-      three cases through it and reads, from the solve's output and not from
-      the model, that each ends solved or solved with a named warning and
-      that among the reported support states at least one gap is closed, one
-      rest lifted off and one friction support sliding (REQ-004, AC-004,
-      VER-002, VER-003). Provider's scope not yet authored.
+      outcomes, and the support states out (decomposition section 14, defined
+      by DEL-03-01: REQ-009). DEL-03-01 moves case solving unchanged, so that
+      a model gives at the solve entry the same result bytes as at
+      `a47e75ffc9`, a refusal included (DEL-03-01: REQ-002, AC-003), the
+      support state of each support that can change state among them. The
+      property check solves each of the rack's three cases through it and
+      reads, from the solve's output and not from the model, that each ends
+      solved or solved with a named warning and that among the reported
+      support states at least one gap is closed, one rest lifted off and one
+      friction support sliding (this scope's REQ-004, REQ-009, AC-004,
+      AC-011, VER-002, VER-003). DEL-03-01's scope holds no criterion that
+      names the support states IF-06 gives out by themselves; it holds them
+      only as part of the unchanged result bytes of AC-003.
+  - from: DEL-03-13
+    condition: >-
+      Operating conditions solved on the exact route in the uses the earlier
+      version admitted (DEL-03-13's kind (b): a load case's use of a
+      condition's temperature, of its set's added weight and of its set's
+      wind exposure, and a hydrostatic test case's selection of contents),
+      each of the temperature, added-weight and wind-exposure uses solving
+      alone on the exact route and meeting its reference's values by
+      PRD/CON-02's rule through DEL-02-01's comparison (DEL-03-13: AC-002). A
+      case of the rack that uses one rests on it (this scope's REQ-009,
+      AC-011, VER-002, VER-010). It does not stop this piece starting: the
+      rack's cases may use these uses and need not, so the rack can be
+      committed without them.
+    gating: false
   - from: DEL-01-02
     condition: >-
       The generator comparison, which holds every file a generator in the
-      repository writes, passes when the file is as its generator writes it,
-      and fails, naming the file, when it is edited by hand (DEL-01-02:
-      REQ-005, AC-005, AC-006). It holds the committed rack against its
-      generator's output (REQ-006, AC-006, VER-005).
+      repository writes, the committed rack among them once it exists,
+      passes when the file is as its generator writes it, and fails, naming
+      the file, when it is edited by hand or left stale after its generator
+      or an input changes (DEL-01-02: REQ-005, AC-005, AC-006). It holds the
+      committed rack against its generator's output (this scope's REQ-006,
+      AC-006, VER-005).
   - from: DEL-01-05
     condition: >-
       The repository scans for protected standards content and private data,
       run on every change in `harness` (DEL-01-05: REQ-001, AC-001, AC-003,
       AC-004). They are run on this piece's change where they exist, beside
       the reviewer's judgment that every value in the generator and the rack
-      is invented (AC-005, VER-004). It does not stop this piece starting:
-      VER-004 rests on the reviewer's judgment, with the scans where they
-      exist.
-    gating: false
-  - from: unknown
-    condition: >-
-      Keeping the committed rack, and its generator, in the rebuilt model
-      format when a later piece of work changes the form of the model's
-      records. Section 15 has a change to the model records update the
-      translator, "not every package", and names no piece that updates the
-      rack or its generator. The accepted decomposition gives this act to no
-      piece of work (this scope's TBD-001); the owner decides, through Agent
-      0. It does not stop this piece starting: REQ-002 and AC-002 hold when it
-      lands. It stops their being examined after a later change to the
-      records, on which the measurements of DEL-10-07, DEL-06-01 and DEL-12-05
-      rely.
+      is invented (this scope's AC-005, VER-004). It does not stop this piece
+      starting: VER-004 rests on the reviewer's judgment, with the scans
+      where they exist.
     gating: false

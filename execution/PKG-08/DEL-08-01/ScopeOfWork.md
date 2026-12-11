@@ -85,7 +85,8 @@ Outputs:
   window shell, at `product/window/shell/`. Serves SOW-123 and SOW-002.
 - **OUT-004** — The rules' tests in MOD-12: the expression cases, the
   read-only and no-change test, the case-selection and completeness tests,
-  the outcome-wording test, and the vocabulary test restored there (D-7);
+  the outcome-wording test, and the rules half of the records' validator's
+  vocabulary test restored there (D-9);
   with the real-window step files for the capability, in this piece's own
   folder `product/checks/real-window/steps/DEL-08-01/`. They are this piece's targeted regression checks. Serves
   SOW-117, SOW-118, SOW-119, SOW-121, SOW-122 and SOW-123.
@@ -107,10 +108,19 @@ Claims that define the piece of work and its boundary:
   it, and the sources say no more of when it may start than its phase.
   DEL-08-02 also lands in MOD-12 ("MOD-12 changes, defines IF-13"); section
   15 gives no order between the two (see "Not settled"). This piece removes
-  no departure from the order. Departure D-7 names it: "A test of operations
-  also uses the rules (MOD-12) to show the two share one vocabulary;
-  DEL-05-02 detaches it at the move and DEL-08-01 restores it among the
-  rules' tests, where it runs with the order" (section 13).
+  one record of departure D-9 (section 13): "the records' validator's
+  vocabulary test, which comes with the validator from the operation engine
+  into the records (MOD-02), uses library import (MOD-11) and the rules
+  (MOD-12) to show they share one vocabulary, and DEL-05-01 detaches it at
+  the move, its library half and its rules half each with a record of its
+  own", removed by "DEL-08-01 (its rules half, among the rules' tests)". A
+  test detached at a move "is kept at its moved path, out of the build,
+  until the piece named restores it, so its record names a path that
+  exists", and "each removing piece of work shows its paths gone and its
+  record removed together" (section 13). The moved path is in the records'
+  location, MOD-02 (`product/crates/model-records/`), where section 15
+  gives this piece no landing; the sources do not name the path, nor say
+  whether the library half and the rules half are separate files.
 - **CLM-002** — What relies on this piece. DEL-08-02 makes the rule pack a
   file the person controls and its check evaluates a pack reopened in
   another project, "choosing cases by category" (section 16); the walk
@@ -151,10 +161,15 @@ Claims that define the piece of work and its boundary:
   - `DEL-10-06`: the panel extension point (IF-28).
   - `DEL-11-01`: serving the capability as a tool to a harness or scripted
     client.
-  - `DEL-05-02`: detaching the operations' vocabulary test at the move;
-    `DEL-06-03`: library apply, which removes departure D-7.
+  - `DEL-05-01`: detaching the records' validator's vocabulary test at its
+    move into the records, and the record of each half (D-9);
+    `DEL-06-03`: the test's library half, among the libraries' tests, and
+    library apply, which removes departure D-7.
   - `DEL-01-03`: the build's order check.
-  - `DEL-01-04`: the real-window runner itself.
+  - `DEL-01-04`: the real-window runner itself and its scripted client;
+    `DEL-10-01`: carrying the runner's hook into the product; `DEL-11-01`:
+    pointing the scripted client at the real tool endpoint
+    (`Deliverables.csv`, DEL-01-04).
   - `DEL-01-06`: removing the earlier version's code at CLM-005's locations
     once nothing new depends on it.
 - **CLM-004** — This piece carries no comparison under PRD/CON-01 (the kept
@@ -198,7 +213,8 @@ Claims that define the piece of work and its boundary:
   (`core/rules/rule_check_runner/Cargo.toml`), the evaluator's corpus test
   names the expression cases at `fixtures/rule_expressions/conformance_corpus`
   (`core/rules/expression_evaluator/tests/conformance_corpus.rs:687`), and
-  the operations' vocabulary test (D-7), `vocabularies_match_their_owning_crates`
+  the vocabulary test of D-9, then in the operation engine's validator's tests,
+  `vocabularies_match_their_owning_crates`
   (`core/model_operations/operation_applier/src/document_validator_tests.rs:291-341`),
   names the rule pack document crate at lines 294 and 300-327.
 
@@ -211,11 +227,14 @@ Not settled by the sources, and stated here as such:
   through IF-29 beyond what `Deliverables.csv` lists for DEL-10-01
   ("evaluating rules"); opening, saving and writing a rule pack file are
   declared by no piece of work (`DEL-08-02/TBD-001`).
-- What the restored vocabulary test compares. In the rebuilt structure the
-  rule pack document is DEL-08-02's and loses its privacy and quarantine
-  classes (P-31c), the operations move with DEL-05-02, and a test among
-  MOD-12's tests runs with the order only if it uses no part beyond MOD-01,
-  MOD-02 and MOD-04.
+- Which terms the restored rules half compares. D-9 says only that the
+  validator and the rules "share one vocabulary"; the rule pack's own terms
+  are DEL-08-02's pack format, which loses its privacy and quarantine
+  classes (P-31c).
+- Whether this piece's step must also be shown to fail when the outcome it
+  observes is made false, which the real-window runner asks of a step before
+  it counts a requirement as shown (`Deliverables.csv`, DEL-01-04), or who
+  shows it if not.
 - At what grain an outcome is reported when a rule applies to several cases,
   combinations or places and a needed value is missing for some of them; and
   what is shown in place of an outcome that is not reported.
@@ -310,14 +329,19 @@ Not settled by the sources, and stated here as such:
   are moved and then changed as their rows say. Source: PRD/CON-07;
   PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
   P-31a, P-31b, P-31d and P-37c.
-- **REQ-013** — The test that showed the operations and the rules share one
-  vocabulary, which DEL-05-02 detaches at the move, is restored among
-  MOD-12's tests, where it runs with the order. What it compares in the
-  rebuilt structure is not settled (ontology). Source: section 13, D-7;
-  `execution/PKG-05/DEL-05-02/ScopeOfWork.md`, CLM-002.
+- **REQ-013** — The rules half of the records' validator's vocabulary test,
+  which DEL-05-01 detaches at the move and keeps at its moved path out of
+  the build, is restored among MOD-12's tests, where it runs with the order:
+  it compares the vocabulary the rules (MOD-12) define with the one the
+  records' validator (MOD-02) uses for them, and MOD-12 may depend on
+  MOD-02. The moved path of the rules half is gone and D-9's record for it
+  removed, together. Source: section 13, D-9 and the paragraph before the
+  departures; DL-49 (A).
 - **REQ-014** — The capability added through IF-29 has its own step files
-  for the real-window runner, in `product/checks/real-window/steps/DEL-08-01/`. Source: section 15, "Shared things outside the
-  product" ("each capability adds its own step file");
+  for the real-window runner, in `product/checks/real-window/steps/DEL-08-01/`,
+  and each names the requirements it shows. Source: section 15, "Shared things outside the
+  product" ("each capability adds its own step file"); `Deliverables.csv`,
+  DEL-01-04 ("its own step file, which names the requirements it shows");
   `execution/PRODUCT_STRUCTURE.md`, Locations; `docs/PRD.md` §7.
 - **REQ-015** — MOD-12 is high consequence, and this piece sets how a rule
   computes its outcome and what evaluation may read and change. Its author
@@ -329,7 +353,7 @@ Not settled by the sources, and stated here as such:
   the acts named in CLM-003 belong to `DEL-08-02`, `DEL-06-03`, `DEL-06-01`,
   `DEL-07-03`, `DEL-01-05`, `DEL-05-01`, `DEL-04-03`, `DEL-04-01`,
   `DEL-04-02`, `DEL-03-08`, `DEL-07-01`, `DEL-07-02`, `DEL-10-01`,
-  `DEL-10-06`, `DEL-11-01`, `DEL-05-02`, `DEL-01-03`, `DEL-01-04` and
+  `DEL-10-06`, `DEL-11-01`, `DEL-01-03`, `DEL-01-04` and
   `DEL-01-06`; each is cited to its owner in CLM-003. Source: CLM-003;
   decomposition section 15, Allocation; `Deliverables.csv`.
 
@@ -342,11 +366,11 @@ Not settled by the sources, and stated here as such:
 - **AC-007** — A rule that needs a value of the model reads it from the model: changing that value in the model changes the evaluation, and the evaluation takes no value typed in for it. Verified by VER-013.
 - **AC-008** — A model in a project with no rule pack solves for mechanics, through the application core, with its results readable. Verified by VER-006.
 - **AC-009** — Each outcome reads "within" where the rule's test holds and "exceeding" where it does not, and is labelled with the name of the rule pack that gave it, with two packs of different names evaluated on one model; no outcome, label or message of the evaluation, the capability or the stress and ratio table reads as pass or fail, or claims compliance with a code, in whatever words or signs. Verified by VER-007, VER-008 and VER-014.
-- **AC-010** — Evaluating rules is a capability on the one capability list: the person, in the real window, and the scripted client, through the tool path, each evaluate an invented pack with one rule within its limit and one exceeding it on a solved model, and each obtain the outcomes that the result values and the limits determine. Verified by VER-008.
+- **AC-010** — Evaluating rules is a capability on the one capability list: the person, in the real window, and the scripted client, through the tool path, each evaluate an invented pack with one rule within its limit and one exceeding it on a solved model, and each obtain the outcomes that the result values and the limits determine; the step file names the requirements of `docs/PRD.md` that it shows. Verified by VER-008.
 - **AC-011** — The stress and ratio table, added through IF-28, shows a ratio only for a rule pack's outcome, labelled with the pack's name and worded within or exceeding; with no pack evaluated it shows no ratio. Verified by VER-008.
 - **AC-012** — Neither the evaluator's interval mode, nor the runner's bounds path, nor a gate over a whole run is in the carried code. Verified by VER-003.
 - **AC-013** — Every file that `a47e75ffc9` holds at each location CLM-005 gives (P-37c's `StressRatioTablePanel` read as the start of file names) is reached by the history of a file in the new structure, unless the pull request names it as not carried with the account's words that take it out; and no file at those locations is edited where it stands. Verified by VER-009.
-- **AC-014** — The restored vocabulary test is among MOD-12's tests, compares a vocabulary MOD-12 defines with one defined in another part of the product, fails when either side is changed without the other, and the build's order check passes with it in place; what the other side is waits on the point the ontology leaves unsettled, and until it is settled the criterion cannot be examined and is not passed. Verified by VER-010.
+- **AC-014** — The rules half of the records' validator's vocabulary test is among MOD-12's tests, compares the vocabulary the rules define with the one the records' validator in MOD-02 uses for them, and fails when either side is changed without the other; in the same pull request its moved path is gone and D-9's record for it is removed; and the build's order check passes. Verified by VER-010.
 - **AC-015** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-012.
 - **AC-016** — For each relation the rule language has, enumerated from its own definition and including the four of CLM-005, a rule testing a quantity against its limit by that relation reads within or exceeding as the relation gives, with the quantity below the limit, equal to it at an exactly representable value, and above it; a rule whose expression is a condition reads within where it holds and exceeding where it does not, each way; and a rule testing a quantity against its limit that names no relation gives no outcome. Verified by VER-015.
 
@@ -374,7 +398,7 @@ Choices that define the product:
 - **VER-007** — Executable check (observes the outcome values and the label each outcome carries, and the text of every outcome, label and message of the evaluation and the capability, for two packs of different names on one model, each with one rule whose result is within its limit and one whose result exceeds it, the limits on either side of the result values and the expected outcome computed by the check from the result value and the limit, never taken from the evaluator): the outcome-wording test fails on an outcome other than the expected one, a value other than within or exceeding, an outcome naming another pack or none, or the words pass, fail or compliance.
 - **VER-008** — Executable check (observes, in the real window through the capability's step file and through the scripted client on the tool path, the outcomes, ratios and labels shown in the stress and ratio table and returned by the tool, for an invented pack with one rule within its limit and one exceeding it on a solved model, against expected outcomes computed by the check from the result values and the limits, never taken from the evaluator, and the table with no pack evaluated): the step fails on any outcome, ratio or label that differs from the expected one, on pass, fail or compliance wording, or on a ratio shown with no pack evaluated.
 - **VER-009** — Executable check (observes `git log --follow` of the files in the new structure against every file `git ls-tree -r a47e75ffc9` lists at each location CLM-005 gives, and each of those files against its content at `a47e75ffc9`) and Judgment by the independent reviewer (reads each file the pull request names as not carried against the account's row): fails, naming the file, for one no file's history reaches and not so named, or one edited where it stands.
-- **VER-010** — Executable check (observes the restored vocabulary test passing, failing when either side of its vocabulary is changed alone, the two sides defined in different parts, and DEL-01-03's order check passing with it in MOD-12's tests); it cannot be run to a pass until the other side is settled (ontology).
+- **VER-010** — Executable check (observes the restored test passing among MOD-12's tests and failing when the MOD-12 side or the MOD-02 validator's side is changed alone, the moved path of the rules half and D-9's record for it both absent at the pull request's head, and DEL-01-03's order check passing) and Judgment by the independent reviewer (reads that the MOD-02 side is the vocabulary the records' validator uses for the rules, not a copy held in MOD-12 or in the test).
 - **VER-011** — Executable check, run by the independent reviewer at the reviewed head (observes VER-001's and VER-002's tests, the reviewer working the power, root and unit-conversion cases by hand rather than from the evaluator): the reviewer runs this decisive comparison and reports any difference.
 - **VER-012** — Judgment by the independent reviewer (reads the pull request's diff against CLM-003 and names any act that belongs to another piece of work).
 - **VER-014** — Judgment by the independent reviewer (reads every outcome, label and message the evaluation, the capability and the stress and ratio table can show, including text built at run time from a status, for anything that reads as pass or fail or claims compliance with a code, in any words or signs, such as OK, NG, a tick or a cross, satisfied, acceptable, compliant or conforms).
@@ -407,9 +431,9 @@ Choices that define the product:
 | OUT-001 | OBJ-001 | REQ-007 | AC-008 | VER-006 | A solve or application core that requires a rule pack fails to complete, and fails. |
 | OUT-001 | OBJ-002, OBJ-011 | REQ-008 | AC-009 | VER-007, VER-008, VER-014 | The criterion also covers the capability (OUT-002) and the stress and ratio table (OUT-003); VER-008 observes those two. An evaluator that swaps within and exceeding fails against outcomes the check computes; one that labels every outcome with one pack's name fails on the second pack; a status of checked or failed, an outcome with no pack name, or compliance wording fails the text and value comparison. A word search cannot find meaning, so other words or signs for pass, fail or compliance, and text built at run time, are VER-014's reading. The window is checked by what is shown with its label against the expected outcome, not by an outcome appearing. |
 | OUT-001 | OBJ-002 | REQ-017, CLM-005 | AC-016 | VER-015 | Expected outcomes are computed by the check from relation, quantity and limit, so an evaluator that treats every rule as result less than or equal to limit fails the greater-than relations, one that swaps strict and inclusive fails at the exactly representable equal value, one that drops a relation fails by name, one that ignores a condition rule's truth fails it, and one that supplies a default relation gives an outcome to the rule naming none and fails. |
-| OUT-002 | OBJ-002 | REQ-009, REQ-014, CLM-001 | AC-010 | VER-008 | Each route's outcomes are compared with outcomes the check computes from the result values and the limits, with one rule each way, so a capability that swaps them, gives the same wrong outcome on both routes, or reaches the window and not the tool, fails. A capability not on the list cannot be called (IF-29), so the tool route reaching it shows it is on the list; that it is declared once is IF-29's, shown by DEL-10-01. The step needs a pack open; how one comes to be open is undecided (ontology), and the reviewer reads how the step supplies it, which must not bypass the capability being checked. |
+| OUT-002 | OBJ-002 | REQ-009, REQ-014, CLM-001 | AC-010 | VER-008 | Each route's outcomes are compared with outcomes the check computes from the result values and the limits, with one rule each way, so a capability that swaps them, gives the same wrong outcome on both routes, or reaches the window and not the tool, fails; a step file that names no requirement fails. A capability not on the list cannot be called (IF-29), so the tool route reaching it shows it is on the list; that it is declared once is IF-29's, shown by DEL-10-01. The step needs a pack open; how one comes to be open is undecided (ontology), and the reviewer reads how the step supplies it, which must not bypass the capability being checked. Whether the step must also be shown failing when its outcome is made false is not settled (ontology). |
 | OUT-003 | OBJ-002, OBJ-011 | REQ-010, CLM-005 | AC-011 | VER-008 | A table that forms a ratio of its own shows one with no pack evaluated and fails; a ratio worded checked or failed fails. |
 | OUT-001 | OBJ-002 | REQ-011, CLM-005 | AC-012 | VER-003 | The reviewer reads the carried code. A renamed interval mode or gate would pass a search, so no search is relied on. |
 | OUT-001 | OBJ-002 | REQ-012, CLM-005 | AC-013 | VER-009 | The population is every file at the locations at `a47e75ffc9`, P-37c's included (OUT-003), not the files that happen to be moved: moving one file of a folder and writing the rest afresh fails, naming each file not reached. A file left out must be named with the account's words that take it out, such as the interval mode; the reviewer judges each. |
-| OUT-004 | OBJ-002 | REQ-013, CLM-001 | AC-014 | VER-010 | A test comparing MOD-12's vocabulary with a copy of it held in MOD-12 or in the test fails the criterion, since both sides sit in one part. Section 13 says the test shows operations and rules share one vocabulary, but MOD-12's tests running with the order cannot use operations (MOD-09); what the other side is stays undecided (ontology), so the entry is not passed until it is settled, and neither reading is passed or failed meanwhile. |
+| OUT-004 | OBJ-002 | REQ-013, CLM-001 | AC-014 | VER-010 | A test that compares MOD-12's vocabulary with a copy held in MOD-12 or in the test does not fail when the validator's side changes alone, and fails; one that compares an unrelated term of MOD-02 is failed by the reviewer's reading. A restore that leaves the copy at the moved path, or removes the record while the path stays, fails DEL-01-03's check; one that removes the path but leaves the record live fails it too. Which terms are compared is not settled (ontology), and the entry passes or fails none of them. |
 | OUT-001 | OBJ-002 | REQ-016, CLM-003 | AC-015 | VER-012 | The reading covers the whole diff, OUT-002 to OUT-004 included. The owners come from section 15 and `Deliverables.csv`. The reviewer's reading establishes the boundary; no test does. |

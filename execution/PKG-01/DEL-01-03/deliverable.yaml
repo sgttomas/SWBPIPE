@@ -5,28 +5,29 @@ code_paths:
 needs:
   - from: DEL-01-01
     condition: >-
-      The workspace at `product/` with the product's Rust and TypeScript
-      build units, its members found by pattern (DEL-01-01). This piece
-      reads the dependencies between the product's build units from the
-      build graphs the build tools resolve, and fails a build unit under
-      `product/` that is at no location the record gives (OUT-001,
-      REQ-001, REQ-002; CLM-001 names DEL-01-01 as creating the workspace.
-      Which piece creates the build unit of a part whose code has not yet
-      arrived is undecided: DEL-01-01's TBD-001).
+      The workspace at `product/`, its members found by pattern, with a build
+      unit for every part but the Chirality Engine (MOD-20) at the location
+      the record gives it, each made empty with its declared dependencies
+      before any code of the part moves (DEL-01-01: REQ-002, AC-002; REQ-003,
+      AC-004). This piece reads the dependencies between the product's Rust
+      and TypeScript build units from the build graphs the build tools
+      resolve, so that the check has every part from the start, and fails a
+      part other than MOD-20 with no build unit at its location and a build
+      unit under `product/` at no location the record gives (this scope's
+      CLM-001; REQ-001, REQ-002; AC-001 to AC-003).
   - from: DEL-01-01
     condition: >-
-      `harness`, which builds and tests the new structure on each pull
-      request and fails when a build or a job it waits on fails
-      (DEL-01-01). A change that breaks the order fails the build, and so
-      `harness` (REQ-007, which cites DEL-01-01 for `harness`; AC-008).
-  - from: unknown
+      `harness`, which builds and tests every build unit of the new structure
+      on each pull request and fails when a build, a test or a job it waits on
+      fails (DEL-01-01: REQ-006, AC-006, AC-007). A change that breaks the
+      order fails the build, and so `harness` (this scope's REQ-007, which
+      cites DEL-01-01 for `harness`; AC-008; VER-009).
+  - from: doc:execution/PRODUCT_STRUCTURE.md#13
     condition: >-
-      A statement, for the one build unit that holds the solver kernel
-      (MOD-03) and the load records (MOD-05) while departure D-8 is live,
-      of which of its code is the kernel's and which the load records', so
-      that the source-level call check can apply each part's own
-      permissions to it. The accepted decomposition gives this act to no
-      piece of work (this scope's TBD-001). It stops REQ-005 as applied to
-      the unit DEL-03-01 moves, and VER-006 run on that unit; AC-006 is
-      examined on a planted unit and does not wait on it.
-    gating: false
+      The record, section 13 of the structure of the product: the parts
+      MOD-01 to MOD-25, each part's "Depends on" entry and its location, and
+      the departures from the order with their records, kept current there
+      from setup on. The checks take the parts, the entries, the locations
+      and the live departures from it and keep no second copy by hand; the
+      record's departures are D-1 to D-9 as the decomposition states them
+      (this scope's REQ-002, REQ-006; AC-003, AC-007; VER-007, VER-008).

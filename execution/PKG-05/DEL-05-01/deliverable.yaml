@@ -9,70 +9,127 @@ needs:
   - from: DEL-03-01
     condition: >-
       Model records (MOD-02) as DEL-03-01, the kept solver moved, leaves the
-      part: section 15 of the product structure gives DEL-03-01 as adding to
-      MOD-02 and puts this piece next in MOD-02's order (DEL-03-01 >
-      DEL-05-01). This piece changes the part from that state. What DEL-03-01
-      adds to it is not stated by the sources.
+      part: a build unit at `product/crates/model-records/`, marked built,
+      holding the part of the model records the moved code depends on,
+      canonical JSON and hashing (P-24), moved with its history (DEL-03-01:
+      OUT-001, CLM-002; AC-001, AC-002). Section 15 puts this piece next in
+      MOD-02's order (DEL-03-01 > DEL-05-01); this piece changes the part
+      from that state (this piece's CLM-004; REQ-001, REQ-009, AC-011).
   - from: DEL-03-01
     condition: >-
-      Case solving (MOD-07) as DEL-03-01 leaves it: moved with its history and
-      unchanged, every exact-route model of the evidence giving identical
-      results before and after the move. This piece is next in MOD-07's order
-      (DEL-03-01 > DEL-05-01): it takes the model's records out of case solving
-      and compares its results before and after doing so.
+      Case solving (MOD-07) as DEL-03-01 leaves it: moved with its history,
+      every exact-route model of the evidence giving the same result bytes at
+      the solve entry after the move as at `a47e75ffc9` (DEL-03-01: AC-001,
+      AC-003). This piece is next in MOD-07's order (DEL-03-01 > DEL-05-01):
+      it takes the model's records out of case solving and compares its
+      results before and after doing so (this piece's REQ-010, AC-012,
+      VER-012).
   - from: DEL-03-01
     condition: >-
-      Departure D-1 exists as recorded: the model's records are defined inside
-      case solving (MOD-07), as `PreviewModel` in the mechanics adapter, and
-      D-1 is listed among the recorded departures with this piece as the one
-      that removes it. This piece removes D-1.
+      Departure D-1 recorded at the move, the model's records defined inside
+      case solving (MOD-07) as `PreviewModel` in the mechanics adapter, with
+      this piece named to remove it and the record naming the paths it
+      covers, each moved file of the records that lands in case solving being
+      a path the record names (DEL-03-01: REQ-008, AC-010). This piece
+      removes D-1's paths and D-1's record in the same change (REQ-009,
+      AC-010, VER-010).
   - from: DEL-03-01
     condition: >-
-      IF-01, quantities with units and conversions, published by units (MOD-01)
-      with every quantity carrying its unit. Every quantity in the records
-      carries its unit from it, so that a model can hold SI and US customary
-      quantities together (this piece's REQ-005 cites IF-01); MOD-02 depends
-      on MOD-01 and on no other part.
+      IF-01, quantities with units and conversions, published by units
+      (MOD-01) with every quantity carrying its unit, each unit of the
+      catalogue converting after the move as before (DEL-03-01: REQ-009,
+      AC-011). Every quantity in the records carries its unit from it, so
+      that a model holds SI and US customary quantities together (this
+      piece's REQ-005, AC-006); MOD-02 depends on MOD-01 and on no other
+      part (REQ-001).
   - from: DEL-02-01
     condition: >-
-      The earlier version's recorded results for the bound set (the groups G1 to
-      G3 of decomposition section 11), with the comparison that applies
-      PRD/CON-01's test to a later solve. This piece solves every recorded case
-      through the changed records and holds it to that test (CON-01's
-      comparison travels with a change to model records).
+      The earlier version's recorded results for the bound set (the groups G1
+      to G3 of decomposition section 11), and DEL-02-01's one comparison
+      applying PRD/CON-01's test to a later solve: it fails a recorded case
+      that no longer solves, a missing value, a changed support state or a
+      value beyond its allowance, honours a release only for the single
+      result it names, and runs with no build of the earlier version present
+      (DEL-02-01: REQ-008; AC-010, AC-011, AC-012, AC-013). This piece solves
+      every recorded case through the changed records and holds it to that
+      test through that comparison (REQ-010, AC-013, VER-013).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). This piece runs its solved results through it: every
+      carried reference package and benchmark solvable at this piece's base
+      commit is held to its expected values after the extraction by that
+      comparison (REQ-014, AC-017, VER-017).
   - from: DEL-02-01
     condition: >-
       The translator that turns each captured request of the earlier version
       into a model in the rebuilt format, at `product/reference/translator/`,
-      with the captured requests. Where the revised records change the form of
-      a model, this piece updates the translator there and generates each
-      affected reference model again from its captured request; no request or
-      result is captured again.
+      with the captured requests (DEL-02-01: AC-009). Where the revised
+      records change the form of a model, this piece updates the translator
+      there and generates each affected reference model again from its
+      captured request; no request or result is captured again (REQ-011,
+      AC-014, VER-014).
     when: Where the revised records change the form of a model.
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models, with their
-      independent expected values, in `product/reference/`. After the
-      extraction, every one solvable when this piece lands is solved through
-      the changed records and compared by its own criterion as its reference
-      set states it, the requests that still solve on the second route
-      included; each not yet solvable is listed with the piece that first
-      makes it solvable.
+      The carried reference packages and benchmark models in
+      `product/reference/`: each solved package's models those the
+      translator generates from its captured requests, and the inputs of the
+      never-solved packages and the direct-kernel benchmarks kept as their
+      own (DEL-02-02: AC-005, AC-006), each carried set read for the
+      criterion it states for solved results (DEL-02-02: AC-012). Every one
+      solvable at this piece's base commit is solved through the changed
+      records and held, through DEL-02-01's one comparison, to the rule
+      PRD/CON-02 states, with what that rule keeps, the requests that still
+      solve on the second route included; each not yet solvable is listed
+      with the piece that first makes it solvable (REQ-014, AC-017,
+      VER-017).
+  - from: DEL-03-01
+    condition: >-
+      The carried reference packages and benchmarks run against the moved
+      solver, each by its own entry point (a translated model solved, or a
+      benchmark that calls the solver's parts directly run on its own
+      inputs), through the moved command-line runner at `product/runner/`
+      (DEL-03-01: AC-005, AC-008). This piece runs each package of the set
+      fixed at its base commit that way after the extraction (REQ-014,
+      AC-017, VER-017).
   - from: DEL-01-02
     condition: >-
-      The generator comparison that checks every generated file against its
-      generator and fails a stale or hand-edited one. This piece's check that
-      the window's types and the tool schemas match what the record definition
-      generates runs as that comparison.
+      The generator comparison, which holds the window's model types and the
+      tool schemas once they exist, and fails, naming the file, a generated
+      file edited by hand or not generated again after its generator or an
+      input changed (DEL-01-02: AC-005, AC-006, AC-007). This piece's check
+      that the window's types and the tool schemas match what the record
+      definition generates runs as that comparison (REQ-001, AC-001,
+      VER-001).
   - from: DEL-01-02
     condition: >-
-      The same generator comparison applied to the reference models DEL-02-01's
-      translator generates. This piece's check that each regenerated reference
-      model matches its generator runs as that comparison.
+      The same generator comparison holding the translated reference models
+      (DEL-01-02: AC-005, AC-006). This piece's check that each regenerated
+      reference model matches its generator runs as that comparison (REQ-011,
+      AC-014, VER-014).
     when: Where the revised records change the form of a model.
   - from: DEL-01-03
     condition: >-
-      The build-order check, which fails a dependency against the order of the
-      product's parts and honours a recorded departure until its removal. This
-      piece removes D-1 from the recorded departures and shows the check
-      passing with model records (MOD-02) depending on units (MOD-01) alone.
+      The build-order check, which fails a dependency against the order of
+      the product's parts and honours a recorded departure until its removal
+      (DEL-01-03: AC-001, AC-004, AC-007), and which fails a departure record
+      removed while a path it names still exists and a live record whose
+      paths are gone, a path kept in the repository out of the build counting
+      as present (DEL-01-03: REQ-009, AC-010). This piece removes D-1's
+      paths and D-1's record in the same change and shows the check passing
+      with model records (MOD-02) depending on units (MOD-01) alone (REQ-009,
+      AC-010, VER-010).
+  - from: DEL-01-03
+    condition: >-
+      The same build-order check on the record and its paths (DEL-01-03:
+      REQ-009, AC-010), which reads the departures from section 13 of
+      `execution/PRODUCT_STRUCTURE.md`, three records for D-9 among them
+      (DEL-01-03: AC-007). This piece detaches the records' validator's
+      vocabulary test at the move, its library half and its rules half each
+      at a moved path of its own out of the build, and makes D-9's two
+      records for them, each naming its own path and live from this piece;
+      the check passes with MOD-02's build naming neither library import nor
+      the rules (REQ-017, AC-021, VER-021).

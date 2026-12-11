@@ -6,32 +6,44 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-08-01/**
 needs:
-  - from: DEL-05-02
+  - from: DEL-05-01
     condition: >-
-      The operations' vocabulary test (`vocabularies_match_their_owning_crates`)
-      detached from the rules when DEL-05-02 moves the operations, so that
-      MOD-09 builds with no test dependency on the rules (section 13, D-7;
-      DEL-05-02: AC-010). This piece restores the test among MOD-12's tests,
-      where it runs with the order, and shows it fails when one side of the
-      vocabulary it compares changes alone (REQ-013, AC-014, VER-010).
+      The records' validator's vocabulary test detached when DEL-05-01 moves
+      the validator into the model records (MOD-02): its rules half kept at a
+      moved path of its own, out of the build, at a path the library half's
+      record does not name, and named by a live departure record of its own
+      (D-9), with MOD-02 declaring no dependency on the rules (DEL-05-01:
+      REQ-017, AC-021). This piece restores that half among MOD-12's tests,
+      where it runs with the order, and in the same pull request its moved
+      path is gone and D-9's record for it removed (REQ-013, AC-014, VER-010).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator in MOD-02, moved with its history from the
+      operation engine with its own tests, the one validator of what a valid
+      model is, no copy of it left in another part (DEL-05-01: REQ-016,
+      AC-020). The restored rules half compares the vocabulary the rules
+      (MOD-12) define with the one this validator uses for them, and fails
+      when either side is changed without the other (REQ-013, AC-014,
+      VER-010).
   - from: DEL-03-01
     condition: >-
-      IF-01, quantities with units and conversions between SI and US
-      customary, in which every quantity carries its unit (section 14;
-      `Deliverables.csv`, DEL-03-01, "result records and units"). MOD-12
-      depends on MOD-01 (section 13); expressions are unit-aware, a quantity
-      entered in SI and in US customary units is evaluated as the same
-      quantity, and quantities whose units cannot be combined give no value
-      (REQ-002, AC-001, AC-002, VER-001).
+      IF-01, quantities with units, as DEL-03-01 moves and defines it: the
+      moved units' quantities and conversions, every unit of the catalogue, SI
+      and US customary, converting to the same value as at `a47e75ffc9`
+      (DEL-03-01: REQ-009, AC-011). MOD-12 depends on MOD-01 (section 13);
+      expressions are unit-aware, a quantity entered in SI and in US customary
+      units is evaluated as the same quantity, and quantities whose units
+      cannot be combined give no value (REQ-002, AC-001, AC-002, VER-001).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field the requirements name,
       the category each case and combination carries among them (section 15,
-      MOD-02), with the values of the model a rule can name (DEL-05-01:
-      AC-002, AC-003). A rule naming a category is evaluated on exactly the
-      cases and combinations carrying it, a name the person typed included,
-      and a value of the model a rule needs is read from the model, not typed
-      in (REQ-004, REQ-006, AC-004, AC-007, VER-004, VER-013).
+      MOD-02), with the values of the model a rule can name, written and read
+      back unchanged (DEL-05-01: AC-002, AC-003). A rule naming a category is
+      evaluated on exactly the cases and combinations carrying it, a name the
+      person typed included, and a value of the model a rule needs is read
+      from the model, not typed in (REQ-004, REQ-006, AC-004, AC-007, VER-004,
+      VER-013).
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of result rows, each naming the solve
@@ -44,59 +56,81 @@ needs:
       AC-003, AC-005, AC-006, VER-002, VER-005).
   - from: DEL-03-09
     condition: >-
-      Each solve ending solved, solved with a named warning, or not solved
-      with the reason and the place, and one case that does not solve no
-      longer withholding the others (`Deliverables.csv`, DEL-03-09). On a
+      Each case the admission check admits ending in exactly one of three
+      outcomes, solved, solved with a named warning, or not solved with the
+      reason and the place, and a case that does not solve withholding no
+      other case's results (DEL-03-09: REQ-001, REQ-002, AC-001, AC-003). On a
       model with one case solved, one solved with a named warning and one that
       did not solve, the rules on the two solved cases report their outcomes
       and those needing the unsolved case report none for it (REQ-005, AC-006,
       VER-005).
   - from: DEL-10-01
     condition: >-
-      Solving through the application core: the native side holding the open
-      model, solving declared on the one capability list, and the solve
-      process bound to one revision of the model (section 14, IF-22, IF-23;
-      `Deliverables.csv`, DEL-10-01). A model in a project with no rule pack
-      solves for mechanics through the application core with its results
-      readable (REQ-007, AC-008, VER-006).
+      Solving through the application core: the native session holding the
+      open model, solving on the one capability list and served to both
+      layers, and the solve process running case solving in its own process,
+      bound to one revision of the model (DEL-10-01: REQ-001, REQ-004,
+      REQ-006, REQ-007, AC-007, AC-010, AC-011). A model in a project with no
+      rule pack solves for mechanics through the application core with its
+      results readable (REQ-007, AC-008, VER-006).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once with the
       layers that may serve it, the window's commands and the assistant's
-      tools served from it, and a capability not on the list not callable;
-      "evaluating rules" is among the capabilities `Deliverables.csv` names for
-      it. Evaluating rules is added once, so that the person in the window and
-      the assistant through its tools reach the same evaluation (REQ-009,
-      AC-010, VER-008).
+      tools served from it, a capability not on the list not callable, and a
+      synthetic capability added through IF-29 in a file of its own served in
+      both layers from that one declaration (DEL-10-01: REQ-005, AC-008);
+      evaluating rules is added through IF-29 by this piece (DEL-10-01:
+      REQ-006). Evaluating rules is added once, so that the person in the
+      window and the assistant through its tools reach the same evaluation
+      (REQ-009, AC-010, VER-008).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). The stress and
-      ratio table is added through it, showing a ratio only for a rule pack's
-      outcome (REQ-010, AC-011, VER-008).
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell (DEL-10-06: REQ-002,
+      AC-002). The stress and ratio table is added through it, showing a ratio
+      only for a rule pack's outcome (REQ-010, AC-011, VER-008).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a harness or a scripted client calls, serving
-      the assistant's tools from the one capability list (section 14; section
-      16, DEL-11-01's check). Through it the scripted client evaluates an
-      invented rule pack on a solved model and obtains the expected outcomes
-      (REQ-009, AC-010, VER-008).
+      IF-25, the tool endpoint, serving as tools exactly the capabilities of
+      the one capability list whose layers include the assistant, a capability
+      added through IF-29 then offered with no change to MOD-21 (DEL-11-01:
+      REQ-001, AC-001); each call by the scripted client through the tool path
+      doing what it asks (DEL-11-01: AC-003); and the scripted client pointed
+      at the real tool endpoint, through the Chirality Engine's tool path or
+      directly (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
+      the scripted client evaluates an invented rule pack on a solved model
+      and obtains the expected outcomes (REQ-009, AC-010, VER-008).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-08-01/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `steps/DEL-08-01/`, each naming the requirements it shows, in the
+      product's window through the hook the native side carries (DEL-10-01),
+      and, through its one scripted client, the assistant's tool path
+      (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003). This
       piece's step file evaluates an invented pack in the real window and
       reads the stress and ratio table, and the scripted client evaluates the
       same pack through the tool path (REQ-014, AC-010, AC-011, VER-008).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which DEL-01-04's runner drives the product's window,
+      carried by the native side into the product under a test-only build
+      feature, moved with its history from the earlier application, a build
+      with the default features holding none of it; driving the product's
+      window through it is DEL-10-06's first real-window step (DEL-10-01:
+      REQ-017, AC-021; DEL-01-04 REQ-001 and REQ-007 give the hook to
+      DEL-10-01). This piece's real-window step runs in the product's window
+      through it (AC-010, AC-011, VER-008).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails the build for a dependency between
       the product's build units that the order of section 13 and the live
       departures do not allow, one used only by a part's tests included
-      (DEL-01-03: AC-001, AC-007). It passes with the restored vocabulary test
+      (DEL-01-03: AC-001, AC-007), and which fails a departure record removed
+      while a path it names still exists and a live record whose paths are
+      gone, a path kept in the repository out of the build counting as present
+      (DEL-01-03: REQ-009, AC-010). It passes with the restored rules half
       among MOD-12's tests, which uses no part beyond those MOD-12 may depend
-      on (REQ-013, AC-014, VER-010).
+      on, its moved path gone and D-9's record for it removed together
+      (REQ-013, AC-014, VER-010).

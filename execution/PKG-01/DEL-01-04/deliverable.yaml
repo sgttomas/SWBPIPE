@@ -5,71 +5,70 @@ code_paths:
 needs:
   - from: DEL-01-01
     condition: >-
-      `harness`, the change check, building and testing the new structure
-      in a job on macOS on Apple silicon, its result the result of every
-      job it waits on (DEL-01-01). The runner runs on macOS in the change
-      check, and a pull request carrying a synthetic step built to fail
-      fails it (this scope's definition of the change check, REQ-004 and
-      AC-004).
+      `harness`, the change check, building and testing every build unit of
+      the new structure in a job whose runner reports macOS on Apple silicon,
+      its result the result of every job it waits on, so that a failing job
+      it waits on makes it fail (DEL-01-01: REQ-006, AC-006, AC-007). The
+      runner runs on macOS in the change check, and a pull request carrying a
+      synthetic step built to fail fails it (this scope's definition of the
+      change check; REQ-004, AC-004, VER-004).
   - from: DEL-01-02
     condition: >-
-      The selection of the tests a change bears on, under which a change
-      to the checks, `product/checks/` among them, runs the checks' own
-      tests in the pull request's own `harness` run, and a failing one
-      makes it red (DEL-01-02, whose CLM-003 also lists the real-window
-      runner's steps among the tests a change bears on). The runner and
-      its own check are at `product/checks/real-window/`, and a pull
-      request that adds a synthetic step built to fail must fail the
-      change check (this scope's REQ-004, "Choosing the tests a change
-      bears on is DEL-01-02's", and AC-004).
+      The selection of the tests a change bears on, under which a change to
+      the checks, `product/checks/` among them, runs the checks' own tests in
+      the pull request's own `harness` run, and a failing one makes that run
+      red (DEL-01-02: REQ-007, AC-008; its CLM-003 also lists the real-window
+      runner's steps among the tests a change bears on). The runner and its
+      own check are at `product/checks/real-window/`, and a pull request that
+      adds a synthetic step built to fail must fail the change check (this
+      scope's REQ-004, "Choosing the tests a change bears on is DEL-01-02's",
+      and AC-004).
+  - from: external:hosted-macos-runner
+    condition: >-
+      UB-14 (decomposition section 18), tried and true: a hosted macOS runner
+      of the change check can build an application, open its real window and
+      drive it. Section 18 states what the trial did not establish and the
+      needs it found: more memory for the type check, and a display larger
+      than 1024 by 768 for any step that works by screen position. The runner
+      runs on macOS in the change check on such a runner (this scope's
+      CLM-002; REQ-004, AC-004, VER-004).
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine at a pinned revision: its tool path, a
-      session-bound loopback endpoint with a bearer secret, at the
-      revision SWBPIPE pins (IF-24, the Engine's embedding and tool path).
-      The scripted client calls SWBPIPE's tools through it, as a harness
-      would, with no harness and no provider (REQ-003). Whether it can is
+      session-bound loopback endpoint with a bearer secret, at the revision
+      SWBPIPE pins (IF-24, the Engine's embedding and tool path). The scripted
+      client calls SWBPIPE's tools through it, as a harness would, with no
+      harness and no provider (this scope's REQ-003). Whether it can is
       untried (UB-03, decomposition section 18). The external hold on the
       Engine (OI-07) holds the harnesses, not the scripted client.
   - from: DEL-11-01
     condition: >-
-      The Engine revision SWBPIPE pins (IF-24), chosen when DEL-11-01
-      starts (OI-07), and the outcome of DEL-11-01's first check, which
-      tries whether a scripted client can call SWBPIPE's tools through the
-      Engine's tool path with no harness and no provider (UB-03). Which
-      route the scripted client takes, and by which the stub tool of this
-      piece's own check is reached, wait on them (REQ-003; CLM-004).
+      The one revision of the Chirality Engine SWBPIPE pins, chosen when
+      DEL-11-01 starts and named in its pull request (DEL-11-01: REQ-008,
+      AC-010), and the outcome of DEL-11-01's first check, which tries
+      whether a scripted client can call SWBPIPE's tools through the Engine's
+      tool path with no harness and no provider, and records the attempt and
+      what prevented it if it cannot (DEL-11-01: REQ-007, AC-009; UB-03).
+      Which route this piece's one scripted client takes, and by which the
+      stub tool of this piece's own check is reached, wait on them (this
+      scope's REQ-003; CLM-004). It does not stop this piece starting: AC-003
+      is shown on a stub tool, by either route. DEL-11-01 needs this piece's
+      scripted client to examine its own criteria, so the query reports the
+      two as a cycle.
+    when: >-
+      Settling the route the scripted client takes to SWBPIPE's tools (this
+      scope's REQ-003).
+    gating: false
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint a harness or a scripted client calls, which
-      reaches only what the person has open, makes no file, and records
-      every change as the assistant's, for its request (DEL-11-01). If the
-      Engine's tool path cannot be used with no harness, the scripted
-      client calls this endpoint directly (REQ-003; CLM-001, "It uses, and
-      does not define, IF-25").
+      reaches only what the person has open, makes no file, and records every
+      change as the assistant's, for its request (DEL-11-01: AC-007, AC-006,
+      AC-004), and which the scripted client calls directly where the Engine's
+      tool path cannot be used without a harness (DEL-11-01: REQ-007,
+      AC-009). This piece's scripted client then calls this endpoint directly
+      (this scope's REQ-003; CLM-001, "It uses, and does not define, IF-25").
     when: >-
-      If UB-03 proves false: the scripted client cannot call SWBPIPE's
-      tools through the Engine's tool path with no harness and no
-      provider.
-  - from: unknown
-    condition: >-
-      What the rebuilt application must carry so that the runner can drive
-      its window and read what it shows. The accepted decomposition gives
-      this act to no piece of work: this piece lands in no part of the
-      product and writes nothing in the native side, and no source gives
-      it to another (this scope's TBD-002). The sources also leave
-      undecided which build of the application, and what of its window,
-      the runner's synthetic step runs in (CLM-001). It stops REQ-001,
-      AC-001 and VER-001, and through them every piece's real-window
-      steps.
-    gating: false
-  - from: unknown
-    condition: >-
-      The act of showing each requirement of `docs/PRD.md` section 4 by
-      using the product in the real application window, on a model built
-      for the purpose, and of establishing that none is left unshown. The
-      accepted decomposition gives this act to no piece of work: it gives
-      this piece the runner and each capability's step file to the piece
-      that adds the capability (this scope's TBD-001). It stops REQ-006,
-      AC-007 and VER-007.
+      If UB-03 proves false: the scripted client cannot call SWBPIPE's tools
+      through the Engine's tool path with no harness and no provider.
     gating: false

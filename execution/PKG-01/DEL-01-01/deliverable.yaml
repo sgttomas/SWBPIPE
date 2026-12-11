@@ -14,16 +14,14 @@ code_paths:
   - tools/ci/repository_checks.py
   - tools/ci/crate_check.py
 needs:
-  - from: unknown
+  - from: doc:execution/PRODUCT_STRUCTURE.md#13
     condition: >-
-      A decision on which piece of work creates the build unit of each
-      part of the product whose code is not yet in the new structure. The
-      accepted decomposition gives this act to no piece of work, and
-      disagrees with itself on it: `Deliverables.csv` gives this piece
-      "one build unit for each part", while section 15 lands it in no part
-      and has the pieces that bring each part's code add to that part
-      (this scope's TBD-001). It stops REQ-003's extent when this piece
-      lands, AC-004 (exactly one build unit at each part's location) for
-      the parts whose code has not arrived, and "every build unit" in
-      AC-006.
-    gating: false
+      Section 13 of the structure of the product: the parts of the product,
+      each part's "Depends on" entry, and the tables of Locations, which give
+      each part its location under `product/` and the locations outside the
+      product. This piece makes one empty build unit, with its declared
+      dependencies, at each location the tables give a part other than the
+      Chirality Engine (MOD-20), before any code of the part moves, and its
+      check reads those tables and entries as its population, not the tree
+      (this scope's REQ-003, AC-004, VER-004; REQ-006 and AC-007 fail a part
+      with a location under `product/` and no unit).

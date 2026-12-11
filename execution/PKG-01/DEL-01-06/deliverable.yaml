@@ -5,130 +5,118 @@ code_paths:
 needs:
   - from: DEL-01-01
     condition: >-
-      `harness`, building and testing the new structure (DEL-01-01). At
-      the removal's head the new structure builds and every check
-      `harness` runs passes (REQ-002; AC-005; VER-002).
+      `harness`, building and testing every build unit of the new structure,
+      its result the result of every job it waits on (DEL-01-01: REQ-006,
+      AC-006, AC-007). At the removal's head the new structure builds and
+      every check `harness` runs passes (this scope's REQ-002; AC-005;
+      VER-002).
   - from: DEL-01-01
     condition: >-
       The earlier version's own build and tests retired from `harness` and
-      from every workflow under `.github/`, before the first part is moved
-      (DEL-01-01; this scope's CLM-003 gives it to DEL-01-01). The removal
-      takes away the earlier version's paths, and no workflow left on
-      `main` may build or test them, so that neither `harness` nor the
-      nightly run of `main` fails for the removal (REQ-002; AC-005).
+      from every workflow under `.github/`, before the first part is moved,
+      with each workflow that stays on `main` passing and a failing run of it
+      still reported through an issue labelled `nightly` (DEL-01-01: REQ-007,
+      AC-008; REQ-009, AC-010; this scope's CLM-003 gives it to DEL-01-01).
+      The removal takes away the earlier version's paths, and no workflow
+      left on `main` may build or test them, so that neither `harness` nor
+      the nightly run of `main` fails for the removal (this scope's REQ-002;
+      AC-005).
   - from: DEL-01-02
     condition: >-
-      The generator comparison, which checks every generated file against
-      its generator and fails a stale one (DEL-01-02). At the removal's
-      head this piece runs it and requires every generated file on `main`
-      to be reproduced by its generator (REQ-008; AC-006; VER-002,
-      "DEL-01-02's comparison of generated files with their generators").
+      The generator comparison, which runs each generator again, fails a
+      generated file that is stale or edited by hand, and fails, naming the
+      file, one whose generator it cannot run (DEL-01-02: REQ-005, AC-005,
+      AC-006). At the removal's head this piece runs it and requires every
+      generated file on `main` to be reproduced by its generator (this
+      scope's REQ-008; AC-006; VER-002, "DEL-01-02's comparison of generated
+      files with their generators").
   - from: DEL-01-05
     condition: >-
-      The repository scans, run on every change, that refuse protected
-      standards content, a user's private data and anything that evaluates
-      CAEPIPE (DEL-01-05). At the removal's head this piece runs them on
-      planted examples of each, and shows that no check guarding the
-      private boundary reads only paths the removal took away (REQ-008;
-      AC-009; VER-007).
+      The repository scans, run on every change in `harness`, that refuse
+      protected standards content, a user's private data, anything that
+      evaluates CAEPIPE, and credential-shaped text, each naming its kind
+      (DEL-01-05: REQ-001, AC-001; AC-003, AC-004, AC-005, AC-011). At the
+      removal's head this piece runs them on planted examples of each of
+      those four kinds, and shows that no check guarding the private boundary
+      reads only paths the removal took away (this scope's REQ-008; AC-009;
+      VER-007).
   - from: DEL-02-02
     condition: >-
-      The 34 model documents
-      `validation/caepipe_benchmark/models/cpb-g[234]-*.json` that the
-      generator of the carried reference package `annular_bend_elasticity`
-      reads, moved into the new structure with their history reaching
-      their paths at `a47e75ffc9` (DEL-02-02; the account's rows P-64 and
-      P-43c). `validation/caepipe_benchmark/` is removed only after they
-      are moved (REQ-006; AC-003).
+      The 34 model documents `validation/caepipe_benchmark/models/cpb-g[234]-*.json`
+      that the generator of the carried reference package
+      `annular_bend_elasticity` reads, moved into `product/reference/` with
+      their history reaching their paths at `a47e75ffc9`, byte for byte as
+      there (DEL-02-02: REQ-008, AC-008). `validation/caepipe_benchmark/` is
+      removed only after they are moved (this scope's REQ-006; AC-003).
     when: >-
       Before removing `validation/caepipe_benchmark/`.
   - from: DEL-02-02
     condition: >-
-      `annular_bend_elasticity`'s check, run as DEL-02-02 runs it,
-      reproducing the figures of its `figures.json` from the moved model
-      documents (DEL-02-02). At the removal's head this piece runs it, and
-      requires every reference file to be byte for byte as before the
-      removal (AC-003; VER-006; VER-004).
+      `annular_bend_elasticity`'s generator at its new place, with
+      `validation/caepipe_benchmark/` absent, reading the 34 moved documents
+      and reproducing the figures and limit checks of its `figures.json` as
+      that file states them (DEL-02-02: REQ-008, AC-008; REQ-004, AC-004).
+      At the removal's head this piece runs it as DEL-02-02 runs it, by the
+      criterion its package states, and requires every reference file to be
+      byte for byte as before the removal (this scope's REQ-006; AC-003;
+      VER-006; VER-004). DEL-02-02's scope leaves unsettled what becomes of
+      the parts of that check that read the earlier version's limitations
+      document, registry and workflow (its "Not settled"); where the removal
+      takes any of those away, the check as it stands fails on it.
   - from: DEL-09-01
     condition: >-
-      The 55 files of `validation/caepipe_correlation/authored/` (47) and
-      `cases/` (8), the corpus behind the tests of the reader and writer
-      of CAEPIPE model files, moved into the new structure with their
-      history reaching their paths at `a47e75ffc9` (DEL-09-01; the
-      account's rows P-41a and P-43c). `validation/caepipe_correlation/`
-      is removed only after they are moved (REQ-006; AC-003).
-    when: >-
-      Before removing `validation/caepipe_correlation/`.
-  - from: DEL-09-01
-    condition: >-
-      The tests of the reader and writer of CAEPIPE model files, run as
-      DEL-09-01 runs them, replaying their parity vectors from the moved
-      corpus (DEL-09-01). At the removal's head this piece runs them, and
-      requires every reference file to be byte for byte as before the
-      removal (AC-003; VER-006; VER-004).
+      The MBF reader and writer's carried parity tests replaying their parity
+      vectors, carried as frozen data (P-44): each vector file under
+      `fixtures/caepipe_mbf/invented/parity/` the same Git object it was at
+      `a47e75ffc9`, and each replayed call whose output the change P-41a
+      requires does not alter giving the vector's output (DEL-09-01: AC-015,
+      AC-023). At the removal's head this piece runs them as DEL-09-01 runs
+      them, and requires every reference file, the vectors among them, to be
+      byte for byte as before the removal (this scope's REQ-006, REQ-008;
+      AC-003, AC-006; VER-006; VER-004). For a call whose output that change
+      alters, DEL-09-01's AC-023 states that the sources do not say what the
+      replay must show, and leaves that part not passed.
   - from: unknown
     condition: >-
-      The decomposition saying what becomes of files of the repository
-      itself that were present when the earlier version stopped and that
-      nothing in the new structure depends on: `LICENSE`, `README.md`,
-      the repository's own tooling and the files `AGENTS.md` and the
-      hosted check use. The accepted decomposition does not yet say
-      whether such a file is part of the earlier version (this scope's
-      TBD-003, which states the answer the next follow-up to the
-      decomposition proposes; it holds once the owner approves it and it
-      merges). Until
-      it is there the removal takes none of them away, and REQ-001,
-      AC-001 and VER-001 are not passed for those paths.
-    gating: false
-  - from: unknown
-    condition: >-
-      Confirmation, made before they are carried by someone allowed to
-      open them, that the 55 files of
-      `validation/caepipe_correlation/authored/` and `cases/` and the 34
-      `validation/caepipe_benchmark/models/cpb-g[234]-*.json` hold
-      invented inputs and nothing that evaluates CAEPIPE, and whether
-      `cpc-06-cantilever-fault-injected.json` belongs among them. The
-      accepted decomposition gives this act to no piece of work (this
-      scope's TBD-001). It stops REQ-006, AC-004 and VER-008, and so the
-      removal of those two folders (REQ-005).
-    gating: false
-  - from: unknown
-    condition: >-
-      A decision on the generators of the parity vectors of the reader and
-      writer of CAEPIPE model files,
-      `tools/fixtures/caepipe_mbf_import_vectors.py` and
-      `tools/fixtures/caepipe_mbf_writer_vectors.py`: carried, adapted,
-      replaced, or left with the vectors. They name tests this piece
-      removes. The accepted decomposition gives this act to no piece of
-      work (this scope's TBD-002). It stops REQ-008's condition on
-      generators, AC-006, and the part of VER-002 that runs the
-      generators.
+      A decision on what becomes of a path present at `a47e75ffc9` that lies
+      within no location the account gives and is neither the repository's
+      own tooling nor a file `AGENTS.md` or `harness` uses: for example
+      `LICENSE`, `README.md`, `.gitignore`, and the earlier version's tests
+      under `tests/` that import the material this piece removes. The
+      accepted decomposition gives this act to no piece of work (this scope's
+      TBD-003); the owner decides, through Agent 0. It does not stop this
+      piece starting. For those paths only, it holds back REQ-001, AC-001 and
+      VER-001, and AC-005 and VER-002: until it is settled the removal takes
+      none of them away, the checks report each by path and neither fail nor
+      pass it, and AC-001 and AC-005 are not passed for those paths.
     gating: false
   - from: DEL-01-04
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-01-04 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-56 (Real-window test driver and performance runner). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-01-04). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003). The account does not say which of DEL-01-04 and
-      DEL-10-07 carries row P-56's performance runner (DEL-01-04's
-      CLM-002).
+      P-56 (Real-window test driver and performance runner). DEL-01-04
+      carries the row's real-window driver: each file of it is under
+      `product/checks/real-window/` with `git log --follow` reaching its
+      path in one of the row's locations (DEL-01-04: REQ-005, AC-005).
+      The row gives its performance runner to DEL-10-07. This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-01-05
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-01-05 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-39a (Protected-content linter). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-01-05). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-39a (Protected-content linter). Each source file of the linter
+      is in `product/checks/` with a history reaching its path under
+      `core/reporting/protected_content_linter/` (DEL-01-05: REQ-008,
+      AC-007). This piece's history check fails, naming the row, for a
+      carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-02-02
     condition: >-
       The parts of the earlier version that the account
@@ -136,24 +124,27 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-14b (User point and distributed loads crate); P-64 (Reference
       packages); P-65 (Benchmark crates, hand calculations, the
-      calculation witness); P-66 (The 27-node reference system). Each is
-      in the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-02-02). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      calculation witness); P-66 (The 27-node reference system). Every
+      item of the carried set is in `product/reference/` with history
+      reaching its path, or is listed as not carrying with the
+      classification's reason (DEL-02-02: REQ-001, AC-001). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-02-05
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-02-05 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-19c (1,000-node rack generator). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-02-05). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-19c (1,000-node rack generator). The rack's generator at
+      `product/reference/` has a history reaching
+      `core/solver/performance_harness/rack/rack_model.py` (DEL-02-05:
+      REQ-007, AC-008). This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-03-01
     condition: >-
       The parts of the earlier version that the account
@@ -167,88 +158,102 @@ needs:
       friction)); P-04c (Nonlinear solve loop); P-05b (Correctly rounded
       norms); P-06 (Mechanics adapter: model to elements, the loop over
       cases, recovery, result rows); P-07a (The exact pressure route
-      (thrust, end caps, elongation, bend, reducer and joint terms)); P-08
-      (Components: rigid-family stiffness, expansion joints and tie rods);
-      P-09a (Temperatures and properties with temperature); P-10b (Static
-      seismic); P-14a (Load records and generation); P-16 (Units); P-19a
-      (Command-line runner); X-04 (Force-scaled solve for cases that
-      overflow or underflow); P-67 (Mechanics tests against references).
-      Each is in the new structure with the history of its files reaching
-      its locations at `a47e75ffc9` (DEL-03-01). This piece's history
-      check fails, naming the row, for a carried part whose location no
-      file's history reaches, so it passes only once every piece of work
-      the account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      (thrust, end caps, elongation, bend, reducer and joint terms));
+      P-08 (Components: rigid-family stiffness, expansion joints and tie
+      rods); P-09a (Temperatures and properties with temperature); P-10b
+      (Static seismic); P-14a (Load records and generation); P-16
+      (Units); P-19a (Command-line runner); X-04 (Force-scaled solve for
+      cases that overflow or underflow); X-06 (Self-weight plan); P-67
+      (Mechanics tests against references). Every file at the locations
+      DEL-03-01's CLM-002 lists, the self-weight plan
+      (`core/loads/self_weight_wasm/`, X-06) among them, is in the new
+      structure with its history reaching its path, the plan moved as a
+      build unit of its own in the loads part (DEL-03-01: REQ-001,
+      AC-001, AC-002). This piece's history check fails, naming the row,
+      for a carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-03-03
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-03 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-04c (Nonlinear solve loop); P-09b (Operating conditions); P-09d
-      (Hydrostatic test case). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-03-03). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      (Hydrostatic test case). Files in the new structure have history
+      reaching each source file of P-04c, P-09b and P-09d, except
+      `confirmation.rs`, which P-04d leaves (DEL-03-03: AC-011). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-04
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-04 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-04b (Nonlinear support behaviour (one-way, gap, lift-off,
-      friction)); P-11a (Supports along an inclined direction). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-03-04). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      friction)); P-11a (Supports along an inclined direction). Every
+      file of `core/solver/nonlinear_supports/`, its lockfile and
+      `.gitignore` excepted, and `core/product_physics/src/skew.rs`, has
+      a file in the new structure whose history reaches it (DEL-03-04:
+      AC-008). This piece's history check fails, naming the row, for a
+      carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-03-05
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-05 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-04c (Nonlinear solve loop). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-03-05). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-04c (Nonlinear solve loop). Files in the new structure have
+      history reaching each source file of P-04c, except
+      `confirmation.rs`, which P-04d leaves (DEL-03-05: AC-010). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-06
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-06 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-04c (Nonlinear solve loop). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-03-06). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-04c (Nonlinear solve loop). Files in the new structure have
+      history reaching each source file of P-04c, except
+      `confirmation.rs`, which P-04d leaves (DEL-03-06: AC-010). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-07
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-07 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-10a (Self-weight); P-10c (Wind); P-14a (Load records and
-      generation); X-06 (Self-weight plan). Each is in the new structure
-      with the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-03-07). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      generation); X-06 (Self-weight plan). Each file of P-10a, P-14a
+      and X-06 is in the new structure with its history, and each line
+      of P-10c's wind code it moves out of case solving keeps its
+      history (DEL-03-07: AC-010). This piece's history check fails,
+      naming the row, for a carried part whose location no file's
+      history reaches, so it passes only once every piece of work the
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-03-08
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-08 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-15 (Stress recovery). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-03-08). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-15 (Stress recovery). Every file of
+      `core/loads/stress_recovery/` and
+      `core/product_physics/src/u4b_rows.rs` has a file in the new
+      structure whose history reaches it, except a lockfile (DEL-03-08:
+      AC-010). This piece's history check fails, naming the row, for a
+      carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-03-09
     condition: >-
       The parts of the earlier version that the account
@@ -256,13 +261,13 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-05a (Solver diagnostics); P-06 (Mechanics adapter: model to
       elements, the loop over cases, recovery, result rows); P-11c
-      (Support-law gate before results are published). Each is in the new
-      structure with the history of its files reaching its locations at
-      `a47e75ffc9` (DEL-03-09). This piece's history check fails, naming
-      the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
-      VER-003).
+      (Support-law gate before results are published). Each source file
+      at the locations of P-05a, P-06 and P-11c has a file in the new
+      structure whose history reaches it (DEL-03-09: AC-014). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-10
     condition: >-
       The parts of the earlier version that the account
@@ -270,29 +275,37 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-18a (Hanger sizing); P-34d (Hanger hardware selection); P-55
       (Checks, missing data, solve, hanger sizing and project panels).
-      Each is in the new structure with the history of its files reaching
-      its locations at `a47e75ffc9` (DEL-03-10). This piece's history
-      check fails, naming the row, for a carried part whose location no
-      file's history reaches, so it passes only once every piece of work
-      the account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      Every file under the locations of its REQ-010, hanger sizing's
+      code and panels and `hanger_sizing_job.rs` (P-55's hanger-sizing
+      panel among them), has a move into the new structure that `git log
+      --follow` reaches (DEL-03-10: REQ-010, AC-011). The account gives
+      P-55 to DEL-05-05, DEL-03-10 and DEL-06-01 together and does not
+      say which moves its solve panels
+      (`apps/desktop/src/features/solve/`); the scopes of DEL-03-10 and
+      DEL-10-06 say so, and none of the three scopes carries them. This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-11
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-11 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-06 (Mechanics adapter: model to elements, the loop over cases,
-      recovery, result rows); P-07a (The exact pressure route (thrust, end
-      caps, elongation, bend, reducer and joint terms)); P-07b (What the
-      exact route admits); P-08 (Components: rigid-family stiffness,
+      recovery, result rows); P-07a (The exact pressure route (thrust,
+      end caps, elongation, bend, reducer and joint terms)); P-07b (What
+      the exact route admits); P-08 (Components: rigid-family stiffness,
       expansion joints and tie rods); P-11b (Variable spring preload);
       P-21b (The solver's readers of the model); P-67 (Mechanics tests
-      against references). Each is in the new structure with the history
-      of its files reaching its locations at `a47e75ffc9` (DEL-03-11).
-      This piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      against references). Each file DEL-03-11 changes of the parts its
+      REQ-011 names keeps its history to its location, and the helpers
+      it keeps keep the origin of their lines (DEL-03-11: AC-014,
+      AC-002); the move of those parts is DEL-03-01's. This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-12
     condition: >-
       The parts of the earlier version that the account
@@ -300,172 +313,207 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-01a (Frame element kernel: element formulas, assembly, exact
       summation, factor and solve, condition estimate); P-02a (Straight
-      pipe element); X-01 (Load pushes inside certified_loads.rs). Each is
-      in the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-03-12). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      pipe element); X-01 (Load pushes inside certified_loads.rs). Every
+      file of P-01a and P-02a, other than P-01b's, and
+      `certified_loads.rs` (X-01), that remains in the product has a
+      history reaching its location, and the plain load pushes are in a
+      file whose history reaches `certified_loads.rs` (DEL-03-12:
+      AC-012, AC-010). This piece's history check fails, naming the row,
+      for a carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-03-13
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-13 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-09b (Operating conditions); P-11a (Supports along an inclined
-      direction). Each is in the new structure with the history of its
-      files reaching its locations at `a47e75ffc9` (DEL-03-13). This
+      direction). Files in the new structure have history reaching
+      `core/product_physics/src/operating_conditions.rs` and
+      `core/product_physics/src/skew.rs` (DEL-03-13: AC-008). This
       piece's history check fails, naming the row, for a carried part
       whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
+  - from: DEL-03-14
+    condition: >-
+      The parts of the earlier version that the account
+      (`EarlierVersionAccount.csv`) names DEL-03-14 for in its DoneBy
+      column, as moved or adapted, alone or with other pieces of work:
+      P-06 (Mechanics adapter: model to elements, the loop over cases,
+      recovery, result rows); P-07a (The exact pressure route (thrust,
+      end caps, elongation, bend, reducer and joint terms)); P-12 (Model
+      checks before a solve, and topology). Each file of case solving
+      that DEL-03-14 changes and that DEL-03-01 moved has a history,
+      followed by Git, reaching its location (DEL-03-14: AC-011); the
+      move of those parts is DEL-03-01's. This piece's history check
+      fails, naming the row, for a carried part whose location no file's
+      history reaches, so it passes only once every piece of work the
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-04-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-04-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-13a (Combination operand graph and order); P-14c (Combination
-      arithmetic). Each is in the new structure with the history of its
-      files reaching its locations at `a47e75ffc9` (DEL-04-01). This
-      piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      arithmetic). Each file of
+      `core/product_physics/src/combination_plan.rs` and
+      `core/loads/load_case_algebra/` is reached by the history of a
+      file at the new location of MOD-08, but the lockfile and any file
+      the pull request names as removed under P-13a (DEL-04-01: AC-019).
+      This piece's history check fails, naming the row, for a carried
+      part whose location no file's history reaches, so it passes only
+      once every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-04-02
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-04-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-14c (Combination arithmetic). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-04-02). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-14c (Combination arithmetic). The file holding the envelope's
+      forming at MOD-08's location has history reaching a file under
+      `core/loads/load_case_algebra/` (DEL-04-02: AC-013). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-05-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-05-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-21a (Model document schema); P-21b (The solver's readers of the
-      model); P-21c (Unit and load-reference schemas); P-24 (Canonical
-      JSON and hashing). Each is in the new structure with the history of
-      its files reaching its locations at `a47e75ffc9` (DEL-05-01). This
+      model); P-21c (Unit and load-reference schemas); P-22 (The
+      operations that change a model (55 kinds of change)); P-24
+      (Canonical JSON and hashing). Each part DEL-05-01's CLM-002 names,
+      the document validator of P-22 included, is in the new structure
+      with its history reaching its location (DEL-05-01: AC-011). This
       piece's history check fails, naming the row, for a carried part
       whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-05-02
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-05-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-22 (The operations that change a model (55 kinds of change)). Each
-      is in the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-05-02). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      P-22 (The operations that change a model (55 kinds of change)).
+      The operations live at `product/crates/operations/`, the history
+      of each moved file reaching its location under
+      `core/model_operations/operation_applier/` (DEL-05-02: AC-009).
+      This piece's history check fails, naming the row, for a carried
+      part whose location no file's history reaches, so it passes only
+      once every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-05-05
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-05-05 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-12 (Model checks before a solve, and topology); P-55 (Checks,
-      missing data, solve, hanger sizing and project panels). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-05-05). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
+      missing data, solve, hanger sizing and project panels). Each part
+      DEL-05-05 adapts from P-12 and P-55, the ones its CLM-002 names,
+      is in the new structure with its history reaching its location
+      (DEL-05-05: REQ-010, AC-020). This piece's history check fails,
+      naming the row, for a carried part whose location no file's
       history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-06-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-06-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-26b (Saved states and recorded solves); P-26c (Measuring before
-      writing, and memory leases); P-27 (Opening and saving a model file);
-      P-29a (History panel); P-55 (Checks, missing data, solve, hanger
-      sizing and project panels). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-06-01). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      writing, and memory leases); P-27 (Opening and saving a model
+      file); P-29a (History panel); P-55 (Checks, missing data, solve,
+      hanger sizing and project panels). Every file of P-26b, P-26c,
+      P-29a, P-55's project page and P-27's native half is reached by
+      the history of a file in the new structure, unless the pull
+      request names it as not carried (DEL-06-01: AC-018). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-06-02
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-06-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-28a (Autosave and crash recovery); P-28b (Backup on overwrite, and
-      the atomic writer). Each is in the new structure with the history of
-      its files reaching its locations at `a47e75ffc9` (DEL-06-02). This
-      piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      P-28a (Autosave and crash recovery); P-28b (Backup on overwrite,
+      and the atomic writer). Every file the locations of P-28a and
+      P-28b held is reached by the history of a path in the locations
+      DEL-06-02 lands in (DEL-06-02: AC-011). This piece's history check
+      fails, naming the row, for a carried part whose location no file's
+      history reaches, so it passes only once every piece of work the
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-06-03
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-06-03 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-34a (Library import check); P-34c (Applying a library record);
-      P-34d (Hanger hardware selection). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-06-03). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-34d (Hanger hardware selection). Each file that a location of
+      DEL-06-03's REQ-010 held was moved into the new structure with its
+      history (DEL-06-03: AC-011). This piece's history check fails,
+      naming the row, for a carried part whose location no file's
+      history reaches, so it passes only once every piece of work the
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-06-04
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-06-04 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-27 (Opening and saving a model file). Each is in the new structure
-      with the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-06-04). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-27 (Opening and saving a model file). Each of P-27's four native
+      files is reached by the history of a file of the new structure
+      (DEL-06-04: AC-009). This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-07-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-07-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-35a (Result record vocabulary (row kinds, units, identities,
-      support-state law)); P-36b (Native CSV writing). Each is in the new
-      structure with the history of its files reaching its locations at
-      `a47e75ffc9` (DEL-07-01). This piece's history check fails, naming
-      the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
-      VER-003).
+      support-state law)); P-36b (Native CSV writing). For P-35a's five
+      files and P-36b's two, the history of files in the new structure
+      reaches each location (DEL-07-01: AC-016). This piece's history
+      check fails, naming the row, for a carried part whose location no
+      file's history reaches, so it passes only once every piece of work
+      the account names for a carried part has landed (this scope's
+      CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-07-02
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-07-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-37a (Results tables and support summaries). Each is in the new
-      structure with the history of its files reaching its locations at
-      `a47e75ffc9` (DEL-07-02). This piece's history check fails, naming
-      the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-37a (Results tables and support summaries). Each file of P-37a
+      DEL-07-02 carries is in the new structure with its history
+      (DEL-07-02: AC-013); for the files of its TBD-001 that criterion
+      waits on that entry and is not passed meanwhile. This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-07-03
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-07-03 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-38a (Report content and composition); P-38d (Model and solve
-      hashes for the report). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-07-03). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      hashes for the report). Every location P-38a and P-38d have is
+      reached by the history of a file in the new structure (DEL-07-03:
+      AC-015). This piece's history check fails, naming the row, for a
+      carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-08-01
     condition: >-
       The parts of the earlier version that the account
@@ -473,97 +521,118 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-31a (Rule expression evaluator); P-31b (Completeness checker);
       P-31d (Rule runner and result selection); P-37c (Stress and ratio
-      table). Each is in the new structure with the history of its files
-      reaching its locations at `a47e75ffc9` (DEL-08-01). This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      table). Every file at each location DEL-08-01's CLM-005 gives is
+      reached by the history of a file in the new structure, unless the
+      pull request names it as not carried with the account's words
+      (DEL-08-01: AC-013). This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-08-02
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-08-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-31c (Rule pack document and lifecycle); P-32 (Rule pack editor and
-      run panels); P-33 (Example rule pack and expression cases). Each is
-      in the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-08-02). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      P-31c (Rule pack document and lifecycle); P-32 (Rule pack editor
+      and run panels); P-33 (Example rule pack and expression cases).
+      Every location of P-31c, P-32 and P-33 is reached by the history
+      of a file in the new structure (DEL-08-02: AC-010). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-09-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-09-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-41a (MBF reader and writer (Rust)); P-42 (Desktop MBF export and
-      import); P-44 (Exchange schemas and invented fixtures). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-09-01). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      import); P-44 (Exchange schemas and invented fixtures). Each file
+      at P-41a's location but its lockfile,
+      `schemas/caepipe_mbf_export.schema.json`, each file of
+      `fixtures/caepipe_mbf/` (the parity vectors among them), each file
+      of `fixtures/caepipe_external/` but
+      `invented/print_to_file_results.csv` and
+      `invented/print_to_file_results.provenance.json`, which are not
+      carried, and each location of P-42 DEL-09-01 moves, is reached by
+      the history of a file in the new structure (DEL-09-01: REQ-013,
+      AC-015; CLM-003). Those two files are not carried, and this
+      piece's history check does not expect them. This piece's history
+      check fails, naming the row, for a carried part whose location no
+      file's history reaches, so it passes only once every piece of work
+      the account names for a carried part has landed (this scope's
+      CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-09-02
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-09-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-41a (MBF reader and writer (Rust)); P-42 (Desktop MBF export and
-      import). Each is in the new structure with the history of its files
-      reaching its locations at `a47e75ffc9` (DEL-09-02). This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      import). The import's code is in files of the new structure whose
+      history reaches
+      `core/handoff/caepipe_mbf_engine/src/importer/mod.rs`,
+      `apps/desktop/src-tauri/src/mbf_import.rs` and
+      `apps/desktop/src/features/caepipe-mbf/MbfImportDialog.tsx`
+      (DEL-09-02: AC-008). This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-10-01
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-28c (Close guard); P-47 (Native side: commands, solve worker in a
-      child process, job registry, memory pool, packaging). Each is in the
-      new structure with the history of its files reaching its locations
-      at `a47e75ffc9` (DEL-10-01). This piece's history check fails,
-      naming the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-28c (Close guard); P-47 (Native side: commands, solve worker in
+      a child process, job registry, memory pool, packaging).
+      `close_guard.rs`, and each file of P-47's location that no other
+      row names, is reached by the history of a file in the new
+      structure unless the pull request names it as one the criterion
+      lists (DEL-10-01: AC-017). This piece's history check fails,
+      naming the row, for a carried part whose location no file's
+      history reaches, so it passes only once every piece of work the
+      account names for a carried part has landed (this scope's CLM-002;
+      REQ-003; AC-007; VER-003).
   - from: DEL-10-02
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-50 (Layout table (run sheet)). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-10-02). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-50 (Layout table (run sheet)). Each of the twenty files under
+      `apps/desktop/src/features/model-tree/runSheet/` is reached by the
+      history of a file under `product/window/tables/`, or is named as
+      removed by the change P-50 states after its move (DEL-10-02:
+      AC-014). This piece's history check fails, naming the row, for a
+      carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-10-03
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-03 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-48 (3D view). Each is in the new structure with the history of its
-      files reaching its locations at `a47e75ffc9` (DEL-10-03). This
-      piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has landed
-      (CLM-002; REQ-003; AC-007; VER-003).
+      P-48 (3D view). Each of the 67 files of
+      `apps/desktop/src/features/viewport/` but P-52's two and the three
+      of its TBD-001 is moved unchanged to a path under
+      `product/window/view3d/` (DEL-10-03: AC-013). This piece's history
+      check fails, naming the row, for a carried part whose location no
+      file's history reaches, so it passes only once every piece of work
+      the account names for a carried part has landed (this scope's
+      CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-10-04
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-04 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-52 (The selection shared by every view). Each is in the new
-      structure with the history of its files reaching its locations at
-      `a47e75ffc9` (DEL-10-04). This piece's history check fails, naming
-      the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-52 (The selection shared by every view). Each of the four files
+      of P-52 is in the new structure with its history reaching its
+      path, moved before it was changed (DEL-10-04: AC-009). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-10-05
     condition: >-
       The part of the earlier version that the account
@@ -571,80 +640,94 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-54 (Model entry forms (loads and cases, supports, geometry, bulk
       change, bends, components, pressure, conditions, materials,
-      self-weight, wind, units, settings)). Each is in the new structure
-      with the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-10-05). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      self-weight, wind, units, settings)). Every file of the five
+      directories DEL-10-05's REQ-015 names was moved into the new
+      structure with its history (DEL-10-05: AC-014). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-10-06
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-06 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-53 (Shell: workspace session, toolbar, panels, styles). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-10-06). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003). Row P-53 is written again; the design tokens with
-      their generator, and the context menu, are moved, and this scope
-      counts those as carried.
+      P-53 (Shell: workspace session, toolbar, panels, styles). Each
+      file of the moved parts of P-53 has a file under
+      `product/window/shell/` whose history reaches its path (DEL-10-06:
+      AC-006). Row P-53 is written again; the design tokens with their
+      generator, and the context menu, are moved, and this scope counts
+      those as carried. This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-10-07
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-07 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-56 (Real-window test driver and performance runner). Each is in
-      the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-10-07). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003). The account does not say which of DEL-01-04 and
-      DEL-10-07 carries row P-56's performance runner (DEL-01-04's
-      CLM-002).
+      P-56 (Real-window test driver and performance runner). DEL-10-07
+      carries the row's performance runner into the new structure with
+      its history, its files' histories reaching `perf.mjs`,
+      `perf-driver.js` and `perf-sampler.py` of
+      `apps/desktop/native-smoke/` (DEL-10-07: REQ-004, AC-007). Where
+      the runner goes is DEL-10-07's TBD-001, and its move, with AC-007,
+      waits on that entry and is not passed meanwhile. This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-10-08
     condition: >-
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-08 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-49 (Engineering table); P-51 (Model tree and property inspector);
-      P-54 (Model entry forms (loads and cases, supports, geometry, bulk
-      change, bends, components, pressure, conditions, materials,
-      self-weight, wind, units, settings)); X-10 (Preview before a
-      reconnect or bend insertion). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-10-08). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003). Row X-10 lies inside
-      files other rows leave or write again; this scope says no file need
-      have history reaching it, and the check reports it by name rather
-      than examining it.
+      P-49 (Engineering table); P-51 (Model tree and property
+      inspector); P-54 (Model entry forms (loads and cases, supports,
+      geometry, bulk change, bends, components, pressure, conditions,
+      materials, self-weight, wind, units, settings)); X-10 (Preview
+      before a reconnect or bend insertion). Each file of P-49, of P-51
+      other than `runSheet/`, and of the folders of P-54 DEL-10-08
+      carries is reached by the history of a file under
+      `product/window/tables/` or `product/window/shell/` (DEL-10-08:
+      AC-010). Row X-10 lies inside files other rows leave or write
+      again and becomes the form's own preview (DEL-10-08: AC-006); this
+      scope says no file need have history reaching it, and the check
+      reports it by name rather than examining it. This piece's history
+      check fails, naming the row, for a carried part whose location no
+      file's history reaches, so it passes only once every piece of work
+      the account names for a carried part has landed (this scope's
+      CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-10-09
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-10-09 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      X-06 (Self-weight plan). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-10-09). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      X-06 (Self-weight plan). DEL-10-09 adapts X-06 by taking its
+      browser build out: the self-weight plan has no browser build in
+      the new structure, and its build unit declares none (DEL-10-09:
+      REQ-008, AC-009); who removes the browser build, and when, is
+      DEL-10-09's TBD-002, on which REQ-008 and AC-009 wait and are not
+      passed meanwhile. DEL-10-09 moves no file of X-06; the plan's
+      files are reached through the moves the account gives DEL-03-01
+      and DEL-03-07. This piece's history check fails, naming the row,
+      for a carried part whose location no file's history reaches, so it
+      passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
+      VER-003).
   - from: DEL-11-01
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-11-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-58 (The assistant's tools: catalogue and dispatch). Each is in the
-      new structure with the history of its files reaching its locations
-      at `a47e75ffc9` (DEL-11-01). This piece's history check fails,
-      naming the row, for a carried part whose location no file's history
-      reaches, so it passes only once every piece of work the account
-      names for a carried part has landed (CLM-002; REQ-003; AC-007;
+      P-58 (The assistant's tools: catalogue and dispatch). Each of the
+      six files of P-58 is reached by `git log --follow` from a file in
+      the new structure, moved before it was changed (DEL-11-01:
+      REQ-009, AC-011). This piece's history check fails, naming the
+      row, for a carried part whose location no file's history reaches,
+      so it passes only once every piece of work the account names for a
+      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
       VER-003).
   - from: DEL-11-02
     condition: >-
@@ -652,44 +735,50 @@ needs:
       (`EarlierVersionAccount.csv`) names DEL-11-02 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-59 (Keeping the key; provider settings; connection to the
-      provider); P-60 (Limits on a harness (sandbox, process scope)). Each
-      is in the new structure with the history of its files reaching its
-      locations at `a47e75ffc9` (DEL-11-02). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (CLM-002; REQ-003;
-      AC-007; VER-003).
+      provider); P-60 (Limits on a harness (sandbox, process scope)).
+      Each of the nine files of P-59 and P-60 under
+      `apps/desktop/src-tauri/src/embedded_agent/` is reached by the
+      history of a file in the new structure (DEL-11-02: AC-012). This
+      piece's history check fails, naming the row, for a carried part
+      whose location no file's history reaches, so it passes only once
+      every piece of work the account names for a carried part has
+      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-11-03
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-11-03 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-62 (Conversation panel). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-11-03). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-62 (Conversation panel). Each file DEL-11-03 brings from P-62
+      arrives with its history; once both it and DEL-11-04 have landed,
+      each file at P-62's locations has a successor in the new structure
+      whose history reaches it (DEL-11-03: AC-015). This piece's history
+      check fails, naming the row, for a carried part whose location no
+      file's history reaches, so it passes only once every piece of work
+      the account names for a carried part has landed (this scope's
+      CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-11-04
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-11-04 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-62 (Conversation panel). Each is in the new structure with the
-      history of its files reaching its locations at `a47e75ffc9`
-      (DEL-11-04). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      P-62 (Conversation panel). `EmbeddedAgentPanel.tsx`, its two tests
+      and `AgentStrip.tsx` are each reached by the history of a file
+      under `product/window/shell/` (DEL-11-04: AC-010). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-12-01
     condition: >-
       The part of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-12-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-47 (Native side: commands, solve worker in a child process, job
-      registry, memory pool, packaging). Each is in the new structure with
-      the history of its files reaching its locations at `a47e75ffc9`
-      (DEL-12-01). This piece's history check fails, naming the row, for a
-      carried part whose location no file's history reaches, so it passes
-      only once every piece of work the account names for a carried part
-      has landed (CLM-002; REQ-003; AC-007; VER-003).
+      registry, memory pool, packaging). `tauri.conf.json`,
+      `icons/icon.icns` and `icons/icon.png` under `product/app/` each
+      have a history reaching their paths under
+      `apps/desktop/src-tauri/` (DEL-12-01: AC-007). This piece's
+      history check fails, naming the row, for a carried part whose
+      location no file's history reaches, so it passes only once every
+      piece of work the account names for a carried part has landed
+      (this scope's CLM-002; REQ-003; AC-007; VER-003).

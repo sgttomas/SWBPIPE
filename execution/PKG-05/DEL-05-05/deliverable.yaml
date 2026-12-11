@@ -4,177 +4,256 @@ code_paths:
   - product/crates/model-audit/**
   - product/crates/case-solving/**
   - product/crates/operations/**
+  - product/app/**
   - product/window/shell/**
+  - product/checks/real-window/steps/DEL-05-05/**
 needs:
-  - from: DEL-03-06
+  - from: DEL-03-14
     condition: >-
-      Case solving (MOD-07) as DEL-03-06, a case solved on another case's lifted
-      rests, leaves it, having held PRD/CON-01's test. This piece's change to
-      case solving comes last in MOD-07's order (DEL-03-06 > DEL-05-05) and
-      starts, moving the model checks out, only after that.
+      Case solving (MOD-07) as DEL-03-14, the solver's admission check
+      complete, leaves it, having held PRD/CON-01's test on every recorded
+      case of the bound set through the path it changes (DEL-03-14: AC-009).
+      This piece's change to case solving comes last in MOD-07's order
+      (DEL-03-14 > DEL-05-05) and starts, moving the model checks that only
+      warn or inform out, only after that (REQ-011).
     when: Before this piece's change to case solving.
   - from: DEL-03-01
     condition: >-
-      IF-06, solving a case, which this piece's REQ-011 names among the entries
-      it uses. The setup step's grading reads the solver's own admission check,
-      which decides whether case solving refuses a model as it stands, so that
-      an item prevents a solve only where that check refuses the model. Which
-      checks form the admission check is undecided in this scope (CLM-001).
+      IF-06, solving a case, with the admission check run alone, called
+      through IF-06 from outside case solving, giving every refusal the solve
+      makes before forming a stiffness and in its load generation function
+      and none on a model the solve admits (DEL-03-01: REQ-012, AC-014). The
+      audit reads that check and shows its refusals as the items that prevent
+      a solve, and prevents no solve of its own (this piece's REQ-004,
+      REQ-010, REQ-011; AC-005, VER-002).
+  - from: DEL-03-14
+    condition: >-
+      The admission check complete: run alone, it gives exactly the refusals
+      a solve gives, each by code and by the case and item it names, for
+      every refusing place of the stage list and both of two refused cases
+      in a model; and it refuses a model with a component not yet classified
+      or a support neither defined nor removed, one refusal each, naming it,
+      a model otherwise solvable solving once each is classified, defined or
+      removed (DEL-03-14: REQ-001, REQ-002; AC-001, AC-003, AC-004, AC-005,
+      AC-006). This piece lists each such refusal as an item that prevents a
+      solve, naming what it names (REQ-004, REQ-014; AC-005, AC-017, AC-018;
+      VER-002, VER-009).
   - from: DEL-03-07
     condition: >-
       The weights the loads part (MOD-05) gives, completed with lining and
-      coating. This piece's REQ-008 rests the totals of weight and centre of
-      gravity on them: MOD-10 depends on MOD-05, and DEL-03-07 completes those
-      weights before this piece in case solving's order.
+      coating: the weight loads DEL-03-07 generates, the lining's and the
+      coating's among them, agreeing with their reference set, and the
+      self-weight plan giving the same weights (DEL-03-07: AC-002). This
+      piece's REQ-008 rests the totals of weight and centre of gravity on
+      them: MOD-10 depends on MOD-05, and DEL-03-07 comes before this piece
+      in case solving's order (section 15).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field the requirements of
-      `docs/PRD.md` section 4 name. The audit's checks and totals read the
-      model from these records; for the distance and the length of two of
-      PRD/REQ-093's checks, each check applies the value the model holds
-      (this piece's REQ-003).
+      `docs/PRD.md` section 4 name, found in the definition by an inventory
+      built without reference to it (DEL-05-01: REQ-002, AC-002). The audit's
+      checks and totals read the model from these records; for the distance
+      and the length of two of PRD/REQ-093's checks, each check applies the
+      value the model holds (this piece's REQ-003, AC-004).
   - from: DEL-05-01
     condition: >-
       The fields of IF-02, the model's records, for an imported layout: a
       component not yet classified, a support not yet defined, and a value
-      marked as from the file (this piece's REQ-011). The checks of REQ-014
-      and REQ-015 read them from test records, with no importer.
+      marked as from the file (DEL-05-01: REQ-002, AC-002; DL-48). The checks
+      of REQ-014 and REQ-015 read them from test records, with no importer
+      (AC-017, AC-019, VER-009).
   - from: DEL-05-01
     condition: >-
       The field of IF-02, the model's records, that holds a finding marked as
-      intended. The marking operation writes the mark there, and the setup
-      step shows the finding as intended from it.
+      intended (DEL-05-01: REQ-002, AC-002, "findings marked as intended"
+      among section 15's fields for MOD-02). The marking operation writes the
+      mark there, and the setup step shows the finding as intended from it
+      (REQ-006, AC-009, VER-003).
   - from: DEL-05-01
     condition: >-
-      IF-02 holding a default as a default, apart from an entered value, until
-      the person or the assistant puts it in. A value SWBPIPE offers for the
-      distance or the length of PRD/REQ-093's checks is held this way.
+      IF-02 holding a default as a default, apart from an entered value,
+      until the person or the assistant puts it in (DEL-05-01: REQ-007,
+      AC-008). A value SWBPIPE offers for the distance or the length of
+      PRD/REQ-093's checks is held this way (REQ-003, AC-004).
     when: If SWBPIPE offers a value for the distance or the length, which this scope states undecided (REQ-003).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator in model records (MOD-02), the one validator of
+      what a valid model is, moved from the operation engine with its tests
+      (DEL-05-01: REQ-016, AC-020). The audit reads its findings, with the
+      admission check's refusals, to give the on-demand reading the operation
+      engine's model checks gave, which are not carried, so that a finding
+      the validator gives without blocking is listed (this piece's REQ-010;
+      AC-001, VER-001).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
-      added in files of its own needs no change to those already on the list,
-      and each change records its author, its request and the origin of its
-      values. Marking a finding as intended is added to it this way.
-  - from: unknown
-    gating: false
-    condition: >-
-      The solver's own admission check made to refuse a model with an
-      unclassified component or an undefined support, so that each prevents a
-      solve and SWBPIPE does not solve as though either were absent. The
-      accepted decomposition gives this act to no piece of work; it is settled
-      when the decomposition gives it to one, and pull request 739 of
-      `sgttomas/SWBPIPE` records it as open (this scope's TBD-001). It does
-      not stop this piece starting. It stops the refusal in AC-018, and
-      VER-002's comparison of the grade with the admission check on VER-009's
-      first two models.
-  - from: unknown
-    gating: false
-    condition: >-
-      The operation engine's model checks taken out of operations (MOD-09), and
-      a place for the document validator that every apply calls. The accepted
-      decomposition gives these acts to no piece of work; it is settled when the
-      decomposition gives them to one, and pull request 739 of
-      `sgttomas/SWBPIPE` records it as open (this scope's TBD-003). It does
-      not stop this piece starting, nor the gathering of the checks that move
-      out of case solving. It stops REQ-010 and AC-014 being met for the
-      operation engine's checks.
+      added in files of its own is declared once, served and applied with no
+      change to those already on the list, and each change records its
+      author, its request and the origin of its values (DEL-05-02: AC-001,
+      AC-003, AC-005). Marking a finding as intended is added to it this way
+      (REQ-006, AC-009, AC-014, VER-003, VER-007).
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, through which a new panel needs no
-      change to the window shell (MOD-25). The setup step's panel is added this
-      way.
+      IF-28, adding a panel to the window: a panel added in files of its own
+      by a change that modifies none is shown in the window and opened by the
+      person through the shell, and the shell's own files name no panel
+      (DEL-10-06: AC-002, AC-003). The setup step's panel is added this way
+      (OUT-003; AC-014, VER-007).
   - from: DEL-10-06
     condition: >-
       The window shell making the setup step and solve reachable in the real
-      window (SOW-016 gives this to DEL-10-06), so that the person reaches the
-      setup step and can request a solve without first visiting it.
+      window: the person requests a solve through the shell's command for it
+      without first opening any panel, the setup step's among them once
+      added (DEL-10-06: AC-005). The person reaches the setup step and can
+      request a solve without first visiting it (REQ-007, AC-010, VER-005).
   - from: DEL-10-02
     condition: >-
-      The layout table, where the person enters the layout's values. This
-      piece's REQ-001 and REQ-005 name it as a place where a missing value is
-      reported in place and whose field the value's item opens (AC-002,
-      AC-008).
+      The layout table, where the person enters the layout's values, each
+      row entered in the real window (DEL-10-02: AC-001). This piece's REQ-001
+      and REQ-005 name it as a place where a missing value is reported in
+      place and whose field the value's item opens (AC-002, AC-008). That
+      report is given to no piece (this scope's TBD-004), and DEL-10-02's
+      scope holds the same open condition (DEL-10-02/TBD-001), so no
+      criterion of DEL-10-02 yet makes the report in place true.
   - from: DEL-10-05
     condition: >-
       The forms for cases and loads in the window, where the person enters
-      their values. This piece's REQ-001 and REQ-005 name them as a place
-      where a missing value is reported in place and whose field the value's
-      item opens (AC-002, AC-008).
+      their values (DEL-10-05: AC-001, AC-002). This piece's REQ-001 and
+      REQ-005 name them as a place where a missing value is reported in place
+      and whose field the value's item opens (AC-002, AC-008). That report is
+      given to no piece (this scope's TBD-004), and DEL-10-05's scope holds
+      the same open condition (DEL-10-05/TBD-001), so no criterion of
+      DEL-10-05 yet makes the report in place true.
   - from: unknown
     gating: false
     condition: >-
       A missing value reported by name in the place where it is entered, the
-      layout table and the forms. This piece lands in neither, and its REQ-001
-      states that which piece writes the report there is undecided; pull
-      request 739 of `sgttomas/SWBPIPE` lists it for Agent 0. It does not stop
-      this piece starting. It stops AC-002, and that part of VER-005's step.
+      layout table and the forms, and its field opened there from its item.
+      The accepted decomposition gives this act to no piece of work: SOW-015
+      is this piece's, which lands in neither the tables (MOD-24) nor the
+      forms, and the scopes of DEL-10-02 and DEL-10-05 hold the same open
+      condition (this scope's TBD-004; DEL-10-02/TBD-001; DEL-10-05/TBD-001).
+      It does not stop this piece starting. It stops AC-002, AC-008 for a
+      missing value's field, and those parts of VER-005, which are not passed
+      meanwhile.
   - from: DEL-10-04
     condition: >-
       The selection shared by every view: what is selected in one view is
-      selected in every view. This piece's REQ-005 rests taking the person to a
+      selected in every view that shows that kind of item, and going to an
+      entry selects it and shows its place in the layout table (DEL-10-04:
+      AC-001, AC-005). This piece's REQ-005 rests taking the person to a
       place in the model on it, so that choosing an item takes the person to
-      the place a finding concerns (AC-008).
+      the place a finding concerns (AC-008, VER-005).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list, from which the window's commands and the
-      assistant's tools are served (this piece's AC-013 gives serving the tools
-      from it to DEL-10-01 and DEL-11-01). The marking operation reaches the
-      person and the assistant through it, as the same operation.
-  - from: unknown
-    gating: false
-    condition: >-
-      Reading the setup step's items and totals added to the one capability
-      list (IF-29), so that the assistant can read them. The accepted
-      decomposition gives this act to no piece of work; it is settled when the
-      decomposition gives it to one, and pull request 739 of
-      `sgttomas/SWBPIPE` records it as open (this scope's TBD-002). It does
-      not stop this piece starting, nor the marking, which reaches the
-      assistant through the list of operations. It stops the reading half of
-      AC-013, and the scripted client's reading in VER-005.
+      IF-29, the one capability list, as an extension point: each capability
+      declared once, a capability added through IF-29 in a file of its own
+      with no other change served as a window command and in the assistant
+      layer from that one declaration, and every operation of IF-08's list,
+      one added later through IF-08 included, served to both layers
+      (DEL-10-01: AC-008, AC-010). This piece adds reading the setup step's
+      items and totals through it in files of its own, and the marking
+      operation reaches the person and the assistant through it as the same
+      operation (OUT-006; REQ-009; AC-013, AC-014; VER-005, VER-007).
   - from: DEL-11-01
     condition: >-
-      The assistant's tools, served from the one capability list and reached by
-      a scripted client through the tool path. A scripted client marks a
-      finding as intended through them, and reads the setup step's items and
-      totals once that reading is on the capability list.
+      The assistant's tools, offered at the tool endpoint as exactly the
+      capabilities on the one capability list declared for the assistant, a
+      capability added through IF-29 then offered with no change to MOD-21,
+      a call by the scripted client doing what it asks, and the scripted
+      client pointed at the real tool endpoint (DEL-11-01: AC-001, AC-003,
+      AC-009). A scripted client reads the setup step's items and totals,
+      and marks a finding as intended, through them (AC-013, VER-005).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the real window step by step
-      and the assistant's tool path with a scripted client. This piece's step
-      file runs in it.
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-05-05/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01), and, through its one scripted client,
+      the assistant's tool path (DEL-01-04: REQ-001, REQ-002, REQ-003; AC-001,
+      AC-002, AC-003). This piece's step file runs in it (AC-002, AC-008,
+      AC-010, AC-012, AC-013; VER-005).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the
+      product's window, carried into the product by the native side: `native_smoke.rs` moved
+      into MOD-19 with its history behind a test-only build feature, a build
+      with its default features holding none of it (DEL-10-01: REQ-017,
+      AC-021), driving the product's window through it being the window
+      shell's check, DEL-10-06's, first (DEL-01-04: REQ-001). This
+      piece's step file runs in the product's window through it (VER-005).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (the groups G1
-      to G3 of decomposition section 11), with the comparison that applies
-      PRD/CON-01's test. This piece runs that comparison through case solving
-      as it leaves it, and shows that no item prevents a solve on a recorded
-      case the solver admits.
+      to G3 of decomposition section 11), and DEL-02-01's one comparison
+      applying PRD/CON-01's test to a later solve, which fails a recorded case
+      that no longer solves, a missing value, a changed support state or a
+      value beyond its allowance and honours a release only for the single
+      result it names (DEL-02-01: REQ-008; AC-007, AC-010, AC-011, AC-012,
+      AC-013). This piece runs that comparison through case solving as it
+      leaves it, and shows that no item prevents a solve on a recorded case
+      the solver admits (REQ-012; AC-006, AC-015; VER-002, VER-006).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
+      AC-017, AC-018). This piece runs its solved results through it: the
+      carried and new expected values held beside PRD/CON-01's test through
+      case solving as it leaves it (REQ-012, AC-015, VER-006).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages with their expected values, run against
-      the moved parts. This piece runs them with PRD/CON-01's comparison
-      through case solving as it leaves it.
+      The carried reference packages and benchmark models in
+      `product/reference/`: each solved package's models those the
+      translator generates from its captured requests, and the inputs of the
+      never-solved packages and the direct-kernel benchmarks kept as their
+      own (DEL-02-02: AC-005, AC-006), each carried set read for the
+      criterion it states for solved results (DEL-02-02: AC-012). Through
+      DEL-02-01's comparison they are held to PRD/CON-02's rule, or their
+      reference's own criterion where CON-02 keeps it, through case solving
+      as this piece leaves it (REQ-012, AC-015, VER-006).
+  - from: DEL-03-01
+    condition: >-
+      The carried reference packages and benchmarks run against the moved
+      solver, each by its own entry point, through the moved command-line
+      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). This piece
+      runs them that way through case solving as it leaves it (REQ-012,
+      AC-015, VER-006).
   - from: DEL-02-03
     condition: >-
-      The new expected values for how supports behave, produced without product
-      code. This piece runs them with PRD/CON-01's comparison through case
-      solving as it leaves it.
+      The new reference packages for how supports behave, each with its
+      models, independent expected values its generator writes from no
+      product code, and every expected value a solved result held by
+      PRD/CON-02's rule or of a kind for which CON-02 keeps its package's
+      criterion (DEL-02-03: AC-001, AC-004, AC-010). Through DEL-02-01's
+      comparison they are held to that rule, or that criterion, through case
+      solving as this piece leaves it (REQ-012, AC-015, VER-006).
   - from: DEL-02-04
     condition: >-
-      The new expected values for loads, stresses and combinations, produced
-      without product code. This piece runs them with PRD/CON-01's comparison
-      through case solving as it leaves it.
+      The new reference sets for loads, stresses and combinations, each with
+      its models and independent expected values its generator reproduces
+      with no product code, every value covered by PRD/CON-02's rule or by a
+      criterion the set states where CON-02 keeps one (DEL-02-04: AC-001,
+      AC-009, AC-011, AC-013). Through DEL-02-01's comparison they are held
+      to that rule, or that criterion, through case solving as this piece
+      leaves it (REQ-012, AC-015, VER-006).
   - from: DEL-02-04
     condition: >-
       DEL-02-04's independent expected values for the totals of PRD/REQ-094,
-      the weight and centre of gravity, with the criterion of agreement its
-      reference set states. AC-011 compares MOD-10's totals with them, in each
-      of the three forms where the reference set has them, beside the hand
-      calculation.
+      the weight and the centre of gravity empty, with each operating
+      condition's contents and with the test's, each two of the forms told
+      apart in at least one of its models (DEL-02-04: REQ-008, AC-008), under
+      the criterion PRD/CON-02 gives them, as DEL-02-04's set applies it
+      (DEL-02-04: AC-011). AC-011 compares MOD-10's totals with them in each
+      of the three forms, and AC-012 the totals shown in the setup step
+      (VER-004, VER-005).
   - from: DEL-01-03
     condition: >-
-      The build-order check, which fails a dependency against the order of the
-      product's parts. This piece shows model audit (MOD-10) as its own build
-      unit depending only on units (MOD-01), model records (MOD-02), loads
-      (MOD-05) and case solving (MOD-07).
+      The build-order check, which fails a dependency against the order of
+      the product's parts, read from section 13 of
+      `execution/PRODUCT_STRUCTURE.md` (DEL-01-03: AC-001, AC-007). This piece
+      shows model audit (MOD-10) as its own build unit depending only on
+      units (MOD-01), model records (MOD-02), loads (MOD-05) and case solving
+      (MOD-07) (AC-014, VER-007).

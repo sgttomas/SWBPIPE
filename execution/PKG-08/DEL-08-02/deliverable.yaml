@@ -8,9 +8,9 @@ needs:
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field the requirements name,
-      the category each case and combination carries and the case's name
-      among them (section 15, MOD-02; DEL-05-01: AC-002). One rule pack file
-      is evaluated on two models whose cases have different names, each with
+      the category each case and combination carries and the case's name among
+      them (section 15, MOD-02; DEL-05-01: AC-002). One rule pack file is
+      evaluated on two models whose cases have different names, each with
       cases of the category a rule chooses and a case of another category
       (REQ-001, AC-002, VER-002), and in a second project whose cases of that
       category have other names (AC-008, VER-010).
@@ -37,8 +37,9 @@ needs:
     gating: false
     condition: >-
       Every stress part of PRD/REQ-044 given at both ends of every member and
-      where it is greatest along it, on the nominal and the reduced section
-      (`Deliverables.csv`, DEL-03-08). A pack naming each stress part as the
+      where it is greatest along it, on the nominal and the reduced section,
+      each its own kind of result added through IF-05 (DEL-03-08: REQ-001,
+      REQ-003, REQ-005, AC-002, AC-007). A pack naming each stress part as the
       data a rule tests is evaluated on a model that gives it (REQ-003,
       AC-003, VER-003). It does not stop this piece starting; a stress part
       not yet given at the head cannot be examined under AC-003 and is not
@@ -55,38 +56,66 @@ needs:
     condition: >-
       IF-29, the one capability list: each capability declared once with the
       layers that may serve it, the window's commands and the assistant's
-      tools served from it, file acts declared for the person only, and a
-      capability not on the list not callable. The run panels and the tool
-      path reach evaluating rules and the rule pack capabilities through it
-      (REQ-005, REQ-008, AC-005, AC-008, AC-009).
+      tools served from it, a capability not on the list not callable, and
+      file acts declared for the person only (DEL-10-01: REQ-005, AC-008,
+      AC-009). The run panels and the tool path reach evaluating rules and the
+      rule pack capabilities through it (REQ-005, REQ-008, AC-005, AC-008,
+      AC-009); putting the rule pack's acts on the list waits on this scope's
+      TBD-001, as DEL-10-01's TBD-001 also states.
   - from: DEL-10-06
     condition: >-
-      IF-28, adding a panel to the window, where a new panel needs no change
-      to the shell (section 14; section 16, DEL-10-06's check). The rule pack
-      editor and run panels are added through it, in files of their own
-      (REQ-005, REQ-008, AC-005, AC-008).
+      IF-28, adding a panel to the window, where a new panel is added in files
+      of its own and needs no change to the shell (DEL-10-06: REQ-002,
+      AC-002). The rule pack editor and run panels are added through it, in
+      files of their own (REQ-005, REQ-008, AC-005, AC-008).
+  - from: DEL-10-06
+    condition: >-
+      The window shell's own real-window check, the first real-window step on
+      the product's window, run by DEL-01-04's runner from DEL-10-06's step
+      files (DEL-10-06: OUT-001, AC-001, AC-005; DEL-01-04: REQ-001, "first in
+      the window shell's check (DEL-10-06)"). This piece's real-window steps
+      run in the product's window after it (AC-005, AC-008, AC-014, VER-005,
+      VER-010, VER-016).
   - from: DEL-11-01
     condition: >-
-      IF-25, the tool endpoint a harness or a scripted client calls, serving
-      the assistant's tools from the one capability list: it reaches only what
-      the person has open and makes no file, preparing what a file will hold
-      for the person to make (section 14; `Deliverables.csv`, DEL-11-01).
-      Through it the scripted client writes a rule pack that the person then
-      saves as a file (REQ-008, AC-009, VER-011).
+      IF-25, the tool endpoint, serving the assistant's tools from the one
+      capability list (DEL-11-01: REQ-001, AC-001), reaching only what the
+      person has open and offering no file act as a tool, what a file would
+      hold being prepared through the tools for the person to make (DEL-11-01:
+      REQ-004, REQ-005, AC-006, AC-007); and the scripted client pointed at
+      the real tool endpoint, through the Chirality Engine's tool path or
+      directly (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
+      the scripted client writes a rule pack that the person then saves as a
+      file (REQ-008, AC-009, VER-011).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which drives the window of the SWBPIPE
-      application, as built, from step files under
-      `product/checks/real-window/steps/`, this piece's step files being in
-      its own folder `product/checks/real-window/steps/DEL-08-02/`, and its
-      scripted client, which calls SWBPIPE's tools by the tool path with no
-      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). The
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `steps/DEL-08-02/`, each naming the requirements it shows, in the
+      product's window through the hook the native side carries (DEL-10-01),
+      and, through its one scripted client, the assistant's tool path
+      (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003). The
       real-window steps read the run panels' outcomes (AC-005, VER-005), walk
       activity B through two projects and save, move and reopen the second
       (AC-008, VER-010), show the entry of a pack file that cannot be read by
       name when the person opens it (AC-014, VER-016), and have the scripted
-      client write a pack (AC-009, VER-011).
+      client write a pack (AC-009, VER-011); each step file names the
+      requirements it shows, PRD/REQ-050, PRD/REQ-052 and PRD/REQ-080 among
+      them (AC-015, VER-017). DEL-01-04's scope holds no criterion that lets a
+      step quit and start SWBPIPE again within one check, which VER-010 asks.
+  - from: DEL-10-01
+    condition: >-
+      The hook through which DEL-01-04's runner drives the product's window,
+      carried by the native side into the product under a test-only build
+      feature, moved with its history from the earlier application, a build
+      with the default features holding none of it; driving the product's
+      window through it is DEL-10-06's first real-window step (DEL-10-01:
+      REQ-017, AC-021; DEL-01-04 REQ-001 and REQ-007 give the hook to
+      DEL-10-01). This piece's real-window steps run in the product's window
+      through it (AC-005, AC-008, AC-009, AC-014, VER-005, VER-010, VER-011,
+      VER-016).
   - from: unknown
+    gating: false
     condition: >-
       Declaring on the one capability list (IF-29) the capabilities rule packs
       need: opening and saving a rule pack file, for the person only, and
@@ -97,8 +126,8 @@ needs:
       starting. It stops REQ-008, AC-008, AC-009 and AC-014 with their checks
       VER-010, VER-011 and VER-016, and the real-window part of AC-005
       (VER-005), which are not passed meanwhile.
-    gating: false
   - from: DEL-08-01
+    gating: false
     condition: >-
       The rule language and its evaluation (IF-12), which DEL-08-01 defines:
       an expression evaluated on results and on the limits, tables and model
@@ -113,8 +142,8 @@ needs:
       stated in both scopes and declared in neither as a need, so that no
       order is invented in either direction. It does not stop this piece
       starting.
-    gating: false
   - from: DEL-06-01
+    gating: false
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
       for each outcome a rule pack gave, the rule pack file and the version of
@@ -125,11 +154,10 @@ needs:
       rests on it: after the evaluation in the second project, the person
       saves that project, moves it and the pack file to other folders, quits
       SWBPIPE and starts it again with its own data folder empty, reopens the
-      moved project, and each outcome must show the file and version that
-      gave it (REQ-004, AC-008, VER-010). It does not stop this piece
-      starting; AC-008 waits on DEL-06-01's project file, as it states, and on
-      TBD-001. DEL-06-01's scope holds no criterion that waits on this piece:
-      that the file and version reach the store by the real route is this
-      piece's AC-008 (DEL-06-01's CLM-003 says so).
+      moved project, and each outcome must show the file and version that gave
+      it (REQ-004, AC-008, VER-010). It does not stop this piece starting;
+      AC-008 waits on DEL-06-01's project file, as this scope states, and on
+      this scope's TBD-001. DEL-06-01's scope holds no criterion that waits on
+      this piece: that the file and version reach the store by the real route
+      is this piece's AC-008 (DEL-06-01's REQ-002 and CLM-003 say so).
     when: Examining AC-008.
-    gating: false

@@ -39,8 +39,9 @@ piece's own:
 - **Unsaved work** is the open model as it stands, with every change applied
   to it since it was last saved, or since it was made if it was never saved.
 - The **change history** is IF-09, the change history (undo, redo, groups
-  for one request), defined by DEL-05-03 in MOD-09, operations and history.
-  Each change on it carries the author, the request and the origin of its
+  for one request), defined by DEL-05-03 in MOD-09, operations and history;
+  its kind is "in-process; kept through crash recovery (DEL-06-02)"
+  (section 14), so this piece keeps it through a crash. Each change on it carries the author, the request and the origin of its
   values that IF-08, the one list of operations, records (section 14). It is
   not the history of the model's saved states (PRD/REQ-035), which is the
   project file's (DEL-06-01).
@@ -70,7 +71,8 @@ Outputs:
   backup tests, which are this piece's targeted regression checks, and this
   piece's step file for the real-window runner, in this piece's own folder
   `product/checks/real-window/steps/DEL-06-02/` (`execution/PRODUCT_STRUCTURE.md`,
-  Locations). Serves SOW-155, SOW-166 and SOW-167.
+  Locations), which names the requirements it shows, PRD/REQ-081 and
+  PRD/REQ-076 among them. Serves SOW-155, SOW-166 and SOW-167.
 
 Claims:
 
@@ -104,9 +106,9 @@ Claims:
   runner with its scripted client (DEL-01-04); the earlier version's results
   are recorded in phase 1 (DEL-02-01). DEL-01-06 (the earlier version
   retired, phase 5) relies on this piece for the history of P-28a and P-28b
-  (DEL-01-06/AC-007). DEL-05-03/AC-006, that the change history survives a
-  crash and undo and redo work on it, names this piece's check as the one
-  that would show it (DEL-05-03/TBD-003; TBD-003 below).
+  (DEL-01-06/AC-007). This piece keeps the change history through a crash,
+  so that undo and redo work on it as before (IF-09's kind, section 14;
+  P-25c; DL-49 (5) and (6)), which DEL-05-03/REQ-006 leaves to this piece.
 - **CLM-003** — Where the parts are today, and what is to change in them
   (`EarlierVersionAccount.csv`). Both rows are `adapted`: moved with their
   history, then changed as the row says (section 11).
@@ -124,6 +126,12 @@ Claims:
     backup's macOS file-cloning call is `fclonefileat` (`apps/desktop/src-tauri/src/backup.rs:363`), and
     the model file's save calls the atomic writer
     (`apps/desktop/src-tauri/src/model_document_save.rs:415`).
+  - P-25c, "Undo, redo and the queue state", is done by DEL-05-03 and this
+    piece: "Undo per change, grouped by request, held natively (DEL-05-03),
+    and kept through crash recovery (DEL-06-02, P-28a)"; serves PRD/REQ-007,
+    PRD/REQ-071 and PRD/REQ-081. Its disposition is written again, so no
+    history reaches its locations; this piece's share is keeping the history
+    through crash recovery (REQ-013).
 - **CLM-004** — The comparison with the earlier version's recorded results.
   Section 15 says every piece of work that changes one of the parts it lists
   carries PRD/CON-01's comparison (DEL-02-01) "on the recorded cases it can
@@ -139,9 +147,10 @@ Claims:
 - **CLM-005** — What neighbouring pieces own, which a builder might take for
   this piece's: the operations, their one list and the recording of each
   change's author, request and origin (IF-08) are `DEL-05-02`'s; the change
-  history itself, with undo, redo and request groups (IF-09), and storing it
-  are `DEL-05-03`'s and, for storing it in the project file, given to no piece
-  yet (DEL-05-03/TBD-002); the model file, its open and save
+  history itself, with undo, redo and request groups (IF-09), is
+  `DEL-05-03`'s, and this piece keeps it through crash recovery; it is stored
+  in no file, the project file holding the history of saved states and not
+  the change history (section 14, IF-09; DL-49 (5)); the model file, its open and save
   and the re-open check are `DEL-06-04`'s; the project file, what it holds
   (IF-15), its reader, and the history of saved states are `DEL-06-01`'s; the
   close guard, which asks the native side about unsaved work (P-28c), the
@@ -153,19 +162,21 @@ Claims:
   showing the assistant's changes to the person is `DEL-11-04`'s; the
   containment checks that nothing leaves the machine but the provider
   connection are `DEL-10-01`'s and `DEL-11-02`'s (OBJ-012); the real-window
-  runner and scripted client are `DEL-01-04`'s; the earlier version's recorded
-  results are `DEL-02-01`'s, and the reference packages and expected values
+  runner and its scripted client are `DEL-01-04`'s, the hook through which
+  the runner drives the product's window is carried by `DEL-10-01`, and
+  pointing the scripted client at the real tool endpoint is `DEL-11-01`'s
+  (`Deliverables.csv`, DEL-01-04, DEL-10-01; DL-50); the earlier version's
+  recorded results, and the one comparison that applies PRD/CON-01's test
+  and PRD/CON-02's rule, are `DEL-02-01`'s (DL-50), and the reference packages and expected values
   are `DEL-02-02`'s, `DEL-02-03`'s and `DEL-02-04`'s; removing the earlier
   version's code at P-28a's and P-28b's locations once nothing new depends on
   it is `DEL-01-06`'s (sections 11, 14 to 16; `Deliverables.csv`;
   `EarlierVersionAccount.csv`).
-- **CLM-006** — Reserved to the owner: any tolerance or threshold, including
-  those for the reference sets' criteria and for PRD/CON-01's comparison,
-  which are to be set to engineering practice on a proposal Agent 0 owes the
-  owner; until the owner decides, every reference criterion stays as its
-  reference set states it and PRD/CON-01's test stays as `docs/PRD.md` has it
-  (decomposition section 19). Also the owner's: changes to `docs/PRD.md` and
-  to the decomposition, and accepting a risk (`AGENTS.md`, "The owner's").
+- **CLM-006** — Reserved to the owner: changes to `docs/PRD.md` and to the
+  decomposition, and accepting a risk (`AGENTS.md`, "The owner's"). The
+  owner decided agreement with expected values in pull request 740, written
+  as one rule in PRD/CON-02, and kept PRD/CON-01's test unchanged
+  (decomposition section 19, "Tolerances"; DL-50).
 
 Not allocated by the decomposition:
 
@@ -201,26 +212,9 @@ Not allocated by the decomposition:
   Agent 0. Nothing in this scope waits on it: REQ-009 and AC-011 hold
   whichever piece moves the writer, and the backup is added to it in MOD-14
   by this piece (REQ-005).
-- **TBD-003** — No piece of work is given the act of checking that undo and
-  redo work on the change history after it is recovered (DEL-05-03/REQ-006,
-  DEL-05-03/AC-006). `DEL-05-03`'s scope records it as open
-  (DEL-05-03/TBD-003): the check that would show it is this piece's (section
-  16), and DEL-05-03 is in phase 2. This scope does not take the act and gives
-  it to no other piece. It is settled when the decomposition, and section 15
-  of `execution/PRODUCT_STRUCTURE.md`, give it to one; a pull request then
-  reconciles this scope and removes this entry. The owner decides, through
-  Agent 0. None of this scope's criteria waits on it; the recovered history
-  itself is held by REQ-002 and AC-002.
 
 Not settled by the sources, and stated here as such:
 
-- How recent the recovered work must be: every change applied before the
-  crash, or the work as of the last time SWBPIPE held it for recovery.
-  Meanwhile the pull request states the bound, in time or in number of
-  changes, within which SWBPIPE, running on its own, holds a change for
-  recovery, and VER-001 waits that bound and no more, which both readings
-  require; that the last change before the crash comes back is AC-016, which
-  only the first reading requires and which is not passed meanwhile.
 - Whether recovery is offered to the person after a crash, for the person
   to accept, or made automatically when SWBPIPE starts again. Every check
   here holds either way: where recovery is offered, it accepts the offer as
@@ -240,25 +234,38 @@ Not settled by the sources, and stated here as such:
   settled (REQ-005).
 - Whether writing over SWBPIPE's own recovery data keeps a backup of it.
 - What the window shows of backups.
+- Whether this piece must also show its step file failing when the outcome
+  it observes is made false, which the real-window runner asks of a step
+  before a requirement leaves its report (`Deliverables.csv`, DEL-01-04);
+  the sources do not say whether each piece that adds a step does this.
 
 ## Completion and Reliance Basis — Epistemology
 
 - **REQ-001** — After a crash, SWBPIPE recovers unsaved work: the open model,
   in every record and every field. This holds for a project saved before and
-  changed since, and for a model never saved. How recent the recovered work
-  must be is not settled (ontology): every change held for recovery comes
-  back, and whether the last change before the crash must come back too
-  (AC-016) waits on that point. Whether recovery is offered or made on start
-  is not settled either (ontology). Source: PRD/REQ-081 ("Work is not lost:
-  SWBPIPE recovers unsaved work after a crash"); SOW-166;
-  `Deliverables.csv`, DEL-06-02; section 16, DEL-06-02's row.
+  changed since, and for a model never saved. After SWBPIPE's process is
+  killed, every change reported applied comes back, the last one included.
+  Agent 0 settled this reading, because "PRD 'Work is not lost' gives no
+  interval, so the reading that loses nothing is the one its words carry,
+  and the change history already records each change as applied" (a matter
+  of precision settled by HELP_HUMAN, which "may settle a matter of
+  precision or detail that cannot otherwise be resolved, by a practical
+  resolution within normative engineering practice, recording the resolution
+  and its reason in the governing scope": `AGENTS.md`, "The owner's"). A
+  power failure or a failure of the machine is not examined: that is a limit
+  of the checks, not of the requirement. Whether recovery is offered or made
+  on start is not settled (ontology). Source: PRD/REQ-081 ("Work is not
+  lost: SWBPIPE recovers unsaved work after a crash"); SOW-166;
+  `Deliverables.csv`, DEL-06-02; section 16, DEL-06-02's row; Agent 0's
+  settlement, above.
 - **REQ-002** — The change history is recovered with the unsaved work, the
   assistant's changes included, and its position, with any change undone and
   waiting to be redone: each change with its author, its request and
   the origin of its values as IF-08 records them, the request groups of
-  IF-09, and the mark on each value the assistant entered, wherever those are
-  held (where the origin and the mark are held is undecided in the scope of
-  DEL-05-03, undo and redo for every change). Source: P-28a ("Recovery also
+  IF-09, and the mark on each value the assistant entered. The origin and
+  the mark are held with the value in the model's records and saved with
+  the model, and the change history also records each change's origin
+  (section 15, MOD-02's treatment; IF-02; DL-49 (B)). Source: P-28a ("Recovery also
   keeps the change history and who made each change"); PRD/REQ-076 (unsaved work held for crash recovery
   includes the assistant's); PRD/REQ-071; SOW-155; `Deliverables.csv`,
   DEL-06-02; section 16, DEL-06-02's row; IF-08 and IF-09 (section 14).
@@ -306,12 +313,17 @@ Not settled by the sources, and stated here as such:
   folder and acts on files stay with the person. The person can recover
   unsaved work in the real window, through what this piece adds to the
   window through IF-28, and this piece adds its own step file to the
-  real-window runner. Source: PRD/REQ-076 ("Acts on files stay with the
+  real-window runner, naming the requirements it shows: PRD/REQ-081, and
+  PRD/REQ-076, for which the step's unsaved work includes a change the
+  assistant made and the project file does not hold it until the person
+  saves. Source: PRD/REQ-076 ("Acts on files stay with the
   person: opening, importing, saving, exporting, printing and deleting a file
   of any kind"); IF-29 ("file acts declared for the person only"); section 4
   (the assistant is refused the acts on files PRD/REQ-076 keeps with the person);
   section 15 (MOD-19 adds through IF-29; MOD-25 adds through IF-28; "The
-  real-window runner: each capability adds its own step file"); `docs/PRD.md`
+  real-window runner: each capability adds its own step file");
+  `Deliverables.csv`, DEL-01-04 ("Each later capability adds its own step
+  file, which names the requirements it shows"); `docs/PRD.md`
   §7 ("Each requirement is shown by using the product, in the real
   application window, on a model built for the purpose").
 - **REQ-008** — What is macOS-only in making backups, any file-cloning call
@@ -337,51 +349,63 @@ Not settled by the sources, and stated here as such:
   the piece that records the earlier version's results, records for the
   bound set (the groups G1 to G3 of decomposition section 11), by PRD/CON-01's
   test as `docs/PRD.md` states it. Combinations are not part of that test.
-  No recorded result is released. The tolerances for the reference sets'
-  criteria and for PRD/CON-01's comparison are to be set to engineering
-  practice on a proposal Agent 0 owes the owner; until the owner decides,
-  every reference criterion stays as its reference set states it and
-  PRD/CON-01's test stays as `docs/PRD.md` has it (CLM-006). Source:
-  PRD/CON-01; decomposition section 15 ("CON-01 travels with consequence";
-  "What CON-01 releases"); section 19.
+  No recorded result is released. Source: PRD/CON-01; decomposition section
+  15 ("CON-01 travels with consequence"; "What CON-01 releases").
 - **REQ-011** — The comparison with independent expected values stands
   beside PRD/CON-01's test and is not replaced by it. Every carried and new
   reference package and benchmark model whose results can reach the project
   store, and which is solvable through the product at this piece's base
   commit, meets its independent expected values after passing through the
-  same path, each by its own criterion as its reference set states it and
-  each solved by its own accepted entry point. The set is fixed at the base
+  same path, each solved by its own accepted entry point. A solved result is
+  held to PRD/CON-02's rule, through DEL-02-01's comparison, in place of any
+  tolerance its reference states; what PRD/CON-02 keeps stands: a quantity
+  formed without a solve, and the forming of a combination from given
+  results, keep the criterion their reference states and take the rule
+  where it states none; where along a member a stress is greatest keeps its
+  reference's own criterion; and a reference that, as carried, says it
+  asserts no accuracy is not held to the rule. The set is fixed at the base
   commit, before the change, so that a model the change breaks cannot be
   listed as not yet solvable. Expected values that arrive after this piece
   lands are not a condition of it. Source: PRD/CON-01 ("The comparison with
   independent expected values (CON-02) stands beside this test"); PRD/CON-02;
-  decomposition section 15 ("together with the carried and new expected
-  values"; reference data).
+  decomposition section 3 (reference packages, benchmark models); section 15
+  ("together with the carried and new expected values"; reference data);
+  DL-50.
 - **REQ-012** — DEL-06-02 shall perform no act owned by another deliverable,
   and shall perform no act owned by another package: the acts named in
   CLM-005 belong to `DEL-05-02`, `DEL-05-03`, `DEL-06-04`, `DEL-06-01`,
   `DEL-10-01`, `DEL-10-06`, `DEL-09-01`, `DEL-11-01`, `DEL-11-04`,
   `DEL-11-02`, `DEL-01-04`, `DEL-02-01`, `DEL-02-02`, `DEL-02-03`,
   `DEL-02-04` and `DEL-01-06`; each is cited to its owner in CLM-005. The
-  acts given to no piece (TBD-001, TBD-003) it neither takes nor gives to
+  acts given to no piece (TBD-001) it neither takes nor gives to
   another. Source: decomposition section 15, Allocation; `Deliverables.csv`;
   `EarlierVersionAccount.csv`.
+- **REQ-013** — The change history is kept through crash recovery so that
+  it works as before: on the recovered history, undo and redo, of one change
+  or of one request's changes together, give the models they would have
+  given on the history just before the crash. Source: section 14, IF-09
+  (kind "in-process; kept through crash recovery (DEL-06-02)"; what must
+  hold, "Every change can be undone, whoever made it; one request's changes
+  undo together"); `EarlierVersionAccount.csv`, P-25c ("kept through crash
+  recovery (DEL-06-02, P-28a)"); DL-49 (6) ("surviving recovery is crash
+  recovery's work (P-28a)"); PRD/REQ-007; PRD/REQ-071; PRD/REQ-081.
 
 - **AC-001** — On two test models, one a project saved and then changed and one never saved, between them holding a record of every record kind of DEL-05-01's definition with every field of it filled and a value of each origin DEL-05-02/REQ-005 lists (a library value with its file and version among them), each holding unsaved changes made by the person and by the assistant for two different requests and one change undone, after a simulated crash, a restart and, where SWBPIPE offers the recovered work, the person's acceptance, the recovered model's records equal, in full and field by field, the records of the open model just before the crash. Verified by VER-001 and VER-011.
 - **AC-002** — On the same two models, the recovered change history equals the change history just before the crash: the same changes in the same order, the same position in it with the undone change still waiting to be redone, each change with the same author, request and origin of its values, the same request groups, and the same marks on values the assistant entered. Verified by VER-001 and VER-011.
 - **AC-003** — While unsaved work is held for recovery, after the crash and after recovery, the project file is byte for byte as at its last save and, read by its own reader together with whatever lies beside it in its folder, holds the model as saved; with the recovery data in SWBPIPE's own folder removed, SWBPIPE neither offers nor restores any of the unsaved work; after recovery and the person's save, the reopened file holds the recovered model. Verified by VER-002.
 - **AC-004** — Unsaved work is held for recovery, and recovered, by the native side with no window running, and no code of the window supplies a model for recovery; no recovery data or backup is written outside SWBPIPE's own folder or into the project file, or sent over any connection. Verified by VER-001 and VER-007.
 - **AC-005** — Writing a project file over an existing file three times in succession, starting from a file SWBPIPE did not write, with SWBPIPE's settings as installed, and once more over a file on a volume other than the one holding SWBPIPE's own folder, keeps at each overwrite a backup equal, byte for byte, to the file that overwrite replaced; each backup is a file of its own in SWBPIPE's own folder; and the project file written each time reopens to the model saved. Verified by VER-003 and VER-011.
-- **AC-006** — In the real window, after a simulated crash and a restart, the person recovers the unsaved work, accepting it where it is offered, and the window shows a value entered before the crash, with its label, equal to that value; writing the project over its file from the window then keeps a backup equal to the file replaced. Verified by VER-005.
+- **AC-006** — In the real window, after a simulated crash and a restart, the person recovers the unsaved work, which includes a change the assistant made, accepting it where it is offered; the window shows the value the person entered and the value the assistant changed before the crash, each with its label, equal to them; the project file holds the assistant's change only once the person saves; and writing the project over its file from the window then keeps a backup equal to the file replaced. Verified by VER-005.
 - **AC-007** — For each kind of file REQ-006 lists as written by SWBPIPE, writing it over an existing file keeps a backup equal to the file replaced. Verified by VER-012.
 - **AC-008** — Each capability this piece adds to the list that opens or deletes recovery data or a backup is declared for the person only, and called by the scripted client as the assistant it is refused and leaves recovery data and backups unchanged. Verified by VER-004.
 - **AC-009** — No file of the new structure outside MOD-14's location calls a file-cloning call or any other macOS-only call used for backups, and MOD-14's entries expose nothing specific to macOS. Verified by VER-006.
 - **AC-010** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project, written over an existing project file and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results; and every result that the recovered work, read through the result reader after the case is solved since the last save, a simulated crash and recovery, yields meets the same test. No recorded result is released. Verified by VER-009 and VER-011.
 - **AC-011** — Every file that the locations of P-28a and P-28b held at `a47e75ffc9`, a folder taken file by file, is reached by the history of a path in the locations this piece lands in (`product/crates/project-store/`, `product/app/`, `product/window/shell/`), whether that path remains or was later removed, and no file so moved and removed has its work written afresh in its place. Verified by VER-008.
-- **AC-012** — Every reference package and benchmark model of REQ-011's set, fixed at the base commit, solved, recorded in a project, written over an existing project file and read from the reopened file, meets its expected values by its own criterion as its reference set states it. Verified by VER-010.
+- **AC-012** — Every reference package and benchmark model of REQ-011's set, fixed at the base commit, solved, recorded in a project, written over an existing project file and read from the reopened file, meets its expected values by PRD/CON-02's rule through DEL-02-01's comparison, or, for what PRD/CON-02 keeps, by the criterion its reference states. Verified by VER-010.
 - **AC-015** — When the backup cannot be made, a project file written over an existing file leaves that file byte for byte as it was. Verified by VER-015.
 - **AC-016** — When SWBPIPE is killed straight after the last change is applied, with no wait, every change applied before the crash, the last one included, comes back with the recovered work. Verified by VER-016.
-- **AC-013** — The work contains none of the acts CLM-005 gives to other pieces of work, and takes none of the acts TBD-001 and TBD-003 leave unallocated. Verified by VER-013.
+- **AC-017** — On the recovered history of AC-002, each change undone in turn from the last, the undone change redone, and each request's changes undone together give the models the check recorded before the crash: the model as it stood before each change undone, after the change redone, and before the request's first change. Verified by VER-017.
+- **AC-013** — The work contains none of the acts CLM-005 gives to other pieces of work, and takes none of the acts TBD-001 leaves unallocated. Verified by VER-013.
 
 ## Production and Verification Method — Praxeology
 
@@ -402,21 +426,22 @@ Choices that define the product:
   the decisive comparison, at the reviewed head. The recovery and backup
   tests are cheap and run on every change that bears on them (section 16).
 
-- **VER-001** — Executable check (observes the recovered model's records and change history against those captured just before the crash, natively with no window process): the test models are a saved-then-changed project and a never-saved model, between them holding a record of every record kind enumerated from DEL-05-01's definition with every field that definition gives the kind filled, and a value of each origin enumerated from DEL-05-02/REQ-005's list, a library value with its file and version among them, with unsaved changes by the person and by the assistant for two requests and one change undone, and the check fails, naming it, for a kind with no record, a field left unfilled, or an origin with no value; after the last change the check makes no call into the store or the recovery code and waits only the bound the pull request states, then kills SWBPIPE's processes with no orderly close, starts SWBPIPE again, accepts any offer of the recovered work as the person, and compares in full, field by field, the records, the changes, the history's position and the change waiting to be redone, the authors, requests, origins, request groups and marks.
+- **VER-001** — Executable check (observes the recovered model's records and change history against those captured just before the crash, natively with no window process): the test models are a saved-then-changed project and a never-saved model, between them holding a record of every record kind enumerated from DEL-05-01's definition with every field that definition gives the kind filled, and a value of each origin enumerated from DEL-05-02/REQ-005's list, a library value with its file and version among them, with unsaved changes by the person and by the assistant for two requests and one change undone, the model recorded after each change, and the check fails, naming it, for a kind with no record, a field left unfilled, or an origin with no value; after the last change the check makes no call into the store or the recovery code and, as soon as that change is reported applied, kills SWBPIPE's processes with no orderly close, starts SWBPIPE again, accepts any offer of the recovered work as the person, and compares in full, field by field, the records with the origin and mark held on each value, the changes, the history's position and the change waiting to be redone, the authors, requests, origins, request groups and marks.
 - **VER-002** — Executable check (observes the project file's bytes, its content as its own reader reads it with whatever lies beside it, and where the recovered work comes from): while work is held, after the crash and after recovery, the project file's bytes are compared with those after its last save and a copy of its whole folder as it then stands is opened by the project file's reader and its model compared with the model saved; SWBPIPE started after the crash with the recovery data in its own folder removed must neither offer nor restore any of the unsaved work; after recovery the person saves and the reopened file's model is compared with the recovered one.
 - **VER-003** — Executable check (observes each backup's bytes against the file each overwrite replaced): with SWBPIPE's settings as installed and none changed, a project file is written over a file of bytes SWBPIPE did not write, then over its own earlier saves twice more with three different models, then over a file on a second volume, other than the one holding SWBPIPE's own folder, each backup compared byte for byte with the file it should hold and its folder checked, and each written project file reopened and its model compared with the model saved.
 - **VER-004** — Executable check (observes the capability list's declarations and the scripted client's calls): the capabilities this piece adds are read from the list itself, each that opens or deletes recovery data or a backup must be declared for the person only, and each is called by the scripted client as the assistant, which must be refused with recovery data and backups unchanged.
-- **VER-005** — Executable check (observes, in the real window through DEL-01-04's runner and this piece's step file in `product/checks/real-window/steps/DEL-06-02/`, the value shown with its label after recovery and the backup's bytes after a save over the file): the step enters a value, crashes and restarts SWBPIPE, accepts any offer of the recovered work as the person, reads the shown value and label against the value entered, then saves over the project file and compares the backup with the file replaced.
+- **VER-005** — Executable check (observes, in the real window through DEL-01-04's runner and this piece's step file in `product/checks/real-window/steps/DEL-06-02/`, which names PRD/REQ-081 and PRD/REQ-076, the values shown with their labels after recovery, the project file before the person's save, and the backup's bytes after a save over the file): the step enters a value as the person and has the scripted client, as the assistant, change another, crashes and restarts SWBPIPE, accepts any offer of the recovered work as the person, reads both shown values and labels against the values entered, finds the assistant's change absent from the project file until the person saves, then saves over the project file and compares the backup with the file replaced.
 - **VER-006** — Executable check (searches every file of the new structure outside `product/crates/project-store/` for any file-cloning call and other macOS-only calls used for backups) and Judgment by the independent reviewer (reads MOD-14's entries for anything specific to macOS).
 - **VER-007** — Judgment by the independent reviewer (reads the recovery and backup code for any write outside SWBPIPE's own folder or into the project file, any connection, and any model supplied by the window for recovery).
 - **VER-008** — Executable check (observes `git log --follow` of every path, kept or since removed, in `product/crates/project-store/`, `product/app/` and `product/window/shell/`) and Judgment by the independent reviewer (reads each path the check reports as moved and later removed, and names any whose work was written afresh in its place rather than adapted): the files are listed with `git ls-tree -r a47e75ffc9` for each location of P-28a and P-28b read from `EarlierVersionAccount.csv`, and the check fails, naming the file, for each one no path's history reaches.
 - **VER-009** — Comparison with a named reference (DEL-02-01's recorded results of the earlier version at `a47e75ffc9`, for the bound set G1 to G3): every recorded case solved in the product, recorded in a project, written over an existing project file and read from the reopened file, and every recorded case solved again after the last save, followed by a simulated crash and recovery, with the recovered work read through the result reader (IF-04) and every result it yields, held to PRD/CON-01's four clauses as `docs/PRD.md` states them; run by the author and again by the reviewer at the reviewed head.
-- **VER-010** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, as each reference set states its criteria): each model of the set fixed at the base commit is solved by its own accepted entry point, recorded in a project, written over an existing project file, read from the reopened file and compared.
+- **VER-010** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, held to PRD/CON-02's rule through DEL-02-01's comparison, and by its reference's own criterion only where PRD/CON-02 keeps that criterion): each model of the set fixed at the base commit is solved by its own accepted entry point, recorded in a project, written over an existing project file, read from the reopened file and compared.
 - **VER-011** — Executable check, run by the independent reviewer at the reviewed head (observes the comparisons of VER-001 and VER-003, and VER-009's comparison, rerun by the reviewer): the reviewer runs the decisive comparisons and reports any difference.
 - **VER-012** — Executable check (observes, for each kind of file REQ-006 lists, the backup's bytes against the file replaced when SWBPIPE writes that kind over an existing file): which piece carries it for the kinds other than the project file and the CAEPIPE model file is TBD-001.
 - **VER-015** — Executable check (observes the bytes at the destination after a write whose backup cannot be made): with SWBPIPE's own folder made unwritable, a project file is written over an existing file of known bytes and the destination is compared byte for byte with those bytes; as a control, the same write with the folder writable again replaces the file and keeps its backup.
-- **VER-016** — Executable check (observes the recovered work after a crash made straight after the last change, with no wait): VER-001's models are changed, SWBPIPE is killed as soon as the last change is reported applied, started again, and the recovered work compared with the open model just before the crash, the last change included; its result is reported, and the criterion is not passed until the ontology's point on how recent the recovered work must be is settled.
-- **VER-013** — Judgment by the independent reviewer (reads the pull request's diff against CLM-005, TBD-001 and TBD-003 and names any act that belongs to another piece of work or is unallocated).
+- **VER-016** — Executable check (observes the recovered work after a crash made straight after the last change, with no wait): VER-001's models are changed, SWBPIPE is killed as soon as the last change is reported applied, started again, and the recovered work compared with the open model just before the crash, the last change included.
+- **VER-017** — Executable check (observes the models undo and redo give on the recovered history against the models VER-001 recorded before the crash): after VER-001's recovery, the check undoes each change in turn from the last, redoes the undone change, and undoes each request's changes together, and compares each model given, field by field, with the model recorded before that change, after it, or before the request's first change.
+- **VER-013** — Judgment by the independent reviewer (reads the pull request's diff against CLM-005 and TBD-001 and names any act that belongs to another piece of work or is unallocated).
 
 ## Governing Values and Decisions — Axiology
 
@@ -435,18 +460,19 @@ Choices that define the product:
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | OBJ-001, OBJ-005 | REQ-001, CLM-002 | AC-001 | VER-001, VER-011 | The model captured just before the crash is the reference, which the criterion fixes. The saved-then-changed project tells recovery from reopening the saved file, which lacks the unsaved changes and fails; the never-saved model tells recovery from one keyed to a saved file; changes by both authors fail an implementation that drops the assistant's. The record kinds, their fields and the origins are enumerated from DEL-05-01's definition and DEL-05-02's list, with every field filled, so a recovery that keeps only the kinds a test model happens to hold, drops a field a test model would have left empty, or keeps origin as a flag for the author, fails, and a kind, field or origin the check has no value for fails by name. The process is killed, not closed, so recovery data written only on an orderly close is absent and fails; the check makes no call into the store and waits only the stated bound, so a product that holds recovery data only when a test or some rare event triggers it fails. Whether recovery is offered or made on start is not settled, and the check holds either way. What happens to a change made inside the bound is AC-016's. |
-| OUT-001 | OBJ-001, OBJ-005 | REQ-002, CLM-002, TBD-003 | AC-002 | VER-001, VER-011 | Two requests let the check tell request groups apart, and a change undone before the crash makes the history's position and the change waiting to be redone part of what is compared: an implementation that restores the model but not the history, drops the redo steps or the position, or loses an author, request, origin, group or the assistant's mark, differs from the captured history and fails. Whether undo and redo then work on the recovered history is not examined here (TBD-003). |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-001, CLM-002 | AC-001 | VER-001, VER-011 | The model captured just before the crash is the reference, which the criterion fixes. The saved-then-changed project tells recovery from reopening the saved file, which lacks the unsaved changes and fails; the never-saved model tells recovery from one keyed to a saved file; changes by both authors fail an implementation that drops the assistant's. The record kinds, their fields and the origins are enumerated from DEL-05-01's definition and DEL-05-02's list, with every field filled, so a recovery that keeps only the kinds a test model happens to hold, drops a field a test model would have left empty, or keeps origin as a flag for the author, fails, and a kind, field or origin the check has no value for fails by name. The process is killed, not closed, so recovery data written only on an orderly close is absent and fails; the check makes no call into the store and kills the process as soon as the last change is reported applied, so a product that holds recovery data only when a test or some rare event triggers it, or only at intervals, fails. Whether recovery is offered or made on start is not settled, and the check holds either way. That the last change comes back is also AC-016's own criterion. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-002, CLM-002 | AC-002 | VER-001, VER-011 | Two requests let the check tell request groups apart, and a change undone before the crash makes the history's position and the change waiting to be redone part of what is compared: an implementation that restores the model but not the history, drops the redo steps or the position, or loses an author, request, origin, group or the assistant's mark, differs from the captured history and fails. That undo and redo then work on the recovered history is AC-017's. |
 | OUT-001 | OBJ-005 | REQ-003 | AC-003 | VER-002 | An implementation that holds unsaved work by writing the person's file changes its bytes and fails; one that holds it in a file beside the project file, such as a database's write-ahead side file, leaves the main file's bytes alone but is read by the project file's reader from the copied folder and fails; one that recovers from anything but SWBPIPE's own folder still offers or restores the work once that folder's recovery data is removed and fails. The save afterwards shows the recovered work reaches the file at the person's save. |
 | OUT-001 | OBJ-001, OBJ-005 | REQ-003, REQ-004 | AC-004 | VER-001, VER-007 | Recovery that depends on the window cannot run with no window process and fails VER-001; whether the window supplies a model, and whether anything is written elsewhere or sent, is the reviewer's reading of the code. That nothing leaves the machine is also shown by DEL-10-01's and DEL-11-02's containment checks. |
 | OUT-002 | OBJ-001 | REQ-005, CLM-003, TBD-002 | AC-005 | VER-003, VER-011 | Three different models make each replaced file distinct: a copy of the file just saved, a backup only of the first file, or a backup made only once a setting is turned on, differs from the file replaced and fails. Starting from bytes SWBPIPE did not write fails a backup limited to files it recognises. The file on a second volume fails a backup that works only on the volume holding SWBPIPE's own folder, such as one made only by cloning, which cannot cross volumes. A backup kept inside the project file is not a file of its own in SWBPIPE's folder and fails; VER-007 reads the code for it as well. How many backups are kept is not settled, so each is checked when it is made. |
-| OUT-003 | OBJ-001 | REQ-001, REQ-005, REQ-007 | AC-006 | VER-005 | The shown value with its label is compared with the value entered; a window that shows the saved file's value, or nothing, fails. |
+| OUT-003 | OBJ-001, OBJ-005 | REQ-001, REQ-003, REQ-005, REQ-007 | AC-006 | VER-005 | The shown values with their labels are compared with the values entered; a window that shows the saved file's value, or nothing, or drops the assistant's change, fails, and so does a product whose project file holds the assistant's change before the person saves. Whether the step must also be shown failing when its outcome is made false is not settled (ontology). |
 | OUT-002 | OBJ-001 | REQ-006, TBD-001 | AC-007 | VER-012 | The population is the files the requirements have SWBPIPE write (REQ-006), not a list of writers that happen to exist. For the project file the criterion is shown by AC-005; for the CAEPIPE model file, by DEL-09-01's work. Library files and SWBPIPE's own recovery data enter only if the points the ontology leaves open are settled so. For the other kinds the criterion cannot be examined until TBD-001 is settled, and it is not passed meanwhile. |
 | OUT-001 | OBJ-005 | REQ-007 | AC-008 | VER-004 | The capabilities are taken from the list, not from a list the check writes; a capability that opens or deletes recovery data or a backup and is served as an assistant tool fails, and so does one the scripted client can call with effect. |
 | OUT-002 | OBJ-001 | REQ-008, CLM-001 | AC-009 | VER-006 | A call outside MOD-14's location fails the search; an entry of MOD-14 that only macOS could serve is the reviewer's reading. |
 | OUT-002 | OBJ-001 | REQ-010, CLM-004, CLM-006 | AC-010 | VER-009, VER-011 | A recorded case that no longer solves, loses a value, ends in another support state, or differs beyond PRD/CON-01's test after passing through the save over an existing file fails. Whether recovered work holds results is not settled (ontology); the check does not take it from the pull request but reads the recovered work through the result reader, so a product that recovers results and says it does not still has every result it yields compared, and a product that recovers none yields none to compare. Requests outside the bound set are held to their expected values by AC-012. |
 | OUT-001 | OBJ-001 | REQ-009, CLM-003 | AC-011 | VER-008 | The check covers every file of the locations of both P-28a (OUT-001) and P-28b (OUT-002), listed from the tree at `a47e75ffc9`, not from what was moved. A fresh rewrite at the new location has no history reaching the old path and fails, naming the file; so does moving one file of a folder and writing the rest afresh. A file moved and then removed, with its work written afresh in its place, passes the history and is named by the reviewer. DEL-01-06's later check relies on this. |
-| OUT-002 | OBJ-001 | REQ-011, CLM-004 | AC-012 | VER-010 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". Benchmarks that call the solver's parts directly never pass through the project store and are outside the set. Each criterion is its reference set's own; no threshold is set here (CLM-006). |
+| OUT-002 | OBJ-001 | REQ-011, CLM-004 | AC-012 | VER-010 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". Benchmarks that call the solver's parts directly never pass through the project store and are outside the set. Each is held to PRD/CON-02's rule (decomposition section 3; DL-50); no threshold is set here. A result changed in passing through the save and reopen beyond the rule fails, and so does a result missing for an expected value of a quantity a requirement asks for. |
 | OUT-002 | OBJ-001 | REQ-005 | AC-015 | VER-015 | A writer that overwrites the destination after its backup has failed leaves different bytes there and fails; the control fails a writer that never overwrites at all. What the person is told is not settled and is not examined. |
-| OUT-001 | OBJ-001, OBJ-005 | REQ-001 | AC-016 | VER-016 | A product that holds recovery data at intervals loses the last change and fails this check; a product that holds each change as it is applied passes. Which of the two PRD/REQ-081 asks for is not settled (ontology), so the criterion is not passed meanwhile, whatever the check shows; if the point is settled for the interval reading, the pull request that reconciles this scope removes the criterion. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-001 | AC-016 | VER-016 | A product that holds recovery data at intervals, or after some delay, loses the last change and fails; a product that holds each change as it is reported applied passes. This is Agent 0's settled reading of PRD/REQ-081 (REQ-001). The check kills SWBPIPE's processes; a power failure or a failure of the machine is not examined, a limit of the check and not of the requirement. |
+| OUT-001 | OBJ-001, OBJ-005 | REQ-013, CLM-002, CLM-003 | AC-017 | VER-017 | The expected models are those the check recorded as the changes were made, which the criterion fixes. A recovery that restores the history as a list of entries undo cannot use, loses what undo needs to take a change back, or loses the request groups so that a request's changes no longer undo together, gives another model and fails; a recovery that keeps the history as IF-09 holds it passes. |
 | OUT-003 | OBJ-001, OBJ-005 | REQ-012, CLM-005 | AC-013 | VER-013 | The owners come from section 15, `Deliverables.csv` and the account. The reviewer's reading establishes the boundary; no test does. |

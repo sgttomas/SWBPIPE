@@ -5,29 +5,53 @@ code_paths:
 needs:
   - from: DEL-03-01
     condition: >-
-      The parts operations and history (MOD-09) depends on, added as build units
-      by DEL-03-01, the kept solver moved: units (MOD-01), model records
-      (MOD-02), the solver kernel (MOD-03) and case solving (MOD-07). This
-      piece's CLM-001 says DEL-03-01 first adds them; the operation engine this
-      piece moves builds against them.
+      The parts operations and history (MOD-09) depends on, each a build unit
+      at its location, marked built, by DEL-03-01, the kept solver moved:
+      units (MOD-01), model records (MOD-02), the solver kernel (MOD-03) and
+      case solving (MOD-07) (DEL-03-01: OUT-001, AC-002). This piece's CLM-001
+      says DEL-03-01 first adds them; the operation engine this piece moves
+      builds against them (REQ-010, AC-009).
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, in which identities never change through
-      edits, saving and exchange. This piece's REQ-007 takes that from IF-02:
-      it shows that an edit by each operation on the list leaves the identity
-      of what it edits unchanged.
+      IF-02, the model's records, in which every record has an identity,
+      unique within its model, that a change to any other field leaves
+      unchanged (DEL-05-01: AC-004). This piece's REQ-007 takes that from
+      IF-02: it shows that an edit by each operation on the list leaves the
+      identity of what it edits unchanged (AC-007, VER-007).
   - from: DEL-05-01
     condition: >-
       The kept attribute in IF-02, the model's records: held with its line,
-      component or support exactly as the file wrote it, and marked kept and
-      unchangeable in the definition. This piece's CLM-003 gives the field to
-      DEL-05-01; its operations refuse a change to the attribute, shown on test
-      records that carry one, with no importer.
+      component or support exactly as the file wrote it, written and read
+      back byte for byte, and marked kept and unchangeable in the definition
+      and in each generated projection (DEL-05-01: REQ-013, AC-016). This
+      piece's operations refuse a change to the attribute, shown on test
+      records that carry one, with no importer (REQ-013, AC-013, VER-013).
+  - from: DEL-05-01
+    condition: >-
+      The records' validator, the one validator of what a valid model is,
+      moved into the model records (MOD-02) with its tests, which refuses a
+      change's result it finds malformed when given that result and accepts
+      a model holding every record kind with every field filled (DEL-05-01:
+      REQ-016, AC-020). Every operation on the list, alone and in a batch,
+      calls it, and a change whose result it finds malformed is refused with
+      the model as it was (this piece's REQ-014, AC-014, VER-014).
+  - from: DEL-05-01
+    condition: >-
+      The fields of IF-02, the model's records, holding each entered value's
+      origin and the assistant's mark with the value and saved with the
+      model, and on the person's confirmation no mark, the origin as it was
+      and the confirmation recorded beside it (DEL-05-01: REQ-015, AC-019).
+      This piece's operations write the origin each change actually gives a
+      value, and the mark, into those fields, and the person's confirm
+      removes the mark and keeps the origin (REQ-005, REQ-006, AC-005,
+      AC-006, VER-005, VER-006).
   - from: DEL-01-03
     condition: >-
-      The build-order check, which honours a recorded departure until its
-      removal. Operations (MOD-09) build with library apply and the test that
-      uses library import present only as the recorded departures D-7 and D-9,
-      and this piece shows the check failing once D-9 is removed from the
-      record while the test's dependency stays. D-7 adds no dependency for the
-      check to see (this scope's TBD-001).
+      The build-order check, which fails a departure record removed while a
+      path it names still exists and a live record whose paths are gone
+      (DEL-01-03: REQ-009, AC-010), reading the departures from section 13 of
+      `execution/PRODUCT_STRUCTURE.md` (DEL-01-03: AC-007). This piece makes
+      D-7's record naming library apply's paths in the change that moves the
+      operations, and shows the check passing with it, failing with the
+      record removed and the paths left, and failing with a named path
+      removed and the record left (REQ-015, AC-015, VER-015).

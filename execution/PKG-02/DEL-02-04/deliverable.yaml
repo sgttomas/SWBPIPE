@@ -3,32 +3,37 @@ name: 'New expected values: loads, stresses and combinations'
 code_paths:
   - product/reference/**
 needs:
+  - from: doc:docs/PRD.md#CON-02
+    condition: >-
+      PRD/CON-02 as `docs/PRD.md` states it: that expected values are
+      produced without product code; the rule by which a solved result agrees
+      with its expected value, in full, in place of any tolerance a reference
+      states; what it keeps (the criterion for the place along a member where
+      a stress is greatest; the criterion of a quantity formed without a
+      solve and of forming a combination from given results, each taking the
+      rule where its reference states none); and its sentence on a reference
+      showing a physical effect. This piece's physical effects are shown by
+      that sentence's measure, its arithmetic cases differ by more than the
+      error allowed, and a set states a criterion of its own only where the
+      rule keeps one (this scope's CLM-006, CLM-007; REQ-002 to REQ-005,
+      REQ-011, REQ-016; AC-002 to AC-005, AC-011, AC-016; VER-005, VER-006).
   - from: DEL-01-05
     condition: >-
       The repository scans, run on every change in `harness`, refusing a
       change that adds protected standards content (DEL-01-05: REQ-001,
       REQ-003, AC-001, AC-003). This piece's reference sets pass them, run on
       the change, beside the reviewer's reading that every value is invented
-      (AC-010, VER-008).
+      (this scope's AC-010, VER-008).
   - from: DEL-01-02
     condition: >-
-      The change check's selection of the tests a change bears on
-      (DEL-01-02): a change to the reference data under
-      `product/reference/` runs every test whose outcome it can alter,
-      among them each set's check that its generator reproduces its values (this piece's AC-009 and AC-013), and a change the selection holds no kind for runs
-      every test or fails (its CLM-003, AC-003 and AC-004). It does not
-      stop this piece starting; this piece's own checks exist as tests
-      from when it lands, and the selection is what runs them on each
-      later change.
-    gating: false
-  - from: unknown
-    condition: >-
-      First running, against the rebuilt solver, the expected sums of
-      support loads and of applied loads this piece gives (subject (g)).
-      The accepted decomposition gives this act to no piece of work (this
-      scope's TBD-003): showing the sums is DEL-07-02's, whose check names
-      no expected values. The owner decides, through Agent 0. Until it is
-      settled this piece's AC-015, that the values land before the
-      mechanics they check, cannot be examined for the sums and is not
-      passed for them.
+      The change check's selection of the tests a change bears on: a change
+      to the reference data under `product/reference/` runs every test whose
+      outcome it can alter, among them the changed set's own check that its
+      generator reproduces its values, and a change the selection holds no
+      kind for runs every test or fails (DEL-01-02: CLM-003; REQ-003,
+      AC-003; REQ-004, AC-004). Each set's check that its generator
+      reproduces its values (this scope's AC-009 and AC-013) is a test a
+      change to the set bears on. It does not stop this piece starting; this
+      piece's own checks exist as tests from when it lands, and the selection
+      is what runs them on each later change.
     gating: false
