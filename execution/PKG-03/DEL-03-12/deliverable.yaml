@@ -43,10 +43,15 @@ needs:
       `core/product_physics/src/certified_loads.rs` (account row X-01),
       unchanged and with its history reaching that path at `a47e75ffc9`:
       DEL-03-01's CLM-002 keeps the file with case solving, of which it is a
-      module, and its AC-001 moves every file with its history. This piece
-      moves the pushes from there into the loads part with their history and
-      makes them plain (REQ-006, AC-010, VER-004), and its history check of
-      that file (REQ-012, AC-012, VER-010) reads the history the move gives.
+      module, and its AC-001 moves every file with its history; and the
+      departure that covers the pushes in case solving recorded by DEL-03-01,
+      naming DEL-03-12 as the piece of work that removes it (DEL-03-01:
+      REQ-008, AC-010, CLM-005). This piece moves the pushes from there into
+      the loads part with their history and makes them plain, and at that
+      change requires that departure gone from the record and DEL-01-03's
+      build-order check passing (REQ-006, AC-010, VER-004); its history check
+      of that file (REQ-012, AC-012, VER-010) reads the history the move
+      gives.
   - from: DEL-03-01
     condition: >-
       The kept solver moved unchanged, with its history: every file of the
@@ -97,7 +102,9 @@ needs:
       solved result that bears on a requirement is compared by PRD/CON-02's
       rule, or by the reference's own criterion where PRD/CON-02 keeps it: a
       value met at the base and missed at a head fails, and one missed at both
-      is reported by name as an inherited miss (REQ-010, AC-007, VER-003). An
+      is reported by name as an inherited miss; one that first solves at a
+      head is held from then on as one solvable at the base is (REQ-010,
+      AC-007, VER-003). An
       expected value that a model be refused, or that a mode give a value,
       where the PRD or an accepted decision removes that refusal or mode (a
       certifying gate, PRD/CON-03; the point-load refusal, account row P-02a

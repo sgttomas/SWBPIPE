@@ -71,10 +71,13 @@ needs:
       function, by code, and refuses nothing the solve admits (section 14,
       IF-06; DEL-03-01: REQ-012, AC-014). This piece moves the translation of
       load findings into case solving, and its REQ-014, AC-017 and VER-016 hold
-      the check run alone to that through the move: on a model with a case
-      whose load the load records refuse, it gives the same refusals as the
-      solve, by code and by the case and item each names, and on every recorded
-      case of the bound set it refuses nothing.
+      the check run alone to that through the move: for each refusing
+      condition of the moved load-generation stage that a model can raise (as
+      REQ-014 lists them from the code at `a47e75ffc9`), on a model raising it
+      in one case alone, it gives the same refusals as the solve, by code and
+      by the case and item each names, and the same model with that condition
+      corrected is refused by neither; on every recorded case of the bound set
+      it refuses nothing.
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration
@@ -115,10 +118,12 @@ needs:
     gating: false
     condition: >-
       In the record, for every kind of support whose declared own axes differ
-      from the model's, a recorded model holding that kind with a support of
-      that kind whose own axes differ from the model's by a rotation that is
-      not its own transpose (this scope's AC-007 and VER-007, which search the
-      whole record for one). DEL-02-01 records what the earlier version's tests
+      from the model's, a recorded model holding that kind with a witness
+      support of that kind, whose recorded model-axes loads, carried into the
+      declared axes by the rotation and by its transpose, differ by more than
+      PRD/CON-01's test allows, so that a support left in model axes or
+      rotated by the transpose fails (this scope's AC-007 and VER-007, which
+      search the whole record for one). DEL-02-01 records what the earlier version's tests
       captured, and its scope does not require the record to hold such a model
       for each kind. It does not stop this piece starting; for a kind the
       record holds in no such model, AC-007's support part is not examinable
@@ -128,15 +133,16 @@ needs:
     condition: >-
       In the record, members' end forces and moments in both sets of axes, the
       model's and the member's, each identified by its axes (DEL-02-01:
-      REQ-005, which records each force and moment the earlier version gave
-      with its axes), and at least one recorded member whose recorded
-      model-axes and member-axes values differ in every component, so that a
-      swapped label, a transposed rotation or an unrotated value fails (this
-      scope's AC-007 and VER-007). DEL-02-01's scope records what the earlier
-      version gave and does not require it to have given both sets, or such a
-      member. It does not stop this piece starting; if the record holds no such
-      member, AC-007's member part is reported not examinable and is not
-      passed, and a value of a set the record does not hold is not compared.
+      REQ-005), and at least one recorded member whose recorded member-axes
+      values differ, by more than PRD/CON-01's test allows, both from its
+      recorded model-axes values and from those model-axes values carried into
+      member axes by the transpose of the member's rotation in place of the
+      rotation, so that an unrotated value, a swapped label and a transposed
+      rotation each fail (this scope's AC-007 and VER-007). DEL-02-01's scope
+      records what the earlier version gave and does not require such a
+      member. It does not stop this piece starting; if the record holds no
+      such member, AC-007's member part is reported not examinable and is not
+      passed.
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -171,7 +177,8 @@ needs:
       the case solved; a failure with it not solved). The expectations of a
       placeholder kind that this scope's REQ-010 names are not held, P-05a
       taking the placeholder kinds out: the benchmark's readings of
-      `TolerancePolicyTbd` (`src/lib.rs:534-542`, `:2867`, `:4816`, `:4904`)
+      `TolerancePolicyTbd` (`src/lib.rs:534-542`, `:2867`, `:4816`, `:4904`,
+      `:5292`)
       and the hand calculation's "Expected diagnostic | TOLERANCE_POLICY_TBD"
       (`:43`); the pull request lists them for the owner, and every other
       expected value is held.

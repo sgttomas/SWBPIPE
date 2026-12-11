@@ -67,8 +67,9 @@ needs:
       value met at the base commit and missed after fails, and one missed at
       both is reported by name as an inherited miss, unmet and not counted as
       this piece's regression (AC-004, VER-002); the expectations of a refusal
-      this scope's CLM-008 does not hold are listed for the owner, and every
-      other entry is held. This piece judges them by PRD/CON-02's rule;
+      this scope's CLM-008 does not hold are listed for the owner, the one it
+      leaves open waits on TBD-003, and every other entry is held. This piece
+      judges them by PRD/CON-02's rule;
       DEL-02-02's AC-007 compares "by its criterion, as its reference set
       states it", and does not yet promise PRD/CON-02's rule.
   - from: DEL-02-02
@@ -103,19 +104,32 @@ needs:
       unchanged from `a47e75ffc9` (DEL-02-02: AC-001, AC-003):
       `skew_restraints`' `negatives` (fourteen codes) and
       `rt_g5_s2_conditions`' `refused_*` rows of its `temperature_differences`.
-      This piece's REQ-015, AC-013 and VER-013 solve each input of an
-      expectation this scope's CLM-008 holds (`SUPPORT_DIRECTION_INVALID`,
+      This piece's REQ-015, AC-013 and VER-013 solve, at the base commit and
+      after the change, each case the package names as the input of such an
+      expectation, and give each entry the one standing this scope's CLM-008
+      gives it. Held, the input not solved and refused by its code, or by a
+      refusal CLM-008 does not hold that the same input meets first and a
+      later piece lifts, named: `SUPPORT_DIRECTION_INVALID`,
       `SUPPORT_DIRECTION_ZERO`, `SUPPORT_DIRECTION_NODE_UNCONNECTED`,
-      `OPERATING_CONDITION_QUANTITY_INVALID`) and require it refused by its
-      code; those CLM-008 does not hold, their refusal removed by the PRD
-      (`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`,
+      `SUPPORT_DIRECTION_ROTATIONAL_UNSUPPORTED`,
+      `SUPPORT_CONSTRAINT_REDUNDANT` (its cases `K2_parallel`,
+      `K2_antiparallel_scaled`, `K2_axis_plus_two_stops_redundant`,
+      `P_K2_parallel`, `R4_redundant_axes` and `P_R4_redundant`),
+      `SUPPORT_SKEW_REACTION_RANGE_UNSUPPORTED` and
+      `OPERATING_CONDITION_QUANTITY_INVALID`. Not held, their refusal removed
+      by the PRD, listed for the owner with the clause that removes each and
+      their outcome: `SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`,
       `SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`,
-      `SUPPORT_DIRECTION_RECORD_UNSUPPORTED` for an anchor, a guide or a
-      nonlinear member, `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
+      `SUPPORT_DIRECTION_RECORD_UNSUPPORTED` in every input it names,
+      `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
       `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED`,
-      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED`), are listed for the
-      owner with the clause that removes each; those it lists as open wait on
-      TBD-003.
+      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED`,
+      `SUPPORT_DIRECTION_RANGE_UNSUPPORTED` and
+      `OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED`. Open for the owner,
+      its outcome reported at both commits and not passed while TBD-003
+      stands: `SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`. An
+      expectation for which the package names no case is reported as having
+      none.
   - from: DEL-10-09
     gating: false
     when: Where DEL-10-09's comparison of the condition preview exists at this piece's base commit.
@@ -172,14 +186,21 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      A decision whether the PRD removes the refusals this scope's CLM-008
-      lists as open: an inclined direction on an inferred family or on a record
-      restraining two degrees of freedom, an inclined rotational restraint, a
-      direction outside the range the earlier version's arithmetic took, a
-      redundant constraint, a reaction or a formation leaving the range of the
-      number type, and a temperature outside the range its resolution took.
-      PRD/REQ-020, PRD/REQ-012 and PRD/CON-09 bear on them and do not say, and
-      no accepted decision does (this scope's TBD-003); the owner decides,
-      through Agent 0, and the decision is recorded in the decomposition or the
-      PRD. It does not stop this piece starting. It stops AC-013's part on
-      those expectations and VER-013's, which are not passed meanwhile.
+      Two matters of this scope's TBD-003. (i) A decision whether PRD/REQ-020
+      with PRD/CON-09 removes the refusal of a model with an inclined support
+      whose ordinary formation leaves the number type
+      (`SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`), the one entry
+      CLM-008 leaves open; no accepted decision says, and the owner decides,
+      through Agent 0. (ii) Which piece of work lifts two refusals CLM-008
+      does not hold: a direction with a component outside the earlier
+      version's scaled range (`SUPPORT_DIRECTION_RANGE_UNSUPPORTED`) and a
+      temperature outside its resolution's range
+      (`OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED`); the accepted
+      decomposition gives neither act to a piece of work, and this piece does
+      not take them. Each is settled when the PRD or a follow-up to the
+      decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md` for
+      (ii), say so. It does not stop this piece starting. It stops AC-013's
+      part on (i), which is not passed meanwhile, VER-013 reporting whether
+      that refusal is still made at the base commit and after the change; no
+      criterion of this piece waits on (ii), whose two entries VER-013 lists
+      as not held with their outcome.

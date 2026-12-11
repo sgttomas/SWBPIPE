@@ -123,25 +123,32 @@ needs:
       stiffness, and the same model in an unmarked case; each case with
       whether each snubber acted and the expected end states; on `main`
       before this piece's change (DEL-02-03: REQ-004, REQ-006 (c), REQ-007,
-      AC-005, AC-008, AC-009). This piece compares by PRD/CON-02's rule and
-      solves the marked case three wrong ways as controls (REQ-007, AC-002,
-      AC-012, VER-002). DEL-02-03's criteria still say each package is met by
-      its own stated criterion, not yet by PRD/CON-02's rule.
+      AC-005, AC-008, AC-009). This piece solves every case of the package,
+      marked and unmarked, and compares it by PRD/CON-02's rule, the final
+      states of the supports that can change state a combination the
+      reference admits, and the independent reviewer reads in the package's
+      derivation or generator, not in a run of the product, which physical
+      effects of the marked case it shows (REQ-007, AC-002, AC-012, VER-002).
+      DEL-02-03's criteria still say each package is met by its own stated
+      criterion, not yet by PRD/CON-02's rule.
   - from: DEL-02-03
     gating: false
     condition: >-
-      In DEL-02-03's subject (c) package, a marked case that tells apart
-      every wrong solve of this piece's AC-002 by enough that the reference
-      shows the effect, as PRD/CON-02's sentence on a reference showing a
-      physical effect defines it: each snubber resisting from
-      its installed position in one step; the snubbers left out of the
-      second step; the snubber with an entered stiffness solved as rigid;
-      and the second step formed as the first step's result plus the
-      resisted loads' response with the snubbers acting. DEL-02-03's scope
-      asks for the construction of its REQ-006 (c) and does not require a
-      support that changes state in the marked case, so it does not yet
-      require the last. It does not stop this piece starting; AC-002 is not
-      passed for a control the package cannot tell apart (VER-002).
+      DEL-02-03's subject (c) package showing, by its own derivation or
+      generator and not by a run of the product, each of three physical
+      effects of the marked case, as PRD/CON-02's sentence on a reference
+      showing a physical effect measures it: the snubbers acting at all; each
+      snubber resisting from its starting position and not its installed
+      position; and an entered stiffness and not a rigid snubber (this
+      scope's AC-002 and VER-002, the reviewer reading the package's controls
+      under DEL-02-03's AC-008 where it has them). DEL-02-03's scope requires
+      the construction of its REQ-006 (c), a marked and an unmarked case, a
+      starting position that differs from the installed one, and a rigid
+      snubber beside one with an entered stiffness, and, by its AC-008,
+      controls on its generator measured by the criterion of agreement the
+      package states, not by that sentence. It does not stop this piece
+      starting; for an effect the package does not show, AC-002 is not
+      passed and the effect is reported by name as not shown (VER-002).
   - from: DEL-02-03
     condition: >-
       DEL-02-03's package for its subject (c) giving, for each snubber of

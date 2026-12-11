@@ -12,8 +12,11 @@ needs:
       the greatest and least of each quantity with the source of each and the
       mixed-source statement, every combination and envelope test of MOD-08
       passing, and every expected value of a combined result that DEL-04-02's
-      packages give and that bears on a requirement here met at its head, none
-      met at its base missed (DEL-04-02: AC-001 to AC-007, AC-011). This piece
+      packages give and that bears on a requirement here compared at its head,
+      none met at its base missed, and one missed at both reported by name as
+      unmet (DEL-04-02: AC-001 to AC-007, AC-011); whether such an inherited
+      miss stops DEL-04-02 is that scope's open condition, and this need asks
+      nothing more of it. This piece
       is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 >
       DEL-04-01 > DEL-04-02 > DEL-04-03"), after DEL-04-02's change; it adds
       the proposals there and leaves every combination and envelope formed as

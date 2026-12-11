@@ -189,16 +189,17 @@ needs:
   - from: DEL-02-04
     gating: false
     condition: >-
-      In DEL-02-04's subject (c) set, each of three effects shown as
-      PRD/CON-02's sentence on a reference showing a physical effect defines
-      it: the set's cases solved with each case taking the other condition's
-      temperature, then its pressure, then its contents, each change at least
-      one compared response by enough that the reference shows that effect
-      (this scope's AC-001 and VER-001). DEL-02-04's scope requires that the
-      values change (AC-004), not that they change by the measure that
-      sentence gives. It does not stop this piece starting; a control the set
-      does not show so is reported by name as not distinguished, and AC-001
-      is not passed.
+      In DEL-02-04's subject (c) set, for each of temperature, pressure and
+      contents, at least one response the set compares has an expected value
+      for a case and a value for the same case taking the other condition's
+      quantity, as the set gives it or its generator produces it, that differ
+      by the measure of PRD/CON-02's sentence on a reference showing a
+      physical effect (this scope's AC-001 and VER-001). DEL-02-04's scope
+      requires that the values change (its AC-004), not by that measure, and
+      does not ask the set to give, or its generator to produce, the swapped
+      values. It does not stop this piece starting; against a set without
+      such a response for a quantity, that quantity is reported by name and
+      AC-001 is not passed.
   - from: DEL-02-03
     condition: >-
       DEL-02-03's reference packages for its subjects (e) a spring support

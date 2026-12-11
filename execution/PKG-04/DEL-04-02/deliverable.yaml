@@ -103,9 +103,12 @@ needs:
       AC-007, AC-008). This piece's REQ-019, AC-018 and VER-011 declare a kind
       for the test through IF-05 in the test's own files, which no file of
       MOD-08 names, and require it enveloped as its declaration says, with no
-      change to the forming's code; where DEL-07-01's vocabulary for how a kind
-      combines gives an envelope more than one way to take a kind, a second
-      test kind is declared the other way. That envelopes read that statement
+      change to the forming's code; VER-011 records whether forming the
+      envelope reads the test kind's declaration through IF-05, and fails a
+      forming that does not, with one way of combining in DEL-07-01's
+      vocabulary or several; where that vocabulary gives an envelope more than
+      one way to take a kind, a second test kind is declared the other way.
+      That envelopes read that statement
       is IF-05's second promise, which DEL-07-01 does not examine (its AC-008,
       TBD-005); here it waits on this scope's TBD-005.
   - from: DEL-07-01
@@ -158,25 +161,12 @@ needs:
       the product from the set's models solved by the product, each value
       compared by PRD/CON-02's rule, the place of a greatest stress by the
       criterion the set states (a set that gives it without one reported as
-      lacking it), and its source with the operand that attains the published
-      extremum in the set, any of those whose expected values there are equal
-      to it (REQ-010, AC-010, AC-014, VER-005). DEL-02-04's AC-011 still states
-      each set's criterion as its README states it; that it applies
-      PRD/CON-02's rule awaits the reconciliation of DEL-02-04's scope with the
-      PRD.
-  - from: DEL-02-04
-    gating: false
-    condition: >-
-      In DEL-02-04's subject (f) set, the source of each greatest and least
-      decided by the set: where the set's expected value of the operand that
-      attains the extremum and that of another operand there are unequal, they
-      differ as PRD/CON-02's sentence on a reference showing a physical effect
-      requires (this scope's VER-005). DEL-02-04's scope asks that each value
-      name the case or combination that gave it and that in at least one
-      envelope the greatest and the least come from different ones (its
-      REQ-007, REQ-012), not that the operands differ by that measure. It does
-      not stop this piece starting; a source the set does not decide is
-      reported as the set's lack, and that comparison is not passed.
+      lacking it), and its source checked against the product's own operands,
+      the operand named being one whose value there equals the envelope's
+      value and attains it (REQ-010, AC-010, AC-014, VER-005). DEL-02-04's
+      AC-011 still states each set's criterion as its README states it; that
+      it applies PRD/CON-02's rule awaits the reconciliation of DEL-02-04's
+      scope with the PRD.
   - from: DEL-02-04
     condition: >-
       Subject (e), the combinations of the stress parts, with independent
@@ -197,8 +187,8 @@ needs:
       by the package runner by their entry points (DEL-02-02: AC-003, AC-005,
       AC-006, AC-007). The product's envelope over A, B and C is compared row
       by row with E-max as its greatest and E-min as its least, each source
-      compared with the case whose expected value in the file attains that
-      extremum, any of those equal to it; and every expected value of a
+      checked against the product's own values of A, B and C; and every
+      expected value of a
       combined result these packages give that bears on a requirement here is
       compared at the base commit and at the head, a value met at the base and
       missed at the head failing and one missed at both reported by name as an
@@ -259,14 +249,18 @@ needs:
       reference set's values, which reference sets are bound to which of the
       owner's decisions, and the measurement PRD/CON-02's last paragraph
       requires before machinery PRD/CON-03 excludes is taken out, as it bears
-      on the certificate number types of account row P-14c; and whether an
-      inherited miss of AC-011 stops this piece. The accepted decomposition
-      does not give these; a follow-up to the decomposition, which the owner
-      has to approve, says it (this scope's TBD-006). It does not stop this
-      piece starting. It settles which comparison VER-005 and VER-006 run
-      through, each criterion citing PRD/CON-02 passing on whichever means
-      applies that rule, and it stops whether an inherited miss reported by
-      AC-011 stops the piece; meanwhile such a miss is reported by name, unmet.
+      on this piece: whether the certificate number types of account row
+      P-14c are such machinery, and so measured before they are taken out
+      where this piece takes them out; and whether an inherited miss of AC-011
+      stops this piece. The accepted decomposition does not give these; a
+      follow-up to the decomposition, which the owner has to approve, says it
+      (this scope's TBD-006). It does not stop this piece starting. It settles
+      which comparison VER-005 and VER-006 run through, each criterion citing
+      PRD/CON-02 passing on whichever means applies that rule; it stops any
+      such measurement before the types are taken out, and whether an
+      inherited miss reported by AC-011 stops the piece; meanwhile such a miss
+      is reported by name, unmet. That the types are gone once named is
+      AC-019's and waits on TBD-007, not on this.
   - from: unknown
     gating: false
     condition: >-

@@ -119,7 +119,15 @@ needs:
       `rebuilt_reference_cases.json`, entry `sp1_pair_scope`,
       `no_numeric_exclusion`, whose list of compared leaves includes
       `source_block_recovery`, which this piece removes; every other value of
-      `t4_i8`, and of every other package, is held. This piece judges them by
+      `t4_i8` is held. One carried entry is open for the owner and neither
+      held nor set aside (this scope's ontology, "Not settled"; AC-005,
+      VER-004): `rt_a3_constant_effort`'s `references.json`,
+      `cases[10].results.combinations[8]` (2⁵³·A − 2⁵³·B), field `gate`, its
+      expectation that the value entry refuses those factors upstream with
+      `CHECKED-JSON-UNSAFE-INTEGRAL-FLOAT`; it is reported as open, and the
+      part of AC-005 on it is not passed meanwhile. The same entry's
+      expectation that the combination gate withholds it is DEL-04-01's.
+      Every other value of every other package is held. This piece judges them by
       PRD/CON-02's rule; DEL-02-02's AC-007 compares "by its criterion, as its
       reference set states it", and does not yet promise PRD/CON-02's rule.
   - from: DEL-02-02
@@ -144,6 +152,19 @@ needs:
       It does not stop this piece starting or step (a); it stops the commit
       that makes step (b), and the pull request does not merge until the
       owner has answered.
+  - from: external:owner-decision
+    gating: false
+    condition: >-
+      The owner's decision, through Agent 0, whether the value entry's
+      refusal of unsafe integral factors at the request parse
+      (`CHECKED-JSON-UNSAFE-INTEGRAL-FLOAT`) goes with the receipts this piece
+      takes out (PRD/CON-03; PRD/CON-10) or stays; the sources neither keep
+      nor remove it (this scope's ontology, "Not settled"). The carried
+      `rt_a3_constant_effort` expects it, at `references.json`,
+      `cases[10].results.combinations[8]`, field `gate`. It does not stop
+      this piece starting. What waits: the part of AC-005 on that
+      expectation, which VER-004 reports as open, neither held nor set aside,
+      and which is not passed meanwhile.
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The account's row X-02, the certifying machinery this piece and

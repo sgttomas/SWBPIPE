@@ -55,11 +55,11 @@ needs:
       case passing the comparison with the earlier version's recorded results
       with no release (DEL-03-12: AC-001, whose arc certificate part waits on
       its TBD-002, and AC-004). This piece's comparison runs at its base and
-      its head; a recorded bend maximum already missing at its base and still
-      missing at its head is reported by name as an inherited miss, with the
-      piece whose change it was first unmet after, unmet, not excused and not
-      counted as this piece's regression, and whether it stops this piece waits
-      on this scope's TBD-002 (TBD-001; REQ-008, AC-012, VER-012).
+      its head; a recorded bend maximum already missing or changed at its base
+      fails PRD/CON-01's comparison here, as any recorded value does, with the
+      earlier change after which it first failed named; it is not an inherited
+      miss and waits on no open condition (TBD-001; REQ-008, AC-012,
+      VER-012).
   - from: DEL-07-01
     condition: >-
       IF-05, the extension point of the result records (MOD-04): a kind of
@@ -184,8 +184,8 @@ needs:
       The measurement PRD/CON-02's last paragraph requires before any of the
       machinery PRD/CON-03 excludes is taken out, and what each piece that
       takes out a part of that machinery compares as its part goes; and with
-      it, whether an inherited miss, an expected value or recorded result
-      already unmet at the base and still unmet at the head, stops this piece.
+      it, whether an inherited miss, an independent expected value already
+      unmet at the base and still unmet at the head, stops this piece.
       The accepted decomposition gives these to no piece of work; they are
       settled when a follow-up to the decomposition, which the owner approves,
       gives the measurement to a piece and says what a removing piece compares
@@ -195,7 +195,8 @@ needs:
       states on the solves this piece's own checks run, AC-016's part for it
       and VER-018's population beyond those solves, which cannot be examined
       and are not passed meanwhile; and whether an inherited miss reported by
-      AC-012 or AC-013 stops this piece (REQ-009).
+      AC-013 stops this piece (REQ-009). The comparison with the recorded
+      results (PRD/CON-01; AC-012, VER-012) does not wait on it.
   - from: unknown
     gating: false
     condition: >-

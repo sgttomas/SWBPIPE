@@ -27,9 +27,10 @@ needs:
       forming a stiffness and in its load generation function out, refusing
       nothing a solve admits (DEL-03-01 REQ-012, AC-014). This piece's REQ-004
       and REQ-005, and AC-005 and AC-006 (VER-005, VER-006), call it beside a
-      solve and require that it refuses neither a model with no pressure for
-      lacking a pressure declaration nor a model for holding a family this
-      piece admits.
+      solve and require that it refuses a model with no pressure neither for
+      lacking a pressure declaration nor for holding a family REQ-005 has the
+      exact route take in such a model; the refusal of those families in a
+      model under pressure is not lifted by this piece (REQ-005).
   - from: DEL-01-03
     condition: >-
       The build-order check, which honours a recorded departure until its
@@ -76,7 +77,8 @@ needs:
       PRD/CON-01 and PRD/CON-10 take out, and `t4_i12`'s
       `U3-SYS-DEMO-CONNECTOR-001`,
       `refusal_variants.annotation_only_joint_on_exact_route`, an expected
-      refusal of a family REQ-005 has the exact route take; every other entry
+      refusal, in a model with no pressure, of a family REQ-005 has the exact
+      route take there; every other entry
       is held. This piece judges them by PRD/CON-02's rule; DEL-02-02's AC-007
       compares "by its criterion, as its reference set states it", and does not
       yet promise PRD/CON-02's rule.
@@ -102,6 +104,21 @@ needs:
       state and on a load given as a range, and the criteria it keeps of a
       reference. AC-004, AC-006, AC-011 and AC-013 judge agreement by it; this
       scope copies none of its numbers.
+  - from: external:owner-decision
+    gating: false
+    condition: >-
+      The owner's decision, through Agent 0, whether a requirement asks the
+      exact route to take a geometry-only bend, an expansion joint in the
+      annotation-only mode or a component of another kind in a model under
+      pressure, so that PRD/CON-09 lifts the exact route's refusal of them
+      there (this scope's REQ-005). No source in its own words lifts those
+      refusals under pressure: the register, section 16 and SOW-190 speak of a
+      model with no pressure, and account row P-07b lifts a refusal only
+      "where a requirement asks for it". This piece does not lift them, and
+      the assertions of those refusals on models under pressure in the carried
+      tests stay as they are (REQ-007). It does not stop this piece starting.
+      What waits: P-07b's check of those refusals against PRD/CON-09 for a
+      model under pressure, which is not passed meanwhile.
   - from: unknown
     gating: false
     condition: >-
@@ -156,8 +173,8 @@ needs:
       This scope's REQ-009 makes it "the open condition of TBD-005", the
       measurement PRD/CON-02 requires before any of the machinery PRD/CON-03
       excludes is taken out, which the accepted decomposition gives to no piece
-      of work. TBD-005's own list of what waits on it does not yet name this.
-      It does not stop this piece starting. Meanwhile each inherited miss
+      of work, and whose list of what waits on it names this. It does not
+      stop this piece starting. Meanwhile each inherited miss
       AC-011 and VER-011 report is reported by name, unmet, not excused and not
       counted as this piece's regression, and whether it stops the piece is not
       decided.

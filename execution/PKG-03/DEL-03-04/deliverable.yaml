@@ -81,6 +81,22 @@ needs:
       agreement the package states (DEL-02-03: REQ-006 (b), AC-008), not by
       the measure that sentence gives. It does not stop this piece starting;
       AC-002 is not passed against a package that does not show it.
+  - from: DEL-02-03
+    gating: false
+    condition: >-
+      For each of the gap, the friction support and the rest that lifts off,
+      DEL-02-03's subject (a) holds at least one case in which leaving out
+      that support's inclination (its direction taken along the axis nearest
+      it) would change at least one compared response, as PRD/CON-02's
+      sentence on how a reference shows a physical effect measures it, the
+      separation established from the package's generator or derivation
+      without product code. Serves DEL-03-04 AC-001 and VER-001 (REQ-005); for
+      a kind without it, AC-001 is not passed for that kind, recorded as an
+      evidence gap in this set. DEL-02-03's scope requires each support of
+      subject (a) along a direction with components along at least two of the
+      model's axes (its REQ-006 (a), AC-008), not that leaving its
+      inclination out change a response by that measure. It does not stop
+      this piece starting.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -116,18 +132,15 @@ needs:
       value met at the base and missed at the head fails, unless it waits on
       independent values under friction in the plane, and a value missed at
       both is reported by name as an inherited miss (REQ-006, AC-005,
-      VER-005). The entries this scope's CLM-008 names are not held, and
-      every other entry is: in `skew_restraints`, the `negatives` entries for
-      `SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED`,
-      `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
-      `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED` and
-      `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED`, that for
-      `SUPPORT_DIRECTION_RECORD_UNSUPPORTED` as to an anchor, a guide, a
-      nonlinear member and two degrees of freedom, the `s_k1_refusal`
-      marking of each case naming one of those codes, and the `rank`,
-      `attribution`, `pivot_on_F`, `particular_solution_u0` and `tau` entries
-      of those cases. DEL-02-02's criteria still say each is met by its
-      criterion as its reference set states it, not yet by PRD/CON-02's rule.
+      VER-005). Each `negatives` entry of `skew_restraints` stands as
+      DEL-03-13's CLM-008 gives it (not held, held, or open for the owner);
+      this scope's CLM-008 gives none of its own. This scope's CLM-008 does
+      not hold the `s_k1_refusal` marking of each `product` and `kernel` case
+      that names a refusal this piece lifts, nor the `rank`, `attribution`,
+      `pivot_on_F`, `particular_solution_u0` and `tau` entries of those
+      cases, and lists them for the owner; every other entry is held.
+      DEL-02-02's criteria still say each is met by its criterion as its
+      reference set states it, not yet by PRD/CON-02's rule.
   - from: DEL-02-02
     condition: >-
       The carried `skew_restraints` package in `product/reference/`, its
@@ -138,10 +151,35 @@ needs:
       `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED`,
       `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED` or
       `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED`, and each gives its
-      expected displacements and support reactions by PRD/CON-02's rule, or
-      the `SUPPORT_CONSTRAINT_REDUNDANT` refusal it expects (REQ-016, AC-014,
-      VER-016); every `negatives` entry CLM-008 holds whose refusal the solve
-      draws at the base is drawn at the head (AC-015, VER-017).
+      expected displacements and support reactions by PRD/CON-02's rule, but
+      the four that expect `SUPPORT_CONSTRAINT_REDUNDANT` (`K2_parallel`,
+      `K2_antiparallel_scaled`, `K2_axis_plus_two_stops_redundant`,
+      `P_K2_parallel`), which DEL-03-13's CLM-008 holds, are refused with it
+      (REQ-016, AC-014, VER-016). Every `negatives` entry DEL-03-13's CLM-008
+      holds is met at the head, its input refused by its code; the
+      force-scaled entry, open there, has whether its refusal is still made
+      reported, that part not passed meanwhile; the direction-range entry,
+      not held there and lifted by no piece, has its outcome reported; and
+      the entries not held whose refusals this piece lifts are listed with
+      the clause that removes each (AC-015, VER-017).
+  - from: DEL-03-13
+    condition: >-
+      DEL-03-13's standing for each expectation of a refusal in
+      `skew_restraints`' `negatives` (its CLM-008: not held, held, or open for
+      the owner), applied by its REQ-015, AC-013 and VER-013: at its head
+      each held entry's input is not solved and is refused by its code, or by
+      a named earlier refusal a later piece lifts, and each entry not held is
+      listed for the owner with the clause that removes it; its CLM-008 gives
+      this piece the lifting of the nonlinear-model, record, stops-per-node,
+      imposed-displacement and prescribed-motion refusals, holds the
+      rotational, redundant-constraint and other refusals, gives the
+      direction-range refusal's lifting to no piece, and leaves the
+      force-scaled one open. This piece's CLM-008 takes each entry's standing
+      from it and gives none of its own; REQ-003, AC-003 and VER-003 lift the
+      refusals that list gives this piece and account for every other by the
+      standing it cites; REQ-016, AC-014 and VER-016 hold the
+      redundant-constraint refusal on that standing; and AC-015 and VER-017
+      read it for each entry.
   - from: unknown
     gating: false
     condition: >-
@@ -183,3 +221,20 @@ needs:
       (`skew_restraints`) are for models whose supports are all linear (this
       scope's TBD-003). What waits: AC-013 and VER-015, which cannot be
       examined and are not passed meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The two matters of DEL-03-13's TBD-003 that bear on this piece, which
+      this scope cites (its CLM-008 and "Not settled"). (i) The owner's
+      decision, through Agent 0, whether PRD/REQ-020 with PRD/CON-09 removes
+      the refusal of a model with an inclined support whose ordinary
+      formation leaves the number type
+      (`SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED`); no accepted
+      decision says. (ii) Which piece of work lifts the refusal of a direction
+      with a component outside the earlier version's scaled range
+      (`SUPPORT_DIRECTION_RANGE_UNSUPPORTED`); the accepted decomposition
+      gives the act to no piece of work, and this piece does not lift it. It
+      does not stop this piece starting. It stops AC-015's part on the
+      force-scaled entry, which is not passed meanwhile, VER-003 and VER-017
+      reporting whether that refusal is still made; no criterion of this
+      piece waits on (ii), whose outcome VER-003 and VER-017 report.

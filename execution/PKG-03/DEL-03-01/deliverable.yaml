@@ -38,8 +38,10 @@ needs:
       section 13 unless a recorded departure allows it, and allows the one
       build unit holding the solver kernel and the load records while D-8 is
       live (DEL-01-03 AC-004, AC-005, AC-007). This piece records the
-      departures its moved code makes (D-1 to D-6, D-8, and the model checks
-      in case solving with DEL-05-05) and its AC-009, AC-010 and VER-010 have
+      departures its moved code makes (D-1 to D-6, D-8, the model checks
+      that only warn or inform in case solving with DEL-05-05, and the load
+      pushes of `certified_loads.rs` in case solving with DEL-03-12; REQ-008)
+      and its AC-009, AC-010 and VER-010 have
       the check pass on the moved units with them, and fail with D-2, then
       D-3, then D-8 removed from the record.
   - from: DEL-01-03
@@ -115,8 +117,10 @@ needs:
       P-67's test files left (CLM-003). The files this piece leaves are
       confirmed one by one against P-67 and P-19a (AC-001, AC-006, VER-001,
       VER-006, VER-007), and the reviewer assigns each moved file to its part
-      from the account's rows and section 13's "Built from" column (AC-010,
-      VER-011).
+      from the account's rows and section 13's "Built from" column, and
+      requires each file in another part covered by a recorded departure
+      naming the remover the account's row or section 15 gives (for
+      `certified_loads.rs`, DEL-03-12, by row X-01) (AC-010, VER-011).
   - from: doc:docs/PRD.md#CON-02
     condition: >-
       PRD/CON-02's rule of agreement with an expected value for a solved
