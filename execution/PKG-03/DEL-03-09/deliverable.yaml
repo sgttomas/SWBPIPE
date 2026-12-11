@@ -34,13 +34,26 @@ needs:
     condition: >-
       The interim unit and departure D-8 as DEL-03-01 records them: the solver
       kernel (MOD-03) and the load records (MOD-05) moved as one build unit at
-      the root the record states, and D-8 in the record of departures in
-      `execution/PRODUCT_STRUCTURE.md` naming this piece as the one that
-      removes it (DEL-03-01: AC-002, AC-010). This piece removes D-8: it moves
-      the translation of load findings into case solving, separates the unit
-      into two build units, the kernel's depending on no part but Units and the
-      load records' on the kernel, and removes D-8 from the record (REQ-009,
-      AC-011, VER-010).
+      the root the record states; D-8 in the record of departures in
+      `execution/PRODUCT_STRUCTURE.md`, naming the paths it covers and this
+      piece as the one that removes it; and DEL-03-01's statement of which
+      part each source file of the interim unit belongs to (DEL-03-01:
+      REQ-008, AC-002, AC-010). This piece removes D-8: it moves the
+      translation of load findings into case solving, separates the unit into
+      two build units, the kernel's depending on no part but Units and the
+      load records' on the kernel, removes the per-file statement with the
+      unit, and removes D-8's record together with the paths it names
+      (REQ-009, AC-011, VER-010).
+  - from: DEL-01-01
+    condition: >-
+      For each part with a location under `product/`, the solver kernel's and
+      the load records' among them, one build unit made at that location,
+      empty, declaring as its dependencies the parts its "Depends on" entry
+      names and no other (DEL-01-01: REQ-003, AC-004). When this piece
+      separates the interim unit, the separated part's code goes into the
+      build unit DEL-01-01 made, empty, at its location, and the location
+      whose unit first receives code of its part here is marked built
+      (REQ-009, AC-011).
   - from: DEL-03-01
     condition: >-
       The solver's diagnostics (P-05a), the mechanics adapter with its case
@@ -57,12 +70,12 @@ needs:
       gives every refusal the solve makes before forming a stiffness and in its
       load generation function and refuses nothing the solve admits, a refusal
       being what a solve decides from the model and its cases before it solves
-      (section 14, IF-06; DEL-03-01: AC-003, AC-014). This piece's outcomes are
-      those of the cases the admission check admits; a case it refuses is given
-      no result and is not shown as solved, and withholds no other case
-      (REQ-001, REQ-002; AC-003, VER-002), and each finding of REQ-003's
-      population is sorted as a refusal or an outcome against that definition
-      (AC-004, VER-003).
+      (section 14, IF-06; DEL-03-01: REQ-009, AC-003, AC-014). This piece's
+      outcomes are those of the cases the admission check admits; a case it
+      refuses is given no result and is not shown as solved, and withholds no
+      other case (REQ-001, REQ-002; AC-003, VER-002), and each finding of
+      REQ-003's population is sorted as a refusal or an outcome against that
+      definition (AC-004, VER-003).
   - from: DEL-03-01
     condition: >-
       IF-06's admission check run alone, as DEL-03-01 moves and publishes it:
@@ -78,18 +91,28 @@ needs:
       by the case and item each names, and the same model with that condition
       corrected is refused by neither; on every recorded case of the bound set
       it refuses nothing.
+  - from: DEL-03-01
+    condition: >-
+      Every carried package and benchmark the moved solver solves, run by its
+      own entry point against the moved parts and held to PRD/CON-02's rule
+      through DEL-02-01's one comparison, the set fixed before the move and
+      each of the seven never-solved packages named with the piece that first
+      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece's scope gives
+      running them to DEL-03-01 (CLM-004); it fixes the runnable ones before
+      its change by running each by its own entry point, and holds them at
+      its head (REQ-010, AC-003, AC-013, VER-002, VER-012).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration
       of unit, sign meaning, axes, place, section and how it combines, a new
       kind needing no change to existing kinds; shown by a synthetic kind added
       through it, served in pages, arrays and a CSV stream with its
-      declaration (section 14, IF-05; DEL-07-01: AC-007, AC-008). The kinds
-      this piece adds, outcomes, support states with locked and left out among
-      them, and member forces and moments and support loads in the member's and
-      the support's own axes, go through it in files of their own (REQ-006,
-      AC-009, VER-010); each support kind's own axes are stated in its
-      declaration (CLM-005's "Not settled" point).
+      declaration (section 14, IF-05; DEL-07-01: REQ-008, AC-007, AC-008). The
+      kinds this piece adds, outcomes, support states with locked and left out
+      among them, and member forces and moments and support loads in the
+      member's and the support's own axes, go through it in files of their own
+      (REQ-006, AC-009, VER-010); each support kind's own axes, as REQ-005
+      settles them, are stated in its declaration (AC-007).
   - from: DEL-01-03
     condition: >-
       The build-order check reading the record of departures in
@@ -101,19 +124,40 @@ needs:
       this piece the check passes on the two separated units and fails with a
       dependency of the kernel's unit on the load records' planted as a
       control (REQ-009, AC-011, VER-010).
+  - from: DEL-01-03
+    condition: >-
+      The check on departure records and their paths: a change that removes
+      a departure's record while a path it names still exists fails, and so
+      does a live record whose paths are gone, a path kept in the repository
+      out of the build counting as existing (DEL-01-03: REQ-009, AC-010).
+      This piece removes D-8's record together with the paths it names, and
+      DEL-01-03's check must pass on that change (REQ-009, AC-011, VER-010).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3), one
       record for every recorded case with its values, support states and
       outcome, and the comparison that applies PRD/CON-01's test as
-      `docs/PRD.md` states it (DEL-02-01: AC-007, AC-010, AC-011). This piece
-      runs it on every recorded case through case solving as it leaves it, at
-      the base and at the head, with no result released, every recorded case
-      ending solved or solved with a named warning (REQ-010, AC-012, VER-011);
-      the support states are compared with the recorded states (AC-006,
-      VER-006), and members' end forces and moments in both sets of axes, and
-      support loads in the model's axes and carried into a support's own axes,
-      with the recorded values (AC-007, VER-007).
+      `docs/PRD.md` states it (DEL-02-01: REQ-008, AC-007, AC-010, AC-011).
+      This piece runs it on every recorded case through case solving as it
+      leaves it, at the base and at the head, with no result released, every
+      recorded case ending solved or solved with a named warning (REQ-010,
+      AC-012, VER-011); the support states are compared with the recorded
+      states (AC-006, VER-006), and members' end forces and moments in both
+      sets of axes, and support loads in the model's axes and carried into a
+      support's own axes, with the recorded values (AC-007, VER-007).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, with the final states
+      of the supports that can change state held as a combination the
+      reference admits on at least one of its readings (DEL-02-01: REQ-014,
+      AC-017, AC-018). This piece runs its solved results through it: a
+      carried package with two failing cases added, the packages' final
+      support states, support loads in each support's own axes against
+      subject (h), and every package runnable at its base, with the
+      measurement of a reference it first makes solvable (REQ-007, REQ-010;
+      AC-003, AC-006, AC-008, AC-013; VER-002, VER-006, VER-008, VER-012).
   - from: DEL-02-01
     gating: false
     condition: >-
@@ -123,11 +167,12 @@ needs:
       declared axes by the rotation and by its transpose, differ by more than
       PRD/CON-01's test allows, so that a support left in model axes or
       rotated by the transpose fails (this scope's AC-007 and VER-007, which
-      search the whole record for one). DEL-02-01 records what the earlier version's tests
-      captured, and its scope does not require the record to hold such a model
-      for each kind. It does not stop this piece starting; for a kind the
-      record holds in no such model, AC-007's support part is not examinable
-      and not passed.
+      search the whole record for one). DEL-02-01 records what the earlier
+      version's tests captured (DEL-02-01: REQ-005, AC-007), and its scope
+      holds no criterion requiring the record to hold such a model for each
+      kind. It does not stop this piece starting; for a kind the record holds
+      in no such model, AC-007's support part is not examinable and not
+      passed.
   - from: DEL-02-01
     gating: false
     condition: >-
@@ -139,49 +184,55 @@ needs:
       member axes by the transpose of the member's rotation in place of the
       rotation, so that an unrotated value, a swapped label and a transposed
       rotation each fail (this scope's AC-007 and VER-007). DEL-02-01's scope
-      records what the earlier version gave and does not require such a
-      member. It does not stop this piece starting; if the record holds no
-      such member, AC-007's member part is reported not examinable and is not
-      passed.
+      records what the earlier version gave and holds no criterion requiring
+      such a member. It does not stop this piece starting; if the record holds
+      no such member, AC-007's member part is reported not examinable and is
+      not passed.
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/` with their expected values, the solved packages'
-      models translated from the captured requests and the never-solved
-      packages and direct-kernel benchmarks, `mechanics` and `nonlinear` among
-      them, keeping their own inputs, and the package runner that runs each by
-      its entry point against the solver's parts in the new structure
-      (DEL-02-02: AC-001, AC-003, AC-005, AC-006, AC-007). The list runnable at
-      the base is fixed before the change, and every expected value of a solved
-      result each gives that bears on a requirement here is compared at the
-      head by PRD/CON-02's rule, or by its reference's own criterion where that
-      rule leaves it so: a value met at the base and missed at the head fails,
-      and one missed at both is reported by name as an inherited miss (REQ-010,
-      AC-013, VER-012); a package of at least two cases has two failing cases
-      added and its other cases still meet their values, a value the package
-      misses at the base too reported by name as an inherited miss (REQ-002,
-      AC-003, VER-002); a package's final support states are compared by
-      PRD/CON-02's sentence on final states (AC-006, VER-006). DEL-02-02's
-      runner, written before the PRD stated its rule, compares by each set's
-      own criterion (AC-007); the comparison under PRD/CON-02 is TBD-002's.
+      The carried reference packages and benchmarks moved into
+      `product/reference/` with their history, holding only what carries,
+      with no expected value or stated criterion edited, each generator
+      reproducing its values, the solved packages' models generated by
+      DEL-02-01's translator and the never-solved packages and direct-kernel
+      benchmarks, `mechanics` and `nonlinear` among them, keeping their own
+      inputs (DEL-02-02: AC-001 to AC-006). DEL-02-02 runs nothing against
+      product parts. This piece runs each one runnable before its change by
+      its own entry point, through DEL-02-01's one comparison: a package of at
+      least two cases has two failing cases added and its other cases still
+      meet their values (REQ-002, AC-003, VER-002); a package's final support
+      states are compared as PRD/CON-02 says (AC-006, VER-006); and every
+      expected value of a solved result each gives that bears on a requirement
+      here is held at the head (REQ-010, AC-013, VER-012).
+  - from: DEL-02-02
+    condition: >-
+      The named sets: each carried set whose stated criterion for solved
+      results is the certifying machinery's own bound, with the rows that
+      bound judged, the four known today (`kd5_nonlinear`,
+      `kd5_nonlinear_preload`, `w16_nonlinear_motion`,
+      `w16_nonlinear_motion_preload`) confirmed or a difference stated, and
+      each clause of another carried set that rests on that machinery
+      (DEL-02-02: REQ-012, AC-012). This piece holds a set DEL-02-02 names as
+      judged only by the machinery's own bound to PRD/CON-02's rule in its
+      place, and lists as not held a clause resting on machinery PRD/CON-03
+      excludes (REQ-010, AC-013, VER-012).
   - from: DEL-02-02
     condition: >-
       The carried `nonlinear` benchmark (`validation/benchmarks/nonlinear` at
       `a47e75ffc9`) and the carried hand calculation
       `validation/hand_calcs/nonlinear/assembled_multi_support_multi_dof.md`,
-      in `product/reference/` with their expected values unchanged and the
-      benchmark run by its entry point against the solver's parts in the new
-      structure (DEL-02-02: AC-001, AC-003, AC-006, AC-007). This piece's
-      AC-013 and VER-012 hold its expected values, among them its expected ends
-      at the iteration limit, each held as the outcome it names (a warning with
-      the case solved; a failure with it not solved). The expectations of a
-      placeholder kind that this scope's REQ-010 names are not held, P-05a
-      taking the placeholder kinds out: the benchmark's readings of
-      `TolerancePolicyTbd` (`src/lib.rs:534-542`, `:2867`, `:4816`, `:4904`,
-      `:5292`)
-      and the hand calculation's "Expected diagnostic | TOLERANCE_POLICY_TBD"
-      (`:43`); the pull request lists them for the owner, and every other
-      expected value is held.
+      in `product/reference/` with their history, their expected values
+      unchanged and the benchmark keeping its own inputs (DEL-02-02: AC-001,
+      AC-003, AC-006). This piece's AC-013 and VER-012 run the benchmark by
+      its entry point and hold its expected values, among them its expected
+      ends at the iteration limit, each held as the outcome it names (a
+      warning with the case solved; a failure with it not solved). The
+      expectations of a placeholder kind that this scope's REQ-010 names are
+      not held, P-05a taking the placeholder kinds out: the benchmark's
+      readings of `TolerancePolicyTbd` (`src/lib.rs:534-542`, `:2867`,
+      `:4816`, `:4904`, `:5292`) and the hand calculation's "Expected
+      diagnostic | TOLERANCE_POLICY_TBD" (`:43`); the pull request lists them
+      for the owner, and every other expected value is held.
   - from: DEL-02-02
     gating: false
     condition: >-
@@ -190,51 +241,61 @@ needs:
       resting and lifted off, a gap open and closed, and a friction support
       holding, sliding and out of contact (this scope's AC-006 and VER-006,
       whose test models are drawn from recorded cases and carried packages).
-      DEL-02-02 carries what exists, and its scope does not require the
-      carried set to hold each of those states. It does not stop this piece
-      starting; a state no recorded case or carried package holds is reported
-      by name as not shown, and AC-006 is not passed for it.
+      DEL-02-02 carries what exists, and its scope holds no criterion
+      requiring the carried set to hold each of those states. It does not
+      stop this piece starting; a state no recorded case or carried package
+      holds is reported by name as not shown, and AC-006 is not passed for it.
   - from: DEL-02-03
-    gating: false
     condition: >-
       DEL-02-03's reference package for its subject (h), support loads in the
-      support's own axes: invented models whose supports' own axes are not the
-      model's, with independent expected values naming their axes and the
-      meaning of each sign (DEL-02-03: AC-001, AC-006, AC-008; its REQ-006,
-      (h)). Support loads in each support's own axes are held to them by
-      PRD/CON-02's rule (REQ-007, AC-008, VER-008). DEL-02-03's criterion for
-      them is the criterion its package states (AC-010), not yet PRD/CON-02's
-      rule, and whether they land before this piece waits on TBD-001 (its
-      AC-005 for (h)). It does not stop this piece starting; where the package
-      is not on `main` at the reviewed head, AC-008 cannot be examined and is
-      not passed.
+      support's own axes, on `main` before this piece's change of them merges:
+      invented models whose supports' own axes are not the model's, each
+      component given in the support's axes differing from the same component
+      in the model's axes, with independent expected values naming their axes
+      and the meaning of each sign, every value of a solved result held by
+      PRD/CON-02's rule (DEL-02-03: REQ-006 (h), AC-001, AC-005, AC-006,
+      AC-008, REQ-008). This piece runs that package and holds support loads
+      in each support's own axes to it by PRD/CON-02's rule, through
+      DEL-02-01's one comparison (REQ-007, AC-008, VER-008); where the
+      package is not on `main` at the reviewed head, VER-008 fails. This
+      scope's CLM-004 gives DEL-02-03 that subject (h)'s values are in the
+      axes REQ-005 fixes for each support; DEL-02-03's scope requires each
+      value to name its axes (its AC-006) and requires those axes, a support
+      along the model's vertical axis among its cases (its REQ-006 (h),
+      AC-008).
+  - from: DEL-02-04
+    when: At the base of this piece's change.
+    gating: false
+    condition: >-
+      DEL-02-04's reference sets of independent expected values for loads,
+      stresses and combinations, each value saying what it is (quantity, case
+      or combination, place, section, unit and axes) and every value of a
+      solved result held by PRD/CON-02's rule (DEL-02-04: REQ-011, AC-011,
+      AC-012). This piece runs every new package of DEL-02-04 runnable when
+      its change is made and holds at its head every expected value it gives
+      of a solved result that bears on a requirement here (REQ-010, AC-013,
+      VER-012). It does not stop this piece starting; the sets on `main` at
+      the base are those AC-013 holds.
   - from: unknown
     gating: false
     condition: >-
-      Running DEL-02-03's expected values for subject (h), support loads in the
-      support's own axes, against the rebuilt solver, and so whether they land
-      before this piece. `Deliverables.csv` gives producing those loads to this
-      piece, section 16's row for it names no expected values for them, and
-      the accepted decomposition gives the act of running them to no piece of
-      work (this scope's TBD-001). It is settled when the decomposition, and
-      section 15 of `execution/PRODUCT_STRUCTURE.md`, give it to one. It stops
-      REQ-007's agreement of support loads in the support's own axes with
-      independent values, AC-008 and VER-008, which are not passed meanwhile
-      where that package is not on `main`.
+      A statement in the model of which axis is vertical and which is its
+      first horizontal axis, on which Agent 0's settlement of a directed
+      support's own axes rests (REQ-005): no source states it, DEL-05-01's
+      model records define no such field, and the accepted decomposition gives
+      the act to no piece of work (this scope's TBD-003). It does not stop
+      this piece starting. It stops, in AC-007 and VER-007, the second and
+      third axes of a support along a chosen direction and the case of a
+      direction along the vertical, which are not passed meanwhile; the first
+      axis, the right-handedness of the set and the other kinds of support do
+      not wait.
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its expected
-      value under PRD/CON-02's rule, and the measurement PRD/CON-02 requires of
-      a carried reference when the solver first can solve it, with its report
-      and what is brought to the owner; and, by REQ-010, whether an inherited
-      miss of an expected value stops this piece. The accepted decomposition
-      gives none of these to a piece of work; they are settled when a follow-up
-      to the decomposition, which the owner approves, gives them to one (this
-      scope's TBD-002). It stops the comparison program of VER-002, VER-006
-      (its comparison with a package's states), VER-008 and VER-012, and with
-      them AC-003, AC-006, AC-008 and AC-013 in what they compare with expected
-      values; the measurement and report for a reference this piece first makes
-      solvable (REQ-010, AC-013, VER-012); and whether an inherited miss
-      reported by VER-002 or AC-013 stops this piece. Those are not passed
-      meanwhile, their criterion, PRD/CON-02, standing.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-002, under
+      REQ-010). The accepted decomposition gives this act to no piece of
+      work. It does not stop this piece starting. What waits on it: in
+      REQ-010, AC-013 and VER-012, only the exemption of a miss the owner has
+      let stand; until the list exists no miss is exempt, and a miss present
+      and no larger at the base and the head stops the piece.

@@ -21,33 +21,27 @@ needs:
   - from: DEL-05-01
     condition: >-
       Each entered value's origin held with the value in the model's records
-      and saved with the model, "carried from the row above" among the origins
-      (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "each entered value
-      can carry its source and carries its origin"; section 15, MOD-02's
-      treatment; section 16, DEL-05-01's check: "Round trip of every record
-      kind, an entered value's origin and the assistant's mark included").
-      Each value a row enters carries the origin it actually has, read from
-      the native model's records, and the window shows where a carried value
-      went from those origins, in the session the rows were entered in and
-      after the model is saved and opened again in an application started
-      afresh (this piece's REQ-007, REQ-009, AC-008, AC-010, VER-006,
-      VER-008). DEL-05-01's scope was written before the decomposition's
-      follow-up and still states as undecided whether the origin is a field of
-      the records (its REQ-002); its AC-002, whose inventory of fields is
-      built from section 15's MOD-02 list, which now names it, and its AC-003,
-      every field of every record kind round-tripping, are the nearest
-      criteria; to be tested again when that scope is reconciled.
+      and saved with the model, for a value with each origin the operations
+      name ("carried from the row above" among them, DEL-05-02's REQ-005),
+      kept through a write and a read back (DEL-05-01: REQ-015, AC-019). Each
+      value a row enters carries the origin it actually has, read from the
+      native model's records, and the window shows where a carried value went
+      from those origins, in the session the rows were entered in and after
+      the model is saved and opened again in an application started afresh;
+      the origin held with each value is set apart in VER-007's comparison of
+      every field a row's entry changes and compared in VER-006 (this piece's
+      REQ-007, REQ-009, AC-008, AC-009, AC-010, VER-006, VER-007, VER-008).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly on the native side
       with nothing asking for an acceptance, each change recording its author
       and, for each value it enters, the origin that value actually has,
-      "carried from the row above" among them (DEL-05-02: AC-004, AC-005;
-      `Deliverables.csv`, DEL-05-02; section 14, IF-08). Each row is applied
-      as a change through it when the person enters it, with no queue, and the
-      change records the person as its author and "carried from the row above"
-      for exactly the carried values and "entered" for the typed ones, the
-      same origins as the values hold (this piece's REQ-007, REQ-010, AC-008,
+      "carried from the row above" only where the layout table carried it
+      (DEL-05-02: REQ-005, AC-004, AC-005). Each row is applied as a change
+      through it when the person enters it, with no queue, and the change
+      records the person as its author and "carried from the row above" for
+      exactly the carried values and "entered" for the typed ones, the same
+      origins as the values hold (this piece's REQ-007, REQ-010, AC-008,
       AC-011, VER-006).
   - from: DEL-10-01
     condition: >-
@@ -59,6 +53,17 @@ needs:
       AC-010). Each row reaches the model the native side holds, and every
       check reads that model from the native side, not from the table (this
       piece's REQ-010, AC-001, AC-008, AC-009, VER-001, VER-006, VER-007).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's step files run in the product's window through it (this piece's
+      CLM-001, REQ-015, VER-001 to VER-009, VER-011).
   - from: DEL-10-09
     gating: false
     condition: >-
@@ -85,17 +90,18 @@ needs:
       neither stops the other starting.
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, compares the value shown with its label against
-      the value the step expects, runs the step files a piece adds in a
-      folder of its own, `steps/DEL-nn-nn/`, without that piece writing any
-      other file of the runner, and runs in the change check (DEL-01-04:
-      REQ-002, AC-001, AC-002, AC-004). This piece's step files, in its own
-      folder `product/checks/real-window/steps/DEL-10-02/` (OUT-002, REQ-015;
-      `execution/PRODUCT_STRUCTURE.md`, Locations), are run by it, and every
-      real-window check of this scope observes through it (VER-001 to VER-009,
-      VER-011).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step, comparing what is shown, with its label, against
+      what the step expects, and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-02/`, each naming the
+      requirements it shows, without this piece writing any other file of the
+      runner, in the product's window through the hook the native side
+      carries (DEL-10-01) (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002). This
+      piece's step files (OUT-002, REQ-015; `execution/PRODUCT_STRUCTURE.md`,
+      Locations) are run by it, every real-window check of this scope
+      observes through it, and each step file names the requirements it
+      shows, PRD/REQ-006 and PRD/REQ-090 among them (this piece's AC-017,
+      VER-001 to VER-009, VER-011, VER-015).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails an import planted in the product's
@@ -126,13 +132,12 @@ needs:
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions, in the units part
-      (MOD-01): every quantity carries its unit, and SI and US customary units
-      are converted one to the other (section 13, MOD-01: "Carries a unit on
-      every quantity and converts between SI and US customary"; section 14,
-      IF-01, defined by DEL-03-01). In VER-001, three branches typed in
+      (MOD-01), moved into the new structure and defined by DEL-03-01 as
+      section 14 gives it, every unit of the moved catalogue, SI and US
+      customary, converting to the same value after the move as before
+      (DEL-03-01: REQ-009, AC-011). In VER-001, three branches typed in
       inches, feet and millimetres each end at a node whose position, where it
       is held in another unit, is expressed in metres by IF-01's own
       conversion and compared exactly with the length typed, rows typed in US
       customary and SI units being mixed in one model (this piece's REQ-001,
-      AC-002, VER-001). Written from the decomposition's words; provider's
-      scope authored in the next pull request.
+      AC-002, VER-001).

@@ -27,6 +27,20 @@ needs:
       leaves, the certified publication and maxima and the refusal gates, from
       case solving as DEL-03-02 leaves it (CLM-002, CLM-004; REQ-001, REQ-003,
       REQ-004; AC-003, AC-013, AC-016).
+  - from: DEL-03-02
+    condition: >-
+      DEL-03-02's measurement before any part of the certifying machinery is
+      taken out, made before its first step, and its test driver in the new
+      structure that turns the machinery off: every carried reference the
+      solver can then solve measured against PRD/CON-02's rule through
+      DEL-02-01's one comparison with no part of the machinery supplying a
+      value, each one's largest use of the rule reported and each item
+      PRD/CON-02 names brought to the owner with its cause (DEL-03-02:
+      REQ-014, AC-015). This piece's pull request cites that measurement as
+      made and reported before its first step (REQ-016, AC-018, VER-015), and
+      this piece runs the driver at its base to give, with the machinery
+      turned off, the values step (c)'s published values are compared with
+      (AC-005, VER-006).
   - from: DEL-03-01
     condition: >-
       The loads part (MOD-05) as DEL-03-01 moves it: the load records and
@@ -45,13 +59,12 @@ needs:
       DEL-03-01's CLM-002 keeps the file with case solving, of which it is a
       module, and its AC-001 moves every file with its history; and the
       departure that covers the pushes in case solving recorded by DEL-03-01,
-      naming DEL-03-12 as the piece of work that removes it (DEL-03-01:
-      REQ-008, AC-010, CLM-005). This piece moves the pushes from there into
-      the loads part with their history and makes them plain, and at that
-      change requires that departure gone from the record and DEL-01-03's
-      build-order check passing (REQ-006, AC-010, VER-004); its history check
-      of that file (REQ-012, AC-012, VER-010) reads the history the move
-      gives.
+      naming the path it covers and DEL-03-12 as the piece of work that
+      removes it (DEL-03-01: REQ-008, AC-010). This piece moves the pushes
+      from there into the loads part with their history and makes them plain,
+      and removes that record in the same change that takes away the path it
+      names in case solving (REQ-006, AC-010, VER-004); its history check of
+      that file (REQ-012, AC-012, VER-010) reads the history the move gives.
   - from: DEL-03-01
     condition: >-
       The kept solver moved unchanged, with its history: every file of the
@@ -60,22 +73,39 @@ needs:
       locations DEL-03-01's CLM-002 lists, in the new structure with history
       reaching its path at `a47e75ffc9`, and no change to how a number is
       computed, a refusal or a test's assertion (DEL-03-01: AC-001, AC-006,
-      AC-007), so that the test-only switch `U4A_FORCE_BINARY64` is there as
-      the earlier version had it. This piece rests on that move ("DEL-03-01
-      moves these into the new structure unchanged", CLM-001): the look before
-      step (c) sets that switch through a test driver in the new structure
-      (REQ-008, AC-006, VER-002), and the history check of P-01a and P-02a
-      reads the history the move gives (REQ-012, AC-012, VER-010).
+      AC-007). This piece rests on that move ("DEL-03-01 moves these into the
+      new structure unchanged", CLM-001): it takes steps (c) to (e) out of the
+      code as moved, and the history check of P-01a and P-02a reads the
+      history the move gives (REQ-012, AC-012, VER-010).
   - from: DEL-03-01
     condition: >-
       IF-06's admission check run alone, as DEL-03-01 defines it: called from
       outside case solving, without solving, it gives every refusal the solve
       makes before forming a stiffness and in its load generation function, by
       code, and refuses nothing the solve admits (section 14, IF-06; DEL-03-01:
-      AC-014). Through each step and change of this piece the check run alone
-      keeps that, and a refusal this piece takes out, the point load's or a
-      refusal gate's, goes from the check run alone as from the solve (REQ-015,
-      AC-017, VER-014).
+      REQ-012, AC-014). Through each step and change of this piece the check
+      run alone keeps that, and a refusal this piece takes out, the point
+      load's or a refusal gate's, goes from the check run alone as from the
+      solve (REQ-015, AC-017, VER-014).
+  - from: DEL-03-01
+    condition: >-
+      Every carried package and benchmark the moved solver solves, run by its
+      own entry point against the moved parts and held to PRD/CON-02's rule
+      through DEL-02-01's one comparison, the set fixed before the move and
+      each of the seven never-solved packages named with the piece that first
+      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece's scope gives
+      running them to DEL-03-01 (CLM-007); it runs each that solves at its
+      base by its own entry point at the base and at the head of each step
+      (REQ-010, AC-007, VER-003).
+  - from: DEL-01-03
+    condition: >-
+      The check on departure records and their paths: a change that removes
+      a departure's record while a path it names still exists fails, and so
+      does a live record whose paths are gone, a path kept in the repository
+      out of the build counting as existing (DEL-01-03: REQ-009, AC-010).
+      This piece removes the record that covers the load pushes in case
+      solving in the same change that takes that path away, and requires the
+      build-order check to pass on it (REQ-006, AC-010, VER-004).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3), one
@@ -83,49 +113,85 @@ needs:
       PRD/CON-01's test as `docs/PRD.md` states it, failing a recorded case
       that no longer solves, loses a value, ends in another support state or
       lies beyond its allowance, and exempting only a single result a release
-      names (DEL-02-01: AC-007, AC-010, AC-011, AC-012). Every recorded case is
-      compared at the base and at the head of each of steps (c), (d) and (e)
-      and of the changes of REQ-005 and REQ-006, the cases counted from the
-      record (REQ-009, AC-004, VER-001), and the look solves every recorded
-      case against it, `rt_a3_s6`'s `c1.json` and `c1_gap` among them as its
-      controls (REQ-008, AC-006, VER-002).
+      names (DEL-02-01: REQ-008, AC-007, AC-010, AC-011, AC-012). Every
+      recorded case is compared at the base and at the head of each of steps
+      (c), (d) and (e) and of the changes of REQ-005 and REQ-006, the cases
+      counted from the record (REQ-009, AC-004, VER-001), and step (c)'s
+      published values of the recorded cases are compared with those
+      DEL-03-02's test driver gives at this piece's base, the cases taken from
+      the record (AC-005, VER-006).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, with the final states of
+      the supports that can change state held as a combination the reference
+      admits and a load given as a range held to the range (DEL-02-01:
+      REQ-014, AC-017, AC-018). This piece runs through it every package that
+      solves at its base, `t4_u5b`'s case AS-F-R in each solver mode after
+      step (c), and the measurement of a reference first solvable at one of
+      its steps (REQ-010, REQ-011, REQ-016; AC-007, AC-008, AC-018; VER-003,
+      VER-005, VER-015).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with their expected values unchanged, the solved
-      packages' models translated from the captured requests and the
-      never-solved packages and direct-kernel benchmarks keeping their own
-      inputs, and the package runner that runs each by its entry point against
-      the solver's parts in the new structure (DEL-02-02: AC-001, AC-003,
-      AC-005, AC-006, AC-007). Each that solves at the base is run at the base
-      and at the head of each step, and every expected value it gives for a
-      solved result that bears on a requirement is compared by PRD/CON-02's
-      rule, or by the reference's own criterion where PRD/CON-02 keeps it: a
-      value met at the base and missed at a head fails, and one missed at both
-      is reported by name as an inherited miss; one that first solves at a
-      head is held from then on as one solvable at the base is (REQ-010,
-      AC-007, VER-003). An
-      expected value that a model be refused, or that a mode give a value,
-      where the PRD or an accepted decision removes that refusal or mode (a
-      certifying gate, PRD/CON-03; the point-load refusal, account row P-02a
-      and PRD/REQ-010), is not held: it is named with its package, entry and
-      the clause that removes it, and where the sources do not make the removal
-      clear it goes to the owner and the value is not passed meanwhile; every
-      other entry is held; and its final support states are compared before and
-      after (REQ-016, AC-018, VER-015). DEL-02-02's runner, written before the
-      PRD stated its rule, compares by each set's own criterion (AC-007); the
-      comparison under PRD/CON-02 is TBD-003's.
+      The carried reference packages and benchmarks moved into
+      `product/reference/` with their history, holding only what carries,
+      with no expected value or stated criterion edited, each generator
+      reproducing its values, the solved packages' models generated by
+      DEL-02-01's translator and the never-solved packages and direct-kernel
+      benchmarks keeping their own inputs (DEL-02-02: AC-001 to AC-006).
+      DEL-02-02 runs nothing against product parts. Each that solves at this
+      piece's base is run at the base and at the head of each step, and every
+      expected value it gives for a solved result that bears on a requirement
+      is held (REQ-010, AC-007, VER-003). An expected value that a model be
+      refused, or that a mode give a value, where the PRD or an accepted
+      decision removes that refusal or mode (a certifying gate, PRD/CON-03;
+      the point-load refusal, account row P-02a and PRD/REQ-010), is not held:
+      it is named with its package, entry and the clause that removes it; and
+      each reference's final support states are compared before and after
+      each step (REQ-016, AC-018, VER-015).
+  - from: DEL-02-02
+    condition: >-
+      The named sets: each carried set whose stated criterion for solved
+      results is the certifying machinery's own bound, with the rows that
+      bound judged, the four known today (`kd5_nonlinear`,
+      `kd5_nonlinear_preload`, `w16_nonlinear_motion`,
+      `w16_nonlinear_motion_preload`) confirmed or a difference stated and any
+      further one named, and each clause of another carried set that rests on
+      that machinery and falls away (DEL-02-02: REQ-012, AC-012). This piece
+      compares the named sets' certified rows by PRD/CON-02's rule and lists
+      for the owner, as not held, the clauses that fall away (REQ-010, AC-007,
+      VER-003).
   - from: DEL-02-02
     condition: >-
       The carried `t4_u5b` package, with its expected values for case AS-F-R
       and every other file as at `a47e75ffc9` (DEL-02-02: AC-001, AC-003).
-      AS-F-R is named as a finding, and after step (c) every expected value
-      `t4_u5b`'s oracle gives for it is compared in sparse and dense mode by
-      PRD/CON-02, with no file or expected value of `t4_u5b` changed (REQ-011,
-      AC-008, VER-005). Decomposition section 19 (point 3; DL-47) holds step
-      (c) on this case until the owner's threshold exists; the scope reads
-      PRD/CON-02 as that criterion (CLM-006), and a miss goes to the owner with
-      its cause.
+      After step (c) every expected value `t4_u5b`'s oracle gives for AS-F-R's
+      solved results is compared in each solver mode through DEL-02-01's one
+      comparison by PRD/CON-02's rule, held as every expected value of
+      REQ-010 is, with no file or expected value of `t4_u5b` changed
+      (REQ-011, AC-008, VER-005).
+  - from: DEL-02-03
+    when: At the base of this piece's change.
+    gating: false
+    condition: >-
+      DEL-02-03's packages of independent expected values for how supports
+      behave, every value of a solved result held by PRD/CON-02's rule and the
+      final states of the supports that can change state given as the
+      combinations each package admits (DEL-02-03: REQ-008, AC-009, AC-010).
+      Those present at this piece's base are held the same way as the carried
+      references (REQ-010, AC-007). It does not stop this piece starting;
+      those that land later are not a condition of this piece.
+  - from: DEL-02-04
+    when: At the base of this piece's change.
+    gating: false
+    condition: >-
+      DEL-02-04's reference sets of independent expected values for loads,
+      stresses and combinations, every value of a solved result held by
+      PRD/CON-02's rule (DEL-02-04: REQ-011, AC-011). Those present at this
+      piece's base are held the same way as the carried references (REQ-010,
+      AC-007). It does not stop this piece starting; those that land later
+      are not a condition of this piece.
   - from: unknown
     gating: false
     condition: >-
@@ -136,10 +202,9 @@ needs:
       DEL-02-04's subjects and no carried package holds them (this scope's
       TBD-001). It is settled when the decomposition, and section 15 of
       `execution/PRODUCT_STRUCTURE.md`, give the act to a piece of work. It
-      stops the part of REQ-005 that holds the results to expected values,
-      AC-009 and VER-008, which are not passed meanwhile; and AC-009 is not
-      passed against a set that does not show the load's effect by PRD/CON-02's
-      sentence on what shows a physical effect.
+      does not stop this piece starting. It stops the part of REQ-005 that
+      holds the results to expected values, AC-009 and VER-008, which are not
+      passed meanwhile.
   - from: unknown
     gating: false
     condition: >-
@@ -151,25 +216,17 @@ needs:
       arithmetic, so the accepted decomposition gives no piece an order in
       which both can be done (this scope's TBD-002). It is settled when the
       decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, say
-      which piece and when. It stops the arc certificate's part of REQ-001 and
-      AC-001, which is not passed meanwhile; the bend maximum stays held by the
-      comparison (AC-004).
+      which piece and when. It does not stop this piece starting. It stops the
+      arc certificate's part of REQ-001 and AC-001, which is not passed
+      meanwhile; the bend maximum stays held by the comparison (AC-004).
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its expected
-      value under PRD/CON-02's rule, and the measurement PRD/CON-02 requires
-      before any of the machinery PRD/CON-03 excludes is taken out: every
-      carried reference the solver can then solve measured against the rule
-      with none of that machinery supplying a value, each one's largest use of
-      the rule reported, and what it finds brought to the owner first, with the
-      cause; and, by REQ-010, whether an inherited miss stops this piece. The
-      accepted decomposition gives none of these to a piece of work; they are
-      settled when a follow-up to the decomposition, which the owner approves,
-      gives them to one (this scope's TBD-003). It stops step (c), this piece's
-      first step, which REQ-016 does not start before the measurement is made
-      and reported; it stops the comparison program of VER-003, VER-005 and
-      VER-008, and with it AC-007, AC-008 and the results part of AC-009; the
-      parts of REQ-016, AC-018 and VER-015 that read the measurement; and
-      whether an inherited miss AC-007 reports stops this piece. Those are not
-      passed meanwhile, their criterion, PRD/CON-02, standing.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-005, under
+      CLM-008). The accepted decomposition gives this act to no piece of
+      work. It does not stop this piece starting. What waits on it: the part
+      of REQ-010, AC-007, AC-008 and VER-003 that lets a miss present and no
+      larger at the base and the head pass because the owner has let it
+      stand; until the list exists no miss is on it, so such a miss stops this
+      piece.

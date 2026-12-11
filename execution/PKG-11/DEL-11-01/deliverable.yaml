@@ -56,26 +56,27 @@ needs:
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: a change made as the assistant undone and
-      redone, and a later request's changes undone together by one act while
-      an earlier request's and the person's stand (DEL-05-03: AC-001, AC-004).
-      The history is read to see each change under its author and request
-      (this piece's REQ-003, AC-004, VER-004), and after an undo the model is
-      as it was before that change, an earlier change standing (AC-005,
-      VER-005).
+      redone, the model's records after an undo equal to those before the
+      change, and a later request's changes undone together by one act while
+      an earlier request's and the person's stand (DEL-05-03: AC-001, AC-002,
+      AC-004). The history is read to see each change under its author and
+      request (this piece's REQ-003, AC-004, VER-004), and after an undo the
+      model is as it was before that change, an earlier change standing
+      (AC-005, VER-005).
   - from: DEL-05-03
     condition: >-
-      Undo offered in the one capability list, to the assistant as to the
-      person (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
-      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
-      "undo and redo offered in the one capability list and used by the
-      scripted client"). A change made through a tool is undone by the undo
-      the list offers, called through the tool path (this piece's CLM-002,
-      REQ-003, AC-005, VER-005); the decomposition places this piece after
-      DEL-05-03 in phase 2 (section 21, DL-49, quoted in this scope's
-      CLM-002). DEL-05-03's scope was written before the decomposition's
-      follow-up and still states this addition as open (its TBD-001), so no
-      criterion of it yet makes this true; to be tested when that scope is
-      reconciled.
+      Undo and redo, an undo of one request's changes together among them,
+      each declared once on the one capability list for the window and for
+      the assistant, the scripted client calling them from the list as the
+      assistant undoing a change it made, redoing it and undoing one
+      request's changes together, the model after each call the one IF-09
+      gives for that act (DEL-05-03: REQ-008, AC-008). A change made through
+      a tool is undone by the undo the list offers, called through the tool
+      path (this piece's REQ-003, AC-005, VER-005); the decomposition places
+      this piece after DEL-05-03 in phase 2 (section 21, DL-49, quoted in this
+      scope's CLM-002). DEL-05-03 rests on this piece, not stopping its start,
+      to run its VER-008 through the tool path, so the query reports the two
+      as a cycle.
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine, another project: a revision of it, as a
@@ -88,9 +89,10 @@ needs:
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine's tool path at the pinned revision, a
-      session-bound loopback endpoint with a bearer secret, through which the
-      scripted client calls SWBPIPE's tools as a harness would, with no harness
-      and no provider. Whether it can be used so is untried (UB-03,
+      session-bound loopback endpoint with a bearer secret, through which
+      DEL-01-04's scripted client, pointed there by this piece, calls
+      SWBPIPE's tools as a harness would, with no harness and no provider.
+      Whether it can be used so is untried (UB-03,
       decomposition section 18); if it cannot, the scripted client calls the
       tool endpoint (IF-25) directly, the pull request records the attempt
       and what prevented it, and the Engine's path is first shown at
@@ -112,24 +114,28 @@ needs:
       AC-001 serves it with no change to MOD-21.
   - from: DEL-01-04
     gating: false
-    when: Examining AC-003 to AC-009 and AC-012
+    when: Examining this piece's own AC-003 to AC-009 and AC-012
     condition: >-
-      The scripted client of the real-window test runner, which makes a tool
-      call with no harness present and no provider key given, the tool
-      receiving the name and arguments the client sent and the client
-      reporting the result it returned, and runs in the change check
-      (DEL-01-04: REQ-003, AC-003, AC-004). The checks of this scope call
-      every tool through the tool path with it: VER-003's session, in which
-      every tool offered is called, the changes, undo, file acts and sentinel
-      reads of VER-004 to VER-007, the names and units read in VER-008, the
-      call with no harness, no provider key and no outbound connection of
-      VER-009, and the whole session with no window process of VER-012
-      (this piece's AC-003 to AC-009, AC-012). DEL-01-04 rests on this piece
-      for the Engine revision it pins and the outcome of its first check on
-      the Engine's tool path (UB-03), and for the tool endpoint (IF-25), and
-      this piece rests on DEL-01-04 for the scripted client, so the query
-      reports the two as a cycle; this piece is the one needed to start, and
-      DEL-01-04 is needed only to examine those criteria.
+      The one scripted client of the real-window test runner, which, with no
+      harness present and no provider key given, makes a tool call that
+      reaches the tool it is pointed at, the tool receiving the name and
+      arguments the client sent and the client reporting the result it
+      returned, and which runs in the change check (DEL-01-04: REQ-003,
+      AC-003, AC-004; its OUT-002, "which DEL-11-01 points at the real tool
+      endpoint"). This piece points that client at the real tool endpoint,
+      through the Engine's tool path or, under the fallback, at IF-25, and
+      writes no second client (this piece's REQ-007, AC-009, VER-009); the
+      checks of this scope call every tool through the tool path with it:
+      VER-003's session, in which every tool offered is called, the changes,
+      undo, file acts and sentinel reads of VER-004 to VER-007, the names and
+      units read in VER-008, the call with no harness, no provider key and no
+      outbound connection of VER-009, and the whole session with no window
+      process of VER-012 (this piece's AC-003 to AC-009, AC-012). DEL-01-04
+      rests on this piece, not stopping its start, for the Engine revision
+      it pins and the outcome of this piece's first check on the Engine's
+      tool path (UB-03), and for the tool endpoint (IF-25) if that path
+      cannot be used, so the query reports the two as a cycle; DEL-01-04 is
+      needed here only to examine those criteria.
   - from: DEL-06-04
     gating: false
     when: Examining AC-006, once DEL-06-04 has landed
@@ -143,12 +149,12 @@ needs:
       list: VER-006 finds it not offered as a tool and its call refused, the
       person's window command for it, as control, writing the file it names,
       and its writes set apart from those of the tools over VER-003's
-      session, in which a project or model file of the person is open (this piece's
-      REQ-005, AC-006, VER-006). DEL-06-04 rests on DEL-01-04's runner, which
-      rests on this piece for the Engine revision and the tool endpoint, so
-      the query reports this need in a cycle through those two pieces; this
-      piece is the one needed to start, and DEL-06-04 is needed only to
-      examine AC-006 for the save.
+      session, in which a project or model file of the person is open (this
+      piece's REQ-005, AC-006, VER-006). DEL-06-04 rests on DEL-01-04's
+      runner, which rests on this piece, not stopping its start, for the
+      Engine revision and, under the fallback, the tool endpoint, so the
+      query reports this need in a cycle through those two pieces; DEL-06-04
+      is needed here only to examine AC-006 for the save.
   - from: unknown
     gating: false
     condition: >-

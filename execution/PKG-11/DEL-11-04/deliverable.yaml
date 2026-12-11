@@ -50,21 +50,13 @@ needs:
     condition: >-
       The assistant's mark on a value it entered, held with the value in the
       model's records and saved with the model until the person changes or
-      confirms it (`Deliverables.csv`, DEL-05-01; section 14, IF-02: "a value
-      the assistant entered carries the assistant's mark until the person
-      changes or confirms it"; section 15, MOD-02's treatment, "held with the
-      value and saved with the model"; section 16, DEL-05-01's check: "Round
-      trip of every record kind, an entered value's origin and the assistant's
-      mark included"); this scope's Words and CLM-005 give holding it to
-      DEL-05-01. The panel, opened again in a fresh window over the same
-      native session, shows the mark from what the native side holds (this
-      piece's REQ-003, AC-003, VER-003). DEL-05-01's scope was written before
-      the decomposition's follow-up and still states as undecided whether the
-      mark is a field of the records (its REQ-002); its AC-002, whose
-      inventory of fields is built from section 15's MOD-02 list, which now
-      names it, and its AC-003, every field of every record kind
-      round-tripping, are the nearest criteria; to be tested again when that
-      scope is reconciled.
+      confirms it, the person's confirmation recorded beside the value and
+      the mark then gone (DEL-05-01: REQ-015, AC-019; the round trip also in
+      AC-003); this scope's Words and CLM-005 give holding it to DEL-05-01.
+      The panel, opened again in a fresh window over the same native
+      session, shows the mark from what the native side holds (this piece's
+      REQ-003, AC-003, VER-003), and VER-007 compares each value's origin and
+      mark with what the history records of the change that set it (AC-007).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: one of the assistant's changes of a later
@@ -76,16 +68,12 @@ needs:
       AC-007, VER-004, VER-007).
   - from: DEL-05-03
     condition: >-
-      Undo and redo offered in the one capability list, to the person as to
-      the assistant (`Deliverables.csv`, DEL-05-03; section 15, Allocation,
-      DEL-05-03: "MOD-19 adds (through IF-29)"; section 16, DEL-05-03's check:
-      "undo and redo offered in the one capability list and used by the
-      scripted client"). From the panel the person undoes one change of a
-      request and then that request's changes by one act, calling undo as the
-      capability list offers it (this piece's REQ-004, AC-004, VER-004).
-      DEL-05-03's scope was written before the decomposition's follow-up and
-      still states this addition as open (its TBD-001), so no criterion of it
-      yet makes this true; to be tested when that scope is reconciled.
+      Undo and redo, an undo of one request's changes together among them,
+      each declared once on the one capability list, for the window and for
+      the assistant (DEL-05-03: REQ-008, AC-008). From the panel the person
+      undoes one change of a request and then that request's changes by one
+      act, calling undo as the capability list offers it (this piece's
+      REQ-004, AC-004, VER-004).
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint, which the scripted client calls with no
@@ -97,16 +85,31 @@ needs:
       AC-008, VER-002 to VER-008).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built, reads what the window draws with its labels and
-      acts on the window's controls as the person, runs the step files a piece adds in a folder of its own,
-      `steps/DEL-nn-nn/`, without that piece writing any other file of the
-      runner, and its scripted client, which calls SWBPIPE's tools as a
-      harness would with no harness and no provider key (DEL-01-04: REQ-002,
-      AC-001 to AC-004). This piece's real-window
-      steps, in its own folder `product/checks/real-window/steps/DEL-11-04/`,
-      run through it (this piece's OUT-001; VER-001 to VER-005, VER-007, VER-008, VER-011).
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step, comparing what is shown, with its
+      label, with what the step expects, and runs this piece's step files
+      from `steps/DEL-11-04/`, each naming the requirements it shows, without
+      this piece writing any other file of the runner, in the product's
+      window through the hook the native side carries (DEL-10-01), and,
+      through its one scripted client, the assistant's tool path (DEL-01-04:
+      REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003); its report takes a
+      requirement off only by a step that exercises it, observes its outcome,
+      has run and passed and is shown to fail when that outcome is made false
+      (REQ-006, AC-007). This piece's real-window steps, in its own folder
+      `product/checks/real-window/steps/DEL-11-04/`, run through it, the
+      assistant's changes made through the scripted client (this piece's
+      OUT-001; VER-001 to VER-005, VER-007, VER-008, VER-011).
+  - from: DEL-10-01
+    condition: >-
+      The real-window runner's hook carried into the product: a file in
+      MOD-19 reached by the history of `native_smoke.rs` at `a47e75ffc9`,
+      none of the hook compiled into a build with default features, and the
+      hook's commands registered in a build with the test-only feature
+      (DEL-10-01: REQ-017, AC-021). This piece's real-window steps run on the
+      product's window through it (this piece's OUT-001; VER-001 to VER-005,
+      VER-007, VER-008, VER-011); DEL-10-06's check is the first real-window
+      step run on the product's window (section 16; `Deliverables.csv`,
+      DEL-01-04).
   - from: DEL-11-03
     gating: false
     condition: >-
@@ -145,17 +148,20 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Dividing account row P-62, the conversation panel, between this piece
-      and DEL-11-03, and saying what becomes of the provider settings, with
-      their key field, and of the starting of a session in
-      `EmbeddedAgentPanel.tsx` at `a47e75ffc9`; the accepted decomposition
-      says neither (this scope's TBD-003; DEL-11-03's TBD-002 and DEL-11-02's
-      TBD-001 state the same about the provider's choice in the window). The
-      owner decides. It does not stop this piece starting. It stops the pull
-      request that moves `EmbeddedAgentPanel.tsx`, and with it this piece's
-      landing, which does not merge until the owner has chosen; and the part
-      of AC-010 on the provider settings, the starting of a session and
-      `CodexInstallation.tsx`, which is not examined or passed until then.
+      Dividing the rest of account row P-62 between this piece and
+      DEL-11-03: which of the two carries the starting of a session in
+      `EmbeddedAgentPanel.tsx` (`start`, its start button and the
+      installation shown) and `CodexInstallation.tsx`, which serves the
+      installation of a harness; the row names both pieces and divides
+      nothing, and the accepted decomposition says neither (this scope's
+      TBD-003). The provider settings, with their key field, are not part of
+      it: Agent 0 settled that they are carried in this piece's move (this
+      scope's CLM-001; DEL-11-02's CLM-008). It does not stop this piece
+      starting, and the move of `EmbeddedAgentPanel.tsx` does not wait on
+      it; meanwhile the starting of a session moves with that file and is
+      not otherwise changed. It stops AC-010's part on the starting of a
+      session and `CodexInstallation.tsx`, which is not examined or passed
+      until it is settled.
   - from: unknown
     gating: false
     condition: >-
@@ -191,8 +197,10 @@ needs:
       changed length in SI units, the person works in US customary units for
       lengths, and the panel must show the new value in the person's units,
       the whole number of feet or inches expected (this piece's REQ-002,
-      AC-002, VER-002). Written from the decomposition's words; provider's
-      scope authored in the next pull request.
+      AC-002, VER-002). DEL-03-01's criterion is that every unit of the moved
+      units' catalogue, SI and US customary, converts to the same value after
+      the move as before (DEL-03-01: AC-011); that every quantity carries its
+      unit is the model records' (the need below on DEL-05-01).
   - from: DEL-10-08
     condition: >-
       The model entry forms of account row P-54 for units, `project-units/`
@@ -206,3 +214,15 @@ needs:
       window", the scripted client sending SI units, and the panel must show
       each changed value in the person's units (this piece's REQ-002,
       AC-002, VER-002).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: every quantity field carrying its unit, a
+      quantity without one refused, and a model holding quantities in SI and
+      in US customary units together round-tripping with each quantity's
+      unit kept (DEL-05-01: AC-006). AC-002 and VER-002 run on a model whose
+      person works in US customary units for lengths while the scripted
+      client sends a changed length in SI units, and the panel must show the
+      new value in the person's units, the whole number of feet or inches
+      expected (this piece's REQ-002, AC-002, VER-002); the need above on
+      DEL-05-01 covers labels and identities, and the one on DEL-03-01 the
+      conversion.

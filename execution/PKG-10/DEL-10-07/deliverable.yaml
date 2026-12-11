@@ -8,11 +8,15 @@ needs:
       least one bend, gap, friction support and rest that lifts off, one
       sustained and two operating cases and the three differences between
       them, each case solved by case solving with gaps closing, rests lifting
-      off and friction supports sliding, and the committed file byte for
-      byte what its generator writes (DEL-02-05: AC-001, AC-003, AC-004,
-      AC-006). The probe opens that file, byte for byte, and asks for its
-      three cases; the regression solves the same three cases and opens no
-      other model (this piece's REQ-001, REQ-005, AC-001, AC-008, VER-001,
+      off and friction supports sliding, each of its three cases solving
+      through case solving at DEL-02-05's head, before DEL-03-03 lands, with
+      no case carrying an operating condition in a use other than those
+      DEL-03-13 restores, and the committed file byte for byte what its
+      generator writes, held by DEL-01-02's generator comparison (DEL-02-05:
+      AC-001, AC-003, AC-004, AC-006, AC-011). The probe opens that file,
+      byte for byte, and asks for its three cases as they are committed at
+      phase 3; the regression solves the same three cases and opens no other
+      model (this piece's REQ-001, REQ-005, CLM-003, AC-001, AC-008, VER-001,
       VER-006).
   - from: DEL-06-04
     condition: >-
@@ -34,6 +38,17 @@ needs:
       counted, so a regression that runs case solving inside a test binary
       fails (this piece's REQ-001, REQ-005, AC-003, AC-008, VER-003,
       VER-006).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window driver reaches the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021). The probe
+      is made in the real application window, and this scope's CLM-003 relies
+      on the real-window driver reaching the product's window through it;
+      whether the performance runner also drives the window through it the
+      sources do not say (this piece's REQ-001, CLM-003).
   - from: DEL-07-01
     condition: >-
       Results held once on the native side and read in pages, with arrays for
@@ -55,28 +70,45 @@ needs:
       VER-001).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, carrying row P-56's real-window driver
-      into `product/checks/real-window/` with its history, which runs in the
-      window of the SWBPIPE application as built (DEL-01-04: AC-001, AC-005).
-      The probe is made in the real application window with it (this piece's
-      REQ-001, CLM-003). Row P-56's performance runner, with which the
-      probe's values are taken, waits on the open condition below.
+      The real-window test driver, complete on a window of its own built for
+      the purpose, driving a real application window step by step through a
+      hook in the form the earlier application carries under its test-only
+      build feature, with what it carries of row P-56's real-window driver
+      moved into `product/checks/real-window/` with its history (DEL-01-04:
+      REQ-001, AC-001; REQ-005, AC-005). The probe is made in the real
+      application window with it (this piece's REQ-001, CLM-003). Row P-56's
+      performance runner, with which the probe's values are taken, is this
+      piece's (REQ-004); its place waits on the need below on `unknown`.
   - from: DEL-01-02
     condition: >-
-      The selection of the tests a change bears on, which runs, for a change
+      The selection of the tests a change bears on, which runs, for each kind
+      of change its CLM-003 names, the test it names for that kind from when
+      that test exists (DEL-01-02: REQ-003, AC-003; CLM-003): for a change
       that bears on results, cases, combinations or storage, the regression of
-      the committed rack's solve time and peak memory from when this piece
-      adds it (DEL-01-02: AC-003; its CLM-003). A change to any part that, by
-      what section 13 says it does, defines a case, forms, holds, stores or
-      shows a result, or forms a combination, runs the regression through that
-      selection before it merges: the model records (MOD-02), the solver
-      kernel (MOD-03), result records (MOD-04), loads (MOD-05), stress
-      recovery (MOD-06), case solving (MOD-07), combinations (MOD-08), hanger
-      sizing (MOD-13), the project store (MOD-14), the solve process (MOD-18),
-      the application core (MOD-19), the 3D view (MOD-23), and the result
-      tables DEL-07-01 and DEL-07-02 add to the window shell (MOD-25) through
-      IF-28 (this piece's REQ-005, AC-009, VER-007); the part bearing on
-      DEL-07-02's tables waits on the open condition below that names them.
+      the committed rack's solve time and peak memory from when this piece adds
+      it, and for a change to the reference data outside the product, the
+      committed rack among it, every test whose outcome the change can alter.
+      A change to any part that, by what section 13 says it does, defines a
+      case, forms, holds, stores or shows a result, or forms a combination,
+      runs the regression through that selection before it merges: the model
+      records (MOD-02), the solver kernel (MOD-03), result records (MOD-04),
+      loads (MOD-05), stress recovery (MOD-06), case solving (MOD-07),
+      combinations (MOD-08), hanger sizing (MOD-13), the project store
+      (MOD-14), the solve process (MOD-18), the application core (MOD-19), the
+      3D view (MOD-23), and the result tables DEL-07-01 and DEL-07-02 add to
+      the window shell (MOD-25) through IF-28; and so does a change to the
+      committed rack or its generator, reference data the regression reads
+      (this piece's REQ-005, AC-009, VER-007). The part bearing on DEL-07-02's
+      tables waits on the need below on `unknown` that names them.
+  - from: DEL-01-05
+    condition: >-
+      The repository's scans, run in `harness` on every change, refusing a
+      change that adds a user's private data or a credential, credential-shaped
+      text among it (DEL-01-05: REQ-001, AC-001; REQ-004, AC-004; REQ-011,
+      AC-011). VER-010 runs them over every file the probe's and the
+      regression's entry points start, import or read, and they must pass, so
+      that the measurement tools this piece commits hold nothing private and
+      no credential (this piece's REQ-007, AC-012, VER-010).
   - from: external:least-machine
     condition: >-
       NI-08, the least machine: a MacBook Air with an Apple M3 and 16 GB of
@@ -87,25 +119,16 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Moving row P-56's performance runner into the new structure with its
-      history, and saying where it goes. The account names DEL-01-04 and
-      this piece for the row and does not say which carries the runner, and
-      `execution/PRODUCT_STRUCTURE.md` names no place for it; the accepted
-      decomposition gives this act to neither piece alone (this scope's
-      TBD-001; DEL-01-04's CLM-002 says the same). It does not stop this
-      piece starting. It stops REQ-004, AC-007 and VER-005, and through them
-      the probe (REQ-001 to REQ-003, AC-001 to AC-006), which is made with
-      that runner.
-  - from: unknown
-    gating: false
-    condition: >-
-      The criterion by which the regression fails a change: a threshold on
-      the rack's solve time and peak memory on the development machine,
-      absolute or against an earlier run. The sources give none, and a
-      threshold is the owner's to decide, through Agent 0 (this scope's
-      TBD-002). It does not stop this piece starting. It stops REQ-005's
-      failing part, AC-010 and VER-008, which cannot be run and are not
-      passed meanwhile.
+      Where row P-56's performance runner, and the other measurement tools
+      this piece commits, go in the repository. This piece carries the runner
+      and commits the tools, but the decomposition and
+      `execution/PRODUCT_STRUCTURE.md` name no place for them, and section 15
+      gives this piece "none (measurement)"; the accepted decomposition gives
+      the place to no piece of work (this scope's TBD-001). It does not stop
+      this piece starting. It stops the move of REQ-004 with AC-007 and
+      VER-005, and the commit of REQ-007 with AC-012 and VER-010, and through
+      them the probe (REQ-001 to REQ-003, AC-001 to AC-006), which is made
+      with that runner.
   - from: DEL-10-01
     condition: >-
       The application core (MOD-19) built at its location `product/app/`, with

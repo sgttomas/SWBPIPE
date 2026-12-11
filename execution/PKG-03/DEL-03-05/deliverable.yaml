@@ -121,34 +121,25 @@ needs:
       that are not, a starting position found by the first step that differs
       from the installed one, a rigid snubber and one with an entered
       stiffness, and the same model in an unmarked case; each case with
-      whether each snubber acted and the expected end states; on `main`
-      before this piece's change (DEL-02-03: REQ-004, REQ-006 (c), REQ-007,
-      AC-005, AC-008, AC-009). This piece solves every case of the package,
-      marked and unmarked, and compares it by PRD/CON-02's rule, the final
-      states of the supports that can change state a combination the
-      reference admits, and the independent reviewer reads in the package's
-      derivation or generator, not in a run of the product, which physical
-      effects of the marked case it shows (REQ-007, AC-002, AC-012, VER-002).
-      DEL-02-03's criteria still say each package is met by its own stated
-      criterion, not yet by PRD/CON-02's rule.
+      whether each snubber acted and its admitted final states, its expected
+      values held by PRD/CON-02's rule; on `main` before this piece's change
+      (DEL-02-03: REQ-004, REQ-006 (c), REQ-007, REQ-008, AC-005, AC-008,
+      AC-009, AC-010). This piece solves every case of the package, marked
+      and unmarked, and compares it by PRD/CON-02's rule, the final states of
+      the supports that can change state a combination the reference admits
+      (REQ-007, AC-002, AC-012, VER-002).
   - from: DEL-02-03
-    gating: false
     condition: >-
-      DEL-02-03's subject (c) package showing, by its own derivation or
-      generator and not by a run of the product, each of three physical
-      effects of the marked case, as PRD/CON-02's sentence on a reference
-      showing a physical effect measures it: the snubbers acting at all; each
-      snubber resisting from its starting position and not its installed
-      position; and an entered stiffness and not a rigid snubber (this
-      scope's AC-002 and VER-002, the reviewer reading the package's controls
-      under DEL-02-03's AC-008 where it has them). DEL-02-03's scope requires
-      the construction of its REQ-006 (c), a marked and an unmarked case, a
-      starting position that differs from the installed one, and a rigid
-      snubber beside one with an entered stiffness, and, by its AC-008,
-      controls on its generator measured by the criterion of agreement the
-      package states, not by that sentence. It does not stop this piece
-      starting; for an effect the package does not show, AC-002 is not
-      passed and the effect is reported by name as not shown (VER-002).
+      DEL-02-03's subject (c) package showing, by its own generator on the
+      same inputs and not by a run of the product, each of three physical
+      effects of the marked case, by PRD/CON-02's sentence on a reference
+      showing a physical effect: the snubbers acting at all; each snubber
+      resisting from its starting position and not its installed position;
+      and an entered stiffness and not a rigid snubber (DEL-02-03: REQ-006
+      (c), AC-008, VER-005). This piece's AC-002 and VER-002 rest on it, the
+      reviewer reading the package's showing of each effect; for an effect
+      the package does not show, AC-002 is not passed and the effect is
+      reported by name as not shown.
   - from: DEL-02-03
     condition: >-
       DEL-02-03's package for its subject (c) giving, for each snubber of
@@ -161,49 +152,64 @@ needs:
   - from: DEL-02-02
     condition: >-
       The carried package `snubber_static`, one of the never-solved packages,
-      in `product/reference/` with its own inputs and expected values
-      (models SL and SN, each case with variants holding a rigid snubber, one
-      with a stiffness, one along an axis and one inclined) and its README's
-      labelled negative-control values, run by its entry point through the
-      package runner (DEL-02-02: REQ-001, REQ-006, REQ-007, AC-006, AC-007).
-      This piece first makes it solvable: every case meets its values by
-      PRD/CON-02's rule with each snubber stated as not having acted, and the
-      negative controls fail (REQ-001, REQ-007, AC-001, AC-006, VER-001).
-      Two entries of its README are not held (CLM-009): its "Expected
-      disclosure" of a snubber as a "dynamic-only restraint, not active in
-      static cases", in whose place each snubber of an unmarked case is
-      stated as not having acted and each case solves; and its "Open
-      readings" reading (b), by which an inclined snubber is refused, the
-      values computed under its reading (a) being held. Every other expected
-      value it gives for a solved result is held, and the pull request lists
-      the two for the owner (AC-012, VER-012).
+      moved with its history into `product/reference/` with its own inputs
+      and expected values unchanged (models SL and SN, each case with
+      variants holding a rigid snubber, one with a stiffness, one along an
+      axis and one inclined) and its README's labelled negative-control
+      values (DEL-02-02: REQ-001, REQ-006, AC-001, AC-003, AC-006). DEL-02-02
+      runs nothing against product parts; this piece first makes it solvable
+      and runs it from its own inputs, its entry point, through DEL-02-01's
+      one comparison: every case meets its values by PRD/CON-02's rule with
+      each snubber stated as not having acted, and the negative controls fail
+      (REQ-001, REQ-007, AC-001, AC-006, VER-001); and it makes its
+      measurement (REQ-007, AC-011, VER-011). Two entries of its README are
+      not held (CLM-009): its "Expected disclosure" of a snubber as a
+      "dynamic-only restraint, not active in static cases", in whose place
+      each snubber of an unmarked case is stated as not having acted and each
+      case solves; and its "Open readings" reading (b), by which an inclined
+      snubber is refused, the values computed under its reading (a) being
+      held. Every other expected value it gives for a solved result is held,
+      and the pull request lists the two for the owner (AC-012, VER-012).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/` with the package runner, each run by its own entry
-      point against the solver's parts in the new structure, the
-      never-solved packages and the direct-kernel benchmarks on their own
-      inputs, and each package not yet solvable reported with the piece of
-      work that first makes it solvable (DEL-02-02: REQ-006, REQ-007, AC-006,
-      AC-007). This piece fixes the runnable ones at its base and compares
-      every expected value of a solved result each gives that bears on a
-      requirement here, by PRD/CON-02's rule, at the base and at the head: a
-      value met at the base and missed at the head fails, and one missed at
-      both is reported by name as an inherited miss; it runs each listed as
-      not yet solvable that names it (REQ-007, AC-006, VER-006). The two
-      entries of `snubber_static` that CLM-009 names are not held; every
-      other entry is. DEL-02-02's criteria still say each is met by its
-      criterion as its reference set states it, not yet by PRD/CON-02's rule.
+      The carried reference packages and benchmark models moved with their
+      history into `product/reference/`, with no expected value or stated
+      criterion edited; each solved package's models translated by
+      DEL-02-01's translator; the never-solved packages and the direct-kernel
+      benchmarks with their own inputs; and the named sets, giving the sets
+      whose stated criterion was the certifying machinery's own bound and the
+      clauses of other sets that rest on that machinery and fall away
+      (DEL-02-02: OUT-005, AC-001, AC-002, AC-003, AC-005, AC-006, AC-012).
+      DEL-02-02 runs nothing against product parts; this piece fixes the
+      runnable ones at its base, runs each by its own entry point and
+      compares every expected value of a solved result each gives that bears
+      on a requirement here, by PRD/CON-02's rule, at the base and at the
+      head, a miss treated as CLM-010 says; it runs each listed as not yet
+      solvable that names it (REQ-007, AC-006, VER-006). Not held: the two
+      entries of `snubber_static` CLM-009 names, and the clauses the named
+      sets give as falling away (CLM-009 (c)); the solved results of the sets
+      judged by the machinery's own bound are held to the rule; every other
+      entry is held.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which applies
-      PRD/CON-01's test as `docs/PRD.md` states it, honours a release only
-      for the single result it names with its case and requirement, and runs
-      with no build of the earlier version present (DEL-02-01: AC-007,
-      AC-009, AC-010, AC-011, AC-012, AC-013). This piece runs it at its base
-      and its head through case solving as it leaves it (REQ-008, AC-005,
-      VER-005).
+      bound set (G1 to G3), the translator, and DEL-02-01's one comparison
+      applying PRD/CON-01's test as `docs/PRD.md` states it, honouring a
+      release only for the single result it names with its case and
+      requirement, and running with no build of the earlier version present
+      (DEL-02-01: REQ-008, REQ-009, AC-007, AC-009, AC-010, AC-011, AC-012,
+      AC-013). This piece runs it at its base and its head through case
+      solving as it leaves it (REQ-008, AC-005, VER-005).
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, and fails on a perturbed
+      value (DEL-02-01: REQ-014, AC-017, AC-018). This piece's comparisons
+      with expected values are made through it: `snubber_static`, DEL-02-03's
+      subject (c), every carried and new package runnable at the base, and
+      the measurement of each reference first solvable here (REQ-007; AC-001,
+      AC-002, AC-006, AC-011; VER-001, VER-002, VER-006, VER-011).
   - from: DEL-02-01
     condition: >-
       The captured requests of the bound set, each the request that reached
@@ -213,16 +219,10 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      The measurement PRD/CON-02 requires of a carried reference the solver
-      first can solve once the machinery PRD/CON-03 excludes is out: it "is
-      measured, reported and brought to the owner in the same way when it
-      first can". `snubber_static` is such a reference, first solvable when
-      this piece lands. The accepted decomposition gives this to no piece of
-      work, nor the decision whether an expected value missed at the base and
-      still missed after the change, an inherited miss, stops a piece; a
-      follow-up to the decomposition, which the owner approves, is to say
-      both (this scope's TBD-001). What waits: the measurement part of
-      REQ-007, AC-011 and VER-011, which cannot be examined and are not
-      passed meanwhile, and whether an inherited miss of AC-006 stops this
-      piece; the comparison of those references with their expected values
-      does not wait.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-002; CLM-010).
+      The accepted decomposition gives the act to no piece of work. It does
+      not stop this piece starting. A miss present and no larger at this
+      piece's base and head fails AC-006 unless it is on that list; what waits
+      is only where AC-006 and VER-006 find the list, and until it exists no
+      miss is on it.

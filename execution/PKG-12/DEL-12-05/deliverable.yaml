@@ -11,26 +11,32 @@ needs:
       them with factors one and minus one, each case solved with gaps
       closing, rests lifting off and friction supports sliding, and the
       committed file byte for byte what its generator writes (DEL-02-05:
-      AC-001, AC-003, AC-004, AC-006, AC-007). The measurement opens that
-      file, byte for byte, and records the gaps that close, the rests that
-      lift off and the friction supports that slide (this piece's REQ-001,
-      AC-001, VER-001).
+      AC-001, AC-003, AC-004, AC-006, AC-007), the rack being produced by its
+      generator and checked against it, so that a later change to the form
+      of the model's records updates the generator, and each case's own
+      operating condition being added through the generator by DEL-03-03 when
+      it lands (DEL-02-05: REQ-006, REQ-009). The measurement opens that
+      file, byte for byte, as DEL-02-05 commits it at the commit measured, and
+      records the gaps that close, the rests that lift off and the friction
+      supports that slide (this piece's CLM-003, REQ-001, AC-001, VER-001).
   - from: DEL-06-04
     condition: >-
       Opening a model file in the real application window, the opened model
       equal to the one saved (DEL-06-04: AC-001, AC-003). The committed rack
       is opened from its file in the real window (this piece's REQ-001,
-      AC-001). Whether the rack as committed still opens once a later piece
-      changes the form of the model's records is this scope's TBD-002.
+      AC-001).
   - from: DEL-04-01
     condition: >-
-      Combinations formed by PRD/REQ-018's rules in the product, the
-      operating-minus-sustained values formed (section 14, IF-07; section 16,
-      DEL-04-01's row). The rack's three differences are formed in the
-      measured solve, and section 16 says they "first become possible in
+      The combination arithmetic DEL-04-01 defines (IF-07): each algebraic
+      sum giving every signed component as the factored sum of its cases'
+      values, its resultants formed from the combined components (DEL-04-01:
+      AC-002). The rack's three differences, each the algebraic sum of a pair
+      of its cases with the factors one and minus one, are formed by it in
+      the measured solve, and section 16 says they "first become possible in
       phase 4 (DEL-04-01, DEL-07-02), and are measured in full at DEL-12-05"
-      (this piece's CLM-003, REQ-001, AC-001, AC-002). Written from the
-      decomposition; DEL-04-01's scope is not yet authored.
+      (this piece's CLM-003, CLM-004, REQ-001, AC-001, AC-002). Forming them
+      after the solve, on the path to the person, is this scope's TBD-006,
+      declared below.
   - from: DEL-07-01
     condition: >-
       Each kind of result declared once through IF-05, every number the
@@ -49,7 +55,8 @@ needs:
       every page (DEL-07-02: AC-001, AC-003). At least 100 sorts, filters and
       searches of the largest table are timed afterwards with the results
       open, and the record lists every table of results with its rows and
-      columns (this piece's CLM-003, REQ-001, AC-006, VER-003).
+      columns (this piece's CLM-003, REQ-001, AC-006, VER-003); the tables of
+      the three differences among them wait on this scope's TBD-006.
   - from: DEL-10-03
     condition: >-
       The 3D view showing a solved model's results: the displaced shape, the
@@ -63,10 +70,10 @@ needs:
       naming the quantity, its unit and the case, drawing the last revision
       the native side sent (DEL-10-03: AC-006, AC-010). At least 100 frames
       are timed while the view is turned, during the solve and again
-      afterwards with a result shown in colour, the quantity recorded as the
-      view reports it (this piece's AC-005, VER-002, VER-003). DEL-10-03's
-      criteria do not say that the view reports its angle, which AC-005
-      records at each frame.
+      afterwards with a result shown in colour; the instrument sends the
+      turning input, captures the view's region of the window as the
+      operating system composites it and records the quantity it chose in
+      the window for the colour (this piece's AC-005, VER-002, VER-003).
   - from: DEL-10-04
     condition: >-
       One selection shown in every view: a node, member or support selected
@@ -95,22 +102,41 @@ needs:
       DEL-11-03 among them, has landed (this piece's AC-001, VER-004), and
       DEL-11-03, with the per-harness limits of DEL-11-02, is held until the
       Engine has them (section 19, OI-07), so this piece waits on that hold
-      (CLM-003). The memory is measured on the workload `docs/PRD.md` §7
-      states, with no harness required; a further run with a harness running
-      is kept apart in the record with its own values where it is made (this
-      piece's AC-003, VER-001). Which run the memory's verdict rests on is not
-      settled: AC-003 is met when the run on §7's workload and a run with a
-      harness running are both met, not met when the run on §7's workload is
-      not met, and otherwise goes to the owner and is not passed until the
-      owner decides (this scope's Words; AC-003).
+      (CLM-003). The memory's verdict rests on the run on the workload
+      `docs/PRD.md` §7 states, with no harness required; a further run with a
+      harness running may be made and, where made, is reported apart with
+      its own values, and the verdict does not rest on it (Agent 0's
+      settlement, recorded in this scope's "Settled by Agent 0"; AC-003,
+      VER-003).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, carrying row P-56's real-window driver
-      into `product/checks/real-window/` with its history, which runs in the
-      window of the SWBPIPE application as built (DEL-01-04: AC-001,
-      AC-005). The nine measurements are made in the real application
-      window with the real-window driver (this piece's CLM-003, REQ-001,
-      AC-001).
+      The real-window test runner (DEL-01-04), which drives a real
+      application window step by step, comparing what is shown, with its
+      label, with what the step expects, carrying row P-56's real-window
+      driver into `product/checks/real-window/` with its history, and runs
+      each piece's step files from `steps/DEL-nn-nn/`, each naming the
+      requirements it shows, in the product's window through the hook the
+      native side carries (DEL-10-01); and its report, which names every
+      requirement of `docs/PRD.md` §4 unless a step exercises it, observes its
+      outcome, has run and passed in a real window and is shown to fail when
+      that outcome is made false, a requirement leaving it only by such a
+      step (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, AC-005, REQ-006,
+      AC-007). The nine measurements are made in the real application window
+      with the real-window driver (this piece's CLM-003, REQ-001, AC-001), and
+      VER-007 runs every step file through the runner in the product's
+      window at the commit measured and reads its report (REQ-006, AC-010,
+      VER-007).
+  - from: DEL-10-01
+    condition: >-
+      The real-window runner's hook carried into the product: a file in
+      MOD-19 reached by the history of `native_smoke.rs` at `a47e75ffc9`,
+      none of the hook compiled into a build with default features, and the
+      hook's commands registered in a build with the test-only feature
+      (DEL-10-01: REQ-017, AC-021). The measurements are made in the real
+      window of the product, and the report is read from a run of every step
+      file in the product's window, through that hook (this piece's CLM-003,
+      REQ-001, REQ-006, AC-001, AC-010, VER-007); DEL-10-06's check is the
+      first real-window step run on the product's window (section 16).
   - from: DEL-10-07
     condition: >-
       The probe on the least machine and row P-56's performance runner as the
@@ -122,8 +148,9 @@ needs:
       `apps/desktop/native-smoke/` at `a47e75ffc9` (DEL-10-07: AC-002, AC-003,
       AC-004, AC-007). This piece takes the nine values with that runner and
       adds to it only those of the nine it does not yet make (this piece's
-      OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's AC-007 waits on its
-      TBD-001, which is this scope's TBD-003.
+      OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's move of the runner, its
+      AC-007, waits on its TBD-001, where the runner goes, which is this
+      scope's TBD-003.
   - from: doc:execution/_Decomposition/Deliverables.csv
     condition: >-
       The phase of each piece of work, from which VER-004 takes the pieces
@@ -152,25 +179,13 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Keeping the committed rack and its generator in the rebuilt model
-      format when a later piece of work changes the form of the model's
-      records. Section 15 names no piece that updates the rack, and the
-      accepted decomposition gives the act to no piece of work (this scope's
-      TBD-002; DEL-02-05's TBD-001). It does not stop this piece starting.
-      If at the build measured the rack as committed does not open, it stops
-      REQ-001, AC-001, and VER-001 and VER-003.
-  - from: unknown
-    gating: false
-    condition: >-
-      Moving row P-56's performance runner into the new structure with its
-      history, and saying where it goes. The account names DEL-01-04 and
-      DEL-10-07 for the row and does not say which carries the runner, and
-      `execution/PRODUCT_STRUCTURE.md` names no place for it; the accepted
-      decomposition gives the act to neither piece alone (this scope's
-      TBD-003; DEL-10-07's TBD-001). It does not stop this piece starting. If
-      at the build measured the runner is not in the new structure, it stops
-      REQ-004, AC-008 and VER-005, and VER-001 to VER-003, which cannot be
-      examined and are not passed.
+      Where row P-56's performance runner goes in the repository. DEL-10-07
+      carries it, but `execution/PRODUCT_STRUCTURE.md` §13 names no place for
+      it and section 15 gives DEL-10-07 "none (measurement)"; the accepted
+      decomposition names no place (this scope's TBD-003; DEL-10-07's
+      TBD-001). It does not stop this piece starting. If at the build
+      measured the runner is not in the new structure, it stops REQ-004,
+      AC-008 and VER-005, and the values the runner takes.
   - from: unknown
     gating: false
     condition: >-
@@ -182,3 +197,30 @@ needs:
       shows in the tables, which is not the selection section 7 of the PRD
       measures, so the selection part of AC-004 and of VER-002 and VER-003
       cannot be examined and is not passed.
+  - from: unknown
+    gating: false
+    condition: >-
+      Writing a step for a requirement the window can show but no piece of
+      work's step shows. The runner leaves such a requirement on its report,
+      which this piece must find empty, and each step file is written by the
+      piece of work that adds the capability; the accepted decomposition
+      gives writing that step to no piece of work (this scope's TBD-005). It
+      does not stop this piece starting. Only where such a requirement is
+      left on the report, it stops REQ-006 and AC-010, which are not passed
+      while it is left; this piece writes no such step.
+  - from: unknown
+    gating: false
+    condition: >-
+      Forming, from the solves, every combination the model asks for, on the
+      path by which results reach the person, once forming has left case
+      solving; for this piece, the rack's three differences after its solve.
+      The accepted decomposition gives the call that forms them after a solve
+      to no piece of work (this scope's TBD-006; DEL-04-01's TBD-003 and
+      DEL-07-02's TBD-003 hold the same). It does not stop this piece
+      starting. It stops the parts of REQ-001, AC-001, AC-002, AC-003 and
+      AC-006, and of VER-001 and VER-003, that rest on the three differences
+      being formed after the solve and shown: their formation, the time until
+      their results can be read, the memory over §7's workload, which
+      includes them, and their tables among those the largest is chosen
+      from; these cannot be examined and are not passed meanwhile. What rests
+      on the three cases alone, and selection and frames, do not wait.

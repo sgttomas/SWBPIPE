@@ -27,20 +27,38 @@ needs:
       VER-005, VER-010).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, compares the value shown
-      with its label against the step's, acts on the window's own controls
-      as the person, runs the step files a piece adds in a folder of its own,
-      `steps/DEL-nn-nn/`, without that piece writing any other file of the
-      runner, and its scripted client, which calls SWBPIPE's tools with no
-      harness and no provider key (DEL-01-04: REQ-002, AC-001 to AC-004).
-      This piece's step files, in its own folder
-      `product/checks/real-window/steps/DEL-10-06/` (OUT-001), and the
-      real-window half of its shell test are run by it, finding panels and
-      controls by what the window draws; in VER-005 the scripted client
-      changes the cantilever's force once before the solve is requested (this
-      piece's AC-005, VER-001 to VER-005).
+      The real-window test runner (DEL-01-04), complete on a window of its own
+      built for the purpose, which drives a real application window step by
+      step, acting in it by using the product and comparing what is shown,
+      with its label, against what the step expects, runs this piece's step
+      files from `product/checks/real-window/steps/DEL-10-06/`, each naming
+      the requirements it shows, without this piece writing any other file of
+      the runner, drives the product's window through the hook the native side
+      carries (DEL-10-01), first in this piece's check, and, through its one
+      scripted client, which calls SWBPIPE's tools with no harness and no
+      provider key, the assistant's tool path; and runs on macOS in the change
+      check (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002; REQ-003, AC-003;
+      REQ-004, AC-004). This piece's step files (OUT-001) and the real-window
+      half of its shell test are run by it, finding panels and controls by
+      what the window draws; in VER-005 the scripted client changes the
+      cantilever's force once before the solve is requested; and VER-012 reads
+      the runner's record that each step drove the product's window, not the
+      runner's own, and passed (this piece's REQ-008, AC-005, AC-012, VER-001
+      to VER-005, VER-012). VER-001 works by where the view's elements fall on
+      screen, so the runner that runs it needs a display larger than 1024 by
+      768 (this piece's CLM-004, from section 18, UB-14); DEL-01-04's scope
+      holds no criterion on the display.
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021). This
+      piece's step files run in the product's window, built from the product's
+      own sources with the test-only build feature, through it, as the first
+      real-window steps there (this piece's CLM-004, REQ-008, AC-012,
+      VER-012).
   - from: DEL-11-01
     gating: false
     condition: >-

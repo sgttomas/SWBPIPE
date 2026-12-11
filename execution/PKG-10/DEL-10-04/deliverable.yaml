@@ -57,6 +57,14 @@ needs:
       lists every kind the definition holds, and shows and serves each kept
       attribute exactly as the record holds it (this piece's REQ-003,
       REQ-007, AC-003, AC-007, VER-004, VER-008).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      and saved with the model (DEL-05-01: REQ-015, AC-019). A change made in
+      the table that lists the model by kind is checked to change nothing in
+      the model but the value entered, in the field changed, the origin held
+      with that value, which the operations record, set aside (this piece's
+      REQ-004, AC-004, VER-005).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly to the open model
@@ -97,15 +105,30 @@ needs:
       either is the attribute as the record holds it.
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, comparing the value shown with its label against the step's, running
-      the step files a piece adds in a folder of its own,
-      `steps/DEL-nn-nn/`, without that piece writing any other file of the
-      runner, and its scripted client, which calls SWBPIPE's tools with no
-      harness and no provider key (DEL-01-04: REQ-002, AC-001 to AC-004). This piece's step files, steps of the scripted client among
-      them, are in its own folder
-      `product/checks/real-window/steps/DEL-10-04/` and are run by it (this piece's OUT-004, VER-001, VER-004 to VER-009).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step, comparing what is shown, with its label, against
+      what the step expects, and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-04/`, each naming the
+      requirements it shows, without this piece writing any other file of the
+      runner, in the product's window through the hook the native side
+      carries (DEL-10-01), and, through its one scripted client, which calls
+      SWBPIPE's tools with no harness and no provider key, the assistant's
+      tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002; REQ-003,
+      AC-003). This piece's step files, steps of the scripted client among
+      them, are run by it, and each names the requirements of the PRD it
+      shows and none of whose outcome the step observes nothing (this piece's
+      OUT-004, REQ-010, AC-011, VER-001, VER-004 to VER-009, VER-013).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's real-window steps run in the product's window through it (this
+      piece's VER-001, VER-004 to VER-009).
   - from: DEL-01-03
     condition: >-
       The build-order check on the product's TypeScript build, which fails an

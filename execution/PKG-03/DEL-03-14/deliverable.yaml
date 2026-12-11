@@ -71,9 +71,18 @@ needs:
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3,
       decomposition section 11), with the comparison that applies PRD/CON-01's
-      test as `docs/PRD.md` states it (DEL-02-01: AC-007, AC-011). This
-      piece's REQ-006, AC-009 and VER-008 solve every recorded case through
-      the path it changes and hold it to them, releasing nothing.
+      test as `docs/PRD.md` states it (DEL-02-01: REQ-008, AC-007, AC-011).
+      This piece's REQ-006, AC-009 and VER-008 solve every recorded case
+      through the path it changes and hold it to them, releasing nothing.
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, with the final states of
+      the supports that can change state held as a combination the reference
+      admits and a load given as a range held to the range (DEL-02-01:
+      REQ-014, AC-017, AC-018). This piece's REQ-007, AC-010 and VER-009
+      compare each package of the set fixed at the base through it.
   - from: DEL-02-01
     condition: >-
       Every request DEL-02-01 captured, translated into the rebuilt format by
@@ -90,20 +99,26 @@ needs:
       (ontology), the population of AC-004, VER-004, AC-008 and VER-007.
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmarks with their expected values,
-      each run by its entry point through DEL-02-02's package runner. This
-      piece's REQ-007, AC-010 and VER-009 fix at the base the set solvable
-      there and hold at the head every expected value of a solved result each
-      gives that bears on a requirement here, by PRD/CON-02's rule, or by the
-      reference's own criterion where PRD/CON-02 keeps it, with the final
-      support states a combination the reference admits: a value met at the
-      base and missed at the head fails, and one missed at both is reported by
-      name as an inherited miss. This piece removes no behaviour, so it names
-      no carried entry as not held; an entry it meets for behaviour another
-      piece removes is listed with that clause or decision for the owner, and
-      every other entry is held (REQ-007). DEL-02-02's AC-007 still compares
-      each by its criterion as its reference set states it, which does not yet
-      promise PRD/CON-02's rule.
+      The carried reference packages and benchmarks moved into
+      `product/reference/` with their history, holding only what carries,
+      with no expected value or stated criterion edited and each generator
+      reproducing its values (DEL-02-02: AC-001 to AC-006). DEL-02-02 runs
+      nothing against product parts. This piece's REQ-007, AC-010 and VER-009
+      run each one solvable at the base by its entry point and hold at the
+      head every expected value of a solved result each gives that bears on a
+      requirement here. This piece removes no behaviour, so it names no
+      carried entry as not held for its own change; an entry it meets for
+      behaviour another piece removes is listed with that clause or decision
+      for the owner, and every other entry is held (REQ-007).
+  - from: DEL-02-02
+    condition: >-
+      The named sets: each carried set whose stated criterion for solved
+      results is the certifying machinery's own bound, with the rows that
+      bound judged, and each clause of another carried set that rests on that
+      machinery and falls away (DEL-02-02: REQ-012, AC-012). This piece holds
+      the named sets' rows by PRD/CON-02's rule and lists for the owner, as
+      not held, the clauses resting on that machinery (REQ-007, AC-010,
+      VER-009).
   - from: DEL-02-03
     condition: >-
       DEL-02-03's packages of new expected values for how supports behave,
@@ -112,12 +127,12 @@ needs:
       of AC-004, VER-004, AC-008 and VER-007.
   - from: DEL-02-03
     condition: >-
-      DEL-02-03's independent expected values for how supports behave, with the
-      criterion of agreement each package states (DEL-02-03: AC-004, AC-010).
-      Those solvable at the base are in the set this piece's REQ-007, AC-010
-      and VER-009 hold at the head, every expected value of a solved result
-      compared by PRD/CON-02's rule and an inherited miss reported by name;
-      DEL-02-03's scope does not yet promise that rule.
+      DEL-02-03's independent expected values for how supports behave, every
+      value of a solved result held by PRD/CON-02's rule, a package stating a
+      criterion of its own only where PRD/CON-02 keeps one (DEL-02-03:
+      REQ-008, AC-004, AC-010). Those solvable at the base are in the set this
+      piece's REQ-007, AC-010 and VER-009 hold at the head, through DEL-02-01's
+      one comparison.
   - from: DEL-02-04
     condition: >-
       DEL-02-04's reference sets of new expected values for loads, stresses and
@@ -127,32 +142,19 @@ needs:
   - from: DEL-02-04
     condition: >-
       DEL-02-04's independent expected values for loads, stresses and
-      combinations, with the criterion of agreement each set states (DEL-02-04:
-      AC-009, AC-011). Those solvable at the base are in the set this piece's
-      REQ-007, AC-010 and VER-009 hold at the head, every expected value of a
-      solved result compared by PRD/CON-02's rule and an inherited miss
-      reported by name; DEL-02-04's scope does not yet promise that rule.
+      combinations, every value of a solved result held by PRD/CON-02's rule,
+      a set stating a criterion of its own only where PRD/CON-02 keeps one
+      (DEL-02-04: REQ-011, AC-009, AC-011). Those solvable at the base are in
+      the set this piece's REQ-007, AC-010 and VER-009 hold at the head,
+      through DEL-02-01's one comparison.
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its expected
-      value under PRD/CON-02's rule, and which reference sets it binds. The
-      accepted decomposition does not yet give this act to a piece of work; it
-      is settled when a follow-up to the decomposition, which the owner
-      approves, gives it to one (this scope's TBD-001). It does not stop this
-      piece starting. It stops the program VER-009 runs, and with it AC-010,
-      which is not passed meanwhile.
-  - from: unknown
-    gating: false
-    condition: >-
-      A decision whether a value of a carried or new reference that is missed
-      at the base and still missed at the head, an inherited miss, stops this
-      piece. PRD/CON-02 requires a measurement of every carried reference
-      "Before any of the machinery CON-03 excludes is taken out", with what is
-      brought to the owner, and the accepted decomposition gives that
-      measurement, and what it brings to the owner, to no piece of work yet
-      (this scope's TBD-002); it is settled when a follow-up to the
-      decomposition, which the owner approves, gives it to one. It does not
-      stop this piece starting. It stops whether AC-010 can pass while an
-      inherited miss is reported; meanwhile such a miss is unmet, and a value
-      met at the base and missed at the head fails regardless.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-002, under
+      CLM-006). The accepted decomposition gives this act to no piece of
+      work. It does not stop this piece starting. What waits on it: AC-010's
+      exemption of a listed miss; until it is settled no miss is on such a
+      list, so a miss present and no larger at this piece's base and head
+      stops AC-010, and a value met at the base and missed at the head, or a
+      miss that grows, fails regardless.

@@ -15,9 +15,9 @@ needs:
     condition: >-
       The earlier version's own build and tests retired from the hosted check
       before the first move: no workflow builds or tests the earlier version's
-      code, and `harness` still passes with a manifest of it deleted (DEL-01-01
-      AC-008). This scope's CLM-004 states that "the earlier version's own
-      build and tests are retired before the first move (DEL-01-01)"
+      code, and `harness` still passes with a manifest of it deleted (DEL-01-01:
+      REQ-007, AC-008). This scope's CLM-004 states that "the earlier version's
+      own build and tests are retired before the first move (DEL-01-01)"
       (decomposition section 19, OI-10); moving a crate takes it out of the
       place the earlier version's crates expect, and the earlier version's code
       is not edited where it stands (REQ-001).
@@ -25,42 +25,61 @@ needs:
   - from: DEL-01-01
     condition: >-
       The workspace under `product/`, whose members are declared by pattern,
-      and the hosted check `harness`, which builds every build unit of the new
-      structure and runs each unit's tests on macOS on Apple silicon (DEL-01-01
-      AC-002, AC-006), with its check that exactly one build unit is at each
-      location the record gives and that the joint unit of the solver kernel
-      and the load records is the only unit holding two parts (DEL-01-01
-      AC-004). This piece's AC-002 and VER-002 have the moved units built and
-      tested by `harness` and observed by that check of one unit per location.
+      with one build unit for each part but MOD-20 made empty at its location,
+      with its declared dependencies, before any code of the part moves, and
+      the hosted check `harness`, which builds every build unit of the new
+      structure and runs each unit's tests on macOS on Apple silicon
+      (DEL-01-01: REQ-003, AC-002, AC-004, AC-006); its check of one unit per
+      location, run later, admits D-8's joint unit at the root this piece
+      settles and D-5's self-weight unit at the paths its record names
+      (DEL-01-01: REQ-003, VER-004). This piece moves code into those units
+      (ontology; CLM-001); its AC-002 and VER-002 have the moved units, the
+      runner's and the self-weight plan's own unit among them, built and
+      tested by `harness` and observed by that check.
+    when: Before the first file is moved.
   - from: DEL-01-03
     condition: >-
-      The build-order check, which fails a dependency against the order of
-      section 13 unless a recorded departure allows it, and allows the one
-      build unit holding the solver kernel and the load records while D-8 is
-      live (DEL-01-03 AC-004, AC-005, AC-007). This piece records the
-      departures its moved code makes (D-1 to D-6, D-8, the model checks
-      that only warn or inform in case solving with DEL-05-05, and the load
-      pushes of `certified_loads.rs` in case solving with DEL-03-12; REQ-008)
-      and its AC-009, AC-010 and VER-010 have
-      the check pass on the moved units with them, and fail with D-2, then
-      D-3, then D-8 removed from the record.
+      The build-order check, which reads the record of departures and fails a
+      dependency against the order of section 13 unless a live departure
+      records it, fails it once the departure is deleted from the record,
+      allows the one build unit holding the solver kernel and the load records
+      at the root the record gives while D-8 is live, and admits a unit at a
+      path a live D-5 record names (DEL-01-03: REQ-001, REQ-002, REQ-003,
+      REQ-004, AC-003, AC-004, AC-005, AC-007). This piece records the
+      departures its moved code makes, each with the paths it covers (D-1 to
+      D-6, D-8, D-9's self-weight test, the model checks that only warn or
+      inform in case solving with DEL-05-05, and the load pushes of
+      `certified_loads.rs` in case solving with DEL-03-12; REQ-008); its
+      AC-009, AC-010 and VER-010 have the check pass on the moved units with
+      them, and fail with D-2, then D-3, then D-5, then D-8 removed from the
+      record.
   - from: DEL-01-03
     condition: >-
-      The source-level check inside the interim unit, which applies each
+      The source-level call check inside the interim unit, which applies each
       part's own permissions to every call the solver kernel's code and the
-      load records' code make (DEL-01-03 AC-006). This piece's AC-009 has
-      DEL-01-03's checks pass on the moved units, and VER-010 runs the
-      source-level check on the interim unit. Which of the unit's code is the
-      kernel's and which the load records' is what this scope's CLM-005
-      states from section 13's "Built from" column and the account's
-      locations: the kernel's is what MOD-03 is built from (P-01a, P-02 to
-      P-05), the load records' is P-14a's (`core/loads/primitive_loads/`).
+      load records' code make, and fails a source file this piece's statement
+      assigns to no part (DEL-01-03: REQ-005, AC-006). This piece states which
+      part each source file of the interim unit belongs to, from section 13's
+      "Built from" column and the account's locations (CLM-005; REQ-008); its
+      AC-009 and AC-010 have DEL-01-03's checks pass with that statement, and
+      VER-010 has the check fail on a copy with one file left out of it.
+  - from: DEL-01-03
+    condition: >-
+      The check that a departure's record and its paths go together: removing
+      a record while a path it names still exists fails, a live record whose
+      paths are gone fails, and a path kept in the repository out of the build
+      counts as existing (DEL-01-03: REQ-009, AC-010). This piece's records
+      name their paths, among them the load pushes of `certified_loads.rs`,
+      which add no dependency, and the self-weight plan's test detached at
+      its moved path out of the build (D-9; REQ-007, REQ-008); AC-010 has
+      DEL-01-03's checks pass with the records, and VER-010 has the check fail
+      on a copy with the record of the load pushes removed and the file left.
   - from: DEL-02-01
     condition: >-
       The capture and its inventory: every request the earlier version's
       maintained tests solve for a carried package, captured at `a47e75ffc9`
       and sorted into G1 to G4 or declaring none, with every captured request
-      that publishes no result listed with the runner's own outcome (DEL-02-01
+      that publishes no result listed with the runner's own outcome (DEL-02-01:
       OUT-001, AC-001, AC-005). This piece's population of exact-route models
       of the evidence is taken from that inventory, not from what the moved
       code solves (ontology; VER-003, VER-014), and REQ-004's set of carried
@@ -71,33 +90,40 @@ needs:
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), as the runner gave them, with the comparison that
-      applies PRD/CON-01's test to a later solve and fails on a perturbed value
-      (DEL-02-01 OUT-002, OUT-005, AC-007, AC-010, AC-011). This piece's REQ-003
-      and AC-004 solve every recorded case through the moved runner and hold it
-      to that comparison, releasing nothing (VER-004).
+      bound set (G1 to G3), as the runner gave them, and DEL-02-01's one
+      comparison applying PRD/CON-01's test, as `docs/PRD.md` states it, to a
+      later solve, failing a case that no longer solves, a missing value, a
+      changed support state and a value beyond its allowance (DEL-02-01:
+      OUT-002, OUT-005, REQ-008, AC-007, AC-010, AC-011). This piece's REQ-003,
+      AC-004 and VER-004 solve every recorded case through the moved runner
+      and hold it to that comparison, releasing nothing.
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, and fails on a perturbed
+      value (DEL-02-01: REQ-014, AC-017, AC-018). This piece runs every
+      carried package and benchmark the moved solver solves through it, at the
+      head and in a separate clone at `a47e75ffc9` (REQ-004, AC-005, VER-005;
+      CLM-008).
   - from: DEL-02-02
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`, with their independent expected values, the
-      translated models of each solved package, the own inputs of the seven
-      never-solved packages and five direct-kernel benchmarks, the user-loads
-      crate the mechanics benchmark keeps, and the package runner that runs
-      each by its entry point against the solver's parts in the new structure
-      (DEL-02-02 OUT-001 to OUT-003, AC-001, AC-005, AC-006, AC-007). This
-      piece's REQ-004, AC-005 and VER-005 run each package and benchmark of
-      the set fixed before the move by its entry point against the moved parts
-      and compare every expected value of a solved result, not only those met
-      at `a47e75ffc9`, a value missed at both being reported by name as an
-      inherited miss; and AC-008 runs the three benchmark suites the moved
-      runner stays bound to. The move removes no behaviour, so this piece
-      names no carried entry as not held, and every entry is held except one
-      a reference as carried says asserts no accuracy (REQ-004, AC-005). This piece
-      compares by PRD/CON-02's rule, with a reference's own
-      criterion only where PRD/CON-02 keeps it; DEL-02-02's AC-007 compares
-      "by its criterion, as its reference set states it", and does not yet
-      promise PRD/CON-02's rule. The reference packages are moved before any
-      piece of work that changes solver code (decomposition DL-14).
+      The carried reference packages and benchmark crates moved with their
+      history into `product/reference/`, holding only what carries, with no
+      expected value or stated criterion edited and their checksums holding;
+      each solved package's models generated by DEL-02-01's translator; the
+      seven never-solved packages and the five direct-kernel benchmarks with
+      their own inputs, and the user-loads crate the mechanics benchmark keeps,
+      outside the product; and the named sets, giving the sets whose stated
+      criterion was the certifying machinery's own bound and the clauses that
+      rest on that machinery (DEL-02-02: AC-001, AC-002, AC-003, AC-005,
+      AC-006, AC-011, AC-012; REQ-012). DEL-02-02 runs nothing against
+      product parts. This piece runs each package and benchmark of the set
+      fixed before the move by its entry point against the moved parts
+      (REQ-004, AC-005, VER-005), not holding a clause resting on machinery
+      PRD/CON-03 excludes (CLM-008), and its AC-008 runs the three benchmark
+      suites the moved runner stays bound to. The reference packages are moved
+      before any piece of work that changes solver code (decomposition DL-14).
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
       NI-06: this repository at commit
@@ -113,21 +139,26 @@ needs:
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose
-      files this piece moves (CLM-002), P-19a's adaptations of the runner and
-      P-67's test files left (CLM-003). The files this piece leaves are
-      confirmed one by one against P-67 and P-19a (AC-001, AC-006, VER-001,
-      VER-006, VER-007), and the reviewer assigns each moved file to its part
-      from the account's rows and section 13's "Built from" column, and
-      requires each file in another part covered by a recorded departure
-      naming the remover the account's row or section 15 gives (for
-      `certified_loads.rs`, DEL-03-12, by row X-01) (AC-010, VER-011).
+      files this piece moves (CLM-002), the self-weight plan's row X-06 among
+      them, P-19a's adaptations of the runner and P-67's test files left
+      (CLM-003). The files this piece leaves are confirmed one by one against
+      P-67 and P-19a (AC-001, AC-006, VER-001, VER-006, VER-007), and the
+      reviewer assigns each moved file to its part from the account's rows and
+      section 13's "Built from" column, and requires each file in another part
+      to be a path named by a recorded departure naming the remover the
+      account's row or section 15 gives (for `certified_loads.rs`, DEL-03-12,
+      by row X-01; for the detached self-weight test, DEL-03-07, by D-9)
+      (AC-010, VER-011).
   - from: doc:docs/PRD.md#CON-02
     condition: >-
       PRD/CON-02's rule of agreement with an expected value for a solved
       result, with its clauses on the final states of supports that can change
-      state and on a load given as a range, and the criteria it keeps of a
-      reference. AC-005 judges each carried package and benchmark by it; this
-      scope copies none of its numbers.
+      state and on a load given as a range, the criteria it keeps of a
+      reference, its exception for a reference that as carried asserts no
+      accuracy, and its words that the rule takes the place of any criterion
+      resting on machinery PRD/CON-03 excludes. AC-005 judges each carried
+      package and benchmark by it (CLM-008); this scope copies none of its
+      numbers.
   - from: unknown
     gating: false
     condition: >-
@@ -143,12 +174,10 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      The one comparison by which a solved result is compared with its
-      expected value under PRD/CON-02's rule (this scope's TBD-003). The
-      accepted decomposition gives it to no piece of work; it is settled when
-      a follow-up to the decomposition, which the owner approves, gives it to
-      one. It does not stop this piece starting. It stops the comparison program VER-005
-      runs, and with it AC-005, which is not passed meanwhile; PRD/CON-02
-      stands as the criterion. AC-005 also leaves to TBD-003 whether a value
-      missed both at `a47e75ffc9` and after the move, an inherited miss,
-      stops this piece.
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-006). Agent
+      0's decision recorded in CLM-008 names the list; the accepted
+      decomposition gives keeping it to no piece of work. It does not stop
+      this piece starting. What waits on it is AC-005's and VER-005's reading
+      of the list: until it exists no miss is on it, so an expected value
+      missed at `a47e75ffc9` and no more after the move stops this piece.

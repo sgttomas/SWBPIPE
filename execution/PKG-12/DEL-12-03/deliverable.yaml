@@ -5,25 +5,30 @@ code_paths:
 needs:
   - from: DEL-03-01
     condition: >-
-      The kept solver moved into the new structure: units and their
-      conversion (IF-01), the element formulas, the support laws, the
-      nonlinear loop and the solution of the assembled system (MOD-03,
-      IF-03), case solving (IF-06), and the loads it generates for pressure,
-      temperature, point loads, imposed movement and seismic load (section
-      13, MOD-01, MOD-03, MOD-05, MOD-07; section 16, DEL-03-01's row). The
-      notes set out how each of these is computed, in each way the code
-      computes it, and trace each formula to that code (this piece's
-      population, entries 1, 2 and 8; CLM-003; AC-001, AC-002, AC-003).
-      Written from the decomposition; DEL-03-01's scope is not yet authored.
+      The kept solver moved into the new structure: units and their conversion
+      (IF-01), the element formulas, the support laws, the nonlinear loop and
+      the solution of the assembled system (MOD-03, IF-03), case solving
+      (IF-06), and the loads it generates for pressure, temperature, point
+      loads, imposed movement and seismic load (section 13, MOD-01, MOD-03,
+      MOD-05, MOD-07; section 16, DEL-03-01's row). The notes set out how each
+      of these is computed, in each way the code computes it, and trace each
+      formula to that code (this piece's population, entries 1, 2 and 8;
+      CLM-003; AC-001, AC-002, AC-003). Provider's criteria: every file of the
+      earlier version's code at its locations moved with its history reaching
+      its path at `a47e75ffc9`, every exact-route model giving the same result
+      bytes at the solve entry after the move, and every unit of the catalogue
+      converting to the same value (DEL-03-01: AC-001, AC-003, AC-011).
   - from: DEL-03-13
     condition: >-
       Every kind the earlier version solved, solved on one route: imposed
       support motion, operating conditions, inclined linear supports and a
-      declared difference (section 16, DEL-03-13's row). The notes set out
-      how operating conditions enter a case's loads (this piece's population,
+      declared difference (section 16, DEL-03-13's row). The notes set out how
+      operating conditions enter a case's loads (this piece's population,
       entry 2; CLM-003, which gives operating conditions to DEL-03-13 and
-      DEL-03-03; AC-001, AC-002). Written from the decomposition; DEL-03-13's
-      scope is not yet authored.
+      DEL-03-03; AC-001, AC-002). Provider's criteria: for each of the
+      temperature, added-weight and wind-exposure uses of a condition, a model
+      whose case takes that use alone solving and meeting its reference's
+      values (DEL-03-13: AC-002).
   - from: DEL-03-03
     condition: >-
       Each case solved with its own operating condition's temperature,
@@ -31,79 +36,107 @@ needs:
       designed, locked or left out; friction acting or not) and the
       hydrostatic test case (section 16, DEL-03-03's row; PRD/REQ-012,
       PRD/REQ-016). The notes set out how each is computed (this piece's
-      population, entries 1 and 2; CLM-003; AC-001, AC-002). Written from the
-      decomposition; DEL-03-03's scope is not yet authored.
+      population, entries 1 and 2; CLM-003; AC-001, AC-002). Provider's
+      criteria: every case of DEL-02-04's several-conditions reference, the
+      spring settings and friction per case of DEL-02-03's subjects (e) to
+      (g), and every case of DEL-02-04's set for the hydrostatic test case
+      meeting their expected values through case solving (DEL-03-03: AC-001,
+      AC-002, AC-006).
   - from: DEL-03-04
     condition: >-
       Supports along any direction, and friction as real supports have it,
       including friction in the plane of a support (section 16, DEL-03-04's
       row; PRD/REQ-020). The notes set out the support laws along any
       direction and the friction law (this piece's population, entry 1;
-      CLM-003; AC-001, AC-002). Written from the decomposition; DEL-03-04's
-      scope is not yet authored.
+      CLM-003; AC-001, AC-002). Provider's criteria: each nonlinear kind along
+      an inclined direction solving and meeting its expected values, friction
+      loaded along both directions of its plane acting as one resultant, and
+      an inclined support of each kind solving every case with no refusal the
+      piece lifts (DEL-03-04: AC-001, AC-002, AC-003).
   - from: DEL-03-05
     condition: >-
       Snubbers acting in cases marked for them, the snubber's two steps
       (section 16, DEL-03-05's row; PRD/REQ-021). The notes set out how the
       two steps are computed (this piece's population, entry 1; CLM-003;
-      AC-001, AC-002). Written from the decomposition; DEL-03-05's scope is
-      not yet authored.
+      AC-001, AC-002). Provider's criteria: every case of DEL-02-03's package
+      for subject (c), marked and unmarked, meeting its expected values, and a
+      marked case whose first step has no solution ending not solved with its
+      outcome named (DEL-03-05: AC-002, AC-004).
   - from: DEL-03-06
     condition: >-
       A case solved on another case's lifted rests, the result naming the
       other case and the rests left out (section 16, DEL-03-06's row;
       PRD/REQ-017). The notes set out how such a case is formed and solved
-      (this piece's population, entry 1; CLM-003; AC-001, AC-002). Written
-      from the decomposition; DEL-03-06's scope is not yet authored.
+      (this piece's population, entry 1; CLM-003; AC-001, AC-002). Provider's
+      criteria: every dependent case of DEL-02-03's packages for subject (d)
+      meeting its expected values, and a case solved on another case's lifted
+      rests on a model built for the check (DEL-03-06: AC-001, AC-002).
   - from: DEL-03-07
     condition: >-
       Loads completed: weight with lining and coating, and wind varying with
       elevation (section 16, DEL-03-07's row; section 13, MOD-05). The notes
-      set out how the weight of each component and the wind load are
-      computed (this piece's population, entry 2; CLM-003; AC-001, AC-002).
-      Written from the decomposition; DEL-03-07's scope is not yet authored.
+      set out how the weight of each component and the wind load are computed
+      (this piece's population, entry 2; CLM-003; AC-001, AC-002). Provider's
+      criteria: the wind loads and the weight loads, the lining's and the
+      coating's among them, this piece generates agreeing with their sets'
+      expected values (DEL-03-07: AC-001, AC-002).
   - from: DEL-03-08
     condition: >-
       All the stress parts of PRD/REQ-044 on the nominal section and on the
       section reduced by the corrosion allowance and mill tolerance, at the
       ends and greatest along each member, and none where there is no pipe
-      section (section 16, DEL-03-08's row; section 13, MOD-06). The notes
-      set out how each stress part is computed, for each way the code
-      computes it (this piece's population, entry 4; CLM-003; AC-001,
-      AC-002). Written from the decomposition; DEL-03-08's scope is not yet
-      authored.
+      section (section 16, DEL-03-08's row; section 13, MOD-06). The notes set
+      out how each stress part is computed, for each way the code computes it
+      (this piece's population, entry 4; CLM-003; AC-001, AC-002). Provider's
+      criteria: each of the nine stress parts at both ends of every member and
+      greatest along it with its place, on the nominal and the reduced
+      section, meeting the stress set's expected values, given for every
+      member with a pipe section, each added kind declared in files of its own
+      (DEL-03-08: AC-001, AC-002, AC-007).
   - from: DEL-03-09
     condition: >-
       Plain solve outcomes, support states and results in each set of axes
       (section 16, DEL-03-09's row; PRD/REQ-023). The notes set out how the
       state each support ends in is found, and how results are given in the
       model's axes and in the member's or support's axes (this piece's
-      population, entries 1 and 3; CLM-003; AC-001, AC-002). Written from the
-      decomposition; DEL-03-09's scope is not yet authored.
+      population, entries 1 and 3; CLM-003; AC-001, AC-002). Provider's
+      criteria: in every solved case every support that can change state
+      having exactly one state, forces and moments at both ends of every
+      member in both sets of axes, and support loads in each support's own
+      axes meeting DEL-02-03's subject (h) (DEL-03-09: AC-006, AC-007,
+      AC-008).
   - from: DEL-03-10
     condition: >-
       Hanger sizing: the load with the hanger held rigid, the travel in the
       cases named, and the variation in load with a selected hanger in place
       (section 16, DEL-03-10's row; PRD/REQ-022; section 13, MOD-13). The
       notes set out how each is computed (this piece's population, entry 6;
-      CLM-003; AC-001, AC-002). Written from the decomposition; DEL-03-10's
-      scope is not yet authored.
+      CLM-003; AC-001, AC-002). Provider's criteria: sizing giving the load
+      and position in each named case with no library open, and with a
+      selection placed the verified positions, loads and variations beside the
+      limit (DEL-03-10: AC-001, AC-003).
   - from: DEL-04-01
     condition: >-
-      Combinations formed by PRD/REQ-018's rules (algebraic sum, absolute
-      sum, square root of the sum of squares, each with its factors) in the
-      axes the values are reported in, and resultants formed from combined
+      Combinations formed by PRD/REQ-018's rules (algebraic sum, absolute sum,
+      square root of the sum of squares, each with its factors) in the axes
+      the values are reported in, and resultants formed from combined
       components (section 14, IF-07; section 16, DEL-04-01's row). The notes
-      set out how each kind of combination is formed (this piece's
-      population, entry 5; CLM-003; AC-001, AC-002). Written from the
-      decomposition; DEL-04-01's scope is not yet authored.
+      set out how each kind of combination is formed (this piece's population,
+      entry 5; CLM-003; AC-001, AC-002). Provider's criteria: every quantity
+      given a combined value in each combination of each kind, each algebraic
+      sum's resultants formed from the combined components and its greatest
+      along a member found from the combined values, and each absolute sum and
+      square root of the sum of squares formed from each quantity alone at its
+      place (DEL-04-01: AC-001, AC-002, AC-003).
   - from: DEL-04-02
     condition: >-
       Envelopes: the greatest and the least value, each with the case or
-      combination that gave it (section 16, DEL-04-02's row; PRD/REQ-013).
-      The notes set out how an envelope is formed (this piece's population,
-      entry 5; CLM-003; AC-001, AC-002). Written from the decomposition;
-      DEL-04-02's scope is not yet authored.
+      combination that gave it (section 16, DEL-04-02's row; PRD/REQ-013). The
+      notes set out how an envelope is formed (this piece's population, entry
+      5; CLM-003; AC-001, AC-002). Provider's criteria: in each envelope a
+      greatest and a least equal to the largest and smallest of the operands'
+      own values at each place, each naming the operand that gives it
+      (DEL-04-02: AC-001, AC-002).
   - from: DEL-05-05
     condition: >-
       The setup step's distance and length compared with the person's limits
@@ -166,11 +199,12 @@ needs:
     condition: >-
       The release commit, the commit from which the first release is built;
       publishing a release is the owner's (this piece's ontology; `AGENTS.md`,
-      "The owner's"). VER-007 repeats the trace, the completeness count and the reader's
-      account at it for each formula and procedure in a note changed after
-      the work's head and for each member whose code or passage in the notes
-      changed after it, or that is new since (this piece's REQ-001 to
-      REQ-003, AC-001 to AC-003, VER-007). It does not stop this piece starting. Until the release commit exists, VER-007 cannot be examined and the
-      release-commit part of AC-001 to AC-003 is not passed; AC-004 to
-      AC-008, and AC-001 to AC-003 at the work's head, can be passed when
-      this piece's pull request merges (this scope's Words).
+      "The owner's"). VER-007 repeats the trace, the completeness count and
+      the reader's account at it for each formula and procedure in a note
+      changed after the work's head and for each member whose code or passage
+      in the notes changed after it, or that is new since (this piece's
+      REQ-001 to REQ-003, AC-001 to AC-003, VER-007). It does not stop this
+      piece starting. Until the release commit exists, VER-007 cannot be
+      examined and the release-commit part of AC-001 to AC-003 is not passed;
+      AC-004 to AC-008, and AC-001 to AC-003 at the work's head, can be passed
+      when this piece's pull request merges (this scope's Words).

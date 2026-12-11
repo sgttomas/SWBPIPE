@@ -37,6 +37,18 @@ needs:
       that view and commits through those capabilities, and after a refused
       edit shows the native side's values at the current revision (this
       piece's REQ-001, REQ-002, REQ-004, AC-001, AC-002, VER-001, VER-002).
+  - from: DEL-10-01
+    condition: >-
+      The hook through which the real-window test runner drives the product's
+      window, carried into the product by the native side: `native_smoke.rs`
+      moved into MOD-19 with its history behind a test-only build feature, a
+      build with its default features holding none of it and a build with the
+      feature registering its commands (DEL-10-01: REQ-017, AC-021), driving
+      the product's window through it being first the window shell's check,
+      DEL-10-06's (DEL-10-06: REQ-008, AC-012; DEL-01-04: REQ-001). This
+      piece's real-window steps run in the product's window through it (this
+      piece's VER-001, VER-002, VER-004, VER-005, VER-007, VER-008, VER-010,
+      VER-011).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly to the open model
@@ -46,6 +58,14 @@ needs:
       operation, and a form's preview before a reconnect or a bend insertion
       checks the change without applying it (this piece's REQ-004, REQ-006,
       AC-004, AC-006, VER-005, VER-008).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      and saved with the model (DEL-05-01: REQ-015, AC-019). A commit with only
+      some of its values entered is checked to change the model only in the
+      values entered, the identity given to a created record and the origin
+      recorded with each entered value set aside (this piece's AC-009,
+      VER-011).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history held in MOD-09 on the native side, in which
@@ -55,18 +75,15 @@ needs:
       through IF-09 (this piece's REQ-004, AC-004, VER-005).
   - from: DEL-05-03
     condition: >-
-      Undo and redo offered in the one capability list (IF-29), to the person
-      as to the assistant (`Deliverables.csv`, DEL-05-03; section 15,
-      Allocation, DEL-05-03: "MOD-19 adds (through IF-29)"; section 16,
-      DEL-05-03's check: "undo and redo offered in the one capability list and
-      used by the scripted client"). The window's undo and redo commands are
-      served from that list, and from the window the person undoes and redoes,
-      each as one step, a change made through a surface this piece carries and
-      one the assistant made through the tool path (this piece's CLM-001,
-      CLM-003, REQ-005, AC-005, VER-007). DEL-05-03's scope was written before
-      the decomposition's follow-up and still states this addition as open
-      (its TBD-001), so no criterion of it yet makes this true; to be tested
-      when that scope is reconciled.
+      Undo and redo, an undo of one request's changes together among them,
+      each declared once on the one capability list (IF-29) for the window and
+      for the assistant, so that the window's commands and the assistant's
+      tools are served from that one declaration, the model after each call
+      being the one IF-09 gives for that act (DEL-05-03: REQ-008, AC-008). The
+      window's undo and redo commands are served from that list, and from the
+      window the person undoes and redoes, each as one step, a change made
+      through a surface this piece carries and one the assistant made through
+      the tool path (this piece's CLM-001, CLM-003, REQ-005, AC-005, VER-007).
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel needs no change
@@ -97,49 +114,95 @@ needs:
       IF-25, the tool endpoint a scripted client calls, offering the
       assistant's tools from the one capability list, each change made
       through it applied directly, in the model as soon as the call returns,
-      and recorded as the assistant's for its request (DEL-11-01: AC-001,
+      and recorded as the assistant's for its request, DEL-11-01 pointing
+      DEL-01-04's one scripted client at the tools (DEL-11-01: AC-001,
       AC-003, AC-004, AC-009). The scripted client, as the assistant, makes
       the rounds of changes outside the window that every surface must then
       show (this piece's AC-001, VER-001), and the assistant's change undone
       from the window (AC-005, VER-007).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner, which runs step files under
-      `product/checks/real-window/steps/` in the window of the SWBPIPE
-      application as built and in the change check, including the step files a piece adds in a folder
-      of its own, `steps/DEL-nn-nn/`, without that piece writing any other
-      file of the runner, and its scripted client, which calls SWBPIPE's
-      tools with no harness and no provider key (DEL-01-04: REQ-002, AC-001
-      to AC-004). This piece's step files, in its own
-      folder `product/checks/real-window/steps/DEL-10-08/` (OUT-004, AC-013),
-      are run by it (VER-001, VER-002, VER-004, VER-005, VER-007, VER-008, VER-010, VER-011).
+      The real-window test runner (DEL-01-04), which drives a real application
+      window step by step and runs this piece's step files from
+      `product/checks/real-window/steps/DEL-10-08/`, each naming the
+      requirements it shows, without this piece writing any other file of the
+      runner, in the product's window through the hook the native side
+      carries (DEL-10-01), and, through its one scripted client, the
+      assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
+      REQ-003, AC-003). This piece's step files, each naming the PRD
+      requirements it shows (OUT-004, AC-013), are run by it (VER-001,
+      VER-002, VER-004, VER-005, VER-007, VER-008, VER-010, VER-011).
   - from: DEL-02-01
     gating: false
     when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
     condition: >-
       The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator, and the comparison, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance by PRD/CON-01's test as the PRD states it, and runs with no
-      build of the earlier version present (DEL-02-01: AC-007, AC-009,
-      AC-011, AC-013). Every recorded case the work can affect is run through
-      the changed path and held to that comparison (this piece's REQ-011,
-      AC-012, VER-014).
+      bound set (G1 to G3), the translator, and the one comparison applying
+      PRD/CON-01's test as `docs/PRD.md` states it to a later solve, which
+      fails a solve in which a recorded case no longer solves, a recorded
+      value is missing, a support ends in another state or a value lies
+      beyond its allowance, and runs with no build of the earlier version
+      present (DEL-02-01: REQ-008, AC-007, AC-009, AC-011, AC-013). Every
+      recorded case the work can affect is run through the changed path and
+      held to that comparison (this piece's REQ-011, AC-012, VER-014).
+  - from: DEL-02-01
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    condition: >-
+      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
+      `docs/PRD.md` states it, in full, to any solved result against its
+      expected values, keeping what PRD/CON-02 keeps, and changes no reference
+      file and no expected value (DEL-02-01: REQ-014, AC-017, AC-018). The
+      carried and new expected values runnable when the work lands are held
+      to that rule through it, at the work's base and at its head, an expected
+      value that agreed at the base and misses at the head, or a miss larger
+      at the head, failing (this piece's REQ-011, AC-012, VER-014).
   - from: DEL-02-02
     gating: false
     when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
     condition: >-
       The carried reference packages and benchmark models in
-      `product/reference/`, with the package runner that runs each by its own
-      entry point and compares it with its expected values (DEL-02-02: AC-005,
-      AC-006, AC-007). The carried expected values runnable when the work
-      lands still agree with their solved results by PRD/CON-02's rule as
-      `docs/PRD.md` states it, the set fixed before the change (this piece's
-      REQ-011, AC-012, VER-014). DEL-02-02's AC-007 still compares "by its
-      criterion, as its reference set states it", as written before PRD/CON-02
-      stated its rule, so no criterion of DEL-02-02 yet makes the comparison
-      by that rule true.
+      `product/reference/`, moved with their history, with no expected value
+      and no stated criterion edited, each solved package's models those
+      DEL-02-01's translator generates, and the inputs of the never-solved
+      packages and the direct-kernel benchmarks kept as their own (DEL-02-02:
+      AC-001, AC-003, AC-005, AC-006). Their expected values are among the
+      carried expected values runnable when the work lands (this piece's
+      REQ-011, AC-012, VER-014). DEL-02-02 runs nothing: the runs are
+      DEL-03-01's and the comparison DEL-02-01's.
+  - from: DEL-03-01
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    condition: >-
+      The runs of the carried reference packages and benchmarks against the
+      moved solver: every carried package and benchmark solvable at
+      `a47e75ffc9` run by its entry point against the moved parts and held to
+      PRD/CON-02's rule through DEL-02-01's one comparison, the set fixed
+      before the move (DEL-03-01: REQ-004, AC-005). This piece runs the carried
+      expected values runnable when the work lands the same way, at its base
+      and at its head (this piece's REQ-011, AC-012, VER-014).
+  - from: DEL-02-03
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014), for the packages of new expected values committed when the work lands.
+    condition: >-
+      The new expected values of how supports behave: packages whose
+      generators, run with no product code present, write their committed
+      values, every expected value a solved result held by PRD/CON-02's rule
+      or of a kind for which PRD/CON-02 keeps its package's criterion
+      (DEL-02-03: AC-001, AC-004, AC-010). Those committed when the work lands
+      are among the new expected values held through DEL-02-01's comparison
+      (this piece's REQ-011, AC-012, VER-014).
+  - from: DEL-02-04
+    gating: false
+    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014), for the sets of new expected values committed when the work lands.
+    condition: >-
+      The new expected values of loads, stresses and combinations: sets whose
+      generators reproduce their values from their declared inputs with no
+      product code present, every value a set gives covered by PRD/CON-02's
+      rule or by a criterion the set's README states where PRD/CON-02 keeps
+      one (DEL-02-04: AC-001, AC-009, AC-011). Those committed when the work
+      lands are among the new expected values held through DEL-02-01's
+      comparison (this piece's REQ-011, AC-012, VER-014).
   - from: unknown
     gating: false
     condition: >-
@@ -176,6 +239,16 @@ needs:
       pull request's to say (VER-005); the files holding the two controls are
       carried by this piece either way, and P-54 as a whole is not passed by
       this piece meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
+      Agent 0's decision recorded in CLM-005). The accepted decomposition
+      gives this act to no piece of work. It does not stop this piece
+      starting. It stops only AC-012's and VER-014's reading of that list:
+      meanwhile no miss is on it, so a miss present and no larger at the
+      work's base and at its head stops this piece.
   - from: DEL-10-01
     condition: >-
       A solve's progress and its outcome reaching the window across IF-22,
@@ -192,7 +265,7 @@ needs:
       model open, the person requests a solve through it without first
       opening any panel, and the native side solves its current revision,
       the one the window shows, including after a change made since the
-      model was opened (DEL-10-06: AC-005). In the real window the model entered through the layout table and
-      this piece's surfaces is solved and read (this piece's REQ-003,
-      AC-003, VER-004); this scope's trace for AC-003 names DEL-10-06 as
-      where the solve panels come from.
+      model was opened (DEL-10-06: AC-005). In the real window the model
+      entered through the layout table and this piece's surfaces is solved
+      and read (this piece's REQ-003, AC-003, VER-004); this scope's trace for
+      AC-003 names DEL-10-06 as where the solve panels come from.
