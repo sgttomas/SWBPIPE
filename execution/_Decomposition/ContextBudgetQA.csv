@@ -11,7 +11,7 @@ DEL-02-03,PKG-02,M,Low,None,
 DEL-02-04,PKG-02,M,Low,None,
 DEL-02-05,PKG-02,S,Low,None,
 DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
-DEL-03-02,PKG-03,M,Low,None,
+DEL-03-02,PKG-03,L,Medium,Keep as one; examined by its own check,"Removes two of the certifying machinery's parts, in the solver kernel and case solving (steps (a) and (b)), and first makes CON-02's measurement, through a test driver that turns the machinery off at the sites DEL-03-12 later removes; several components in one domain, kept whole because the measurement belongs with the piece that removes what it measures (DL-50)."
 DEL-03-03,PKG-03,L,Medium,Keep as one; examined by its own check,"Resized from M after the examination: each case's own pressure and contents as solve input, and per-case support behaviour (DL-45)."
 DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,"Changes the nonlinear support laws in the kept kernel; held to CON-01 on every recorded value and support state except the individual results friction in the plane changes, each named, and to new expected values for the rest."
 DEL-03-05,PKG-03,M,Low,None,
