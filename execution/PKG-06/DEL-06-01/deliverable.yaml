@@ -185,8 +185,9 @@ needs:
       rack's project, with one recorded solve and with several (including the
       `1`, `N`, `k*N` series of CLM-008), is saved, reopened and a page of its
       results read, its file size and peak memory measured (REQ-013, AC-017,
-      VER-017), and constant store/reader-layer memory and bytes read checked
-      across the series for AC-022 (VER-022); the paging and memory-grant
+      VER-017), and store/reader application heap, bounded SQLite page-cache /
+      `O(log M)` B-tree bytes read, and whole-app peak checked across the
+      series for AC-022 (VER-022); the paging and memory-grant
       checks read its recorded solve (AC-006, AC-007, VER-006, VER-007).
   - from: unknown
     gating: false

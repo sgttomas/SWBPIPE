@@ -72,3 +72,16 @@ needs:
       If UB-03 proves false: the scripted client cannot call SWBPIPE's tools
       through the Engine's tool path with no harness and no provider.
     gating: false
+  - from: unknown
+    gating: false
+    condition: >-
+      Multi-piece partial-clause aggregation of shared PRD requirements on the
+      real-window runner's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and
+      any other requirement of `docs/PRD.md` §4 split across multiple UI
+      deliverables), so that one piece's steps alone cannot prematurely clear a
+      shared PRD requirement before complementary pieces' steps also pass (this
+      scope's TBD-001; DEL-10-02/TBD-003, DEL-10-03/TBD-003, DEL-10-04/TBD-003
+      and DEL-12-05/TBD-007 hold the same open condition). The accepted
+      decomposition assigns this extension to no piece of work. It does not
+      stop this piece starting, and none of AC-001 to AC-008 waits on it:
+      AC-007 examines the single-requirement report rule REQ-006 states.

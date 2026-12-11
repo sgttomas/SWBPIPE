@@ -206,7 +206,9 @@ needs:
       support's own axes, in a package whose supports' own axes are not the
       model's, each value naming its model, case, place, quantity, unit, axes
       and sign meaning, and each a solved result held by PRD/CON-02's rule
-      (DEL-02-03: REQ-001, AC-001, AC-006, AC-010). The support loads read in
+      (DEL-02-03: REQ-001, AC-001, AC-006, AC-010, noting that DEL-02-03/AC-008
+      holds a directed support's second and third axes and vertical-direction
+      witness waiting on DEL-02-03/TBD-001). The support loads read in
       the support's own axes are compared with them by that rule through
       DEL-02-01's comparison (REQ-003, AC-007, VER-007). DEL-03-09 runs them
       first against the rebuilt solver (DEL-03-09: AC-008; this scope's
