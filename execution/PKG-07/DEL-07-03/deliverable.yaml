@@ -250,9 +250,13 @@ needs:
       and the package runner that runs each by its own entry point and
       compares it with its expected values by the criterion its set states
       (DEL-02-02: AC-005, AC-006, AC-007). Used only if this scope's TBD-002
-      settles that the comparison travels with the report: those solvable at
-      the head are then met by the values read from the report, each by its
-      own reference set's criterion (REQ-018, AC-019, VER-022). It does not
+      settles that the comparison travels with the report: an expected value
+      of a model the product solves, for a quantity the report prints, is then
+      met by the value read from that solve's report, by its own reference
+      set's criterion; every other expected value, those of the benchmarks
+      that call the solver's parts directly among them, is met at its own
+      entry point, where DEL-02-02 keeps it (its REQ-006) (REQ-018, AC-019,
+      VER-022). It does not
       stop this piece starting; if TBD-002 is settled against, AC-019 is
       removed and this need with it.
     when: Only if TBD-002 settles that the comparison travels with the report.

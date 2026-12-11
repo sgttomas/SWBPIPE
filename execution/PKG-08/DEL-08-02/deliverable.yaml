@@ -116,19 +116,20 @@ needs:
     gating: false
   - from: DEL-06-01
     condition: >-
-      IF-15 as DEL-06-01 changes it to the project file: one file holding, for
-      each outcome a rule pack gave, which rule pack file and which version of
-      it the outcome came from, kept in the file by the route by which it is
-      evaluated, so that a project saved, moved and opened again shows each
-      outcome's file name and version (DEL-06-01: REQ-002, AC-020). This
-      piece's real-route check rests on it: after the evaluation in the second
-      project, the person saves that project, moves its file and reopens it,
-      and each outcome must show the same file and version as before the save
-      (REQ-004, AC-008, VER-010). It does not stop this piece starting; AC-008
-      waits on DEL-06-01's project file, as it states, and on TBD-001.
-      DEL-06-01's AC-020 in turn cannot be examined until this piece has
-      landed; that reliance is stated in DEL-06-01's scope (its CLM-003 and
-      AC-020) and declared as a need here only, so that the two pieces form no
-      cycle.
+      IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
+      for each outcome a rule pack gave, the rule pack file and the version of
+      it that the project store is given for that outcome through its own
+      entry, and returns them after the project is saved, moved, copied and
+      opened again where nothing but SWBPIPE and that file can be read
+      (DEL-06-01: REQ-002, AC-001, VER-001). This piece's real-route check
+      rests on it: after the evaluation in the second project, the person
+      saves that project, moves it and the pack file to other folders, quits
+      SWBPIPE and starts it again with its own data folder empty, reopens the
+      moved project, and each outcome must show the file and version that
+      gave it (REQ-004, AC-008, VER-010). It does not stop this piece
+      starting; AC-008 waits on DEL-06-01's project file, as it states, and on
+      TBD-001. DEL-06-01's scope holds no criterion that waits on this piece:
+      that the file and version reach the store by the real route is this
+      piece's AC-008 (DEL-06-01's CLM-003 says so).
     when: Examining AC-008.
     gating: false
