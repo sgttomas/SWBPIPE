@@ -46,11 +46,11 @@ removes what it measures (DL-50)." (`ContextBudgetQA.csv`). Its description in
 `Deliverables.csv`: "Before any of the certifying machinery is taken out,
 every carried reference the solver can then solve is measured against CON-02's
 rule with none of that machinery supplying a value, through a test driver that
-turns all of it off; each reference's largest use of the rule is reported, and
-each result using more than a tenth of it, each support whose state differs
-from the solve with the machinery and each final combination of states the
-reference does not admit is brought to the owner first, with the cause. The
-certifying parts that change no published value, and the source recovery that
+turns all of it off; each reference's largest use of the rule is reported, and"
+each result using more of the rule than the fraction PRD/CON-02's last
+paragraph names, and "each support whose state differs from the solve with
+the machinery and each final combination of states the reference does not
+admit is brought to the owner first, with the cause. The certifying parts that change no published value, and the source recovery that
 rewrites selected cases, are out of the kept solver; every recorded case passes
 CON-01's test before and after each removal; each carried model outside CON-01
 that the exact route can then solve is held to its expected values, and each it
@@ -60,7 +60,7 @@ are compared at each removal, and a change is brought to the owner first."
 | Scope item | What this piece contributes | Objective | PRD |
 |---|---|---|---|
 | SOW-196 | "What the earlier version had of certifying machinery is taken out of the kept solver, and every recorded case that CON-01 covers is held to CON-01's test before and after it goes." This piece takes out steps (a) and (b); DEL-03-12, which shares the item, takes out the rest. | OBJ-008 | PRD/CON-03 |
-| SOW-240 | "Before any of the machinery CON-03 excludes is taken out, every carried reference the solver can then solve is measured against CON-02's rule with none of that machinery supplying a value; each reference's largest use of the rule is reported; a result using more than a tenth of it, a support whose state differs, and a final combination of states the reference does not admit are each brought to the owner first, with the cause; states are compared as each part is taken out; a carried reference the solver cannot yet solve, or a value it cannot yet give without the machinery, is measured, reported and brought to the owner the same way when it first can." This piece makes the measurement before removal and compares support states at its two steps; DEL-03-12, which shares the item, compares them at its three; a reference first solvable later, or a value first given without the machinery later, is measured by the piece that first makes it so (section 16, lead). | OBJ-008 | PRD/CON-02; PRD/CON-03 |
+| SOW-240 | "Before any of the machinery CON-03 excludes is taken out, every carried reference the solver can then solve is measured against CON-02's rule with none of that machinery supplying a value; each reference's largest use of the rule is reported;" a result using more of the rule than the fraction PRD/CON-02's last paragraph names, and "a support whose state differs, and a final combination of states the reference does not admit are each brought to the owner first, with the cause; states are compared as each part is taken out; a carried reference the solver cannot yet solve, or a value it cannot yet give without the machinery, is measured, reported and brought to the owner the same way when it first can." This piece makes the measurement before removal and compares support states at its two steps; DEL-03-12, which shares the item, compares them at its three; a reference first solvable later, or a value first given without the machinery later, is measured by the piece that first makes it so (section 16, lead). | OBJ-008 | PRD/CON-02; PRD/CON-03 |
 
 OBJ-008: "The kept solver's results agree with its recorded results under
 CON-01's test: after the rebuild, after the certifying machinery is taken out,
