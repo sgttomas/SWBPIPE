@@ -1,3 +1,213 @@
 id: DEL-03-08
 name: All the stress parts
-needs: []
+code_paths:
+  - product/crates/stress-recovery/**
+  - product/crates/solver-kernel/**
+  - product/crates/case-solving/**
+  - product/crates/results/**
+needs:
+  - from: DEL-03-03
+    when: Before this piece's change to the solver kernel.
+    condition: >-
+      The solver kernel (MOD-03) as DEL-03-03 (operating conditions and
+      support behaviour per case) leaves it: its change to the nonlinear
+      solve loop merged, with every recorded case of the bound set passing
+      the comparison with the earlier version's recorded results and no
+      release named (DEL-03-03: AC-008, AC-012). This piece is next in the
+      solver kernel's order (DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 >
+      DEL-03-09 > DEL-03-03 > DEL-03-08 > ...) and moves the greatest stress
+      along a bend out of the kernel (REQ-006, CLM-004).
+  - from: DEL-03-07
+    when: Before this piece's change to case solving.
+    condition: >-
+      Case solving (MOD-07) as DEL-03-07 (loads completed) leaves it: load
+      generation moved out into the loads part, and every recorded case of
+      the bound set passing the comparison with the earlier version's
+      recorded results except a single result it names as released
+      (DEL-03-07: AC-005, AC-007). Case solving is changed one piece at a
+      time, each held to PRD/CON-01 before the next starts; this piece is
+      next after DEL-03-07 in that order (... > DEL-03-03 > DEL-03-07 >
+      DEL-03-08 > DEL-04-01 > ...) and moves the stress quantities out of
+      case solving (REQ-006, REQ-008, CLM-004).
+  - from: DEL-03-01
+    condition: >-
+      Departure D-6 recorded in section 13 of `execution/PRODUCT_STRUCTURE.md`
+      as section 13 states it (stress quantities in case solving, MOD-07, and
+      the greatest stress along a bend in the solver kernel, MOD-03), naming
+      DEL-03-08 to remove it and honoured by the build-order check, with
+      stress recovery (MOD-06) moved as its own build unit at
+      `product/crates/stress-recovery/` (DEL-03-01: REQ-008, AC-002,
+      AC-010). This piece removes D-6 from the record and moves those
+      quantities into stress recovery (REQ-006, AC-009).
+  - from: DEL-03-01
+    condition: >-
+      The files of account row P-15, stress recovery
+      (`core/loads/stress_recovery/` and `core/product_physics/src/u4b_rows.rs`
+      at `a47e75ffc9`), in the new structure with their history reaching
+      those paths (DEL-03-01: AC-001). This piece changes them only there,
+      and its history check lists every such file from that commit's tree
+      (REQ-007, AC-010, VER-011).
+  - from: DEL-03-12
+    when: At the base of this piece's change.
+    condition: >-
+      The greatest stress along a bend still given after DEL-03-12 (the
+      certifying machinery taken out, second part) has landed, every recorded
+      case passing the comparison with the earlier version's recorded results
+      with no release (DEL-03-12: AC-001, whose arc certificate part waits on
+      its TBD-002, and AC-004). This piece's comparison runs at its base and
+      its head; a recorded bend maximum already missing or changed at its base
+      fails PRD/CON-01's comparison here, as any recorded value does, with the
+      earlier change after which it first failed named; it is not an inherited
+      miss and waits on no open condition (TBD-001; REQ-008, AC-012,
+      VER-012).
+  - from: DEL-07-01
+    condition: >-
+      IF-05, the extension point of the result records (MOD-04): a kind of
+      result added in files of its own with its declaration of unit, sign
+      meaning, axes, place, section and how it combines, needing no change to
+      an existing kind, and served in pages, arrays and CSV like any other
+      (DEL-07-01: REQ-008, AC-007, AC-008). The kinds for the nine stress
+      parts and their greatest values are added through it (REQ-005, AC-007,
+      AC-008, VER-007).
+  - from: DEL-07-01
+    condition: >-
+      IF-04, the result reader: pages of rows of every declared kind for each
+      case, each number identified by its case, its kind and its place
+      (DEL-07-01: AC-004, AC-005). A member with no pipe section of its own
+      is read through it where its stresses would be read, and must hold
+      there the statement that it has none (REQ-004, AC-006, VER-006).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which takes the parts, their dependencies and
+      the live departures from section 13 of
+      `execution/PRODUCT_STRUCTURE.md`, passes a dependency a live departure
+      records, and fails it once that departure is removed from the record
+      (DEL-01-03: AC-001, AC-004, AC-007). With D-6 removed, the check must
+      pass, stress recovery depending on no part but MOD-01, MOD-02, MOD-03
+      and MOD-05, and must fail a planted dependency of stress recovery on
+      case solving (AC-009, VER-009).
+  - from: DEL-05-01
+    condition: >-
+      The model's records (IF-02) hold every element PRD/REQ-001 names,
+      expansion joints and rigid elements among them, and for a valve or a
+      flange the person's choice of whether it is given a pipe section
+      (DEL-05-01: REQ-002, AC-002). Which members have a pipe section of
+      their own is read from the records; the check's models give a valve and
+      a flange each with and without one, and then give the first valve one
+      (REQ-004, AC-006, VER-006).
+  - from: DEL-05-01
+    condition: >-
+      The model's records hold the corrosion allowance, mill tolerance and
+      stress intensification factors the person enters, the definition
+      supplying none of them, and a default held as a default apart from an
+      entered value (DEL-05-01: REQ-002, AC-002, AC-008, AC-009). The reduced
+      section is formed from the allowance and tolerance entered, the
+      intensified bending stress from the factors entered, and none is used
+      that the person did not enter unless it is shown as a default
+      (REQ-003, REQ-011, AC-002, AC-011).
+  - from: DEL-02-04
+    condition: >-
+      The stress set, DEL-02-04's reference set for its subject (d), on
+      `main` before this piece's change: models with pressure, an
+      intensification factor other than one and a section reduction, and
+      independent expected values of each of the nine stress parts at both
+      ends of every member and where it is greatest along it with that
+      place, on the nominal and the reduced section, each naming its part,
+      place, case and section (DEL-02-04: REQ-005, AC-005, AC-009, AC-012,
+      AC-015). This piece compares every value by PRD/CON-02's rule, signs
+      included (REQ-009, AC-001, VER-001); where the set is not on `main` at
+      the reviewed head, AC-001 is not examinable and not passed. DEL-02-04's
+      criteria still say each set is met by its own stated criterion, not
+      yet by PRD/CON-02's rule.
+  - from: DEL-02-04
+    gating: false
+    condition: >-
+      In the stress set, a straight member and a bend each with a stress
+      part whose greatest value lies away from both of its ends (this piece's
+      AC-001; VER-001). DEL-02-04's scope requires only that at least one
+      member has such a part (DEL-02-04: REQ-005, AC-005), so it does not yet
+      require this of its set; for whichever kind of member the set lacks,
+      AC-001 cannot be examined and is not passed. It does not stop this
+      piece starting; it stops AC-001 for that kind of member.
+  - from: DEL-02-04
+    gating: false
+    condition: >-
+      In the stress set, a criterion stated for the place given with each
+      greatest value, which PRD/CON-02's rule does not replace (this piece's
+      AC-001; VER-001, "a place the set gives with no criterion is reported
+      as the set's omission under PRD/CON-02, not passed"). DEL-02-04's
+      scope asks that each set's criterion cover every value it gives
+      (DEL-02-04: REQ-011, AC-011) and does not name the place of a greatest
+      value, so it does not yet require this. It does not stop this piece
+      starting; it stops AC-001 for each place with no criterion.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator that turns each captured request
+      into a model in the rebuilt format, and the comparison, which applies
+      PRD/CON-01's test as `docs/PRD.md` states it, honours a release only
+      for the single result it names with its case and requirement, and runs
+      with no build of the earlier version present (DEL-02-01: AC-007, AC-009,
+      AC-010, AC-011, AC-012, AC-013). This piece runs it at its base and its
+      head through case solving and stress recovery as it leaves them,
+      releasing only the axial stress part without pressure (REQ-008,
+      AC-012, VER-012).
+  - from: DEL-02-01
+    condition: >-
+      The captured requests of the bound set and the record of each recorded
+      case, every stress identified by its case, kind, member, place and
+      section (DEL-02-01: REQ-001, REQ-005, AC-001, AC-003, AC-007). Each
+      release is checked against them, not against the product: the released
+      row is the record's axial stress row for that member and case, and the
+      captured request gives that member a non-zero pressure in that case
+      (AC-012, VER-013). The check's models also include a recorded model
+      with straight pipes, bends and a tee (AC-002, VER-002).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/` with the package runner, each run by its own entry
+      point against the solver's parts in the new structure, the never-solved
+      packages and the direct-kernel benchmarks on their own inputs, and each
+      package not yet solvable reported with the piece of work that first makes
+      it solvable (DEL-02-02: REQ-006, REQ-007, AC-006, AC-007). This piece
+      fixes the runnable ones at its base and holds, at its head, every
+      expected value each gives of a solved result that bears on a requirement
+      here, by PRD/CON-02's rule, none left out for having missed at the base:
+      a value met at the base and missed at the head fails, and one missed at
+      both is reported by name as an inherited miss, unmet and not counted as
+      this piece's regression (REQ-009, AC-013, VER-014). DEL-02-02's criteria
+      still say each is met by its criterion as its reference set states it,
+      not yet by PRD/CON-02's rule.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02's last paragraph requires before any of the
+      machinery PRD/CON-03 excludes is taken out, and what each piece that
+      takes out a part of that machinery compares as its part goes; and with
+      it, whether an inherited miss, an independent expected value already
+      unmet at the base and still unmet at the head, stops this piece.
+      The accepted decomposition gives these to no piece of work; they are
+      settled when a follow-up to the decomposition, which the owner approves,
+      gives the measurement to a piece and says what a removing piece compares
+      (this scope's TBD-002). This piece takes out the certificate of the
+      greatest stress along a bend and the certification of the search along a
+      straight member. What waits: REQ-014 beyond the comparison of support
+      states on the solves this piece's own checks run, AC-016's part for it
+      and VER-018's population beyond those solves, which cannot be examined
+      and are not passed meanwhile; and whether an inherited miss reported by
+      AC-013 stops this piece (REQ-009). The comparison with the recorded
+      results (PRD/CON-01; AC-012, VER-012) does not wait on it.
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values, in each recorded case of the bound set whose
+      axial stress this piece releases, for the released result's new value in
+      that case, place and section. Section 15 has the piece show each released
+      result's new value "against independent expected values"; DEL-02-04
+      writes stress values on its own models, which do not stand for the
+      recorded cases, and the accepted decomposition gives no piece of work
+      values for the recorded cases (this scope's TBD-003). It does not stop
+      this piece starting. It stops REQ-015, AC-017 and VER-019 for each
+      released result no carried package gives an independent value for: such a
+      release is reported as not shown and is not passed meanwhile. Where this
+      piece releases nothing, nothing waits on it.

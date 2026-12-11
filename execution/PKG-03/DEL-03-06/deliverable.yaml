@@ -1,3 +1,185 @@
 id: DEL-03-06
 name: A case solved on another case's lifted rests
-needs: []
+code_paths:
+  - product/crates/solver-kernel/**
+  - product/crates/case-solving/**
+  - product/crates/operations/**
+needs:
+  - from: DEL-03-05
+    when: Before this piece's change to the solver kernel's nonlinear solve loop.
+    condition: >-
+      The solver kernel (MOD-03) as DEL-03-05 (snubbers in marked cases)
+      leaves it: the two-step snubber solve in the nonlinear solve loop, with
+      every recorded case of the bound set passing the comparison with the
+      earlier version's recorded results (DEL-03-05: AC-002, AC-005, AC-012,
+      AC-014). This piece is last in the solver kernel's order (... >
+      DEL-03-04 > DEL-03-05 > DEL-03-06) and adds to the same loop a case
+      solved on another case's lifted rests (REQ-011, AC-011, CLM-002).
+  - from: DEL-03-05
+    when: Before this piece's change to case solving.
+    condition: >-
+      Case solving (MOD-07) as DEL-03-05 leaves it: no model refused for
+      holding a snubber, a marked case solved in two steps, and every
+      recorded case of the bound set passing the comparison (DEL-03-05:
+      AC-004, AC-005, AC-007, AC-012). Case solving is changed one piece at a
+      time, each held to PRD/CON-01 before the next starts; this piece is
+      next after DEL-03-05 in that order (... > DEL-03-04 > DEL-03-05 >
+      DEL-03-06 > DEL-03-14 > DEL-05-05) (REQ-011, AC-011, CLM-002).
+  - from: DEL-03-01
+    condition: >-
+      IF-06's admission check, run alone without solving and called from
+      outside case solving: it gives, by code, every refusal a solve makes
+      before forming a stiffness and in its load generation function, and
+      refuses nothing a solve admits (DEL-03-01: REQ-012, AC-014). Through
+      this change it keeps that, giving each refusal this piece adds at those
+      stages, the cycle's if it is made there (REQ-009, AC-006, VER-006).
+  - from: DEL-03-01
+    condition: >-
+      The files of account row P-04c, the nonlinear solve loop
+      (`core/solver/nonlinear_integration/`, but `confirmation.rs`, which row
+      P-04d leaves), in the new structure with their history reaching those
+      paths at `a47e75ffc9` (DEL-03-01: AC-001). This piece changes them only
+      there, copying no carried loop code into a new file, and its history
+      check lists them from that commit's tree (REQ-010, AC-010, VER-009).
+  - from: DEL-03-09
+    condition: >-
+      The three outcomes of each case, a case not solved giving its reason
+      and its place in the model, and a case that does not solve, refused or
+      ended while solving, withholding no other case's results (IF-06;
+      DEL-03-09: REQ-001, REQ-002, AC-001, AC-003). A dependent case whose
+      other case did not solve, and a case of a cycle, end so while every
+      case resting on none of them solves; that a dependent case follows its
+      other case is this piece's (REQ-003, REQ-004, AC-003, AC-004).
+  - from: DEL-03-09
+    condition: >-
+      The state each support that can change state ended in, in
+      PRD/REQ-023's words, with left out among the states, a support left out
+      shown as such and not as one that carried no load (DEL-03-09: REQ-004,
+      AC-006). Each rest left out of a dependent case is given as left out in
+      that case, not as resting, lifted off or a load of zero (REQ-002,
+      AC-002, VER-002).
+  - from: DEL-05-01
+    condition: >-
+      The model's records (IF-02) hold every field the requirements of
+      `docs/PRD.md` §4 name, among them, for a load case, the other case on
+      whose lifted rests it is solved, or none (DEL-05-01: REQ-002, AC-002).
+      The solve reads it and this piece's operation writes it (REQ-001,
+      REQ-005, AC-005). VER-004 builds from the records, without the
+      operations, models holding cycles of one, two and three cases;
+      DEL-05-01's scope does not say whether its validator admits such a
+      model, which this scope leaves unsettled.
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the extension point of operations and history (MOD-09): an
+      operation added in a file of its own is declared once, served and
+      applied with no change to the operations already on the list
+      (DEL-05-02: REQ-003, AC-001, AC-003). The operation that sets a case's
+      other case, sets it to a different case or to none is added through it
+      (REQ-005, AC-005, VER-005).
+  - from: DEL-05-02
+    condition: >-
+      The operations' test caller, acting as the person and as the
+      assistant, with each change applied whole or not at all and recording
+      its author, its request and the origin of each value it enters
+      (DEL-05-02: AC-001, AC-004, AC-005, AC-008). This piece's operation is
+      applied through it by both, each change's record checked (AC-005,
+      VER-005).
+  - from: DEL-05-03
+    condition: >-
+      Undo of a change of every operation kind on the one list, made by the
+      person or the assistant, returning the model's records, origins and
+      marks to those before the change (DEL-05-03: AC-001, AC-002). Each
+      change made by this piece's operation is undone to the model as it was
+      (AC-005, VER-005).
+  - from: DEL-02-03
+    condition: >-
+      DEL-02-03's packages for its subject (d), a case solved with the rests
+      that lifted off in another, solved, case left out: in the other case at
+      least one rest lifting off and one resting, a rest left out that would
+      bear load were it not left out, and another support that can change
+      state ending the two cases differently; each dependent case naming the
+      other case and the rests left out, with the expected end states; on
+      `main` before this piece's change (DEL-02-03: REQ-004, REQ-006 (d),
+      REQ-007, AC-005, AC-008, AC-009). This piece compares by PRD/CON-02's
+      rule, states and names included (REQ-007, AC-001, AC-011, VER-001).
+      DEL-02-03's criteria still say each package is met by its own stated
+      criterion, not yet by PRD/CON-02's rule.
+  - from: DEL-02-03
+    gating: false
+    condition: >-
+      For each package of DEL-02-03's subject (d), its control run, the
+      package's generator on the same inputs with the rests left out put
+      back as rests, giving one of those rests a load and showing leaving
+      those rests out as a physical effect, as PRD/CON-02's sentence on a
+      reference showing a physical effect measures it (this piece's AC-001,
+      VER-001). DEL-02-03's scope asks for the construction and a control
+      whose value differs by more than the package's own stated criterion
+      (DEL-02-03: REQ-006 (d), AC-008), not by the measure that sentence
+      gives, so it does not yet require this. It does not stop this piece starting;
+      AC-001 is not passed against a package without such a control run.
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/` with the package runner, each run by its own entry
+      point against the solver's parts in the new structure, the
+      never-solved packages and the direct-kernel benchmarks on their own
+      inputs, and each package not yet solvable reported with the piece of
+      work that first makes it solvable (DEL-02-02: REQ-006, REQ-007, AC-006,
+      AC-007). This piece compares every expected value of a solved result
+      the packages and benchmarks on `main` give that bears on a requirement
+      here, at the base and at the head, by PRD/CON-02's rule (a quantity
+      formed without a solve, or a combination formed from given results, by
+      the criterion its reference states, and the place of greatest stress
+      along a member by its reference's criterion): a value met at the base
+      and missed at the head fails, a package solvable at the base and not at
+      the head fails, and a value missed at both is reported by name as an
+      inherited miss; it runs each listed as not yet solvable that names it
+      (REQ-007, AC-009, VER-008). DEL-02-02's criteria still say each is met by its criterion
+      as its reference set states it, not yet by PRD/CON-02's rule.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator, and the comparison, which applies
+      PRD/CON-01's test as `docs/PRD.md` states it on every recorded value
+      and support state and runs with no build of the earlier version
+      present (DEL-02-01: AC-007, AC-009, AC-010, AC-011, AC-013). This piece
+      runs it at its base and its head through case solving as it leaves it,
+      with no release named (REQ-008, AC-008, VER-008).
+  - from: DEL-01-04
+    gating: false
+    when: Once this scope's TBD-001 (the choice in the real window) is settled.
+    condition: >-
+      The real-window test runner, which runs step files under
+      `product/checks/real-window/steps/` in the window of the SWBPIPE
+      application as built and in the change check (DEL-01-04: AC-001,
+      AC-002, AC-004). VER-007, a real-window step in which the person
+      chooses for one case another solved case whose lifted rests are left
+      out, is written and run by it once TBD-001 is settled (REQ-006, AC-007).
+      It does not stop this piece starting; AC-007 waits on TBD-001 meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The person's choice, in the real window, that a load case be solved
+      with the rests that lifted off in another, solved, case left out
+      (PRD/REQ-017). The accepted decomposition gives this act to no piece of
+      work: this piece lands in no part of the window, and DEL-10-05's scope
+      states the same act as given to no piece (this scope's TBD-001). What
+      waits: REQ-006, AC-007 and VER-007, which cannot be examined and are
+      not passed meanwhile; the operation by which the person and the
+      assistant set the choice does not wait.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02 requires of a carried reference the solver
+      first can solve once the machinery PRD/CON-03 excludes is out: it "is
+      measured, reported and brought to the owner in the same way when it
+      first can". The accepted decomposition gives this to no piece of work,
+      nor what is brought to the owner of an expected value missed before this
+      piece and still missed after it, an inherited miss, and whether such a
+      miss stops a piece; a follow-up to the decomposition, which the owner
+      approves, is to say (this scope's TBD-002). What waits: the measurement
+      part of REQ-007, AC-012 and VER-012, which cannot be examined and are
+      not passed meanwhile unless the base lists no carried reference as not
+      yet solvable that solves at the head, and whether an inherited miss
+      reported by AC-009 stops this piece; the comparison with expected
+      values does not wait.

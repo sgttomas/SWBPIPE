@@ -1,3 +1,304 @@
 id: DEL-03-10
 name: Hanger sizing and the hanger schedule
-needs: []
+code_paths:
+  - product/crates/hanger-sizing/**
+  - product/crates/operations/**
+  - product/crates/results/**
+  - product/app/**
+  - product/window/shell/**
+  - product/runner/**
+  - product/checks/real-window/steps/DEL-03-10/**
+needs:
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case: model and case in; results, outcome and support
+      states out (section 14; DEL-03-01: REQ-009, AC-003, AC-004). Hanger
+      sizing (MOD-13) depends on case solving (MOD-07) and builds every solve
+      it makes through it, adding no solver of its own (this piece's CLM-001
+      and its choices, "Sizing builds its solves through case solving"); its
+      AC-001, AC-003, AC-007, AC-008 and AC-010 compare what those solves
+      give.
+  - from: DEL-03-01
+    condition: >-
+      The command-line runner moved to `product/runner/`, detached from hanger
+      sizing until this piece moves it (account row P-19a; DEL-03-01: REQ-006,
+      AC-008). This piece gives the runner back its sizing command, which
+      sizes through MOD-13 (REQ-013, AC-017, VER-019).
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions, every quantity carrying
+      its unit (section 14; DEL-03-01: REQ-009, AC-011). MOD-13 depends on
+      units (MOD-01) (section 13); the schedule's values are read and saved
+      with their units, and compared with the package's as quantities (this
+      piece's AC-005, AC-014, VER-005, VER-014).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding supports and hangers each acting
+      along a direction the person chooses (DEL-05-01: REQ-002, AC-002).
+      Sizing reads the model's hangers from these records, a hanger along an
+      inclined direction among them (this piece's REQ-006 (c), AC-007,
+      VER-007), and placing a selection writes the selected record's values
+      into the hanger's record (AC-004, VER-004).
+  - from: DEL-05-01
+    condition: >-
+      Each entered value's origin held with the value in the model's records
+      and saved with the model (decomposition section 15, MOD-02's fields;
+      IF-02, "carries its origin"), so that after a placement each value taken
+      from a library record carries its origin naming the library file, its
+      version and the record, read field by field from the model (this
+      piece's REQ-003, AC-004, VER-004). The decomposition's follow-up gives
+      this to the records; DEL-05-01's scope does not yet state it (its
+      REQ-002 states it undecided).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations, as an extension point: an operation
+      added in files of its own, declared once, needs no change to those
+      already on the list (DEL-05-02: AC-001, AC-003). Placing a selection is
+      added this way (this piece's REQ-011, AC-013, VER-013).
+  - from: DEL-05-02
+    condition: >-
+      Each change applied whole or not at all, for the person and for the
+      assistant, recording its author, its request and the origin of each
+      value, a value from a library recording the file and version it was
+      taken from (DEL-05-02: AC-005, AC-008). Placing a selection is such a
+      change (this piece's REQ-003, AC-004, VER-004).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, the change history: every change on the one list can be undone,
+      whoever made it, the records then equal to those before it (DEL-05-03:
+      AC-001, AC-002). This piece's AC-004 and VER-004 undo each placement,
+      the person's and the scripted client's, and compare the model field by
+      field with its state before.
+  - from: DEL-07-01
+    condition: >-
+      IF-05, adding a kind of result in files of its own with its declaration
+      (unit, sign meaning, axes, place, section, how it combines), with no
+      change to an existing kind (DEL-07-01: AC-007, AC-008). The kinds of
+      result sizing gives are added this way (this piece's REQ-011, AC-013,
+      VER-013).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list: each capability declared once and served
+      to the window and the assistant from it, a capability added in a file of
+      its own, and a file act declared for the person only (DEL-10-01: AC-008,
+      AC-009, AC-010). Sizing and reading the schedule are added this way, and
+      saving the schedule as a table is declared for the person only (this
+      piece's REQ-005, AC-006, AC-013, VER-006, VER-013).
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window in files of its own with no change to
+      the window shell (DEL-10-06: AC-002). The sizing and selection panels are
+      added this way (this piece's REQ-011, AC-013, VER-013), and the person
+      sizes, places and saves through them in the real window (AC-014,
+      VER-014).
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools: each capability on the list whose layers include
+      the assistant offered as a tool through the tool path, or the tool
+      endpoint directly under section 16's fallback, with no file act offered
+      and what a file would hold prepared through the tools (DEL-11-01: AC-001,
+      AC-006, AC-009). The scripted client sizes, reads the schedule and
+      places a selection through them, and its attempt to save the schedule as
+      a table is refused (this piece's AC-006, VER-006).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which runs a step file added in a folder of
+      its own under `steps/` and reads what the window shows by its label, and
+      its scripted client (DEL-01-04: AC-001, AC-002, AC-003). This piece's
+      step file runs in it (VER-014), the schedule shown in the window is read
+      through it (VER-005), and the scripted client's sizing runs through it
+      (VER-006).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which fails a dependency planted against the
+      order of the product's parts (DEL-01-03: AC-001, AC-008). This piece's
+      AC-012 and VER-012 run it at the head with MOD-13 in it and show it fail
+      on a planted dependency of MOD-13 on MOD-12.
+  - from: DEL-03-11
+    condition: >-
+      Case solving with one route: no model solved by a different path for
+      declaring or not declaring a pressure treatment, and a model with no
+      pressure not refused for lacking a pressure declaration (DEL-03-11:
+      AC-001, AC-005). This piece's REQ-006 (b) has sizing take the one route
+      with no choice of its own (AC-012, VER-012), and the derived solves of
+      R-1a to R-5b, which declare no pressure treatment, are sized on it
+      (AC-001, VER-001).
+  - from: DEL-03-13
+    condition: >-
+      Supports along an inclined direction, in models whose supports are all
+      linear, solved on the exact route (DEL-03-13: AC-001, AC-003, its kind
+      (c)). This piece's AC-007 and VER-007 size a hanger along an inclined
+      direction in such a model and compare its load and travel with what
+      case solving gives for the same model.
+  - from: DEL-03-06
+    gating: false
+    condition: >-
+      A case solved on another case's lifted rests: the dependent case solved
+      with every rest that lifted off in its other case left out, its result
+      naming the other case and the rests left out (DEL-03-06: REQ-001,
+      REQ-002, AC-002). This piece's REQ-006 (d), AC-008 and VER-008 size with
+      the weight case solved on a named operating case's lifted rests. The two
+      pieces are both in phase 4 and no order of section 15 holds both
+      (CLM-002), so this does not stop this piece starting; AC-008 cannot be
+      examined until DEL-03-06's capability is at the head and is not passed
+      meanwhile.
+  - from: DEL-06-03
+    gating: false
+    condition: >-
+      IF-11, the library file the person keeps, hanger hardware included, read
+      through libraries (MOD-11): a hanger hardware record read with its
+      variation in load allowed, its unit and its source (DEL-06-03: AC-001,
+      AC-006). This piece's tests write a library file in that format from the
+      package's records, and the person opens it (AC-003, AC-014, AC-017,
+      VER-003, VER-014, VER-019); MOD-13 depends on MOD-11 (section 13). Both
+      pieces are in phase 4 and no order of section 15 holds both (CLM-002),
+      so this does not stop this piece starting; it stops those criteria,
+      which cannot be examined until MOD-11 is at the head.
+  - from: DEL-06-03
+    gating: false
+    condition: >-
+      Applying a library record: its values applied as one change, by the
+      person and by the assistant, each recording its source and the library
+      file and version it came from (DEL-06-03: AC-003, AC-005, AC-007).
+      Placing a selection takes each value from a library record with the
+      library file and version it came from (this piece's REQ-003, AC-004,
+      AC-006, VER-004, VER-006). It does not stop this piece starting; it
+      stops those criteria until DEL-06-03's apply is at the head.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for the recorded sizing solves of
+      the bound set (68 requests, 77 cases, by the classification), with the
+      comparison that applies PRD/CON-01's test as `docs/PRD.md` states it
+      (DEL-02-01: AC-007, AC-011). This piece's REQ-008, AC-010 and VER-010
+      take the requests from these records, solve each as the sizing path
+      builds it and pass the comparison with no release.
+  - from: DEL-02-01
+    condition: >-
+      DEL-02-01's list of captured requests held to expected values only, by
+      group (DEL-02-01: AC-002, AC-008). This piece's VER-009 names from it
+      each `hanger_sizing` request outside PRD/CON-01, with its group, and its
+      AC-009 compares the count per group with the classification's.
+  - from: DEL-02-02
+    condition: >-
+      The carried hanger-sizing reference package (`hanger_sizing`) in
+      `product/reference/`, with its README, checksum list and five value files
+      (`r3_arithmetic.json`, `r125_derived_solves.json`, `ex_sizing.json`,
+      `preload.json`, `preload_directed.json`), its models and hanger hardware
+      records, each expected value as at `a47e75ffc9` (DEL-02-02: AC-001,
+      AC-003, AC-005). This piece's AC-001, AC-003, AC-005, AC-006, AC-009,
+      AC-014 and AC-017 compare sizing with them by PRD/CON-02's rule, or for
+      `r3_arithmetic.json` by the criterion the package states, which
+      PRD/CON-02 keeps. One entry waits on the owner: case R-3b of
+      `r3_arithmetic.json`, the expected refusal of a hanger whose load held
+      rigid is not positive, is held only if PRD/REQ-022 is decided not to ask
+      for sizing such a hanger; meanwhile it is reported with the outcome
+      sizing gives, listed for the owner, and AC-003's part for it is not
+      passed (this scope's "Not settled"; VER-003). Every other entry is held.
+  - from: DEL-02-02
+    condition: >-
+      Every carried reference package and benchmark run by its entry point
+      through DEL-02-02's package runner. This piece's REQ-007, AC-009 and
+      VER-009 fix at the base commit the list of those solvable there and hold,
+      after the change, every expected value of a solved result each gives that
+      bears on a requirement here, by PRD/CON-02's rule, or by the reference's
+      own criterion where PRD/CON-02 keeps it: a value met at the base commit
+      and missed after fails, and one missed at both is reported by name as an
+      inherited miss, unmet and not excused. DEL-02-02's AC-007 still compares
+      each by its criterion as its reference set states it, which does not yet
+      promise PRD/CON-02's rule.
+  - from: DEL-02-02
+    gating: false
+    condition: >-
+      What the carried `hanger_sizing` package must hold for three of this
+      piece's checks to mean anything, in this scope's words (CLM-006): for
+      each criterion that decides an outcome, values or choices on either side
+      of a value that decides it, given or allowed by the package (VER-002,
+      AC-002); at least one EXS candidate whose verified value differs from its
+      value at sizing by the margin PRD/CON-02's sentence on what shows a
+      physical effect sets (VER-003, AC-003); and EXS-A positions of which at
+      least one changes by that margin when O2 is named in place of O1
+      (VER-005, AC-005). DEL-02-02's scope does not require this of the
+      package; it carries the package's values unchanged (its AC-003), and this
+      piece does not change them. It does not stop this piece starting. Where
+      the package lacks one, that check fails, its criterion is not passed, and
+      the lack is brought to the owner, through Agent 0, with the pull request.
+  - from: DEL-02-03
+    condition: >-
+      DEL-02-03's packages of independent expected values for how supports
+      behave, with the criterion each states (DEL-02-03: AC-004, AC-010). Those
+      present and solvable at the base commit are in the list this piece's
+      REQ-007, AC-009 and VER-009 hold after the change, every expected value
+      of a solved result compared by PRD/CON-02's rule, an inherited miss
+      reported by name (this piece's CLM-006); DEL-02-03's scope does not yet
+      promise that rule. Those that arrive later are not a condition of this
+      piece.
+  - from: DEL-02-04
+    condition: >-
+      DEL-02-04's reference sets of independent expected values for loads,
+      stresses and combinations, with the criterion each states (DEL-02-04:
+      AC-009, AC-011). Those present and solvable at the base commit are in the
+      list this piece's REQ-007, AC-009 and VER-009 hold after the change,
+      every expected value of a solved result compared by PRD/CON-02's rule, an
+      inherited miss reported by name (this piece's CLM-006); DEL-02-04's scope
+      does not yet promise that rule. Those that arrive later are not a
+      condition of this piece.
+  - from: external:swbpipe-at-a47e75ffc9
+    condition: >-
+      NI-06, the earlier version's code at commit
+      `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (`a47e75ffc9`) in this
+      repository. This piece's VER-002 reads the sizing criteria there
+      (`core/analysis/hanger_sizing/src/lib.rs:76-86`, `derived.rs:27-31`);
+      VER-011 lists there every file it requires moved with its history; and
+      VER-016's reviewer builds a throwaway clone at that commit and logs which
+      sizing input made each recorded sizing solve while hanger sizing's tests
+      run.
+  - from: unknown
+    gating: false
+    condition: >-
+      Which piece carries hanger sizing's files among the results tables
+      (`HangerSizingPanel`, `hangerSizingView.ts`, `hangerSizingResult.ts`,
+      `hangerSizingCsv.ts` and their tests, in
+      `apps/desktop/src/features/results/`): the account gives row P-37a to
+      DEL-07-02 alone and the decomposition gives hanger sizing and its
+      schedule to this piece, so the accepted decomposition settles it for no
+      piece of work (this scope's TBD-002). The owner decides, through Agent 0.
+      It does not stop this piece starting. It stops whether those files are
+      in REQ-010's and AC-011's population (VER-011).
+  - from: unknown
+    gating: false
+    condition: >-
+      Independent expected values for sizing a hanger along an inclined
+      direction and for sizing with the weight case solved on another case's
+      lifted rests. The accepted decomposition gives producing them to no
+      piece of work (this scope's TBD-003). It does not stop this piece
+      starting. It stops the comparison of AC-007 and AC-008 with independent
+      values: neither is passed as shown against expected values meanwhile.
+  - from: unknown
+    gating: false
+    condition: >-
+      The measurement PRD/CON-02's last paragraph asks for the values of the
+      carried hanger-sizing references first given through the sizing path when
+      this piece lands, with its report and what that paragraph has brought to
+      the owner; and whether an inherited miss, an expected value missed at the
+      base commit and still missed after the change, stops a piece. The
+      accepted decomposition does not yet say which piece of work makes the
+      measurement, or how, nor settle the second; a follow-up to the
+      decomposition, which the owner approves, will (this scope's TBD-004). It
+      does not stop this piece starting. It stops REQ-007's last sentence,
+      which AC-009 and VER-009 do not stand in for, and whether an inherited
+      miss AC-009 reports stops this piece; AC-009 reports it and does not
+      decide it.
+  - from: external:owner-decision
+    gating: false
+    condition: >-
+      The owner's decision, through Agent 0, whether PRD/REQ-022 asks for
+      anything the earlier sizing refuses, so that PRD/CON-09 overturns that
+      refusal: a case with a test condition, a candidate another model object
+      refers to, a candidate moved or without one active state in a named case,
+      a candidate sharing its node and degree of freedom with another support,
+      and a hanger whose load held rigid is not positive (this scope's "Not
+      settled"). This scope carries those refusals as they are and lists them
+      for the owner. It does not stop this piece starting. The carried package
+      expects the last of them (`r3_arithmetic.json`, case R-3b), and whether
+      that expectation is held waits on the decision: AC-003's part for it, and
+      VER-003's comparison of it, are not passed meanwhile.
