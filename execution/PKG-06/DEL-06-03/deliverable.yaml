@@ -188,18 +188,18 @@ needs:
       (REQ-004, AC-014, VER-013; CLM-004).
   - from: DEL-06-01
     gating: false
-    when: If DEL-06-01 has landed when AC-014 is examined.
+    when: Once DEL-06-01 has landed, required to complete AC-014 for the project file.
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
       for each value taken from a library, the library file and the version
       of it that the project store is given for that value through its own
       entry, and returns them after the project is saved, moved, copied and
       opened again where nothing but SWBPIPE and that file can be read
-      (DEL-06-01: REQ-002, AC-001, VER-001). Once DEL-06-01 has landed,
-      AC-014's real-route check takes the applied values through the project
-      file (REQ-004, AC-014, VER-013; CLM-004). It does not stop this piece
-      starting, and AC-014 does not wait for it: before DEL-06-01 lands the
-      check runs through the model file (the need above). DEL-06-01's scope
-      holds no criterion that waits on this piece: that the file and version
-      reach the store by the real route is this piece's AC-014 (DEL-06-01's
-      CLM-003 says so).
+      (DEL-06-01: REQ-002, AC-001, VER-001). It does not stop this piece
+      starting or running AC-014 early on the model file (DEL-06-04); once
+      both pieces exist (DEL-06-01 has landed), AC-014 requires VER-013 to
+      run and pass through DEL-06-01's project file so the real handoff to
+      the project store is verified (REQ-004, AC-014, VER-013; CLM-004).
+      DEL-06-01's scope holds no criterion that waits on this piece: that the
+      file and version reach the store by the real route is this piece's
+      AC-014 (DEL-06-01's CLM-003 says so).

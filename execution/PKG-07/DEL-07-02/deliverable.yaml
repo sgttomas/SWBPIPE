@@ -54,13 +54,15 @@ needs:
       own axes as well as the model's, each number naming its set of axes,
       with the three directions of a support's own axes as the solve gives
       them, added as kinds of result through IF-05 (DEL-03-09: REQ-005,
-      REQ-006, AC-007, AC-009). Forces, moments and support loads are read in
-      either set of axes, the axes named where read, and every table that
-      gives loads in a support's own axes states the three directions of
-      those axes, on a model with a member inclined to every model axis and a
-      support whose own axes differ from the model's; a kind of support whose
-      axes DEL-03-09 has not stated is reported as not yet examinable
-      (REQ-002, REQ-003, AC-007, VER-007).
+      REQ-006, AC-007, AC-009, noting that DEL-03-09/AC-007 holds a directed
+      support's second and third axes and vertical-direction case waiting on
+      DEL-03-09/TBD-003). Forces, moments and support loads are read in either
+      set of axes, the axes named where read, and every table that gives loads
+      in a support's own axes states the three directions of those axes, on a
+      model with a member inclined to every model axis and a support whose own
+      axes differ from the model's; for a directed support, the second and
+      third axes, the vertical-direction case and stating its full three-axis
+      triad wait on this scope's TBD-005 (REQ-002, REQ-003, AC-007, VER-007).
   - from: DEL-03-09
     condition: >-
       Every result saying, for each solved case, the state in which each
@@ -189,14 +191,15 @@ needs:
       (REQ-007, AC-015, VER-015).
   - from: DEL-03-01
     condition: >-
-      The command-line runner moved with the solver as the tool that runs the
-      references, running every carried reference package and benchmark by its
-      own entry point against the moved solver, held to PRD/CON-02's rule
-      through DEL-02-01's comparison, or by the reference's own criterion
-      where that rule keeps it (DEL-03-01: REQ-004, REQ-006, AC-005, AC-008;
-      this scope's CLM-003 names the runner DEL-03-01's). Each reference on
-      the list made before this piece's change is run through it (REQ-007,
-      AC-015, VER-015).
+      Running every carried reference package and benchmark by its own accepted
+      entry point against the moved solver (through the moved command-line
+      runner at `product/runner/` for runner-driven suites, and through each
+      package's own direct entry point where the runner does not drive it),
+      held to PRD/CON-02's rule through DEL-02-01's comparison, or by the
+      reference's own criterion where that rule keeps it (DEL-03-01: REQ-004,
+      REQ-006, AC-005, AC-008; this scope's CLM-003 gives these runs to
+      DEL-03-01). Each reference on the list made before this piece's change is
+      run by its own accepted entry point (REQ-007, AC-015, VER-015).
   - from: DEL-02-03
     condition: >-
       Subject (h), independent expected values for support loads in the
@@ -303,3 +306,27 @@ needs:
       and AC-009, and of VER-001, VER-003, VER-004 and VER-009, that read a
       combination or an envelope in the tables after a solve; they are not
       passed meanwhile. What reads a case does not wait.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
+      CLM-005 and AC-015). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. What waits on it:
+      the exception in AC-015 and VER-015 for a miss present and no larger at
+      the base commit and after the change; until the list exists no miss is
+      on it, so such a miss fails.
+  - from: unknown
+    gating: false
+    condition: >-
+      How the model's vertical axis is determined — whether by adding a
+      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing
+      one vertical axis in the model's convention — which no source states and
+      which the accepted decomposition and the owner have not yet settled
+      (this scope's TBD-005; DEL-02-03/TBD-001, DEL-03-09/TBD-003 and
+      DEL-05-01/TBD-002 hold the same open condition). It does not stop this
+      piece starting. Waiting on it here: showing a directed support's second
+      and third axes, its vertical-direction case and its full three-axis
+      triad (REQ-003, AC-007, VER-007), which are not passed meanwhile; member
+      axes, a support with no direction of its own, and a directed support's
+      first axis along its direction do not wait.

@@ -294,16 +294,16 @@ needs:
   - from: DEL-03-01
     gating: false
     condition: >-
-      The command-line runner moved with the solver as the tool that runs the
-      references, running every carried reference package and benchmark by its
-      own entry point against the moved solver, the benchmarks that call the
-      solver's parts directly by the commands that run them at `a47e75ffc9`
-      (DEL-03-01: REQ-004, REQ-006, AC-005, AC-008). Used only if this scope's
-      TBD-002 settles that the comparison travels with the report: the
-      expected values that have no solve for the report to print, those of the
-      benchmarks that call the solver's parts directly among them, are then
-      held at their own entry points through it (REQ-018, AC-019, VER-022). It
-      does not stop this piece starting.
+      Running every carried reference package and benchmark by its own accepted
+      entry point against the moved solver (through the moved command-line
+      runner at `product/runner/` for runner-driven suites, and through the
+      direct commands that run them at `a47e75ffc9` for benchmarks that call
+      the solver's parts directly; DEL-03-01: REQ-004, REQ-006, AC-005,
+      AC-008). Used only if this scope's TBD-002 settles that the comparison
+      travels with the report: the expected values that have no solve for the
+      report to print, those of the benchmarks that call the solver's parts
+      directly among them, are then held at their own accepted entry points
+      (REQ-018, AC-019, VER-022). It does not stop this piece starting.
     when: Only if TBD-002 settles that the comparison travels with the report.
   - from: DEL-02-03
     gating: false
@@ -332,4 +332,16 @@ needs:
       from the report, through DEL-02-01's comparison (REQ-018, AC-019,
       VER-022). It does not stop this piece starting; if TBD-002 is settled
       against, AC-019 is removed and this need with it.
+    when: Only if TBD-002 settles that the comparison travels with the report.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-003, under
+      CLM-005 and AC-019). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. What waits on it
+      (if TBD-002 settles that the comparison travels with the report): the
+      exception in AC-019 and VER-022 for a miss present and no larger at the
+      base commit and after the change; until the list exists no miss is on
+      it, so such a miss fails.
     when: Only if TBD-002 settles that the comparison travels with the report.

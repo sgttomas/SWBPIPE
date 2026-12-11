@@ -150,12 +150,13 @@ needs:
       the reader (REQ-012, AC-016, VER-016).
   - from: DEL-03-01
     condition: >-
-      The carried reference packages and benchmarks run against the moved
-      solver, each by its own entry point, through the moved command-line
-      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). This piece
-      runs each of the set fixed at its base commit that way, through the
-      project file where it is solved through the product (REQ-012, AC-016,
-      VER-016).
+      Running the carried reference packages and benchmarks against the moved
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it) (DEL-03-01: AC-005, AC-008). This piece runs each of the set
+      fixed at its base commit that way, through the project file where it is
+      solved through the product (REQ-012, AC-016, VER-016).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
@@ -181,11 +182,12 @@ needs:
       The committed 1,000-node rack in the rebuilt model format, read through
       the product's own reading of the model records, with three cases that
       each solve through case solving (DEL-02-05: AC-001, AC-002, AC-004). The
-      rack's project, with one recorded solve and with several, is saved,
-      reopened and a page of its results read, and its file size and peak
-      memory measured (REQ-013, AC-017, VER-017), the two peaks being reported
-      for AC-022 (VER-022); the paging and memory-grant checks read its
-      recorded solve (AC-006, AC-007, VER-006, VER-007).
+      rack's project, with one recorded solve and with several (including the
+      `1`, `N`, `k*N` series of CLM-008), is saved, reopened and a page of its
+      results read, its file size and peak memory measured (REQ-013, AC-017,
+      VER-017), and constant store/reader-layer memory and bytes read checked
+      across the series for AC-022 (VER-022); the paging and memory-grant
+      checks read its recorded solve (AC-006, AC-007, VER-006, VER-007).
   - from: unknown
     gating: false
     condition: >-
@@ -212,3 +214,13 @@ needs:
       project store's "Depends on" entry does not name the application core,
       and the sources do not say how the store receives its grant; this
       scope requires the behaviour and names no mechanism.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
+      CLM-009 and AC-016). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it:
+      AC-016's and VER-016's exception for a miss present and no larger at
+      base and head; until the list exists no miss is on it, so such a miss
+      fails.

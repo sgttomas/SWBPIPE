@@ -119,8 +119,9 @@ Claims that define the piece of work and its boundary:
   exists", and "each removing piece of work shows its paths gone and its
   record removed together" (section 13). The moved path is in the records'
   location, MOD-02 (`product/crates/model-records/`), where section 15
-  gives this piece no landing; the sources do not name the path, nor say
-  whether the library half and the rules half are separate files.
+  gives this piece no landing; DEL-05-01 (DEL-05-01/REQ-017, DEL-05-01/AC-021) keeps the library
+  half and the rules half at separate moved paths, each with a D-9 record of
+  its own, though the sources do not name the exact file paths.
 - **CLM-002** — What relies on this piece. DEL-08-02 makes the rule pack a
   file the person controls and its check evaluates a pack reopened in
   another project, "choosing cases by category" (section 16); the walk

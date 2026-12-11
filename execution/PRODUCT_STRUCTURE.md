@@ -69,9 +69,12 @@ The rebuilt product lives under `product/`, beside the earlier version's code
 (PRD, CON-07). Each part is one build unit at one root: a native part under
 `product/crates/`, the application core at `product/app/`, a part of the window
 under `product/window/`. A part's tests live with the part. DEL-01-01 makes
-each part's build unit at its location, empty, with its declared dependencies;
-an empty unit is still planned. A location is planned until the pull request
-that first lands code of the part in its build unit, which marks it built.
+a build unit at its location for each part with a location under `product/`
+(every part except the external Chirality Engine, MOD-20), empty, with its
+declared local dependencies under `product/` (the pinned external dependency on
+MOD-20 is declared when DEL-11-01 starts); an empty unit is still planned. A
+location is planned until the pull request that first lands code of the part in
+its build unit, which marks it built.
 
 | Part | Name | Location | Standing |
 | --- | --- | --- | --- |

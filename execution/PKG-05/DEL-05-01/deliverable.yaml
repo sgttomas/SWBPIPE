@@ -88,10 +88,11 @@ needs:
       VER-017).
   - from: DEL-03-01
     condition: >-
-      The carried reference packages and benchmarks run against the moved
-      solver, each by its own entry point (a translated model solved, or a
-      benchmark that calls the solver's parts directly run on its own
-      inputs), through the moved command-line runner at `product/runner/`
+      Running the carried reference packages and benchmarks against the moved
+      solver, each by its own accepted entry point (a translated model solved
+      through the moved command-line runner at `product/runner/` for
+      runner-driven suites, or a direct-kernel benchmark or package run
+      through its own direct entry point where the runner does not drive it)
       (DEL-03-01: AC-005, AC-008). This piece runs each package of the set
       fixed at its base commit that way after the extraction (REQ-014,
       AC-017, VER-017).
@@ -133,3 +134,24 @@ needs:
       records for them, each naming its own path and live from this piece;
       the check passes with MOD-02's build naming neither library import nor
       the rules (REQ-017, AC-021, VER-021).
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
+      CLM-007 and AC-017). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it:
+      AC-017's and VER-017's exception for a miss present and no larger at
+      base and head; until the list exists no miss is on it, so such a miss
+      fails.
+  - from: unknown
+    gating: false
+    condition: >-
+      How the model's vertical axis is determined — whether by adding a
+      vertical-axis field to model records (MOD-02, this piece) or by fixing
+      one vertical axis in the model's convention — which no source states and
+      which the accepted decomposition and the owner have not yet settled
+      (this scope's TBD-002; DEL-02-03/TBD-001, DEL-03-09/TBD-003 and
+      DEL-07-02/TBD-005 hold the same open condition). It does not stop this
+      piece starting. Waiting on it: whether MOD-02 holds a vertical-axis
+      field; AC-002 and VER-002 do not pre-decide or pass on one meanwhile.

@@ -37,10 +37,12 @@ needs:
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: a definition holding every record kind and
-      field the requirements of `docs/PRD.md` section 4 name (DEL-05-01:
-      REQ-002, AC-002). The import brings in what the file holds into those
-      records, lists nothing the records can express, and the reviewer reads
-      the definition to judge it (REQ-001, AC-002, VER-002).
+      field the requirements of `docs/PRD.md` section 4 name, with each entered
+      value carrying its origin (DEL-05-01: REQ-002, REQ-015, AC-002, AC-019).
+      The import brings in what the file holds into those records with the
+      "imported" origin meaning, lists nothing the records can express, and the
+      reviewer reads the definition to judge it (REQ-001, AC-001, AC-002,
+      AC-003, VER-001, VER-002, VER-003).
   - from: DEL-05-01
     condition: >-
       IF-02's identities: every record has an identity, unique in its model,
@@ -58,11 +60,14 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: each operation applies for the person
-      and for the assistant, and each change records its author and request
-      (DEL-05-02: AC-005, AC-008). The person in the window and the assistant
-      through the scripted client each change the imported model through it,
-      and the assistant's change is found recorded as the assistant's
-      (REQ-003, AC-004, VER-004, VER-005).
+      and for the assistant, and each change records its author, request and
+      the origin each value carries, "imported" among the named origins
+      (DEL-05-02: REQ-005, AC-005, AC-008). Every value the MBF import brings
+      in carries the "imported" origin meaning (AC-001, AC-003, VER-001,
+      VER-003), and the person in the window and the assistant through the
+      scripted client each change the imported model through IF-08, with the
+      assistant's change found recorded as the assistant's (REQ-003, AC-004,
+      VER-004, VER-005).
   - from: DEL-05-03
     condition: >-
       IF-09, undo and redo for every change made through the one list of

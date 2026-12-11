@@ -51,3 +51,17 @@ needs:
       from when it lands, and the selection is what runs them on each later
       change.
     gating: false
+  - from: unknown
+    gating: false
+    condition: >-
+      How the model's vertical axis is determined — whether by adding a
+      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing
+      one vertical axis in the model's convention — which no source states and
+      which the accepted decomposition and the owner have not yet settled
+      (this scope's TBD-001; DEL-03-09/TBD-003, DEL-05-01/TBD-002 and
+      DEL-07-02/TBD-005 hold the same open condition). It does not stop this
+      piece starting. Waiting on it here: subject (h)'s second and third axes
+      of a directed support and its vertical-direction case (REQ-006 (h),
+      AC-008, VER-005), which are not passed meanwhile; subjects (a) to (g),
+      subject (h)'s first axis along the support's direction, and a support
+      with no direction of its own do not wait.

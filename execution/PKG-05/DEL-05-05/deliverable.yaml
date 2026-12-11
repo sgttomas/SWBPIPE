@@ -216,11 +216,12 @@ needs:
       as this piece leaves it (REQ-012, AC-015, VER-006).
   - from: DEL-03-01
     condition: >-
-      The carried reference packages and benchmarks run against the moved
-      solver, each by its own entry point, through the moved command-line
-      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). This piece
-      runs them that way through case solving as it leaves it (REQ-012,
-      AC-015, VER-006).
+      Running the carried reference packages and benchmarks against the moved
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it) (DEL-03-01: AC-005, AC-008). This piece runs them that way
+      through case solving as it leaves it (REQ-012, AC-015, VER-006).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
@@ -257,3 +258,13 @@ needs:
       shows model audit (MOD-10) as its own build unit depending only on
       units (MOD-01), model records (MOD-02), loads (MOD-05) and case solving
       (MOD-07) (AC-014, VER-007).
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-005, under
+      CLM-006 and AC-015). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it:
+      AC-015's and VER-006's exception for a miss present and no larger at
+      base and head; until the list exists no miss is on it, so such a miss
+      fails.

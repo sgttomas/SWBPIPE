@@ -31,8 +31,9 @@ needs:
       The records' validator, the one validator of what a valid model is,
       moved into the model records (MOD-02) with its tests, which refuses a
       change's result it finds malformed when given that result and accepts
-      a model holding every record kind with every field filled (DEL-05-01:
-      REQ-016, AC-020). Every operation on the list, alone and in a batch,
+      a model holding every record kind with each field filled in at least one
+      valid record of its kind (DEL-05-01: REQ-016, AC-020). Every operation on
+      the list, alone and in a batch,
       calls it, and a change whose result it finds malformed is refused with
       the model as it was (this piece's REQ-014, AC-014, VER-014).
   - from: DEL-05-01
@@ -53,5 +54,5 @@ needs:
       `execution/PRODUCT_STRUCTURE.md` (DEL-01-03: AC-007). This piece makes
       D-7's record naming library apply's paths in the change that moves the
       operations, and shows the check passing with it, failing with the
-      record removed and the paths left, and failing with a named path
-      removed and the record left (REQ-015, AC-015, VER-015).
+      record removed and the paths left, and failing with all paths the record
+      names removed and the record left (REQ-015, AC-015, VER-015).

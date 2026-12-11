@@ -50,9 +50,11 @@ needs:
       every record kind written to its stored form and read back with every
       field unchanged, and each entered value's origin and the assistant's
       mark held with the value in the records (DEL-05-01: AC-002, AC-003,
-      AC-019). This piece's test models hold a record of each kind that
-      definition names, with every field the definition gives the kind
-      filled, the origin and mark held on each value, so that recovered work
+      AC-019). This piece's test models hold records of each kind that
+      definition names, with each field the definition gives a kind filled in
+      at least one valid record of its kind (including an unconfirmed
+      assistant-marked value and a confirmed value without the mark), the
+      origin and mark held on each value, so that recovered work
       is compared kind by kind and field by field, and a kind or a field the
       recovery drops fails by name (REQ-001, REQ-002, AC-001, AC-002,
       VER-001).
@@ -159,11 +161,12 @@ needs:
   - from: DEL-03-01
     condition: >-
       The carried reference packages and benchmarks run against the moved
-      solver, each by its own entry point, through the moved command-line
-      runner at `product/runner/` (DEL-03-01: AC-005, AC-008). Each model of
-      REQ-011's set is solved by its own accepted entry point that way
-      before it passes through the path this piece changes (REQ-011, AC-012,
-      VER-010).
+      solver, each by its own accepted entry point (through the moved
+      command-line runner at `product/runner/` for runner-driven suites, and
+      through each package's own direct entry point where the runner does not
+      drive it; DEL-03-01: AC-005, AC-008). Each model of REQ-011's set is
+      solved by its own accepted entry point that way before it passes
+      through the path this piece changes (REQ-011, AC-012, VER-010).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
@@ -220,3 +223,13 @@ needs:
       parts that write those files (this scope's TBD-001). It does not stop
       this piece starting. It stops REQ-006, AC-007 and VER-012, which are
       not passed meanwhile for those kinds of file.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-003, under
+      CLM-007 and AC-012). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. What waits on it:
+      the exception in AC-012 and VER-010 for a miss present and no larger at
+      the base commit and after the change; until the list exists no miss is
+      on it, so such a miss fails.

@@ -145,14 +145,16 @@ needs:
       and compared (REQ-016, AC-019, VER-020).
   - from: DEL-03-01
     condition: >-
-      The command-line runner moved with the solver as the tool that runs the
-      references, running every carried reference package and benchmark by its
-      own entry point against the moved solver, held to PRD/CON-02's rule
-      through DEL-02-01's comparison, or by the reference's own criterion
-      where that rule keeps it (DEL-03-01: REQ-004, REQ-006, AC-005, AC-008;
-      this scope's CLM-004 gives running the carried packages to DEL-03-01).
-      Each model of the set fixed at this piece's base commit is solved by its
-      own accepted entry point (REQ-016, AC-019, VER-020).
+      Running every carried reference package and benchmark by its own accepted
+      entry point against the moved solver (through the moved command-line
+      runner at `product/runner/` for runner-driven suites, and through each
+      package's own direct entry point where the runner does not drive it),
+      held to PRD/CON-02's rule through DEL-02-01's comparison, or by the
+      reference's own criterion where that rule keeps it (DEL-03-01: REQ-004,
+      REQ-006, AC-005, AC-008; this scope's CLM-004 gives running the carried
+      packages to DEL-03-01). Each model of the set fixed at this piece's base
+      commit is solved by its own accepted entry point (REQ-016, AC-019,
+      VER-020).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, with their models,
@@ -217,3 +219,13 @@ needs:
       of saying it (this scope's AC-023). It does not stop this piece
       starting. It stops that part of AC-023 and VER-025, which is not passed
       until it is said; the vectors are never changed to make a replay pass.
+  - from: unknown
+    gating: false
+    condition: >-
+      The list of misses the owner has let stand, and the piece that keeps it
+      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
+      CLM-008 and AC-019). The accepted decomposition gives this act to no
+      piece of work. It does not stop this piece starting. Waiting on it:
+      AC-019's and VER-020's exception for a miss present and no larger at
+      base and head; until the list exists no miss is on it, so such a miss
+      fails.
