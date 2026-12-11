@@ -1,0 +1,415 @@
+---
+schema: chirality-deliverable-sow/v1
+deliverable_id: DEL-08-01
+package_id: PKG-08
+decomposition_basis: execution/_Decomposition/DECOMPOSITION.md
+project_scope_refs: [SOW-002, SOW-117, SOW-118, SOW-119, SOW-121, SOW-122, SOW-123]
+package_objective_refs: [OBJ-001, OBJ-002, OBJ-011]
+---
+
+# Rule language and evaluation
+
+## Purpose and Objective Traceability
+
+The engineer writes their own limits and the expressions that test results
+against them, and SWBPIPE "evaluates it and shows where each result is within
+the engineer's limit and where it exceeds it" (`docs/PRD.md` §3, activity B).
+This piece of work gives SWBPIPE the language those expressions are written
+in and the evaluation of them: what an expression can compute, which cases
+and combinations a rule applies to, what evaluation may read and change,
+when an outcome is reported, and how it reads. The engineer stays
+responsible: an outcome is the outcome of the person's own rule pack, and
+SWBPIPE never says it certifies, approves or establishes compliance with a
+code (`docs/PRD.md` §2).
+
+The piece of work is DEL-08-01 in PKG-08, "The engineer's own rules", of the
+[accepted decomposition](../../_Decomposition/DECOMPOSITION.md). It is in
+phase 4, capability, and of size M. Its description in `Deliverables.csv`:
+"Rules are unit-aware expressions with powers and roots, conditions, minimum
+and maximum, interpolation and table lookup; a rule chooses its cases by name
+or category; evaluation reads only results and the named data and changes
+nothing; an outcome is reported only when complete, as within or exceeding,
+under the pack's name."
+
+| Scope item | What this piece contributes | Objectives | PRD |
+|---|---|---|---|
+| SOW-117 | The rule language: unit-aware expressions with arithmetic, powers and roots, conditions, minimum and maximum, interpolation and table lookup. | OBJ-002 | PRD/REQ-050 |
+| SOW-118 | Evaluation reads nothing but the results and the data the pack names, and changes nothing. | OBJ-002 | PRD/REQ-050 |
+| SOW-119 | A rule applies to the cases and combinations it names, or to those of a category it names. | OBJ-002 | PRD/REQ-050; PRD/REQ-014 |
+| SOW-121 | An outcome is reported only when every value the rule needs is present. | OBJ-002 | PRD/REQ-051 |
+| SOW-122 | A model is solved for mechanics without any rule pack. | OBJ-001 | PRD/REQ-051 |
+| SOW-123 | An outcome reads as within or exceeding the person's limit, labelled as the outcome of the person's rule pack by its name, never as pass or fail or compliance with a code. | OBJ-002; OBJ-011 | PRD/REQ-052 |
+| SOW-002 | Nothing this piece produces says that SWBPIPE certifies, approves or establishes compliance with a code. DEL-07-03 shares the item: the report states that it is not a statement of code compliance. | OBJ-011 | `docs/PRD.md` §2; PRD/REQ-052; PRD/REQ-082 |
+
+OBJ-002 is activity B working from start to finish, whether the person or the
+assistant does the work (decomposition section 4; PRD/REQ-070, "read, write
+and evaluate rule packs"). OBJ-001 is activity A, which a model with no rule
+pack must still complete. OBJ-011 is the engineer staying responsible: "A
+rule outcome is the person's. Nothing claims code compliance" (section 4).
+
+## Deliverable Definition — Ontology
+
+Words, as the decomposition uses them (section 3), with three of this
+piece's own:
+
+- A **rule pack** is "Named limits, the data they need, and expressions that
+  test results" (section 3). Its file, and writing, saving and reusing it,
+  are DEL-08-02's (IF-13).
+- A **rule** is one test in a rule pack: an expression over results and the
+  data the pack names, tested against a named limit, and the cases and
+  combinations it applies to.
+- An **evaluation** is one application of a rule to one case or combination
+  it applies to. Its **outcome** reads "within" or "exceeding" the person's
+  limit (section 3, "rule outcome": "Never "pass", "fail" or compliance").
+- A **needed value** is a value an evaluation reads: a result of the case or
+  combination, or a datum the pack names (a limit, a table, a value of the
+  model). An evaluation is **complete** when every needed value is present.
+
+Outputs:
+
+- **OUT-001** — The rule language and its evaluation, in MOD-12, rules (the
+  part that "Evaluates the person's rule packs on results and model data,
+  reading nothing else and changing nothing" and hides "The rule language and
+  the pack format", section 13), at the planned location
+  `product/crates/rules/` (`execution/PRODUCT_STRUCTURE.md`, Locations). It
+  publishes IF-12, the rule language and its evaluation. It is built from the
+  earlier version's expression evaluator, completeness checker, and rule
+  runner and result selection (CLM-005). Serves SOW-117, SOW-118, SOW-119,
+  SOW-121, SOW-123 and SOW-002.
+- **OUT-002** — Evaluating rules as a capability on the one capability list
+  (IF-29) in MOD-19, the application core, at `product/app/`, so that the
+  window's command and the assistant's tool both reach it. Serves SOW-121 and
+  SOW-123, for the person and the assistant (OBJ-002).
+- **OUT-003** — The stress and ratio table, adapted from the earlier
+  version's and added to the window as a panel through IF-28 in MOD-25, the
+  window shell, at `product/window/shell/`. Serves SOW-123 and SOW-002.
+- **OUT-004** — The rules' tests in MOD-12: the expression cases, the
+  read-only and no-change test, the case-selection and completeness tests,
+  the outcome-wording test, and the vocabulary test restored there (D-7);
+  with the real-window step files for the capability, in this piece's own
+  folder `product/checks/real-window/steps/DEL-08-01/`. They are this piece's targeted regression checks. Serves
+  SOW-117, SOW-118, SOW-119, SOW-121, SOW-122 and SOW-123.
+
+Claims that define the piece of work and its boundary:
+
+- **CLM-001** — Where the work lands (section 15, Allocation; kept current in
+  `execution/PRODUCT_STRUCTURE.md`): "MOD-12 adds, defines IF-12; MOD-19 adds
+  (through IF-29); MOD-25 adds (through IF-28)". IF-12 as the register gives
+  it (section 14): kind, in-process; what it gives, "The rule language and
+  its evaluation"; what must hold, "Reads only results and the data the pack
+  names; changes nothing; within or exceeding, never pass or fail"; how it
+  may change, free. MOD-12 depends on MOD-01, units; MOD-02, model records;
+  and MOD-04, result records and reader; it is marked high consequence
+  (section 13). IF-29, the one capability list, is defined by DEL-10-01, and
+  IF-28, adding a panel to the window, by DEL-10-06, both in phase 2. No
+  order of section 15 names this piece: MOD-12, MOD-19's additions through
+  IF-29 and MOD-25's additions through IF-28 have no order that includes
+  it, and the sources say no more of when it may start than its phase.
+  DEL-08-02 also lands in MOD-12 ("MOD-12 changes, defines IF-13"); section
+  15 gives no order between the two (see "Not settled"). This piece removes
+  no departure from the order. Departure D-7 names it: "A test of operations
+  also uses the rules (MOD-12) to show the two share one vocabulary;
+  DEL-05-02 detaches it at the move and DEL-08-01 restores it among the
+  rules' tests, where it runs with the order" (section 13).
+- **CLM-002** — What relies on this piece. DEL-08-02 makes the rule pack a
+  file the person controls and its check evaluates a pack reopened in
+  another project, "choosing cases by category" (section 16); the walk
+  through activity B (OBJ-002) is carried by DEL-08-02 (section 16). The
+  report (MOD-17, DEL-07-03) depends on MOD-12 and includes the rule
+  outcomes (section 13; PRD/REQ-082). DEL-06-01's check reopens "the file
+  and version behind a library value and a rule outcome" (section 16).
+  DEL-11-01 serves the assistant's tools from the one capability list.
+  DEL-01-06's history check needs the parts named in CLM-005 in the new
+  structure with history reaching their locations at `a47e75ffc9`
+  (`execution/PKG-01/DEL-01-06/deliverable.yaml`).
+- **CLM-003** — What neighbouring pieces own, which a builder might take for
+  this piece's:
+  - `DEL-08-02`: the rule pack file (IF-13) and its format; writing, saving
+    and reusing a pack in any project; recording which rule pack file and
+    which version of it gave each outcome (SOW-226, with `DEL-06-03`); the
+    rule pack document and lifecycle (account row P-31c), including how a
+    pack states the cases it chooses; the pack editor and run panels (P-32);
+    the expression cases kept at `fixtures/rule_expressions/` and the
+    example pack, which uses invented rules (P-33); and no shipped pack
+    reproducing a published code (SOW-124, SOW-125).
+  - `DEL-06-01`: the project file, which keeps the record of the file and
+    version behind a rule outcome.
+  - `DEL-07-03`: the report, its rule outcomes and its statement that it is
+    not a statement of code compliance.
+  - `DEL-01-05`: the repository scan that refuses text claiming code
+    compliance and planted protected content.
+  - `DEL-05-01`: the model's records, among them the category each case and
+    combination carries (section 15, MOD-02).
+  - `DEL-04-03`: giving each case and combination its category, and the
+    categories offered (SOW-061).
+  - `DEL-04-01` and `DEL-04-02`: forming combinations and envelopes.
+  - `DEL-03-08`: the stress parts a rule can test (PRD/REQ-044).
+  - `DEL-07-01`: reading results, and the results tables; `DEL-07-02`: the
+    tables of supports across cases.
+  - `DEL-10-01`: the one capability list (IF-29) itself, and never
+    presenting an old result as current (IF-22).
+  - `DEL-10-06`: the panel extension point (IF-28).
+  - `DEL-11-01`: serving the capability as a tool to a harness or scripted
+    client.
+  - `DEL-05-02`: detaching the operations' vocabulary test at the move;
+    `DEL-06-03`: library apply, which removes departure D-7.
+  - `DEL-01-03`: the build's order check.
+  - `DEL-01-04`: the real-window runner itself.
+  - `DEL-01-06`: removing the earlier version's code at CLM-005's locations
+    once nothing new depends on it.
+- **CLM-004** — This piece carries no comparison under PRD/CON-01 (the kept
+  solver's results against the earlier version's recorded results): section
+  15 does not name MOD-12, the additions through IF-29 or the panels added
+  through IF-28 among the parts and paths that comparison travels with, and
+  section 16 gives this piece none. It uses no reference package. No
+  tolerance of a reference set or of PRD/CON-01 bears on it.
+- **CLM-005** — What is carried from the earlier version
+  (`EarlierVersionAccount.csv`, rows naming DEL-08-01):
+  - P-31a, rule expression evaluator, at `core/rules/expression_evaluator/`,
+    adapted: "Powers and roots with units are added; interval mode goes."
+    The interval mode to be taken out is `evaluate_interval`
+    (`src/lib.rs:2432`). REQ-002 also changes it: its arithmetic,
+    comparisons, minimum and maximum take quantities of one kind only in
+    matching units (`README.md:27`, `33`, `63-64`), and the person "can mix
+    them" (PRD/REQ-005), while carrying a part carries none of the earlier
+    version's limits (PRD/CON-10).
+  - P-31b, completeness checker, at `core/rules/completeness_checker/`,
+    moved.
+  - P-31d, rule runner and result selection, at `core/rules/rule_check_runner/`
+    and `apps/desktop/src-tauri/src/rule_solver_selection.rs`, adapted:
+    "Model values are read from the model, not typed in; the bounds path and
+    the whole-run mechanics gate go." The bounds path to be taken out is
+    `run_rule_checks_with_bounds` (`core/rules/rule_check_runner/src/lib.rs:388`);
+    the whole-run mechanics gate is `qualify_rule_mechanics_with_context`
+    (`apps/desktop/src-tauri/src/lib.rs:4850`, called at line 4816). The
+    relations by which a rule tests a quantity against its limit are kept,
+    since the row does not change them: less than, less than or equal,
+    greater than and greater than or equal
+    (`core/rules/rule_check_runner/src/lib.rs:35-36`). Its default relation
+    when a rule names none (line 37) is not carried, since it supplies a value
+    silently (PRD/CON-10; PRD/REQ-003).
+  - P-37c, stress and ratio table, at
+    `apps/desktop/src/features/results/StressRatioTablePanel` and
+    `stressRatioTable.ts`, adapted so that its ratios come only from
+    rule-pack outcomes, worded as PRD/REQ-052 says.
+
+  At `a47e75ffc9` three of these reach into what DEL-08-02 carries: the rule
+  runner's manifest names the rule pack document crate
+  (`core/rules/rule_check_runner/Cargo.toml`), the evaluator's corpus test
+  names the expression cases at `fixtures/rule_expressions/conformance_corpus`
+  (`core/rules/expression_evaluator/tests/conformance_corpus.rs:687`), and
+  the operations' vocabulary test (D-7), `vocabularies_match_their_owning_crates`
+  (`core/model_operations/operation_applier/src/document_validator_tests.rs:291-341`),
+  names the rule pack document crate at lines 294 and 300-327.
+
+Not settled by the sources, and stated here as such:
+
+- The order in MOD-12 between this piece and DEL-08-02, given the three
+  dependencies at the end of CLM-005.
+- How a rule pack comes to be open for the real-window step and the
+  scripted client to evaluate. Section 15 does not say what this piece adds
+  through IF-29 beyond what `Deliverables.csv` lists for DEL-10-01
+  ("evaluating rules"); opening, saving and writing a rule pack file are
+  declared by no piece of work (`DEL-08-02/TBD-001`).
+- What the restored vocabulary test compares. In the rebuilt structure the
+  rule pack document is DEL-08-02's and loses its privacy and quarantine
+  classes (P-31c), the operations move with DEL-05-02, and a test among
+  MOD-12's tests runs with the order only if it uses no part beyond MOD-01,
+  MOD-02 and MOD-04.
+- At what grain an outcome is reported when a rule applies to several cases,
+  combinations or places and a needed value is missing for some of them; and
+  what is shown in place of an outcome that is not reported.
+- What unit a power or root has where its arithmetic gives no whole power of
+  a unit (the square root of a length), and whether such an expression is
+  refused.
+- The criterion of agreement between an expression case's computed value and
+  its expected value. The sources give none.
+
+## Completion and Reliance Basis — Epistemology
+
+- **REQ-001** — The rule language has arithmetic (addition, subtraction,
+  multiplication, division), powers and roots, conditions, minimum and
+  maximum, interpolation and table lookup. Powers and roots are new: the
+  earlier version had neither. An argument outside an interpolation or
+  lookup table gives no value: the table holds none there, and nothing is
+  extrapolated or clamped in its place. Source: SOW-117; PRD/REQ-050;
+  PRD/REQ-051 ("only when every value the rule needs is present");
+  PRD/REQ-003 ("Nothing is supplied silently"); decomposition
+  section 11 ("powers and roots (DEL-08-01)"; "Adapted"); account row P-31a;
+  section 16, DEL-08-01's row.
+- **REQ-002** — Expressions are unit-aware. Every quantity in an expression
+  carries its unit, and the result of each function carries the unit its
+  arithmetic gives; quantities of one kind entered in different units, SI
+  and US customary mixed, are evaluated as the same quantity; quantities
+  whose units cannot be combined are not combined into a number. Source:
+  SOW-117 ("unit-aware"); PRD/REQ-005 ("Every quantity carries its unit. The
+  person can work in SI or US customary units and can mix them"); IF-01
+  ("Every quantity carries its unit"); account row P-31a ("Powers and roots
+  with units").
+- **REQ-003** — Evaluation reads nothing but the results and the data the
+  pack names, and changes nothing: not the model, its results, its history
+  nor any file. Source: SOW-118; PRD/REQ-050; IF-12 and MOD-12 (sections 13
+  and 14); `Deliverables.csv`, DEL-08-01.
+- **REQ-004** — A rule applies to the cases and combinations it names, or to
+  every case and combination carrying a category it names, whatever name the
+  person gave the category; to those, and to no other. Source: SOW-119;
+  PRD/REQ-050; PRD/REQ-014 ("A rule pack can choose the cases and
+  combinations it applies to by category"); decomposition section 21, DL-11
+  ("a rule pack chooses by whatever name was used").
+- **REQ-005** — An outcome is reported only when every value the rule needs
+  is present. Whether an evaluation is complete is decided for that
+  evaluation: no gate over the whole run withholds the outcomes of complete
+  evaluations, and a case solved with a named warning has its values.
+  Source: SOW-121; PRD/REQ-051; PRD/REQ-031 ("solved; solved, with a named
+  warning; or not solved"); account rows P-31b and P-31d
+  ("the bounds path and the whole-run mechanics gate go"); section 16,
+  DEL-08-01's row
+  ("incomplete rules give no outcome").
+- **REQ-006** — A value of the model that a rule needs is read from the
+  model, not typed in for the evaluation. Source: account row P-31d ("Model
+  values are read from the model, not typed in"); SOW-118.
+- **REQ-007** — A model can be solved for mechanics without any rule pack.
+  Source: SOW-122; PRD/REQ-051.
+- **REQ-008** — An outcome reads as within or exceeding the person's limit
+  and is labelled as the outcome of the person's rule pack, by the pack's
+  name. No outcome, label or message of the evaluation, the capability or
+  the stress and ratio table reads as pass or fail, or says that SWBPIPE
+  certifies, approves or establishes compliance with a code. Source:
+  SOW-123; SOW-002; PRD/REQ-052; `docs/PRD.md` §2; IF-12 ("within or
+  exceeding, never pass or fail").
+- **REQ-017** — A rule's outcome is decided by the test the rule states: a
+  rule whose expression is a condition reads within where the condition
+  holds and exceeding where it does not; a rule that tests a quantity
+  against its limit by a relation reads within where the relation holds
+  between them and exceeding where it does not, for each relation the
+  language has, those of CLM-005 among them, a value equal to the limit
+  included. Evaluation supplies no relation a rule does not state: a rule
+  that names none gives no outcome. Whether a pack may leave the relation
+  out is the pack format's, DEL-08-02's. Source: PRD/REQ-050 ("expressions
+  that test results against them"; "conditions"); PRD/REQ-052; PRD/REQ-003;
+  PRD/CON-10 ("anything that supplies a value silently" is not carried);
+  account row P-31d; section 11 ("Adapted").
+- **REQ-009** — Evaluating rules is a capability on the one capability list
+  (IF-29), declared once, so that the person evaluates rules from the window
+  and the assistant through its tools, and both reach the same evaluation.
+  Source: section 15, Allocation ("MOD-19 adds (through IF-29)"); IF-29
+  ("Commands and tools are served from the list, never declared again");
+  PRD/REQ-070 ("read, write and evaluate rule packs"); OBJ-002;
+  `Deliverables.csv`, DEL-10-01 (the list holds "evaluating rules").
+- **REQ-010** — The stress and ratio table is added to the window through
+  IF-28. A ratio it shows comes only from a rule pack's outcomes, and its
+  outcomes are worded as REQ-008 says. Source: account row P-37c; section
+  15, Allocation ("MOD-25 adds (through IF-28)"); PRD/REQ-052.
+- **REQ-011** — The evaluator's interval mode, the runner's bounds path and
+  the whole-run mechanics gate are not carried. Source: account rows P-31a
+  ("interval mode goes") and P-31d ("the bounds path and the whole-run
+  mechanics gate go").
+- **REQ-012** — The parts of CLM-005 are moved into the new structure with
+  their history, and changed only there; the earlier version's code is not
+  edited where it stands. P-31b is moved unchanged; P-31a, P-31d and P-37c
+  are moved and then changed as their rows say. Source: PRD/CON-07;
+  PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
+  P-31a, P-31b, P-31d and P-37c.
+- **REQ-013** — The test that showed the operations and the rules share one
+  vocabulary, which DEL-05-02 detaches at the move, is restored among
+  MOD-12's tests, where it runs with the order. What it compares in the
+  rebuilt structure is not settled (ontology). Source: section 13, D-7;
+  `execution/PKG-05/DEL-05-02/ScopeOfWork.md`, CLM-002.
+- **REQ-014** — The capability added through IF-29 has its own step files
+  for the real-window runner, in `product/checks/real-window/steps/DEL-08-01/`. Source: section 15, "Shared things outside the
+  product" ("each capability adds its own step file");
+  `execution/PRODUCT_STRUCTURE.md`, Locations; `docs/PRD.md` §7.
+- **REQ-015** — MOD-12 is high consequence, and this piece sets how a rule
+  computes its outcome and what evaluation may read and change. Its author
+  adds targeted regression checks (VER-001, VER-002), and its independent
+  reviewer runs the decisive comparison itself at the reviewed head
+  (VER-011). Source: `AGENTS.md`, "Verification"; section 13 (MOD-12, high
+  consequence).
+- **REQ-016** — DEL-08-01 shall perform no act owned by another deliverable:
+  the acts named in CLM-003 belong to `DEL-08-02`, `DEL-06-03`, `DEL-06-01`,
+  `DEL-07-03`, `DEL-01-05`, `DEL-05-01`, `DEL-04-03`, `DEL-04-01`,
+  `DEL-04-02`, `DEL-03-08`, `DEL-07-01`, `DEL-07-02`, `DEL-10-01`,
+  `DEL-10-06`, `DEL-11-01`, `DEL-05-02`, `DEL-01-03`, `DEL-01-04` and
+  `DEL-01-06`; each is cited to its owner in CLM-003. Source: CLM-003;
+  decomposition section 15, Allocation; `Deliverables.csv`.
+
+- **AC-001** — For every function the rule language defines, and for each of SOW-117's (addition, subtraction, multiplication, division, a power, a root, a condition, minimum, maximum, interpolation and table lookup), expression cases whose quantities carry units evaluate to the value and unit that their arithmetic gives, the cases for each function chosen so that a wrong reading of it gives another value: both branches of a condition; minimum and maximum each with the extreme first and with it last; interpolation between unequally spaced table points, away from any table point; table lookup at and between table points; a power with an exponent other than 2; and a root of a quantity with a unit, including the square root of a sum of squared stresses, which gives a stress. An argument outside an interpolation or lookup table gives no value. Verified by VER-001 and VER-011.
+- **AC-002** — Expression cases evaluated once with their quantities in SI units and once with some of them in US customary units give the same outcome and the same value in a stated unit, for a sum, a power, a root, a minimum or maximum, and an interpolation and a lookup whose argument is in another unit than its table's, a temperature in °F among them against a table in °C; an expression combining two quantities whose units cannot be combined, such as a length added to a stress, gives no value and no outcome. Verified by VER-001 and VER-011.
+- **AC-003** — Evaluating a rule pack leaves the model's records, its results, its change history and every file as they were before, the project file, the rule pack file and SWBPIPE's own folder among them; a rule that reads a datum the pack does not name gives no outcome, while the same rule with that datum named gives one, for each kind of datum in turn (a limit, a table and a value of the model); and evaluation has no access of its own to files, the network or the host. Verified by VER-002, VER-003 and VER-011.
+- **AC-004** — On a model whose cases and combinations carry several categories, one of them a name the person typed and one whose name is the beginning of another's in the same letter case, a rule naming a category is evaluated on exactly the cases and combinations carrying it, and a rule naming cases and combinations is evaluated on exactly those. Verified by VER-004.
+- **AC-005** — An evaluation with every needed value present reports an outcome; the same evaluation with one needed value absent (a result, a limit, a table or a model value, each in turn) reports none. Verified by VER-005.
+- **AC-006** — On a model with one case solved, one solved with a named warning and one that did not solve, the rules on the two solved cases report their outcomes, and the rules that need the unsolved case report none for it. Verified by VER-005.
+- **AC-007** — A rule that needs a value of the model reads it from the model: changing that value in the model changes the evaluation, and the evaluation takes no value typed in for it. Verified by VER-013.
+- **AC-008** — A model in a project with no rule pack solves for mechanics, through the application core, with its results readable. Verified by VER-006.
+- **AC-009** — Each outcome reads "within" where the rule's test holds and "exceeding" where it does not, and is labelled with the name of the rule pack that gave it, with two packs of different names evaluated on one model; no outcome, label or message of the evaluation, the capability or the stress and ratio table reads as pass or fail, or claims compliance with a code, in whatever words or signs. Verified by VER-007, VER-008 and VER-014.
+- **AC-010** — Evaluating rules is a capability on the one capability list: the person, in the real window, and the scripted client, through the tool path, each evaluate an invented pack with one rule within its limit and one exceeding it on a solved model, and each obtain the outcomes that the result values and the limits determine. Verified by VER-008.
+- **AC-011** — The stress and ratio table, added through IF-28, shows a ratio only for a rule pack's outcome, labelled with the pack's name and worded within or exceeding; with no pack evaluated it shows no ratio. Verified by VER-008.
+- **AC-012** — Neither the evaluator's interval mode, nor the runner's bounds path, nor a gate over a whole run is in the carried code. Verified by VER-003.
+- **AC-013** — Every file that `a47e75ffc9` holds at each location CLM-005 gives (P-37c's `StressRatioTablePanel` read as the start of file names) is reached by the history of a file in the new structure, unless the pull request names it as not carried with the account's words that take it out; and no file at those locations is edited where it stands. Verified by VER-009.
+- **AC-014** — The restored vocabulary test is among MOD-12's tests, compares a vocabulary MOD-12 defines with one defined in another part of the product, fails when either side is changed without the other, and the build's order check passes with it in place; what the other side is waits on the point the ontology leaves unsettled, and until it is settled the criterion cannot be examined and is not passed. Verified by VER-010.
+- **AC-015** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-012.
+- **AC-016** — For each relation the rule language has, enumerated from its own definition and including the four of CLM-005, a rule testing a quantity against its limit by that relation reads within or exceeding as the relation gives, with the quantity below the limit, equal to it at an exactly representable value, and above it; a rule whose expression is a condition reads within where it holds and exceeding where it does not, each way; and a rule testing a quantity against its limit that names no relation gives no outcome. Verified by VER-015.
+
+## Production and Verification Method — Praxeology
+
+Choices that define the product:
+
+- The evaluator, completeness checker and runner are carried into MOD-12 as
+  CLM-005 says, not written again; powers and roots are added to the
+  carried grammar, and what the account says goes is taken out (section 11;
+  account rows P-31a, P-31b, P-31d).
+- The stress and ratio table is carried into the window as a panel of its
+  own through IF-28, as the account's row P-37c says.
+- No CON-01 comparison travels with this piece (CLM-004). The expression
+  cases' expected values are those that each case's own stated arithmetic
+  gives, which the criterion itself determines; the sources give no
+  criterion of agreement for them (ontology).
+
+- **VER-001** — Executable check (observes each expression case's computed value and unit against the value and unit its stated arithmetic gives, for every function enumerated from the rule language's own definition and from SOW-117's list, with AC-001's cases for each, AC-002's SI and US customary pairs for each function it names, an argument outside a table, and a pair of units that cannot be combined): the expression-case tests fail, by name, for a function with no case, for a SOW-117 function the language does not define, and for any case whose value or unit differs.
+- **VER-002** — Executable check (observes the model's records, its results, its change history, the project file, the rule pack file and SWBPIPE's own folder, compared in full before and after evaluating a pack, and, for each kind of datum in turn, a limit, a table and a value of the model, the outcome of a rule reading a datum of that kind the pack does not name against the same rule with it named): the read-only test fails on any difference, and on an unnamed datum giving an outcome or a named one giving none.
+- **VER-003** — Judgment by the independent reviewer (reads MOD-12, the capability added through IF-29 and the panel added through IF-28 for any read beyond the results and the data the pack names, any access to files, the network or the host, any change to the model, results or history, and any interval mode, bounds path or whole-run gate carried over).
+- **VER-004** — Executable check (observes the set of cases and combinations each rule is evaluated on, on a model with cases and combinations in several categories, one of them a typed name and one whose name begins another's, against the set the rule's name or category selects): the case-selection test fails on any member missing or extra.
+- **VER-005** — Executable check (observes whether each evaluation reports an outcome, for a complete evaluation, the same with each kind of needed value removed in turn, and a model with one case solved, one solved with a named warning and one unsolved): the completeness tests fail when an incomplete evaluation reports an outcome or a complete one reports none.
+- **VER-006** — Executable check (observes the solve outcome and the results read through the application core for a model in a project with no rule pack): the test fails if the solve does not complete or its results cannot be read.
+- **VER-007** — Executable check (observes the outcome values and the label each outcome carries, and the text of every outcome, label and message of the evaluation and the capability, for two packs of different names on one model, each with one rule whose result is within its limit and one whose result exceeds it, the limits on either side of the result values and the expected outcome computed by the check from the result value and the limit, never taken from the evaluator): the outcome-wording test fails on an outcome other than the expected one, a value other than within or exceeding, an outcome naming another pack or none, or the words pass, fail or compliance.
+- **VER-008** — Executable check (observes, in the real window through the capability's step file and through the scripted client on the tool path, the outcomes, ratios and labels shown in the stress and ratio table and returned by the tool, for an invented pack with one rule within its limit and one exceeding it on a solved model, against expected outcomes computed by the check from the result values and the limits, never taken from the evaluator, and the table with no pack evaluated): the step fails on any outcome, ratio or label that differs from the expected one, on pass, fail or compliance wording, or on a ratio shown with no pack evaluated.
+- **VER-009** — Executable check (observes `git log --follow` of the files in the new structure against every file `git ls-tree -r a47e75ffc9` lists at each location CLM-005 gives, and each of those files against its content at `a47e75ffc9`) and Judgment by the independent reviewer (reads each file the pull request names as not carried against the account's row): fails, naming the file, for one no file's history reaches and not so named, or one edited where it stands.
+- **VER-010** — Executable check (observes the restored vocabulary test passing, failing when either side of its vocabulary is changed alone, the two sides defined in different parts, and DEL-01-03's order check passing with it in MOD-12's tests); it cannot be run to a pass until the other side is settled (ontology).
+- **VER-011** — Executable check, run by the independent reviewer at the reviewed head (observes VER-001's and VER-002's tests, the reviewer working the power, root and unit-conversion cases by hand rather than from the evaluator): the reviewer runs this decisive comparison and reports any difference.
+- **VER-012** — Judgment by the independent reviewer (reads the pull request's diff against CLM-003 and names any act that belongs to another piece of work).
+- **VER-014** — Judgment by the independent reviewer (reads every outcome, label and message the evaluation, the capability and the stress and ratio table can show, including text built at run time from a status, for anything that reads as pass or fail or claims compliance with a code, in any words or signs, such as OK, NG, a tick or a cross, satisfied, acceptable, compliant or conforms).
+- **VER-015** — Executable check (observes the outcome of each rule against the outcome the check computes from the relation, the quantity and the limit, never taken from the evaluator, for every relation enumerated from the language's definition and failing by name for one of CLM-005's four absent from it, at a quantity below, equal to (an exactly representable value) and above the limit, for a condition rule true and false, and for a rule naming no relation): the test fails on any outcome other than the computed one, and on any outcome given to the rule naming no relation.
+- **VER-013** — Executable check (observes the evaluation of a rule needing a value of the model, before and after that value is changed in the model, and the evaluation's inputs): the test fails when the evaluation does not follow the model or takes a typed-in value.
+
+## Governing Values and Decisions — Axiology
+
+- **AX-001** — Better is less code in the rules: the carried evaluator and
+  runner, with powers and roots added and the interval mode, bounds path and
+  whole-run gate taken out, rather than new machinery beside them. That may
+  never be gained by an evaluation that reads beyond the results and the
+  data the pack names, or changes anything.
+- **AX-002** — Better is an outcome the engineer can trust as their own: it
+  appears only when complete, reads within or exceeding, and names the pack
+  that gave it. That may never be gained by withholding a complete
+  evaluation's outcome, or by any wording of pass, fail or compliance.
+
+## Output and Evaluation Matrix
+
+| Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
+|---|---|---|---|---|---|
+| OUT-001 | OBJ-002 | REQ-001, REQ-015, CLM-005 | AC-001 | VER-001, VER-011 | The population is the language's own list of functions and SOW-117's list, not the cases the test happens to hold: an implementation missing powers or roots, or a function with no case, fails by name. The cases fail a condition that always takes one branch, a minimum or maximum that takes its first or last argument, an interpolation that looks up, takes the nearest point or averages, a power that adds, and an interpolation or lookup that extrapolates or clamps outside its table. A case whose expected result was taken from the evaluator's own output could not fail, so each expected result is the one its stated arithmetic gives; VER-011 works the power, root and unit cases by hand. How closely a computed value must agree is undecided (ontology). |
+| OUT-001 | OBJ-002 | REQ-002, REQ-015 | AC-002 | VER-001, VER-011 | An evaluator that ignores units fails the mixed pairs. One that converts a power or root with the linear factor fails the power and root pairs; one that converts a temperature without its offset, or ignores the unit of a table's argument, fails the °F lookup; one that combines a length with a stress fails the incompatible pair. |
+| OUT-001 | OBJ-002 | REQ-003, REQ-015, CLM-001 | AC-003 | VER-002, VER-003, VER-011 | An evaluation that writes to the model, results, history, the project file, the rule pack file or SWBPIPE's own folder differs before and after and fails. An evaluation that reads an unnamed limit, table or value of the model gives an outcome where the control gives none and fails; the named control shows the refusal is for that reason alone. Results are not among the kinds tested, since PRD/REQ-050 lets evaluation read the results beside the data the pack names. A write to a file outside those observed, and what the evaluation might reach without using, are the reviewer's reading. |
+| OUT-001 | OBJ-002 | REQ-004 | AC-004 | VER-004 | Several categories, one typed and one whose name begins another's, tell selection apart: an implementation that ignores the category, matches only offered names, matches by prefix or by part of a name, or evaluates on every case fails on a missing or extra member. |
+| OUT-001 | OBJ-002 | REQ-005, CLM-005 | AC-005 | VER-005 | Each kind of needed value is removed in turn from an evaluation that otherwise reports an outcome: an implementation that reports an outcome with a value missing, or reports none when complete, fails. |
+| OUT-001 | OBJ-002 | REQ-005, REQ-011, CLM-005 | AC-006 | VER-005 | A gate over the whole run withholds the solved cases' outcomes and fails; a gate that holds back a case solved with a named warning fails on that case. At what grain outcomes are reported for a rule over several cases is undecided (ontology); the check observes each evaluation. |
+| OUT-001 | OBJ-002 | REQ-006, CLM-005 | AC-007 | VER-013 | An evaluation that reads a typed-in value does not follow the change to the model, and fails. |
+| OUT-001 | OBJ-001 | REQ-007 | AC-008 | VER-006 | A solve or application core that requires a rule pack fails to complete, and fails. |
+| OUT-001 | OBJ-002, OBJ-011 | REQ-008 | AC-009 | VER-007, VER-008, VER-014 | The criterion also covers the capability (OUT-002) and the stress and ratio table (OUT-003); VER-008 observes those two. An evaluator that swaps within and exceeding fails against outcomes the check computes; one that labels every outcome with one pack's name fails on the second pack; a status of checked or failed, an outcome with no pack name, or compliance wording fails the text and value comparison. A word search cannot find meaning, so other words or signs for pass, fail or compliance, and text built at run time, are VER-014's reading. The window is checked by what is shown with its label against the expected outcome, not by an outcome appearing. |
+| OUT-001 | OBJ-002 | REQ-017, CLM-005 | AC-016 | VER-015 | Expected outcomes are computed by the check from relation, quantity and limit, so an evaluator that treats every rule as result less than or equal to limit fails the greater-than relations, one that swaps strict and inclusive fails at the exactly representable equal value, one that drops a relation fails by name, one that ignores a condition rule's truth fails it, and one that supplies a default relation gives an outcome to the rule naming none and fails. |
+| OUT-002 | OBJ-002 | REQ-009, REQ-014, CLM-001 | AC-010 | VER-008 | Each route's outcomes are compared with outcomes the check computes from the result values and the limits, with one rule each way, so a capability that swaps them, gives the same wrong outcome on both routes, or reaches the window and not the tool, fails. A capability not on the list cannot be called (IF-29), so the tool route reaching it shows it is on the list; that it is declared once is IF-29's, shown by DEL-10-01. The step needs a pack open; how one comes to be open is undecided (ontology), and the reviewer reads how the step supplies it, which must not bypass the capability being checked. |
+| OUT-003 | OBJ-002, OBJ-011 | REQ-010, CLM-005 | AC-011 | VER-008 | A table that forms a ratio of its own shows one with no pack evaluated and fails; a ratio worded checked or failed fails. |
+| OUT-001 | OBJ-002 | REQ-011, CLM-005 | AC-012 | VER-003 | The reviewer reads the carried code. A renamed interval mode or gate would pass a search, so no search is relied on. |
+| OUT-001 | OBJ-002 | REQ-012, CLM-005 | AC-013 | VER-009 | The population is every file at the locations at `a47e75ffc9`, P-37c's included (OUT-003), not the files that happen to be moved: moving one file of a folder and writing the rest afresh fails, naming each file not reached. A file left out must be named with the account's words that take it out, such as the interval mode; the reviewer judges each. |
+| OUT-004 | OBJ-002 | REQ-013, CLM-001 | AC-014 | VER-010 | A test comparing MOD-12's vocabulary with a copy of it held in MOD-12 or in the test fails the criterion, since both sides sit in one part. Section 13 says the test shows operations and rules share one vocabulary, but MOD-12's tests running with the order cannot use operations (MOD-09); what the other side is stays undecided (ontology), so the entry is not passed until it is settled, and neither reading is passed or failed meanwhile. |
+| OUT-001 | OBJ-002 | REQ-016, CLM-003 | AC-015 | VER-012 | The reading covers the whole diff, OUT-002 to OUT-004 included. The owners come from section 15 and `Deliverables.csv`. The reviewer's reading establishes the boundary; no test does. |

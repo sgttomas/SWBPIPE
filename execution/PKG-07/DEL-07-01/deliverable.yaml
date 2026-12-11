@@ -1,3 +1,172 @@
 id: DEL-07-01
 name: Results held once and read in pages
-needs: []
+code_paths:
+  - product/crates/results/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-07-01/**
+needs:
+  - from: DEL-03-01
+    condition: >-
+      The result records (MOD-04) as DEL-03-01 leaves them: moved into the
+      new structure at `product/crates/results/` with the solver and the
+      command-line runner, with their history, unchanged (`Deliverables.csv`,
+      DEL-03-01, "result records and units ... in the new structure with its
+      history, unchanged"; section 15, "MOD-04 adds"). This piece is next in
+      MOD-04's order (DEL-03-01 > DEL-07-01 > DEL-07-02) and changes the
+      result records there: P-35a's five files keep their history through its
+      change (REQ-015, AC-016, VER-016), and the modules P-35a says go are
+      taken out there (REQ-011).
+  - from: DEL-03-01
+    condition: >-
+      Departure D-2 in the record: the result records (MOD-04), as DEL-03-01
+      moves them, depending on the combination arithmetic (MOD-08), recorded
+      with this piece as the one that removes it and honoured by the build's
+      order check meanwhile (section 13, D-2; `Deliverables.csv`, DEL-03-01,
+      "Where moved code still sits in the wrong part, the departure is
+      recorded with the piece of work that removes it"). This piece removes
+      D-2: it takes the dependency out of MOD-04 and the departure out of the
+      record (REQ-011, AC-012, VER-012).
+    when: Removing D-2.
+  - from: DEL-03-01
+    condition: >-
+      IF-06, solving a case, as DEL-03-01 moves it: model and case in;
+      results, outcome and support states out (section 14). The reader's
+      checks solve, through the moved solver, a small model whose results for
+      one case span several pages, a case with a gap, a rest that lifts off
+      and a friction support, and every recorded case of the bound set, and
+      use the kinds of result the moved solver gives where the piece that adds
+      a kind has not landed (REQ-007; AC-001, AC-004, AC-011, AC-014; the
+      scope's Production and Verification Method).
+  - from: DEL-05-02
+    gating: false
+    condition: >-
+      The operations (MOD-09) holding no result-reader export: the
+      result-reader exports at `core/model_operations/operation_applier/src/lib.rs:990-1170`
+      at `a47e75ffc9` go from the operations when DEL-05-02 moves them
+      (DEL-05-02: AC-010, "It holds no result-reader export"; account row
+      P-22). The modules P-35a removes from the result records are called
+      from there at `a47e75ffc9` (this scope's CLM-003), so their removal
+      rests on these callers being gone (REQ-011, AC-012). It does not stop
+      this piece starting; it stops that removal and AC-012, which also wait
+      on TBD-001 and TBD-002.
+    when: Before the modules P-35a removes are taken out of MOD-04.
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the boundary between the window and the native side, which
+      carries pages and arrays, with the window holding no model of its own
+      and an old result never presented as current (section 14;
+      `Deliverables.csv`, DEL-10-01). The window side of the results channel,
+      which this piece writes again (P-37e), receives over it only the pages
+      and arrays the window asks for; the check searches the native side's
+      live memory for each of the solve's values, held in at most one place
+      there, and compares each message from the native side to the window with
+      the page or array asked for (REQ-001, REQ-012, AC-001, VER-001).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list, with reading results declared on it and
+      file acts declared for the person only, and the application core
+      (MOD-19), which makes every file act the person asks for (section 13;
+      section 14; `Deliverables.csv`, DEL-10-01, "reading results"). This
+      piece adds no capability (section 15 gives it no landing in MOD-19); in
+      the real window the results tables are read through that capability,
+      and each is saved as CSV at the place the person chooses (REQ-009,
+      REQ-012, AC-009, AC-013, VER-009, VER-013).
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell (section 14; section 16, DEL-10-06's check). The carried
+      results table is added through it, and the check finds no file of the
+      shell changed outside the extension point (REQ-012, AC-013, VER-013).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files under
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-07-01/` (DEL-01-04:
+      AC-001, AC-002). This piece's step file enumerates the results tables
+      the window registers, sorts each, saves it as CSV to a folder it chooses
+      and compares the file with the table shown (AC-009, VER-009), and reads
+      the carried results table's numbers, with their labels and units,
+      against a carried package's expected values (AC-013, VER-013).
+  - from: DEL-01-03
+    condition: >-
+      The build-order check, which reads the recorded departures from the
+      record itself, honours a live departure and fails the same dependency
+      once its departure is deleted from the record (DEL-01-03: AC-001,
+      AC-004, AC-007). With MOD-04's dependency on MOD-08 taken out and D-2
+      deleted from the record, the order check passes (REQ-011, AC-012,
+      VER-012).
+    when: Removing D-2.
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator that turns each captured request
+      into a model in the rebuilt format, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, honours a release
+      only for the single result it names, and runs with no build of the
+      earlier version present (DEL-02-01: AC-007, AC-009, AC-010, AC-011,
+      AC-012, AC-013). This piece carries that comparison through the reader:
+      every recorded case solved and read through the reader's pages and
+      arrays (REQ-013, AC-014, VER-014).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`, with the models translated from captured requests,
+      the inputs of the never-solved packages and direct-kernel benchmarks
+      kept as their own, and the package runner that runs each by its own
+      entry point and compares it with its expected values by the criterion
+      its set states, reporting each not yet solvable with the piece that
+      first makes it solvable (DEL-02-02: AC-005, AC-006, AC-007). The set
+      solvable at this piece's base commit is fixed before the change and
+      each meets its expected values after it, read through the reader where
+      it is solved through the product, combinations included (REQ-014,
+      AC-015, VER-015); the carried results table's numbers for one such
+      package are compared with its expected values (AC-013, VER-013).
+  - from: unknown
+    gating: false
+    condition: >-
+      Removing the pressure-free modules of the result records
+      (`core/reporting/result_export/src/preview_*`). The accepted
+      decomposition gives this act twice, to this piece (account row P-35a,
+      phase 2) and to DEL-03-11 (row X-03, phase 3, with no landing in
+      MOD-04), so it gives it to no one piece of work (this scope's TBD-001).
+      It does not stop this piece starting. It stops the part of REQ-011 that
+      concerns those modules and, with it, the removal of D-2; AC-012 and
+      VER-012 cannot be examined until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Removing or changing the callers, outside the result records, of the
+      reader-verdict, retained-precision and combination-certificate modules
+      P-35a removes: case solving's tests and its re-export of the result
+      records, the command-line runner's `read` command and hanger sizing's
+      tests. Section 15 gives this piece no landing in case solving (MOD-07)
+      or hanger sizing (MOD-13), and the accepted decomposition gives the act
+      to no piece of work (this scope's TBD-002). It does not stop this piece
+      starting. It stops the part of REQ-011 that concerns those modules and,
+      with it, the removal of D-2; AC-012 and VER-012 cannot be examined until
+      it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Saying which piece of work moves into the new structure, with their
+      history, the files of the results table (P-37a,
+      `apps/desktop/src/features/results/`) that section 15 has this piece add
+      as "the carried results table": the account gives P-37a to DEL-07-02
+      alone, in phase 4, so the accepted decomposition settles the act for no
+      one piece (this scope's TBD-003). It does not stop this piece starting.
+      It stops the part of REQ-015 that concerns P-37a; AC-016 does not
+      examine it meanwhile. AC-013 holds whichever piece moves the files.
+  - from: unknown
+    condition: >-
+      Making combinations and envelopes read how to combine from each
+      kind's declaration, which the entry for adding a kind of result
+      (IF-05), defined by this piece, says must hold, and the check that
+      shows it. The accepted decomposition gives this act to no piece of
+      work (this scope's TBD-005); the owner decides, through Agent 0. It
+      stops the part of REQ-008 that concerns that promise: AC-008 and
+      VER-008 examine that each declaration states how its kind combines,
+      not that anything reads it.
+    gating: false

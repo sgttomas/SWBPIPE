@@ -1,3 +1,135 @@
 id: DEL-08-02
 name: Rule packs as files
-needs: []
+code_paths:
+  - product/crates/rules/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-08-02/**
+needs:
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records, holding every field the requirements name,
+      the category each case and combination carries and the case's name
+      among them (section 15, MOD-02; DEL-05-01: AC-002). One rule pack file
+      is evaluated on two models whose cases have different names, each with
+      cases of the category a rule chooses and a case of another category
+      (REQ-001, AC-002, VER-002), and in a second project whose cases of that
+      category have other names (AC-008, VER-010).
+  - from: DEL-07-01
+    condition: >-
+      IF-04, the result reader: pages of result rows, each naming the solve
+      and the model state it comes from and identifying each number by its
+      case or combination, its kind and its place, read from the holding with
+      no readable form of the whole result built (DEL-07-01: AC-003, AC-005).
+      The result values a rule tests are read through it when a pack is
+      evaluated, and each outcome is checked against within or exceeding as
+      the check computes it from the result value and the limit (REQ-003,
+      AC-002, AC-003, VER-002, VER-003).
+  - from: DEL-07-01
+    condition: >-
+      IF-05, the declaration of each kind of result once, with its unit, sign
+      meaning, axes, place, section and how it combines, a new kind added in
+      files of its own and served with its declaration (DEL-07-01: AC-007,
+      AC-008). A pack can name, as the data a rule tests, every kind of result
+      that PRD/REQ-040 and PRD/REQ-044 name, and each outcome follows the
+      value of the kind named and not another kind's value at the same place
+      (REQ-003, AC-003, VER-003).
+  - from: DEL-03-08
+    gating: false
+    condition: >-
+      Every stress part of PRD/REQ-044 given at both ends of every member and
+      where it is greatest along it, on the nominal and the reduced section
+      (`Deliverables.csv`, DEL-03-08). A pack naming each stress part as the
+      data a rule tests is evaluated on a model that gives it (REQ-003,
+      AC-003, VER-003). It does not stop this piece starting; a stress part
+      not yet given at the head cannot be examined under AC-003 and is not
+      passed meanwhile.
+  - from: DEL-06-04
+    condition: >-
+      IF-15, the model file and then the project file: the open model saved to
+      a file where the person chooses and opened again unchanged (DEL-06-04:
+      AC-001, AC-003). A rule pack is a file of its own, outside the project
+      file; the real-window check saves the pack, moves the first project's
+      file away, and opens the pack in a second project (REQ-002, AC-008,
+      VER-010).
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list: each capability declared once with the
+      layers that may serve it, the window's commands and the assistant's
+      tools served from it, file acts declared for the person only, and a
+      capability not on the list not callable. The run panels and the tool
+      path reach evaluating rules and the rule pack capabilities through it
+      (REQ-005, REQ-008, AC-005, AC-008, AC-009).
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell (section 14; section 16, DEL-10-06's check). The rule pack
+      editor and run panels are added through it, in files of their own
+      (REQ-005, REQ-008, AC-005, AC-008).
+  - from: DEL-11-01
+    condition: >-
+      IF-25, the tool endpoint a harness or a scripted client calls, serving
+      the assistant's tools from the one capability list: it reaches only what
+      the person has open and makes no file, preparing what a file will hold
+      for the person to make (section 14; `Deliverables.csv`, DEL-11-01).
+      Through it the scripted client writes a rule pack that the person then
+      saves as a file (REQ-008, AC-009, VER-011).
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files under
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-08-02/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). The
+      real-window steps read the run panels' outcomes (AC-005, VER-005), walk
+      activity B through two projects and save, move and reopen the second
+      (AC-008, VER-010), show the entry of a pack file that cannot be read by
+      name when the person opens it (AC-014, VER-016), and have the scripted
+      client write a pack (AC-009, VER-011).
+  - from: unknown
+    condition: >-
+      Declaring on the one capability list (IF-29) the capabilities rule packs
+      need: opening and saving a rule pack file, for the person only, and
+      writing or changing a rule pack, for the person and the assistant. The
+      accepted decomposition gives this act to no piece of work: section 15
+      gives this piece no landing in MOD-19, and DEL-10-01's list names no act
+      on a rule pack file (this scope's TBD-001). It does not stop this piece
+      starting. It stops REQ-008, AC-008, AC-009 and AC-014 with their checks
+      VER-010, VER-011 and VER-016, and the real-window part of AC-005
+      (VER-005), which are not passed meanwhile.
+    gating: false
+  - from: DEL-08-01
+    condition: >-
+      The rule language and its evaluation (IF-12), which DEL-08-01 defines:
+      an expression evaluated on results and on the limits, tables and model
+      values a pack names, a datum of those kinds that the pack does not name
+      giving no outcome, and changing nothing (DEL-08-01: AC-001, AC-003);
+      each outcome within or exceeding as the rule's test gives, a value equal
+      to the limit included, under the pack's name (DEL-08-01: AC-009,
+      AC-016). This piece's criteria that evaluate a rule pack rest on it
+      (AC-002 to AC-005, AC-008 and AC-009). Section 15 gives no order between
+      the two pieces inside the rules part, and DEL-08-01's scope says three
+      things it carries reach for code this piece carries; that reach is
+      stated in both scopes and declared in neither as a need, so that no
+      order is invented in either direction. It does not stop this piece
+      starting.
+    gating: false
+  - from: DEL-06-01
+    condition: >-
+      IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
+      for each outcome a rule pack gave, the rule pack file and the version of
+      it that the project store is given for that outcome through its own
+      entry, and returns them after the project is saved, moved, copied and
+      opened again where nothing but SWBPIPE and that file can be read
+      (DEL-06-01: REQ-002, AC-001, VER-001). This piece's real-route check
+      rests on it: after the evaluation in the second project, the person
+      saves that project, moves it and the pack file to other folders, quits
+      SWBPIPE and starts it again with its own data folder empty, reopens the
+      moved project, and each outcome must show the file and version that
+      gave it (REQ-004, AC-008, VER-010). It does not stop this piece
+      starting; AC-008 waits on DEL-06-01's project file, as it states, and on
+      TBD-001. DEL-06-01's scope holds no criterion that waits on this piece:
+      that the file and version reach the store by the real route is this
+      piece's AC-008 (DEL-06-01's CLM-003 says so).
+    when: Examining AC-008.
+    gating: false

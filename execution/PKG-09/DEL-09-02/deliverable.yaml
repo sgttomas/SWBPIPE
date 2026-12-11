@@ -1,3 +1,153 @@
 id: DEL-09-02
 name: Import of a CAEPIPE model
-needs: []
+code_paths:
+  - product/crates/caepipe-exchange/**
+  - product/app/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-02/**
+needs:
+  - from: DEL-09-01
+    condition: >-
+      CAEPIPE exchange (MOD-15) as DEL-09-01, export to CAEPIPE 15.10, leaves
+      it: added at `product/crates/caepipe-exchange/`, with the earlier
+      version's MBF reader and writer (P-41a) moved whole with its history
+      and its writer broadened (DEL-09-01: AC-015). This piece is next in
+      MOD-15's order (DEL-09-01 > DEL-09-02 > DEL-09-03); it changes the
+      import half of that reader there (this piece's REQ-001, REQ-007,
+      AC-008).
+    when: Before this piece's change to CAEPIPE exchange.
+  - from: DEL-09-01
+    condition: >-
+      The export of a model as a CAEPIPE 15.10 model batch file, in which
+      what the export writes carries each item's identity, so that a model
+      exported and its file read back gives every item the identity it had,
+      on models whose identities are not a fresh numbering (DEL-09-01:
+      REQ-011, AC-013). This piece's check exports an invented model holding
+      records of every kind the export writes by that export and imports the
+      file unchanged, finding each record with its identity (REQ-004, AC-005,
+      VER-006).
+  - from: DEL-05-01
+    condition: >-
+      IF-02, the model's records: a definition holding every record kind and
+      field the requirements of `docs/PRD.md` section 4 name (DEL-05-01:
+      REQ-002, AC-002). The import brings in what the file holds into those
+      records, lists nothing the records can express, and the reviewer reads
+      the definition to judge it (REQ-001, AC-002, VER-002).
+  - from: DEL-05-01
+    condition: >-
+      IF-02's identities: every record has an identity, unique in its model,
+      that writing and reading the model and changes to other fields leave
+      unchanged (DEL-05-01: AC-004). A model exported and imported again has
+      each record with the identity it had (REQ-004, AC-005, VER-006).
+  - from: DEL-05-01
+    condition: >-
+      IF-02 holding no value of pipe dimensions, material properties,
+      flexibility factors or stress intensification factors of its own, and a
+      default held as a default, apart from an entered value (DEL-05-01:
+      AC-008, AC-009). A value the file does not hold stays missing in the
+      imported model, so that the setup step lists it (REQ-002, AC-003,
+      VER-003).
+  - from: DEL-05-02
+    condition: >-
+      IF-08, the one list of operations: each operation applies for the person
+      and for the assistant, and each change records its author and request
+      (DEL-05-02: AC-005, AC-008). The person in the window and the assistant
+      through the scripted client each change the imported model through it,
+      and the assistant's change is found recorded as the assistant's
+      (REQ-003, AC-004, VER-004, VER-005).
+  - from: DEL-05-03
+    condition: >-
+      IF-09, undo and redo for every change made through the one list of
+      operations, by the person and by the assistant, the records after an
+      undo equal in full to those before the change (DEL-05-03: AC-001,
+      AC-002). Each change to the imported model is undone and the model is
+      found as imported (REQ-003, AC-004, VER-004, VER-005).
+  - from: DEL-05-05
+    gating: false
+    condition: >-
+      The setup step (IF-10, MOD-10), which lists each missing value of a
+      model by name and, in the real window, reports each at the place where
+      it is entered (DEL-05-05: AC-001, AC-002). This scope states that the
+      sources give no order between it and this piece (CLM-002); it does not
+      stop this piece starting. It stops AC-003 (the setup step lists exactly
+      the missing values of the expected model, and the model solves once they
+      are entered; VER-003, VER-008) and the setup step's part of AC-007
+      (VER-005), which cannot be examined before the setup step exists.
+    when: Before AC-003 and AC-007 are examined.
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list in the application core (MOD-19): each
+      capability declared once with the layers that may serve it, the
+      window's commands and the assistant's tools served from it, and file
+      acts declared for the person only (decomposition section 14;
+      `Deliverables.csv`, DEL-10-01). Importing an MBF is added through it,
+      declared once for the person only, and the check reads the window's
+      commands and the assistant's tools from the list (REQ-005, AC-006,
+      VER-007). The provider's scope is not yet authored.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell (decomposition section 14; section 16, DEL-10-06's check).
+      The import dialog, which shows the import list by name, is added
+      through it (REQ-006, AC-007). The provider's scope is not yet authored.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools served from the one capability list through the
+      tool path (IF-25), acting directly on what the person has open, each
+      change recorded as the assistant's for its request, and file acts not
+      offered (decomposition section 14; section 16, DEL-11-01's check). The
+      scripted client changes the imported model through them (REQ-003,
+      AC-004, VER-004), and the list of the assistant's tools served from the
+      capability list does not include the import (REQ-005, AC-006, VER-007).
+      The provider's scope is not yet authored.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files added under
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-02/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file imports an invented MBF file chosen in the window,
+      reads the import list and the setup step's list by name, and makes and
+      undoes a change (AC-004, AC-007, VER-005); the scripted client makes the
+      assistant's change of AC-004 (VER-004).
+  - from: DEL-01-05
+    condition: >-
+      The repository checks that refuse a change planting text that evaluates
+      CAEPIPE, says how CAEPIPE performs or how closely the two agree, and
+      pass a change adding only file-format facts of CAEPIPE's formats, or an
+      invented file of a private input's layout as an invented file
+      (DEL-01-05: AC-004, AC-005). They pass on this piece's pull request,
+      which commits invented MBF files (REQ-009, AC-010, VER-011).
+  - from: external:caepipe-15.10-format-documentation
+    condition: >-
+      NI-04, CAEPIPE 15.10's public documentation of its file formats and
+      options, held by CAEPIPE's vendor, public, from which file-format facts
+      only are taken (PRD/REQ-062). Each format fact the reader rests on is
+      cited to it or stated as observed format behaviour (REQ-009, AC-010);
+      each expected model is written from its invented file and this
+      documentation without product code, and the options that govern how a
+      file's other records are read, each of whose choices the invented files
+      cover, are taken from it alone (AC-001, VER-001); and the independent
+      reviewer builds from it the list of the format's sections, record kinds
+      and fields and of those options (AC-001, AC-002, VER-002).
+  - from: DEL-03-01
+    condition: >-
+      The unit definitions and conversions the units part publishes
+      (IF-01), with the solver's units moved (DEL-03-01; written from the
+      decomposition's words, its scope not yet being authored). This
+      piece's checks compare each value brought in with the file's number
+      and unit as a quantity, converted by those definitions (AC-001, AC-003, VER-001).
+  - from: unknown
+    gating: false
+    condition: >-
+      A decision on the import's parity vectors,
+      `fixtures/caepipe_mbf/invented/parity/import_vectors.json`, and their
+      generator, `tools/fixtures/caepipe_mbf_import_vectors.py`: carrying,
+      adapting or replacing them, or leaving them. The accepted decomposition
+      gives this act to no piece of work (this scope's TBD-001; the same act
+      is DEL-01-06's TBD-002 and DEL-09-01's TBD-002). It does not stop this
+      piece starting. It stops the part of REQ-008, AC-009 and VER-010 that
+      concerns the vectors and the tests that replay them, which is not passed
+      meanwhile.

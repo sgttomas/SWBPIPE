@@ -1,3 +1,193 @@
 id: DEL-09-03
 name: CAEPIPE results side by side
-needs: []
+code_paths:
+  - product/crates/caepipe-exchange/**
+  - product/crates/results/**
+  - product/crates/project-store/**
+  - product/app/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-09-03/**
+needs:
+  - from: DEL-09-02
+    condition: >-
+      CAEPIPE exchange (MOD-15) as DEL-09-02, import of a CAEPIPE model,
+      leaves it: the MBF reader's import changed there to bring in what the
+      file holds and list the rest by name (DEL-09-02: AC-001, AC-008). This
+      piece is last in MOD-15's order (DEL-09-01 > DEL-09-02 > DEL-09-03); it
+      adds there the reader of CAEPIPE's printed results, new code in Rust
+      (this piece's REQ-002, AC-002).
+    when: Before this piece's change to CAEPIPE exchange.
+  - from: DEL-09-01
+    condition: >-
+      The project store (MOD-14) as DEL-09-01, export to CAEPIPE 15.10, leaves
+      it: the project file holding the record of each export against the
+      model state it was made from, kept through save and reopen (DEL-09-01:
+      REQ-007, AC-008). This piece is last in MOD-14's order (DEL-06-04 >
+      DEL-06-01 > DEL-06-02 > DEL-09-01 > DEL-09-03); it adds the imported
+      results to the project store (REQ-007, AC-007).
+    when: Before this piece's change to the project store.
+  - from: DEL-09-01
+    condition: >-
+      The export of a model as a CAEPIPE 15.10 model batch file, recorded
+      against the state of the model it was made from, whether or not that
+      state was saved (DEL-09-01: REQ-007, AC-008). This scope relies on those
+      export records (CLM-001), and its check exports two states of one
+      invented model and finds the side-by-side naming the state it is
+      compared with (REQ-006, AC-006, VER-005).
+  - from: DEL-06-01
+    condition: >-
+      IF-15 as DEL-06-01 changes it to the project file (IF-15 is defined by
+      DEL-06-04): one file holding the results the person imported, each with
+      the state it is compared with and whether the person chose it, which
+      reopens after it is moved, with SWBPIPE's own data folder empty and no
+      solve run, to the same imported results (DEL-06-01: REQ-002, AC-001).
+      This piece keeps imported results there and its check runs that round
+      trip with its own imports (REQ-007, AC-007, VER-006), in a project that
+      also holds recorded solves (REQ-013, AC-014, VER-012).
+  - from: DEL-06-02
+    condition: >-
+      Crash-recovery data and backups kept only in SWBPIPE's own folder on the
+      machine and not in the project file (DEL-06-02: AC-003, AC-004). The
+      check searches every file written during an import, the side-by-side and
+      the saves for the planted imported values, and fails on one found in any
+      file but the project file, that data and those backups, and the CSV the
+      person names (REQ-008, AC-009, VER-008).
+  - from: DEL-07-01
+    condition: >-
+      IF-05, adding a kind of result in files of its own with its
+      declaration (unit, sign meaning, axes, place, section, how it combines),
+      where a new kind needs no change to existing kinds and is served in
+      pages, arrays and a CSV stream with its declaration (DEL-07-01: AC-007,
+      AC-008). The imported kinds of result are added through it, and the
+      check finds no file or page of an existing kind changed (REQ-009,
+      AC-010, VER-009).
+  - from: DEL-07-01
+    condition: >-
+      IF-04, pages of result rows, each naming the solve and the model state
+      it comes from and identifying each number by its case, kind and place
+      (DEL-07-01: AC-003, AC-005). SWBPIPE's own values beside the imported
+      ones are those the reader serves for the state compared with (REQ-003,
+      REQ-006, AC-003, AC-006, VER-003, VER-005).
+  - from: DEL-07-01
+    condition: >-
+      IF-19, results tables saved as CSV, each table as shown with its labels
+      and units, every row in the order shown (DEL-07-01: AC-009). The
+      side-by-side table is saved as CSV this way and compared with the table
+      as shown (REQ-007, AC-008, VER-007).
+  - from: DEL-03-01
+    condition: >-
+      IF-01, quantities with units and conversions between SI and US
+      customary, every quantity carrying its unit (decomposition section 14).
+      The check compares the same invented file printed in US customary units
+      after conversion by IF-01's definitions (REQ-003, AC-003, VER-003). The
+      provider's scope is not yet authored.
+  - from: DEL-10-01
+    condition: >-
+      IF-22, the boundary between window and native side, where an old result
+      is never presented as current (decomposition section 14). After a
+      further change to the model the side-by-side still names the state it
+      is compared with and does not present that state's values as the
+      current model's (REQ-006, AC-006, VER-005). The provider's scope is not
+      yet authored.
+  - from: DEL-10-01
+    condition: >-
+      IF-29, the one capability list in the application core (MOD-19): each
+      capability declared once with the layers that may serve it, the
+      window's commands and the assistant's tools served from it, and file
+      acts declared for the person only (decomposition section 14;
+      `Deliverables.csv`, DEL-10-01). The import of a results file is added
+      through it for the person only, and reading the side-by-side for both
+      layers (REQ-001, REQ-010, AC-001, VER-001). The provider's scope is not
+      yet authored.
+  - from: DEL-10-06
+    condition: >-
+      IF-28, adding a panel to the window, where a new panel needs no change
+      to the shell (decomposition section 14; section 16, DEL-10-06's check).
+      The side-by-side panel is added through it, and the pull request
+      changes no file of the shell outside the extension point (REQ-010,
+      AC-011, VER-010). The provider's scope is not yet authored.
+  - from: DEL-11-01
+    condition: >-
+      The assistant's tools served from the one capability list through the
+      tool path (IF-25), each file act refused (decomposition section 16,
+      DEL-11-01's check). The scripted client's call to import an invented
+      results file is refused, leaving no imported results, and the
+      side-by-side it reads through the tool path is compared row for row
+      with the person's (REQ-001, REQ-010, AC-001, VER-001). The provider's
+      scope is not yet authored.
+  - from: DEL-01-04
+    condition: >-
+      The real-window test runner, which drives the window of the SWBPIPE
+      application, as built, from step files added under
+      `product/checks/real-window/steps/`, this piece's step files being in
+      its own folder `product/checks/real-window/steps/DEL-09-03/`, and its
+      scripted client, which calls SWBPIPE's tools by the tool path with no
+      harness and no provider key (DEL-01-04: AC-001, AC-002, AC-003). This
+      piece's step file reads the side-by-side panel row by row in the window
+      (AC-011, VER-010); the scripted client makes the assistant's calls of
+      AC-001 (VER-001).
+  - from: DEL-01-05
+    condition: >-
+      The repository checks that refuse a change planting a CAEPIPE results
+      file treated as the owner's private file, a comparison of CAEPIPE's
+      results with SWBPIPE's, text that evaluates CAEPIPE, or text saying how
+      CAEPIPE performs or how closely the two agree, and pass a change adding
+      an invented file of that layout or only file-format facts (DEL-01-05:
+      AC-004, AC-005). They pass on this piece's change (REQ-011, AC-012,
+      VER-011).
+  - from: DEL-02-01
+    condition: >-
+      The earlier version's recorded results for every recorded case of the
+      bound set (G1 to G3), the translator, and the comparison, which fails a
+      solve in which a recorded case no longer solves, a recorded value is
+      missing, a support ends in another state or a value lies beyond its
+      allowance by PRD/CON-01's test as the PRD states it, and runs with no
+      build of the earlier version present (DEL-02-01: AC-007, AC-009, AC-010,
+      AC-011, AC-013). This piece carries that comparison through the path it
+      changes: every recorded case solved, recorded in a project file that
+      also holds imported results, saved, reopened and read through the
+      reader (REQ-013, AC-014, VER-012).
+  - from: DEL-02-02
+    condition: >-
+      The carried reference packages and benchmark models in
+      `product/reference/`, with the models translated from captured requests
+      and the package runner that runs each by its own entry point and
+      compares it with its expected values by the criterion its set states
+      (DEL-02-02: AC-005, AC-006, AC-007). Those whose results can reach the
+      project store and that are solvable at this piece's base commit pass
+      through the project file and are compared (REQ-014, AC-015, VER-013).
+  - from: DEL-02-03
+    condition: >-
+      The new reference packages for how supports behave, with their models,
+      independent expected values and the criterion of agreement each package
+      states (DEL-02-03: AC-001, AC-004, AC-010). Those of REQ-014's set are
+      held to their expected values after passing through the project file,
+      by the criterion their set states (REQ-014, AC-015, VER-013).
+  - from: DEL-02-04
+    condition: >-
+      The new reference sets for loads, stresses, combinations, envelopes and
+      totals, with their models, independent expected values and the
+      criterion of agreement each README states (DEL-02-04: AC-001, AC-011,
+      AC-013). Those of REQ-014's set are held to their expected values after
+      passing through the project file, by the criterion their set states
+      (REQ-014, AC-015, VER-013).
+  - from: external:caepipe-15.10-format-documentation
+    condition: >-
+      NI-04, CAEPIPE 15.10's public documentation of its file formats and
+      options, held by CAEPIPE's vendor, public, from which file-format facts
+      only are taken (PRD/REQ-062). Every format fact the reader of CAEPIPE's
+      printed results relies on is cited to it where it covers the fact, and
+      otherwise stated plainly as observed format behaviour (REQ-002, AC-002,
+      VER-002; and, where no file establishes a state, the fact AC-006 asks
+      the pull request to state).
+  - from: external:owner-caepipe-results-files
+    gating: false
+    condition: >-
+      NI-02, CAEPIPE results files from the owner's earlier validation, held
+      by the owner privately and never in Git or a pull request (PRD/CON-05).
+      The owner, or whoever the owner allows to open them, imports each
+      against the model it came from and judges the side-by-side and what is
+      listed, privately (REQ-012, AC-013, HUMAN_REVIEW); the invented files
+      are of the same layout (REQ-011). It does not stop this piece starting;
+      it stops AC-013 only.
+    when: When AC-013 is judged.
