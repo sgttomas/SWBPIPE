@@ -173,12 +173,13 @@ needs:
       models built for its checks and VER-009's hand calculation, is in that
       folder (this piece's OUT-004); every executable check of this scope is a
       step the runner runs (VER-001 to VER-011), VER-010 and VER-011 may make
-      their changes through the scripted client, and VER-016 reads the
-      runner's report with this piece's step files alone to verify that each
-      step shows this piece's own clauses (`SOW-019`, `SOW-020`, `SOW-109`)
-      without prematurely clearing whole-requirement coverage of `PRD/REQ-006`
-      or `PRD/REQ-041` while `DEL-10-02`'s and `DEL-10-04`'s complementary
-      actions lack evidence (this piece's REQ-010, AC-015, VER-016).
+      their changes through the scripted client, and VER-016 runs this piece's
+      step files in the product's window through the runner (with made-false
+      controls) to verify that each step exercises and observes `SOW-019`,
+      `SOW-020` and `SOW-109` within DEL-01-04/REQ-006 and AC-007's current
+      whole-requirement contract (this piece's REQ-010, AC-015, VER-016).
+      Multi-piece partial-clause aggregation preventing premature clearance of
+      shared `PRD/REQ-006` or `PRD/REQ-041` waits on the `unknown` need below.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the product's
@@ -221,3 +222,19 @@ needs:
       It does not stop this piece starting. It stops whether REQ-001 and
       AC-001 require a drawn element to enter directly; VER-001 does not
       examine directness until it is settled.
+  - from: unknown
+    gating: false
+    condition: >-
+      Multi-piece partial-clause aggregation of shared PRD requirements on
+      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
+      other requirement of `docs/PRD.md` §4 split across multiple UI
+      deliverables), so that one piece's steps alone cannot prematurely clear
+      a shared PRD requirement before complementary pieces' steps also pass
+      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
+      DEL-10-04/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
+      The accepted decomposition assigns this extension to no piece of work.
+      It does not stop this piece starting; AC-015 and VER-016 examine this
+      piece's own steps for `SOW-019`, `SOW-020` and `SOW-109` strictly
+      within what DEL-01-04/REQ-006 and AC-007 promise today, and preventing
+      premature whole-requirement clearance of shared `PRD/REQ-006` or
+      `PRD/REQ-041` waits on this open condition.

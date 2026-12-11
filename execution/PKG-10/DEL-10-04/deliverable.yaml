@@ -161,3 +161,17 @@ needs:
       REQ-005, AC-005 and VER-006 (the 3D view's half); and in REQ-006,
       AC-006 and VER-007. That showing cannot be examined and is not passed
       meanwhile; what the shell gives the view, read at its boundary, stands.
+  - from: unknown
+    gating: false
+    condition: >-
+      Multi-piece partial-clause aggregation of shared PRD requirements on
+      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
+      other requirement of `docs/PRD.md` §4 split across multiple UI
+      deliverables), so that one piece's steps alone cannot prematurely clear
+      a shared PRD requirement before complementary pieces' steps also pass
+      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
+      DEL-10-03/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
+      The accepted decomposition assigns this extension to no piece of work.
+      It does not stop this piece starting, and none of AC-001 to AC-011
+      waits on it: AC-011 and VER-013 examine this piece's own step files
+      within what DEL-01-04/REQ-006 and AC-007 promise today.

@@ -12,12 +12,14 @@ needs:
       AC-002, AC-003). The forms for cases and loads are added through it,
       and the check finds no file of the shell at the base commit modified or
       deleted except one whose history reaches one of the five folders of
-      this piece's REQ-015, or reaches the file of one of the two controls
-      CLM-001 names, every changed hunk of it a change to that control; a
-      shell file whose history reaches another folder of account row P-54
-      waits on that row's division (the need below on `unknown` states it),
-      with DEL-10-06's shell test passing unchanged (this piece's REQ-014,
-      AC-013, VER-013).
+      this piece's REQ-015, or reaches the DEL-10-08-carried file of one of
+      the two disputed controls CLM-001 names, every changed hunk of it a
+      change to that control; a shell file whose history reaches one of the
+      other four open folders of TBD-004's nine-folder set waits on that
+      division (the need below on `unknown` states it), while any modified or
+      deleted shell file reaching DEL-10-08's seven folders outside those two
+      controls' reviewed hunks fails by name, with DEL-10-06's shell test
+      passing unchanged (this piece's REQ-014, AC-013, VER-013).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model, with each edit sent across
@@ -184,13 +186,17 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Carrying into the window the two controls of account row P-54 that enter
-      what this piece's description names but sit in folders the account
-      divides between no pieces of work: the switch for the pressure's
-      lengthening of the pipe (`model-settings/` at `a47e75ffc9`) and the
-      entry of a component's weight (`component-creation/`), and dividing row
-      P-54's remaining folders between DEL-10-05 and DEL-10-08 (this scope's
-      TBD-004; DEL-10-08/TBD-003 holds the same open condition). The accepted
+      Dividing nine of account row P-54's sixteen folders (`load-cases/`,
+      `condition-sets/`, `pressure-authoring/`, `self-weight-authoring/`,
+      `wind-exposure/`, `support-configuration/`, `boundary-authoring/`,
+      `material-temperature/`, `bulk-change/`) and two disputed controls
+      between DEL-10-05 and DEL-10-08 (this scope's TBD-004; DEL-10-08/TBD-003
+      holds the same open condition): the switch for the pressure's
+      lengthening of the pipe (`model-settings/ModelSettingsSection.tsx`) and
+      the entry of a component's weight (`component-creation/componentIntent.ts`),
+      whose containing files sit in DEL-10-08's seven folders (`geometry-tools/`,
+      `bend-authoring/`, `component-creation/`, `project-units/`,
+      `display-units/`, `model-settings/`, `model-data/`). The accepted
       decomposition gives the division to no piece of work. It does not stop
       this piece starting. It stops the parts of AC-002 and VER-002 that enter
       the pressure's lengthening of the pipe and a component's weight in the
@@ -198,6 +204,9 @@ needs:
       (if neither piece has carried them, AC-002 is not passed for them
       meanwhile; if the division names this piece, nothing waits). It also
       stops the part of AC-013 and VER-013 for a modified or deleted shell
-      file whose history reaches a folder of the row other than REQ-015's five
-      and the two controls' files, which is reported by name as waiting on
-      TBD-004 and is not passed meanwhile.
+      file whose history reaches one of the four remaining open folders of the
+      nine-folder set (`support-configuration/`, `boundary-authoring/`,
+      `material-temperature/`, `bulk-change/`), which is reported by name as
+      waiting on TBD-004 and is not passed meanwhile (whereas edits to
+      DEL-10-08's seven folders outside reviewed hunks for the two disputed
+      controls fail by name).

@@ -38,8 +38,9 @@ needs:
       and every hook entry point compiled out of default binaries) (DEL-10-01:
       REQ-017, AC-021). This piece's packaging configuration, signing build
       invocation, and packaged/signed macOS bundle keep that test-only feature
-      disabled and verify no part of `native_smoke` is compiled into any
-      packaged or signed executable (this piece's REQ-010, AC-011, VER-011).
+      disabled and verify no operative part of `native_smoke` is compiled into
+      any packaged or signed executable (this piece's REQ-010, AC-011,
+      VER-011).
   - from: DEL-10-02
     condition: >-
       The layout table in the real window: a row typed and entered is in the

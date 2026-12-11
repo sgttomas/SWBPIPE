@@ -32,8 +32,11 @@ needs:
       DEL-03-02's measurement before any part of the certifying machinery is
       taken out, made before its first step, and its retained test-only driver
       in the new structure: every carried reference the solver can then solve
-      measured against PRD/CON-02's rule through DEL-02-01's one comparison on
-      the value entry with all of the certifying machinery switched off, each
+      measured against PRD/CON-02's rule through DEL-02-01's one comparison —
+      each request-backed carried reference on the value entry and each
+      direct-kernel benchmark (`mechanics`, `nonlinear`) at its declared direct
+      entry point below the request level — with all of the certifying machinery
+      switched off, each
       one's largest use of the rule reported and each item PRD/CON-02 names
       brought to the owner with its cause; and the test-only driver with its
       per-step switches for this piece's sites kept compiling at DEL-03-02's
