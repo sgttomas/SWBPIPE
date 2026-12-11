@@ -9,10 +9,13 @@ needs:
       IF-28, adding a panel to the window, where a new panel needs no change
       to the shell, with DEL-10-06's shell test that adds synthetic panels
       through it (section 14; DEL-10-06: AC-002, AC-003). The forms for cases
-      and loads are added through it, and the check finds no file of the
-      shell at the base commit modified or deleted except one whose history
-      reaches one of the folders of account row P-54, whichever piece the
-      division of that row gives it to, with DEL-10-06's shell test passing
+      and loads are added through it, and the check finds no file of the shell
+      at the base commit modified or deleted except one whose history reaches
+      one of the five folders of this piece's REQ-015, or reaches the file of
+      one of the two controls CLM-001 names, every changed hunk of it a change
+      to that control; a shell file whose history reaches another folder of
+      account row P-54 waits on that row's division (the open condition below
+      on those controls states it), with DEL-10-06's shell test passing
       unchanged (this piece's REQ-014, AC-013, VER-013).
   - from: DEL-10-01
     condition: >-
@@ -163,18 +166,20 @@ needs:
   - from: unknown
     gating: false
     condition: >-
-      Carrying into the window the two controls of account row P-54 that
-      enter what this piece's description names but sit in folders the
-      account divides between no pieces of work: the switch for the
-      pressure's lengthening of the pipe (`model-settings/` at
-      `a47e75ffc9`) and the entry of a component's weight
-      (`component-creation/`). This scope's CLM-001 states that which of
-      DEL-10-05 and DEL-10-08 carries each folder of the row, and each of
-      these two controls, is undecided, and neither claims nor disclaims
-      them (DEL-10-08's TBD-003 states the same division as open); the
-      accepted decomposition gives the division to no piece of work. It
-      does not stop this piece starting. It stops the parts of AC-002 and
-      VER-002 that enter the pressure's lengthening of the pipe and a
+      Carrying into the window the two controls of account row P-54 that enter
+      what this piece's description names but sit in folders the account
+      divides between no pieces of work: the switch for the pressure's
+      lengthening of the pipe (`model-settings/` at `a47e75ffc9`) and the
+      entry of a component's weight (`component-creation/`). This scope's
+      CLM-001 states that which of DEL-10-05 and DEL-10-08 carries each folder
+      of the row, and each of these two controls, is undecided, and neither
+      claims nor disclaims them (DEL-10-08's TBD-003 states the same division
+      as open); the accepted decomposition gives the division to no piece of
+      work. It does not stop this piece starting. It stops the parts of AC-002
+      and VER-002 that enter the pressure's lengthening of the pipe and a
       component's weight in the real window, until whichever piece the
-      division names has carried them; if it names this piece, nothing
-      waits.
+      division names has carried them; if it names this piece, nothing waits.
+      It also stops the part of AC-013 and VER-013 for a modified or deleted
+      shell file whose history reaches a folder of the row other than
+      REQ-015's five and the two controls' files, which is reported by name as
+      waiting on that division and is not passed meanwhile.

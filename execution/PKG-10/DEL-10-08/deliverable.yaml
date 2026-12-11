@@ -160,20 +160,22 @@ needs:
       (`load-cases/`, `condition-sets/`, `pressure-authoring/`,
       `support-configuration/`, `boundary-authoring/`,
       `self-weight-authoring/`, `wind-exposure/`, `material-temperature/` and
-      `bulk-change/`) between this piece and DEL-10-05, and saying which of the two adapts two
-      controls in folders that are otherwise this piece's, which enter a
-      load PRD/REQ-010 names: the choice to include pressure elongation for
-      chosen cases (`model-settings/`) and a component's weight with its
-      centre of gravity (`component-creation/`). The account gives P-54 to
-      both pieces and divides nothing, and the accepted decomposition gives
-      the division to no piece of work (this scope's TBD-003; DEL-10-05's
-      CLM-001 says the same). It does not stop this piece starting. It stops
-      AC-010, and the forms among the members of AC-001, AC-004 and AC-009,
-      for those of the nine the pull request does not name this piece's,
-      and AC-004 for either of the two controls the pull request names
-      DEL-10-05's, which are reported as waiting and not passed (VER-005);
-      the files holding the two controls are carried by this piece either
-      way, and P-54 as a whole is not passed by this piece meanwhile.
+      `bulk-change/`) between this piece and DEL-10-05, and saying which of
+      the two adapts two controls in folders that are otherwise this piece's,
+      which enter a load PRD/REQ-010 names: the choice to include pressure
+      elongation for chosen cases (`model-settings/`) and a component's weight
+      with its centre of gravity (`component-creation/`). The account gives
+      P-54 to both pieces and divides nothing, and the accepted decomposition
+      gives the division to no piece of work (this scope's TBD-003;
+      DEL-10-05's CLM-001 says the same). It does not stop this piece
+      starting. It stops AC-010, and the forms among the members of AC-001,
+      AC-004 and AC-009, for those of the nine the pull request does not name
+      this piece's; and AC-004 for either of the two controls this piece does
+      not adapt, which is reported as not settled and not passed whatever the
+      pull request names, since which piece adapts each control is not the
+      pull request's to say (VER-005); the files holding the two controls are
+      carried by this piece either way, and P-54 as a whole is not passed by
+      this piece meanwhile.
   - from: DEL-10-01
     condition: >-
       A solve's progress and its outcome reaching the window across IF-22,

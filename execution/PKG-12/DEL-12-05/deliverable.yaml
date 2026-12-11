@@ -96,12 +96,13 @@ needs:
       DEL-11-03, with the per-harness limits of DEL-11-02, is held until the
       Engine has them (section 19, OI-07), so this piece waits on that hold
       (CLM-003). The memory is measured on the workload `docs/PRD.md` §7
-      states, with no harness required; a further run with a harness
-      running, which this scope neither requires nor forbids, is kept apart
-      in the record with its own values where it is made (this piece's
-      AC-003, VER-001). Which run the memory's verdict rests on waits on the
-      owner, and AC-003 is not passed until it is decided (this scope's
-      Words).
+      states, with no harness required; a further run with a harness running
+      is kept apart in the record with its own values where it is made (this
+      piece's AC-003, VER-001). Which run the memory's verdict rests on is not
+      settled: AC-003 is met when the run on §7's workload and a run with a
+      harness running are both met, not met when the run on §7's workload is
+      not met, and otherwise goes to the owner and is not passed until the
+      owner decides (this scope's Words; AC-003).
   - from: DEL-01-04
     condition: >-
       The real-window test runner, carrying row P-56's real-window driver
@@ -113,15 +114,16 @@ needs:
   - from: DEL-10-07
     condition: >-
       The probe on the least machine and row P-56's performance runner as the
-      probe leaves it: the rack's time until its results are shown, its
-      memory with every process counted and each lifetime maximum, and frame
-      time with the rack coloured by a result, taken with that runner in the
-      new structure, its files' histories reaching
-      `apps/desktop/native-smoke/` at `a47e75ffc9` (DEL-10-07: AC-002,
-      AC-003, AC-004, AC-007). This piece takes the nine values with that
-      runner and adds to it only those of the nine it does not yet make
-      (this piece's OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's AC-007
-      waits on its TBD-001, which is this scope's TBD-003.
+      probe leaves it: the rack's time until its results are shown, its memory
+      with every process counted and any upper bound on their footprints taken
+      together that its record establishes, with the evidence the bound rests
+      on, and frame time with the rack coloured by a result, taken with that
+      runner in the new structure, its files' histories reaching
+      `apps/desktop/native-smoke/` at `a47e75ffc9` (DEL-10-07: AC-002, AC-003,
+      AC-004, AC-007). This piece takes the nine values with that runner and
+      adds to it only those of the nine it does not yet make (this piece's
+      OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's AC-007 waits on its
+      TBD-001, which is this scope's TBD-003.
   - from: doc:execution/_Decomposition/Deliverables.csv
     condition: >-
       The phase of each piece of work, from which VER-004 takes the pieces
