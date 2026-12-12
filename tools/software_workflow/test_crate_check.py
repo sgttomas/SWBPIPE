@@ -93,7 +93,8 @@ def test_window_discovery_type_check_tests_and_lock(product):
     assert stale.is_file()
     window = workspace.window_graph(stage)
     assert "window/probe" in window
-    build, tests = crate_check.commands(product, [], sorted(window))[-2:]
+    build = crate_check.builds(sorted(window))[-1]
+    [(_, _, tests)] = crate_check.tests(product, {}, window, {"window/probe"})
     assert "window/probe" in run(stage, *build).replace("\\", "/")
     assert "window_probe" in run(stage, *tests)
     (stage / "window/probe/probe.test.js").write_text(
@@ -136,7 +137,9 @@ def test_compiled_client_and_nodenext_tests_after_source_removal(product):
     removed = tables / "removed.test.ts"
     removed.write_text('throw Error("deleted test still ran");')
     run(product, workspace.npm(), "ci", "--ignore-scripts", "--no-fund", "--no-audit")
-    build, tests = crate_check.commands(product, [], sorted(workspace.window_graph(product)))[-2:]
+    window = workspace.window_graph(product)
+    build = crate_check.builds(sorted(window))[-1]
+    tests = [workspace.npm(), "test", "--workspace", "window/added", "--workspace", "window/tables"]
     run(product, *build)
     removed.unlink()
     assert (tables / "dist/removed.test.js").is_file()
@@ -224,7 +227,8 @@ def test_every_target_and_required_feature_sets(product):
     native_unit(product / "crates/probe")
     with (product / "crates/probe/Cargo.toml").open("a") as stream:
         stream.write('[[bin]]\nname="probe"\nrequired-features=["cli"]\n')
-    commands = crate_check.commands(product, ["crates/probe"], ["app"])
+    commands = crate_check.builds(["app"])
+    commands.extend(cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {"app"}, {"crates/probe"}))
     assert ["cargo", "build", "--locked", "--workspace", "--all-targets"] in commands
-    assert ["cargo", "test", "--locked", "--workspace"] in commands
+    assert ["cargo", "test", "--locked", "-p", "probe"] in commands
     assert ["cargo", "test", "--locked", "-p", "probe", "--all-targets", "--features", "cli"] in commands

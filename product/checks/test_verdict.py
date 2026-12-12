@@ -1,0 +1,150 @@
+"""Exercise each reporting contract with real child processes."""
+import subprocess
+import sys
+
+import pytest
+
+from product.checks.verdict import run
+
+
+def emit(stdout="", stderr="", exit_code=0):
+    return [sys.executable, "-c", "import sys; print(sys.argv[1]); print(sys.argv[2], file=sys.stderr); "
+            "sys.exit(int(sys.argv[3]))", stdout, stderr, str(exit_code)]
+
+
+@pytest.mark.parametrize("kind", ["cargo", "node", "pytest", "external"])
+def test_command_must_run_and_report(tmp_path, kind):
+    with pytest.raises(ValueError):
+        run([str(tmp_path / "missing")], tmp_path, kind)
+    with pytest.raises(ValueError):
+        run(emit(), tmp_path, kind, empty_ok=True)
+
+
+SUCCESS = '{"passed":2,"failed":0,"skipped":0}'
+UNITTEST = "Ran 2 tests in 0.01s\n\nOK"
+
+
+@pytest.mark.parametrize("command", [
+    emit(SUCCESS, exit_code=1),
+    emit("", SUCCESS),
+    emit(UNITTEST),
+    emit("", "OK"),
+    emit("", "Ran 0 tests in 0.01s\nOK"),
+    emit("", "Ran 2 test in 0.01s\nOK"),
+    emit("", ".s\n" + UNITTEST),
+    emit("", "...\n" + UNITTEST),
+    emit("", "test_one (Example.test_one) ... FAIL\n" + UNITTEST),
+    emit("", UNITTEST + " (skipped=1)"),
+    emit("", UNITTEST + "\ntrailing output"),
+    emit("", "FAILED (errors=1)\n" + UNITTEST),
+    emit(SUCCESS, UNITTEST),
+    emit(SUCCESS, "Ran 1 test in 0.01s\nFAILED"),
+    emit(SUCCESS, '{"passed":2,"failed":1,"skipped":0}'),
+    emit(SUCCESS + "\n" + SUCCESS),
+    emit(SUCCESS + "\ntrailing output"),
+    emit('{"passed":2,"failed":1,"failed":0,"skipped":0}'),
+    emit('{"passed":0,"failed":0,"skipped":0}'),
+    emit('{"passed":2,"failed":0,"skipped":1}'),
+    emit('{"passed":2,"failed":1,"skipped":0}'),
+    emit('{"passed":2,"failed":0,"skipped":0,"cancelled":1}'),
+    emit('{"passed":2,"failed":false,"skipped":0}'),
+    emit('{"passed":true,"failed":0,"skipped":0}'),
+    emit('{"passed":2.0,"failed":0,"skipped":0}'),
+    emit('{"passed":2,"failed":0}'),
+    emit('{"passed":2,'),
+])
+def test_reject_bad_external_result(tmp_path, command):
+    with pytest.raises(ValueError):
+        run(command, tmp_path, "external", empty_ok=True)
+
+
+def test_external(tmp_path):
+    run(emit("diagnostic\n" + SUCCESS), tmp_path, "external")
+    command = [sys.executable, "-m", "unittest"]
+    source = tmp_path / "test_example.py"
+    source.write_text("import unittest\nclass Example(unittest.TestCase):\n    def test_pass(self): pass\n")
+    run(command, tmp_path, "external")
+    run([*command, "-q"], tmp_path, "external")
+    run([*command, "-v"], tmp_path, "external")
+    with source.open("a") as file:
+        file.write("    @unittest.skip('not run')\n    def test_skip(self): pass\n")
+    with pytest.raises(ValueError):
+        run(command, tmp_path, "external")
+
+
+def test_pytest(tmp_path):
+    source = tmp_path / "test_example.py"
+    source.write_text("def test_one(): pass\ndef test_two(): pass\n")
+    command = [sys.executable, "-m", "pytest", "-q"]
+    run(command, tmp_path, "pytest")
+    with pytest.raises(ValueError):
+        run([*command, "-k", "one"], tmp_path, "pytest")
+    with source.open("a") as file:
+        file.write("import pytest\n@pytest.mark.skip\ndef test_skip(): pass\n")
+    with pytest.raises(ValueError):
+        run(command, tmp_path, "pytest")
+
+
+@pytest.mark.parametrize("kind", ["node", "pytest"])
+def test_terminal_marker_is_unique_and_on_stdout(tmp_path, kind):
+    marker = f"SWBPIPE {kind} 1"
+    for command in (emit("", marker), emit(marker, marker), emit(marker + "\n" + marker), emit(marker + "\nmore")):
+        with pytest.raises(ValueError):
+            run(command, tmp_path, kind)
+
+
+def test_cargo(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="example"\nversion="0.1.0"\nedition="2024"\n')
+    source = tmp_path / "src/lib.rs"
+    source.touch()
+    subprocess.run(["cargo", "generate-lockfile"], cwd=tmp_path, check=True)
+    command = ["cargo", "test", "--locked", "-p", "example"]
+    run(command, tmp_path, "cargo", empty_ok=True)
+    with pytest.raises(ValueError):
+        run(command, tmp_path, "cargo")
+    passed = "#[test] fn pass() {}\n"
+    source.write_text("//! ```\n//! assert_eq!(1, 1);\n//! ```\n" + passed)
+    run(command, tmp_path, "cargo")
+    with pytest.raises(ValueError):
+        run([*command, "--", "not_a_test"], tmp_path, "cargo", empty_ok=True)
+    for extra in ("#[test] #[ignore] fn ignored() {}", "#[test] fn fail() { panic!() }",
+                  "#[test] fn exit() { std::process::exit(0) }"):
+        source.write_text(passed + extra)
+        with pytest.raises(ValueError):
+            run(command, tmp_path, "cargo", empty_ok=True)
+
+
+def test_cargo_reports_each_harness_on_stdout(tmp_path):
+    suite = ("running 1 test\ntest name ... ok\n"
+             "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s")
+    for command in (emit(suite, suite), emit(suite, "Running unittests lib.rs\nDoc-tests example"),
+                    emit(suite + "\nrunning 1 test"), emit(suite.replace("1 passed", "2 passed"))):
+        with pytest.raises(ValueError):
+            run(command, tmp_path, "cargo")
+
+
+def test_node(tmp_path):
+    stage = tmp_path / "clean workspace"
+    member = stage / "window" / "example"
+    member.mkdir(parents=True)
+    (stage / "package.json").write_text('{"private":true,"workspaces":["window/*"]}')
+    (member / "package.json").write_text(
+        '{"name":"example","type":"module","scripts":{"test":"node --no-experimental-strip-types --test"}}')
+    (member / "probe.test.ts").write_text('throw Error("uncompiled source executed")')
+    command = ["npm", "test", "--workspace", "window/example"]
+    run(command, stage, "node", empty_ok=True)
+    with pytest.raises(ValueError):
+        run(command, stage, "node")
+    dist = member / "dist"
+    dist.mkdir()
+    (dist / "example.test.js").write_text(
+        'import test, {describe} from "node:test"; describe("suite", () => { test("pass", () => {}); });')
+    run(command, stage, "node")
+    for extra in ('test.skip("skip", () => {});', 'test.todo("pending");',
+                  'describe.skip("suite", () => {});', 'test("fail", () => { throw Error(); });',
+                  'test("cancel", {signal: AbortSignal.abort()}, () => {});',
+                  'test("exit", () => process.exit(0));'):
+        (dist / "probe.test.js").write_text('import test, {describe} from "node:test";' + extra)
+        with pytest.raises(ValueError):
+            run(command, stage, "node")

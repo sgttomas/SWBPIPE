@@ -1,0 +1,78 @@
+"""Run the selected external readers in a full checkout, including on the document route."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import venv
+
+from . import generation, selection, verdict, workspace
+
+
+def arguments(parser: argparse.ArgumentParser):
+    parser.add_argument("--event", default="local")
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="HEAD")
+
+
+def plan(root: Path, args, native, window) -> selection.Plan:
+    graph = {unit: native.get(unit, set()) | window.get(unit, set()) for unit in native.keys() | window.keys()}
+    base, paths = selection.candidate(root, args.event, args.base, args.head)
+    checks, tracked = selection.inventory(root, base, paths)
+    selected = selection.select(graph, checks, tracked, paths)
+    selection.report(selected, checks)
+    return selected
+
+
+def interpreter(root: Path, requirements: str, directory: Path) -> str:
+    """Install only a selected reader's dependencies, outside the checkout."""
+    venv.EnvBuilder(with_pip=True).create(directory)
+    python = directory / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    subprocess.run([str(python), "-m", "pip", "install", "-r", requirements], cwd=root, check=True)
+    return str(python)
+
+
+def external(root: Path, selected: selection.Plan) -> None:
+    if selected.regressions:
+        verdict.run([sys.executable, "tools/ci/repository_checks.py", "--regressions"], root, "pytest")
+    with tempfile.TemporaryDirectory() as temp:
+        environments = {}
+        for check in selected.checks:
+            print(f"Checking {check.id} from {check.declaration}", flush=True)
+            argv = list(check.argv)
+            if requirements := check.requirements:
+                if requirements not in environments:
+                    directory = Path(temp) / str(len(environments))
+                    environments[requirements] = interpreter(root, requirements, directory)
+                argv[0] = environments[requirements]
+            if check.output:
+                generation.compare(root, tuple(argv), check.output)
+                print(f"Matched {check.output}", flush=True)
+            else:
+                verdict.run(argv, root, "external")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    arguments(parser)
+    parser.add_argument("--external", action="store_true", required=True)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[2]
+    product = root / "product"
+    with tempfile.TemporaryDirectory() as scratch:
+        stage = Path(scratch) / "product"
+        workspace.stage_window(product, stage)
+        workspace.install_window(stage)
+        native = workspace.native_graph(product)
+        window = workspace.window_graph(stage)
+        selected = plan(root, args, native, window)
+    external(root, selected)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

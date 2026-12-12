@@ -1,0 +1,208 @@
+"""Find affected build units and the other checks that read a change."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+import glob
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+
+DECLARATION = "swbpipe-checks.json"
+# CLM-003's future checks are visible until their first real declaration.
+# This inventory is for reporting only. Selection uses actual inputs.
+KINDS = {
+    "boundary-scans": "protected content, private data, evaluation, public text and credential scans",
+    "numerical-comparison": "CON-01 and CON-02 through the rebuilt solver and numerical readers",
+    "presentation": "presentation versus result reader",
+    "pdf": "independent PDF reading",
+    "reopen": "solve from reopened inputs",
+    "installed-solve": "packaging and notices",
+    "condition-preview": "condition preview and refusal replay",
+    "combinations": "combination and envelope expected values",
+    "rack-performance": "rack solve time and memory",
+    "real-window": "real-window steps",
+    "reference-baseline": "frozen reference data and comparison tests",
+    "reference-census": "inventory versus the accepted classification",
+    "reference-values": "expected-value reproduction",
+    "reference-models": "translated reference models",
+    "model-types": "generated window model types",
+    "tool-schemas": "generated tool schemas",
+    "capability-client": "generated application client",
+    "rack": "generated rack",
+    "examples": "example opening and MBF and PCF imports",
+    "extensions": "extension examples",
+}
+
+
+@lru_cache(maxsize=1024)
+def patterns(inputs: tuple[str, ...]):
+    return tuple(re.compile(glob.translate(pattern, recursive=True, include_hidden=True, seps="/"))
+                 for pattern in inputs)
+
+
+@dataclass(frozen=True)
+class Check:
+    id: str
+    declaration: str
+    argv: tuple[str, ...]
+    inputs: tuple[str, ...]
+    output: str | None = None
+    requirements: str | None = None
+
+    def matches(self, path: str) -> bool:
+        return (path in (self.declaration, self.requirements)
+                or bool(self.output and path.startswith(self.output + "/"))
+                or any(pattern.fullmatch(path) for pattern in patterns(self.inputs)))
+
+
+@dataclass(frozen=True)
+class Plan:
+    units: set[str]
+    checks: tuple[Check, ...]
+    regressions: bool
+    fallback: tuple[str, ...]
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=root).decode("utf-8")
+
+
+def candidate(root: Path, event: str, base: str, head: str) -> tuple[str | None, set[str] | None]:
+    """Use the entire merge-base diff, with a rename represented on both sides."""
+    actual = git(root, "rev-parse", "HEAD").strip()
+    if git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip() != actual:
+        raise ValueError("The requested head is not checked out")
+    if event not in {"pull_request", "merge_group"}:
+        return None, None  # Full verification on main, nightly and manual runs.
+    if not base:
+        raise ValueError("No candidate base")
+    previous = git(root, "merge-base", base, actual).strip()
+    names = git(root, "diff", "--name-only", "--no-renames", "-z", previous, actual, "--")
+    return previous, set(names.split("\0")) - {""}
+
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate declaration key")
+    return result
+
+
+def path_field(value, *, pattern=False):
+    if (not isinstance(value, str) or not value or value in (".", "..")
+            or PurePosixPath(value).is_absolute() or "\\" in value or ".." in value.split("/")
+            or str(PurePosixPath(value)) != value or ":" in value
+            or (not pattern and glob.has_magic(value))):
+        raise ValueError(f"Invalid repository path {value!r}")
+    return value
+
+
+def parse(path: str, text: str) -> list[Check]:
+    data = json.loads(text, object_pairs_hook=unique)
+    if not isinstance(data, dict) or data.keys() != {"checks"} or not isinstance(data["checks"], list) or not data["checks"]:
+        raise ValueError(f"{path}: expected a nonempty checks list")
+    checks = []
+    for entry in data["checks"]:
+        if (not isinstance(entry, dict) or not {"id", "argv", "inputs"} <= entry.keys()
+                or entry.keys() - {"id", "argv", "inputs", "output", "requirements"}):
+            raise ValueError(f"{path}: malformed check declaration")
+        name, argv, inputs = entry["id"], entry["argv"], entry["inputs"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", name):
+            raise ValueError(f"{path}: invalid check id")
+        if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) and arg for arg in argv):
+            raise ValueError(f"{path}: {name} needs a command argument list")
+        if not isinstance(inputs, list) or not inputs:
+            raise ValueError(f"{path}: {name} has no inputs")
+        output = path_field(entry["output"]) if "output" in entry else None
+        requirements = path_field(entry["requirements"]) if "requirements" in entry else None
+        if (argv.count("{output}") != int(output is not None)
+                or (output and not output.startswith("product/"))
+                or (requirements and (argv[0] != "python3" or not requirements.startswith("product/")))):
+            raise ValueError(f"{path}: {name} has invalid output or requirements")
+        checks.append(Check(name, path, tuple(argv), tuple(path_field(p, pattern=True) for p in inputs),
+                            output, requirements))
+    return checks
+
+
+def inventory(root: Path, base: str | None, changed: set[str] | None) -> tuple[list[Check], set[str]]:
+    tracked = set(git(root, "ls-files", "-z", "--", "product").split("\0")) - {""}
+    checks = []
+    for path in sorted(tracked):
+        if path.endswith("/" + DECLARATION):
+            if (root / path).is_symlink():
+                raise ValueError(f"Linked declaration: {path}")
+            checks.extend(parse(path, (root / path).read_text(encoding="utf-8")))
+    if len({check.id for check in checks}) != len(checks):
+        raise ValueError("Duplicate check id")
+    outputs = [c.output for c in checks if c.output]
+    for path in outputs:
+        if any(path != other and path.startswith(other + "/") for other in outputs) or outputs.count(path) > 1:
+            raise ValueError(f"Overlapping generated directories at {path}")
+    previous = set()
+    if base:
+        for path in changed or ():
+            if path.startswith("product/") and path.endswith("/" + DECLARATION):
+                source = f"{base}:{path}"
+                if git(root, "ls-tree", "--name-only", base, "--", ":(literal)" + path):
+                    previous.update(c.output for c in parse(path, git(root, "show", source)) if c.output)
+    for path in tracked:
+        if "/generated/" in path or any(path.startswith(p + "/") for p in previous):
+            if not any(path.startswith(p + "/") for p in outputs):
+                raise ValueError(f"No generator for {path}")
+    return checks, tracked
+
+
+def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
+    """Close over direct readers, including the app's two build surfaces."""
+    affected = set(changed)
+    while additions := {unit for unit, deps in graph.items() if deps & affected} - affected:
+        affected.update(additions)
+    return affected
+
+
+def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None) -> Plan:
+    # Unit paths in both build graphs are relative to product/.
+    def owner(path):
+        return next((unit for unit in graph if path.startswith(f"product/{unit}/")), None)
+
+    if paths is None:
+        return Plan(set(graph), tuple(checks), True, ())
+    touched = set()
+    regressions = False
+    unknown = set()
+    for path in paths:
+        unit = owner(path)
+        if path.endswith("/" + DECLARATION) and path not in tracked:
+            unknown.add(path)  # Include surviving readers when a declaration moves or disappears.
+        elif unit:
+            touched.add(unit)
+        elif path.startswith((".github/", "tools/ci/", "tools/software_workflow/", "tools/deliverables/",
+                              "tools/validation/", "product/checks/")) or path == "software-workflow.json":
+            regressions = True
+        elif path.startswith("execution/") or (path.endswith(".md") and ("/" not in path or path.startswith("docs/"))):
+            continue  # Still eligible for explicitly declared readers below.
+        elif not any(c.matches(path) for c in checks):
+            unknown.add(path)
+    if unknown:
+        return Plan(set(graph), tuple(checks), True, tuple(sorted(unknown)))
+
+    affected = dependents(graph, touched)
+    # A declaration colocated with a supplier, or an output consumed
+    # there, is not evidence that the check reads the supplier's code.
+    suppliers = {path for path in tracked if owner(path) in affected} if affected else set()
+    selected = tuple(c for c in checks if any(c.matches(path) for path in paths)
+                     or any(p.fullmatch(path) for p in patterns(c.inputs) for path in suppliers))
+    return Plan(affected, selected, regressions, ())
+
+
+def report(plan: Plan, checks: list[Check]) -> None:
+    if plan.fallback:
+        print("Unclassified paths, running all tests:", *plan.fallback)
+    print("Test units:", *sorted(plan.units))
+    print("External checks:", *(c.id for c in plan.checks))
+    print("Repository regressions:", plan.regressions)
+    for key, kind in KINDS.items():
+        if not any(c.id == key or c.id.startswith(key + ".") for c in checks):
+            print(f"No check yet for {kind} ({key})")
