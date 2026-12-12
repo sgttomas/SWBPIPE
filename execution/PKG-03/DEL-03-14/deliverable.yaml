@@ -83,12 +83,14 @@ needs:
       compare each package of the set fixed at the base through it.
   - from: DEL-02-01
     condition: >-
-      Every request DEL-02-01 captured, translated into the rebuilt format by
-      its translator, with its list of the captured requests that publish no
-      result, among them those refused (DEL-02-01: AC-001, AC-005, AC-008,
-      AC-009). They are part of this piece's carried cases (ontology), the
-      population on which AC-004 and VER-004 compare the check run alone with
-      the solve and AC-008 and VER-007 compare the head with the base.
+      Every representable request DEL-02-01 captured, translated into the
+      rebuilt format by its translator, with the list of requests that
+      publish no result, including refusals. For nonfinite refusal controls
+      use the lossless replay artifacts with original modes and outcomes
+      (DEL-02-01: AC-001, AC-003, AC-005, AC-008, AC-009, AC-019).
+      AC-004 and VER-004 compare the check run alone with the solve and
+      AC-008 and VER-007 compare the head with the base on the carried cases
+      and the typed controls, accounting for any refusal at construction.
   - from: DEL-02-02
     condition: >-
       The carried reference packages' and benchmarks' models, translated from

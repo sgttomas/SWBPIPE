@@ -1,0 +1,171 @@
+"""Coverage checks independent of the capture build or Git history."""
+from collections import defaultdict
+from copy import deepcopy
+import json
+import unittest
+
+from product.reference.archive import BOUND, DATA, identity, inventory, lines, recorded_cases
+from product.reference.capture.population import case_ids
+from product.reference.capture.replay import SOLVED
+from product.reference.raw.links import check_links
+from product.reference.raw.sources import verify_sources
+from product.reference.translator import models, typed_only
+
+
+def check_entries(items, delta):
+    for key, change in delta.items():
+        if not change or items[key]["origin"] not in BOUND:
+            raise ValueError(f"invalid difference {key}")
+    for key, item in items.items():
+        if item.get("typed") == SOLVED and item["origin"] in BOUND:
+            if delta.get(key, {}).get("outcome") != [item["outcome"], SOLVED]:
+                raise ValueError(f"lost typed publication {key}")
+    # J7's two pressure-source publications (j7_rf_census.rs, PUBLISHED).
+    published = {"invented:j7-census:RF-SKEW-T-PIN-OFF-345-r1e-08",
+                 "invented:j7-census:RF-SKEW-T-PIN-OFF-345-r1e-12"}
+    observed = {items[k]["request"]["model"]["project"]["id"] for k, change in delta.items()
+                if "rows" in change and "values" in change and items[k].get("group") == "G1"}
+    if not published <= observed:
+        raise ValueError(f"missing J7 differences: {published - observed}")
+
+
+def check_item(item, calls):
+    key = item["id"]
+    if identity(item["request"]) != key or not calls:
+        raise ValueError(f"unmatched input {key}")
+    names = {p for c in calls for p in c["packages"]}
+    if not names or sorted(names) != item["packages"]:
+        raise ValueError(f"wrong source packages for {key}")
+    origin, outcome = item["origin"], item["outcome"]
+    if origin not in BOUND | {"G4", "none"} or (
+            ("pressure_contract" in item["request"]["model"]) == (origin == "none")):
+        raise ValueError(f"wrong pressure declaration {key}")
+    if outcome == SOLVED:
+        if origin != item.get("group"):
+            raise ValueError(f"wrong group {key}")
+        reason = {"none": "no pressure declaration", "G4": "from undeclared model"}.get(origin)
+    else:
+        if "group" in item:
+            raise ValueError(f"refusal grouped {key}")
+        if outcome == "unrepresentable":
+            reason = "typed only"
+        elif item["dense"] == SOLVED:
+            reason = "dense only"
+        elif outcome == "refused":
+            reason = "runner refusal"
+        else:
+            reason = "undeclared control" if origin == "none" else "declared control"
+    if item.get("reason") != reason:
+        raise ValueError(f"missing or wrong reason {key}")
+    if reason == "typed only":
+        tag = typed_only.validate(item, calls)
+        observed = {mode: {k: v for k, v in outcome.items() if k != "diagnostics"}
+                    for mode, outcome in item["replay"].items()}
+        if not tag or observed != {c["mode"]: c["outcome"] for c in calls}:
+            raise ValueError(f"altered typed replay {key}")
+        return tag
+
+
+def check_case(record, remaining):
+    key = record["request"]
+    if (key, record["case"]) not in remaining:
+        raise ValueError(f"unexpected or duplicate case {key}")
+    item = remaining.pop((key, record["case"]))
+    if (record["packages"] != item["packages"] or record["group"] != item["group"]
+            or record["solved"] is not True or not record["path"] or not record["values"]
+            or not record["rcond"] >= 0):
+        raise ValueError(f"incomplete case {key}")
+
+
+class Baseline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.items = {}
+        for item in inventory():
+            if item["id"] in cls.items:
+                raise ValueError(f"duplicate request {item['id']}")
+            cls.items[item["id"]] = item
+        cls.calls = defaultdict(list)
+        for call in lines(DATA / "calls.jsonl.gz"):
+            cls.calls[call["request"]].append(call)
+
+    def test_attempts_and_frozen_sources(self):
+        self.assertEqual(self.calls.keys() - {None}, self.items.keys())
+        inputs = {i: v["request"] for i, v in self.items.items()}
+        for row in lines(DATA / "inputs.jsonl.gz"):
+            self.assertEqual(identity(row["input"]), row["id"])
+            self.assertNotIn(row["id"], inputs)
+            inputs[row["id"]] = row["input"]
+        used = set(self.items)
+        attempts = []
+        for key, calls in self.calls.items():
+            for call in calls:
+                used.add(call["input"])
+                self.assertTrue(call["site"] and call["mode"])
+                if key is None:
+                    self.assertTrue(call["outcome"]["error"])
+                attempts.append(dict(call, request=inputs.get(key), input=inputs[call["input"]]))
+        self.assertEqual(used, inputs.keys())
+        frozen, = lines(DATA / "sources.jsonl.gz")
+        verify_sources(attempts, frozen)
+
+    def test_exhaustive_partition(self):
+        tags, remaining = [], {}
+        for key, item in self.items.items():
+            tag = check_item(item, self.calls[key])
+            if tag:
+                tags.append(tag)
+            if item.get("group") in BOUND:
+                cases = case_ids(item["request"])
+                self.assertTrue(cases and len(cases) == len(set(cases)), key)
+                for case in cases:
+                    remaining[key, case] = item
+        typed_only.check_population(tags)
+        self.assertTrue(remaining)
+        for case in recorded_cases():
+            check_case(case, remaining)
+        self.assertFalse(remaining, list(remaining)[:3])
+        models.check(self.items.values(), models.generated(self.items.values()))
+
+    def test_original_refusals_have_no_typed_request(self):
+        links = json.loads((DATA / "refusal-links.json").read_bytes())
+        check_links(links)
+        a, b, *_ = links
+        reduced = links.copy()
+        del reduced[a]
+        swapped = dict(links)
+        swapped[a], swapped[b] = swapped[b], swapped[a]
+        for wrong in (reduced, swapped):
+            with self.assertRaisesRegex(ValueError, "mispaired"):
+                check_links(wrong)
+
+    def test_two_entries(self):
+        differences = json.loads((DATA / "entries.json").read_bytes())
+        check_entries(self.items, differences)
+        for key in differences:
+            reduced = differences.copy()
+            del reduced[key]
+            with self.assertRaises(ValueError):
+                check_entries(self.items, reduced)
+
+    def test_missing_reason_changed_outcome_extra_case_and_caller(self):
+        item = next(row for row in self.items.values() if row.get("reason") == "runner refusal")
+        key = item["id"]
+        for broken in (dict(item, reason=None), dict(item, outcome=SOLVED)):
+            with self.assertRaises(ValueError):
+                check_item(broken, self.calls[key])
+        with self.assertRaises(ValueError):
+            check_item(item, [])
+        with self.assertRaises(ValueError):
+            check_case({"request": key, "case": "invented"}, {})
+
+    def test_wrong_typed_mode_solve_and_refusal(self):
+        for key, item in self.items.items():
+            if item.get("reason") != "typed only":
+                continue
+            for field, value in (("mode", "unknown"), ("entry", "value"),
+                                 ("outcome", {"mechanics": SOLVED, "blocking": []})):
+                calls = deepcopy(self.calls[key])
+                calls[0][field] = value
+                with self.assertRaises(ValueError):
+                    check_item(item, calls)

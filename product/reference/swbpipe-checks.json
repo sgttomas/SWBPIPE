@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "id": "reference-baseline",
+      "argv": [
+        "python3",
+        "product/reference/check.py"
+      ],
+      "inputs": [
+        "product/reference/**"
+      ]
+    },
+    {
+      "id": "reference-census",
+      "argv": [
+        "python3",
+        "-m",
+        "product.reference.capture.counts"
+      ],
+      "inputs": [
+        "product/reference/archive.py",
+        "product/reference/capture/counts.py",
+        "product/reference/baseline/**",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "execution/_Decomposition/DECOMPOSITION.md"
+      ]
+    }
+  ]
+}

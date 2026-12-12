@@ -18,8 +18,11 @@ needs:
       binary, which calls the typed entry (REQ-004, AC-006); each bound
       request is also solved there through the typed entry its tests may use,
       to list where the two entries differ (REQ-013, AC-016); each bound
-      request's translation is solved there (AC-009); and the capture can be
-      repeated there at any time (REQ-011). From the first move of a kept
+      request's translation is solved there (AC-009); each nonfinite refusal
+      control is read back bit for bit and replayed through the original
+      typed entry in each original mode to reproduce its refusal and
+      diagnostics without publication (AC-003, AC-019); and the capture can
+      be repeated there at any time (REQ-011). From the first move of a kept
       part the earlier version runs only at that commit (decomposition
       section 19, OI-10).
   - from: doc:docs/PRD.md#CON-01
