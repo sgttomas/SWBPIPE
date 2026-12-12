@@ -8,7 +8,7 @@ DEL-01-06,PKG-01,M,Low,None,
 DEL-02-01,PKG-02,L,Medium,Keep as one; examined by its own check,"Capture with its request serializer, recording run, translator and comparison; resized from M after the audit (DL-43)."
 DEL-02-02,PKG-02,L,Medium,Keep as one; examined by its own check,"Many packages, one kind of work; each is moved and its model translated."
 DEL-02-03,PKG-02,L,Medium,Keep as one; examined by its own check,"Several independent generators for support laws, directions, axes and sizing. They share the support models and are checked against their stated physical effects."
-DEL-02-04,PKG-02,L,Medium,Keep as one; examined by its own check,Several independent reference sets share generators and checks. Stage the values before their consumers and examine the complete set together.
+DEL-02-04,PKG-02,L,Medium,Keep as one; examined by its own check,Each reference set has its own generator. One verification method covers all sets from loads through combinations. Stage them before use and check them all for completion.
 DEL-02-05,PKG-02,S,Low,None,
 DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
 DEL-03-02,PKG-03,L,Medium,Keep as one; examined by its own check,One test driver measures the machinery across the solver before removal. DEL-03-11 isolates D-4 so its deletion is a separate checked step here before (a) and (b).

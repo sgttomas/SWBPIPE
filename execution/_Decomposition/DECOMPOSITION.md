@@ -1444,20 +1444,21 @@ D-2, and bring any change to the owner first with its cause.
 **Operating-condition preview.** DEL-10-09 keeps the browser answers at
 `a47e75ffc9` as fixed controls. Compare the native preview on the same
 inputs, translating records where needed without changing their meaning.
-Recheck at DEL-03-13 (condition uses on the exact route, REQ-012), DEL-03-02
+Recheck whenever a change can affect the preview, including DEL-03-13
+(condition uses on the exact route, REQ-012), DEL-03-02
 (step (b), the old number gate, CON-09) and DEL-03-03 (temperature range,
-per-case pressure and contents, REQ-012 and CON-09). Each piece names
-each changed answer with its input, old and new answer and the requirement
-that changes it. An unexplained difference fails.
+per-case pressure and contents, REQ-012 and CON-09). For every change
+of answer, name the input, both answers and the requirement that changes
+it. An unexplained difference fails.
 Check the preview against the solve's current condition resolution, including
 generated loads, exposure and refusals. Unaffected answers must still match
 the captures. Resolution alone does not show that a case solves.
 
 **Independent values in phase 3 (DEL-02-04).** Land each set with its own
-reproducible check before the mechanics it tests (DL-14). First the 1e80
-cancellation companion before DEL-03-02 step (b), then the point load inside
-a span, including a shear-deformable member, before DEL-03-12 lifts that
-refusal. Supply all remaining sets in phase 3 before their respective
+generator and reproducible check before the mechanics it tests (DL-14).
+First the 1e80 cancellation companion before DEL-03-02 step (b), then the
+point load inside a span, including a shear-deformable member, before
+DEL-03-12 lifts that refusal. Supply all remaining sets in phase 3 before their respective
 consumers, including the separate large-factor combination for DEL-04-01.
 DEL-02-04 is complete only when all sets pass.
 
