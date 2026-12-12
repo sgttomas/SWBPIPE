@@ -45,7 +45,7 @@ several trust boundaries, so a shorter form would hide what matters.
 | MOD-06 | Stress recovery | Gives every stress part from the forces and the sections, at the ends and greatest along each member. | How stresses are recovered | PKG-03 | MOD-01, MOD-02, MOD-03, MOD-05 | native | yes | P-15; P-01c (written again) | accepted |
 | MOD-07 | Case solving | Plans and solves a case: the pressure route, support behaviour per case, a case on another's lifted rests, the snubber's two steps, outcomes, support states, results in each set of axes. | How a case is set up and solved | PKG-03 | MOD-01 to MOD-06 | native | yes | P-06 to P-09, P-11, X-04; P-12 (the checks that refuse a solve) | accepted |
 | MOD-08 | Combinations and proposed cases | Forms combinations and envelopes by REQ-018's rules, and proposes cases and combinations from the conditions and loads entered. | How combined values are formed, and what is proposed | PKG-04 | MOD-01, MOD-02, MOD-03, MOD-04, MOD-05 | native | yes | P-13, P-14c | accepted |
-| MOD-09 | Operations and history | The one list of operations that change a model, applied whole or not at all, with who made each change, for which request, from what source, and undo. | How a change is checked, applied and undone | PKG-05 | MOD-01, MOD-02, MOD-03, MOD-07 | native | yes | P-22, P-25b, P-25c | accepted |
+| MOD-09 | Operations and history | The one list of operations that change a model or an open pack, applied whole or not at all, with who made each change, for which request, from what source, and undo. | How a change is checked, applied and undone | PKG-05 | MOD-01, MOD-02, MOD-03, MOD-07 | native | yes | P-22, P-25b, P-25c | accepted |
 | MOD-10 | Model audit | Finds what is missing and what looks wrong, graded, reading the solver's own admission check; totals weight and centre of gravity. | What is checked before a solve | PKG-05 | MOD-01, MOD-02, MOD-05, MOD-07 | native | yes | P-12 | accepted |
 | MOD-11 | Libraries | Reads and checks the person's library files, including hanger hardware, and applies their values with their source. | The library file format | PKG-06 | MOD-01, MOD-02, MOD-09 | native | no | P-34a, P-34c | accepted |
 | MOD-12 | Rules | Evaluates the person's rule packs on results and model data, reading nothing else and changing nothing. | The rule language and the pack format | PKG-08 | MOD-01, MOD-02, MOD-04 | native | yes | P-31 | accepted |
@@ -66,7 +66,8 @@ several trust boundaries, so a shorter form would hide what matters.
 ### Locations
 
 The rebuilt product lives under `product/`, beside the earlier version's code
-(PRD, CON-07). Each part is one build unit at one root: a native part under
+(PRD, CON-07). Each part is one build unit at one root, except while the departures below
+are live: a native part under
 `product/crates/`, the application core at `product/app/`, a part of the window
 under `product/window/`. A part's tests live with the part. DEL-01-01 makes
 a build unit at its location for each part with a location under `product/`
@@ -107,24 +108,33 @@ its build unit, which marks it built.
 - Until DEL-03-09 removes departure D-8, the solver kernel (MOD-03) and the load
   records (MOD-05) are one build unit. DEL-03-01, which moves them, settles
   which of the two roots holds it meanwhile, and states which part each
-  source file of the unit belongs to.
+  source file of the unit belongs to. The part whose root does not hold it
+  keeps the empty unit DEL-01-01 made, planned, until DEL-03-09.
 - Until DEL-03-07 removes departure D-5, the self-weight plan is a build unit
-  of its own in the loads part (MOD-05), as DEL-03-01 moves it.
+  of its own in the loads part (MOD-05), as DEL-03-01 moves it, at a root
+  under `product/crates/` outside every other unit's, which DEL-03-01 records;
+  DEL-03-07 brings the plan into the loads part's unit.
 - The window's types and the tool schemas are generated from the model records
   (IF-02). The generator is kept with the model records. Each generated file
   is kept in the part that uses it, in a folder named `generated/`, so that no
   part reads another part's files against the order. They are never written by
   hand.
+- The application core's unit also publishes, at its root, a TypeScript client
+  of IF-22 and IF-29 generated from the one capability list. A part of the
+  window declares its dependency on the application core (MOD-19) by depending
+  on that client.
 
 Outside the product, and belonging to no part:
 
 | Location | What it holds |
 | --- | --- |
-| `product/reference/` | The reference packages and benchmark models, the earlier version's recorded results, the new expected values and the committed rack (the pieces of work of PKG-02). |
+| `product/reference/` | The reference packages and benchmark models, the earlier version's recorded results, the new expected values and the committed rack (the pieces of work of PKG-02), and the list of misses the owner has let stand (DEL-02-01, section 15). |
 | `product/reference/translator/` | The translator that turns each captured request into a model in the rebuilt format (DEL-02-01). A piece of work that changes the form of the model's records updates it. |
 | `product/runner/` | The command-line runner, the tool that runs the reference packages and the comparison with the earlier version's recorded results (DEL-03-01 moves it with the solver; account row P-19a). |
 | `product/checks/` | The checks of the working environment (the pieces of work of PKG-01). |
 | `product/checks/real-window/` | The real-window test runner and its scripted client (DEL-01-04). Each capability's step files are under `steps/` there, in a folder named for the piece of work that adds the capability and writes them (`steps/DEL-nn-nn/`), so that a change to a step file is traced to its piece. |
+| `product/checks/performance/` | The performance runner (account row P-56) and the measurement tools DEL-10-07 commits, which DEL-12-05 uses. |
+| `product/checks/interface-criteria/` | The interface criteria DEL-12-04 fixes before either scoring; the scorings themselves stay in the pull request. |
 | `product/docs/user-guide/` | The user guide (DEL-12-02). |
 | `product/docs/theory/` | The notes on the theory (DEL-12-03). |
 
@@ -138,27 +148,36 @@ solver unchanged (DEL-03-01) puts code in the part it comes from, not the part
 it belongs to. Each such departure is recorded, the build check honours it,
 and the piece of work named removes it. A departure that adds a dependency
 against the order is seen in the build graphs. One that only places code in
-the wrong part adds none (D-1, D-4, D-6 and D-7 at the move), so each
+the wrong part adds none (D-1, D-4, D-6, D-7, D-10 and D-11 at the move), so each
 departure names the paths it covers. The record of a path is made by the
 piece of work that places the code there, and is live from then: DEL-03-01
-at the move, DEL-05-02 for D-7's library apply when it moves the operations.
+at the move, DEL-05-01 for D-9's vocabulary test when it moves the validator, DEL-05-02 for D-7's library apply when it moves the operations.
 A departure that several pieces remove has one record for each of them,
 each closing with its piece (D-9). A test detached at a move is kept at its moved path, out of the build, until the piece named restores it, so its record names a path that exists. The order check (DEL-01-03)
 fails a record removed while a path it names still exists, and a live record
-whose paths are gone; and each removing piece of work shows its paths gone
-and its record removed together.
+any of whose paths is gone; a piece of work that takes out a path of a record
+another piece removes trims that record's paths in the same change; and each
+removing piece of work shows its paths gone and its record removed together.
+A departure that allows a dependency against the order (D-2, D-3, D-5) allows
+it from the whole build unit, which is all the build graphs see; D-8 allows
+calls into the load records only from the paths it names. DEL-01-03 checks
+the resolved build units for cycles even with departures in force. Show
+the graphs at the move and at each change of D-2, D-3, D-5 and D-8. A
+planted reverse edge that closes a cycle fails even between allowed parts.
 
 | | Departure | Removed by |
 | --- | --- | --- |
 | D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 |
-| D-2 | Result records (MOD-04) depend on combinations (MOD-08). | DEL-07-01 |
+| D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 |
 | D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 |
-| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-11 (the pressure-free route) |
-| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in the loads part, as it is at `a47e75ffc9`, and not into D-8's unit, which would then depend on case solving while case solving depends on it. | DEL-03-07 |
+| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. |
+| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in the loads part, as it is at `a47e75ffc9`, and not into D-8's unit, which would then depend on case solving while case solving depends on it. Only the plan unit may depend on case solving. Nothing on the solve path depends on that unit, even after D-8 closes. | DEL-03-07 |
 | D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 |
 | D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) |
-| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. DEL-03-01 states which part each source file of the unit belongs to, and the call check fails on a file assigned to neither. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07), and removes the statement of which part each file belongs to |
-| D-9 | Two tests run against the order, with three records: a test of the self-weight plan (MOD-05) uses operations (MOD-09), and since the plan moves at DEL-03-01, before the operations move, DEL-03-01 detaches it at the move; and the records' validator's vocabulary test, which comes with the validator from the operation engine into the records (MOD-02), uses library import (MOD-11) and the rules (MOD-12) to show they share one vocabulary, and DEL-05-01 detaches it at the move, its library half and its rules half each with a record of its own. | DEL-03-07 (the self-weight test, restored among the tests of the application core (MOD-19), which may depend on both the loads and the operations); DEL-06-03 (the vocabulary test's library half, among the libraries' tests); DEL-08-01 (its rules half, among the rules' tests) |
+| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. DEL-03-01 states which part each source file of the unit belongs to, and the call check fails on a file assigned to neither. The calls into the load records are allowed only from the paths the record names. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07), and removes the statement of which part each file belongs to |
+| D-9 | Two tests run against the order, with three records: a test of the self-weight plan (MOD-05) uses operations (MOD-09), and since the plan moves at DEL-03-01, before the operations move, DEL-03-01 detaches it at the move; and the records' validator's vocabulary test, which comes with the validator from the operation engine into the records (MOD-02), uses library import (MOD-11) and the rules (MOD-12) to show they share one vocabulary, and DEL-05-01 detaches it at the move, its library half and its rules half each with a record of its own. At `a47e75ffc9` the test is one function in three parts; DEL-05-01 splits it into two files at two paths, and its third part, the constraint vocabulary, whose records are left (DL-22), is not carried. Each half, restored, reads the validator's vocabularies through IF-02. | DEL-03-07 (the self-weight test, restored among the tests of the application core (MOD-19), which may depend on both the loads and the operations); DEL-06-03 (the vocabulary test's library half, among the libraries' tests); DEL-08-01 (its rules half, among the rules' tests) |
+| D-10 | The model checks that only warn or inform sit in case solving (MOD-07); they belong to the model audit (MOD-10). DEL-03-01 records them at the move. | DEL-05-05 |
+| D-11 | The load pushes (`certified_loads.rs`, account row X-01) sit in case solving (MOD-07); they belong to the loads (MOD-05). DEL-03-01 records them at the move. | DEL-03-12 |
 
 **One implementation.** The Python twin of the MBF engine, the Python import
 check and the browser copy of the core are left, so each responsibility has
@@ -195,27 +214,27 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | Entry | Part | Kind | What it gives | What must hold | Defined by | How it may change | Standing |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | IF-01 | MOD-01 | in-process | Quantities with units and conversions | Every quantity carries its unit | DEL-03-01 | free | accepted |
-| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including every field the requirements name | Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source and carries its origin, and a value the assistant entered carries the assistant's mark until the person changes or confirms it; an attribute kept from an imported file cannot be changed; the one validator of what a valid model is lives here, and every opening and every change calls it; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
+| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including the signed up axis (±X, ±Y or ±Z), bare-weight source and conversion basis, test conditions and every field the requirements name | One canonical form for the model, storage and hashing (section 15). Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source and carries its origin, and a value the assistant entered carries the assistant's mark until the person changes or confirms it; an attribute kept from an imported file cannot be changed; the one validator of what a valid model is lives here, and every opening and every change calls it; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
 | IF-03 | MOD-03 | in-process | Forming and solving the assembled system; support laws | Every change holds CON-01's test on every recorded value and support state, except an individual result a requirement changes, named with its case and requirement | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs | DEL-07-01 | free | accepted |
-| IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration | DEL-07-01 | free | accepted |
+| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
+| IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration. IF-04 and IF-05 supply solved data for common-station extrema, including both sides of a discontinuity, without another solve | DEL-07-01 | free | accepted |
 | IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | accepted |
-| IF-06 | MOD-07 | in-process | Solve a case: model and case in; results, outcome, support states out, in model and member or support axes. The admission check, run alone without solving: model in; the refusals a solve of it would make out, which the audit (MOD-10) reads | One of three outcomes per case; a failed case withholds nothing; the admission check run alone gives every refusal a solve makes before forming a stiffness and in its load generation function, and refuses nothing a solve admits; from DEL-03-14 on, it gives exactly the refusals a solve would give, each by code and by the case and item it names. A refusal is what a solve decides from the model and its cases before it solves, the dense memory guard included; an end met only while solving (a singular system, a support loop that does not settle) is an outcome, not a refusal; held to CON-01 | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-07 | MOD-08 | in-process | Form a combination or envelope; propose cases | REQ-018's rules, in the axes the values are reported in; nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
+| IF-06 | MOD-07 | in-process | Solve a case: model and case in; results, outcome, support states out, in model and member or support axes. The admission check, run alone without solving: model in; the refusals a solve of it would make out, which the audit (MOD-10) reads | One of three outcomes per case; a failed case withholds nothing; the admission check run alone gives every refusal a solve makes before forming a stiffness and in its load generation function, and refuses nothing a solve admits; from DEL-03-14 on, both give all independently knowable refusals, even at different stages of one case, each by code, case and item. Neither guesses consequences of missing inputs. A refusal is what a solve decides from the model and its cases before it solves, the dense memory guard included; an end met only while solving (a singular system, a support loop that does not settle) is an outcome, not a refusal; held to CON-01 | DEL-03-01 | free (held to CON-01) | accepted |
+| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018's rules, in the axes the values are reported in; declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
 | IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
-| IF-09 | MOD-09 | in-process; kept through crash recovery (DEL-06-02) | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together | DEL-05-03 | free | accepted |
+| IF-09 | MOD-09 | in-process; kept through crash recovery (DEL-06-02) | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together across model and open rule pack, with author, origin and pending marks | DEL-05-03 | free | accepted |
 | IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it: every check that refuses a solve is that admission check and stays in case solving; the checks that only warn or inform are the audit's, graded by REQ-093; the audit prevents no solve of its own (section 15) | DEL-05-05 | free | accepted |
-| IF-11 | MOD-11 | stored format | The library file, hanger hardware included | A file the person controls; values keep their source | DEL-06-03 | free; versioned from the first release | accepted |
-| IF-12 | MOD-12 | in-process | The rule language and its evaluation | Reads only results and the data the pack names; changes nothing; within or exceeding, never pass or fail | DEL-08-01 | free | accepted |
-| IF-13 | MOD-12 | stored format | The rule pack file | A file the person controls; used in any project | DEL-08-02 | free; versioned from the first release | accepted |
+| IF-11 | MOD-11 | stored format | The library file, hanger hardware included | A file the person controls; values keep their source and exact file version even for identical labels | DEL-06-03 | free; versioned from the first release | accepted |
+| IF-12 | MOD-12 | in-process | The rule language and its pure evaluation on an identified draft or saved version | Reads only results and the data the pack names; changes nothing; within or exceeding, never pass or fail | DEL-08-01 | free | accepted |
+| IF-13 | MOD-12 | stored format | The rule pack file | A file the person controls. Identify the actual content version even when labels coincide | DEL-08-02 | free; versioned from the first release | accepted |
 | IF-14 | MOD-13 | in-process | Hanger sizing request and schedule | SWBPIPE supplies no criterion | DEL-03-10 | free | accepted |
-| IF-15 | MOD-14 | stored format | The model file, then the project file (DEL-06-01 changes it to the project file) | Reopens to the same model and results; holds what REQ-080 says | DEL-06-04 | free; versioned from the first release | accepted |
+| IF-15 | MOD-14 | stored format | The model file, then the project file (DEL-06-01 changes it to the project file) | The model file reopens to the same model; the project file (DEL-06-01) reopens to the same model and results and holds what REQ-080 says, including exact sources and the comparison bindings of REQ-064 | DEL-06-04 | free; versioned from the first release | accepted |
 | IF-16 | MOD-15 | stored format | CAEPIPE 15.10 model batch file, written and read | Follows CAEPIPE 15.10; what cannot be carried is listed by name | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
-| IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
+| IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only. Bind comparisons to the exact solve and case, export and transformation where applicable. Ask on ambiguity and identify the choice | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
 | IF-18 | MOD-16 | stored format | PCF file, read | Reads what REQ-066 names: the geometry, ends' nominal sizes as labels, supports and ends, four values marked as from the file, every other attribute kept unchanged; what is not brought in is listed by name; no nominal size becomes a dimension and nothing is put in place of a missing value | DEL-09-04 | in step | accepted |
 | IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
-| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; a read-only view of the model for each revision; pages and arrays; solve progress and outcomes; the assistant's session and changes | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current | DEL-10-01 | free | accepted |
-| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts declared for the person only | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
+| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views, selection keys and details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
+| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
 | IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | accepted |
 | IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The pinned Engine revision (TBD, OI-07) | in step | exists |
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
@@ -248,60 +267,60 @@ code land in none.
 | DEL-01-04 | none (test runner) |
 | DEL-01-05 | none (checks) |
 | DEL-01-06 | none (removes the earlier version's code, which is outside the new structure) |
-| DEL-02-01 | none (reference data and the translator) |
+| DEL-02-01 | none (reference data, the translator, and the list of misses the owner has let stand) |
 | DEL-02-02 | none (reference data) |
 | DEL-02-03 | none (reference data) |
 | DEL-02-04 | none (reference data) |
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
-| DEL-03-02 | MOD-03 removes; MOD-07 removes |
+| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement) |
 | DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
 | DEL-03-06 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08) |
-| DEL-03-07 | MOD-05 changes; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08) |
-| DEL-03-08 | MOD-06 changes; MOD-03 changes (the bend maximum moves out); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
-| DEL-03-09 | MOD-07 changes; MOD-03 changes (diagnostics); MOD-04 adds (through IF-05) |
+| DEL-03-07 | MOD-05 changes; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08); MOD-19 adds (the self-weight plan's test, D-9) |
+| DEL-03-08 | MOD-06 changes; MOD-03 changes (the bend maximum moves out), removes (the arc certificate's arithmetic the bend maximum used); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
+| DEL-03-09 | MOD-07 changes; MOD-03 changes (diagnostics); MOD-05 changes (the load records leave the one build unit); MOD-04 adds (through IF-05) |
 | DEL-03-10 | MOD-13 adds, defines IF-14; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-03-11 | MOD-07 removes |
-| DEL-03-12 | MOD-03 removes; MOD-07 removes; MOD-05 changes (the load pushes become plain) |
+| DEL-03-11 | MOD-07 changes; MOD-02 changes (pressure-free route and readers isolated for tests) |
+| DEL-03-12 | MOD-03 removes; MOD-07 removes; MOD-05 changes (the load pushes become plain); MOD-04 removes (P-35a's verifiers); MOD-08 changes (restore the dependency, D-2) |
 | DEL-03-13 | MOD-03 changes (the gate that refuses an inclined direction on the exact route, `restraint_basis.rs:456`); MOD-07 changes |
 | DEL-03-14 | MOD-07 changes (the admission check: it refuses a model with an unclassified component or an undefined support, and run alone gives every refusal a solve makes from the model and its cases) |
-| DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-09 adds (through IF-08) |
-| DEL-04-02 | MOD-08 changes; MOD-04 adds (through IF-05) |
-| DEL-04-03 | MOD-08 changes; MOD-09 adds (through IF-08) |
+| DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-09 adds (through IF-08); MOD-19 changes (after a solve, dispatch through IF-07 for the three sums and their reasons for refusal) |
+| DEL-04-02 | MOD-08 changes; MOD-04 adds (through IF-05); MOD-09 adds (through IF-08); MOD-19 changes (dispatch and read envelopes) |
+| DEL-04-03 | MOD-08 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-05-01 | MOD-02 changes, defines IF-02 (with the records' validator, moved from the operation engine); MOD-07 changes (the records move out) |
 | DEL-05-02 | MOD-09 adds, defines IF-08 |
 | DEL-05-03 | MOD-09 changes, defines IF-09; MOD-19 adds (through IF-29) |
-| DEL-05-04 | MOD-09 adds (through IF-08) |
-| DEL-05-05 | MOD-10 adds, defines IF-10; MOD-07 changes (its model checks that only warn or inform move out); MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-06-01 | MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-06-02 | MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-05-04 | MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-05-05 | MOD-10 adds, defines IF-10; MOD-07 changes (its model checks that only warn or inform move out); MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-24 changes (a missing value reported in place in the layout table); MOD-25 adds (through IF-28), changes (a missing value reported in place in the forms) |
+| DEL-06-01 | MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the model file's panels, which DEL-06-04 moves) |
+| DEL-06-02 | MOD-14 changes; MOD-19 adds (through IF-29), changes (every act that writes over a file keeps a backup through MOD-14 first); MOD-25 adds (through IF-28) |
 | DEL-06-03 | MOD-11 adds, defines IF-11; MOD-09 changes (library apply moves out); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-06-04 | MOD-14 adds, defines IF-15; MOD-19 adds (through IF-29) |
-| DEL-07-01 | MOD-04 changes, defines IF-04, IF-05, IF-19; MOD-25 adds (through IF-28; the carried results table) |
-| DEL-07-02 | MOD-04 changes; MOD-25 adds (through IF-28) |
+| DEL-06-04 | MOD-14 adds, defines IF-15; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28; the model file's panels) |
+| DEL-07-01 | MOD-04 changes, defines IF-04, IF-05, IF-19; MOD-19 adds (through IF-29, prepare a table and save CSV); MOD-25 adds (through IF-28; the carried results table) |
+| DEL-07-02 | MOD-04 changes (support tables); MOD-25 adds (through IF-28), changes (the carried results table) |
 | DEL-07-03 | MOD-17 adds, defines IF-20; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-08-01 | MOD-12 adds, defines IF-12; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-08-02 | MOD-12 changes, defines IF-13; MOD-25 adds (through IF-28) |
+| DEL-08-01 | MOD-12 adds, defines IF-12; MOD-09 adds (through IF-08, pack edits in IF-09); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-08-02 | MOD-12 changes, defines IF-13; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-01 | MOD-15 adds; MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-02 | MOD-15 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-03 | MOD-15 changes; MOD-04 adds (through IF-05); MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-04 | MOD-16 adds, defines IF-18; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-10-01 | MOD-19 adds, defines IF-22, IF-29; MOD-18 adds, defines IF-23 |
 | DEL-10-02 | MOD-24 adds |
-| DEL-10-03 | MOD-23 adds |
-| DEL-10-04 | MOD-25 changes |
-| DEL-10-05 | MOD-25 adds (through IF-28) |
+| DEL-10-03 | MOD-23 adds (with the view's binding of the selection it is given) |
+| DEL-10-04 | MOD-24 adds (the tables that list the model by kind); MOD-25 changes |
+| DEL-10-05 | MOD-25 adds (through IF-28), changes (the case and load forms DEL-10-08 moves, and the two controls in them that enter a load) |
 | DEL-10-06 | MOD-25 adds, defines IF-28 |
 | DEL-10-07 | none (measurement) |
 | DEL-10-08 | MOD-19 changes; MOD-24 changes; MOD-25 changes |
-| DEL-10-09 | MOD-19 changes; MOD-09 removes (its browser build) |
+| DEL-10-09 | MOD-19 changes; MOD-09 removes (its browser build); MOD-05 removes (the self-weight plan's browser build) |
 | DEL-10-10 | MOD-25 adds (through IF-28) |
 | DEL-11-01 | MOD-21 adds, defines IF-25; MOD-20 changes (the pinned revision) |
-| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27 |
-| DEL-11-03 | MOD-22 changes; MOD-20 changes (the pinned revision); MOD-25 adds (through IF-28) |
-| DEL-11-04 | MOD-25 adds (through IF-28) |
+| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 adds (through IF-29, configure provider and key) |
+| DEL-11-03 | MOD-22 changes; MOD-20 changes (the pinned revision); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the starting of a session in the conversation panel) |
+| DEL-11-04 | MOD-21 changes (calls refused after Stop, and a session's ending with its reason); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-12-01 | MOD-19 changes (packaging, signing and notarization) |
 | DEL-12-02 | none (documentation) |
 | DEL-12-03 | none (documentation) |
@@ -312,22 +331,52 @@ code land in none.
 that more than one piece of work changes is contended: they would write the
 same code. Treatments:
 
-- **MOD-02 Model records: one definition, then an order.** MOD-02 order: DEL-03-01 > DEL-05-01. DEL-05-01
+- **MOD-02 Model records: one definition, then an order.** MOD-02 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-02. DEL-05-01
   defines every field the accepted requirements name, including:
+  - which way is up, visible in the model. Preserve an established import
+    convention and ask if the direction is needed and missing. Use it
+    consistently for gravity, elevation, local axes and exchange.
+    Changing up leaves the entered geometry in place and identifies
+    affected loads;
+  - a single bare-pipe weight basis, with source, distinguishing mass
+    from force per length and recording the conversion used. Choose
+    explicitly between conflicting imported and section-derived weights;
+  - the test case's pressure, contents and temperature where relevant.
+    Each may explicitly reuse a value. No dummy operating condition,
+    assumed water or temperature, or automatic locking;
   - per-case support behaviour;
   - marking a case for snubbers and the loads a snubber resists;
   - a wind profile, and lining and coating;
   - combination factors and kinds, envelopes and categories;
+  - a bend's flexibility factor in each plane (DL-42);
   - findings marked as intended;
   - source notes and labels;
-  - each entered value's origin, and the mark on a value the assistant
-    entered, held with the value and saved with the model (on confirmation
-    the mark goes, and the origin is kept, with the confirmation recorded
-    beside it);
+  - each value's origin (entered by the person or assistant, carried from
+    the row above, imported, proposed, or taken from a library file and
+    version). Record authorship separately. A value the assistant takes
+    from a library or proposal keeps that origin. Store the pending mark
+    with the value. Only the person changing or confirming it clears the
+    mark. Confirmation keeps the origin and is recorded beside it;
   - attributes kept from an imported file, held as kept and unchangeable
-    (the operations refuse a change to them, DEL-05-02);
+    (only import supplies them. DEL-05-02 preserves them and their source
+    in place and on both parts of a split. A new, copied or repeated part
+    gets none. Deletion removes them with the record and undo restores them,
+    for the assistant as for the person);
   - an imported component the import could not classify, held as
     unclassified, and an imported support, held as not yet defined.
+
+  DEL-05-01 adapts P-24's scientific binary64 form for all engineering
+  numbers, factors included. Check integer fields exactly against their
+  declarations from the input text before any rounding, including at the
+  window and tool boundaries. Neither the old 2^53 gate nor incidental
+  parser limits define the product. A new limit goes to the owner (CON-09).
+  Check canonical bytes and hashes on old inputs in the common domain,
+  trace every difference and check each consumer, including identity,
+  result binding, reopening, sizing and the runner. DEL-10-09 checks both
+  captured profiles byte for byte on their shared domain. The old checked
+  refusal is evidence only. Report any other discrepancy. The earlier
+  receipt path remains available solely for comparison through measurement
+  and goes at DEL-03-02 step (b). Keep old evidence readable without a second product form.
 
   The one validator of what a valid model is (the earlier version's document
   validator, in its operation engine) is placed here by DEL-05-01, and every
@@ -338,16 +387,46 @@ same code. Treatments:
   change at a time in the order of the phases, each carrying CON-01 and the
   expected values. The order is given at the head of this item.
 - **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
-- **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). Eight of the fifteen take out code that is in the wrong part or not carried: the records, the second route, the certifying machinery (two), loads, stresses, combinations and the model checks. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
-- **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-03-12 > DEL-03-07
-- **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-07-02
-- **MOD-08 Combinations:** MOD-08 order: DEL-03-01 > DEL-04-01 > DEL-04-02 > DEL-04-03
+- **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). DEL-03-11 separates the second route. DEL-03-02 takes it out after measurement, before the first of the five steps on the kept route. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
+- **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
+- **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
+- **MOD-08 Combinations:** MOD-08 order: DEL-03-01 > DEL-03-12 > DEL-04-01 > DEL-04-02 > DEL-04-03
 - **MOD-09 Operations and history:** MOD-09 order: DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03
+- **MOD-12 Rules:** MOD-12 order: DEL-08-01 > DEL-08-02
 - **MOD-14 Project store:** MOD-14 order: DEL-06-04 > DEL-06-01 > DEL-06-02 > DEL-09-01 > DEL-09-03
 - **MOD-15 CAEPIPE exchange:** MOD-15 order: DEL-09-01 > DEL-09-02 > DEL-09-03
-- **MOD-19 Application core:** MOD-19 order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01
+- **MOD-19 Application core:** three orders, each over code the others do
+  not touch. The core's own code, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
+  Forming after a solve, order: DEL-10-01 > DEL-04-01 > DEL-04-02. The file acts, order: DEL-10-01 > DEL-06-02.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
-- **MOD-25 Window shell:** MOD-25 order: DEL-10-06 > DEL-10-04 > DEL-10-08
+- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
+- **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
+  The engineering table, order: DEL-10-04 > DEL-10-08. DEL-10-04 supplies
+  direct edits by kind through IF-22. DEL-10-08 completes the remaining
+  native adapters and keeps those edits working.
+- **MOD-25 Window shell:** one order for each group of files that several
+  pieces of work change, so that panels that share no file wait on no other.
+  The shell, order: DEL-10-06 > DEL-10-04 > DEL-10-08. The carried results
+  table, order: DEL-07-01 > DEL-07-02. The model file's panels, order: DEL-06-04 > DEL-06-01.
+  The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. DEL-10-08 removes
+  the load prefill at the move. DEL-10-05 retests the changed forms.
+  The conversation panel, order: DEL-11-04 > DEL-11-03.
+
+In phase 2 DEL-10-01 publishes the selection keys in IF-22. The shell
+passes them to the view and tables and receives selections back. Test
+with stand-ins until DEL-10-04 wires the shared selection. Neither the
+view nor the tables import the shell's selection state.
+
+**Work in the open session.** DEL-10-01 holds separate revisions in IF-22.
+DEL-05-03 groups edits across documents in IF-09. DEL-08-01 adds pack
+edits there through IF-08 and IF-29, with the same attribution, confirmation
+and undo as model edits. The native side supplies the working pack to IF-12
+for read-only evaluation. DEL-08-02 saves only at the person's request.
+DEL-06-01 records the exact source version for each outcome or library
+value, distinguishing unsaved drafts. DEL-06-02 recovers all acknowledged
+work, including drafts, history, imports, exports and recorded solves, even
+when the model has no unsaved edit. Each later writer uses the same guard
+and recovery and shows it on its own additions.
 
 **The admission check and the audit, stated once.** Every check that
 refuses a solve is the solver's own admission check. It stays in case
@@ -382,21 +461,28 @@ Additions through an extension point (IF-05, IF-08, IF-28, IF-29) are not
 contention. Each is relied on by many later pieces of work, so the piece of
 work that defines it shows a second, synthetic addition in its own check.
 
-**CON-01 travels with consequence.** Every piece of work that changes one of
-these parts, or a path a recorded result passes through on its way to the
-person, carries CON-01's comparison (DEL-02-01) on the recorded cases it can
-affect, run through the path it changes, together with the carried and new
-expected values:
+**Numerical changes.** Run DEL-02-01's CON-01 comparison and CON-02
+references through every changed path that can affect the values, states or
+their interpretation, for every case it can affect. This includes:
 
 - model records (MOD-02);
 - the solver kernel (MOD-03);
-- result records (MOD-04);
+- result records and the reader (MOD-04), including the native replacement
+  of browser reads (DEL-10-09);
 - loads (MOD-05);
 - stress recovery (MOD-06);
 - case solving (MOD-07);
 - the solve process and how it publishes results (MOD-18; DEL-10-01);
 - the project file, which saves and reads results (MOD-14; DEL-06-01);
 - hanger sizing, which builds solves from the model (DEL-03-10).
+
+For the model file (DEL-06-04), check model identity and solve from the
+reopened inputs. Only the project file stores results. For a presentation,
+check what is shown against the reader, including identity, sign, state,
+axes, location, units, conversion and stated rounding. DEL-07-03 reads
+the finished PDF independently for this comparison. Packaging alone needs
+the installed solve, not a new numerical comparison. A numerical change
+in any of these paths carries both comparisons.
 
 Combinations are not part of CON-01's test. A piece of work that changes how
 they are formed or read (MOD-08; DEL-07-01, DEL-07-02) carries their
@@ -408,16 +494,26 @@ no longer binds. The piece of work names each such result (the quantity, the
 case and the requirement) and shows its new value against independent
 expected values. Every other value and support state in the same case stays
 held. A quantity the earlier version did not give for a case is not in its
-record; it is held to expected values only. The releases foreseen:
+record; it is held to expected values only. No result is released in advance.
 
-- DEL-03-04: the values that friction acting in the plane of a support
-  changes, in the recorded cases with friction supports (REQ-020);
-- DEL-03-08: the axial stress part without pressure (REQ-044).
+- DEL-03-04 settles from the model and the reference, before looking at
+  differences, whether motion is physically confined to one direction.
+  Keep one-dimensional friction there. Otherwise use one resultant in the
+  plane. DEL-02-03 supplies independent values for each actual change.
+- DEL-03-08 keeps the wall membrane stress Nw/As with its old meaning and
+  checks that it still agrees. Give the axial part without pressure,
+  longitudinal pressure stress and their sum separately (REQ-044), counting
+  pressure once. No axial release is expected. DEL-02-04 supplies the
+  independent values, including for any actual release here.
+- The piece making a change identifies the evidence needed for each result
+  before claiming agreement. Obtain that evidence without product code,
+  only where needed. Bring any uncovered value or changed support state
+  to the owner. The check stays unmet meanwhile. No state is released.
 
 Two pieces of work produce results the earlier version did not give, so
 nothing recorded is released and the new results are held to expected values:
 DEL-03-09 (cases once withheld when another failed) and DEL-03-12 (a point
-load inside a span, once refused). DEL-03-03 releases nothing: a support held
+load inside a span, once refused, with its expected values from DEL-02-04). DEL-03-03 releases nothing: a support held
 in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
@@ -436,4 +532,27 @@ many pieces of work touch them:
   data (`AGENTS.md`, Verification). The packages the earlier version never
   solved, and the benchmarks that call the solver's parts directly, keep
   their own inputs (DEL-02-02).
-- **The real-window runner:** each capability adds its own step file.
+- **Misses the owner has let stand:** a piece of work is stopped by a miss of
+  an expected value that it causes or makes larger, and by a miss it inherits
+  unless that miss is on the list the owner has let stand. DEL-02-01 keeps
+  the list with the reference data, each entry with the owner's decision
+  beside it, and its one comparison reads it. Only the owner adds to it or
+  takes from it; until then it is empty.
+- **The command-line runner:** a piece of work that removes or changes what
+  the runner binds or tests changes the runner's bindings and tests in the
+  same pull request. DEL-03-02 puts its test driver in `product/runner/`.
+  Test-only switches at the certifying sites in case solving and the kernel
+  disable every such contribution, including on replay and at direct
+  entries. Show that none supplies a value. Remove each switch with its site.
+- **The real-window runner:** DEL-01-04 reads `ScopeLedger.csv` and
+  `Deliverables.csv`. For every PRD requirement each IN item needs a
+  passing step that names it, exercises it in the product's window,
+  observes its outcome and fails when that outcome is made false. Steps
+  from different pieces count together. The piece exposing the behaviour
+  writes the step, including for native work (for example DEL-07-02 shows
+  support states and stress parts, DEL-10-08 shows a stale result). The
+  package's integration owner supplies any step spanning pieces. Independent
+  numerical and other checks still apply. A missing assignment goes to
+  Agent 0. A requirement without items or without a window demonstration
+  stays on the report and goes to the owner. DEL-12-05 independently checks
+  the coverage and runs the complete set.

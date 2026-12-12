@@ -7,21 +7,21 @@ DEL-01-05,PKG-01,S,Low,None,
 DEL-01-06,PKG-01,M,Low,None,
 DEL-02-01,PKG-02,L,Medium,Keep as one; examined by its own check,"Capture with its request serializer, recording run, translator and comparison; resized from M after the audit (DL-43)."
 DEL-02-02,PKG-02,L,Medium,Keep as one; examined by its own check,"Many packages, one kind of work; each is moved and its model translated."
-DEL-02-03,PKG-02,M,Low,None,
+DEL-02-03,PKG-02,L,Medium,Keep as one; examined by its own check,"Several independent generators for support laws, directions, axes and sizing. They share the support models and are checked against their stated physical effects."
 DEL-02-04,PKG-02,M,Low,None,
 DEL-02-05,PKG-02,S,Low,None,
 DEL-03-01,PKG-03,L,Medium,Keep as one; examined by its own check,Moves several crates that others import; the work is mechanical and examined by identical results.
-DEL-03-02,PKG-03,L,Medium,Keep as one; examined by its own check,"Removes two of the certifying machinery's parts, in the solver kernel and case solving (steps (a) and (b)), and first makes CON-02's measurement, through a test driver that turns the machinery off at the sites DEL-03-12 later removes; several components in one domain, kept whole because the measurement belongs with the piece that removes what it measures (DL-50)."
+DEL-03-02,PKG-03,L,Medium,Keep as one; examined by its own check,One test driver measures the machinery across the solver before removal. DEL-03-11 isolates D-4 so its deletion is a separate checked step here before (a) and (b).
 DEL-03-03,PKG-03,L,Medium,Keep as one; examined by its own check,"Resized from M after the examination: each case's own pressure and contents as solve input, and per-case support behaviour (DL-45)."
-DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,"Changes the nonlinear support laws in the kept kernel; held to CON-01 on every recorded value and support state except the individual results friction in the plane changes, each named, and to new expected values for the rest."
+DEL-03-04,PKG-03,L,Medium,Keep as one; examined by its own check,Changes the nonlinear support laws together. One comparison across the recorded cases and independent evidence for each actual change.
 DEL-03-05,PKG-03,M,Low,None,
 DEL-03-06,PKG-03,M,Low,None,
 DEL-03-07,PKG-03,M,Low,None,
 DEL-03-08,PKG-03,M,Low,None,
 DEL-03-09,PKG-03,M,Low,None,
 DEL-03-10,PKG-03,M,Low,None,
-DEL-03-11,PKG-03,L,Medium,Keep as one; examined by its own check,Separates two routes woven through one large file and admits a model with no pressure; examined by identical results on the exact route and expected values.
-DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"Each step is small but touches the kernel, the solve loop and the adapter; held to CON-01 case by case, and carried models outside CON-01 to their expected values."
+DEL-03-11,PKG-03,L,Medium,Keep as one; examined by its own check,"Separates two routes woven through one large file. Check exact-route bytes, the newly admitted models and continued replay of the old route before removal."
+DEL-03-12,PKG-03,L,Medium,Keep as one; examined by its own check,"The solver and reader sides of certification leave together, including their callers. One numerical path checked at each removal. The dependency reversal is a manifest change. Table work stays with DEL-07-02."
 DEL-03-13,PKG-03,L,Medium,Keep as one; examined by its own check,"Imposed support motion, operating conditions and inclined linear supports brought onto the exact route; held to CON-01 on recorded cases and to each kind's expected values."
 DEL-03-14,PKG-03,L,Medium,Keep as one; examined by its own check,"Re-sequences refusals made inside the solve so that they run without solving, at every stage at which a solve refuses from the model and its cases (at a47e75ffc9: pressure preparation in pressure_runtime.rs, about 2,630 lines before its tests, part of which the check alone already runs; basis resolution; load application; the identity scans after generation; thermal element loads; the dense memory guard; in a solver file whose non-test code grades a finding blocking at about 140 places), held to CON-01, and adds REQ-066's two refusals; one part (case solving), several components; kept whole because the check alone must equal the solve across all of them at once. Split from DEL-05-05 (DL-49)."
 DEL-04-01,PKG-04,L,Medium,Keep as one; examined by its own check,REQ-018 holds many rules; they are one decision (how combined values are formed) and are examined together against hand-worked values.
@@ -35,9 +35,9 @@ DEL-05-05,PKG-05,L,Medium,Keep as one; examined by its own check,"Gathers into o
 DEL-06-01,PKG-06,L,Medium,Keep as one; examined by its own check,"Writes the project file again around the carried relationship of states and solves; one decision, how a project is stored."
 DEL-06-02,PKG-06,M,Low,None,
 DEL-06-03,PKG-06,M,Low,None,
-DEL-06-04,PKG-06,S,Low,None,
+DEL-06-04,PKG-06,M,Low,None,"One file round trip, including the native atomic writer and window panels."
 DEL-07-01,PKG-07,L,Medium,Keep as one; examined by its own check,Writes again how results are held and read; one decision.
-DEL-07-02,PKG-07,M,Low,None,
+DEL-07-02,PKG-07,L,Medium,Keep as one; examined by its own check,"Tables, navigation, support handoff and balance share the same rows and their source identities. Checked together on the served data, including the live view and performance regression."
 DEL-07-03,PKG-07,L,Medium,Keep as one; examined by its own check,"Carries the report content and writes the PDF output again; one decision, what a report holds and how it is printed."
 DEL-08-01,PKG-08,M,Low,None,
 DEL-08-02,PKG-08,M,Low,None,
