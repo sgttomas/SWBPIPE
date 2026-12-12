@@ -14,24 +14,26 @@ def collect(attempts):
     calls = []
     for attempt in attempts:
         request = attempt["request"]
-        if request is None:
-            # A raw refusal cannot borrow the group of an otherwise similar
-            # accepted request. Keep even an undeclared-key negative control.
-            packages = groups.classify(dict(attempt, request=attempt["input"]))
-            if packages or attempt["outcome"]["error"].startswith("UNKNOWN_MODEL_FIELD:"):
-                calls.append(dict(attempt, packages=sorted(packages)))
-            continue
-        packages = groups.classify(attempt)
+        event = attempt if request is not None else dict(attempt, request=attempt["input"])
+        packages = groups.classify(event)
+        call = dict(attempt, packages=sorted(packages))
         if not packages:
-            continue  # same test crate, no carried package consumes this model
+            call["excluded"] = groups.disposition(event)
+        calls.append(call)
+        if request is None:
+            continue  # Original raw refusal, never a synthesized typed call.
         key = identity(request)
-        calls.append(dict(attempt, packages=sorted(packages)))
+        origins.setdefault(key, defaultdict(set))
         for package, candidate in packages.items():
             origins[key][candidate].add(package)
         requests[key] = request
 
     items = {}
     for key, sources in origins.items():
+        if not sources:
+            items[key] = dict(id=key, request=requests[key], packages=[], origin="outside",
+                              reason="no carried package", outcome="see original calls")
+            continue
         if len(sources) != 1:
             raise ValueError(f"conflicting origins for {key}: {sources}")
         ((candidate, names),) = sources.items()
@@ -59,6 +61,8 @@ def solve(runner, item):
     if item.get("reason") == "typed only":
         return replay_control(runner, item)
     model = translated(item)
+    if not item["packages"]:
+        return [], {}
     envelope = runner.value(request)
     outcome = envelope["status"]["mechanics"]
     item["outcome"] = outcome
@@ -116,7 +120,9 @@ def replay_control(runner, item):
         env = runner.typed(item["request"], MODES[mode], (bits, name))
         blocking = [[d["code"], d["message"]] for d in env["diagnostics"]
                     if d["severity"] == "blocking"]
-        if env["results"] or env["status"]["mechanics"] != original["mechanics"] or blocking != original["blocking"]:
+        replay = {"mechanics": env["status"]["mechanics"], "blocking": blocking,
+                  "published_rows": len(env["results"]), "diagnostics": env["diagnostics"]}
+        if (original["published_rows"] != 0 or replay["published_rows"] != 0
+                or identity(replay) != identity(original)):
             raise ValueError(f"changed refusal {item['id']} in {mode}")
-        original["diagnostics"] = env["diagnostics"]
     return [], {}

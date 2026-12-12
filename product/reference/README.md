@@ -6,7 +6,8 @@ Run from the repository root with Python 3.13.
   translator, both numerical comparisons and their negative controls. It
   needs neither the historical source tree nor the product build.
 - `python3 -m product.reference.capture.counts` compares the inventory with
-  section 11 and the 47 separately counted rows in the classification. Add
+  section 11 and the 47 separately counted rows in the classification,
+  plus the additional T4-I6 request population. Add
   `--details` for the complete request IDs in each differing population.
   A successful check means the differences match `baseline/differences.json`.
   It does not resolve them. That file gives earlier and observed counts,
@@ -18,6 +19,29 @@ Run from the repository root with Python 3.13.
   Allow time for two release builds and the original test suites. Use
   `--candidate /path/outside/the/repository` to retain a fresh reproduction.
   No command updates the frozen baseline.
+
+The two routine commands are declared in `swbpipe-checks.json`. The census
+check needs the governing documents. The expensive historical reproduction
+is separate from ordinary checks.
+
+## Origins and coverage
+
+`provenance/evidence.py` and `provenance/outside.py` give the seven public
+data fields and the specific evidence for each source at the pinned commit.
+Use `provenance.origins(call, four_span)` with a row of `calls.jsonl.gz` and
+the `four_span` table of `origins.json`. Each raw input links by its
+`input` hash. Every typed request and case links through `request` to all
+its callers. Each source row in the J7 census and the constant-effort
+combination links by its named package and source file hash. `origins.json`
+pins the cited files. The full check reconstructs the six four-span inputs
+directly from two fixture triples. Their simulated library records keep
+the test's own review and licence fields, which grant no rights.
+
+Mixed suites can use the same complete input for a carried reference and
+for an unrelated reader test. Preserve the caller-level disposition on
+each use. Only an input with no carried use is incidental. These captures
+have no package models on disk. Their translations are checked in memory.
+An unrecognized source stops capture.
 
 ## Reading the evidence
 
@@ -43,9 +67,10 @@ number also retained when conversion was necessary.
 The gzip streams under `baseline/` contain one JSON object per line.
 `archive.attempts()` joins the deduplicated inputs, calls and requests.
 A raw refusal has a source, entry, mode, full input, error and no typed
-request. `refusal-links.json` links five such inputs to distinct calls in
+request. `refusal-links.json` links such inputs to distinct calls in
 the same tests and modes that supplied typed requests. The link is checked
-by independent deserialization and complete identity. J7 inputs and
+by historical deserialization and complete identity. The S11 RF-CANCEL
+controls have separate identities from the declared J7 requests. J7 inputs and
 outcomes, the 29 refused inputs' independent source rows and the large
 constant-effort combination are preserved in `sources.jsonl.gz`.
 
@@ -53,8 +78,8 @@ Seven negative controls supply nonfinite numbers directly in Rust.
 Their request records use `$binary64` only at the original typed fields.
 The capture adapter restores the bits before historical deserialization.
 Each has a typed replay for every original mode, no JSON solve input and
-no published result. The original caller observation and the replay's
-full diagnostics remain separate. Every representable input, refusals
+no published result. Original calls and replays each supply their complete diagnostics and row
+counts. They must agree and publish no results. Every representable input, refusals
 included, goes through the translator.
 
 `entries.json` names differences between sparse value and typed entries.
@@ -75,7 +100,7 @@ are G2. Models built by tests without committed models are G3. A declared
 form built from an undeclared committed model, including an edit, is G4.
 A request shared by packages has one identity and all package names.
 
-The following have no independent request stream to record.
+Other inputs are accounted for as follows.
 
 - The generated loads, generated loads R2 and R1 constant-effort stages of
   the reference system supply inputs for generators. Its operating reference
@@ -83,7 +108,10 @@ The following have no independent request stream to record.
   The preload references for T4-I12 and W16 nonlinear motion use their
   corresponding packages' solves.
 - T4-I6, T4-I9, mechanics, nonlinear and numerical robustness exercise
-  individual parts directly.
+  individual parts directly. T4-I6 also has five undeclared request-level
+  elbow models in `formation_check_runtime.rs`. All 45 displacement and
+  rotation expectations link to the independent element data. These solves
+  carry under CON-02 only.
 - The tests never solved requests for `annular_bend_elasticity`,
   `exact_difference_basis`, `exact_difference_basis_completed`,
   `friction_lift_off_normal`, `kd5_gap`, `rt_a3_friction_pressure` or
@@ -99,3 +127,11 @@ and counts once overall. The undeclared four-case operating-condition input
 similarly has two links. CE2 and the RT-A4 overflowing-magnitude control
 each lose a two-case publication on the value entry. The pressure-free
 O13 P1 solve is also refused there.
+
+
+The capture counts the two-case J3-3 connector edit under T4-U5A and the
+renamed W11 connector edits under T4-I7. B1's two comparisons with T4-U4A
+and the S11 and P1 uses of T3 references declare no pressure treatment.
+The request retains the prescribed friction-normal parameter. Its echo in
+a solver row is excluded from the physical record and the force scale.
+A derived normal is a result and stays in both.

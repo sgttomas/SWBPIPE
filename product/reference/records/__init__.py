@@ -68,7 +68,7 @@ def _publication(producer, case, diagnostic):
 def _value(row, stations):
     name, unit = row["kind"], row["unit"]
     required = name in REQUIRED.get(unit, ())
-    if not required and (name, unit) != INPUT_FORCE:
+    if not required:
         raise ValueError(f"Unclassified case result {name!r} in {unit!r}")
     kind = KINDS[unit]
     raw = _finite(row["value"])
@@ -163,7 +163,7 @@ def _extract(request_id, model, envelope):
             if "solver_mode=sparse_interactive;" not in mode:
                 raise ValueError(f"Expected sparse solve for {basis['ref_id']}")
             record["path"]["mode"] = mode
-        elif signature not in DIAGNOSTICS:
+        elif signature != INPUT_FORCE and signature not in DIAGNOSTICS:
             record["values"].append(_value(row, stations))
     if stations:
         raise ValueError(f"Unmatched stress locations {list(stations)}")

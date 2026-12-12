@@ -51,12 +51,17 @@ fn begin(entry: &str, mode: PreviewSolverMode, input: &Value) {
     );
 }
 
-fn finish(mode: PreviewSolverMode, env: &MechanicsEnvelope) {
+fn finish(mode: PreviewSolverMode, env: &MechanicsEnvelope, typed_control: bool) {
     let mut outcome = json!({
         "mechanics": env.status.mechanics,
         "blocking": env.diagnostics.iter().filter(|d| d.severity == "blocking")
             .map(|d| (&d.code, &d.message)).collect::<Vec<_>>()
     });
+    if typed_control {
+        // Observe the original call before replay can add any evidence.
+        outcome["diagnostics"] = json!(env.diagnostics);
+        outcome["published_rows"] = json!(env.results.len());
+    }
     if std::thread::current()
         .name()
         .unwrap_or("")
@@ -76,7 +81,7 @@ pub fn run_linear_static_preview_value_with_mode(
     begin("value", mode, &request);
     let result = original::run_linear_static_preview_value_with_mode(request.clone(), mode);
     match &result {
-        Ok(env) => finish(mode, env),
+        Ok(env) => finish(mode, env, false),
         Err(error) => {
             // Repeat refusals at their actual boundary, before any typed
             // reconstruction could drop a key or change a number's spelling.
@@ -95,9 +100,11 @@ pub fn run_linear_static_preview_with_mode(
     request: LinearStaticPreviewRequest,
     mode: PreviewSolverMode,
 ) -> MechanicsEnvelope {
-    begin("typed", mode, &capture_request(&request));
+    let input = capture_request(&request);
+    let typed_control = serde_json::to_string(&input).unwrap().contains(r#""$binary64":"#);
+    begin("typed", mode, &input);
     let result = original::run_linear_static_preview_with_mode(request, mode);
-    finish(mode, &result);
+    finish(mode, &result, typed_control);
     result
 }
 
@@ -114,7 +121,7 @@ macro_rules! direct {
         ) -> MechanicsEnvelope {
             begin($entry, mode, &capture_request(&request));
             let result = original::$name(request, mode, capture, budget);
-            finish(mode, &result);
+            finish(mode, &result, false);
             result
         }
     };

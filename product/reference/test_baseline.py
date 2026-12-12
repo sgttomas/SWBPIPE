@@ -4,10 +4,14 @@ from copy import deepcopy
 import json
 import unittest
 
+from product.reference import provenance
 from product.reference.archive import BOUND, DATA, identity, inventory, lines, recorded_cases
-from product.reference.capture.population import case_ids
+from product.reference.capture.population import case_ids, collect
 from product.reference.capture.replay import SOLVED
 from product.reference.raw.links import check_links
+from product.reference.provenance.parser_controls import parser_inputs
+from product.reference.capture.population import replay_control
+from unittest.mock import Mock
 from product.reference.raw.sources import verify_sources
 from product.reference.translator import models, typed_only
 
@@ -34,9 +38,15 @@ def check_item(item, calls):
     if identity(item["request"]) != key or not calls:
         raise ValueError(f"unmatched input {key}")
     names = {p for c in calls for p in c["packages"]}
-    if not names or sorted(names) != item["packages"]:
+    if any(not c["packages"] and not c.get("excluded") for c in calls):
+        raise ValueError(f"unaccounted call {key}")
+    if sorted(names) != item["packages"]:
         raise ValueError(f"wrong source packages for {key}")
     origin, outcome = item["origin"], item["outcome"]
+    if not names:
+        if (origin, item.get("reason"), outcome) != ("outside", "no carried package", "see original calls"):
+            raise ValueError(f"wrong disposition for {key}")
+        return None
     if origin not in BOUND | {"G4", "none"} or (
             ("pressure_contract" in item["request"]["model"]) == (origin == "none")):
         raise ValueError(f"wrong pressure declaration {key}")
@@ -59,9 +69,7 @@ def check_item(item, calls):
         raise ValueError(f"missing or wrong reason {key}")
     if reason == "typed only":
         tag = typed_only.validate(item, calls)
-        observed = {mode: {k: v for k, v in outcome.items() if k != "diagnostics"}
-                    for mode, outcome in item["replay"].items()}
-        if not tag or observed != {c["mode"]: c["outcome"] for c in calls}:
+        if not tag or item["replay"] != {c["mode"]: c["outcome"] for c in calls}:
             raise ValueError(f"altered typed replay {key}")
         return tag
 
@@ -88,6 +96,24 @@ class Baseline(unittest.TestCase):
         cls.calls = defaultdict(list)
         for call in lines(DATA / "calls.jsonl.gz"):
             cls.calls[call["request"]].append(call)
+
+    def test_incidental_reader_cannot_hide_a_carried_request(self):
+        key = "4311a05dd93bee4258cc81e43de3db0f5cf5199ea6011fddc5115213653da69c"
+        item = self.items[key]
+        self.assertEqual(item["packages"], ["t3_r1"])
+        observed = self.calls[key]
+        extra = [c for c in observed if not c["packages"]]
+        self.assertEqual({c["mode"] for c in extra}, {"SparseInteractive", "DenseScrutiny"})
+        self.assertTrue(all(c["excluded"].startswith("Reader-only") for c in extra))
+        for order in (observed, reversed(observed)):
+            rebuilt, calls = collect(dict(c, request=item["request"]) for c in order)
+            self.assertEqual(rebuilt[key]["packages"], ["t3_r1"])
+            self.assertEqual(len(calls), len(observed))
+        with self.assertRaisesRegex(ValueError, "Unresolved solve source"):
+            collect([dict(extra[0], request={"model": {"project": {"id": "unknown"}}})])
+
+    def test_provenance(self):
+        provenance.validate()
 
     def test_attempts_and_frozen_sources(self):
         self.assertEqual(self.calls.keys() - {None}, self.items.keys())
@@ -158,6 +184,44 @@ class Baseline(unittest.TestCase):
             check_item(item, [])
         with self.assertRaises(ValueError):
             check_case({"request": key, "case": "invented"}, {})
+
+    def test_preparse_controls_outside_the_package_counts(self):
+        raw = self.calls[None]
+        b7b = [(c["input"], c["mode"]) for c in raw if not c["packages"] and c["site"] == "src/b7b_admission_tests.rs:23"]
+        expected = [(identity(record), mode) for record in parser_inputs()
+                    for mode in ("DenseScrutiny", "SparseInteractive")]
+        self.assertEqual(sorted(b7b), sorted(expected))
+        bad_model = identity({"model": {"nodes": "not a list"}, "materials": []})
+        self.assertEqual([c["input"] for c in raw if c["site"] == "tests/model_checks_runtime.rs:195"],
+                         [bad_model])
+
+    def test_replay_cannot_supply_its_own_original(self):
+        count = 0
+        for key, item in self.items.items():
+            if item.get("reason") != "typed only":
+                continue
+            calls = self.calls[key]
+            for call in calls:
+                count += 1
+                original = call["outcome"]
+                self.assertEqual(original["published_rows"], 0)
+                # Perturb a field other than code/message. The recorded
+                # diagnostic and the original caller remain independent.
+                changed = deepcopy(item)
+                diag = changed["replay"][call["mode"]]["diagnostics"][0]
+                diag["affected_refs"] = ["wrong input"]
+                with self.assertRaises(ValueError):
+                    check_item(changed, calls)
+                runner = Mock()
+                runner.typed.return_value = {"status": {"mechanics": original["mechanics"]},
+                                             "results": [], "diagnostics": changed["replay"][call["mode"]]["diagnostics"]}
+                with self.assertRaisesRegex(ValueError, "changed refusal"):
+                    replay_control(runner, item)
+                extra = deepcopy(calls)
+                extra[0]["outcome"]["published_rows"] = 1
+                with self.assertRaises(ValueError):
+                    check_item(item, extra)
+        self.assertEqual(count, 12)
 
     def test_wrong_typed_mode_solve_and_refusal(self):
         for key, item in self.items.items():

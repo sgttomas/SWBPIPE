@@ -62,6 +62,7 @@ class Report:
     reference: str
     issues: list[str] = field(default_factory=list)
     measurements: list[Measurement] = field(default_factory=list)
+    no_accuracy: str | None = None
 
     @property
     def failures(self):
@@ -255,6 +256,7 @@ def compare_expected(expected, later):
             continue
         statement = expected.get("no_accuracy")
         if expected.get("carried") is True and isinstance(statement, str) and statement.strip():
+            report.no_accuracy = statement
             return report
         trial = Report(report.request, report.case, report.reference)
         _reading(trial, [*expected["values"], *reading["values"]], actual)

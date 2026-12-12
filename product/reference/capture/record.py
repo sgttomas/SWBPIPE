@@ -5,7 +5,7 @@ import json
 from . import groups, population, storage
 from .counts import report
 from .replay import Runner
-from .. import raw, records
+from .. import raw, records, provenance
 from ..raw.links import paired_inputs, check_links
 from ..archive import encode, identity, lines, recorded_cases
 from ..comparison import compare_recorded
@@ -19,7 +19,7 @@ def produce(original, checkout, logs, output):
     attempts = raw.inventory(checkout, logs)
     items, calls = population.collect(attempts)
     population.prepare(items, calls)
-    print(f"{len(calls)} carried calls, {len(items)} distinct captures", flush=True)
+    print(f"{len(calls)} original calls, {len(items)} distinct captures", flush=True)
     storage.write(output / "sources.jsonl.gz", [raw.frozen(original)])
     runner = Runner(original)
     runner.controls()
@@ -35,6 +35,7 @@ def produce(original, checkout, logs, output):
             if index % 250 == 0:
                 print(f"{index} inputs, {len(cases)} bound cases", flush=True)
     storage.store_inputs(output, items, calls)
+    provenance.generate(output)
     serializer = checkout / "core/runner/headless/target/release/serialize-requests"
     links = paired_inputs(output, serializer)
     check_links(links, output)

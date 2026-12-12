@@ -88,7 +88,7 @@ KINDS = {
     "N": "force", "N*m": "moment", "MPa": "stress", "Pa": "stress",
 }
 
-# This case row gives a force, so retain it for the case's force scale.
+# Input echo only. Keep the original request, exclude the echo from physical results.
 # It repeats a prescribed friction parameter. Neither REQ-040 nor REQ-044
 # asks for that input to be returned as a result.
 INPUT_FORCE = ("nonlinear_support_friction_normal_reaction_input", "N")

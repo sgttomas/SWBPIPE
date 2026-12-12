@@ -96,7 +96,11 @@ Words, as the decomposition uses them (section 3), with this piece's own:
   `rt_a3_friction_pressure`, `snubber_static`. **A direct-kernel benchmark**
   is one of the five section 11 names, which call the solver's parts below the
   request: `t4_i6`, `t4_i9`, and the `mechanics`, `nonlinear` and
-  `numerical_robustness` benchmarks.
+  `numerical_robustness` benchmarks. The direct checks for `t4_i6` remain
+  unchanged. This package also has five undeclared elbow requests in
+  `formation_check_runtime.rs`. Carry their translated models and all
+  45 independent values for solved-result comparison under PRD/CON-02.
+  No result of these requests is recorded under PRD/CON-01.
 - **A captured request** is a request the earlier version solves for a
   carried package, captured at `a47e75ffc9` by DEL-02-01; **the translator** is
   DEL-02-01's program that turns each into a model in the rebuilt format
@@ -184,7 +188,7 @@ Not settled by the sources, and stated here as such:
 - **AC-002** — No file in `product/reference/` has history reaching a folder or file that does not carry or waits, and no carried file holds content the classification's `Reason` column says does not carry. Verified by VER-001 and VER-003.
 - **AC-003** — Every moved file is compared with its blob at `a47e75ffc9`. Frozen sources and archives remain byte-identical under REQ-011 and REQ-014. For the other files, no expected value and no stated criterion of agreement differs, and every other difference is listed with its reason, each a path the move changed, a digest or generated text that follows from one, or content REQ-002 removes. Verified by VER-002 and VER-003.
 - **AC-004** — Every carried package's generator, run at its new location in the mode its package states for checking, reproduces its committed values and passes, and imports no product code. Verified by VER-004.
-- **AC-005** — For every solved package, its models in `product/reference/` are exactly those the translator generates from the representable requests DEL-02-01 captured for it, one for each such request, including refusals, and none is written by hand. No nonfinite refusal control has a model. The P-66 model has the 27 nodes and five cases of the committed request and carries no captured weight loads. Verified by VER-005.
+- **AC-005** — For every solved package, its models in `product/reference/` are exactly those the translator generates from the representable requests DEL-02-01 captured for it, one for each such request, including refusals, and none is written by hand. Include all five request-level `t4_i6` models beside the original direct inputs. No nonfinite refusal control has a model. The P-66 model has the 27 nodes and five cases of the committed request and carries no captured weight loads. Verified by VER-005.
 - **AC-006** — The inputs of the seven never-solved packages and the five direct-kernel benchmarks are their own, as at `a47e75ffc9` (none replaced by a translated model), and the user-loads crate is in `product/reference/` and is not a build unit of any part of the product, and no part depends on it. Verified by VER-002 and VER-006.
 - **AC-008** — The 34 documents are in `product/reference/` with history reaching their paths at `a47e75ffc9`, and with `validation/caepipe_benchmark/` absent, `annular_bend_elasticity`'s generator reads them there and reproduces the figures and limit checks of its `figures.json` as that file states them; the 34 are byte for byte as at `a47e75ffc9`. Verified by VER-001, VER-002 and VER-008.
 - **AC-010** — The work contains none of the acts CLM-005 gives to others. Verified by VER-010.

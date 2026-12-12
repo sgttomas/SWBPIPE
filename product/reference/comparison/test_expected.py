@@ -129,6 +129,7 @@ class ExpectedTests(unittest.TestCase):
             loaded = json.loads(before)
             trial = case(row(101))
             self.check(loaded, trial, True)
+            self.assertEqual(compare_expected(loaded, trial).no_accuracy, loaded["no_accuracy"])
             self.check(loaded | {"no_accuracy": ""}, trial, False)
             self.check(loaded | {"no_accuracy": True}, trial, False)
             self.check(loaded | {"carried": False}, trial, False)

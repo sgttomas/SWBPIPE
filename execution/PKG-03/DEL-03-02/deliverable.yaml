@@ -159,7 +159,9 @@ needs:
     condition: >-
       The seven never-solved packages and the five direct-kernel benchmarks
       with their own inputs, as at `a47e75ffc9`, none replaced by a translated
-      model (DEL-02-02: REQ-006, AC-006). This piece's REQ-006, AC-006 and
+      model (DEL-02-02: REQ-006, AC-006). The five additional `t4_i6` elbow
+      requests and their 45 independent values are measured separately
+      as request-backed references. This piece's REQ-006, AC-006 and
       VER-005 try each never-solved package's entry point against the parts
       present after this piece, and name each that does not solve with the
       first piece of work that can.

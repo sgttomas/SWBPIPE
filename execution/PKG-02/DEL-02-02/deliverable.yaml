@@ -90,7 +90,8 @@ needs:
       it (DEL-02-01: REQ-001, AC-001, AC-005, AC-019). The outcomes tell a
       solved package from a never-solved one (ontology). For each solved
       package, one model per representable capture, including refusals, and
-      none for nonfinite refusal controls (this scope's REQ-005, AC-005,
+      none for nonfinite refusal controls. Include the five undeclared `t4_i6`
+      requests in addition to its direct checks (this scope's REQ-005, AC-005,
       VER-005). It does not stop this piece starting;
       it stops OUT-002 and AC-005 until the captured requests exist
       (CLM-003).

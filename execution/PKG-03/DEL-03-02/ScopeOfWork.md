@@ -86,7 +86,10 @@ piece's own:
   `exact_difference_basis_completed`, `friction_lift_off_normal`, `kd5_gap`,
   `rt_a3_friction_pressure`, `snubber_static`. The **direct-kernel benchmarks**
   are the five it names: `t4_i6`, `t4_i9`, `mechanics`, `nonlinear`,
-  `numerical_robustness`.
+  `numerical_robustness`. Measure both entries of `t4_i6`. Its five undeclared
+  elbow requests carry 45 solved-result expectations under PRD/CON-02, with
+  held replay where applicable. Its direct element checks keep their own
+  inputs and criteria.
 - The **expected values** are those of the carried reference packages and
   benchmark models (DEL-02-02) and of any new reference set (DEL-02-03,
   DEL-02-04) present at the base or required for step (b), each with **its entry point**,

@@ -67,7 +67,8 @@ class Records(unittest.TestCase):
             row("moment", "support_reaction_component_v2", "N*m", -3),
             row("displacement", "nonlinear_support_final_relative_displacement", "mm", 5),
             row("rotation", "nonlinear_support_final_relative_displacement", "rad", 0.25),
-            row("load", "nonlinear_support_friction_normal_reaction_input", "N", 10),
+            row("input", "nonlinear_support_friction_normal_reaction_input", "N", 100000),
+            row("derived", "nonlinear_support_friction_normal_reaction_derived", "N", 10),
             row("residual", "nonlinear_support_free_dof_work_residual", "N*m", 9),
             {"kind": "spring_hanger_user_input_review", "unit": "N", "value": 15},
             {"kind": "support_reaction_component_v2", "unit": "N", "value": 29,
@@ -76,7 +77,7 @@ class Records(unittest.TestCase):
         self.assertEqual(
             [(v["kind"], v["value"], v["required"]) for v in self.records()[0]["values"]],
             [("force", -1.25, True), ("moment", -3, True), ("displacement", .005, True),
-             ("rotation", .25, True), ("force", 10, False)],
+             ("rotation", .25, True), ("force", 10, True)],
         )
 
     def test_section_identity_and_governing_station(self):

@@ -66,7 +66,8 @@ def validate(item, calls):
     for call in calls:
         outcome = call["outcome"]
         if (call["binary"] != name or call["site"] != control.site or call["entry"] != "typed"
-                or outcome["mechanics"] != "MODEL_INCOMPLETE"
+                or outcome["mechanics"] != "MODEL_INCOMPLETE" or outcome.get("published_rows") != 0
+                or not outcome.get("diagnostics")
                 or [code for code, _ in outcome["blocking"]] != [control.diagnostic]):
             raise ValueError(f"wrong typed refusal for {item['id']}")
     if Counter(c["mode"] for c in calls) != Counter(control.modes):

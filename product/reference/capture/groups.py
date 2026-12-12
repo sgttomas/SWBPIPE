@@ -162,8 +162,25 @@ _SUITES = {
 }
 
 
+B1_ARC = "b1_arc_signed_rows_frames_and_arc_maximum"
+
+
 def _source(suite, test, model, committed):
     project = model["project"]["id"]
+    # Both consumers rename the project after loading a carried input.
+    # combined_connector_export.rs:42–65 adds a case to the J3-3 request.
+    # exact_route_limitations.rs:255–271 extends both I7 L-line sketches.
+    if suite == "combined_connector_export" and project == "project:invented-issue-441-combined-connector":
+        return "t4_u5a", "G2"
+    if suite == "exact_route_limitations" and project == "project:w11-arc-connector":
+        return "t4_i7", "G2"
+    # preview_physics_runtime.rs:993–1054 compares both B1 variants to
+    # U4A, then checks a kinked control against a different oracle.
+    if suite == "preview_physics_runtime" and test == B1_ARC and project == "project:t0r":
+        modifiers = model["components"][0]["modifiers"]
+        if ("sif_user_value" in modifiers
+                and modifiers["flexibility_factor_user_value"]["value"] in (2, 4)):
+            return "t4_u4a", "none"
     # W15C's raw offset controls are refused before typed capture on
     # both routes. Its solved benchmarks use common/w15c_bench.rs.
     if (suite == "w15c_eccentric_reducer"
@@ -242,6 +259,20 @@ def _source(suite, test, model, committed):
                    "invented:t3-s11g:invented:o13:r1:8"}:
         # s11g_tests/arc_recovery.rs calls exact_rows only on these inputs.
         return "t4_o13", "none"
+    # formation_check_runtime.rs embeds both R1 detection models and
+    # the five T4-I6 displacement vectors checked in suites.py.
+    if suite == "formation_check_runtime" and project.startswith("invented:k-d5:"):
+        return "t4_i6", "none"
+    if project.startswith("invented:t3-p1:RF-") and suite != "retained_notice_reader_tests":
+        return "t3_r1", "none"
+    # s11f/rf_cancel_cases.json and s11g/rb_controls.json both pin the
+    # R1 references.json SHA. Their original models and edits are distinct
+    # from the declared J7 requests. arc_recovery.rs:229,436 also reuses
+    # rf_request under new project ids for the P1, P4 and P6 controls.
+    if project.startswith(("invented:t3-s11f:RF-CANCEL-", "invented:t3-s11g:RF-LARGE-")):
+        return "t3_r1", "G4"
+    if suite == "s11g_tests" and project in {"invented:o13:p4", "invented:o13:p6"}:
+        return "t3_r1", "G4"
     if project.startswith("invented:j7-census:"):
         return "t3_r1", "G2"
     if project == "project:skew":
@@ -304,6 +335,14 @@ def _source(suite, test, model, committed):
     return None
 
 
+def _suite(event):
+    if event["python"]:
+        return Path(event["python"].split("::")[0]).stem
+    if event["binary"] == "open_pipe_stress_product_physics":
+        return event["test"].split("::")[0]
+    return event["binary"]
+
+
 def classify(event) -> dict[str, str]:
     request = event["request"]
     # Raw refusals also pass here. model_checks_runtime deliberately hands
@@ -313,7 +352,7 @@ def classify(event) -> dict[str, str]:
         return {}
     if not isinstance(model["project"].get("id"), str):
         return {}
-    suite = Path(event["python"].split("::")[0]).stem if event["python"] else event["binary"]
+    suite = _suite(event)
     declared = model.get("pressure_contract") is not None
     committed = declared and identity(request) in _committed_keys
     source = _source(suite, event["test"], model, committed)
@@ -329,4 +368,96 @@ def classify(event) -> dict[str, str]:
     # Keep both package links on the single complete input.
     if suite == "w16_exact_combinations" and package == "t4_u5b":
         packages[suite] = group
+    if package == "t4_o13" and model["project"]["id"] == "invented:o13:p1":
+        packages["t3_r1"] = group
     return packages
+
+
+# Mixed suites also solve unrelated documents. State the builder and its
+# consumers together so a new model or an unexpected consumer stops capture.
+# A repeated project name alone does not establish where a model came from.
+_OUTSIDE = (
+    ("l5_tests corrected_displacement_tests kd5_nonlinear_tests rt_a3_nonlinear_k1_twins "
+     "model_checks model_checks_runtime exact_route_limitations f1b_tests",
+     "project:invented-demo-loop-01 project:invented-loop-01",
+     "Product preview loop fixture outside the reference reversal test"),
+    ("retained_notice_reader_tests", "project:invented-loop-01 invented:t3-p1:RF-SKEW-T-CANT-OFF-122-r1e-04",
+     "Reader-only unavailable-notice controls on preview and milestone copies"),
+    ("combination_certificate", "project:cert", "Combination certificate checks under CON-03"),
+    ("op1a_operand_standing combination_certificate", "project:op1a",
+     "Operand standing control outside the carried OP1B differences"),
+    ("corrected_displacement_tests support_law_gate support_law_gate_tests",
+     "project:op-mf project:held", "Held-status controls for the retired support rule"),
+    ("b7b_admission_tests", "project:b7b", "Contract parser controls built by b7b_admission_tests"),
+    ("f1b_tests", "invented:t3-f1b:chain-7 invented:t3-f1b:elbow invented:t3-f1b:mechanism",
+     "F1B solver selection controls"),
+    ("f1b_tests u4b_tests", "project:invented-dec092-temperature-g-torsion",
+     "Temperature-dependent modulus control from the DEC092 preview fixture"),
+    ("model_checks_runtime", "project:checks project:missing-data-use-case project:shared-terminal "
+     "project:lr-constant-alpha-interval", "Standalone model-check diagnostics corpus"),
+    ("model_checks_runtime support_law_gate",
+     "invented:pf-timoshenko:PFT-SB-L1-CM0-TIMOSHENKO "
+     "invented:pf-timoshenko:PFT-SKEW-SPRING-EULER-BERNOULLI invented:pf-timoshenko:PFT-SKEW-SPRING-TIMOSHENKO "
+     "invented:pf-timoshenko:PFT-NL-FRICTION-EULER-BERNOULLI invented:pf-timoshenko:PFT-NL-FRICTION-TIMOSHENKO "
+     "invented:pf-timoshenko:PFT-NL-GAP-EULER-BERNOULLI invented:pf-timoshenko:PFT-NL-GAP-TIMOSHENKO "
+     "invented:pf-timoshenko:PFT-NL-ONEWAY-EULER-BERNOULLI invented:pf-timoshenko:PFT-NL-ONEWAY-TIMOSHENKO",
+     "Pressure-free Timoshenko references excluded by CON-02"),
+    ("support_law_gate", "project:inverse-norm-witness-one-way-negative project:inverse-norm-witness-one-way-positive",
+     "Inverse norm witnesses excluded by CON-03"),
+    ("support_law_gate support_law_gate_tests support_law_review_tests",
+     "project:law project:g project:held-s7 project:r1 review-657",
+     "Inline support-law gate probes without a carried reference"),
+    ("global_end_actions_runtime", "project:w7", "W7 end-action control separate from the W9 L frame"),
+    ("pressure_runtime pressure_grouping_limits pressure_section_geometry",
+     "project:pressure-oracle project:section-oracle",
+     "Independent runtime or section controls outside the committed I8 inputs"),
+    ("pressure_export pressure_grouping_limits pressure_elongation_on_path exact_route_limitations",
+     "project:exact-pressure-connected-fixture project:load-reference-pressure",
+     "Connected straight-pipe preview or load-state fixture"),
+    ("pressure_elongation_switch", "project:rt-l2", "RT-L2 straight-pipe switch control"),
+    ("pressure_source_join exact_route_limitations global_end_actions_runtime f1b_tests "
+     "model_document_0_9_0_s2 op1b_difference_basis spring_preload_readers timoshenko_product_tests "
+     "w16_exact_combinations w16_exact_equivalent_static w16_timoshenko_partial_wind",
+     "synthetic:physics-source:n05 synthetic:physics-source:n05_units synthetic:physics-source:n06 "
+     "synthetic:physics-source:mixed synthetic:physics-source:mixed_units synthetic:physics-source:fields "
+     "synthetic:physics-source:unicode synthetic:load-reference-join synthetic:w11-source-family-guard "
+     "synthetic:rf-source-method:order-four-sensitive",
+     "Retained source recovery controls outside the carried references"),
+    ("silent_zero_guard_runtime rt_a4_combinations f1b_tests",
+     "project:load-reference-connected project:silent-zero",
+     "Fixed-load or admission controls on preview fixtures without the W16B reference factors"),
+    ("exact_route_limitations", "project:invented-connector-combinations",
+     "Report export witness built from the silent_zero fixture with its own two cases"),
+    ("w16_exact_equivalent_static", "project:generated-identity-components project:generated-identity-connector "
+     "project:generated-identity-converted-offset project:generated-identity-frame",
+     "Generated identifier reader controls from result_export"),
+    ("test_w15_component_body_readers", "project:w15-slice-d",
+     "Component-body reader model outside the W15 benchmarks"),
+    ("w15c_eccentric_reducer", "project:w15c",
+     "Inline offset checks separate from the models built by common/w15c_bench.rs"),
+)
+
+
+def disposition(event) -> str:
+    """Explain a call outside the carried packages or stop on an unknown source."""
+    suite = _suite(event)
+    model = event["request"]["model"]
+    project = model.get("project", {}).get("id", "")
+    test = event["test"]
+    if suite == "model_checks_runtime" and test == "a_request_the_solve_refuses_is_refused_with_the_same_text":
+        if model == {"nodes": "not a list"}:
+            return "Deliberately unreadable model-check input"
+    if suite == "preview_physics_runtime" and test == B1_ARC and project == "project:t0r":
+        if model["pipe_segments"][1]["y_reference"] == {"x": 0.0, "y": 0.0, "z": 1.0}:
+            return "Kinked REF-B1-TANGENCY warning control without a U4A comparison"
+    if suite == "s11g_tests" and test.startswith("s11g_tests::arc_recovery::"):
+        if project.startswith((
+            "invented:t3-s11g:invented:o13:p2:", "invented:t3-s11g:invented:o13:p5:",
+            "invented:t3-s11g:invented:o13:p8", "invented:t3-s11g:invented:o13:r1:utm4",
+            "invented:t3-s11g:invented:o13:r1:below", "invented:t3-s11g:invented:o13:r1:above",
+        )):
+            return "Arc recovery guard control without a T4-O13 exact_rows comparison"
+    for suites, projects, reason in _OUTSIDE:
+        if suite in suites.split() and project in projects.split():
+            return reason
+    raise ValueError(f"Unresolved solve source {suite} {test} {project}")

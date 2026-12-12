@@ -20,11 +20,19 @@ def figures(text, pattern):
     return tuple(int(x.replace(",", "")) for x in match.groups())
 
 
+def carried_locations():
+    with REGISTER.open() as stream:
+        return {r["Location"] for r in csv.DictReader(stream) if r["CON02"].startswith("carries")}
+
+
 def reference_counts():
     expected = {}
+    direct = None
     with REGISTER.open() as stream:
         for row in csv.DictReader(stream):
             text = row["CON01"]
+            if row["Location"] == "validation/references/t4_i6":
+                direct = row
             if not text.startswith("Counted"):
                 continue
             path = row["Location"]
@@ -56,6 +64,11 @@ def reference_counts():
         totals[key] = int(re.search(pattern, section)[1])
     if not all(totals[k][0] for k in (*GROUPS, "bound")):
         raise ValueError("cannot read section 11")
+    # The historical table assigned no requests to this direct-kernel
+    # package. The public upper-level tests exercised five as well.
+    if not direct or not direct["CON01"].startswith("direct-kernel:") or direct["CON02"] != "carries":
+        raise ValueError("reconcile the changed T4-I6 classification")
+    expected["t4_i6"] = {"none": (0, 0), "bound": (0, 0)}
     expected["all"] = totals
     return expected
 
@@ -64,6 +77,8 @@ def report(data=DATA, details=False):
     expected = reference_counts()
     observed = defaultdict(lambda: defaultdict(dict))
     for row in inventory(data):
+        if not row["packages"]:
+            continue
         category = row.get("group") or row["reason"]
         count = len(row["request"]["model"]["load_cases"])
         # Raw refusals before typed capture and later value refusals of a

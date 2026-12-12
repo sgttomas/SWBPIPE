@@ -83,7 +83,17 @@ class RecordedTests(unittest.TestCase):
         self.check(high, moved | {"rcond": 1e-9}, False)
         self.check(high | {"rcond": 1.5e-8}, moved, False)
 
-    def test_scale_uses_all_recorded_values_even_when_presence_is_optional(self):
+    def test_prescribed_normal_cannot_enlarge_force_allowance(self):
+        record = next(r for r in recorded_cases(package="rt_a3_nonlinear")
+                      if r["request"].startswith("f8294b92e381") and r["case"] == "case:main")
+        forces = [v for v in record["values"] if v["kind"] == "force"]
+        self.assertEqual(max(abs(f["value"]) for f in forces), 25000)
+        self.assertFalse(any("normal_reaction_input" in v["id"] for v in forces))
+        row = min(forces, key=lambda v: abs(v["value"]))
+        for shift, verdict in [(0.0003, True), (0.0005, False)]:
+            self.check(record, change(record, row, row["value"] + shift), verdict)
+
+    def test_scale_includes_physical_values_even_when_presence_is_optional(self):
         a, b = [v for v in self.required if v["kind"] == "force"][:2]
         record = self.record | {"values": [a | {"value": 0}, b | {"value": 1e8, "required": False}]}
         self.check(record, record | {"values": [a | {"value": 0.5}]}, True)
