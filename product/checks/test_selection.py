@@ -56,7 +56,7 @@ def test_supplier_closure_including_both_surfaces_of_app():
 
 
 def test_document_and_nonpart_inputs_and_unavailable_kinds(capsys):
-    census = check("reference-census", "product/reference/*/tables/**")
+    census = check("reference-census", "docs/input.md", "product/reference/*/tables/**")
     packaging = check("installed-solve", "docs/THIRD_PARTY_NOTICES.md")
     readers = [census, packaging]
     graph = {"app": set()}
