@@ -70,8 +70,15 @@ Words, as the decomposition uses them (section 3), with this piece's own:
     in the classification;
   - the 27-node reference system `fixtures/reference_system/` (classification;
     account, P-66);
-  - the calculation witness `validation/witness/`, which the account's row
-    P-65 names with the benchmarks and hand calculations;
+  - the P-65 calculation witness under `validation/witness/` (its README,
+    dictionary, graph, MathML, schema and two tool files), the Markdown it
+    generates in the stress hand calculations, and the invented transport
+    specimen `fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json`
+    the validator compares with the independent graph. The separate
+    runner observations and their command-line inputs and scripts stay
+    behind;
+  - the independent `core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json`
+    read by the `t4_i8` and `t4_u8` generators;
   - the user-loads crate `core/loads/user_loads/`, as the mechanics benchmark's
     test support (account, P-14b);
   - the 34 model documents `validation/caepipe_benchmark/models/cpb-g[234]-*.json`
@@ -149,22 +156,32 @@ Claims:
 
 - **CLM-007** — Preserve the 34 documents read by `annular_bend_elasticity` byte for byte. Changing the inputs risks changing what the generator produces. Their earlier identifiers describe their origin at `a47e75ffc9` and the translator supplies the rebuilt form (P-64, P-43c).
 
-Not settled by the sources, and stated here as such:
-
-- What becomes of the parts of `annular_bend_elasticity`'s check that read
-  the earlier version's limitations document, registry and workflow, and its
-  exact record of the old input pattern (CLM-006). The decomposition says the
-  package carries and its inputs move with it; it does not say whether those
-  three files are carried or the check's conditions on them adapted.
-- Which files of the calculation witness `validation/witness/` carry. The
-  account names it in P-65; neither the account nor the classification says
-  what of it carries.
-- Where the named sets (OUT-005) and the credited references (OUT-006) are
-  recorded. The sources do not say; nothing recorded changes a reference's
-  files (PRD/CON-02).
-- Which physical effects the naming of OUT-006 covers. The sources name no
-  list of effects, so the completeness of that naming cannot be examined; the
-  naming says which effects it considered.
+- **CLM-008** — `product/reference/` retains the original relative paths.
+  The annular generator reads its unchanged input pattern from that root
+  and retains the figure, limit, sensitivity, compliance and display checks.
+  DEL-01-02 selects the check. The bindings to the earlier workflow,
+  registry and limitations document end at the move.
+- **CLM-009** — In the nonlinear hand calculations only
+  `convergence_observations.md` records measured product iterations. The
+  classification at `73940e13de` says two files are excluded without
+  identifying them. Preserve the 28 fixture notes, including
+  `assembled_multi_support_multi_dof.md`, which supplies invented inputs and
+  expected states to DEL-03-09. Keep its observation-only status and that
+  piece's treatment of placeholder diagnostics. An expected iteration count
+  supplies no independent numerical accuracy criterion.
+- **CLM-010** — The named sets and credited effects are in
+  `product/reference/criteria/`. Its coverage is the effects it names.
+  The direct entries are in `product/reference/direct/`. Keep physical
+  quantities distinct from the supplementary RV131 comparison ratios in
+  `t4_i6`. The archived ratios have no reproducible source in this tree.
+  Preserve them as archived metadata without claiming regeneration.
+- **CLM-011** — Keep P-66's original requests and frozen generator inputs
+  for reproduction. In the translated models replace the captured weights
+  and their load-state links by the actual generation requests. Include
+  the full pipe selection, signed gravity, case identity and input
+  provenance. Preserve the stale-input negative control by the state on
+  which its weights are generated. DEL-03-01 generates the loads before
+  solve and compares the results. The archived loads supply no fallback.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -221,7 +238,7 @@ Choices that define the product:
 - **VER-002** — Comparison with a named reference (each moved file's blob at `a47e75ffc9`): it lists every difference with the file and its reason and fails on any difference in an expected value, a stated criterion of agreement, or any byte of the 34 `cpb-g[234]-*.json` documents; the author runs it, and the independent reviewer runs it again at the reviewed head as the decisive comparison.
 - **VER-003** — Judgment by the independent reviewer (reads VER-001's list of files not carried and VER-002's list of differences against REQ-002 and the classification's `Reason` column, and the carried files of each item that column names, for content that does not carry and for carried content left behind).
 - **VER-004** — Executable check (observes each carried package's generator, run at its new location in its package's checking mode, against its committed values, for every package of the classification marked "carries"): it fails, naming the package, on a generator that fails, cannot run or imports product code, and is shown to fail on a copy where one expected value is changed.
-- **VER-005** — Executable check (observes the models in `product/reference/` against DEL-02-01's full capture and outcomes for every carried package): for each solved package regenerate each representable request's model, including refusals. Fail on a model that differs, a representable capture with no model, a nonfinite refusal control with a model, a model with no captured request, or a P-66 translation with captured weight loads, a missing node or a missing case against `fixtures/reference_system/reference_system.json`. Demonstrate failure on a hand-edited model, a missing model for a finite refusal and a model added for a nonfinite refusal control.
+- **VER-005** — Executable check (observes the models in `product/reference/` against DEL-02-01's full capture and outcomes for every carried package): for each solved package regenerate each representable request's model, including refusals. Fail on a model that differs, a representable capture with no model, a nonfinite refusal control with a model, a model with no captured request, or a P-66 translation with captured weight loads, a missing node or a missing case against `fixtures/reference_system/reference_system.json`. Demonstrate failure on a hand-edited model, a missing model for a finite refusal and a model added for a nonfinite refusal control. Check every package link on shared inputs. Check every reference-system generation request against its original selection and case, including the 25 pipes and exclusion of RS-P180 in the five-case fixture. Fail a missing component couple, a duplicated weight, a stale link or a changed generation state.
 - **VER-006** — Executable check (observes the build units of `product/crates/`, `product/app/` and `product/window/` and their dependencies): it fails if the user-loads crate is one of them or any of them depends on it.
 - **VER-008** — Comparison with a named reference (`annular_bend_elasticity`'s `figures.json`): in a checkout where `validation/caepipe_benchmark/` is absent, its generator at the new location reads the 34 moved documents and reproduces the figures and limit checks as that file states them, and is shown to fail with one moved document withheld.
 - **VER-010** — Judgment by the independent reviewer (reads the diff against CLM-005 and names any act that belongs to another piece of work or to the owner).
@@ -241,16 +258,16 @@ Choices that define the product:
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | OBJ-007 | REQ-001, CLM-002 | AC-001 | VER-001, VER-003 | The population is every file of the classification's carried rows and the account's rows P-64, P-65, P-66 and P-14b, so a file left at its old place fails by name unless listed as not carrying, and a copy written fresh without history fails. A file listed as not carrying is judged by the reviewer against the `Reason` column, so carried content cannot be dropped by listing it. Which files of the witness carry is not settled (ontology); they are listed and judged, not passed silently. |
+| OUT-001 | OBJ-007 | REQ-001, CLM-002 | AC-001 | VER-001, VER-003 | The population is every file of the classification's carried rows and the account's rows P-64, P-65, P-66 and P-14b, so a file left at its old place fails by name unless listed as not carrying, and a copy written fresh without history fails. A file listed as not carrying is judged by the reviewer against the `Reason` column, so carried content cannot be dropped by listing it. The reviewer checks the seven calculation witness files, generated stress Markdown and invented transport specimen against the P-65 list in this scope. |
 | OUT-001 | OBJ-007 | REQ-002, CLM-002 | AC-002 | VER-001, VER-003 | A package that does not carry or waits, moved, fails VER-001. Content within a carried file that does not carry (for example `op1b_difference_basis`'s G-1) is not seen by history and is judged by the reviewer against the `Reason` column. |
 | OUT-001 | OBJ-007 | REQ-003, REQ-009 | AC-003 | VER-002, VER-003 | Every file is compared with `a47e75ffc9`, so an expected value or a stated tolerance changed in moving (for example a generator's tolerance constant) fails; the reviewer judges each other difference's reason. A stated criterion the rule replaces for solved results is still not edited: the rule changes no reference's files (PRD/CON-02). |
 | OUT-001 | OBJ-007 | REQ-004, CLM-006 | AC-004 | VER-004 | The population is the classification's 59 carried packages, each of which holds the scripts its values were produced with at `a47e75ffc9`; one with no generator that runs fails by name; a generator that still reads a path the move changed fails to run and fails. The perturbed copy shows the check compares values. A generator's optional modes that read the earlier product are not part of it. |
 | OUT-002 | OBJ-007 | REQ-005, CLM-003 | AC-005 | VER-005 | DEL-02-01's full capture fixes the population. A missing model for a representable request or an added one for a nonfinite refusal control fails, as does a hand-written or edited model that differs from the translator's output. It cannot be examined until DEL-02-01's captured requests and translator exist. |
 | OUT-001 | OBJ-007 | REQ-006 | AC-006 | VER-002, VER-006 | An input of a never-solved package or a direct-kernel benchmark replaced or altered fails VER-002; the user-loads crate made a part of the product, or depended on by one, fails VER-006. |
-| OUT-004 | OBJ-007 | REQ-008, CLM-006, CLM-007 | AC-008 | VER-001, VER-002, VER-008 | Run with the old folder absent, a generator still reading it finds no document and fails, as it does if the documents it reads are not the 34 `figures.json` records (`annular_reference.py:1073-1074`, `:1106`); history reaching the old paths shows the documents were moved, not copied. The generator's exact record of the old input pattern and its reads of the limitations document, registry and workflow are not settled (ontology); until they are, the generator as it stands fails on them. A change to any byte of the 34 shows in VER-002's list and fails. |
+| OUT-004 | OBJ-007 | REQ-008, CLM-006, CLM-007, CLM-008 | AC-008 | VER-001, VER-002, VER-008 | Run with the old folder absent, a generator still reading it finds no document and fails, as it does if the documents it reads are not the 34 `figures.json` records (`annular_reference.py:1073-1074`, `:1106`); history reaching the old paths shows the documents were moved, not copied. The unchanged input pattern resolves from the reference root. The generator runs without the earlier limitations document, registry or workflow. A change to any byte of the 34 shows in VER-002's list and fails. |
 | OUT-001 | OBJ-007 | REQ-010, CLM-005 | AC-010 | VER-010 | The owners come from sections 15 and 16, `Deliverables.csv` and the account. The reviewer's reading establishes the boundary; no test does. |
 | OUT-001 | OBJ-007 | REQ-011 | AC-011 | VER-002, VER-011 | Comparing the historical digests to current files would give three false failures. The active manifest and original bytes together catch an archive rewritten to match changed files. One carried package, `kd5_nonlinear`, and the benchmark crates other than `numerical_robustness`, the hand calculations and the reference system hold no checksum file at `a47e75ffc9`, and have none to hold. |
-| OUT-005 | OBJ-007 | REQ-012 | AC-012 | VER-012 | The population is every carried set, read from the classification, so a set resting on the machinery's own bound that the naming omits is found by the reviewer's reading of its files; the four known and the five clauses are confirmed, not copied. Naming changes no reference's files (PRD/CON-02). Where the naming is recorded is not settled (ontology). |
-| OUT-006 | OBJ-007 | REQ-013 | AC-013 | VER-013 | A credit resting on a run of the product, or on a change smaller than PRD/CON-02's sentence on showing a physical effect asks, fails. Which effects the naming covers is not settled (ontology); its completeness cannot be examined, and the naming says which effects it considered. |
+| OUT-005 | OBJ-007 | REQ-012, CLM-010 | AC-012 | VER-012 | The population is every carried set, read from the classification, so a set resting on the machinery's own bound that the naming omits is found by the reviewer's reading of its files; the four known and the five clauses are confirmed, not copied. Naming changes no reference's files (PRD/CON-02). The named sets and clauses are recorded in `product/reference/criteria/`. |
+| OUT-006 | OBJ-007 | REQ-013, CLM-010 | AC-013 | VER-013 | A credit resting on a run of the product, or on a change smaller than PRD/CON-02's sentence on showing a physical effect asks, fails. The reviewer examines each effect credited in `product/reference/criteria/` against its named case and response. |
 | OUT-001 | OBJ-007 | REQ-014 | AC-014 | VER-014, VER-002 | Preserving bytes alone could lose the mapping to refused requests or allow the obsolete inclined refusal. Check both the files and the uses. |
 | OUT-001 | OBJ-007 | REQ-015 | AC-015 | VER-015 | Separate the twelve generated-input entries from the twelve RF-LARGE parity cases. A count of file entries alone does not show what ran. Actual comparisons and named deferrals belong to the first users. |
