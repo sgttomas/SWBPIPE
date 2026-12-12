@@ -45,12 +45,15 @@ def repo(tmp_path):
     return tmp_path, commit(tmp_path)
 
 
-def route(root, base):
+def route(root, base, *, departure_paths=()):
     head = commit(root)
     result = policy.evaluate(root, base, head, changeset.between(root, base, head))
     assert result["head"] == head and result["base"] == base
     assert result["review_required"] is True
     assert sum(result["owners"].values()) == result["tracked"]
+    for path in departure_paths:
+        assert any(item["trigger"] == 2 and item["path"] == path and "departure" in item["reason"]
+                   for item in result["triggers"])
     grouped = defaultdict(set)
     for trigger in result["triggers"]:
         assert trigger["reason"].strip()
@@ -161,7 +164,7 @@ def test_live_separate_and_joint_units(repo, host):
         record = record.replace(line, line.replace("| planned |", f"| {json.dumps(data)} |"))
         closed = closed.replace(line, line.replace("| planned |", "| closed |"))
     put(root, structure.RECORD, record)
-    triggers = route(root, base)
+    triggers = route(root, base, departure_paths=(weight, owners))
     assert {2, 4} <= triggers[weight] and {2, 4} <= triggers[owners]
     inventory = policy.inventory(root, "HEAD")
     assert inventory.owners[weight] == inventory.owners[loads] == "MOD-05"
@@ -174,7 +177,7 @@ def test_live_separate_and_joint_units(repo, host):
     for name in (missing, owners, loads, source, weight):
         (root / name).unlink()
     put(root, structure.RECORD, closed)
-    retired = route(root, live)
+    retired = route(root, live, departure_paths=(weight, owners))
     assert {2, 4} <= retired[weight] and {2, 4} <= retired[source]
     put(root, weight, "")
     with pytest.raises(ValueError, match="unclassified path"):
@@ -376,6 +379,7 @@ def test_command_reports_only_complete_comparisons(repo, monkeypatch):
     run("unknown", base, head, 2)
     run("push", "0" * 40, head, 2)
     run("local", base, base, 2)
+    run("local", "missing-commit", head, 2)
     put(root, SOURCE, "pub fn kernel() {}")
     put(root, SCOPE, "Updated verification")
     put(root, "AGENTS.md", "Changed authority")
@@ -483,3 +487,25 @@ def test_coverage_directives_have_specific_review_reasons(repo):
     rows = policy.evaluate(root, base, head, changeset.between(root, base, head))["triggers"]
     assert {r["path"] for r in rows if r["trigger"] == 1 and r["reason"] == "suppression at line 1"} == set(cases)
     assert not any(r["path"] == TABLE for r in rows)
+
+
+def test_new_publisher_still_covers_a_deleted_file(repo):
+    root, base = repo
+    record = structure.source(root)
+    row = next(r for r in record.splitlines() if r.startswith("| IF-11 |"))
+    put(root, structure.RECORD, record.replace(row, row.replace("| MOD-11 |", "| MOD-24 |")))
+    (root / TABLE).unlink()
+    assert route(root, base)[TABLE] == {2}
+
+
+def test_removed_outside_location_uses_its_own_revision(repo):
+    root, _ = repo
+    original = (root / policy.MAP).read_text()
+    old = json.loads(original)
+    old["earlier manuals"] = ["manuals/"]
+    put(root, policy.MAP, json.dumps(old))
+    put(root, "manuals/guide.md", "Earlier instructions")
+    base = commit(root)
+    put(root, policy.MAP, original)
+    (root / "manuals/guide.md").unlink()
+    assert route(root, base)["manuals/guide.md"] == {5}
