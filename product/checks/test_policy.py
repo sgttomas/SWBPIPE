@@ -198,16 +198,16 @@ def test_move_and_demote_cannot_erase_old_obligations(repo):
 def test_existing_check_inputs_and_governing_changes(repo):
     root, _ = repo
     spec = "product/window/tables/swbpipe-checks.json"
-    data = "product/window/tables/cases.txt"
+    data = "product/window/tables/model/view.ts"
     put(root, spec, json.dumps({"checks": [{"id": "values", "argv": ["probe"], "inputs": [data]}]}))
-    put(root, data, "10")
+    put(root, data, "export const value = 10;")
     put(root, "fixtures/original.json", "[]")
     put(root, "product/Cargo.lock", "old")
     put(root, "product/app/engine-revision", "old")
     put(root, "product/window/tables/src.ts", "test('value', () => {});")
     base = commit(root)
     (root / spec).unlink()
-    put(root, data, "9")
+    put(root, data, "export const value = 9;")
     put(root, "fixtures/original.json", "[1]")
     put(root, "product/Cargo.lock", "new")
     put(root, "product/app/engine-revision", "new")
@@ -285,14 +285,36 @@ def test_removed_interface_still_covers_an_added_file(repo):
 def test_declaration_and_input_on_opposite_sides(repo, add_declaration):
     root, _ = repo
     decl = "product/window/tables/swbpipe-checks.json"
-    data = "product/window/tables/data/b.txt"
-    check = json.dumps({"checks": [{"id": "sample", "argv": ["probe"], "inputs": ["product/window/tables/data/**"]}]})
-    put(root, data if add_declaration else decl, "input" if add_declaration else check)
+    data = "product/window/tables/model/view.ts"
+    command = "product/window/tables/runner.py"
+    files = {data: "export const value = 1;", command: "value = 1"}
+    spec = json.dumps({"checks": [{
+        "id": "sample", "argv": ["python3", command], "inputs": ["product/window/tables/model/**"],
+    }]})
+    before, after = (files, {decl: spec}) if add_declaration else ({decl: spec}, files)
+    for path, content in before.items():
+        put(root, path, content)
     base = commit(root)
-    (root / (data if add_declaration else decl)).unlink()
-    put(root, decl if add_declaration else data, check if add_declaration else "input")
-    triggers = route(root, base)
-    assert triggers[decl] == triggers[data] == {1}
+    for path in before:
+        (root / path).unlink()
+    for path, content in after.items():
+        put(root, path, content)
+    put(root, "product/window/tables/view.ts", files[data])
+    put(root, "product/window/tables/model_sibling/runner.py", files[command])
+    assert route(root, base) == {decl: {1}, data: {1}, command: {1}}
+
+
+def test_opposite_root_controls_when_a_path_does_not_exist(repo):
+    root, base = repo
+    record = structure.source(root)
+    table_root = "product/window/tables"
+    swapped = record.replace(KERNEL + "/", "TEMP_ROOT/").replace(table_root + "/", KERNEL + "/")
+    put(root, structure.RECORD, swapped.replace("TEMP_ROOT/", table_root + "/"))
+    added = KERNEL + "/src/added.rs"
+    put(root, added, "pub fn added() {}")
+    (root / TABLE).unlink()
+    report = route(root, base)
+    assert report[added] == report[TABLE] == {2, 4}
 
 
 @pytest.mark.parametrize("delete", [True, False])
@@ -385,6 +407,7 @@ def test_command_reports_only_complete_comparisons(repo, monkeypatch):
 def test_earlier_evidence_and_product_test_support_are_reviewed(repo, delete):
     root, _ = repo
     earlier = {
+        "core/solver/src/matrix.rs", "apps/desktop/src/surface.ts", "api/model.py",
         "apps/desktop/native-smoke/perf-plan.json",
         "apps/desktop/e2e/ui-foundation/point-hit-oracle.mjs",
         "apps/desktop/e2e/ui-foundation/samples/ui-foundation-1000.point-oracle-v3.json",
