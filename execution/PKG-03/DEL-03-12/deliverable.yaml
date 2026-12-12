@@ -177,7 +177,7 @@ needs:
     condition: >-
       The carried `t4_u5b` package, with its expected values for case AS-F-R
       and every other file as at `a47e75ffc9` (DEL-02-02: AC-001, AC-003).
-      After step (c) every expected value `t4_u5b`'s oracle gives for AS-F-R's
+      Before and after step (c) every value the oracle gives for AS-F-R's
       solved results is compared in each solver mode through DEL-02-01's one
       comparison by PRD/CON-02's rule, held as every expected value of
       REQ-010 is, with no file or expected value of `t4_u5b` changed

@@ -448,8 +448,10 @@ needs:
       `invented/print_to_file_results.provenance.json`, which are not
       carried, and each location of P-42 DEL-09-01 moves, is reached by
       the history of a file in the new structure (DEL-09-01: REQ-013,
-      AC-015; CLM-003). Those two files are not carried, and this
-      piece's history check does not expect them. This piece's history
+      AC-015; CLM-003). Check all three carried P-44 locations against
+      DEL-09-01/VER-016. Exclude the external-run schema from the move
+      and remove it at retirement. Keep both protected files untouched.
+      Neither can establish the directory's ancestry. This piece's history
       check fails, naming the row, for a carried part whose location no
       file's history reaches, so it passes only once every piece of work
       the account names for a carried part has landed (this scope's

@@ -115,7 +115,10 @@ needs:
       The window shell (MOD-25), written again around the carried view and
       tables, arranging the 3D view in the real window (`Deliverables.csv`,
       DEL-10-06). It hosts the real-window checks after its first product
-      step, with stand-ins until shared selection lands.
+      step, with stand-ins until shared selection lands. The shell
+      supplies menu behaviour as an input and exposes the named CSS
+      properties (DEL-10-06 REQ-004, AC-006, VER-006). Check both in
+      the view without a dependency on MOD-25 (AC-012, VER-013).
   - from: DEL-10-02
     gating: false
     condition: >-
@@ -217,6 +220,10 @@ needs:
     condition: >-
       The displayed support results expose source, axes, sense and state for
       comparison with 3D overlays. Use supplied examples in phase 2.
+      Repeat with actual solved rows and states, including a loaded
+      anchor, a locked reaction, a deliberately left-out support and
+      a solved zero (DEL-07-02 AC-005). Check availability independently
+      of what the renderer draws. No arithmetic convention is assumed.
   - from: DEL-10-04
     gating: false
     when: Repeating VER-017 after the shared selection is wired
