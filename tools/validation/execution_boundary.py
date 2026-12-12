@@ -55,6 +55,7 @@ GITATTRIBUTES_ALLOWED = re.compile(r"^-?(whitespace(=[\w,-]+)?|text(=auto)?|eol=
 # Maintained document readers: they read (never run) declarative specifications and run on the
 # documentation route or in the repository checks, which carry execution/.
 SPEC_READERS = (
+    "product/reference/capture/counts.py",
     "tools/deliverables/",
     "product/checks/structure.py",  # section 13 in the sparse workspace check
     "tools/validation/execution_boundary.py",

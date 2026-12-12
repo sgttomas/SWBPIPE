@@ -36,16 +36,18 @@ needs:
       and publishes it: model in, the refusals a solve of it would make before
       forming a stiffness and in its load generation function out, refusing
       nothing a solve admits (DEL-03-01: REQ-012, AC-014). This piece's REQ-013,
-      AC-014 and VER-015 call it beside the runner's solve on every captured
-      request, at the base commit and after each step, since taking out the
+      AC-014 and VER-015 call it beside the runner's solve on every representable
+      captured request, at the base commit and after each step, since taking out the
       receipts changes the request parse both read (this scope's CLM-004); and
       its AC-017 and VER-018 call it, beside the solve, on a model with one
       field no record declares added to one of its load cases. DEL-03-01's
       AC-014 promises that the check run alone gives the solve's refusals
       before a stiffness is formed, byte for byte as the earlier version's
-      check did; it does not promise that the refusal names the field and the
-      load case, which AC-017 asks at the base commit as well as after each
-      step.
+      check did on models it could take; it does not promise that the
+      refusal names the field and the load case, which AC-017 asks at the
+      base commit as well as after each step. For nonfinite refusal controls
+      AC-014 and VER-015 use the real typed checks against the typed solve
+      at the same stages or show refusal at construction without publication.
   - from: DEL-03-01
     condition: >-
       The command-line runner moved and adapted to `product/runner/`, its
@@ -101,6 +103,9 @@ needs:
       those declaring none) and those refused before any result, `t3_r1`'s 29
       requests refused by the earlier `canonical_json` check among them
       (DEL-02-01: OUT-001, OUT-003, OUT-004, REQ-006, AC-005, AC-008, AC-009).
+      Include every representable refusal's translation and the lossless
+      replay artifacts for the nonfinite refusal controls, with their
+      original modes and typed outcomes (DEL-02-01: AC-003, AC-019).
       This piece's populations are read from it, not from its runs: every
       published value of every translated model before and after step (a)
       (AC-001, VER-002), the requests outside PRD/CON-01 held to their expected
@@ -154,7 +159,9 @@ needs:
     condition: >-
       The seven never-solved packages and the five direct-kernel benchmarks
       with their own inputs, as at `a47e75ffc9`, none replaced by a translated
-      model (DEL-02-02: REQ-006, AC-006). This piece's REQ-006, AC-006 and
+      model (DEL-02-02: REQ-006, AC-006). The five additional `t4_i6` elbow
+      requests and their 45 independent values are measured separately
+      as request-backed references. This piece's REQ-006, AC-006 and
       VER-005 try each never-solved package's entry point against the parts
       present after this piece, and name each that does not solve with the
       first piece of work that can.
