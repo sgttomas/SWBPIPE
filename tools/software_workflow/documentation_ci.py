@@ -151,7 +151,7 @@ PRODUCT_JOBS = ("safety", "workspace")
 
 def require_results(results: dict) -> bool:
     """Require the route and every result in GitHub's complete needs object."""
-    if not isinstance(results, dict) or not all(name in results for name in PRODUCT_JOBS):
+    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers")):
         return False
     changes_job = results.get("changes")
     if not isinstance(changes_job, dict):

@@ -207,12 +207,13 @@ def test_the_regressions_are_one_pytest_run_of_every_target(repo):
     assert output is None and argv[:4] == [PY, '-m', 'pytest', '-q']
     targets = set(argv[4:])
     assert targets == {
-        'tools/deliverables/test_cli.py', 'tools/validation/test_execution_boundary.py',
+        'product/checks', 'tools/deliverables/test_cli.py', 'tools/validation/test_execution_boundary.py',
         *(f'tools/software_workflow/test_{name}.py' for name in (
             'crate_check', 'documentation_ci', 'hosted_ci', 'hosted_ci_workflows',
             'main_first', 'nightly_report', 'repository_checks', 'software_workflow')),
     }
-    assert all((ROOT / item).is_file() for item in targets)
+    assert all((ROOT / item).is_file() for item in targets - {"product/checks"})
+    assert (ROOT / "product/checks").is_dir()
     # A failing retained regression must fail the job.
     assert checks.regressions(repo, PY, Recorder(repo, fail='tools/validation/test_execution_boundary.py')) == 1
 

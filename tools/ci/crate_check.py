@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build and test the product workspaces from their locked inputs.
+"""Build the locked workspace and run each affected unit's tests.
 
-Run from the repository root with --run. Add --audit for the strict
-empty-unit and location checks at the foundation head. Without --run,
-print the build plan without installing dependencies or building.
+--run with no candidate runs the whole workspace. Add --audit to check
+the strict seed locations and empty units. Without --run, print the full
+build and test commands without installing dependencies or building.
 """
 from __future__ import annotations
 
@@ -17,54 +17,66 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import workspace  # noqa: E402
+from product.checks import change, structure, verdict, workspace  # noqa: E402
 
 
-def commands(product: Path, native: list[str], window: list[str]) -> list[list[str]]:
-    cargo = ["cargo", "test", "--locked"]
-    plan = [
+def builds(window: list[str]) -> list[list[str]]:
+    return [
         ["cargo", "build", "--locked", "--workspace", "--all-targets"],
-        [*cargo, "--workspace"],
+        ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
     ]
-    # Targets with required features are skipped in default builds.
-    for path in native:
-        manifest = tomllib.loads((product / path / "Cargo.toml").read_text(encoding="utf-8"))
-        sets = {tuple(sorted(target["required-features"]))
-                for kind in ("bin", "example", "test", "bench")
-                for target in manifest.get(kind, []) if target.get("required-features")}
-        for features in sorted(sets):
-            plan.append([*cargo, "-p", manifest["package"]["name"], "--all-targets",
-                         "--features", ",".join(features)])
-    return [*plan, ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
-            [workspace.npm(), "test", "--workspaces"]]
+
+
+def tests(product: Path, native, window, selected: set[str]):
+    for path in sorted(selected):
+        if path in native:
+            manifest = tomllib.loads((product / path / "Cargo.toml").read_text(encoding="utf-8"))
+            cargo = ["cargo", "test", "--locked", "-p", manifest["package"]["name"]]
+            yield path, "cargo", cargo
+            # Cargo skips targets with required features in a default build.
+            sets = {tuple(sorted(target["required-features"]))
+                    for kind in ("bin", "example", "test", "bench")
+                    for target in manifest.get(kind, []) if target.get("required-features")}
+            for features in sorted(sets):
+                yield path, "cargo", [*cargo, "--all-targets", "--features", ",".join(features)]
+        if path in window:
+            yield path, "node", [workspace.npm(), "test", "--workspace", path]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--audit", action="store_true")
+    change.arguments(parser)
     args = parser.parse_args()
     product = ROOT / "product"
+    native = workspace.native_graph(product)
     if not args.run:
-        native = workspace.native_graph(product)
-        window = workspace.query(product, workspace.npm(), "query", ".workspace", "--package-lock-only")
-        print(json.dumps(commands(product, sorted(native), sorted(p["location"] for p in window)), indent=2))
+        packages = workspace.query(product, workspace.npm(), "query", ".workspace", "--package-lock-only")
+        window = {p["location"] for p in packages}
+        commands = [cmd for _, _, cmd in tests(product, native, window, native.keys() | window)]
+        print(json.dumps([*builds(sorted(window)), *commands], indent=2))
         return 0
 
     with tempfile.TemporaryDirectory(prefix="swbpipe-") as scratch:
         stage = Path(scratch) / "product"
+        target = ["--target-dir", str(Path(scratch) / "target")]
         workspace.stage_window(product, stage)
         workspace.install_window(stage)
-        native = workspace.native_graph(product)
         window = workspace.window_graph(stage)
         workspace.check(ROOT, native, window, audit=args.audit)
-        for command in commands(product, sorted(native), sorted(window)):
-            directory = stage
-            if command[0] == "cargo":
-                directory = product
-                command.extend(["--target-dir", str(Path(scratch) / "target")])
+        selected = change.plan(ROOT, args, native, window)
+        parts, _ = structure.read(ROOT)
+        planned = {part.path for part in parts.values() if part.planned}
+
+        for command in builds(sorted(window)):
+            cargo = command[0] == "cargo"
             print("==", *command, flush=True)
-            subprocess.run(command, cwd=directory, check=True)
+            subprocess.run(command + (target if cargo else []), cwd=product if cargo else stage, check=True)
+        for path, kind, command in tests(product, native, window, selected.units):
+            cargo = kind == "cargo"
+            verdict.run(command + (target if cargo else []), product if cargo else stage, kind,
+                        empty_ok=path in planned)
     return 0
 
 

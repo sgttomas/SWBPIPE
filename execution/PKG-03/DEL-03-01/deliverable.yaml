@@ -28,8 +28,9 @@ needs:
       The workspace under `product/`, whose members are declared by pattern,
       with one build unit for each part but MOD-20 made empty at its location,
       with its declared dependencies, before any code of the part moves, and
-      the hosted check `harness`, which builds every build unit of the new
-      structure and runs each unit's tests on macOS on Apple silicon
+      the hosted check `harness`, which builds every unit on the product
+      route and runs the tests of the units selected by DEL-01-02 on macOS
+      on Apple silicon
       (DEL-01-01: REQ-003, AC-002, AC-004, AC-006); its check of one unit per
       location, run later, admits D-8's joint unit at the root this piece
       settles and D-5's self-weight unit at the paths its record names

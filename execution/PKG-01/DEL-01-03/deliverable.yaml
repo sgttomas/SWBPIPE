@@ -17,8 +17,8 @@ needs:
       CLM-001; REQ-001, REQ-002; AC-001 to AC-003).
   - from: DEL-01-01
     condition: >-
-      `harness`, which builds and tests every build unit of the new structure
-      on the product route and fails when a build, a test or a job it waits on
+      `harness`, which builds every unit on the product route, runs the tests
+      DEL-01-02 selects and fails when a build, a test or a job it waits on
       fails (DEL-01-01: REQ-006, AC-006, AC-007). A change that breaks the
       order fails the build, and so `harness` (this scope's REQ-007, which
       cites DEL-01-01 for `harness`; AC-008; VER-009).
