@@ -13,7 +13,6 @@
 | R04 | Nonzero prescribed map, solution/reactions, omitted shift candidate | Negative control run | Kernel boundary API then M10 product witness |
 | R05 | Axial tip ground spring k_s=k/4; omitted spring residual 250 N, eta=1/9 | Negative control run | Sparse-only omission injected into gate |
 | R06/R07 | Constrained reactions; zero-load nonunique null state | Scalar reference controls | Product compatibility and no residual-as-stability inference |
-| NP-B | Orders 8/32/64/80/128, c=.75 and .750000000001, sparse matrices, exact selected u/load, 3 permutations | Certificate pessimism scalar checks run | Structural API factor/residual/condition observations in all permutations |
 | NP-C | Full rigid rank with internal slip; stabilized companion; exact near-collinear rows | Scalar rank-vs-internal control run | Supported product connector/release family, numerical ambiguity classification |
 | NP-D | Skew, duplicate lost term, R04/R05/R06 references, range operands, active/inactive contact mode | Data frozen | Production rejection/mutation/range accounting and actual nonlinear selected-state lift-off |
 

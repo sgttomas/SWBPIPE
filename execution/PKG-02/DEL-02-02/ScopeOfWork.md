@@ -70,8 +70,15 @@ Words, as the decomposition uses them (section 3), with this piece's own:
     in the classification;
   - the 27-node reference system `fixtures/reference_system/` (classification;
     account, P-66);
-  - the calculation witness `validation/witness/`, which the account's row
-    P-65 names with the benchmarks and hand calculations;
+  - the P-65 calculation witness under `validation/witness/` (its README,
+    dictionary, graph, MathML, schema and two tool files), the Markdown it
+    generates in the stress hand calculations, and the invented transport
+    specimen `fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json`
+    the validator compares with the independent graph. The separate
+    runner observations and their command-line inputs and scripts stay
+    behind;
+  - the independent `core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json`
+    read by the `t4_i8` and `t4_u8` generators;
   - the user-loads crate `core/loads/user_loads/`, as the mechanics benchmark's
     test support (account, P-14b);
   - the 34 model documents `validation/caepipe_benchmark/models/cpb-g[234]-*.json`
@@ -149,22 +156,31 @@ Claims:
 
 - **CLM-007** — Preserve the 34 documents read by `annular_bend_elasticity` byte for byte. Changing the inputs risks changing what the generator produces. Their earlier identifiers describe their origin at `a47e75ffc9` and the translator supplies the rebuilt form (P-64, P-43c).
 
-Not settled by the sources, and stated here as such:
-
-- What becomes of the parts of `annular_bend_elasticity`'s check that read
-  the earlier version's limitations document, registry and workflow, and its
-  exact record of the old input pattern (CLM-006). The decomposition says the
-  package carries and its inputs move with it; it does not say whether those
-  three files are carried or the check's conditions on them adapted.
-- Which files of the calculation witness `validation/witness/` carry. The
-  account names it in P-65; neither the account nor the classification says
-  what of it carries.
-- Where the named sets (OUT-005) and the credited references (OUT-006) are
-  recorded. The sources do not say; nothing recorded changes a reference's
-  files (PRD/CON-02).
-- Which physical effects the naming of OUT-006 covers. The sources name no
-  list of effects, so the completeness of that naming cannot be examined; the
-  naming says which effects it considered.
+- **CLM-008** — `product/reference/` retains the original relative paths.
+  The annular generator reads its unchanged input pattern from that root
+  and retains the figure, limit, sensitivity, compliance and display checks.
+  DEL-01-02 selects the check. The bindings to the earlier workflow,
+  registry and limitations document end at the move.
+- **CLM-009** — In the nonlinear hand calculations only
+  `convergence_observations.md` records measured product iterations. The
+  classification says two files. Preserve the 28 fixture notes, including
+  `assembled_multi_support_multi_dof.md`, which supplies invented inputs and
+  expected states to DEL-03-09. Keep its observation-only status and that
+  piece's treatment of placeholder diagnostics. An expected iteration count
+  supplies no independent numerical accuracy criterion.
+- **CLM-010** — The named sets and credited effects are in
+  `product/reference/criteria/`. Its coverage is the effects it names.
+  The direct entries are in `product/reference/direct/`. Keep physical
+  quantities distinct from the supplementary RV131 comparison ratios in
+  `t4_i6`. The archived ratios have no reproducible source in this tree.
+  Preserve them as archived metadata without claiming regeneration.
+- **CLM-011** — Keep P-66's original requests and frozen generator inputs
+  for reproduction. In the translated models replace the captured weights
+  and their load-state links by the actual generation requests. Include
+  the full pipe selection, signed gravity, case identity and input
+  provenance. Preserve the stale-input negative control by the state on
+  which its weights are generated. DEL-03-01 generates the loads before
+  solve and compares the results. The archived loads supply no fallback.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -221,7 +237,7 @@ Choices that define the product:
 - **VER-002** — Comparison with a named reference (each moved file's blob at `a47e75ffc9`): it lists every difference with the file and its reason and fails on any difference in an expected value, a stated criterion of agreement, or any byte of the 34 `cpb-g[234]-*.json` documents; the author runs it, and the independent reviewer runs it again at the reviewed head as the decisive comparison.
 - **VER-003** — Judgment by the independent reviewer (reads VER-001's list of files not carried and VER-002's list of differences against REQ-002 and the classification's `Reason` column, and the carried files of each item that column names, for content that does not carry and for carried content left behind).
 - **VER-004** — Executable check (observes each carried package's generator, run at its new location in its package's checking mode, against its committed values, for every package of the classification marked "carries"): it fails, naming the package, on a generator that fails, cannot run or imports product code, and is shown to fail on a copy where one expected value is changed.
-- **VER-005** — Executable check (observes the models in `product/reference/` against DEL-02-01's full capture and outcomes for every carried package): for each solved package regenerate each representable request's model, including refusals. Fail on a model that differs, a representable capture with no model, a nonfinite refusal control with a model, a model with no captured request, or a P-66 translation with captured weight loads, a missing node or a missing case against `fixtures/reference_system/reference_system.json`. Demonstrate failure on a hand-edited model, a missing model for a finite refusal and a model added for a nonfinite refusal control.
+- **VER-005** — Executable check (observes the models in `product/reference/` against DEL-02-01's full capture and outcomes for every carried package): for each solved package regenerate each representable request's model, including refusals. Fail on a model that differs, a representable capture with no model, a nonfinite refusal control with a model, a model with no captured request, or a P-66 translation with captured weight loads, a missing node or a missing case against `fixtures/reference_system/reference_system.json`. Demonstrate failure on a hand-edited model, a missing model for a finite refusal and a model added for a nonfinite refusal control. Check every package link on shared inputs. Check every reference-system generation request against its original selection and case, including the 25 pipes and exclusion of RS-P180 in the five-case fixture. Fail a missing component couple, a duplicated weight, a stale link or a changed generation state.
 - **VER-006** — Executable check (observes the build units of `product/crates/`, `product/app/` and `product/window/` and their dependencies): it fails if the user-loads crate is one of them or any of them depends on it.
 - **VER-008** — Comparison with a named reference (`annular_bend_elasticity`'s `figures.json`): in a checkout where `validation/caepipe_benchmark/` is absent, its generator at the new location reads the 34 moved documents and reproduces the figures and limit checks as that file states them, and is shown to fail with one moved document withheld.
 - **VER-010** — Judgment by the independent reviewer (reads the diff against CLM-005 and names any act that belongs to another piece of work or to the owner).

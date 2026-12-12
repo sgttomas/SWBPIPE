@@ -6,8 +6,7 @@ and the binary64 sparse gate's parity checks. This crate was T3 slice V-K, the
 kernel lane (T3 D1 §4.10), which checked R1 against the W1a kernel method. That
 method left the build with the retained-precision route (R-1), and with it the
 lane, its records writer, the seeded-fault and harness-mutant runs and the
-scale runs; they remain in the repository's history, and their committed
-records stay in `observations/`.
+scale runs; they remain in the repository's history.
 
 ## What it checks
 
@@ -43,8 +42,6 @@ records stay in `observations/`.
     with the committed files.
   - `--large <dir>` writes the RF-LARGE models at 1,000 and 10,000 members,
     checked against `cases/large_models.sha256`.
-- `observations/` holds the kernel lane's, the seeded faults' and the harness
-  mutants' committed records, as they were recorded.
 
 ## Running
 

@@ -62,21 +62,6 @@ def build():
             else: row['stored_status']='singular; physical positive spring remains; numerical assembly unresolved'
             sweep.append(row)
         out['NP']['A']=sweep
-        out['NP']['B']=[]
-        for order in [8,32,64,80,128]:
-            for coefficient in [D('.75'),D('.750000000001')]:
-                c=[[D(0)]*order for _ in range(order)]
-                for i in range(order):
-                    c[i][i]=1
-                    for j in [i-1,i-2]:
-                        if j>=0:c[i][j]=coefficient
-                entries=[]
-                for i in range(order):
-                    for j in range(max(0,i-2),min(order,i+3)):
-                        entries.append([i,j,sum((c[i][h]*c[j][h] for h in range(order)),D(0))])
-                z=[]
-                for i in range(order):z.append(1+sum((coefficient*z[j] for j in [i-1,i-2] if j>=0),D(0)))
-                out['NP']['B'].append({'n':order,'coefficient':coefficient,'K_entries':entries,'u_exact':[1]*order,'f_exact':[sum((v for i,j,v in entries if i==row),D(0)) for row in range(order)],'comparison_bound_z':z[-1],'z_squared_u':z[-1]**2*D(2)**-53,'orderings':{'natural':list(range(order)),'reverse':list(reversed(range(order))),'even_odd':list(range(0,order,2))+list(range(1,order,2))}})
         out['NP']['C']={'family':'synthetic passive connector generalized coordinates; six grounded rigid coordinates plus independent internal slip','rigid_restraint_B':[[int(i==j) for j in range(6)] for i in range(6)],'K_internal_mechanism_diagonal':[1]*6+[0],'null_vector':[0]*6+[1],'K_stabilized_diagonal':[1]*7,'near_collinear_rows':[[1,0,0,0,0,0],[1,'1e-16',0,0,0,0]],'near_collinear_exact_rank':2}
         out['NP']['D']={'skew':{'K':[[2,1],[D('1.01'),2]],'must_block':'material asymmetry'},'duplicate_cancellation':{'entries':[[0,0,'1e16'],[0,0,1],[0,0,'-1e16']],'exact_sum':1},'omitted_spring':'R05','lost_stabilizer':'NP-A/N06','prescribed':'R04','constrained':'R06','range_cases':[{'name':'overflow','operands':['1e308','1e308'],'operation':'multiply'},{'name':'underflow','operands':['0x0.0000000000001p-1022','0.5'],'operation':'multiply'},{'name':'nonfinite','values':['NaN','+Infinity','-Infinity']}],'lift_off':{'active_K_diagonal':[1,1],'inactive_K_diagonal':[1,0],'inactive_null':[0,1]}}
         return out

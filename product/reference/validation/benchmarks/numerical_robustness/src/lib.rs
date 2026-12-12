@@ -2,7 +2,7 @@
 //! `references.json` 7b176dbb…), as committed case files, with the exact predicate,
 //! the floor check and the binary64 gate's sparse–dense parity. The W1a kernel
 //! method that the kernel lane (slice V-K) checked left the build with the
-//! retained-precision route (R-1); its records stay in `observations/`.
+//! retained-precision route (R-1).
 //!
 //! - `cases`: the committed case files and their models (`cases/gen_vk_cases.py`
 //!   writes them).

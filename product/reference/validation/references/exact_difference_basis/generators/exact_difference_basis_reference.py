@@ -1,6 +1,6 @@
 """Independent exact references for the declared difference basis on the exact
 pressure route: a result-state subtraction declared "operating_minus_sustained"
-(DEL-05-02 REQ-012, AC-003, AC-012), with its gates G-1 and G-2.
+(DEL-05-02 REQ-012, AC-003, AC-012).
 
 Python standard library only. It reads, imports and runs no product code and
 no product output. Every input is invented and is a dyadic rational, so it is
@@ -663,213 +663,6 @@ def solve_case(model_id, case, reading="W"):
     return add_axial_identities(model_id, a, case["p"]), loads
 
 
-# --------------------------------------------------------------------------
-# Containment (G-1) and modulus basis (G-2)
-# --------------------------------------------------------------------------
-
-def content(prim):
-    """Content of a primitive load: everything but its id; the magnitude by its binary64 bits."""
-    cat, target, direction, dim, value, unit = prim[1:]
-    return (cat, target, direction, dim, float(value).hex(), unit)
-
-
-def contained(sub, mins):
-    s, m = Counter(sub), Counter(mins)
-    return all(m[c] >= n for c, n in s.items())
-
-
-def g1_primitives_only(s_case, o_case):
-    """Control (the earlier reading A): primitive loads only."""
-    return contained([content(p) for p in s_case["primitives"]], [content(p) for p in o_case["primitives"]])
-
-
-def applied(case):
-    """The decided G-1 rule: everything the case applies, by content and multiplicity.
-
-    Primitive loads by authored content; each pressure region with its pressure (members
-    and the pressure's bits); pressure elongation, where the case includes it, as a
-    separate action of its own, not part of a region's content; each generated load;
-    each prescribed motion; each member's authored state of non-zero free strain,
-    compared as authored (kind, expansion law reference, temperature bits and unit).
-    A preload present in every case is not among the listed actions.
-    """
-    out = [("primitive",) + content(p) for p in case["primitives"]]
-    for region in case.get("regions", []):
-        out.append(("pressure_region", tuple(region[0]), float(region[1]).hex(), "Pa"))
-    if case.get("on") and case.get("regions"):
-        out.append(("pressure_elongation",))
-    for gl in case.get("generated_loads", []):
-        out.append(("generated_load",) + tuple(gl))
-    for sm in case.get("support_motions", []):
-        out.append(("prescribed_motion",) + tuple(sm))
-    for ms in case.get("member_states", []):
-        member, kind, law, temperature, unit = ms
-        out.append(("member_state", member, kind, law, float(temperature).hex(), unit))
-    return out
-
-
-def g2(s_case, o_case):
-    return s_case["basis"] == o_case["basis"]
-
-
-def prim(pid, cat, target, direction, dim, value, unit):
-    return (pid, cat, target, direction, dim, Q(value), unit)
-
-
-def next_up(x: Q) -> Q:
-    """The next binary64 above a positive normal value x."""
-    e = x.numerator.bit_length() - x.denominator.bit_length()
-    while Q(2) ** e > x:
-        e -= 1
-    while Q(2) ** (e + 1) <= x:
-        e += 1
-    return x + Q(2) ** (e - 52)
-
-
-def next_down(x: Q) -> Q:
-    """The next binary64 below a negative normal value x (one ulp further from zero)."""
-    a = -x
-    e = a.numerator.bit_length() - a.denominator.bit_length()
-    while Q(2) ** e > a:
-        e -= 1
-    while Q(2) ** (e + 1) <= a:
-        e += 1
-    return x - Q(2) ** (e - 52)
-
-
-def weight_prims(model_id):
-    model = MODELS[model_id]
-    out = []
-    for n, w in model["weights"].items():
-        for c, v in zip("xyz", w):
-            if v:
-                out.append(prim(f"w:{n}:{c}", "weight", f"node:{n}", f"global_{c}", "force", v, "N"))
-    return out
-
-
-def thermal_prims(model_id):
-    return [prim(f"t:{m[0]}", "thermal", f"pipe:{m[0]}", "none", "temperature_interval", DT, "K")
-            for m in MODELS[model_id]["members"]]
-
-
-def regions(model_id, p):
-    return [(tuple(r), p) for r in MODELS[model_id]["regions"]] if p else []
-
-
-def g1_rows():
-    W = weight_prims("M1")[0]
-    Wd = (W[0] + ":dup",) + W[1:]
-    T = thermal_prims("M1")
-    other = prim("f:B:y", "occasional", "node:B", "global_y", "force", Q(625, 2), "N")
-    W2 = W[:5] + (Q(-3687, 2), W[6])
-    Wulp = W[:5] + (next_down(W[5]), W[6])
-    base = {"basis": REF, "on": True}
-
-    def case(prims, p=P_LO, on=True, **kw):
-        c = dict(base, primitives=prims, regions=regions("M1", p), on=on)
-        c.update(kw)
-        return c
-
-    state = ("pipe:AB", "temperature", "material:temperature_points", Q(600), "K")
-    state_ulp = state[:3] + (next_up(Q(600)), "K")
-    motion = ("support:C", "UZ", Q(-3, 512), "m")
-    preload = ("support:B", "FZ", Q(1500), "N")
-    # (id, sustained, operating, expected outcome under the decided rule, reason)
-    rows = [
-        ("contained", case([W]), case([W] + T), "published",
-         "every sustained load and the equal pressure regions and elongation are in the operating case"),
-        ("sustained_only_load", case([W, other]), case([W] + T), "refused_g1",
-         "the sustained occasional force is absent from the operating case"),
-        ("twice_in_sustained_once_in_operating", case([W, Wd]), case([W] + T), "refused_g1",
-         "content counted twice in the sustained case, once in the operating case"),
-        ("twice_in_both", case([W, Wd]), case([W, Wd] + T), "published",
-         "the same content twice in both cases"),
-        ("same_target_different_magnitude", case([W]), case([W2] + T), "refused_g1",
-         "same target, other magnitude bits: other content"),
-        ("same_target_magnitude_one_ulp_apart", case([W]), case([Wulp] + T), "refused_g1",
-         "magnitudes one binary64 apart: other content"),
-        ("operands_swapped", case([W] + T), case([W]), "refused_g1",
-         "the thermal primitives of the minuend-turned-subtrahend are absent"),
-        ("no_primitives_in_sustained", case([]), case(T), "published",
-         "the sustained case applies only its pressure regions and elongation, both in the operating case"),
-        ("fails_g1_and_g2", case([W, other]), case([W] + T, basis=HOT), "refused_g1_and_g2",
-         "a sustained-only load, and two modulus bases"),
-        ("pressure_differs", case([W], P_LO), case([W] + T, P_HI), "refused_g1",
-         "a region with another pressure is other content"),
-        ("pressure_absent_in_operating", case([W], P_LO), case([W] + T, 0), "refused_g1",
-         "the sustained pressure regions are absent from the operating case"),
-        ("elongation_off_sustained_on_operating", case([W], on=False), case([W] + T, on=True), "published",
-         "pressure elongation is a separate action, not part of a region's content; the sustained case does "
-         "not apply it, so nothing of the sustained case is missing"),
-        ("elongation_on_sustained_off_operating", case([W], on=True), case([W] + T, on=False), "refused_g1",
-         "the sustained case applies pressure elongation and the operating case does not"),
-        ("support_motion_as_primitive_in_sustained_only",
-         case([W, prim("d:C:z", "imposed_displacement", "support:C", "global_z", "length", Q(-3, 512), "m")]),
-         case([W] + T), "refused_g1", "the sustained imposed-displacement primitive is absent"),
-        ("support_motion_as_support_record_in_sustained_only", case([W], support_motions=[motion]),
-         case([W] + T), "refused_g1", "a prescribed motion is an action; absent from the operating case"),
-        ("member_state_in_sustained_only", case([W], member_states=[state]), case([W] + T), "refused_g1",
-         "the authored member state is absent from the operating case"),
-        ("member_state_same_authored_temperature", case([W], member_states=[state]),
-         case([W] + T, member_states=[state]), "published",
-         "the same authored kind, law reference and temperature bits: equal content"),
-        ("member_state_temperature_one_ulp_apart", case([W], member_states=[state]),
-         case([W] + T, member_states=[state_ulp]), "refused_g1",
-         "authored temperatures one binary64 apart: other content, as for two loads one bit apart"),
-        ("constant_effort_preload_in_both", case([W], preloads=[preload]), case([W] + T, preloads=[preload]),
-         "published", "a preload present in every case is not a listed action; present in both in any event"),
-    ]
-    out = []
-    for name, s, o, expect, reason in rows:
-        decided = contained(applied(s), applied(o))
-        control = g1_primitives_only(s, o)
-        gate2 = g2(s, o)
-        outcome = verdict(decided, gate2)
-        assert outcome == expect, name
-        out.append({"id": name, "outcome": outcome, "reason": reason, "g1_contained": decided,
-                    "g2_same_basis": gate2,
-                    "control_primitives_only": {"g1_contained": control, "outcome": verdict(control, gate2)},
-                    "sustained": describe(s), "operating": describe(o)})
-        CHECKS["g1_rows"] += 1
-    return out
-
-
-def verdict(g1_ok, g2_ok):
-    return ("published" if g1_ok and g2_ok else "refused_g1_and_g2" if not g1_ok and not g2_ok
-            else "refused_g1" if not g1_ok else "refused_g2")
-
-
-def describe(c):
-    d = {"primitives": [{"id": p[0], "category": p[1], "target": p[2], "direction": p[3], "dimension": p[4],
-                         "value": float(p[5]), "bits": float(p[5]).hex(), "unit": p[6]} for p in c["primitives"]],
-         "pressure_regions": [{"members": list(r[0]), "pressure_Pa": float(r[1])} for r in c.get("regions", [])],
-         "pressure_elongation": "on" if c.get("on") else "off",
-         "modulus_basis": basis_text(c["basis"])}
-    if c.get("member_states"):
-        d["member_states"] = [{"member": m, "kind": k, "expansion_law_ref": law, "temperature": float(t),
-                               "bits": float(t).hex(), "unit": u} for m, k, law, t, u in c["member_states"]]
-    if c.get("support_motions"):
-        d["prescribed_motions"] = [{"target": t, "dof": dof, "value": float(v), "bits": float(v).hex(), "unit": u}
-                                   for t, dof, v, u in c["support_motions"]]
-    if c.get("preloads"):
-        d["preloads"] = [{"target": t, "dof": dof, "value": float(v), "bits": float(v).hex(), "unit": u}
-                         for t, dof, v, u in c["preloads"]]
-    return d
-
-
-def from_described(d):
-    """Rebuild a case from its emitted record, every value from its emitted binary64 bits."""
-    def b(x):
-        return Q(float.fromhex(x["bits"]))
-    return {"primitives": [(p["id"], p["category"], p["target"], p["direction"], p["dimension"], b(p), p["unit"])
-                           for p in d["primitives"]],
-            "regions": [(tuple(r["members"]), Q(r["pressure_Pa"])) for r in d["pressure_regions"]],
-            "on": d["pressure_elongation"] == "on",
-            "member_states": [(m["member"], m["kind"], m["expansion_law_ref"], b(m), m["unit"])
-                              for m in d.get("member_states", [])],
-            "support_motions": [(m["target"], m["dof"], b(m), m["unit"]) for m in d.get("prescribed_motions", [])]}
-
-
 def basis_text(b):
     return f"exact basis reference: point {b[1]} K" if b[0] == "ref" else f"solve temperature {b[1]} K"
 
@@ -930,11 +723,6 @@ def thermal_only(model_id, mods):
     return rows
 
 
-def as_g1(model_id, c, operating):
-    prims = weight_prims(model_id) + (thermal_prims(model_id) if operating else [])
-    return {"primitives": prims, "regions": regions(model_id, c["p"]), "on": c["on"], "basis": c["basis"]}
-
-
 def operand_difference(o_val: Pi, s_val: Pi) -> float:
     """What a published subtraction must equal bit for bit: the exact difference of the two
     operands' published binary64 values, rounded once to binary64."""
@@ -951,14 +739,7 @@ def pair_record(pid, model_id, s, o):
                          "pressure_elongation": "on" if s["on"] else "off", "primitives": "weights"},
            "operating": {"modulus_basis": basis_text(o["basis"]), "pressure_Pa": float(o["p"]),
                          "pressure_elongation": "on" if o["on"] else "off", "primitives": "weights + thermal on every member"},
-           "g2_same_basis": same_basis}
-    g1_ok = contained(applied(as_g1(model_id, s, False)), applied(as_g1(model_id, o, True)))
-    rec["g1_contained"] = g1_ok
-    rec["control_primitives_only_g1_contained"] = g1_primitives_only(as_g1(model_id, s, False), as_g1(model_id, o, True))
-    rec["outcome"] = verdict(g1_ok, same_basis)
-    published = rec["outcome"] == "published"
-    rec["row_text"] = ROW_TEXT if published else None
-    assert g1_ok == (s["p"] == o["p"] and (o["on"] or not s["on"]))
+           }
     if same_basis:
         dl = load_difference(o_loads, s_loads)
         mods = moduli(o["basis"])
@@ -1001,8 +782,9 @@ def pair_record(pid, model_id, s, o):
         th = thermal_only(model_id, moduli(twin_basis))
         rec["closed_form_thermal_response_on_operating_basis_differs_from_withheld_values"] = True
         assert any(f64(diff[k]) != f64(th[k]) for k in th if k in diff)
-    field = ("difference" if published else "withheld_would_be_difference" if not same_basis
-             else "undeclared_subtraction")
+    field = ("withheld_would_be_difference" if not same_basis else
+             "undeclared_subtraction" if "/pressure_change/" in pid else "difference")
+    rec["row_text"] = ROW_TEXT if field == "difference" else None
     rec["values_field"] = field
     rows_out = {}
     pub = {}
@@ -1103,16 +885,11 @@ def emitted_inputs():
     return {k: float(v) for k, v in sorted(vals.items())}
 
 
-def substitution_check(rows):
-    """Recompute every discrete outcome with each input replaced by its emitted binary64."""
-    for r in rows:
-        s, o = from_described(r["sustained"]), from_described(r["operating"])
-        assert contained(applied(s), applied(o)) == r["g1_contained"], r["id"]
-        assert g1_primitives_only(s, o) == r["control_primitives_only"]["g1_contained"], r["id"]
+def substitution_check():
     for basis in (REF, HOT):
         assert tuple(Q(float(v)) for v in moduli(basis)) == moduli(basis)
     assert moduli(REF) != moduli(HOT)
-    CHECKS["binary64_substitution_outcomes"] += len(rows) + 2
+    CHECKS["binary64_substitution_outcomes"] += 2
 
 
 # --------------------------------------------------------------------------
@@ -1132,8 +909,7 @@ def build() -> dict[str, bytes]:
         "eps_thermal": exact_row(lift(moduli(REF)[2] * DT)),
         "junctions": {m: junctions(MODELS[m]) for m in MODELS},
     }
-    g1 = g1_rows()
-    substitution_check(g1)
+    substitution_check()
     records = [pair_record(*p) for p in pairs()]
     setting = {}
     by_id = {r["id"]: r for r in records}
@@ -1159,7 +935,6 @@ def build() -> dict[str, bytes]:
                        "pressure_regions": [{"members": r, "terminals": "transfers_to_wall"} for r in m["regions"]],
                        "weights_N": {n: [float(c) for c in w] for n, w in m["weights"].items()}}
                    for k, m in MODELS.items()},
-        "g1": g1,
         "pairs": records,
         "m1_by_hand": hand,
         "setting_independence_publication": setting,

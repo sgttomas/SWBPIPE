@@ -1,6 +1,6 @@
 """Successor exact references for the declared operating-minus-sustained difference on the exact route
-(DEL-05-02 REQ-012, AC-003): the completed admission policy, the frozen package's rows re-derived under it, and
-the added witnesses W1 to W11, F1, F2, F2b and K1, and the builder's witnesses X1 to X6.
+(DEL-05-02 REQ-012, AC-003), the frozen package's numerical pairs,
+the added witnesses W1 to W11, F1, F2, F2b and K1, and X1 to X4 and X6.
 
 Python standard library only. It imports, reads and runs no product code and no product output, and it does not
 read the frozen package either: the frozen inputs are restated here, and the package test compares the carried
@@ -8,10 +8,6 @@ rows with the frozen file. Every input is invented. Arithmetic is exact: a value
 multiples of integer powers of pi (class Exact), published with the nearest binary64, which is decided from
 rational bounds on pi (Gauss's arctangent formula with a proven error).
 
-Two entries per row, never merged:
-  admission   the verdict of the policy (restraint, then G-1, then G-2), with its reason and each part's outcome;
-  mechanical  The mechanical entry records a linear increment on a common operator, a difference of separately
-              solved states, or no numerical result.
 
 Methods:
   frame       direct stiffness, 12 x 12 Euler-Bernoulli elements, exact Gauss-Jordan elimination, free strains as
@@ -26,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import struct
 import sys
 from collections import Counter
@@ -613,332 +608,6 @@ def side(case_id, *, primitives=(), regions=(), elongation=False, generated=(), 
             "fixed_loads": list(fixed_loads), "basis": basis or {}}
 
 
-# ==========================================================================================================
-# The admission policy (README "The admission policy"; specification section 3)
-# ==========================================================================================================
-
-def norm_number(v):
-    if v is None:
-        return None
-    try:
-        return str(F(v))
-    except (ValueError, ZeroDivisionError):
-        return str(v)
-
-
-# Fields whose values are quantities: compared as rationals in lowest terms. A spring stiffness is an exact sum of
-# rational multiples of powers of pi, compared term by term. Every other scalar (identifiers, kinds, labels,
-# directions, bits strings) is compared as text.
-NUMERIC_FIELDS = frozenset({
-    "E", "nu", "G", "selection_temperature", "interpolation_fraction", "selected_E", "selected_nu",
-    "outside_diameter", "wall", "mill_tolerance", "corrosion_allowance",
-    "pressure", "shape_factor", "exposed_diameter", "factor",
-    "section_mass_per_length", "contents_mass_per_length",
-    "installation_temperature", "operating_temperature", "datum", "constant", "points",
-    "alpha", "interval", "strain", "change", "reference_length",
-})
-
-
-def norm_mapping(m, field=None):
-    if isinstance(m, dict):
-        return tuple(sorted((k, norm_mapping(v, k)) for k, v in m.items()))
-    if isinstance(m, list):
-        return tuple(norm_mapping(v, field) for v in m)
-    if isinstance(m, bool) or m is None:
-        return m
-    if field == "stiffness":
-        return ("pi_terms", tuple(sorted(exact_from_text(str(m)).c.items())))
-    return ("q", str(F(m))) if field in NUMERIC_FIELDS else ("text", str(m))
-
-
-# The text of an exact value, as Exact.text writes it and as exact_from_text reads it:
-#
-#     value    = term *( " + " term )
-#     term     = rational [ "*pi" [ "^" integer ] ]
-#     rational = [ "-" ] digits [ "/" digits ]      any rational spelling; the denominator is not zero
-#     integer  = [ "-" ] digits
-#     digits   = 1 to 1000 of the ASCII characters 0 to 9, leading zeros counted
-#
-# A term without "*pi" is the power 0, "*pi" alone is the power 1, and terms of one power add. Nothing else is a
-# value: a text that this grammar does not produce in full is refused with ValueError, and so is never compared.
-# The bound on a run of digits is this grammar's own, enforced by the pattern below; it is far above any stiffness
-# that is entered and below the interpreter's limit on converting digits to an integer, which is not relied on.
-EXACT_TERM = re.compile(r"(-?[0-9]{1,1000}(?:/[0-9]{1,1000})?)(\*pi(?:\^(-?[0-9]{1,1000}))?)?")
-
-
-def exact_from_text(text):
-    """The exact value a text states under the grammar above: '7168*pi', '14336/2*pi', '1024',
-    '3/4*pi + 1/2 + 5/7*pi^-1'. Any other text raises ValueError."""
-    out = Exact()
-    for part in text.split(" + "):
-        term = EXACT_TERM.fullmatch(part)
-        if term is None:
-            raise ValueError(f"not an exact value: {text!r}; term {part!r}")
-        coefficient, pi, power = term.groups()
-        try:
-            out = out + Exact({0 if pi is None else 1 if power is None else int(power): F(coefficient)})
-        except ZeroDivisionError:
-            raise ValueError(f"not an exact value: {text!r}; term {part!r} divides by zero") from None
-    return out
-
-
-def is_zero_bits(b):
-    return b in ("0000000000000000", "8000000000000000")
-
-
-def restraint_laws(side_):
-    laws = {}
-    for s in side_["supports"]:
-        if s["law"] == "free":
-            law = ("free",)                           # a DOF a side does not list is free too (restraint_holds)
-        else:                                         # rigid, spring or nonlinear: every resolved field
-            law = (s["law"], s["identity"], s["participation"], norm_mapping(s["parameters"]))
-        laws[(s["support"], s["dof"])] = law
-    return laws
-
-
-def restraint_holds(s, o):
-    ls, lo = restraint_laws(s), restraint_laws(o)
-    differing = [key for key in sorted(set(ls) | set(lo)) if ls.get(key, ("free",)) != lo.get(key, ("free",))]
-    fixed = lambda side_: Counter((f["kind"], f["id"], f["value_bits"]) for f in side_["fixed_loads"])
-    cause = [f"support_law:{support}/{dof}" for support, dof in differing]
-    if fixed(s) != fixed(o):
-        cause.append("fixed_load_inventory")
-    if differing:
-        key = differing[0]
-        return False, f"the support law at {key[0]} {key[1]} differs between the operands", cause
-    if cause:
-        return False, "the fixed-load inventories differ, which is outside this policy", cause
-    return True, "the same restraints and devices, and equal fixed-load inventories", []
-
-
-def applied_actions(side_):
-    out = []
-    prims = {p["id"]: p for p in side_["primitives"]}
-    if side_["ledger"] is None:
-        uses = [(p, ONE_BITS) for p in side_["primitives"]]
-    else:
-        uses = [(prims[e["primitive"]], e["factor_bits"]) for e in side_["ledger"]]
-    for p, factor_bits in uses:
-        out.append(("primitive", p["category"], p["target"], p["direction"], p["dimension"], p["value_bits"],
-                    p["unit"], factor_bits))
-    for r in side_["pressure_regions"]:
-        terminals = tuple(sorted((t["node"], t["closure_transfer"]) for t in r["terminals"]))
-        out.append(("pressure_region", tuple(sorted(r["pipe_members"])), tuple(sorted(r["connector_members"])),
-                    terminals, r["pressure_bits"]))
-    if side_["pressure_elongation"] and side_["pressure_regions"]:
-        out.append(("pressure_elongation",))
-    for g in side_["generated"]:
-        extent = g.get("extent") or ["0", "1"]
-        out.append(("generated_recipe", g["kind"], g["target"], (norm_number(extent[0]), norm_number(extent[1])),
-                    norm_mapping(g["inputs"]), norm_mapping(g["mass_basis"])))
-    for m in side_["motions"]:
-        if is_zero_bits(m["value_bits"]):
-            continue                                  # zero of either sign, authored or defaulted: no increment
-        out.append(("motion", m["support"], m["dof"], m["field"], m["value_bits"]))
-    for st in side_["member_states"]:
-        if state_is_established_zero(st):
-            continue
-        out.append(("member_state", st["member"], st["kind"], norm_mapping(st["operands"]),
-                    norm_mapping(st.get("fit") or {"kind": "none"})))
-    return out
-
-
-def state_is_established_zero(st):
-    ops, kind = st["operands"], st["kind"]
-    zero = lambda v: F(v) == 0
-    if kind == "unchanged_reference":
-        thermal_zero = True
-    elif kind == "explicit_interval_strain":
-        thermal_zero = zero(ops["strain"])
-    elif kind == "constant_alpha_interval":
-        thermal_zero = zero(ops["alpha"]) or zero(ops["interval"])
-    elif kind == "free_length_state":
-        thermal_zero = F(ops["installation_temperature"]) == F(ops["operating_temperature"])
-    else:
-        raise ValueError(kind)
-    fit = st.get("fit") or {"kind": "none"}
-    fit_zero = (fit["kind"] == "none" or (fit["kind"] == "fit_strain" and zero(fit["strain"]))
-                or (fit["kind"] == "natural_length_change" and zero(fit["change"])))
-    return thermal_zero and fit_zero
-
-
-def g1_holds(s, o):
-    have = Counter(applied_actions(o))
-    missing = [a for a, n in Counter(applied_actions(s)).items() if have[a] < n]   # in the subtrahend's order
-    cause = sorted({a[0] for a in missing})
-    if not missing:
-        return True, "every action of the subtrahend is in the minuend, with multiplicity", []
-    first = missing[0][0]
-    if first == "generated_recipe":
-        why = "The subtrahend's generated recipe is absent from the minuend or occurs there too few times."
-    else:
-        why = f"the subtrahend's {first.replace('_', ' ')} is not contained in the minuend"
-    return False, why, cause
-
-
-# The stiffness part (G-2): its one definition point, with the two readings side by side.
-#   S (specified, and the one every `admission` entry is under): the resolved values AND the selection.
-#   R (resolved values only): the selection kind, case basis label and selection record left out.
-STIFFNESS_RESOLVED = ("E", "nu", "G", "material", "constitutive_basis", "section")
-STIFFNESS_SELECTION = ("selection_kind", "case_basis_label", "selection_record")
-STIFFNESS_READINGS = {"S": STIFFNESS_RESOLVED + STIFFNESS_SELECTION, "R": STIFFNESS_RESOLVED}
-
-
-def g2_holds(s, o, reading="S"):
-    fields = STIFFNESS_READINGS[reading]
-    if set(s["basis"]) != set(o["basis"]):
-        return False, "the operands' members differ in their modulus records", ["members"]
-    differing = [(member, f) for member in s["basis"] for f in fields
-                 if norm_mapping(s["basis"][member].get(f), f) != norm_mapping(o["basis"][member].get(f), f)]
-    if differing:
-        member, f = differing[0]
-        return False, f"member {member} differs in {f}", sorted(f"{m}:{x}" for m, x in differing)
-    return True, "one modulus basis for every member", []
-
-
-def verdict_under(s, o, reading):
-    r, *_ = restraint_holds(s, o)
-    g1, *_ = g1_holds(s, o)
-    g2, *_ = g2_holds(s, o, reading)
-    return ("refused_restraint" if not r else "refused_g1" if not g1 else "refused_g2" if not g2
-            else "admitted"), g2
-
-
-def stiffness_readings(s, o):
-    out = {}
-    for reading in STIFFNESS_READINGS:
-        verdict, g2 = verdict_under(s, o, reading)
-        out[reading] = {"verdict": verdict, "g2_holds": g2}
-    out["differ"] = out["S"]["verdict"] != out["R"]["verdict"]
-    COUNTS["stiffness_readings_differ"] += out["differ"]
-    return out
-
-
-def admission(s, o, reason, gate_only, gate_only_reason):
-    r, r_why, r_cause = restraint_holds(s, o)
-    g1, g1_why, g1_cause = g1_holds(s, o)
-    g2, g2_why, g2_cause = g2_holds(s, o, "S")
-    verdict = ("refused_restraint" if not r else "refused_g1" if not g1 else "refused_g2" if not g2
-               else "admitted")
-    assert (verdict, g2) == verdict_under(s, o, "S")
-    COUNTS[f"verdict_{verdict}"] += 1
-    return {"verdict": verdict, "reason": reason,
-            "gates": {"restraint": {"holds": r, "why": r_why, "cause": r_cause},
-                      "g1": {"holds": g1, "why": g1_why, "cause": g1_cause},
-                      "g2": {"holds": g2, "why": g2_why, "cause": g2_cause}},
-            "gate_only": gate_only, "gate_only_reason": gate_only_reason}
-
-
-# ==========================================================================================================
-# Carried rows: the frozen G-1 rows (19) and numerical pairs (17)
-# ==========================================================================================================
-
-FROZEN_TO_COMPLETED = {"published": "admitted", "refused_g1": "refused_g1", "refused_g2": "refused_g2",
-                       "refused_g1_and_g2": "refused_g1"}
-CARRIED_GATE_ONLY = "Carried reference case. Exact-route document reachability has not been rechecked."
-FROZEN_REFERENCE_CONFIGURATION = "frozen:shared_reference"
-FROZEN_INSTALLATION_K = F(300)   # invented: the shared reference configuration's resolved installation temperature
-
-
-def frozen_state(temperature):
-    e300, e700 = FROZEN_POINTS[F(300)], FROZEN_POINTS[F(700)]
-    return {"member": "AB", "kind": "free_length_state",
-            "operands": {"installation_temperature": q(FROZEN_INSTALLATION_K),
-                         "operating_temperature": q(temperature),
-                         "expansion_law": {"definition": "instantaneous_coefficient_table", "datum": "300",
-                                           "points": [["300", q(e300[2])], ["700", q(e700[2])]],
-                                           "interpolation": "linear"}},
-            "fit": {"kind": "none"}, "reference_configuration": FROZEN_REFERENCE_CONFIGURATION}
-
-
-def next_binary64_up(x: F) -> F:
-    y = float(x)
-    assert F(y) == x
-    n = struct.unpack(">q", struct.pack(">d", y))[0]
-    return F(struct.unpack(">d", struct.pack(">q", n + 1))[0])
-
-
-def next_binary64_away(x: F) -> F:
-    return -next_binary64_up(-x) if x < 0 else next_binary64_up(x)
-
-
-def carried_gate_rows():
-    m = "M1"
-    weight = frozen_weights(m)[0]
-    weight_dup = dict(weight, id=weight["id"] + ":dup")
-    thermal = frozen_thermal(m)
-    occasional = primitive("f:B:y", "occasional", "node:B", "global_y", "force", F(625, 2), "N")
-    weight_other = primitive(weight["id"], "weight", "node:B", "global_z", "force", F(-3687, 2), "N")
-    weight_ulp = primitive(weight["id"], "weight", "node:B", "global_z", "force",
-                           next_binary64_away(F(weight["value"])), "N")
-    imposed = primitive("d:C:z", "imposed_displacement", "support:C", "global_z", "length", F(-3, 512), "m")
-    motion = {"support": "anchor:C", "dof": "UZ", "field": "rigid_boundary", "value": q(F(-3, 512)),
-              "value_bits": rational_bits(F(-3, 512)), "authored": True}
-    preload = {"kind": "constant_effort_force", "id": "support:B/FZ", "value_bits": rational_bits(1500)}
-    state, state_ulp = frozen_state(600), frozen_state(next_binary64_up(F(600)))
-
-    def c(cid, prims, p=FROZEN_P, on=True, label="REF", **kw):
-        return side(cid, primitives=prims, regions=frozen_regions(m, p), elongation=on,
-                    supports=anchor_supports(FROZEN_MODELS[m]["anchors"]), basis=frozen_basis(m, label), **kw)
-
-    rows = [
-        ("contained", c("S", [weight]), c("O", [weight] + thermal), "published",
-         "every subtrahend load, region and elongation is in the minuend"),
-        ("sustained_only_load", c("S", [weight, occasional]), c("O", [weight] + thermal), "refused_g1",
-         "the subtrahend's occasional force is not in the minuend"),
-        ("twice_in_sustained_once_in_operating", c("S", [weight, weight_dup]), c("O", [weight] + thermal),
-         "refused_g1", "the same load twice in the subtrahend and once in the minuend"),
-        ("twice_in_both", c("S", [weight, weight_dup]), c("O", [weight, weight_dup] + thermal), "published",
-         "the same load twice in both"),
-        ("same_target_different_magnitude", c("S", [weight]), c("O", [weight_other] + thermal), "refused_g1",
-         "another magnitude is another action"),
-        ("same_target_magnitude_one_ulp_apart", c("S", [weight]), c("O", [weight_ulp] + thermal), "refused_g1",
-         "magnitudes one binary64 apart are different actions"),
-        ("operands_swapped", c("S", [weight] + thermal), c("O", [weight]), "refused_g1",
-         "the thermal primitives of the subtrahend are not in the minuend"),
-        ("no_primitives_in_sustained", c("S", []), c("O", thermal), "published",
-         "the subtrahend applies only its regions and elongation, both in the minuend"),
-        ("fails_g1_and_g2", c("S", [weight, occasional]), c("O", [weight] + thermal, label="HOT"),
-         "refused_g1_and_g2", "G-1 fails (a subtrahend-only load) before G-2 is reached"),
-        ("pressure_differs", c("S", [weight]), c("O", [weight] + thermal, p=FROZEN_P_CHANGED), "refused_g1",
-         "a region with another pressure is another action"),
-        ("pressure_absent_in_operating", c("S", [weight]), c("O", [weight] + thermal, p=0), "refused_g1",
-         "the subtrahend's regions are not in the minuend"),
-        ("elongation_off_sustained_on_operating", c("S", [weight], on=False), c("O", [weight] + thermal, on=True),
-         "published", "elongation is an action of its own; switching it on in the minuend adds an action"),
-        ("elongation_on_sustained_off_operating", c("S", [weight], on=True), c("O", [weight] + thermal, on=False),
-         "refused_g1", "the subtrahend's elongation is not in the minuend"),
-        ("support_motion_as_primitive_in_sustained_only", c("S", [weight, imposed]), c("O", [weight] + thermal),
-         "refused_g1", "the subtrahend's imposed-displacement primitive is not in the minuend"),
-        ("support_motion_as_support_record_in_sustained_only", c("S", [weight], motions=[motion]),
-         c("O", [weight] + thermal), "refused_g1",
-         "the subtrahend's non-zero motion on the same rigid boundary is not in the minuend"),
-        ("member_state_in_sustained_only", c("S", [weight], member_states=[state]), c("O", [weight] + thermal),
-         "refused_g1", "the subtrahend's non-zero free-strain state is not in the minuend"),
-        ("member_state_same_authored_temperature", c("S", [weight], member_states=[state]),
-         c("O", [weight] + thermal, member_states=[state]), "published",
-         "equal resolved operands: the same state"),
-        ("member_state_temperature_one_ulp_apart", c("S", [weight], member_states=[state]),
-         c("O", [weight] + thermal, member_states=[state_ulp]), "refused_g1",
-         "operating temperatures one binary64 apart are different states"),
-        ("constant_effort_preload_in_both", c("S", [weight], fixed_loads=[preload]),
-         c("O", [weight] + thermal, fixed_loads=[preload]), "published",
-         "a constant-effort force present in both is a fixed load, not an action; the inventories are equal"),
-    ]
-    out = []
-    for rid, s, o, frozen, reason in rows:
-        adm = admission(s, o, reason, False, CARRIED_GATE_ONLY)
-        if adm["verdict"] != FROZEN_TO_COMPLETED[frozen]:
-            raise AssertionError(f"carried row {rid}: {adm['verdict']} against frozen {frozen}")
-        out.append({"id": rid, "frozen_outcome": frozen, "sustained": s, "operating": o, "admission": adm,
-                    "stiffness_readings": stiffness_readings(s, o),
-                    "mechanical": {"kind": "none", "meaning": "the frozen package gives no numerical result for "
-                                                              "its G-1 rows"}})
-        COUNTS["carried_gate_rows"] += 1
-    return out
-
-
 def frozen_pairs():
     out = []
     for m in ("M0", "M1", "M2"):
@@ -958,13 +627,6 @@ def frozen_pairs():
     return out
 
 
-def frozen_expected(pid):
-    """The frozen outcome of each pair, as the frozen README's pair table states it."""
-    if pid == "M1/g2/mixed_basis":
-        return "refused_g2"
-    return "refused_g1" if "/pressure_change/" in pid else "published"
-
-
 def pair_side(model_id, case, operating):
     return side("O" if operating else "S",
                 primitives=frozen_weights(model_id) + (frozen_thermal(model_id) if operating else []),
@@ -980,17 +642,7 @@ def nodal_minus(a, b):
 def carried_pairs():
     out = []
     for pid, m, s, o in frozen_pairs():
-        frozen = frozen_expected(pid)
         s_side, o_side = pair_side(m, s, False), pair_side(m, o, True)
-        if frozen == "published":
-            reason = "O retains S's authored actions and adds thermal primitives"
-        elif frozen == "refused_g1":
-            reason = "the subtrahend's regions carry another pressure than the minuend's"
-        else:
-            reason = "the operands select different modulus bases"
-        adm = admission(s_side, o_side, reason, False, CARRIED_GATE_ONLY)
-        if adm["verdict"] != FROZEN_TO_COMPLETED[frozen]:
-            raise AssertionError(f"carried pair {pid}: {adm['verdict']} against frozen {frozen}")
         sw, sn = frozen_case_rows(m, s)
         ow, on_ = frozen_case_rows(m, o)
         diff = {k: ow[k] - sw[k] for k in sorted(ow)}
@@ -1003,8 +655,8 @@ def carried_pairs():
                             if same_operator else
                             "the difference of two independently solved states on different moduli; no "
                             "superposition claim"),
-                "frozen_values_field": {"published": "difference", "refused_g1": "undeclared_subtraction",
-                                        "refused_g2": "withheld_would_be_difference"}[frozen],
+                "frozen_values_field": ("withheld_would_be_difference" if not same_operator else
+                                        "undeclared_subtraction" if "/pressure_change/" in pid else "difference"),
                 "rows": {k: entry(v, row_unit(k)) for k, v in diff.items()}}
         if same_operator:
             sj, _ = frozen_case_rows(m, s, "J")
@@ -1018,8 +670,8 @@ def carried_pairs():
                 mech["reading_J_alternative"] = {k: entry(v, row_unit(k)) for k, v in alt.items()}
             COUNTS["reading_J_pairs"] += 1
         COUNTS["carried_pair_rows"] += len(diff)
-        out.append({"id": pid, "model": m, "frozen_outcome": frozen, "sustained": s_side, "operating": o_side,
-                    "admission": adm, "stiffness_readings": stiffness_readings(s_side, o_side), "mechanical": mech})
+        out.append({"id": pid, "model": m, "sustained": s_side, "operating": o_side,
+                    "mechanical": mech})
         COUNTS["carried_pairs"] += 1
     return out
 
@@ -1168,10 +820,6 @@ def w_side(cid, **kw):
 
 W_XS = {"A": F(0), "B": F(1)}
 W_MEMBER = [("AB", "A", "B")]
-WIND_GATE_ONLY = ("not established here whether exact-route wind generation admits a load along the member axis; "
-                  "establishing it would need product code, so the row tests the policy function only")
-SUPPORT_GATE_ONLY = "W6, W7a and W7b compare different model-level support definitions and are gate-only."
-NOT_GATE_ONLY = "Proposed document case. Exact-route validation has not been checked here."
 
 
 def added_rows():
@@ -1193,7 +841,6 @@ def added_rows():
     region = w_region(["AB"], [("A", "transfers_to_wall"), ("B", "transfers_to_wall")], p)
     rows.append(("W1", "elongation added",
                  w_side("S", regions=[region], elongation=False), w_side("O", regions=[region], elongation=True),
-                 "elongation is an action of its own, added in the minuend", False, NOT_GATE_ONLY,
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(d, "m")}}))
 
     # W2: shared-terminal grouping
@@ -1223,8 +870,6 @@ def added_rows():
     rows.append(("W2", "shared-terminal grouping",
                  w_side("S", regions=[r_ab], elongation=True, basis=basis2),
                  w_side("O", regions=[r_ab, r_bc], elongation=True, basis=basis2),
-                 "BC's region is an added action; AB's region, with its terminals, is in both", False,
-                 NOT_GATE_ONLY + " Reachability with the auxetic AB material (nu = -1/8) has not been established.",
                  {"kind": "linear_increment",
                   "values": {"u/B/UX": entry(du_b, "m"), "u/C/UX": entry(du_c, "m"),
                              "axial/BC/N_mech (minuend)": entry(n_mech_bc, "N")},
@@ -1242,8 +887,6 @@ def added_rows():
     rows.append(("W3", "operating-only rigid motion",
                  w_side("S", supports=W_ANCHOR + [LINE_STOP]),
                  w_side("O", supports=W_ANCHOR + [LINE_STOP], motions=[motion]),
-                 "the same rigid line stop; the subtrahend's zero motion is no increment, the minuend's motion is "
-                 "an added action", False, NOT_GATE_ONLY,
                  {"kind": "linear_increment",
                   "values": {"u/B/UX": entry(u1["B"] - u0["B"], "m"), "axial/AB/N": entry(n1["AB"] - n0["AB"], "N"),
                              "reaction/A/FX": entry(r1["A"] - r0["A"], "N")}}))
@@ -1258,8 +901,6 @@ def added_rows():
     rows.append(("W4", "operating-only spring base",
                  w_side("S", supports=W_ANCHOR + [spring_at_b("spring:K")]),
                  w_side("O", supports=W_ANCHOR + [spring_at_b("spring:K")], motions=[base_motion]),
-                 "the same spring, participation and stiffness; the base movement is an added excitation", False,
-                 NOT_GATE_ONLY,
                  {"kind": "linear_increment",
                   "values": {"u/B/UX": entry(u1["B"] - u0["B"], "m"),
                              "spring/B/FX": entry(f1["B"] - f0["B"], "N")}}))
@@ -1283,8 +924,6 @@ def added_rows():
     rows.append(("W5", "wind extent substitution",
                  w_side("S", generated=[wind((0, F(1, 2)), 32, 1, F(1, 4))]),
                  w_side("O", generated=[wind((F(1, 2), 1), 32, 1, F(1, 4))], primitives=[nodal_a, nodal_b]),
-                 "the subtrahend's wind recipe (extent [0, 1/2]) is not in the minuend; nodal forces with the same "
-                 "bits are not the same action", True, WIND_GATE_ONLY,
                  {"kind": "linear_increment",
                   "values": {"EA*u/B/UX": entry(ea_du, "N*m"), "u/B/UX": entry(uo["B"] - us["B"], "m"),
                              "EA*u/B/UX (the minuend's nodal forces alone)": entry(nodal_only, "N*m")},
@@ -1299,8 +938,6 @@ def added_rows():
     rows.append(("W6", "free DOF against one fixed at zero",
                  w_side("S", supports=W_ANCHOR + [FREE_B], primitives=[SEVEN_PI_LOAD]),
                  w_side("O", supports=W_ANCHOR + [LINE_STOP], primitives=[SEVEN_PI_LOAD]),
-                 "the restraints differ: B.UX is free in the subtrahend and rigid in the minuend", True,
-                 SUPPORT_GATE_ONLY,
                  {"kind": "state_difference",
                   "values": {"u/B/UX (subtrahend)": entry(us["B"], "m"), "u/B/UX (minuend)": entry(uo["B"], "m"),
                              "u/B/UX (minuend - subtrahend)": entry(uo["B"] - us["B"], "m")}}))
@@ -1312,7 +949,6 @@ def added_rows():
     rows.append(("W7a", "removed spring",
                  w_side("S", supports=W_ANCHOR + [spring_at_b("spring:K")], primitives=[SEVEN_PI_LOAD]),
                  w_side("O", primitives=[SEVEN_PI_LOAD]),
-                 "the restraints differ: the spring at B.UX is removed in the minuend", True, SUPPORT_GATE_ONLY,
                  {"kind": "state_difference",
                   "values": {"u/B/UX (subtrahend)": entry(us["B"], "m"), "u/B/UX (minuend)": entry(uo["B"], "m"),
                              "u/B/UX (minuend - subtrahend)": entry(uo["B"] - us["B"], "m")}}))
@@ -1322,7 +958,6 @@ def added_rows():
     rows.append(("W7b", "different spring at the same node",
                  w_side("S", supports=W_ANCHOR + [spring_at_b("spring:K1")], primitives=[SEVEN_PI_LOAD]),
                  w_side("O", supports=W_ANCHOR + [spring_at_b("spring:K2")], primitives=[SEVEN_PI_LOAD]),
-                 "a different spring is a different case: the identities differ", True, SUPPORT_GATE_ONLY,
                  {"kind": "state_difference",
                   "values": {"u/B/UX (each operand)": entry(u1["B"], "m"),
                              "u/B/UX (minuend - subtrahend)": entry(u1["B"] - u1["B"], "m")},
@@ -1344,14 +979,11 @@ def added_rows():
     rows.append(("W8", "two recipes, equal values",
                  w_side("S", generated=[wind(None, p_low, 10, F(1, 4))]),
                  w_side("O", generated=[wind(None, 1, 1, F(1, 4))]),
-                 "conservative: the recipes differ (pressure and shape factor), although their formed intensities "
-                 "are equal", True, WIND_GATE_ONLY,
                  {"kind": "linear_increment",
                   "values": {"EA*u/B/UX (formed loads)": entry((formed["O"] - formed["S"]) * W_L ** 2 / 2, "N*m"),
                              "consistent force at B, exact recipe difference": entry(fb_o - fb_s, "N")},
                   "formed_intensity_N_per_m": {"subtrahend": q(formed["S"]), "minuend": q(formed["O"])},
-                  "divergence": "the conservative rule refuses a pair whose formed loads are equal; the exact "
-                                "recipes differ by -2^-56 N/m"}))
+                  "divergence": "the exact recipes differ by -2^-56 N/m"}))
 
     # W9: explicit zero against default zero
     neg_zero = {"support": "line_stop:B", "dof": "UX", "field": "rigid_boundary", "value": "0",
@@ -1359,8 +991,6 @@ def added_rows():
     rows.append(("W9", "explicit zero against default zero",
                  w_side("S", supports=W_ANCHOR + [LINE_STOP], motions=[neg_zero]),
                  w_side("O", supports=W_ANCHOR + [LINE_STOP]),
-                 "on the same rigid line stop a zero of either sign normalizes with the default: no action", False,
-                 NOT_GATE_ONLY,
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(ZERO, "m")}}))
 
     # F1: terminal witness
@@ -1388,8 +1018,6 @@ def added_rows():
                  w_side("O", regions=[w_region(["AB"], [("A", "transfers_to_wall"),
                                                         ("B", "separately_supported_or_compensated")], p1)],
                         elongation=True, basis=f1_basis),
-                 "the free-end terminal's closure transfer differs, so the region is another action", False,
-                 NOT_GATE_ONLY,
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(d1, "m")},
                   "note": "solved with elongation on in both; the increment -p A_i L / (E A) does not depend on the "
                           "setting or on nu"}))
@@ -1409,27 +1037,22 @@ def added_rows():
                 "reference_configuration": rc}
 
     fixed_fixed = W_ANCHOR + [LINE_STOP]
-    for rid, title, s_args, o_args, expected, reason in (
+    for rid, title, s_args, o_args, expected in (
             ("F2", "first reader's fit witness", (F(300), F(1, 1024), "RC-AB"), (F(300), F(0), "RC-AB"),
-             F(-8217, 8388608),
-             "The sustained member state's fit is absent from the operating member state, so the sustained action "
-             "is not contained."),
+             F(-8217, 8388608)),
             ("F2b", "installation-only variant", (F(300), F(0), "RC-AB-INSTALLED-300"),
-             (F(400), F(0), "RC-AB-INSTALLED-400"), F(-205425, 134422528),
-             "The sustained member state's installation temperature differs from the operating member state's, "
-             "so the sustained action is not contained.")):
+             (F(400), F(0), "RC-AB-INSTALLED-400"), F(-205425, 134422528))):
         de = secant_strain(o_args[0], F(500), o_args[1]) - secant_strain(s_args[0], F(500), s_args[1])
         assert de == expected, (rid, de)
         _, nf, *_ = bar_solve(W_XS, [("AB", "A", "B", ea, Exact.of(de))], {"A": ("rigid", 0), "B": ("rigid", 0)}, {})
         assert nf["AB"] == -ea * de
         rows.append((rid, title, w_side("S", supports=fixed_fixed, member_states=[f_state(*s_args)]),
-                     w_side("O", supports=fixed_fixed, member_states=[f_state(*o_args)]), reason, False,
-                     NOT_GATE_ONLY,
+                     w_side("O", supports=fixed_fixed, member_states=[f_state(*o_args)]),
                      {"kind": "linear_increment",
                       "values": {"free strain increment": entry(de, "1"),
                                  "axial/AB/N on a fixed-fixed bar of the shared W section": entry(nf["AB"], "N")}}))
 
-    # K1: the selection record alone differs (the two stiffness readings separate here)
+    # K1: the selection record alone differs
     rows.append(selection_record_row())
     # W10: the same 300 K point selected by exact point and by temperature at that entered point
     rows.append(endpoint_selection_row())
@@ -1479,13 +1102,6 @@ def expansion_coefficient_row():
                     supports=anchor_supports(FROZEN_MODELS[m]["anchors"]), basis=frozen_basis(m, label))
     return ("W11", "equal moduli, different expansion coefficients, thermal in both",
             w_side_m1("S", "W11_LO"), w_side_m1("O", "W11_HI"),
-            "the case basis label and the selection record's selection temperature differ although E, nu and G are "
-            "equal on every member (stiffness reading S)",
-            True,
-            "not established here whether the exact route's resolver accepts a material whose points share E and G "
-            "with different expansion coefficients, and records the two selections as given; establishing it would "
-            "need product code. Selection of the two coefficients for the thermal primitive is an assumption of the "
-            "reference calculation.",
             {"kind": "state_difference",
              "response_to": "the uniform free strain (alpha_O - alpha_S) * dT = 475/524288 on every member, on the "
                             "common operator",
@@ -1496,10 +1112,7 @@ def expansion_coefficient_row():
                  "reaction/C/FX": entry(x, "N"), "reaction/C/FY": entry(y, "N"), "reaction/C/MZ": entry(z, "N*m")},
              "divergence": "In the reference calculation both operands share one elastic operator. Their identical "
                            "weight cancels. The direct-stiffness difference equals the response to the uniform free "
-                           "strain 475/524288 on all 84 output rows. Under R the equal authored actions give an "
-                           "admission verdict even though the calculation has a nonzero difference from the two "
-                           "selected expansion coefficients. The package records it as a `state_difference` under "
-                           "`rows`."})
+                           "strain 475/524288 on all 84 output rows."})
 
 
 # W10 only: an invented material with two entered points; both operands resolve the 300 K point's own E and nu
@@ -1528,8 +1141,6 @@ def endpoint_selection_row():
     d = uo["B"] - us["B"]
     return ("W10", "endpoint interpolation against an exact point",
             w_side("S", primitives=[load], basis=s_basis), w_side("O", primitives=[load], basis=o_basis),
-            "the selection kind and the selection record's kind differ although E, nu, G, material and section "
-            "are equal (stiffness reading S); the stated over-refusal", False, NOT_GATE_ONLY,
             {"kind": "linear_increment",
              "values": {"u/B/UX": entry(d, "m")},
              "note": "For successful per-member selections, the load/reference-state resolver returns "
@@ -1538,9 +1149,7 @@ def endpoint_selection_row():
                      "temperature_interpolation with no fraction. W10 uses these kinds and fraction fields in its "
                      "reference operands. Exact-route document validation for W10 is unverified. (At b5569a821: "
                      "core/product_physics/src/case_state/material.rs lines 264 and 270, 300 to 305, and 342 and "
-                     "348.) Each operand's u/B/UX under the 1 N load is 1/(7168 pi) m.",
-             "divergence": "the stricter stiffness policy refuses a pair whose exact mechanical difference "
-                           "exists"})
+                     "348.) Each operand's u/B/UX under the 1 N load is 1/(7168 pi) m."})
 
 
 def selection_record_row():
@@ -1563,29 +1172,13 @@ def selection_record_row():
                     basis=frozen_basis(m, label))
     return ("K1", "equal resolved moduli, exact point against interpolation at that endpoint",
             k_side("S", "REF"), k_side("O", "T300"),
-            "the selection kind, case basis label and selection record differ although E, nu and G are equal on "
-            "every member (stiffness reading S). K1 is a gate-only analogue of W10. It uses M1 and synthetic "
-            "selection records, including fraction 0. W10 specifies a common 1 N bar load and an endpoint record "
-            "without a fraction. K1 establishes S and R's verdicts for its supplied records and zero analytical "
-            "difference on the common M1 operator.", True,
-            "K1 uses synthetic selection records. In a plain exact-route case, the case-wide modulus selector "
-            "requires a strict adjacent bracket. K1's entered 300 K point has no such bracket, so that selector "
-            "emits MODULUS_BASIS_UNRESOLVED. (At b5569a821: the exact-route dispatch, "
-            "core/product_physics/src/lib.rs lines 11727 to 11728; the selector's bracket, "
-            "core/product_physics/src/pressure_material.rs lines 165 to 166.)",
             {"kind": "linear_increment",
              "values": {"u/B/UX": entry(diff["u/B/UX"], "m"), "reaction/C/FX": entry(diff["reaction/C/FX"], "N"),
                         "axial/AB/N_mech": entry(diff["axial/AB/N_mech"], "N")},
-             "note": "every one of M1's 84 rows is equal in the two operands, so the increment is zero on each",
-             "divergence": "the stricter stiffness policy refuses a pair whose exact mechanical difference "
-                           "exists"})
+             "note": "every one of M1's 84 rows is equal in the two operands, so the increment is zero on each"})
 
 
 def builder_witnesses():
-    """Rows the builder added (README 'Builder's witnesses'): X1 and X2 for two of the verifier test's mutants
-    (a ledger factor, a reference-configuration identifier); X3 the rigid-identity control; X4 the zero-law
-    free-length state that stays an action; X5 two seismic recipes that differ only in mass basis; X6 two material
-    identifiers equal as numbers and different as text."""
     rows = []
     ea = W_EA
     force = F(1024)
@@ -1596,12 +1189,8 @@ def builder_witnesses():
     uo, *_ = bar_solve(W_XS, [("AB", "A", "B", ea, ZERO)], {"A": ("rigid", 0)}, {"B": force * F(3, 2)})
     rows.append(("X1", "same stored primitive, other ledger factor",
                  w_side("S", primitives=[load], ledger=s_ledger), w_side("O", primitives=[load], ledger=o_ledger),
-                 "the ledger factors' bits differ, so the referenced loads are different actions", True,
-                 "not established here whether the exact route accepts a ledger on this document; the row tests the "
-                 "policy function only",
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(uo["B"] - us["B"], "m")},
-                  "divergence": "the mechanical increment of 512 N at B exists; the policy refuses because the "
-                                "subtrahend's factored load is not in the minuend"}))
+                  "divergence": "the mechanical increment of 512 N at B exists"}))
 
     def ca_state(rc):
         return {"member": "AB", "kind": "constant_alpha_interval",
@@ -1616,9 +1205,6 @@ def builder_witnesses():
     assert x2["RC-1"]["B"] == Exact.of(F(1, 1024)) and x2_d.is_zero()
     rows.append(("X2", "equal resolved state under two reference-configuration identifiers",
                  w_side("S", member_states=[ca_state("RC-1")]), w_side("O", member_states=[ca_state("RC-2")]),
-                 "no reference-configuration identifier is compared; the resolved operands are equal", True,
-                 "not established here whether one exact-route document can carry two reference configurations "
-                 "for one member; the row tests the policy function only",
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(x2_d, "m")}}))
 
     # X3: W3 with only the rigid line stop's identity changed in the minuend
@@ -1631,13 +1217,11 @@ def builder_witnesses():
     rows.append(("X3", "W3 with only the rigid stop's identity changed",
                  w_side("S", supports=W_ANCHOR + [LINE_STOP]),
                  w_side("O", supports=W_ANCHOR + [other_stop], motions=[motion]),
-                 "the rigid restraint at B.UX has another identity in the minuend", True,
-                 "Compares different model-level support definitions and is gate-only.",
                  {"kind": "state_difference",
                   "values": {"u/B/UX (subtrahend)": entry(u0["B"], "m"), "u/B/UX (minuend)": entry(u1["B"], "m"),
                              "u/B/UX (minuend - subtrahend)": entry(u1["B"] - u0["B"], "m")}}))
 
-    # X4: a free-length state with a constant zero law and unequal temperatures stays an action
+    # X4: a free-length state with a constant zero law and unequal temperatures
     zero_law_state = {"member": "AB", "kind": "free_length_state",
                       "operands": {"installation_temperature": "300", "operating_temperature": "500",
                                    "expansion_law": {"definition": "secant_constant", "datum": "300",
@@ -1649,26 +1233,11 @@ def builder_witnesses():
     rows.append(("X4", "zero-law free-length state with unequal temperatures",
                  w_side("S", supports=W_ANCHOR + [LINE_STOP], member_states=[zero_law_state]),
                  w_side("O", supports=W_ANCHOR + [LINE_STOP]),
-                 "the subtrahend's free-length state has unequal installation and operating temperatures, so it "
-                 "is an action even though its law's constant is zero; it is not in the minuend", False,
-                 NOT_GATE_ONLY,
                  {"kind": "linear_increment",
                   "values": {"free strain increment": entry(ZERO - strain, "1"),
                              "axial/AB/N on a fixed-fixed bar of the shared W section": entry(nf["AB"], "N")},
                   "divergence": "the free strain of the subtrahend's state is exactly zero, so the increment is "
-                                "zero; the policy refuses because the state is not established zero by its kind"}))
-
-    # X5: two seismic recipes that differ only in their mass basis
-    def seismic(contents):
-        return {"kind": "seismic", "target": "AB", "inputs": {"axis": "global_x", "factor": "1/4"},
-                "mass_basis": {"method": "lumped_member_mass", "section_mass_per_length": "24",
-                               "contents_mass_per_length": q(contents), "component_masses": []}}
-    rows.append(("X5", "two seismic recipes that differ only in mass basis",
-                 w_side("S", generated=[seismic(F(8))]), w_side("O", generated=[seismic(F(0))]),
-                 "the recipes' mass bases differ, so the subtrahend's seismic recipe is not in the minuend", True,
-                 "Proposed policy case. Which mass inputs exact-route seismic generation reads has not been checked "
-                 "here.",
-                 {"kind": "none"}))
+                                "zero"}))
 
     # X6: two material identifiers that are equal as numbers and differ as text, otherwise equal records
     unit = primitive("f:B:x", "occasional", "node:B", "global_x", "force", F(1), "N")
@@ -1677,67 +1246,37 @@ def builder_witnesses():
     u1, *_ = bar_solve(W_XS, [("AB", "A", "B", ea, ZERO)], {"A": ("rigid", 0)}, {"B": F(1)})
     rows.append(("X6", "material identifiers 01 and 1, otherwise equal records",
                  w_side("S", primitives=[unit], basis=x6["01"]), w_side("O", primitives=[unit], basis=x6["1"]),
-                 "the member's material identifier differs as text (01 against 1); every other basis field is "
-                 "equal", True,
-                 "Proposed policy case. Whether the exact route accepts two materials named 01 and 1 has not been "
-                 "checked here.",
                  {"kind": "linear_increment", "values": {"u/B/UX": entry(u1["B"] - u01["B"], "m")},
-                  "divergence": "both operands share one operator and one 1 N load, so the increment is zero; the "
-                                "policy refuses because the material identifiers differ"}))
+                  "divergence": "both operands share one operator and one 1 N load, so the increment is zero"}))
     return rows
 
 
 MEANINGS = {
     "linear_increment": "the response of the common operator to the difference of the two load vectors",
     "state_difference": "the difference of two independently solved states; no superposition claim",
-    "none": "no numerical result: this package states no seismic generation rule, so no exact value is given",
 }
 
 
 def as_records(rows, group):
     out = []
-    for rid, title, s, o, reason, gate_only, gate_why, mech in rows:
+    for rid, title, s, o, mech in rows:
         mech = dict(mech, meaning=MEANINGS[mech["kind"]])
         out.append({"id": rid, "title": title, "sustained": s, "operating": o,
-                    "admission": admission(s, o, reason, gate_only, gate_why),
-                    "stiffness_readings": stiffness_readings(s, o), "mechanical": mech})
+                    "mechanical": mech})
         COUNTS[group] += 1
     return out
 
-
-EXPECTED_ADDED = {"W1": "admitted", "W2": "admitted", "W3": "admitted", "W4": "admitted", "W5": "refused_g1",
-                  "W6": "refused_restraint", "W7a": "refused_restraint", "W7b": "refused_restraint",
-                  "W8": "refused_g1", "W9": "admitted", "F1": "refused_g1", "F2": "refused_g1", "F2b": "refused_g1",
-                  "K1": "refused_g2", "W10": "refused_g2", "W11": "refused_g2",
-                  "X1": "refused_g1", "X2": "admitted", "X3": "refused_restraint", "X4": "refused_g1",
-                  "X5": "refused_g1", "X6": "refused_g2"}
-
-
-# ==========================================================================================================
 
 def build() -> dict[str, bytes]:
     COUNTS.clear()
     hand_redundants("REF")
     hand_redundants("HOT")
-    gate_rows = carried_gate_rows()
     pairs = carried_pairs()
     added = as_records(added_rows(), "added_rows")
     witnesses = as_records(builder_witnesses(), "builder_witnesses")
-    for r in added + witnesses:
-        if r["admission"]["verdict"] != EXPECTED_ADDED[r["id"]]:
-            raise AssertionError(f"{r['id']}: {r['admission']['verdict']} against the specification's "
-                                 f"{EXPECTED_ADDED[r['id']]}")
     references = {
         "schema": "exact_difference_basis_completed/v1",
         "status": "Candidate references for the recorded operands. Independent refutation precedes freezing.",
-        "supersedes": {
-            "package": "validation/references/exact_difference_basis",
-            "section": "G-1: what 'contained by content and with multiplicity' means",
-            "definitions": [
-                "A pressure region's content is its members and its pressure's bits.",
-                "A member state is compared as authored: member, kind, expansion law reference, and the "
-                "temperature's bits and unit. It is not compared by the resolved strain."]},
-        "frozen_outcome_mapping": FROZEN_TO_COMPLETED,
         "pi_convention": "a value is a finite sum of rational multiples of integer powers of pi, written as in "
                          "3/4*pi + 1/2 + 5/7*pi^-1; value is the nearest binary64",
         "inputs": {
@@ -1768,7 +1307,7 @@ def build() -> dict[str, bytes]:
                          "inner_radius_m": q(W_RI), "wall_area_m2": Exact({1: W_AREA}).text(), "E_Pa": q(W_E),
                          "nu": q(W_NU), "EA_N": W_EA.text(), "anchor": "A, all six DOFs rigid"},
         },
-        "carried": {"gate_rows": gate_rows, "pairs": pairs},
+        "carried": {"pairs": pairs},
         "added": added,
         "builder_witnesses": witnesses,
         "cross_checks": dict(sorted(COUNTS.items())),

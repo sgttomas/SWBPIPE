@@ -1,8 +1,7 @@
 # Exact-route references: the declared operating minus sustained difference
 
 Frozen, independently derived expectations for a result-state subtraction
-declared `operating_minus_sustained` on the exact pressure route, with its gates
-G-1 (containment) and G-2 (one modulus basis):
+declared `operating_minus_sustained` on the exact pressure route under
 [DEL-05-02](../../../execution/PKG-05/DEL-05-02/ScopeOfWork.md) REQ-012, AC-003
 and AC-012, with pressure as [DEL-04-07](../../../execution/PKG-04/DEL-04-07/ScopeOfWork.md)
 defines it and the section bases of
@@ -16,16 +15,14 @@ are invented and deliberately non-standard. No value comes from a design code,
 catalogue or vendor. No code compliance is claimed.
 
 **Status.** Candidate references. An independent reviewer re-derived every
-operand, difference, magnitude and hand value with exact rational equality. Two
-findings were then repaired: the G-1 expectations now follow the decided rule,
-and each subtraction row carries the value formed from the published operands.
+operand, difference, magnitude and hand value with exact rational equality.
 No product test binds them yet. The product refused a declared basis on the exact
 route when they were written.
 
 | File | Role |
 |---|---|
-| `generators/exact_difference_basis_reference.py` | the generator: exact arithmetic, two solution methods, the G-1 and G-2 verdicts |
-| `references.json` | inputs, derived quantities, 17 numerical pairs, 19 G-1 rows, the M1 hand values and the cross-check counts |
+| `generators/exact_difference_basis_reference.py` | exact arithmetic, two solution methods |
+| `references.json` | inputs, derived quantities, 17 numerical pairs, M1 hand values and cross-check counts |
 | `SHA256SUMS` | hashes of this README, the generator and `references.json` |
 
 ```
@@ -164,10 +161,8 @@ weight primitives and pressure regions plus the thermal primitive ΔT on every
 member. The setting each case is solved with is labelled. For each pair the file
 gives:
 
-- the rows, under the field the pair's `values_field` names: `difference` for a
-  published declared difference, `undeclared_subtraction` for a pair G-1 refuses
-  (the values of the plain subtraction, not a published declared difference),
-  `withheld_would_be_difference` for the pair G-2 refuses;
+- the rows, under the field the pair's `values_field` names. The historical keys
+  are `difference`, `undeclared_subtraction` and `withheld_would_be_difference`.
 - the magnitudes, under `magnitudes`, `undeclared_subtraction_magnitudes` or
   `withheld_would_be_magnitudes`;
 - the two cases' own rows as binary64 (`cases`), which are the published operands;
@@ -187,28 +182,22 @@ operands were rounded, in some rows by many units in the last place.
 Where a reader compares publication values bit for bit, the file says row by row
 which are bit-identical (below).
 
-| Pair | Outcome | The subtraction is the closed-form response to | Setting dependence |
-|---|---|---|---|
-| M0, M1, M2 / equal pressure / off–off | published | ε_T alone | analytically identical to on–on, and under W and J, on every row; publication values: see "Publication values across settings and readings" |
-| M0, M1, M2 / equal pressure / on–on | published | ε_T alone | as above |
-| M0, M1, M2 / equal pressure / operating on, sustained off | published (elongation is a separate action the sustained case does not apply) | ε_T + ε_p(p) | differs analytically from on–on by the response to ε_p; analytically identical under W and J |
-| M1, M2 / pressure change / on–on | **refused (G-1)**: undeclared subtraction given | ε_T + ε_p(p_o) − ε_p(p_s); N_wall, N_mech also carry their Δp·A_i terms | J differs (adds the response to the junction resultant of Δp) |
-| M1, M2 / pressure change / off–off | **refused (G-1)**: undeclared subtraction given | ε_T alone under W; N_wall, N_mech carry Δp·A_i | J differs (response to the junction resultant of Δp) |
-| M1, M2 / pressure change / operating on, sustained off | **refused (G-1)**: undeclared subtraction given | ε_T + ε_p(p_o) under W | J differs |
-| M1 / g2 / mixed basis (S on `REF`, O on `HOT`, both on) | **refused (G-2)** | — (the would-be subtraction is given as `withheld_would_be_difference`) | — |
-| M1 / g2 / same-basis twin (both on `HOT`, both on) | published | ε_T on `HOT`'s moduli | — |
-
-Each pair also records `g1_contained` under the decided rule and, as a control,
-`control_primitives_only_g1_contained` (primitive loads only), which is true for
-every pair.
+| Pair | The subtraction is the closed-form response to | Setting dependence |
+|---|---|---|
+| M0, M1, M2 / equal pressure / off–off | ε_T alone | analytically identical to on–on, and under W and J, on every row; publication values: see "Publication values across settings and readings" |
+| M0, M1, M2 / equal pressure / on–on | ε_T alone | as above |
+| M0, M1, M2 / equal pressure / operating on, sustained off | ε_T + ε_p(p) | differs analytically from on–on by the response to ε_p; analytically identical under W and J |
+| M1, M2 / pressure change / on–on | ε_T + ε_p(p_o) − ε_p(p_s); N_wall, N_mech also carry their Δp·A_i terms | J differs (adds the response to the junction resultant of Δp) |
+| M1, M2 / pressure change / off–off | ε_T alone under W; N_wall, N_mech carry Δp·A_i | J differs (response to the junction resultant of Δp) |
+| M1, M2 / pressure change / operating on, sustained off | ε_T + ε_p(p_o) under W | J differs |
+| M1 / g2 / mixed basis (S on `REF`, O on `HOT`, both on) | — (the would-be subtraction is given as `withheld_would_be_difference`) | — |
+| M1 / g2 / same-basis twin (both on `HOT`, both on) | ε_T on `HOT`'s moduli | — |
 
 Why the equal-pressure differences do not depend analytically on the setting:
 the two cases of a pair share every pressure load, so the loads cancel in the
 exact subtraction under either setting and either reading. Why an on–off pair
 differs analytically by exactly the response to ε_p: on is off plus ε_p under
-both readings. The pressure-change
-pairs are refused because a region with another pressure is other content; their
-mechanics is kept as the undeclared subtraction.
+both readings.
 
 ### Publication values across settings and readings
 
@@ -319,92 +308,20 @@ The two correct fields differ in
 the last bit on 11 of 106 published magnitude records, on 10 of 72 undeclared
 ones, and on 1 of 10 withheld ones.
 
-## G-1: what "contained by content and with multiplicity" means
-
-The rule, as decided for DEL-05-02 REQ-012: a declared subtraction is published
-only when "everything the subtrahend case applies is contained, by content and
-with multiplicity, in what the minuend case applies". On the exact route what a
-case applies is:
-
-- its primitive loads;
-- each pressure region with its pressure;
-- pressure elongation, where the case includes it;
-- each generated load;
-- each prescribed motion;
-- each member's authored state of non-zero free strain.
-
-The generator reads that as follows (function `applied`):
-
-- **A primitive load's content** is everything except its identity: category,
-  target, direction, dimension, the magnitude's binary64 bits, and the unit.
-  Provenance is not counted, and no member load with a span is used here.
-- **A pressure region's content** is its members and its pressure's bits. A region
-  with another pressure is other content.
-- **Pressure elongation** is a further action of its own, not part of a region's
-  content. A sustained case without it is contained in an operating case with it.
-- **A member state** is compared as authored: member, kind, expansion law
-  reference, and the temperature's bits and unit. It is not compared by the
-  resolved strain.
-- **A prescribed motion** is compared by target, degree of freedom, value bits and
-  unit, whether it is authored as an imposed-displacement primitive or on the
-  support record.
-- **A preload** present in every case is not among the listed actions.
-- **With multiplicity** means that, for every content, the sustained case's count
-  does not exceed the operating case's.
-
-Every row's `outcome` is the expectation under that rule. The earlier reading,
-primitive loads only, is kept as `control_primitives_only` and is not an
-expectation.
-
-| Row | Outcome (decided rule) | Reason | Control (primitives only) |
-|---|---|---|---|
-| contained | published | every sustained load, and the equal regions and elongation, are in the operating case | published |
-| sustained_only_load | refused (G-1) | the sustained occasional force is absent from the operating case | refused |
-| twice_in_sustained_once_in_operating | refused (G-1) | the same content twice in the sustained case, once in the operating case | refused |
-| twice_in_both | published | the same content twice in both | published |
-| same_target_different_magnitude (−1843.75 N against −1843.5 N) | refused (G-1) | other magnitude bits: other content | refused |
-| same_target_magnitude_one_ulp_apart | refused (G-1) | magnitudes one binary64 apart: other content | refused |
-| operands_swapped | refused (G-1) | the thermal primitives of the case now the subtrahend are absent | refused |
-| no_primitives_in_sustained | published | the sustained case applies only its regions and elongation, both in the operating case | published |
-| fails_g1_and_g2 | refused (G-1 and G-2) | a sustained-only load, and two modulus bases | refused |
-| pressure_differs | refused (G-1) | a region with another pressure is other content | published |
-| pressure_absent_in_operating | refused (G-1) | the sustained regions are absent from the operating case | published |
-| elongation_off_sustained_on_operating | **published** | elongation is a separate action, not part of a region's content; the sustained case does not apply it, so nothing of the sustained case is missing. A reviewer who binds elongation to a region's content would derive the opposite | published |
-| elongation_on_sustained_off_operating | refused (G-1) | the sustained case applies elongation and the operating case does not | published |
-| support_motion_as_primitive_in_sustained_only | refused (G-1) | the imposed-displacement primitive is absent from the operating case | refused |
-| support_motion_as_support_record_in_sustained_only | refused (G-1) | a prescribed motion is an action; absent from the operating case | published |
-| member_state_in_sustained_only | refused (G-1) | the authored member state is absent from the operating case | published |
-| member_state_same_authored_temperature (600 K in both) | published | same kind, law reference and temperature bits: equal content | published |
-| member_state_temperature_one_ulp_apart (600 K against the next binary64 above) | refused (G-1) | other temperature bits: other content, as for two loads one bit apart | published |
-| constant_effort_preload_in_both | published | a preload in every case is not a listed action, and it is present in both in any event | published |
-
-When both gates fail, which name a product reports first is its choice. The
-theory note orders G-1 first.
-
 ### Open readings as they now stand
 
-The containment question is settled by the decision above. These remain open:
-
 - **The off setting**: reading W, computed, or reading J, given where it differs
-  (see "Pressure on these models"). The refused pressure-change pairs are where
+  (see "Pressure on these models"). The pressure-change pairs are where
   they differ. Their undeclared subtraction values are given under both readings.
 - **N_mech under off.** Which recovered force a product calls N_m with the setting
   off; DEL-05-03's identity is applied as written.
 - **Compensated terminals.** What off omits for a region not closed at one end, so
   no genuinely unbalanced thrust under reading W is modelled.
-- **One basis.** Whether a basis reference and a solve temperature that resolve to
-  equal moduli are one basis (G-2).
 - **Generated loads.** Their content is not exercised here: no case generates a
   load.
 
-## G-2: one modulus basis
-
-The mixed pair (sustained on `REF`, operating on `HOT`) is refused. The twin with
-both on `HOT` is published. Its difference is the thermal response with
-E = 187 062 500 000 Pa and G = 73 000 000 000 Pa. G-2 is read as the two cases
-selecting the same basis: the same exact reference, or the same solve temperature.
-Whether a reference and a temperature that resolve to equal moduli count as one
-basis is not exercised here.
+The same-basis twin on `HOT` gives the thermal response with
+E = 187 062 500 000 Pa and G = 73 000 000 000 Pa.
 
 ## M1 by hand
 
@@ -459,9 +376,7 @@ If any check fails, nothing is written. The counts are in `cross_checks`.
    have non-zero motions and reactions, and the withheld G-2 values differ from
    the closed form of the twin.
 8. **Binary64 substitution.** Every input is exactly its binary64 (63 inputs).
-   Every G-1 verdict, under the decided rule and the control, is recomputed from
-   the emitted records (values by their bits) and is unchanged. The two bases'
-   moduli are binary64 and differ.
+   The two bases' moduli are binary64 and differ.
 9. **Published operands.** Every subtraction row's `from_published_operands` is
    formed from the emitted operand values in `cases`. The rows where it differs
    from the analytical `value` are counted in `cross_checks`.
@@ -470,14 +385,10 @@ If any check fails, nothing is written. The counts are in `cross_checks`.
 
 - Linear Euler–Bernoulli models without bends, springs or nonlinear supports.
   No certificate bound (REQ-015) is given.
-- Tolerances, refusal codes and row identities are not set here. Outcomes are
-  stated as `published`, `refused_g1` and `refused_g2`.
+- Tolerances, refusal codes and row identities are not set here.
 - Weight is authored as weight-category concentrated forces, not generated
   self-weight. The operating and sustained weights are identical, so the
   differences do not depend on how weight is formed.
 - No case uses a hydrostatic test, an operating-condition use, the Bourdon option
   or the held-status subtrahend.
-- No pair carries a generated load. The decided G-1 rule counts generated loads,
-  but this package does not exercise them.
-- Prescribed motions have gate coverage only. Two G-1 rows exercise them, but no
-  numerical pair has a prescribed motion.
+- No numerical pair carries a generated load or a prescribed motion.

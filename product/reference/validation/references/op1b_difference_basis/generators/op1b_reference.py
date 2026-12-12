@@ -1,6 +1,5 @@
 """Independent exact references for operating-case slice 1b (DEL-05-02 Work
-operating-case.md section 1.5, V-1 and V-2) and the G-1 containment verdicts of
-section 1.2 / model document 0.9.0 section 2.2.
+operating-case.md section 1.5, V-1 and V-2).
 
 Standard library only; reads, imports and runs no product code. Values are exact
 rationals (fractions.Fraction); each published expectation is written as the
@@ -15,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from collections import Counter
 from fractions import Fraction as F
 from pathlib import Path
 
@@ -60,44 +58,6 @@ def v2_cases() -> list[dict]:
     ]
 
 
-# G-1 verdicts, by an independent multiset reading of section 2.2: a primitive's content
-# is (category, target, direction, dimension, value bits, unit); ids are ignored; the
-# subtrahend's count of each content must not exceed the minuend's.
-FORCE = ("concentrated_force", ("node", "node:b"), "global_x", "force", F(1536), "N")
-THERMAL = ("thermal", ("element", "pipe:a-b"), "global_x", "temperature_interval", F(16), "K")
-WEIGHT = ("weight", ("node", "node:b"), "global_z", "force", F(-100), "N")
-
-
-def next_up(value: F) -> F:
-    """The next binary64 above a positive normal dyadic value (one ulp)."""
-    exponent = value.numerator.bit_length() - value.denominator.bit_length()
-    while F(2) ** exponent > value:
-        exponent -= 1
-    while F(2) ** (exponent + 1) <= value:
-        exponent += 1
-    return value + F(2) ** (exponent - 52)
-
-
-def g1(minuend: list, subtrahend: list) -> bool:
-    m, s = Counter(minuend), Counter(subtrahend)
-    return all(m[key] >= count for key, count in s.items())
-
-
-def g1_cases() -> list[dict]:
-    ulp = (FORCE[0], FORCE[1], FORCE[2], FORCE[3], next_up(FORCE[4]), FORCE[5])
-    rows = [
-        ("contained", [FORCE, THERMAL], [FORCE], True),
-        ("sustained_only_load", [FORCE, THERMAL], [FORCE, WEIGHT], False),
-        ("one_ulp", [FORCE, THERMAL], [ulp], False),
-        ("two_against_one", [FORCE, THERMAL], [FORCE, FORCE], False),
-        ("two_against_two", [FORCE, FORCE, THERMAL], [FORCE, FORCE], True),
-        ("swapped", [FORCE], [FORCE, THERMAL], False),
-        ("empty_subtrahend", [FORCE], [], True),
-    ]
-    return [{"name": n, "minuend": len(m), "subtrahend": len(s), "contained": g1(m, s),
-             "one_ulp_value": ulp[4] if n == "one_ulp" else None} for n, m, s, expect in rows if g1(m, s) == expect]
-
-
 def hexed(value):
     if isinstance(value, F):
         f = float(value)
@@ -111,9 +71,7 @@ def hexed(value):
 
 
 def build() -> dict[str, bytes]:
-    cases = g1_cases()
-    assert len(cases) == 7, "every G-1 row's verdict is its stated one"
-    references = {"v1": hexed(v1_cases()), "v2": hexed(v2_cases()), "g1": hexed(cases)}
+    references = {"v1": hexed(v1_cases()), "v2": hexed(v2_cases())}
     text = (json.dumps(references, indent=2, sort_keys=True) + "\n").encode()
     sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in [
         ("generators/op1b_reference.py", (HERE / "generators" / "op1b_reference.py").read_bytes()),

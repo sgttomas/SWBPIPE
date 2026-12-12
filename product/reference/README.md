@@ -135,3 +135,56 @@ and the S11 and P1 uses of T3 references declare no pressure treatment.
 The request retains the prescribed friction-normal parameter. Its echo in
 a solver row is excluded from the physical record and the force scale.
 A derived normal is a result and stays in both.
+
+## Carried expected values
+
+The independent packages, fixtures and benchmarks retain the relative
+paths of their inputs below this directory. Their source is the same
+pinned revision as the historical capture. Embedded model identifiers,
+historical notes and test metadata remain evidence about that source.
+The test-only private visibility of the invented hanger catalogue stays
+in effect. See `carriage/catalogue.py` for the source of that particular
+fixture.
+
+- `python3 -B -m product.reference.generators` reproduces the 59 carried
+  packages and the reference-system source. The annular generator uses the
+  NumPy and SciPy versions in its own requirements file. The numerical
+  checks are independent of product code. The T4-I6 physical checks include
+  the additional matrix and displacement rows in both revisions. Ten
+  supplementary RV131 cross-check ratios (seven curved-element and three
+  skew comparisons) have no available generator. They remain archived.
+- `python3 -B -m product.reference.frozen.verify` checks unmarked snubber
+  cases, the large-factor constant-effort combination and the J7 source
+  mapping. See [uses of the frozen sources](frozen/README.md).
+- `python3 -B product/reference/direct/inventory.py` lists fixture/entry
+  associations. These include different entries for the same fixture.
+  In numerical robustness the direct population is 201 embedded inputs and
+  12 generated identities. Historical parity tests cover only a subset.
+  Portal sway is a repeatability check. The TP-PHYS hand sources govern the
+  values they derive independently. The 015 note covers blocking diagnostics
+  only and supplies no expectation for the total number of diagnostics.
+- `python3 -B -m product.reference.criteria.effects` computes the response
+  changes and allowances for the credits in [criteria](criteria/README.md).
+- `python3 -B -m product.reference.carriage.tests carriage.test_history
+  carriage.test_manifests carriage.test_bench carriage.test_support
+  carriage.test_witness` checks the move, dependencies and manifest
+  revisions against Git. The witness validator needs `jsonschema`. The
+  graph supplies the expectations. The invented response envelope is the
+  transport specimen to which it compares them.
+
+Run `python3 -B -m product.reference.translator <empty-directory>` to
+generate package models. Each line contains an `id` for the captured
+request and its complete translated `input`. Shared IDs occur once per
+consuming package. The generated tree and both witness renderings have
+independent declarations in `swbpipe-checks.json`. Only the historical
+fixture generator reads the archived self-weight capture.
+
+For the reference system, use `translator.weight.materialize` with the
+product generator before solving. The plan names the original selection,
+gravity and case. It also identifies the single negative control where
+the component used at solve was absent during weight generation. Restore
+each source link with its generated primitive. There is no fallback to
+stored forces or moments. `python3 -B -m product.reference.translator.historical`
+checks exact reconstruction of the captured requests using the old
+generator in a temporary build. This extra comparison measures preservation
+only. The moved product must also generate and solve these cases.

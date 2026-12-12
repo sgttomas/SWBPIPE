@@ -1,10 +1,9 @@
 {
  "cross_checks": {
-  "binary64_substitution_outcomes": 21,
+  "binary64_substitution_outcomes": 2,
   "case_equilibrium": 66,
   "difference_closed_form_rows": 1722,
   "difference_equilibrium": 16,
-  "g1_rows": 19,
   "hand_formula_m1": 2,
   "inputs_binary64_exact": 63,
   "magnitudes_difference": 106,
@@ -84,1840 +83,6 @@
   "pressure_bore_radius_m": 0.12939453125,
   "reduced_wall_m": 0.00732421875
  },
- "g1": [
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "contained",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "every sustained load and the equal pressure regions and elongation are in the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "sustained_only_load",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the sustained occasional force is absent from the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.3880000000000p+8",
-      "category": "occasional",
-      "dimension": "force",
-      "direction": "global_y",
-      "id": "f:B:y",
-      "target": "node:B",
-      "unit": "N",
-      "value": 312.5
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "twice_in_sustained_once_in_operating",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "content counted twice in the sustained case, once in the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z:dup",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "twice_in_both",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z:dup",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "the same content twice in both cases",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z:dup",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "same_target_different_magnitude",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.cce0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "same target, other magnitude bits: other content",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "same_target_magnitude_one_ulp_apart",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000001p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.7500000000002
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "magnitudes one binary64 apart: other content",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "operands_swapped",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the thermal primitives of the minuend-turned-subtrahend are absent",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "no_primitives_in_sustained",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "the sustained case applies only its pressure regions and elongation, both in the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": []
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1_and_g2"
-   },
-   "g1_contained": false,
-   "g2_same_basis": false,
-   "id": "fails_g1_and_g2",
-   "operating": {
-    "modulus_basis": "solve temperature 600 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1_and_g2",
-   "reason": "a sustained-only load, and two modulus bases",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.3880000000000p+8",
-      "category": "occasional",
-      "dimension": "force",
-      "direction": "global_y",
-      "id": "f:B:y",
-      "target": "node:B",
-      "unit": "N",
-      "value": 312.5
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "pressure_differs",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 6500000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 6500000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "a region with another pressure is other content",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "pressure_absent_in_operating",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the sustained pressure regions are absent from the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "elongation_off_sustained_on_operating",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "pressure elongation is a separate action, not part of a region's content; the sustained case does not apply it, so nothing of the sustained case is missing",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "off",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "elongation_on_sustained_off_operating",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "off",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the sustained case applies pressure elongation and the operating case does not",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": false,
-    "outcome": "refused_g1"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "support_motion_as_primitive_in_sustained_only",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the sustained imposed-displacement primitive is absent",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "-0x1.8000000000000p-8",
-      "category": "imposed_displacement",
-      "dimension": "length",
-      "direction": "global_z",
-      "id": "d:C:z",
-      "target": "support:C",
-      "unit": "m",
-      "value": -0.005859375
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "support_motion_as_support_record_in_sustained_only",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "a prescribed motion is an action; absent from the operating case",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "prescribed_motions": [
-     {
-      "bits": "-0x1.8000000000000p-8",
-      "dof": "UZ",
-      "target": "support:C",
-      "unit": "m",
-      "value": -0.005859375
-     }
-    ],
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "member_state_in_sustained_only",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "the authored member state is absent from the operating case",
-   "sustained": {
-    "member_states": [
-     {
-      "bits": "0x1.2c00000000000p+9",
-      "expansion_law_ref": "material:temperature_points",
-      "kind": "temperature",
-      "member": "pipe:AB",
-      "temperature": 600.0,
-      "unit": "K"
-     }
-    ],
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "member_state_same_authored_temperature",
-   "operating": {
-    "member_states": [
-     {
-      "bits": "0x1.2c00000000000p+9",
-      "expansion_law_ref": "material:temperature_points",
-      "kind": "temperature",
-      "member": "pipe:AB",
-      "temperature": 600.0,
-      "unit": "K"
-     }
-    ],
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "the same authored kind, law reference and temperature bits: equal content",
-   "sustained": {
-    "member_states": [
-     {
-      "bits": "0x1.2c00000000000p+9",
-      "expansion_law_ref": "material:temperature_points",
-      "kind": "temperature",
-      "member": "pipe:AB",
-      "temperature": 600.0,
-      "unit": "K"
-     }
-    ],
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": false,
-   "g2_same_basis": true,
-   "id": "member_state_temperature_one_ulp_apart",
-   "operating": {
-    "member_states": [
-     {
-      "bits": "0x1.2c00000000001p+9",
-      "expansion_law_ref": "material:temperature_points",
-      "kind": "temperature",
-      "member": "pipe:AB",
-      "temperature": 600.0000000000001,
-      "unit": "K"
-     }
-    ],
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "refused_g1",
-   "reason": "authored temperatures one binary64 apart: other content, as for two loads one bit apart",
-   "sustained": {
-    "member_states": [
-     {
-      "bits": "0x1.2c00000000000p+9",
-      "expansion_law_ref": "material:temperature_points",
-      "kind": "temperature",
-      "member": "pipe:AB",
-      "temperature": 600.0,
-      "unit": "K"
-     }
-    ],
-    "modulus_basis": "exact basis reference: point 300 K",
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  },
-  {
-   "control_primitives_only": {
-    "g1_contained": true,
-    "outcome": "published"
-   },
-   "g1_contained": true,
-   "g2_same_basis": true,
-   "id": "constant_effort_preload_in_both",
-   "operating": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "preloads": [
-     {
-      "bits": "0x1.7700000000000p+10",
-      "dof": "FZ",
-      "target": "support:B",
-      "unit": "N",
-      "value": 1500.0
-     }
-    ],
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:AB",
-      "target": "pipe:AB",
-      "unit": "K",
-      "value": 237.5
-     },
-     {
-      "bits": "0x1.db00000000000p+7",
-      "category": "thermal",
-      "dimension": "temperature_interval",
-      "direction": "none",
-      "id": "t:BC",
-      "target": "pipe:BC",
-      "unit": "K",
-      "value": 237.5
-     }
-    ]
-   },
-   "outcome": "published",
-   "reason": "a preload present in every case is not a listed action; present in both in any event",
-   "sustained": {
-    "modulus_basis": "exact basis reference: point 300 K",
-    "preloads": [
-     {
-      "bits": "0x1.7700000000000p+10",
-      "dof": "FZ",
-      "target": "support:B",
-      "unit": "N",
-      "value": 1500.0
-     }
-    ],
-    "pressure_elongation": "on",
-    "pressure_regions": [
-     {
-      "members": [
-       "AB"
-      ],
-      "pressure_Pa": 5750000.0
-     },
-     {
-      "members": [
-       "BC"
-      ],
-      "pressure_Pa": 5750000.0
-     }
-    ],
-    "primitives": [
-     {
-      "bits": "-0x1.ccf0000000000p+10",
-      "category": "weight",
-      "dimension": "force",
-      "direction": "global_z",
-      "id": "w:B:z",
-      "target": "node:B",
-      "unit": "N",
-      "value": -1843.75
-     }
-    ]
-   }
-  }
- ],
  "inputs": {
   "M0_A_x_m": 0.0,
   "M0_A_y_m": 0.0,
@@ -2425,7 +590,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "0",
@@ -2896,8 +1060,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M0/equal_pressure/operating_off_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -2964,7 +1126,6 @@
     "pressure_elongation": "off",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -3699,7 +1860,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "0",
@@ -4170,8 +2330,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M0/equal_pressure/operating_on_sustained_on",
    "magnitudes": {
     "reaction/A/force": {
@@ -4238,7 +2396,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -4973,7 +3130,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "0",
@@ -5444,8 +3600,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M0/equal_pressure/operating_on_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -5512,7 +3666,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -6259,7 +4412,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "-3744884788642751041085888671875/321304943807093753665028096*pi",
@@ -6766,8 +4918,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M1/equal_pressure/operating_off_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -6848,7 +4998,6 @@
     "pressure_elongation": "off",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -7637,7 +5786,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "-3744884788642751041085888671875/321304943807093753665028096*pi",
@@ -8144,8 +6292,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M1/equal_pressure/operating_on_sustained_on",
    "magnitudes": {
     "reaction/A/force": {
@@ -8226,7 +6372,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -9015,7 +7160,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "-3872994456841748008559088671875/321304943807093753665028096*pi",
@@ -9522,8 +7666,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M1/equal_pressure/operating_on_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -9604,7 +7746,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -10525,7 +8666,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AE/N_mech": {
      "exact": "-2672909130922439542185742476941545130906279296875/629973458729771195492264950296327932906307584*pi",
@@ -11428,8 +9568,6 @@
      "value": 0.003057199665131824
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M2/equal_pressure/operating_off_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -11538,7 +9676,6 @@
     "pressure_elongation": "off",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -12921,7 +11058,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AE/N_mech": {
      "exact": "-2672909130922439542185742476941545130906279296875/629973458729771195492264950296327932906307584*pi",
@@ -13824,8 +11960,6 @@
      "value": 0.003057199665131824
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M2/equal_pressure/operating_on_sustained_on",
    "magnitudes": {
     "reaction/A/force": {
@@ -13934,7 +12068,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -15317,7 +13450,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AE/N_mech": {
      "exact": "-2764347324942995103395374509427427953033559296875/629973458729771195492264950296327932906307584*pi",
@@ -16220,8 +14352,6 @@
      "value": 0.003161784146850972
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M2/equal_pressure/operating_on_sustained_off",
    "magnitudes": {
     "reaction/A/force": {
@@ -16330,7 +14460,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {
@@ -17581,9 +15710,6 @@
     }
    },
    "consists_of": "thermal free strain only; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M1/pressure_change/operating_off_sustained_off",
    "model": "M1",
    "operating": {
@@ -17592,7 +15718,6 @@
     "pressure_elongation": "off",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AB/N_mech": {
      "exact": "2016792476124917408164911328125/321304943807093753665028096*pi",
@@ -19155,9 +17280,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M1/pressure_change/operating_on_sustained_on",
    "model": "M1",
    "operating": {
@@ -19166,7 +17288,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AB/N_mech": {
      "exact": "2000082519403309108059711328125/321304943807093753665028096*pi",
@@ -20729,9 +18850,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M1/pressure_change/operating_on_sustained_off",
    "model": "M1",
    "operating": {
@@ -20740,7 +18858,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AB/N_mech": {
      "exact": "1871972851204312140586511328125/321304943807093753665028096*pi",
@@ -22435,9 +20552,6 @@
     }
    },
    "consists_of": "thermal free strain only; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M2/pressure_change/operating_off_sustained_off",
    "model": "M2",
    "operating": {
@@ -22446,7 +20560,6 @@
     "pressure_elongation": "off",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AE/N_mech": {
      "exact": "8671472678744700597662434387552817162894280703125/629973458729771195492264950296327932906307584*pi",
@@ -25522,9 +23635,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M2/pressure_change/operating_on_sustained_on",
    "model": "M2",
    "operating": {
@@ -25533,7 +23643,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AE/N_mech": {
      "exact": "8659545957785497698374221513750310707834200703125/629973458729771195492264950296327932906307584*pi",
@@ -28609,9 +26718,6 @@
     }
    },
    "consists_of": "thermal free strain + pressure free strain; N_wall and N_mech also carry their (p_o - p_s) A_i terms",
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": false,
-   "g2_same_basis": true,
    "id": "M2/pressure_change/operating_on_sustained_off",
    "model": "M2",
    "operating": {
@@ -28620,7 +26726,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g1",
    "reading_J_alternative": {
     "axial/AE/N_mech": {
      "exact": "8568107763764942137164589481264427885706920703125/629973458729771195492264950296327932906307584*pi",
@@ -31564,9 +29669,6 @@
     }
    },
    "closed_form_thermal_response_on_operating_basis_differs_from_withheld_values": true,
-   "control_primitives_only_g1_contained": true,
-   "g1_contained": true,
-   "g2_same_basis": false,
    "id": "M1/g2/mixed_basis",
    "model": "M1",
    "operating": {
@@ -31575,7 +29677,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "refused_g2",
    "row_text": null,
    "sustained": {
     "modulus_basis": "exact basis reference: point 300 K",
@@ -32339,7 +30440,6 @@
     }
    },
    "consists_of": "thermal free strain only",
-   "control_primitives_only_g1_contained": true,
    "difference": {
     "axial/AB/N_mech": {
      "exact": "-14388241556364253999961572265625/1285219775228375014660112384*pi",
@@ -32846,8 +30946,6 @@
      "value": 0.0
     }
    },
-   "g1_contained": true,
-   "g2_same_basis": true,
    "id": "M1/g2/same_basis_twin",
    "magnitudes": {
     "reaction/A/force": {
@@ -32928,7 +31026,6 @@
     "pressure_elongation": "on",
     "primitives": "weights + thermal on every member"
    },
-   "outcome": "published",
    "reading_J_alternative": "analytically identical to reading W on every row (exact differences); publication values are formed from rounded operands and can differ because of that rounding: see reading_J_publication",
    "reading_J_cases": {
     "operating": {

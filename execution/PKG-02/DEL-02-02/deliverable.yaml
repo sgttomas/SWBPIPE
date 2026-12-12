@@ -7,7 +7,10 @@ needs:
     condition: >-
       NI-06, the reference packages, benchmark crates, hand calculations,
       calculation witness, 27-node reference system, user-loads crate, the
-      shared helper `tools/validation/pressure_elongation.py` and the 34
+      shared helper `tools/validation/pressure_elongation.py`, the standalone
+      independent input `SOURCE_ODWALL_EXPECTATIONS.json` for I8 and U8,
+      the graph's invented TP-SECTION-021 transport specimen (both paths
+      in the carried set), and the 34
       model documents `annular_bend_elasticity` reads, as they are in this
       repository at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`
       (`a47e75ffc9`), the baseline for byte and history checks. Every file of the carried
@@ -15,7 +18,7 @@ needs:
       AC-001, VER-001), every moved file is compared with its blob there
       (AC-003, VER-002), active and historical manifests are identified
       from that tree (AC-011, VER-011), and frozen inputs, archived
-      manifests and the 34 documents match their source bytes (AC-008,
+      manifests, both standalone inputs and the 34 documents match their source bytes (AC-008,
       AC-011, AC-014).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-

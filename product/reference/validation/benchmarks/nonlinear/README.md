@@ -60,19 +60,6 @@ thresholds. Translation deltas are in the fixtures' own millimetres; before the
 `D-75` unit correction (2026-09-23) they were scaled by 1000 and the limits were
 stated as `100.0` / `50.0` mm for the same envelope.
 
-The companion note is
-`validation/hand_calcs/nonlinear/convergence_observations.md`.
-The machine-readable policy records are
-`validation/benchmarks/nonlinear/convergence_policy.dec046.json` and
-`validation/benchmarks/nonlinear/free_dof_force_moment_policy.dec046.json`,
-and `validation/benchmarks/nonlinear/free_dof_work_policy.dec046.json`. The
-machine-readable general-energy record is
-`validation/benchmarks/nonlinear/general_energy_policy.dec046.json`. The
-machine-readable displacement/reaction records are
-`validation/benchmarks/nonlinear/displacement_reaction_delta_observation.dec046.json`
-and
-`validation/benchmarks/nonlinear/displacement_reaction_delta_policy.dec046.json`.
-
 ## Multi-Support Acceptance Inventory
 
 The crate exposes `assembled_multisupport_acceptance_inventory()` plus
@@ -139,18 +126,6 @@ and
 `validation/hand_calcs/nonlinear/assembled_multi_support_two_span_acceptance.md`,
 and
 `validation/hand_calcs/nonlinear/assembled_multi_support_two_span_opposing_gaps_acceptance.md`.
-The machine-readable policy records are
-`validation/benchmarks/nonlinear/multisupport_convergence_policy.dec046.json`
-and
-`validation/benchmarks/nonlinear/multisupport_free_dof_force_moment_policy.dec046.json`,
-and
-`validation/benchmarks/nonlinear/multisupport_free_dof_work_policy.dec046.json`.
-The machine-readable multi-support general-energy record is
-`validation/benchmarks/nonlinear/multisupport_general_energy_policy.dec046.json`.
-The machine-readable multi-support displacement/reaction records are
-`validation/benchmarks/nonlinear/multisupport_displacement_reaction_delta_observation.dec046.json`
-and
-`validation/benchmarks/nonlinear/multisupport_displacement_reaction_delta_policy.dec046.json`.
 
 ## Multi-Support Depth Observation Inventory
 

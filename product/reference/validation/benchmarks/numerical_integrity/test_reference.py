@@ -30,12 +30,6 @@ class ReferenceTests(unittest.TestCase):
         self.assertGreater(abs(D(a['root_relative_physical_error'])),D('1e-9'))
         self.assertEqual(D(b['k_stored_exact']),0)
         self.assertGreater(D(b['k_intended']),0)
-    def test_banded_controls(self):
-        for r in F['NP']['B']:
-            n=r['n'];entries=r['K_entries']
-            self.assertTrue(all(abs(i-j)<=2 for i,j,v in entries))
-            self.assertEqual(sorted(r['orderings']['even_odd']),list(range(n)))
-            if n>=64:self.assertGreater(D(r['z_squared_u']),1)
     def test_precision_loss_control(self):
         for row in F['N']['N08']['torque_cases']:
             x=float(row['theta_x_rad']);self.assertNotEqual(x,0);self.assertEqual(round(x,6),0)

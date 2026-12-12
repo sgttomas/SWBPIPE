@@ -1,0 +1,73 @@
+{
+  "002": {
+    "Invented Inputs": ["node_1_uz_prescribed_displacement"],
+    "Expected Values": [
+      "lumped_node_0_uy_force", "lumped_node_1_uy_force",
+      "node_1_ux_displacement", "node_1_uy_displacement",
+      "recovered_local_axial_force_j", "recovered_local_shear_y_j"
+    ]
+  },
+  "004": {
+    "Equivalent Nodal Loads": ["assembled_node_0_uy_force", "assembled_node_0_rz_moment"],
+    "Tip Displacement And Rotation": ["node_1_uy_displacement", "node_1_rz_rotation"],
+    "Midspan Station Resultants": ["midspan_shear_y", "midspan_bending_z"]
+  },
+  "005": {
+    "Equivalent Nodal Loads": ["assembled_node_0_ux_force", "assembled_node_0_rz_moment"],
+    "Free-End Displacement And Rotation": ["node_1_ux_displacement", "node_1_rz_rotation"],
+    "Midspan Station Resultants": ["midspan_shear_y", "midspan_bending_z"]
+  },
+  "006": {
+    "Equivalent Nodal Loads": [
+      "node_0_uy_equivalent_load", "node_0_rz_equivalent_moment",
+      "node_1_uy_equivalent_load", "node_1_rz_equivalent_moment"
+    ],
+    "Fixed-Free Reduced Solve": ["node_1_uy_displacement", "node_1_rz_rotation"],
+    "Midspan Station Resultants": ["midspan_shear_y", "midspan_bending_z"]
+  },
+  "007": {
+    "Station Sweep Resultants": [
+      "requested_station_fraction_0", "station_0_shear_y", "station_0_bending_z",
+      "requested_station_fraction_1", "station_1_shear_y", "station_1_bending_z",
+      "requested_station_fraction_2", "station_2_shear_y", "station_2_bending_z",
+      "requested_station_fraction_3", "station_3_shear_y", "station_3_bending_z"
+    ]
+  },
+  "008": {
+    "Axial Effects": ["thermal_axial_force", "total_axial_effect_force"],
+    "Equivalent Nodal Loads": ["equivalent_node_i_axial_load", "equivalent_node_j_axial_load"],
+    "Fixed-Fixed Recovery": ["recovered_local_i_axial_force", "recovered_local_j_axial_force"],
+    "Station Resultants": ["midspan_axial_force"]
+  },
+  "009": {
+    "Primitive Axial Effects": ["thermal_axial_force", "total_axial_effect_force"],
+    "Distributed User Load": [
+      "node_0_ux_equivalent_load", "node_0_uy_equivalent_load", "node_0_rz_equivalent_moment",
+      "node_1_ux_equivalent_load", "node_1_uy_equivalent_load", "node_1_rz_equivalent_moment"
+    ],
+    "Fixed-Free Transverse Solve With Axial Stop": [
+      "node_1_ux_displacement", "node_1_uy_displacement", "node_1_rz_rotation"
+    ],
+    "Combined Resultants": [
+      "end_i_axial_force", "end_i_shear_y", "end_i_bending_z",
+      "midspan_axial_force", "midspan_shear_y", "midspan_bending_z"
+    ]
+  },
+  "014": {
+    "Canonical Payload Inputs": ["distributed_load_count", "point_force_count"],
+    "Equivalent Nodal Loads": [
+      "node_0_uy_equivalent_load", "node_0_rz_equivalent_moment",
+      "node_1_uy_equivalent_load", "node_1_rz_equivalent_moment"
+    ],
+    "Tip Displacement And Rotation": ["node_1_uy_displacement", "node_1_rz_rotation"],
+    "Midspan Station Resultants": ["midspan_shear_y", "midspan_bending_z"]
+  },
+  "015": {
+    "Result Records": [
+      "quantity_result_count", "support_reaction_node_0_uy_force",
+      "support_reaction_node_0_rz_moment", "midspan_shear_y", "midspan_bending_z"
+    ],
+    "Diagnostic And Boundary Evidence": ["envelope_diagnostic_count"],
+    "uncovered": ["export_validation_diagnostic_count"]
+  }
+}

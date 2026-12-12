@@ -1,14 +1,11 @@
 # Annular bend elasticity reference
 
-The evidence for LIM-021 in `docs/RELEASE_LIMITATIONS_v1.0.md` and for the application-range sentence of DEL-03-03's
-scope. This package compares the realized bend's element, a thin curved beam, with linear three-dimensional
+This package compares the realized bend's element, a thin curved beam, with linear three-dimensional
 elasticity of a curved bar of annular section. It also compares the element with the same element with transverse
 shear added, and with a fuller candidate. Every figure that LIM-021 or this README states is a key of `figures.json`.
 The package's check recomputes each one, and the generated block below maps each LIM-021 figure to its key.
 
-**Not part of the required result.** This package's check is not part of the required `harness` result. It runs
-in its own workflow, `.github/workflows/annular-bend-reference.yml`. A pull request that touches the package, or the
-model documents it reads, is merged only after that workflow's result has been read.
+LIM-021 identifies the historical source of the displayed figures. The reference check retains the figures and their keys.
 
 ## Files
 
@@ -166,15 +163,7 @@ field.
 
 The check compares every figure and every displayed limit check with `figures.json` at its tolerance (counts and
 inputs exactly, with their types), every limit check of every build and every committed one with its bound, and
-every field of every compliance with `compliance.json`. It compares the generated block below byte for byte, the
-LIM-021 figures with their keys, and `SHA256SUMS` with the package's files. It fails if a model document matching
-`MODELS_GLOB` is not the set `figures.json` records, if a number in LIM-021 has no key, or if a number in this
-README's prose falls outside the block. It reads `software-workflow.json` and the workflow structurally: the
-registry must run this check here, selected by one rule of exactly the package, the model documents, the
-limitations document, the workflow and the registry; the workflow must run on pull requests touching exactly those
-paths and run this check after installing this package's requirements. The workflow, the registry and the generator
-name the model documents by the same pattern, `cpb-g[234]-*.json` under `validation/caepipe_benchmark/models/`. The
-documents are invented inputs; nothing of any other program's results is read.
+every field of every compliance with `compliance.json`. It compares the generated block below byte for byte, and checks the `SHA256SUMS` entries. It reads the model inputs relative to the reference root and compares their names with the committed list.
 
 ## Generated figures
 
