@@ -641,3 +641,16 @@ def test_malformed_original_does_not_use_probe_recovery(crate):
     helpers.save(root)
     code, report = helpers.run(root, base)
     assert code == 2 and report["error"] == "hygiene unavailable"
+
+
+@pytest.mark.parametrize("message", ["output", "test output", "bench output", "core::prelude::v1::test"])
+def test_attribute_message_is_not_a_test_attribute(crate, message):
+    root, _ = crate
+    source = "/// An example.\n/// ```\n/// let count = 42;\n/// assert_eq!(count, 42);\n/// ```\npub fn f() {}\n"
+    put(root, LIB, source)
+    base = helpers.save(root)
+    put(root, LIB, source.replace("pub fn", f'#[must_use = "{message}"]\npub fn'))
+    helpers.save(root)
+    assert not run(root, base)
+    result = cargo(root)
+    assert result.returncode == 0 and b"1 passed; 0 failed" in result.stdout

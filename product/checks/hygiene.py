@@ -526,7 +526,11 @@ def _attributes(item):
     previous = item.prev_named_sibling
     while previous and previous.type in {"attribute_item", "line_comment", "block_comment"}:
         if previous.type == "attribute_item":
-            yield _text(previous)
+            for attr in previous.named_children:
+                if attr.type == "attribute":
+                    path = attr.named_children[0]
+                    name = path.child_by_field_name("name") or path
+                    yield _text(previous), _text(name).removeprefix("r#")
         previous = previous.prev_named_sibling
 
 
@@ -535,7 +539,8 @@ def _unconditional(item) -> bool:
     if body and any(n.type == "inner_attribute_item" and re.search(r"\b(?:cfg|cfg_attr|doc)\b", _text(n))
                     for n in body.named_children):
         return False
-    return not any(re.search(r"\b(?:cfg|cfg_attr|doc|test|bench)\b", attr) for attr in _attributes(item))
+    return not any(name in {"test", "bench"} or re.search(r"\b(?:cfg|cfg_attr|doc)\b", attr)
+                   for attr, name in _attributes(item))
 
 
 def _api_name(target):
@@ -603,7 +608,7 @@ def _reachable(files, entry: str):
                     or node.child_by_field_name("body")):
                 continue
             name = _text(node.child_by_field_name("name"))
-            override = [a for a in _attributes(node) if re.search(r"\bpath\b", a)]
+            override = [a for a, _ in _attributes(node) if re.search(r"\bpath\b", a)]
             if override:
                 match = re.fullmatch(r'#\[path\s*=\s*"([\w./-]+)"\]', override[0])
                 if match and len(override) == 1:
