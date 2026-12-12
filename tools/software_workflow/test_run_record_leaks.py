@@ -54,6 +54,8 @@ def repo(tmp_path):
     ('renamed.bin', b'\xca\xfe\xba\xbe', 'forbidden binary (Mach-O)'),
     ('renamed.png', PE, 'forbidden binary (PE)'),
     ('renamed.md', b'\x00asm', 'forbidden binary (WebAssembly)'),
+    ('renamed.gz', b'!<arch>\n' + b'\xcf\xfa\xed\xfe', 'forbidden binary (ar)'),
+    ('renamed.data', b'!<thin>\n', 'forbidden binary (ar)'),
     ('entry.bin', b'\xff\x00\n' + MARKER, '2: possible private-key'),
     ('entry.bin', MARKER[:3] + b'\xff' + MARKER[3:], 'possible private-key'),
     ('payload.png', PNG + MARKER, 'possible private-key'),
@@ -130,6 +132,7 @@ def test_warning_does_not_exempt_oversized_blob(monkeypatch):
 
 def test_plain_data_with_dos_initials_is_not_an_executable():
     assert leaks.findings('data.txt', b'MZ' + b' ' * 100) == []
+    assert leaks.findings('data.a', b'plain data with !<arch>\n inside') == []
 
 
 def test_credential_boundaries_in_binary_payload():

@@ -111,7 +111,40 @@ def test_coverage_and_mutation_must_each_have_evidence(control):
         gate_trials.require_assurance(counts)
 
 
+def test_drill_runs_every_required_suite_and_target(monkeypatch):
+    from product.checks import test_assurance_trials
+
+    required = {
+        "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
+        "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
+        "test_run_record_leaks.py", "test_resolved_reverse_edge_even_if_renamed_or_test_only",
+        "test_combined_graph_checks_declared_and_undeclared_imports",
+        "test_supplier_closure_including_both_surfaces_of_app", "test_selected_generator_rejects_stale_changes_without_writing",
+        "test_unclassified_changes_do_not_drop_tests", "test_aggregate_requires_classification_and_exact_route_job_states",
+        "test_document_input_runs_exactly_its_reader_and_holds_the_verdict", "test_the_real_guard_rejects_a_runnable_specification",
+        "test_a_rename_is_routed_by_both_of_its_paths", "test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
+        "test_a_changed_prd_fails_first_on_every_route_and_event", "test_the_verdict_step_fails_the_run_unless_it_passed",
+        "test_mutation_failure_on_first_commit_of_push_reaches_main_report",
+    }
+    calls = []
+    monkeypatch.setattr(gate_trials.verdict, "run", lambda command, root, kind: calls.append(command))
+    monkeypatch.setattr(test_assurance_trials, "drill", lambda root: dict.fromkeys(gate_trials.ASSURANCE, 1))
+    gate_trials.drill(ROOT)
+    [command] = calls
+
+    def verify(args):
+        assert required <= {Path(arg).name.split("::")[-1] for arg in args}
+
+    verify(command)
+    for target in gate_trials.TRIALS:
+        if Path(target).name.split("::")[-1] in required:
+            with pytest.raises(AssertionError):
+                verify([arg for arg in command if arg != target])
+
+
 @pytest.mark.parametrize("path", [
+    "product/.cargo/config.toml", ".cargo/config", "clippy.toml", "product/.clippy.toml",
+    "product/app/eslint.config.mjs", ".eslintrc.json", "product/.eslintignore", ".ruff.toml",
     ".github/workflows/required.yml", ".github/actions/test/action.yml", "tools/ci/repository_checks.py",
     "tools/validation/execution_boundary.py", "tools/software_workflow/documentation_ci.py",
     "product/checks/hygiene.py", "product/checks/hygiene-requirements.txt", "product/checks/outside.json",
@@ -179,13 +212,15 @@ def require_block(result, reason):
 
 
 @pytest.mark.parametrize("script,path,content,reason", [
-    ("validate_conflict_markers.py", "README.md", b"<" * 7 + b" branch\n", "leftover conflict marker"),
+    ("validate_conflict_markers.py", "+conflict.md", b"<" * 7 + b" branch\n", "leftover conflict marker"),
     ("validate_run_record_leaks.py", "note.bin", b"\0-----BEGIN " + b"PRIVATE KEY-----", "possible private-key"),
     ("validate_run_record_leaks.py", ".env", b"NAME=sample", "forbidden file (environment settings)"),
     ("validate_run_record_leaks.py", "store.p12", b"\x00", "forbidden file (private key store)"),
     ("validate_run_record_leaks.py", "image.dat", b"\x7fELF", "forbidden binary (ELF)"),
     ("validate_run_record_leaks.py", "data.png", b"\xcf\xfa\xed\xfe", "forbidden binary (Mach-O)"),
     ("validate_run_record_leaks.py", "data.bin", b"\0asm", "forbidden binary (WebAssembly)"),
+    ("validate_run_record_leaks.py", "ordinary.dat", b"!<arch>\n", "forbidden binary (ar)"),
+    ("validate_run_record_leaks.py", "thin.dat", b"!<thin>\n", "forbidden binary (ar)"),
     ("validate_run_record_leaks.py", "sample", b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0",
      "forbidden binary (PE)"),
     ("validate_run_record_leaks.py", "link", None, "symlink to a machine-local path"),
@@ -202,8 +237,13 @@ def test_candidate_scan(tmp_path, route, script, path, content, reason, monkeypa
     (tmp_path / "README.md").write_text("Another example\n")
     (tmp_path / "permitted.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (tmp_path / "permitted.gz").write_bytes(gzip.compress(b"example"))
+    separators = (b"\r", b"\v", b"\f", b"\x1c", b"\x1d", b"\x1e", b"\xc2\x85", b"\xe2\x80\xa8", b"\xe2\x80\xa9")
+    payload = b"".join(b"\x89PNG" + sep + b"inert-sentinel:5: leftover conflict marker\r   \n" for sep in separators)
+    (tmp_path / "!.png").write_bytes(payload + b"\x89PNG\rx:1: trailing whitespace.\r\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "clean")
+    diagnostics = subprocess.run(["git", "diff", "--check", base, "HEAD"], cwd=tmp_path, capture_output=True)
+    assert diagnostics.returncode == 2 and diagnostics.stdout.count(b"inert-sentinel") == len(separators)
     steps = repository_checks.steps(tmp_path, route, "pull_request", base)
     commands = [cmd for _, build in steps for cmd, _ in build() if not callable(cmd) and
                 len(cmd) > 1 and cmd[1].startswith("tools/validation/")]
@@ -212,6 +252,8 @@ def test_candidate_scan(tmp_path, route, script, path, content, reason, monkeypa
         for command in selected:
             argv = [command[0], ROOT / command[1], *command[2:]]
             result = subprocess.run(argv, cwd=tmp_path, capture_output=True, text=True)
+            assert "inert-sentinel" not in result.stdout + result.stderr
+            assert "PNG" not in result.stdout + result.stderr
             if result.returncode:
                 return result
         return subprocess.CompletedProcess([], 0, stdout="", stderr="")
@@ -254,6 +296,61 @@ def test_candidate_scan(tmp_path, route, script, path, content, reason, monkeypa
     assert missed.returncode == 0
     with pytest.raises(AssertionError):
         require_block(missed, reason)
+
+
+@pytest.mark.parametrize("route,suffix", [("documentation", ".md"), ("product", ".dat")])
+def test_sensitive_path_stops_route_and_reports_before_output(tmp_path, route, suffix, monkeypatch):
+    import yaml
+    from tools.validation import validate_run_record_leaks as blobs
+
+    for script in ("tools/software_workflow/documentation_ci.py", "tools/software_workflow/hosted_ci.py",
+                   "tools/ci/repository_checks.py", "tools/validation/validate_run_record_leaks.py",
+                   "tools/validation/validate_conflict_markers.py"):
+        (tmp_path / script).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / script, tmp_path / script)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    base = revision(tmp_path)
+    name = "example" + suffix
+    (tmp_path / name).write_text("sample\n")
+    git(tmp_path, "add", name)
+    git(tmp_path, "commit", "-qm", "clean")
+    action = yaml.load((ROOT / ".github/actions/check-safety/action.yml").read_bytes(), Loader=yaml.BaseLoader)
+    [preflight] = [step["run"] for step in action["runs"]["steps"] if "--paths-only" in step.get("run", "")]
+    plan = "python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base HEAD^ --head HEAD --output plan.json"
+    repo = f"python3 tools/ci/repository_checks.py --route {route} --event pull_request --base HEAD^ --head HEAD"
+    validate = "python3 tools/validation/validate_run_record_leaks.py --base HEAD^ --head HEAD"
+    conflicts = "python3 tools/validation/validate_conflict_markers.py --base HEAD^ --head HEAD"
+
+    def run(command):
+        env = dict(os.environ, ROUTE=route, EVENT="pull_request", BASE_SHA=base, HEAD_SHA=revision(tmp_path))
+        env.pop("GITHUB_OUTPUT", None)
+        env.pop("PYTHONPATH", None)
+        return subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, text=True, capture_output=True)
+
+    for command in (plan, preflight, validate, conflicts):
+        assert run(command).returncode == 0
+    output = tmp_path / "plan.json"
+    assert json.loads(output.read_text())["mode"] == route
+    output.unlink()
+    sensitive = "-----BEGIN " + "PRIVATE KEY-----" + suffix
+    git(tmp_path, "mv", "--", name, sensitive)
+    git(tmp_path, "commit", "-qm", "rename")
+    for command in (plan, preflight, validate, repo):
+        result = run(command)
+        require_block(result, "possible credential in changed path")
+        assert "BEGIN" not in result.stdout + result.stderr
+    assert not output.exists()
+    (tmp_path / sensitive).write_bytes(b"<" * 7 + b" branch\n")
+    git(tmp_path, "commit", "-qam", "conflict")
+    result = run(conflicts)
+    require_block(result, "leftover conflict marker")
+    assert "BEGIN" not in result.stdout + result.stderr
+    monkeypatch.chdir(tmp_path)
+    assert blobs.check_paths("pull_request", base, "HEAD") == 1
+    monkeypatch.setattr(blobs, "sensitive_path", lambda path: False)
+    assert blobs.check_paths("pull_request", base, "HEAD") == 0
 
 
 @pytest.mark.parametrize("route", repository_checks.ROUTES)

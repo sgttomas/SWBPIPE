@@ -19,26 +19,26 @@ def main():
     result = subprocess.run(
         ['git', 'diff', '--no-ext-diff', '--no-color', '--no-renames', '--diff-filter=AMT',
          '--check', args.base, args.head, '--'],
-        env={**os.environ, 'LC_ALL': 'C'}, capture_output=True, encoding='utf-8', errors='replace',
+        env={**os.environ, 'LC_ALL': 'C'}, capture_output=True,
     )
     # Git returns 2 for check findings, including cosmetic whitespace. Other
     # failures must remain failures rather than becoming an empty clean scan.
     if result.returncode not in (0, 2) or result.stderr:
         print('Git conflict check failed: cannot inspect the complete diff.')
         return 1
-    markers = []
+    markers = 0
     source_line_follows = False
-    for line in result.stdout.splitlines():
-        if source_line_follows and line.startswith('+'):
+    for line in result.stdout.split(b'\n'):
+        if source_line_follows and line.startswith(b'+'):
             source_line_follows = False
             continue
         # Whitespace diagnostics emit the offending source line prefixed '+'.
         # Ignore that payload, not diagnostics for valid '+filename' paths.
-        source_line_follows = bool(re.search(r':\d+: .*\.$', line)) and not line.endswith(': new blank line at EOF.')
-        if re.search(r':\d+: leftover conflict marker$', line):
-            markers.append(line)
+        source_line_follows = bool(re.search(rb':\d+: .*\.$', line)) and not line.endswith(b': new blank line at EOF.')
+        if re.search(rb':\d+: leftover conflict marker$', line):
+            markers += 1
     if markers:
-        print('\n'.join(markers))
+        print(f'{markers} leftover conflict marker(s) in the candidate diff.')
         return 1
     print('PASS: no added unresolved conflict markers.')
     return 0

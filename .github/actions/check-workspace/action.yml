@@ -14,6 +14,10 @@ runs:
     - uses: actions/setup-python@v6
       with:
         python-version: '3.13'
+    # Warrant: CON-04: Reject sensitive names before workspace tools can report changed paths.
+    - name: Check changed paths
+      shell: bash
+      run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
     # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
     - uses: actions/setup-node@v6
       with:

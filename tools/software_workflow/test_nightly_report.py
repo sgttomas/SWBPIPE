@@ -409,6 +409,7 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     workflow = yaml.load((root / ".github/workflows/governance-harness.yml").read_bytes(), Loader=yaml.BaseLoader)
     jobs = workflow["jobs"]
     readers = jobs["readers"]
+    assert "env" not in readers
     [step] = [s for s in readers["steps"] if "product.checks.assurance " in s.get("run", "")]
     assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1"}
     assert workflow["env"]["BASE_SHA"].endswith("|| github.event.before }}")

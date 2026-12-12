@@ -75,6 +75,8 @@ def _steps(document, action):
 
 def _check_file(path: Path, local: set[Path], action: bool) -> int:
     source = path.read_text(encoding="utf-8")
+    if not source.endswith("\n"):
+        source += "\n"
     lines = source.splitlines()
     document = _fields(yaml.compose(source, Loader=LOADER))
     warrants = {number for number, line in enumerate(lines) if line.lstrip().startswith("# Warrant:")}

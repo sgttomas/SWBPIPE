@@ -68,13 +68,18 @@ so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The
 route classifier and isolated workspace keep their narrower checkouts.
 
-The changed-blob scan includes binary data and link targets. It rejects
+Before the route plan or check reports print paths, the jobs check changed
+names for credential patterns, including both sides of a rename. A match
+stops the job without printing the path. The changed-blob scan also covers
+binary data and link targets. It rejects
 environment settings (`.env` and `.env.*` except the exact file
 `.env.example`), private key stores, escaping links and detected
 credential patterns regardless of extension. It also rejects executable
-or library signatures for ELF, Mach-O, PE and WebAssembly. Ordinary images
-and compressed data can pass. This scan checks raw bytes of changed
-candidate blobs. It does not expand archives or certify earlier commits.
+or library signatures for ELF, Mach-O, PE and WebAssembly. The ordinary
+and thin ar signatures used by static libraries are blocked regardless
+of suffix or member type. Ordinary images and compressed data can pass.
+The scan checks raw bytes of changed candidate blobs. It does not expand
+archives or certify earlier commits.
 
 Give each workflow step, reusable job and composite action step a single
 line immediately above the dash or job-level `uses`, at the same indent.
@@ -112,7 +117,8 @@ python3 -B -m product.checks.gate_trials
 ```
 
 On a candidate, gate inputs include the checkers, workflow and tool
-configuration, the structure, the policy trial's scope and needs, and
+configuration (including Cargo, Clippy and ESLint settings), the
+structure, the policy trial's scope and needs, and
 reader declarations. Full runs always exercise the drill. It compares
 passing and adverse changes through real checks, including each review
 trigger, a two-commit push and the loss of individual protections.

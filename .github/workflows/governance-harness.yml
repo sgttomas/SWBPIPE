@@ -37,16 +37,20 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
+      # Warrant: CON-04: Run routing and document validation with the supported Python interpreter.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
       # Warrant: CON-04: Select the required jobs from both sides of every changed path.
       - name: Choose the route from the complete diff
         id: classify
         env:
           EVENT: ${{ github.event_name }}
         run: python3 tools/software_workflow/documentation_ci.py plan --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --output documentation-ci-plan.json
-      # Warrant: CON-04: Provide YAML and schema checks for changed specifications.
+      # Warrant: CON-04: Parse changed YAML specifications with the pinned reader.
       - name: Install document check dependencies
         if: steps.classify.outputs.mode == 'documentation'
-        run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+        run: python3 -m pip install pyyaml==6.0.3
       # Warrant: CON-04: Keep runnable files and invalid specifications off the document route.
       - name: Verify the route and parse changed specifications
         if: steps.classify.outputs.mode == 'documentation'
@@ -131,7 +135,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
+      # Warrant: CON-04: Resolve the Rust workspace and run changed-code assurance with the pinned compiler.
       - uses: dtolnay/rust-toolchain@1.97.1
       # Warrant: CON-04: Run regression and declaration checks with their required parsers.
       - name: Install check dependencies

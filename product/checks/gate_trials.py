@@ -47,9 +47,16 @@ def selected(paths: set[str] | None) -> bool:
     configs = {
         selection.DECLARATION, "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
         "tsconfig.json", "pytest.ini", "pyproject.toml", "conftest.py", "rust-toolchain.toml",
+        "clippy.toml", ".clippy.toml", ".eslintignore", "ruff.toml", ".ruff.toml", ".flake8",
+        "setup.cfg", "tox.ini", ".npmrc", "rust-toolchain", "rustfmt.toml", ".rustfmt.toml",
     }
-    return any(path.startswith((".github/", "tools/", "product/checks/", "_harness/", "workflows/"))
-               or path in inputs or Path(path).name in configs for path in paths)
+    for path in paths:
+        file = Path(path)
+        if (path.startswith((".github/", "tools/", "product/checks/", "_harness/", "workflows/"))
+                or path in inputs or file.name in configs or file.name.startswith(("eslint.config.", ".eslintrc"))
+                or (file.parent.name == ".cargo" and file.name in {"config", "config.toml"})):
+            return True
+    return False
 
 
 def plan(root, event, base, head):

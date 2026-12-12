@@ -44,6 +44,18 @@ def hosted(tmp_path):
     return tmp_path
 
 
+@pytest.mark.parametrize("ending", ["", "\n"])
+def test_final_script_line_cannot_supply_or_duplicate_a_warrant(hosted, ending):
+    path = hosted / WORKFLOW
+    source = f"jobs:\n  trial:\n    steps:\n      {REASON}\n      - run: |\n          {REASON}{ending}"
+    path.write_text(source)
+    assert warrants.check(hosted) == 2
+    for replacement in ("", REASON + "\n      " + REASON):
+        path.write_text(source.replace(REASON, replacement, 1))
+        with pytest.raises(ValueError, match="warrant"):
+            warrants.check(hosted)
+
+
 def test_real_steps_each_need_their_own_warrant(tmp_path):
     shutil.copytree(ROOT / ".github", tmp_path / ".github")
     count = warrants.check(tmp_path)

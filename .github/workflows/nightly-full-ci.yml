@@ -34,7 +34,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
+      # Warrant: CON-04: Fetch the candidate and its first parent to enforce departure retirement.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -73,12 +73,15 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      # Warrant: CON-04: Reject sensitive names before assurance or readers can report changed paths.
+      - name: Check changed paths
+        run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
       # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
-      # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
+      # Warrant: CON-04: Resolve the Rust workspace and run changed-code assurance with the pinned compiler.
       - uses: dtolnay/rust-toolchain@1.97.1
       # Warrant: CON-04: Run regression and declaration checks with their required parsers.
       - name: Install check dependencies

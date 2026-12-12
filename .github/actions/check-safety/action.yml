@@ -7,10 +7,14 @@ runs:
     - uses: actions/setup-python@v6
       with:
         python-version: '3.13'
-    # Warrant: CON-04: Parse actual workflow and specification files with the pinned YAML and schema readers.
+    # Warrant: CON-04: Reject sensitive names before any review or source report can print them.
+    - name: Check changed paths
+      shell: bash
+      run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-04: Parse workflows and specifications with the pinned YAML reader.
     - name: Install specification parsers
       shell: bash
-      run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+      run: python3 -m pip install pyyaml==6.0.3
     # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
     - name: Install source parsers
       shell: bash

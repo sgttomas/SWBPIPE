@@ -42,6 +42,25 @@ def git(*args: str | bytes) -> bytes:
     return subprocess.check_output(['git', *args], stderr=subprocess.DEVNULL)
 
 
+def sensitive_path(path: str) -> bool:
+    return any(pattern.search(path) for pattern in COMPILED.values())
+
+
+def check_paths(event: str, base: str, head: str) -> int:
+    """Check names before any path-bearing output, including deletions and both sides of renames."""
+    if not base and event in ('schedule', 'workflow_dispatch'):
+        base = head + '^1'
+    previous, candidate = [git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').strip()
+                           for ref in (base, head)]
+    if event in ('pull_request', 'merge_group'):
+        previous, = git('merge-base', '--all', previous, candidate).splitlines()
+    names = git('diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', previous, candidate, '--')
+    if any(sensitive_path(name.decode()) for name in names.split(b'\0')):
+        print('BLOCK: possible credential in changed path (redacted)', file=sys.stderr)
+        return 1
+    return 0
+
+
 def changed_files(base: str, head: str) -> list[tuple[str, str, bytes]]:
     """Path, candidate mode and object ID for each added, modified or retyped file."""
     refs = [git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').strip() for ref in (base, head)]
@@ -82,6 +101,8 @@ def escapes_repository(path: str, target: str) -> bool:
 
 
 def binary_kind(data: bytes) -> str | None:
+    if data.startswith((b'!<arch>\n', b'!<thin>\n')):
+        return 'ar'
     if data.startswith(b'\x7fELF'):
         return 'ELF'
     if data.startswith(b'\x00asm'):
@@ -97,7 +118,11 @@ def binary_kind(data: bytes) -> str | None:
 
 def findings(path: str, data: bytes, mode: str = '100644') -> list[tuple[str, str]]:
     results = []
-    location = '<redacted path>' if any(p.search(path) for p in COMPILED.values()) else json.dumps(path)[1:-1]
+    if sensitive_path(path):
+        location = '<redacted path>'
+        results.append(('BLOCK', f'{location}: possible credential in changed path'))
+    else:
+        location = json.dumps(path)[1:-1]
     name = posixpath.basename(path).lower()
     if name == '.env' or (name.startswith('.env.') and posixpath.basename(path) != '.env.example'):
         results.append(('BLOCK', f'{location}: forbidden file (environment settings)'))
@@ -128,8 +153,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--base', required=True)
     parser.add_argument('--head', default='HEAD')
+    parser.add_argument('--paths-only', action='store_true', help='Check changed names before reporting any paths')
+    parser.add_argument('--event', choices=('pull_request', 'merge_group', 'push', 'schedule', 'workflow_dispatch', 'local'))
     args = parser.parse_args()
+    if args.paths_only != bool(args.event):
+        parser.error('--paths-only and --event must be used together')
     try:
+        if args.paths_only:
+            return check_paths(args.event, args.base, args.head)
         paths = changed_files(args.base, args.head)
         results = scan(paths)
     except (OSError, ValueError, subprocess.CalledProcessError):

@@ -233,6 +233,10 @@ def main(argv: list[str] | None = None) -> int:
              for ref in (args.head, "HEAD")}
     if len(heads) != 1 or "" in heads:
         parser.error("--head must name the checked-out commit")
+    from documentation_ci import check_paths
+
+    if code := check_paths(ROOT, args.event, args.base, args.head):
+        return code
     return run(ROOT, args.route, args.event, args.base)
 
 

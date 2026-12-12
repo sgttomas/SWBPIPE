@@ -23,6 +23,8 @@ PRODUCT_JOBS = {"workspace"}
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
+PYTHON = {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
+PATH_CHECK = 'python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"'
 
 
 def load(path):
@@ -95,11 +97,19 @@ CHECK_NAMES = {
 }
 
 
+def require_inherited_revisions(job):
+    assert "env" not in job
+    for step in job["steps"]:
+        assert not {"BASE_SHA", "HEAD_SHA"}.intersection(step.get("env", {}))
+        assert "GITHUB_ENV" not in step.get("run", "")
+
+
 def require_authority(name, config):
     assert config["name"] == name
     assert config["permissions"] == {"contents": "read"}
     assert {key: job["name"] for key, job in config["jobs"].items()} == CHECK_NAMES[name]
     for job_id, job in config["jobs"].items():
+        require_inherited_revisions(job)
         if (name, job_id) == (HARNESS, "changes"):
             assert job["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "read"}
         elif (name, job_id) == (WATCH, "reconcile"):
@@ -154,10 +164,15 @@ def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_reques
     args = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
     assert route["run"] == f"python3 tools/software_workflow/documentation_ci.py plan {args} --output documentation-ci-plan.json"
     assert route["env"] == EVENT and "if" not in route
+    assert changes["steps"][1:3] == [PYTHON, route]
     docs = "steps.classify.outputs.mode == 'documentation'"
     [verify] = [step for step in changes["steps"] if "documentation_ci.py verify" in step.get("run", "")]
     assert verify["run"] == "python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json"
     assert verify["if"] == docs
+    assert changes["steps"][3:5] == [
+        {"name": "Install document check dependencies", "if": docs, "run": "python3 -m pip install pyyaml==6.0.3"},
+        verify,
+    ]
     assert jobs["safety"]["needs"] == "changes" and "if" not in jobs["safety"]
     assert changes["steps"][-1] == {
         "name": "A failing main comes first", "if": "github.event_name == 'pull_request'",
@@ -167,7 +182,7 @@ def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_reques
 
 
 def assert_toolchain(steps):
-    assert {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}} in steps
+    assert PYTHON in steps
     assert {"uses": "actions/setup-node@v6", "with": {"node-version": "24", "package-manager-cache": "false"}} in steps
     assert {"uses": "dtolnay/rust-toolchain@1.97.1"} in steps
 
@@ -190,15 +205,17 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
         assert job["steps"][1:] == [{"uses": WORKSPACE}]
 
     action = load(ROOT / WORKSPACE / "action.yml")["runs"]
+    require_inherited_revisions(action)
     assert action["using"] == "composite"
     platform, *tools, build = action["steps"]
     assert_toolchain(tools)
+    assert tools[:2] == [PYTHON, {"name": "Check changed paths", "shell": "bash", "run": PATH_CHECK}]
     for step in action["steps"]:
         assert "if" not in step and "continue-on-error" not in step
         assert "${{" not in step.get("run", "")
     assert_apple_silicon(platform)
     assert build["shell"] == "bash" and "working-directory" not in build
-    assert build["env"]["NODE_OPTIONS"] == "--max-old-space-size=8192"
+    assert build["env"] == {"NODE_OPTIONS": "--max-old-space-size=8192"}
     assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
                             '--base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"')
     assert checkout(workflow(HARNESS)["jobs"]["workspace"])["fetch-depth"] == "0"
@@ -286,6 +303,33 @@ CANDIDATE = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
     (HARNESS, "readers", "${{ needs.changes.outputs.mode }}"),
     (NIGHTLY, "repository-regressions", "product"),
 ])
+@pytest.mark.parametrize("key,value", [("BASE_SHA", "${{ github.sha }}~1"), ("HEAD_SHA", "${{ github.sha }}")])
+def test_job_and_step_overrides_cannot_narrow_the_diff(name, reader, route, key, value):
+    config = workflow(name)
+    action = load(ROOT / SAFETY / "action.yml")["runs"]
+    require_protections(config, action, name, reader, route)
+    for job_id, job in config["jobs"].items():
+        for index in [None, *range(len(job["steps"]))]:
+            changed = deepcopy(config)
+            owner = changed["jobs"][job_id]
+            target = owner if index is None else owner["steps"][index]
+            target.setdefault("env", {})[key] = value
+            with pytest.raises(AssertionError):
+                require_protections(changed, action, name, reader, route)
+    for location in (WORKSPACE, SAFETY):
+        composite = load(ROOT / location / "action.yml")["runs"]
+        require_inherited_revisions(composite)
+        for index in range(len(composite["steps"])):
+            changed = deepcopy(composite)
+            changed["steps"][index].setdefault("env", {})[key] = value
+            with pytest.raises(AssertionError):
+                require_inherited_revisions(changed)
+
+
+@pytest.mark.parametrize("name,reader,route", [
+    (HARNESS, "readers", "${{ needs.changes.outputs.mode }}"),
+    (NIGHTLY, "repository-regressions", "product"),
+])
 def test_safety_and_assurance_environment(name, reader, route):
     config = workflow(name)
     action = load(ROOT / SAFETY / "action.yml")["runs"]
@@ -320,6 +364,8 @@ def test_safety_and_assurance_environment(name, reader, route):
 
 
 def require_protections(config, action, name, reader, route):
+    require_authority(name, config)
+    require_inherited_revisions(action)
     if name == NIGHTLY:
         assert config["env"] == {"HEAD_SHA": "${{ github.sha }}", "BASE_SHA": ""}
     jobs = config["jobs"]
@@ -334,10 +380,11 @@ def require_protections(config, action, name, reader, route):
         assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
         assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
     setup, *commands = action["steps"]
-    assert setup == {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
+    assert setup == PYTHON
     assert all(step["shell"] == "bash" and set(step) == {"name", "shell", "run"} for step in commands)
     assert [step["run"] for step in commands] == [
-        "python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0", PARSERS,
+        f"python3 tools/validation/validate_run_record_leaks.py --paths-only {CANDIDATE}",
+        "python3 -m pip install pyyaml==6.0.3", PARSERS,
         "python3 -B -m product.checks.warrants",
         f"python3 -B -m product.checks.policy {CANDIDATE}",
         f"python3 -B -m product.checks.hygiene {CANDIDATE}",
@@ -345,6 +392,8 @@ def require_protections(config, action, name, reader, route):
     ]
     steps = jobs[reader]["steps"]
     assert_toolchain(steps)
+    if name == NIGHTLY:
+        assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
     assert "Check reference generation platform" == steps[1].get("name")
     assert steps[-5].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
     assert steps[-4].get("run") == PARSERS
@@ -417,6 +466,7 @@ def test_hosted_assurance_modes(assurance_history, name, event, mode):
     assert event in config["on"]
     reader = "readers" if name == HARNESS else "repository-regressions"
     job = config["jobs"][reader]
+    require_inherited_revisions(job)
     assert "if" not in job and job.get("needs") == ("changes" if name == HARNESS else None)
     [step] = [s for s in job["steps"] if "product.checks.assurance " in s.get("run", "")]
     assert step == {"name": step["name"], "env": ANALYSIS, "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
