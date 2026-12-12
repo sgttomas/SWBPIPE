@@ -1,0 +1,136 @@
+"""Build the seed and simulate the allowed transitions with the same table and checks."""
+from dataclasses import replace
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from product.checks import departures, order, structure, workspace
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def seed():
+    parts, outside = structure.read(ROOT)
+    graph = {part.path: {parts[dep].path for dep in part.dependencies} for part in parts.values()}
+    rows = {row.operation: row for row in departures.parse(structure.source(ROOT)).values() if row.operation}
+    return parts, outside, graph, rows
+
+
+def resolve(product, graph):
+    """Compile-time metadata from new manifests for each simulated topology."""
+    product.mkdir()
+    (product / "Cargo.toml").write_text('[workspace]\nresolver="3"\nmembers=["crates/*","app"]\n')
+    window = {p: deps for p, deps in graph.items() if p.startswith("window/")}
+    for path, deps in graph.items():
+        if path in window:
+            continue
+        root = product / path
+        (root / "src").mkdir(parents=True)
+        (root / "src/lib.rs").touch()
+        manifest = f'[package]\nname="sample-{root.name}"\nversion="0.0.0"\nedition="2024"\n[dependencies]\n'
+        for dep in sorted(deps):
+            relative = Path(os.path.relpath(product / dep, root)).as_posix()
+            manifest += f'sample-{Path(dep).name} = {{ path = "{relative}" }}\n'
+        (root / "Cargo.toml").write_text(manifest)
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    resolved = workspace.combined(workspace.native_graph(product), window)
+    assert graph == resolved
+    return resolved
+
+
+@pytest.mark.parametrize("kind", ["dependencies", "dev-dependencies", "build-dependencies"])
+def test_resolved_reverse_edge_even_if_renamed_or_test_only(tmp_path, kind):
+    parts, outside, graph, _ = seed()
+    product = tmp_path / "product"
+    order.graph_check(parts, outside, resolve(product, graph), [])
+    manifest = product / "crates/solver-kernel/Cargo.toml"
+    with manifest.open("a") as out:
+        if kind != "dependencies":
+            out.write(f"[{kind}]\n")
+        out.write('alias = {package="sample-model-records", path="../model-records"}\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    changed = {**graph, **workspace.native_graph(product)}
+    with pytest.raises(ValueError, match="MOD-03.*model-records"):
+        order.graph_check(parts, outside, changed, [])
+    # Changing only the record changes the result.
+    text = structure.source(ROOT)
+    row = next(line for line in text.splitlines() if line.startswith("| MOD-03 "))
+    updated, _ = structure.parse(text.replace(row, row.replace("| MOD-01 |", "| MOD-01, MOD-02 |")))
+    order.graph_check(updated, outside, changed, [])
+
+
+def test_order_and_engine_from_the_record():
+    parts, outside, graph, _ = seed()
+    graph["crates/solver-kernel"].add("crates/model-records")
+    with pytest.raises(ValueError, match="MOD-03"):
+        order.graph_check(parts, outside, graph, [])
+    text = structure.source(ROOT)
+    row = next(line for line in text.splitlines() if line.startswith("| MOD-03 "))
+    updated, _ = structure.parse(text.replace(row, row.replace("| MOD-01 |", "| MOD-01, MOD-02 |")))
+    order.graph_check(updated, outside, graph, [])
+    graph["crates/assistant-tools"].add(order.ENGINE)
+    order.graph_check(updated, outside, graph, [])
+    graph["app"].add(order.ENGINE)
+    with pytest.raises(ValueError, match="MOD-19"):
+        order.graph_check(updated, outside, graph, [])
+    assert order.is_engine("renamed", "git+https://github.com/sgttomas/chirality-engine.git?rev=example")
+    assert order.is_engine("chirality_engine_embedded", None)
+
+
+@pytest.mark.parametrize("joint", ["crates/solver-kernel", "crates/loads"])
+def test_transitions(joint, tmp_path):
+    parts, outside, graph, rules = seed()
+    plan = "crates/weight-plan"
+    result, combo, solve = ("crates/" + name for name in ("results", "combinations", "case-solving"))
+    kernel, loads = "crates/solver-kernel", "crates/loads"
+    other = loads if joint == kernel else kernel
+    order.graph_check(parts, outside, resolve(tmp_path / "seed", graph), [])
+    rows = [rules["add"], rules["reverse"], replace(rules["separate"], unit="product/" + plan),
+            replace(rules["joint"], unit="product/" + joint)]
+    original = {key: deps.copy() for key, deps in graph.items()}
+    graph[combo].remove(result)
+    graph[result].add(combo)
+    graph[solve].add(combo)
+    graph[plan] = {solve}
+    graph[joint] = {"crates/model-records", "crates/units"}
+    for key, deps in graph.items():
+        if other in deps:
+            deps.remove(other)
+            deps.add(joint)
+    order.graph_check(parts, outside, resolve(tmp_path / "move", graph), rows)
+    for row in rows:
+        with pytest.raises(ValueError):
+            order.graph_check(parts, outside, graph, [x for x in rows if x != row])
+    alternate = [*rows[:-1], replace(rows[-1], unit="product/crates/operations")]
+    with pytest.raises(ValueError, match="Joint unit"):
+        order.graph_check(parts, outside, graph, alternate)
+    with pytest.raises(ValueError, match="missing unit"):
+        order.graph_check(parts, outside, {k: v for k, v in graph.items() if k != other}, rows)
+    for src, dst in ((combo, result), (combo, solve), (solve, plan), (joint, solve),
+                     ("app", "crates/assistant-tools"), ("app", "crates/assistant-host")):
+        graph[src].add(dst)
+        with pytest.raises(ValueError):
+            order.graph_check(parts, outside, graph, rows)
+        graph[src].remove(dst)
+
+    rows.remove(rules["reverse"])
+    graph[result].remove(combo)
+    graph[combo].add(result)
+    order.graph_check(parts, outside, resolve(tmp_path / "restore-forward", graph), rows)
+    rows.pop()  # split the joint unit
+    graph = original
+    graph[solve].add(combo)
+    graph[plan] = {solve}
+    order.graph_check(parts, outside, resolve(tmp_path / "split", graph), rows)
+    for src, dst in ((kernel, loads), (solve, plan), (loads, solve)):
+        graph[src].add(dst)
+        with pytest.raises(ValueError):
+            order.graph_check(parts, outside, graph, rows)
+        graph[src].remove(dst)
+    del graph[plan]
+    rows.pop()  # end the plan
+    order.graph_check(parts, outside, resolve(tmp_path / "end-plan", graph), rows)
+    graph[solve].remove(combo)
+    order.graph_check(parts, outside, resolve(tmp_path / "end-case-edge", graph), [])

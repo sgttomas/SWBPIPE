@@ -70,3 +70,37 @@ For example, two independent checks could share a declaration like this.
   directory. Each generated tree has one producer. An unclaimed file in a
   `generated/` directory fails. Frozen results are inputs. Generator checks
   never refresh those results.
+
+## Build order
+
+The workspace command checks the Rust and window graphs against section 13
+of the [product structure](../../execution/PRODUCT_STRUCTURE.md). The
+product job reads the record at the checked-out revision even when the
+specifications are omitted from the checkout. It compares live paths
+with the merge base for a pull request or merge group, the previous
+revision for a push and the first parent for a full local or nightly run.
+Use the candidate commands above to check the entire branch.
+
+Cargo metadata includes build, test and feature dependencies. The window
+graph combines the projects and the TypeScript resolver's source edges.
+It includes test imports and statically resolvable relative and package
+imports. Runtime-computed names and custom loaders need separate examination.
+
+D-8 requires the Rust 1.97.1 toolchain and its matching `rustc-dev` component
+on Apple silicon. The hosted product job installs the component when it
+runs the synthetic trials or examines a live joint unit. To run the trials
+alone with that component present, use
+
+```sh
+python3 -m product.checks.joint_fixtures -v
+```
+
+Only the direct compilation of the checker uses the compiler-private API
+opt-in, scoped to the checker crate. The wrapper reads typed calls in the
+joint unit and follows concrete generic instantiations in its consumers.
+Cargo builds in fresh target directories. The check reconciles compiler
+reports with the targets and assigned source files. An unplaced call,
+missing compiler report or unsupported conditional fails the check. The
+fixtures cover normal and test builds and the operation-count feature of
+the retained code. The joint unit, its root choice and its source
+assignments first arrive at DEL-03-01.

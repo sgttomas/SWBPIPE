@@ -17,7 +17,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, structure, verdict, workspace  # noqa: E402
+from product.checks import change, order, structure, verdict, workspace  # noqa: E402
 
 
 def builds(window: list[str]) -> list[list[str]]:
@@ -64,8 +64,9 @@ def main() -> int:
         workspace.stage_window(product, stage)
         workspace.install_window(stage)
         window = workspace.window_graph(stage)
-        workspace.check(ROOT, native, window, audit=args.audit)
         selected = change.plan(ROOT, args, native, window)
+        order.check(ROOT, workspace.combined(native, window), args, selected)
+        workspace.check(ROOT, native, window, audit=args.audit)
         parts, _ = structure.read(ROOT)
         planned = {part.path for part in parts.values() if part.planned}
 

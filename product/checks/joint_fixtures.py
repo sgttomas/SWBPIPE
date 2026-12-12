@@ -1,0 +1,348 @@
+"""DEL-01-03 VER-006. Compile disposable sources, never the solver."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+from product.checks import calls, departures, order, structure
+
+
+class Calls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Compile the checker once. Each trial builds fresh Cargo targets.
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        env = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1", CARGO_NET_OFFLINE="true")
+        env.pop("RUSTC_BOOTSTRAP", None)
+        wrapper = calls._compile(Path(tmp.name).resolve(), env)
+        patch = mock.patch.object(calls, "_compile", return_value=wrapper)
+        patch.start()
+        cls.addClassCleanup(patch.stop)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.unit = self.root / "joint"
+        self.kernel = self.unit / "src/diagnostics.rs"
+        self.other = self.unit / "src/other.rs"
+        self.loads = self.unit / "src/loads.rs"
+        self.lib = self.unit / "src/lib.rs"
+        self.parts = {}
+        self.permissions = {"MOD-03": {"MOD-01"}, "MOD-05": {"MOD-01", "MOD-02", "MOD-03"}}
+        self.paths = {self.kernel}
+        for name, part in [("joint", "MOD-03"), ("units", "MOD-01"),
+                           ("model", "MOD-02"), ("client", "MOD-10")]:
+            package = self.root / name
+            self.parts[package] = part
+            (package / "src").mkdir(parents=True)
+            (package / "src/lib.rs").write_text("")
+            (package / "Cargo.toml").write_text(
+                f'[package]\nname="sample-{name}"\nversion="1.0.0"\nedition="2024"\n')
+        (self.root / "Cargo.toml").write_text(
+            '[workspace]\nresolver="3"\nmembers=["joint","units","model","client"]\n')
+        with (self.unit / "Cargo.toml").open("a") as manifest:
+            manifest.write('''[dependencies]
+record = { package="sample-model", path="../model" }
+sample-units = { path="../units" }
+''')
+        (self.root / "units/src/lib.rs").write_text('pub fn apply(x: usize)->usize{x}')
+        (self.root / "model/src/lib.rs").write_text('''
+pub fn apply(x:usize)->usize{x}
+pub fn adjust(_:usize)->Result<(),u16>{Ok(())}
+pub struct Item;
+pub trait Act {fn act(&self);}
+impl Act for Item {fn act(&self){}}
+impl Item {pub fn apply(&self) {}}
+impl std::ops::Add for Item {type Output=Item;fn add(self,_:Item)->Item{self}}
+''')
+        self.lib.write_text('''
+const _: () = assert!(option_env!("RUSTC_BOOTSTRAP").is_none());
+#[path="diagnostics.rs"] pub mod kernel;
+pub mod loads;
+pub mod other;
+pub use loads::go as indirect;
+#[macro_export] macro_rules! through {() => {$crate::loads::go()}}
+''')
+        self.kernel.write_text("pub fn enter() {}")
+        self.other.write_text("")
+        self.loads.write_text("pub fn go() {}")
+        self.owns = {f: "MOD-05" if f == self.loads else "MOD-03"
+                     for f in self.unit.rglob("*.rs")}
+        self.lock()
+
+    def lock(self):
+        subprocess.run(["cargo", "generate-lockfile", "--offline", "--quiet"],
+                       cwd=self.root, check=True, env=dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1"))
+
+    def check(self, failure=None):
+        def run():
+            calls.check(self.root, self.unit, self.parts, self.owns,
+                        self.permissions, self.paths)
+        if failure:
+            with self.assertRaisesRegex(ValueError, failure):
+                run()
+        else:
+            run()
+
+    def test_section_13_binds_the_source_permissions(self):
+        root = self.root / "fixture"
+        product = root / "product"
+        relative = "product/crates/solver-kernel"
+        joint = root / relative
+        for name in ("solver-kernel", "loads", "model-records", "units"):
+            unit = product / "crates" / name
+            (unit / "src").mkdir(parents=True)
+            (unit / "src/lib.rs").touch()
+            (unit / "Cargo.toml").write_text(
+                f'[package]\nname="{name}"\nversion="0.0.0"\nedition="2024"\n')
+        (product / "Cargo.toml").write_text('[workspace]\nresolver="3"\nmembers=["crates/*"]\n')
+        with (joint / "Cargo.toml").open("a") as stream:
+            stream.write('[dependencies]\nmodel-records = {path="../model-records"}\n')
+        (product / "crates/model-records/src/lib.rs").write_text("pub fn apply() {}")
+        kernel = joint / "src/lib.rs"
+        kernel.write_text("mod loads; pub fn run() { loads::go(); }")
+        (joint / "src/loads.rs").write_text("pub fn go() { model_records::apply(); }")
+        data = {"paths": [relative + "/src/lib.rs"], "unit": relative, "owners": relative + "/owners.json"}
+        owners = {relative + "/src/lib.rs": "MOD-03", relative + "/src/loads.rs": "MOD-05"}
+        (root / data["owners"]).write_text(json.dumps(owners))
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+        text = structure.source(Path(__file__).resolve().parents[2])
+        row = next(line for line in text.splitlines() if line.startswith("| D-8 "))
+        text = text.replace(row, row.rsplit("|", 2)[0] + "| " + json.dumps(data) + " |")
+        parts, _ = structure.parse(text)
+        joint_row = departures.parse(text)["D-8", "DEL-03-09"]
+        from dataclasses import replace
+        parts["MOD-03"] = replace(parts["MOD-03"], planned=False)
+        parts["MOD-05"] = replace(parts["MOD-05"], planned=True)
+
+        def check():
+            order.check_joint(root, joint_row, parts, [joint_row])
+
+        check()
+        kernel.write_text("mod loads; pub fn run() { model_records::apply(); }")
+        with self.assertRaisesRegex(ValueError, "MOD-03 -> MOD-02"):
+            check()
+        kernel.write_text("mod loads; pub fn run() { loads::go(); }")
+        owners[relative + "/src/loads.rs"] = "MOD-04"
+        (root / data["owners"]).write_text(json.dumps(owners))
+        with self.assertRaisesRegex(ValueError, "recorded pair"):
+            check()
+
+    def test_permissions(self):
+        self.check()
+        snippet = "pub fn run(){ record::apply(1); }"
+        self.kernel.write_text(snippet)
+        self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text("pub fn enter(){sample_units::apply(1);}")
+        self.loads.write_text(snippet+"pub fn go(){crate::kernel::enter()}")
+        self.check()
+        self.permissions["MOD-05"].remove("MOD-03")
+        self.check("MOD-05 -> MOD-03")
+        self.loads.write_text("pub fn go(){}")
+        self.check()
+
+    def test_paths_and_macros(self):
+        for call in ("crate::indirect()", "crate::through!()"):
+            with self.subTest(call=call):
+                body = f"pub fn enter(){{{call}}}"
+                self.kernel.write_text(body)
+                self.check()
+                self.kernel.write_text("")
+                self.other.write_text(body)
+                self.check("other.rs.*MOD-03 -> MOD-05")
+                self.other.write_text("")
+                self.kernel.write_text(body)
+                self.check()
+        self.paths.clear()
+        self.check("MOD-03 -> MOD-05")
+
+    def test_assignments_and_observation(self):
+        self.owns.pop(self.other)
+        self.check("incomplete source")
+        self.owns[self.other] = "MOD-03"
+        self.parts[self.unit] = "MOD-05"
+        self.check()
+        orphan = self.unit / "src/orphan.rs"
+        orphan.write_text("")
+        self.owns[orphan] = "MOD-05"
+        self.check("source not analyzed")
+
+    def test_resolution(self):
+        for expr in ("use record::apply as hidden; hidden(1)",
+                     "let f=record::apply; f(1)",
+                     "record::Item.apply()",
+                     "use record::Act;record::Item.act()",
+                     "<record::Item as record::Act>::act(&record::Item)",
+                     "record::Item + record::Item",
+                     "if false {record::apply(1);}",
+                     "let _ = ||record::apply(1)"):
+            with self.subTest(expr=expr):
+                self.kernel.write_text(f"pub fn enter(){{{expr};}}")
+                self.check("MOD-03 -> MOD-02")
+
+    def test_unplaced_calls(self):
+        for code in ("pub fn call(f:fn()){f()}",
+                     "pub fn call(f:&dyn Fn()){f()}",
+                     "pub fn call(f:&dyn record::Act){f.act()}",
+                     'unsafe extern "C" {fn f();} pub fn call(){unsafe{f()}}'):
+            self.loads.write_text("pub fn go(){}"+code)
+            self.check("cannot resolve")
+        self.kernel.write_text("pub fn run<F:Fn()>(f:F){f()}")
+        self.loads.write_text("pub fn go(){}")
+        self.check("unresolved generic")
+
+    def test_test_only_generic_and_callback_variants(self):
+        prefix = '''
+trait Matrix {
+    fn entries(&self)->impl Iterator<Item=usize> + '_;
+    fn each<F:Fn(usize)->usize>(&self,f:&F){
+        for i in self.entries() { f(i); }
+    }
+}
+impl Matrix for [usize] {
+    fn entries(&self)->impl Iterator<Item=usize> + '_ { self.iter().copied() }
+}
+pub fn evaluate<F:Fn(usize)->usize>(f:&F){Matrix::each(&[1usize][..], f)}
+#[test] fn exercise(){evaluate(&|x|x);}
+'''
+        self.kernel.write_text(prefix)
+        self.check()
+        self.kernel.write_text(prefix+"pub fn bad(){evaluate(&record::apply)}")
+        self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text('''
+pub fn run<E: From<u8>>(mut f:impl FnMut(usize)->Result<(),E>)->Result<(),E>{
+    f(1)?;
+    Err(1u8.into())
+}
+pub fn exercise(){let mut n=0;let _=run(|x|{n+=x;Ok::<(),u16>(())});}
+''')
+        self.check()
+        with self.kernel.open("a") as file:
+            file.write("pub fn bad(){let _=run(record::adjust);}")
+        self.check("MOD-03 -> MOD-02")
+
+    def test_consumer_instantiations(self):
+        self.kernel.write_text('''
+pub fn relay<F:Fn(usize)->usize>(f:&F){invoke(f)}
+fn invoke<F:Fn(usize)->usize>(f:&F){f(1);}
+#[test] fn exercise(){relay(&|x|x);}
+''')
+        with (self.root / "client/Cargo.toml").open("a") as file:
+            file.write('''[dependencies]
+joint_alias={package="sample-joint", path="../joint"}
+sample-model={path="../model"}
+sample-units={path="../units"}
+''')
+        self.lock()
+        client = self.root / "client/src/lib.rs"
+        client.write_text('''
+pub fn unrelated(f:fn()){f()}
+pub fn ok(){joint_alias::kernel::relay(&sample_units::apply);}
+''')
+        self.check()
+        with client.open("a") as file:
+            file.write("pub fn bad(){joint_alias::kernel::relay(&sample_model::apply);}")
+        self.check("diagnostics.rs.*MOD-03 -> MOD-02")
+        client.write_text("pub fn bad(f:fn(usize)->usize){joint_alias::kernel::relay(&f);}")
+        self.check("cannot resolve")
+
+    def test_generic_sites_not_covered_by_another_instantiation(self):
+        self.kernel.write_text("""
+pub fn relay<F:Fn(usize)->usize>(f:&F){if false {f(1);}}
+#[test] fn local(){relay(&|x|x);}
+""")
+        self.check()
+        test = self.unit / "tests" / "integration.rs"
+        test.parent.mkdir()
+        test.write_text("#[test] fn run(){sample_joint::kernel::relay(&record::apply);}")
+        self.owns[test] = "MOD-03"
+        self.check("unobserved downstream call|MOD-03 -> MOD-02")
+        self.kernel.write_text("pub fn relay<F:Fn(usize)->usize>(f:&F){f(1);}")
+        self.check("MOD-03 -> MOD-02")
+        test.write_text("#[test] fn run(){sample_joint::kernel::relay(&sample_units::apply);}")
+        self.check()
+
+    def test_callback_invocation_path(self):
+        self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
+        self.kernel.write_text("pub fn relay<F:Fn(usize)->usize>(f:&F){f(1);}")
+        self.other.write_text("pub fn run(){crate::kernel::relay(&crate::loads::answer);}")
+        self.check()
+        self.paths = {self.other}
+        self.check("diagnostics.rs.*MOD-03 -> MOD-05")
+
+    def test_transitive_consumer_instantiation(self):
+        self.kernel.write_text("""
+pub fn relay<F: Fn(usize)->usize>(f:&F){f(1);}
+#[test] fn exercise(){relay(&|x|x);}
+""")
+        with (self.root / "client/Cargo.toml").open("a") as file:
+            file.write("""[dependencies]
+joint_alias={package="sample-joint", path="../joint"}
+sample-model={path="../model"}
+sample-units={path="../units"}
+""")
+        self.lock()
+        client = self.root / "client/src/lib.rs"
+        client.write_text("""
+pub fn forward<F:Fn(usize)->usize>(f:&F){joint_alias::kernel::relay(f)}
+""")
+        test = self.root / "client/tests/external.rs"
+        test.parent.mkdir()
+        test.write_text("#[test] fn run(){sample_client::forward(&sample_units::apply);}")
+        self.check()
+        test.write_text("#[test] fn run(){sample_client::forward(&sample_model::apply);}")
+        self.check("MOD-03 -> MOD-02")
+
+    def test_dependencies_by_package_identity(self):
+        packages = [
+            dict(name=name, manifest_path=str(self.root / name / "Cargo.toml"), source=src)
+            for name, src in (("local", None), ("git", "git+https://example.invalid"),
+                              ("published", "registry+https://example.invalid"),
+                              ("chirality-engine-example", "registry+https://example.invalid"))
+        ]
+        providers = calls._providers({}, packages)
+        self.assertNotIn(self.root / "local", providers)
+        self.assertNotIn(self.root / "git", providers)
+        self.assertIsNone(providers[self.root / "published"])
+        self.assertEqual("MOD-20", providers[self.root / "chirality-engine-example"])
+        # A renamed dependency on an invented package still reaches MOD-20.
+        for folder in (self.unit, self.root / "model"):
+            manifest = folder / "Cargo.toml"
+            manifest.write_text(manifest.read_text().replace("sample-model", "chirality-engine-example"))
+        self.lock()
+        self.kernel.write_text("pub fn use_alias(){record::apply(1);}")
+        self.check("MOD-03 -> MOD-20")
+
+    def test_cfg_coverage(self):
+        with (self.unit / "Cargo.toml").open("a") as file:
+            file.write('[features]\nexact-operation-count=[]\n')
+        self.lock()
+        for cond in ('test', 'not(test)', 'any(test,feature="exact-operation-count")',
+                     'not(any(test,feature="exact-operation-count"))'):
+            self.kernel.write_text(f'#[cfg({cond})] pub fn run(){{record::apply(0);}}')
+            self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text('#[cfg(any(test,feature="exact-operation-count"))] pub fn on(){}')
+        self.check()
+        self.kernel.write_text('#[cfg(target_os="none")] pub fn off(){record::apply(1);}')
+        self.check("unsupported conditional")
+        self.kernel.write_text('#![cfg_attr(rustfmt,rustfmt::skip)]\n// #[cfg(unseen)]\n')
+        self.check()
+
+    def test_missing_analysis_and_no_bootstrap(self):
+        with mock.patch.dict(os.environ, {"RUSTC_BOOTSTRAP": "rust_calls"}):
+            self.check()
+        with mock.patch.object(calls, "_compile", return_value="/usr/bin/env"):
+            self.check("missing or unexpected analysis")
+        with mock.patch.object(calls, "_compile", return_value=self.root / "absent"):
+            self.check("cargo failed")
+        self.lib.write_text("#![feature(never_type)]\n"+self.lib.read_text())
+        self.check("E0554")
+
+
+if __name__ == "__main__":
+    unittest.main()

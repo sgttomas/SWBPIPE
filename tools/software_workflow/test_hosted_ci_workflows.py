@@ -167,6 +167,7 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
                             '--base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"')
     assert checkout(workflow(HARNESS)["jobs"]["workspace"])["fetch-depth"] == "0"
+    assert checkout(workflow(NIGHTLY)["jobs"]["workspace"])["fetch-depth"] == "2"
 
 
 def aggregate_command(jobs, name):

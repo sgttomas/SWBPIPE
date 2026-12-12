@@ -2,6 +2,10 @@ id: DEL-01-03
 name: The order between the product's parts is enforced by the build
 code_paths:
   - product/checks/**
+  - tools/ci/crate_check.py
+  - tools/software_workflow/test_crate_check.py
+  - tools/software_workflow/test_hosted_ci_workflows.py
+  - .github/workflows/nightly-full-ci.yml
 needs:
   - from: DEL-01-01
     condition: >-

@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import structure
+from . import departures, order, structure
 
 
 def npm() -> str:
@@ -20,12 +20,24 @@ def query(product: Path, *command: str):
     return json.loads(subprocess.check_output(command, cwd=product))
 
 
+def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[str, set[str]]:
+    """The application core and its generated client have one location."""
+    return {path: native.get(path, set()) | window.get(path, set()) for path in native.keys() | window.keys()}
+
+
 def native_graph(product: Path) -> dict[str, set[str]]:
-    data = query(product, "cargo", "metadata", "--locked", "--format-version=1")
-    roots = {p["id"]: Path(p["manifest_path"]).resolve().parent.relative_to(product.resolve()).as_posix()
-             for p in data["packages"] if p["id"] in data["workspace_members"]}
+    data = query(product, "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
+    roots = {}
+    for p in data["packages"]:
+        path = Path(p["manifest_path"]).resolve().parent
+        if p["id"] in data["workspace_members"]:
+            roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
+        elif order.is_engine(p["name"], p.get("source")):
+            roots[p["id"]] = order.ENGINE
+        elif path.is_relative_to(product.resolve()):
+            roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
     return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
-            for node in data["resolve"]["nodes"] if node["id"] in roots}
+            for node in data["resolve"]["nodes"] if node["id"] in data["workspace_members"]}
 
 
 def stage_window(product: Path, stage: Path) -> None:
@@ -59,29 +71,45 @@ def install_window(stage: Path) -> None:
 def window_graph(product: Path) -> dict[str, set[str]]:
     packages = query(product, npm(), "query", ".workspace")
     roots = {package["name"]: package["location"] for package in packages}
-    projects = query(product, "node", "checks/window.mjs", *roots.values())
+    resolved = query(product, "node", "checks/window.mjs", *roots.values())
+    projects = {name: set(edges) for name, edges in resolved["references"].items()}
     for package in packages:
         path = package["location"]
         links = {roots[name] for name in roots if f"node_modules/{name}" in package["to"]}
         if links != set(projects[path]):
             raise ValueError(f"{path}: npm workspace links {links} differ from TypeScript references {projects[path]}")
-    return {path: set(edges) for path, edges in projects.items()}
+        projects[path].update(resolved["imports"][path])
+        if any(order.is_engine(target.split("/")[-1], None) for target in package["to"]):
+            projects[path].add(order.ENGINE)
+    return projects
 
 
 def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], *, audit: bool) -> None:
     """Always require each build unit. Audit the seed before the first move."""
     parts, outside = structure.read(root)
+    active = [r for r in departures.parse(structure.source(root)).values() if r.state == "live"]
+    units = order.roots(parts, active)
+    permissions = order.permissions(parts, active)
     for name, part in parts.items():
         path = part.path
         needs_native = not path.startswith("window/")
         needs_window = not path.startswith("crates/")
         if (path in native) != needs_native or (path in window) != needs_window:
             raise ValueError(f"{name}: missing or duplicate build unit at {path}")
-        expected = {parts[dep].path for dep in part.dependencies}
+        expected = {parts[dep].path for dep in permissions[name] if dep != order.ENGINE}
         actual = native.get(path, set()) | window.get(path, set())
+        # During D-8 an incoming edge can only address the combined root.
+        # The planned unit opposite it still has its own original manifest.
+        for row in active:
+            if row.operation == "joint" and name not in (row.caller, row.target):
+                pair = {parts[dep].path for dep in (row.caller, row.target)}
+                if expected & pair:
+                    expected.difference_update(pair)
+                    expected.add(row.unit.removeprefix("product/"))
         if part.planned and actual != expected:
             raise ValueError(f"{name} at {path}: expected {sorted(expected)}, found {sorted(actual)}")
-        if audit and part.planned:
+        if part.planned and (audit or any(row.operation == "joint" and name in (row.caller, row.target)
+                                          for row in active)):
             directory = root / "product" / path
             allowed = {}
             if needs_native:
@@ -110,7 +138,7 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
             for manifest, graph in (("Cargo.toml", native), ("package.json", window)):
                 if manifest in files and path.as_posix() not in graph:
                     raise ValueError(f"Unregistered build unit at {path / manifest}")
-        extra = (native.keys() | window.keys()) - {part.path for part in parts.values()}
+        extra = (native.keys() | window.keys()) - units.keys()
         for path in extra:
             if not any(Path(path).is_relative_to(directory) for directory in outside):
                 raise ValueError(f"No recorded location for {path}")
