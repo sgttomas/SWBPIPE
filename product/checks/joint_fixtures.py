@@ -225,6 +225,112 @@ pub use loads::go as indirect;
         self.other.write_text(body)
         self.check("other.rs.*MOD-03 -> MOD-05")
 
+    def test_many_origins_share_one_specialization(self):
+        self.loads.write_text("pub fn go(){} #[derive(Clone)] pub struct Load(pub String);")
+        collect = "let _:Vec<_>=v.iter().cloned().collect();"
+        self.kernel.write_text("".join(
+            f"pub fn run{i}(v:Vec<crate::loads::Load>){{{collect * 50}}}" for i in range(60)
+        ))
+        self.check()
+        self.other.write_text(f"pub fn run(v:Vec<crate::loads::Load>){{{collect}}}")
+        self.check("other.rs.*MOD-03 -> MOD-05")
+
+    def test_consumer_generated_clones(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint", path="../joint"}\n')
+        self.lock()
+        self.loads.write_text("pub fn go(){} #[derive(Clone)] pub struct Load(pub String);")
+        for expr in ("(String::new(), x)", "move || { let _=&x; }"):
+            with self.subTest(expr=expr):
+                (client / "src/lib.rs").write_text(
+                    f"pub fn run(x:joint_alias::loads::Load){{let v={expr}; let _=v.clone();}}")
+                self.parts[client] = "MOD-04"
+                self.check("MOD-04 -> MOD-05")
+                self.parts[client] = "MOD-10"
+                self.check()
+
+    def test_copy_only_clone_has_a_witness(self):
+        body = "pub fn dup<T:Clone>(v:&T)->T{v.clone()}"
+        self.kernel.write_text(body)
+        self.check("unresolved generic calls")
+        self.kernel.write_text(body + "#[test] fn copy(){assert_eq!(dup(&(1,2)), (1,2));}")
+        self.check()
+
+    def test_cloning_tuple_and_closure_visits_the_captured_fields(self):
+        self.loads.write_text("pub fn go(){} #[derive(Clone)] pub struct Load(pub String);")
+        for value in ("(String::new(), x)", "move || size(&x)"):
+            with self.subTest(value=value):
+                body = f"""
+use crate::loads::Load;
+fn size(x: &Load) -> usize {{ x.0.len() }}
+pub fn run(x: Load) {{
+    let v = {value};
+    let _ = v.clone();
+}}
+"""
+                self.kernel.write_text(body)
+                self.check()
+                self.other.write_text(body)
+                self.check("other.rs.*MOD-03 -> MOD-05")
+                self.other.write_text("")
+
+    def test_slice_of_erased_debug_fields(self):
+        self.loads.write_text("pub fn go(){} #[derive(Debug)] pub struct Load;")
+        body = "#[derive(Debug)] pub struct Row(pub crate::loads::Load, pub u8, pub u8, pub u8, pub u8, pub u8);"
+        self.kernel.write_text(body)
+        self.check()
+        self.other.write_text(body)
+        self.check("other.rs.*MOD-03 -> MOD-05")
+
+    def test_array_elements_need_concrete_targets(self):
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+pub type F = dyn Fn(usize)->usize;
+pub fn all(a:&[&F])->usize {a[0](1)}
+pub fn by_box(a:Box<[&F]>)->usize {all(&a)}
+pub fn by_mut(a:&mut [&F])->usize {all(a)}
+pub fn display(a:&[&dyn std::fmt::Display])->String {format!("{}",a[0])}
+pub fn debug(a:&[&dyn std::fmt::Debug])->String {format!("{:?}",a[0])}
+pub fn generic<T>(_:T, a:[&F;1])->usize {all(&a)}
+pub struct Runner;
+impl Runner {pub fn run(&self,a:&[&F])->usize{all(a)}}
+""")
+        self.loads.write_text("pub fn go(){crate::kernel::run(&record::apply);}")
+        intro = "use sample_units::*; struct Tag; pub fn run(f:&F){"
+        for expression in ("let a=[f]; all(&a)", "all(&[f;1])", "let a=[f]; Runner.run(&a)",
+                           "let mut a=[f]; by_mut(&mut a)", "let a=[f]; let b:Box<[&F]>=Box::new(a); by_box(b)",
+                           "let a=[f]; generic(Tag,a)", "let a=[&apply as &F,f]; all(&a)"):
+            with self.subTest(expression=expression):
+                self.kernel.write_text(intro + expression + ";}")
+                self.check("cannot resolve")
+        self.loads.write_text("pub fn go(){}")
+        for arg, expression in (("&[&F;1]", "all(f)"), ("&dyn std::fmt::Display", "{let a=[f];display(&a)}"),
+                                ("&dyn std::fmt::Debug", "{let a=[f];debug(&a)}")):
+            with self.subTest(arg=arg):
+                self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={expression};}}")
+                self.check("cannot resolve")
+        for provider, failure in (("sample_units", None), ("record", "MOD-03 -> MOD-02")):
+            self.kernel.write_text(f"pub fn run(){{sample_units::all(&[&{provider}::apply]);}}")
+            self.check(failure)
+
+    def test_opaque_callback_containers(self):
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+pub type F = dyn Fn(usize)->usize;
+pub fn slice(a:&[&F])->usize {a[0](1)}
+pub fn array(a:[&F;1])->usize {a[0](1)}
+pub fn optional(a:Option<&F>)->usize {a.unwrap()(1)}
+pub fn pointers(a:&[fn(usize)->usize])->usize {a[0](1)}
+pub struct Runner;
+impl Runner {pub fn run(&self,a:&[&F])->usize{slice(a)}}
+""")
+        for arg, call in (("&[&F]", "slice(f)"), ("[&F;1]", "array(f)"), ("Option<&F>", "optional(f)"),
+                          ("fn(usize)->usize", "pointers(&[f])"), ("&[&F]", "Runner.run(f)")):
+            with self.subTest(call=call):
+                self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={call};}}")
+                self.check("cannot resolve")
+
     def test_indirect_call_origin(self):
         self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
         body = "pub fn run()->Option<usize>{Some(1usize).map(crate::loads::answer)}"
