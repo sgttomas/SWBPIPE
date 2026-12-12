@@ -163,7 +163,7 @@ Claims:
   registry and limitations document end at the move.
 - **CLM-009** — In the nonlinear hand calculations only
   `convergence_observations.md` records measured product iterations. The
-  classification says two files. Preserve the 28 fixture notes, including
+  classification at `73940e13de` names two files. Preserve the 28 fixture notes, including
   `assembled_multi_support_multi_dof.md`, which supplies invented inputs and
   expected states to DEL-03-09. Keep its observation-only status and that
   piece's treatment of placeholder diagnostics. An expected iteration count

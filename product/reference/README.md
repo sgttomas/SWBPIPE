@@ -5,13 +5,14 @@ Run from the repository root with Python 3.13.
 - `python3 product/reference/check.py` checks the frozen inputs, cases,
   translator, both numerical comparisons and their negative controls. It
   needs neither the historical source tree nor the product build.
-- `python3 -m product.reference.capture.counts` compares the inventory with
-  section 11 and the 47 separately counted rows in the classification,
-  plus the additional T4-I6 request population. Add
-  `--details` for the complete request IDs in each differing population.
-  A successful check means the differences match `baseline/differences.json`.
-  It does not resolve them. That file gives earlier and observed counts,
-  in order, with each pair counting requests and load cases.
+- `python3 -m product.reference.capture.counts` checks the current inventory
+  and the differences from the historical census together. Compare the
+  package and global populations with section 11 and the classification,
+  including the five T4-I6 requests beside the 47 historical rows.
+  Add `--details` to identify the requests in each differing population.
+  `baseline/differences.json` preserves the historical and observed counts
+  in that order. Each pair counts requests and load cases. A passing
+  check does not change the historical evidence or decide a discrepancy.
 - `python3 -m product.reference.capture` does the full historical check,
   including both entries, translation, rejection controls, exact case
   comparison and CON-01. It requires the pinned Git objects, Rust 1.97.1
