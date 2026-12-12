@@ -93,6 +93,9 @@ def test_candidate_and_push_ranges(repo):
     for event in ("pull_request", "merge_group"):
         assert changeset.revisions(root, event, other, head) == (base, head)
         assert [c.path for c in changeset.diff(root, event, other, head)] == ["first", "second"]
+    for event in ("local", "push"):
+        assert [c.path or c.old_path for c in changeset.diff(root, event, other, head)] == [
+            "elsewhere", "first", "second"]
     assert [c.path for c in changeset.diff(root, "push", base, head)] == ["first", "second"]
     assert changeset.diff(root, "local", head, head) == []
     for event in ("schedule", "workflow_dispatch"):
@@ -111,9 +114,11 @@ def test_unavailable_or_wrong_revisions(repo, tmp_path_factory):
                                  ("local", base, ""), ("local", base, base)]:
         with pytest.raises(ValueError):
             changeset.diff(root, event, previous, tip)
+    with pytest.raises(subprocess.CalledProcessError):
+        changeset.diff(root, "pull_request", "missing", head)
     clone = tmp_path_factory.mktemp("shallow")
     git(root, "clone", "-q", "--depth=1", root.as_uri(), str(clone))
-    for event, previous in [("push", base), ("schedule", ""), ("pull_request", "missing")]:
+    for event, previous in [("push", base), ("schedule", "")]:
         with pytest.raises(subprocess.CalledProcessError):
             changeset.diff(clone, event, previous, head)
 
@@ -142,3 +147,146 @@ def test_multiple_merge_bases_are_ambiguous(repo):
     with pytest.raises(ValueError, match="unique merge base"):
         changeset.diff(root, "pull_request", other, tip)
     assert changeset.revisions(root, "schedule", "", tip) == (left, tip)
+
+
+def test_context_environment_and_path_order(repo, monkeypatch):
+    root, base = repo
+    (root / "source").write_bytes(b"one\ntwo\nchanged\nfour\nfive\n")
+    (root / "another").touch()
+    head = save(root)
+    (root / "sort").write_text("source\n")
+    git(root, "config", "diff.orderFile", str(root / "sort"))
+    for option in ("-u3", "--unified=1"):
+        monkeypatch.setenv("GIT_DIFF_OPTS", option)
+        changes = changeset.diff(root, "local", base, head)
+        assert {c.path: c.added for c in changes} == {"another": set(), "source": {3}}
+        assert [c.path for c in changes] == ["another", "source"]
+
+
+def test_binary_to_text_has_no_prior_text_lines(repo):
+    root, _ = repo
+    path = root / "source"
+    path.write_bytes(b"\x00header\nold bytes\nthird line\n")
+    binary = save(root)
+    path.write_bytes(b"header\nold bytes\nthird line\n")
+    head = save(root)
+    row, = changeset.between(root, binary, head)
+    assert row.added == {1, 2, 3}
+
+
+def test_between_only_accepts_commits(repo):
+    root, base = repo
+    (root / "staged").touch()
+    git(root, "add", "staged")
+    (root / "source").write_bytes(b"unstaged")
+    for invalid in ("--cached", "-R", "-M", base + "...HEAD", "HEAD:source", "", "0" * 40):
+        for left, right in [(invalid, base), (base, invalid)]:
+            with pytest.raises((ValueError, subprocess.CalledProcessError)):
+                changeset.between(root, left, right)
+
+
+def test_original_blobs_even_with_local_git_replacements(repo):
+    root, base = repo
+    (root / "source").write_bytes(b"candidate\n")
+    head = save(root)
+    git(root, "replace", head, base)
+    change, = changeset.diff(root, "push", base, head)
+    assert change.new == b"candidate\n" and change.added == {1}
+
+
+def test_required_history_and_explicit_bases(repo):
+    root, base = repo
+    for event in ("schedule", "workflow_dispatch"):
+        with pytest.raises(subprocess.CalledProcessError):
+            changeset.diff(root, event, "", base)
+    for event in ("local", "push", "pull_request", "merge_group", "schedule", "workflow_dispatch"):
+        with pytest.raises(ValueError, match="nonzero"):
+            changeset.diff(root, event, "0" * 40, base)
+    unrelated = git(root, "commit-tree", "HEAD^{tree}", "-m", "unrelated")
+    with pytest.raises(subprocess.CalledProcessError):
+        changeset.diff(root, "pull_request", unrelated, base)
+    assert changeset.diff(root, "local", unrelated, base) == []
+
+
+def test_shallow_clone_can_hide_the_nearest_common_ancestor(repo, tmp_path_factory):
+    root, base = repo
+    (root / "source").write_bytes(b"upstream")
+    common = save(root)
+    (root / "upstream").touch()
+    upstream = save(root)
+    git(root, "checkout", "-qb", "topic", common)
+    for n in range(3):
+        (root / f"topic-{n}").touch()
+        save(root)
+    git(root, "checkout", "-qb", "candidate", base)
+    (root / "candidate").touch()
+    save(root)
+    git(root, "merge", "-qm", "join", "topic")
+    (root / "source").write_bytes(b"one\ntwo\nthree\nfour\nfive\n")
+    head = save(root)
+    assert changeset.revisions(root, "pull_request", upstream, head) == (common, head)
+    git(root, "branch", "-d", "topic")
+    clone = tmp_path_factory.mktemp("incomplete")
+    git(root, "clone", "-q", "--depth=4", "--no-single-branch", root.as_uri(), str(clone))
+    assert git(clone, "merge-base", upstream, head) == base
+    for event in ("pull_request", "merge_group"):
+        with pytest.raises(ValueError, match="shallow"):
+            changeset.diff(clone, event, upstream, head)
+
+
+def test_checkout_and_blob_names_are_unambiguous(repo, tmp_path_factory, monkeypatch):
+    root, base = repo
+    (root / "source").write_bytes(b"edited")
+    head = save(root)
+    (root / git(root, "rev-parse", base + ":source")).touch()
+    unrelated = tmp_path_factory.mktemp("other")
+    git(unrelated, "init", "-q")
+    monkeypatch.setenv("GIT_DIR", str(unrelated / ".git"))
+    row, = changeset.diff(root, "push", base, head)
+    assert row.new == b"edited" and row.added == {1}
+
+
+@pytest.mark.parametrize("via_env", [False, True])
+def test_local_grafts_cannot_remove_paths_from_a_comparison(repo, monkeypatch, via_env):
+    root, base = repo
+    (root / "source").write_bytes(b"upstream")
+    common = save(root)
+    (root / "upstream").touch()
+    upstream = save(root)
+    git(root, "checkout", "-qb", "topic", common)
+    (root / "topic").touch()
+    topic = save(root)
+    git(root, "checkout", "-qb", "candidate", base)
+    (root / "candidate").touch()
+    save(root)
+    git(root, "merge", "-qm", "join", "topic")
+    (root / "source").write_bytes(b"one\ntwo\nthree\nfour\nfive\n")
+    head = save(root)
+    graft = root / ".git/info/grafts"
+    if via_env:
+        graft = root / "alternate"
+        monkeypatch.setenv("GIT_GRAFT_FILE", str(graft))
+    graft.parent.mkdir(exist_ok=True)
+    graft.write_text(topic + "\n")
+    for event in ("pull_request", "merge_group"):
+        assert changeset.revisions(root, event, upstream, head) == (common, head)
+        assert {c.path for c in changeset.diff(root, event, upstream, head)} == {"candidate", "source", "topic"}
+
+
+def test_negation_cannot_reverse_a_comparison(repo):
+    root, base = repo
+    (root / "added").touch()
+    head = save(root)
+    for negated in ("^HEAD", "^" + base, "^" + head):
+        with pytest.raises(ValueError):
+            changeset.commit(root, negated)
+        with pytest.raises(ValueError):
+            changeset.between(root, base, negated)
+        with pytest.raises(ValueError):
+            changeset.revisions(root, "push", negated, head)
+
+
+def test_missing_blob_names_the_problem(repo):
+    root, _ = repo
+    with pytest.raises(ValueError, match="missing Git blob"):
+        changeset._blobs(root, {"1" * len(git(root, "rev-parse", "HEAD"))})

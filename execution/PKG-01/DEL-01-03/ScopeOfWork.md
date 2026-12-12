@@ -33,7 +33,7 @@ It is in phase 1, foundation, and of size M (section 10; section 19, point 10).
 
 | Scope item | What this piece contributes | Objective | PRD |
 |---|---|---|---|
-| SOW-197 | The build fails a change that puts a dependency against the order between the product's parts, or, inside the one interim unit, a call against a part's permissions. DEL-01-02 and DEL-01-04 share the item: change-scoped tests and generator checks, and the real-window runner. | OBJ-013 (every change passes a check that runs the tests it bears on before it merges) | PRD/CON-04 |
+| SOW-197 | The build fails a change that puts a dependency against the order between the product's parts, or, inside the one interim unit, a call against a part's permissions. The test selector, real-window runner and additional checks share the item (ScopeLedger.csv). | OBJ-013 (every change passes a check that runs the tests it bears on before it merges) | PRD/CON-04 |
 
 ## Deliverable Definition — Ontology
 

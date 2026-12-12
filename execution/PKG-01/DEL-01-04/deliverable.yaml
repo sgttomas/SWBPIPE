@@ -3,6 +3,13 @@ name: Real-window test runner
 code_paths:
   - product/checks/real-window/**
 needs:
+  - from: DEL-01-07
+    condition: >-
+      Use the required verdict and fresh evidence check of AC-001 and
+      AC-006 with this runner when it lands in phase 2. Exercise its actual
+      macOS window and scripted client at the checked head (this piece's
+      AC-004 and VER-004). A missing, failed, wrong or stale result must
+      fail. The phase 1 client cannot stand in for this examination.
   - from: DEL-01-01
     condition: >-
       `harness`, the change check, building every unit on the product route

@@ -5,6 +5,10 @@ DEL-01-03,PKG-01,M,Low,None,Resized from S after the examination: the build-grap
 DEL-01-04,PKG-01,M,Low,None,
 DEL-01-05,PKG-01,S,Low,None,
 DEL-01-06,PKG-01,M,Low,None,
+DEL-01-07,PKG-01,L,Medium,Keep as one; examined by its own check,"The shared jobs, step warrants and permanent trials must be examined together against the same hosted configuration. The individual checks stay with their own pieces."
+DEL-01-08,PKG-01,M,Low,None,
+DEL-01-09,PKG-01,L,Medium,Keep as one; examined by its own check,Both languages need independent evidence of execution and of test sensitivity over the same changed sites. A single check accounts for the entire population and reports any gap.
+DEL-01-10,PKG-01,L,Medium,Keep as one; examined by its own check,"The change reader, ownership check and five review tests share the same paths and revisions. Their combined check catches a lost path or reason across a move."
 DEL-02-01,PKG-02,L,Medium,Keep as one; examined by its own check,"Capture with its request serializer, recording run, translator and comparison; resized from M after the audit (DL-43)."
 DEL-02-02,PKG-02,L,Medium,Keep as one; examined by its own check,"Many packages, one kind of work; each is moved and its model translated."
 DEL-02-03,PKG-02,L,Medium,Keep as one; examined by its own check,"Several independent generators for support laws, directions, axes and sizing. They share the support models and are checked against their stated physical effects."

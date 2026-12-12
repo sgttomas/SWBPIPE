@@ -1,0 +1,31 @@
+id: DEL-01-08
+name: Source hygiene
+code_paths:
+  - product/checks/hygiene.py
+  - product/checks/test_hygiene*.py
+  - product/checks/hygiene-requirements.txt
+  - product/checks/HYGIENE.md
+  - .github/workflows/governance-harness.yml
+  - .github/workflows/nightly-full-ci.yml
+needs:
+  - from: DEL-01-01
+    condition: >-
+      Use the existing hosted reader jobs and permissions (AC-006, AC-010,
+      AC-013) to install the pinned parsers for the checks' own regressions
+      on clean machines (this piece's AC-005).
+  - from: DEL-01-10
+    condition: >-
+      Use the shared change reader and its source-line comparison (OUT-001,
+      OUT-003, AC-001, AC-006) for the exact revisions, blobs and edited lines.
+      Both outputs must be available before this check. Do not wait for the review
+      report that consumes this check.
+  - from: DEL-01-02
+    condition: >-
+      The check regressions run when their source and configuration change
+      (AC-008). Supply pinned dependencies to both existing reader jobs before
+      running them.
+  - from: external:python-parser-wheels
+    condition: >-
+      The supported Python 3.13 jobs need the pinned Rust, JavaScript and
+      TypeScript syntax parsers with verified hashes. Use Python’s own tokenizer
+      for Python. Missing wheels prevent AC-005.
