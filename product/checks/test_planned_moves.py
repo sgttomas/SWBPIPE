@@ -220,3 +220,31 @@ def test_entry_moved_before_the_seed_revision_has_no_credit(index):
     transfer(index, *RUST)
     raw, rows = compare(index, SEED, save(index, SEED, side))
     assert raw == rows
+
+
+@pytest.mark.parametrize("entry,manifest", [
+    (RUST, ("core/units/Cargo.toml", "product/crates/units/Cargo.toml")),
+    (WINDOW, ("apps/desktop/package.json", "product/window/tables/package.json")),
+])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_preserved_history_and_source_attribution_are_separate(index, entry, manifest, mixed):
+    for path in manifest:
+        changeset.git(ROOT, "cat-file", "blob", f"{SEED}:{path}")
+    drop(index, entry[1])
+    prior = SEED if mixed else save(index, SEED)
+    drop(index, manifest[1])
+    cleared = save(index, prior)
+    for source, dest in (entry, manifest):
+        transfer(index, source, dest)
+    moved = save(index, cleared)
+    for source, dest in (entry, manifest):
+        history = git(index, "log", "--follow", "--format=", "--name-status",
+                      f"{lineage.BASELINE}..{moved}", "--", dest)
+        assert f"R100\t{source}\t{dest}" in history
+    raw, rows = compare(index, SEED, moved)
+    assert lineage.report(rows)["count"] == int(not mixed)
+    if mixed:
+        assert rows == raw and any(r.path == entry[1] and r.added for r in rows)
+    else:
+        row, = [r for r in rows if r.path == entry[1]]
+        assert row.old_path == entry[0] and not row.added
