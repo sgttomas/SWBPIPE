@@ -46,7 +46,8 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     for results, code in ((needs(), 0), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
-                          (needs(repository_regressions="cancelled"), 1), ("not json", 1), ({}, 1)):
+                          (needs(repository_regressions="cancelled"), 1), (needs(safety="skipped"), 1),
+                          (needs(safety="failure"), 1), ("not json", 1), ({}, 1)):
         monkeypatch.setenv("RESULTS", results if isinstance(results, str) else json.dumps(results))
         assert nightly_report.main(["verdict"]) == code, results
 
@@ -392,3 +393,67 @@ def test_a_marker_in_another_commit_s_issue_or_an_issue_by_someone_else_does_not
     history = History(runs=[run(30, finished=5)], issues=[commit_issue(63, A, runs=[(30, 1)])])
     reconcile(monkeypatch, history)
     assert history.writes == []
+
+
+def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+
+    import yaml
+    from product.checks import test_assurance_trials as trial
+    from tools.ci import main_first
+
+    root = Path(__file__).resolve().parents[2]
+    workflow = yaml.load((root / ".github/workflows/governance-harness.yml").read_bytes(), Loader=yaml.BaseLoader)
+    jobs = workflow["jobs"]
+    readers = jobs["readers"]
+    [step] = [s for s in readers["steps"] if "product.checks.assurance " in s.get("run", "")]
+    assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1"}
+    assert workflow["env"]["BASE_SHA"].endswith("|| github.event.before }}")
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR") if k in os.environ}
+    env.update(EVENT="push", GIT_NO_LAZY_FETCH=step["env"]["GIT_NO_LAZY_FETCH"])
+    base = trial.seed(root, tmp_path)
+    shutil.copytree(root / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
+    earlier = trial.fixture(tmp_path, "mutation")
+    (tmp_path / "README.md").write_text("Second commit\n")
+    head = trial.commit(tmp_path)
+
+    def check(before):
+        return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, text=True,
+                              env={**env, "BASE_SHA": before, "HEAD_SHA": head}, capture_output=True)
+
+    last_only = check(earlier)
+    assert last_only.returncode == 0, last_only.stderr
+    assert json.loads(last_only.stdout)["mode"] == "not-applicable"
+    full = check(base)
+    assert full.returncode != 0 and "survivor" in full.stderr, full.stderr
+    assert "product/crates/units/" in full.stderr and "product/window/tables/" in full.stderr
+    results = {name: {"result": "success"} for name in jobs["harness"]["needs"]}
+    results["changes"]["outputs"] = {"mode": "product"}
+    aggregate = jobs["harness"]["steps"][-1]["run"]
+
+    def verdict():
+        return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
+                              env={**env, "RESULTS": json.dumps(results)}, capture_output=True).returncode
+
+    assert verdict() == 0
+    results["readers"]["result"] = "failure"
+    assert verdict() == 1
+    failed = job(readers["name"], "failure", [(step["name"], "failure")])
+    history = History(runs=[run(9, sha=head)], jobs={(9, 1): [failed]})
+    reconcile(monkeypatch, history)
+    [(path, payload)] = history.writes
+    assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
+    assert head in payload["body"] and step["name"] in payload["body"] and readers["name"] in payload["body"]
+    issue = {"number": history.issues[0]["number"], "title": payload["title"]}
+    labels = {"totalCount": 0, "nodes": []}
+    answer = {"data": {"repository": {
+        "issues": {"totalCount": 1, "nodes": [issue]}, "pullRequest": {"labels": labels},
+    }}}
+    allowed, explanation = main_first.decide(answer)
+    assert not allowed and issue["title"] in explanation
+    labels.update(totalCount=1, nodes=[{"name": "repairs-main"}])
+    assert main_first.decide(answer)[0]

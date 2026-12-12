@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
-"""Scan added or modified committed files for credential leaks and escaping links.
+"""Scan each changed candidate blob for credentials, forbidden files and escaping links.
 
-The historical command name remains compatible with CI callers. The scope is
-all changed files, including maintained source, fixtures and documentation now
-that routine run records are retired. Unchanged history is not re-scanned.
-Binary formats are skipped; large files receive a non-blocking artifact warning.
-Reads bytes from Git for sparse-checkout compatibility. Exit 2 means the input
-revision could not be read; exit 1 means a credential or escaping link was found.
+Read raw Git objects, including binary data and symlink targets, without
+expanding archives. Exit 1 for a blocking finding and 2 for unavailable input.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import posixpath
 import re
 import subprocess
 import sys
 
-BINARY_EXTENSIONS = ('.zip', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.webm', '.gz', '.sqlite3', '.bin', '.pdf')
+KEY_STORES = ('.p12', '.pfx', '.pkcs12', '.jks', '.jceks', '.keystore', '.keychain', '.keychain-db')
+MACH_O = (b'\xfe\xed\xfa\xce', b'\xfe\xed\xfa\xcf', b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf')
 LARGE_BYTES = 5_000_000
 SYMLINK_MODE = '120000'
 FAKE_RE = re.compile(r'(?i)example|dummy|fake|placeholder|test')
@@ -40,42 +38,88 @@ PATTERNS = {
 COMPILED = {name: re.compile(pattern) for name, pattern in PATTERNS.items()}
 
 
-def git(*args: str) -> bytes:
-    return subprocess.check_output(['git', *args])
+def git(*args: str | bytes) -> bytes:
+    return subprocess.check_output(['git', *args], stderr=subprocess.DEVNULL)
 
 
-def changed_files(base: str, head: str) -> list[tuple[str, str]]:
-    """(path, head mode) for each file added, modified or retyped."""
-    fields = git('diff', '--raw', '--no-renames', '--diff-filter=AMT', '-z', base, head, '--').decode().split('\0')
-    # --raw -z alternates ':<old mode> <new mode> <old oid> <new oid> <status>' and the path.
-    return [(path, meta.split()[1]) for meta, path in zip(fields[0::2], fields[1::2])]
+def changed_files(base: str, head: str) -> list[tuple[str, str, bytes]]:
+    """Path, candidate mode and object ID for each added, modified or retyped file."""
+    refs = [git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').strip() for ref in (base, head)]
+    fields = git('diff', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff',
+                 '--diff-filter=AMT', '-z', *refs, '--').split(b'\0')
+    paths = []
+    for meta, path in zip(fields[:-1:2], fields[1::2], strict=True):
+        _, mode, _, oid, _ = meta.split()
+        paths.append((path.decode(), mode.decode(), oid))
+    return paths
+
+
+def scan(paths: list[tuple[str, str, bytes]]) -> list[tuple[str, str]]:
+    results = []
+    with subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        for path, mode, oid in paths:
+            process.stdin.write(oid + b'\n')
+            process.stdin.flush()
+            actual, kind, length = process.stdout.readline().split()
+            if actual != oid or kind != b'blob':
+                raise ValueError('Expected a blob')
+            size = int(length)
+            data = process.stdout.read(size)
+            if len(data) != size or process.stdout.read(1) != b'\n':
+                raise ValueError('Incomplete blob')
+            results.extend(findings(path, data, mode))
+    if process.returncode:
+        raise ValueError('Could not read Git objects')
+    return results
 
 
 def escapes_repository(path: str, target: str) -> bool:
     if target.startswith(('/', '\\', '~')) or re.match(r'^[A-Za-z]:[\\/]', target):
         return True
-    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), target.replace('\\', '/')))
     return resolved == '..' or resolved.startswith('../')
+
+
+def binary_kind(data: bytes) -> str | None:
+    if data.startswith(b'\x7fELF'):
+        return 'ELF'
+    if data.startswith(b'\x00asm'):
+        return 'WebAssembly'
+    if data[:4] in MACH_O or data[:4][::-1] in MACH_O:
+        return 'Mach-O'
+    if data.startswith(b'MZ') and len(data) >= 64:
+        offset = int.from_bytes(data[60:64], 'little')
+        if data[offset:offset + 4] == b'PE\x00\x00':
+            return 'PE'
+    return None
 
 
 def findings(path: str, data: bytes, mode: str = '100644') -> list[tuple[str, str]]:
     results = []
+    location = '<redacted path>' if any(p.search(path) for p in COMPILED.values()) else json.dumps(path)[1:-1]
+    name = posixpath.basename(path).lower()
+    if name == '.env' or (name.startswith('.env.') and posixpath.basename(path) != '.env.example'):
+        results.append(('BLOCK', f'{location}: forbidden file (environment settings)'))
+    if name.endswith(KEY_STORES):
+        results.append(('BLOCK', f'{location}: forbidden file (private key store)'))
+    if kind := binary_kind(data):
+        results.append(('BLOCK', f'{location}: forbidden binary ({kind})'))
     if mode == SYMLINK_MODE:
         target = data.decode('utf-8', errors='replace')
         if escapes_repository(path, target):
-            results.append(('BLOCK', f'{path}: symlink to a machine-local path ({target}); '
-                                     'commit the evidence bytes, not a link'))
-        return results
+            results.append(('BLOCK', f'{location}: symlink to a machine-local path'))
     if len(data) > LARGE_BYTES:
-        results.append(('WARN', f'{path}: {len(data) / 1e6:.1f} MB committed file; keep large evidence as CI artifacts'))
-    if path.lower().endswith(BINARY_EXTENSIONS):
-        return results
-    text = data.decode('utf-8', errors='ignore')
+        results.append(('WARN', f'{location}: {len(data) / 1e6:.1f} MB committed file; keep large evidence as CI artifacts'))
+    views = [data.decode('utf-8', errors='ignore')]
+    if not data.isascii():
+        views.append(data.decode('ascii', errors='replace'))
     for name, pattern in COMPILED.items():
-        for match in pattern.finditer(text):
-            if not FAKE_RE.search(match.group(0)):
+        for text in views:
+            match = next((m for m in pattern.finditer(text) if not FAKE_RE.search(m.group())), None)
+            if match:
                 line = text.count('\n', 0, match.start()) + 1
-                results.append(('BLOCK', f'{path}:{line}: possible {name} ({match.group(0)[:8]}…)'))
+                results.append(('BLOCK', f'{location}:{line}: possible {name}'))
                 break
     return results
 
@@ -87,16 +131,14 @@ def main() -> int:
     args = parser.parse_args()
     try:
         paths = changed_files(args.base, args.head)
-        results = [f for p, mode in paths for f in findings(p, git('show', f'{args.head}:{p}'), mode)]
-    except subprocess.CalledProcessError as exc:
-        print(f'ERROR: cannot read {args.base}..{args.head}: {exc}', file=sys.stderr)
+        results = scan(paths)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        print('ERROR: cannot read candidate revisions or blobs', file=sys.stderr)
         return 2
     for severity, message in results:
         print(f'{severity}: {message}')
     blocks = sum(severity == 'BLOCK' for severity, _ in results)
-    links = sum(severity == 'BLOCK' and 'symlink to' in message for severity, message in results)
-    print(f'{"BLOCK" if blocks else "PASS"}: {len(paths)} changed file(s) scanned; '
-          f'{blocks - links} possible credential(s); {links} machine-local symlink(s).')
+    print(f'{"BLOCK" if blocks else "PASS"}: {len(paths)} changed file(s) scanned, {blocks} blocking finding(s).')
     return 1 if blocks else 0
 
 

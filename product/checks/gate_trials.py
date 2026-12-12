@@ -1,0 +1,104 @@
+"""Exercise the checks on controlled changes, including their failure paths."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+from . import selection, verdict
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TRIALS = (
+    "product/checks/test_gate_trials.py",
+    "product/checks/test_lineage.py",
+    "product/checks/test_planned_moves.py",
+    "product/checks/test_thin_trial.py",
+    "product/checks/test_warrants.py",
+    "product/checks/test_order.py::test_resolved_reverse_edge_even_if_renamed_or_test_only",
+    "product/checks/test_window_graph.py::test_combined_graph_checks_declared_and_undeclared_imports",
+    "product/checks/test_selection.py::test_supplier_closure_including_both_surfaces_of_app",
+    "product/checks/test_selection.py::test_selected_generator_rejects_stale_changes_without_writing",
+    "product/checks/test_selection.py::test_unclassified_changes_do_not_drop_tests",
+    "product/checks/test_verdict.py",
+    "tools/software_workflow/test_hosted_ci_workflows.py",
+    "tools/software_workflow/test_documentation_ci.py::test_aggregate_requires_classification_and_exact_route_job_states",
+    "tools/software_workflow/test_documentation_ci.py::test_document_input_runs_exactly_its_reader_and_holds_the_verdict",
+    "tools/software_workflow/test_documentation_ci.py::test_the_real_guard_rejects_a_runnable_specification",
+    "tools/software_workflow/test_documentation_ci.py::test_a_rename_is_routed_by_both_of_its_paths",
+    "tools/software_workflow/test_main_first.py",
+    "tools/software_workflow/test_run_record_leaks.py",
+    "tools/software_workflow/test_repository_checks.py::test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
+    "tools/software_workflow/test_repository_checks.py::test_a_changed_prd_fails_first_on_every_route_and_event",
+    "tools/software_workflow/test_nightly_report.py::test_the_verdict_step_fails_the_run_unless_it_passed",
+    "tools/software_workflow/test_nightly_report.py::test_mutation_failure_on_first_commit_of_push_reaches_main_report",
+)
+ASSURANCE = {f"{language}_{kind}" for language in ("rust", "typescript")
+             for kind in ("line", "branch", "mutation")}
+
+
+def selected(paths: set[str] | None) -> bool:
+    if not paths:
+        return True
+    inputs = {
+        "execution/PKG-01/DEL-01-02/ScopeOfWork.md", "execution/PKG-01/DEL-01-02/deliverable.yaml",
+        "execution/PRODUCT_STRUCTURE.md", "AGENTS.md", "software-workflow.json", "requirements-dev.txt",
+        ".gitattributes", ".gitignore", "docs/PRD.md", "docs/PRD.sha256",
+    }
+    configs = {
+        selection.DECLARATION, "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
+        "tsconfig.json", "pytest.ini", "pyproject.toml", "conftest.py", "rust-toolchain.toml",
+    }
+    return any(path.startswith((".github/", "tools/", "product/checks/", "_harness/", "workflows/"))
+               or path in inputs or Path(path).name in configs for path in paths)
+
+
+def plan(root, event, base, head):
+    from . import changeset
+
+    if event is None and not base:
+        selection.candidate(root, "local", "", head)
+        return changeset.commit(root, head), True
+    base, head = changeset.revisions(root, event or "local", base, head)
+    _, paths = selection.candidate(root, event, base, head)
+    return head, selected(paths)
+
+
+def require_assurance(counts):
+    if not isinstance(counts, dict) or not ASSURANCE.issubset(counts):
+        raise ValueError("missing coverage or mutation trial")
+    for name, count in counts.items():
+        if type(count) is not int or count <= 0:
+            raise ValueError(f"no passing trial for {name}")
+
+
+def drill(root: Path) -> None:
+    from . import test_assurance_trials
+
+    verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", *TRIALS], root, "pytest")
+    counts = test_assurance_trials.drill(root)
+    require_assurance(counts)
+    print("Coverage and mutation controls:", counts)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", choices=(
+        "pull_request", "merge_group", "push", "local", "schedule", "workflow_dispatch"))
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="HEAD")
+    args = parser.parse_args()
+    try:
+        head, required = plan(ROOT, args.event, args.base, args.head)
+        if not required:
+            print(f"No gate inputs changed at {head}")
+            return 0
+        drill(ROOT)
+        print(f"Gate trials passed at {head}")
+        return 0
+    except (OSError, ImportError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"Gate trials failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -31,28 +31,28 @@ jobs:
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
     steps:
+      # Warrant: CON-04: Check out the exact candidate and its history for the complete diff.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
+      # Warrant: CON-04: Select the required jobs from both sides of every changed path.
       - name: Choose the route from the complete diff
         id: classify
         env:
           EVENT: ${{ github.event_name }}
         run: python3 tools/software_workflow/documentation_ci.py plan --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --output documentation-ci-plan.json
+      # Warrant: CON-04: Provide YAML and schema checks for changed specifications.
       - name: Install document check dependencies
         if: steps.classify.outputs.mode == 'documentation'
         run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+      # Warrant: CON-04: Keep runnable files and invalid specifications off the document route.
       - name: Verify the route and parse changed specifications
         if: steps.classify.outputs.mode == 'documentation'
         run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
-      - name: Safety scans
-        if: steps.classify.outputs.mode == 'documentation'
-        env:
-          EVENT: ${{ github.event_name }}
-        run: python3 tools/ci/repository_checks.py --route documentation --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
       # Both routes, pull requests only: GitHub is asked live, so re-running this job reads the current labels.
+      # Warrant: CON-04: Block unrelated pull requests while a failure of main is open.
       - name: A failing main comes first
         if: github.event_name == 'pull_request'
         env:
@@ -61,24 +61,22 @@ jobs:
         run: python3 tools/ci/main_first.py --repository "$GITHUB_REPOSITORY" --pull-request "$PULL_REQUEST"
 
   safety:
-    name: Safety scans and Python syntax
     needs: changes
-    if: needs.changes.outputs.mode == 'product'
+    name: Safety scans and Python syntax
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # The deliverables check and the boundary guard read execution/, so this job has the whole tree.
+      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
-          filter: blob:none
-      - name: Install check dependencies
-        run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
-      - name: Safety scans
+      # Warrant: CON-04: Enforce ownership, hygiene, review reporting and safety on every change.
+      - uses: ./.github/actions/check-safety
         env:
+          ROUTE: ${{ needs.changes.outputs.mode }}
           EVENT: ${{ github.event_name }}
-        run: python3 tools/ci/repository_checks.py --route product --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+          GIT_NO_LAZY_FETCH: '1'
 
   workspace:
     name: Product workspace
@@ -87,6 +85,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
@@ -100,6 +99,7 @@ jobs:
             !/*.md
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
+      # Warrant: CON-04: Apply the same locked workspace checks to all product builds.
       - uses: ./.github/actions/check-workspace
 
   readers:
@@ -110,30 +110,47 @@ jobs:
     timeout-minutes: 45
     steps:
       # Explicit readers can need a document even if no product test applies.
+      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
-          filter: blob:none
+      # Warrant: Defect: Reproduce the reference generators on their original Apple silicon platform.
       - name: Check reference generation platform
         shell: bash
         run: |
           echo "Runner $RUNNER_OS $RUNNER_ARCH"
           test "$RUNNER_OS" = macOS
           test "$RUNNER_ARCH" = ARM64
+      # Warrant: CON-04: Use the Python version required by the check and reader APIs.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
+      # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
       - uses: dtolnay/rust-toolchain@1.97.1
+      # Warrant: CON-04: Run regression and declaration checks with their required parsers.
       - name: Install check dependencies
         run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
       # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
       - name: Install source parsers
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+      # Warrant: CON-04: Require changed line and branch coverage and reject surviving mutations on full runs.
+      - name: Check changed code and tests
+        env:
+          EVENT: ${{ github.event_name }}
+          GIT_NO_LAZY_FETCH: '1'
+        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Expose a removed protection by comparing clean and adverse outcomes.
+      - name: Exercise the gate on controlled changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: python3 -B -m product.checks.gate_trials --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Reject failed or missing reader results and generated paths or bytes that drift.
       - name: Run every selected reader and compare generated files
         run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
 
@@ -144,11 +161,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Warrant: CON-04: Evaluate the required verdict with the exact candidate’s aggregation code.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
+      # Warrant: CON-04: Reject missing, failed or skipped jobs required by the selected route.
       - name: Require every job of the route to have run and passed
         env:
           RESULTS: ${{ toJSON(needs) }}
