@@ -9,6 +9,7 @@ import pytest
 from product.checks import changeset, policy, structure
 
 ROOT = Path(__file__).resolve().parents[2]
+SEED = "17a512f77c61319cc9ba611a4dcde509c9678da4"
 KERNEL = "product/crates/solver-kernel"
 SOURCE = KERNEL + "/src/lib.rs"
 TABLE = "product/window/tables/index.ts"
@@ -33,7 +34,7 @@ def commit(root):
 @pytest.fixture
 def repo(tmp_path):
     changeset.git(tmp_path, "init", "-q")
-    put(tmp_path, structure.RECORD, structure.source(ROOT))
+    put(tmp_path, structure.RECORD, structure.source(ROOT, SEED))
     put(tmp_path, policy.MAP, (ROOT / policy.MAP).read_text())
     put(tmp_path, SOURCE, "")
     put(tmp_path, TABLE, "export const value = 1;\n")

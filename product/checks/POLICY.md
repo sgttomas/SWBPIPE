@@ -26,8 +26,16 @@ For a pull request or merge group the comparison starts at the unique merge
 base. For a push use the revision before the entire push. A local comparison
 also needs an explicit base. A schedule or dispatch without a base uses the
 head's first parent. The reader uses committed objects. Staged, unstaged and
-untracked edits do not enter the comparison. A move shows up at both paths
-and checks every line at its destination.
+untracked edits do not enter the comparison. Review routing sees a move at
+both paths and considers every destination line, including moved suppressions.
+
+Only hygiene enforcement, coverage and mutation use a narrower line comparison
+for proven historical relocations. The original must come from `core/` or
+`apps/` at `a47e75ffc9` and keep its bytes and mode until a unique move into
+`product/` in the same language. The check follows Git history across every
+parent and reports the old and new paths. Subsequent edits still count.
+Copies, ambiguous moves and ordinary new files receive the full line checks.
+This does not change the numerical comparisons or review of moved code.
 
 ## Ownership
 
