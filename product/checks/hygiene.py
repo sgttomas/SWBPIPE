@@ -45,7 +45,7 @@ _LANGUAGES = {
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
 }
 SOURCE_SUFFIXES = frozenset(_LANGUAGES)
-_MARKER = re.compile(r"\b(?:TODO|FIXME|HACK|XXX|WORK[ -]?AROUND|DEPRECATED)\b", re.I)
+_MARKER = re.compile(r"\b(?:TODO|FIXME|HACK|XXX|WORKAROUND|DEPRECATED)\b", re.I)
 _GRAFFITI = re.compile(
     r"\b(?:DEL-\d+-\d+|SOW-\d+|(?:PR|pull[ -]request)\s*[-(]?\s*#?\s*\d+|"
     r"(?:review[ -]round|round[ -]of[ -]review|review[ -]pass)[ -]*#?\d+|"
@@ -117,23 +117,22 @@ def parse_source(path: str, data: bytes):
     language = _LANGUAGES[Path(path).suffix.lower()]
     parser = _parser(language)
     tree = parser.parse(data)
-    if not tree.root_node.has_error:
-        return tree
-    retry = bytearray(data)
-    for node in _walk(tree.root_node):
-        if language == "rust":
-            if node.type == "identifier" and node.text == b"raw" and data[node.end_byte:node.end_byte + 3] == b"::<":
-                retry[node.start_byte:node.end_byte] = b"r_w"
-            if (node.is_error and node.parent and node.parent.type == "parameters"
-                    and node.parent.parent.type == "function_type"
-                    and re.fullmatch(rb"&\s*mut\s+_", node.text)):
-                retry[node.end_byte - 1] = ord("T")
-        elif language in {"typescript", "tsx"}:
-            _typescript_retry(node, data, retry)
-    if retry != data:
-        tree = parser.parse(bytes(retry))
-    if tree.root_node.has_error:
-        raise ValueError("source parse failed")
+    while tree.root_node.has_error:
+        retry = bytearray(data)
+        for node in _walk(tree.root_node):
+            if language == "rust":
+                if node.type == "identifier" and node.text == b"raw" and data[node.end_byte:node.end_byte + 3] == b"::<":
+                    retry[node.start_byte:node.end_byte] = b"r_w"
+                if (node.is_error and node.parent and node.parent.type == "parameters"
+                        and node.parent.parent.type == "function_type"
+                        and re.fullmatch(rb"&\s*mut\s+_", node.text)):
+                    retry[node.end_byte - 1] = ord("T")
+            elif language in {"typescript", "tsx"}:
+                _typescript_retry(node, data, retry)
+        if retry == data:
+            raise ValueError("source parse failed")
+        data = bytes(retry)
+        tree = parser.parse(data)
     return tree
 
 
@@ -162,8 +161,27 @@ def _typescript_retry(node, data: bytes, retry: bytearray) -> None:
 
 
 def _has_code(language: str, text: str) -> bool:
-    parts = re.split(r"(?<=;)\s+|(?:\.|:|//|#)\s+", text)
-    return any(_is_code(language, part) for part in parts if part)
+    if _is_code(language, text):
+        return True
+    start = 0
+    depth = 0
+    for match in re.finditer(r"[(){}\[\]]|(?<=;)\s+|(?:\.|:|,|//|#| [-–—])\s+", text):
+        token = match[0]
+        if token in ("(", "{", "["):
+            if not depth and token == "(" and match.start() and text[match.start() - 1].isspace():
+                if text.endswith(")") and _is_code(language, text[match.end():-1]):
+                    return True
+            depth += 1
+        elif token in (")", "}", "]"):
+            depth = max(0, depth - 1)
+            if not depth and token == "}" and _is_code(language, text[start:match.end()]):
+                return True
+        elif depth == 0:
+            part = text[start:match.start()]
+            if part and _is_code(language, part):
+                return True
+            start = match.end()
+    return bool(start and text[start:] and _is_code(language, text[start:]))
 
 
 def _is_code(language: str, text: str) -> bool:
@@ -181,6 +199,7 @@ def _is_code(language: str, text: str) -> bool:
         if n.type == "expression_statement":
             n = n.named_children[0] if n.named_children else n
         if n.type.endswith(("_declaration", "_item", "_statement")) or n.type in {
+            "if_expression", "while_expression", "for_expression", "loop_expression", "match_expression",
             "call_expression", "macro_invocation", "assignment_expression",
             "update_expression", "return_expression", "augmented_assignment_expression",
         }:
@@ -215,7 +234,7 @@ class _File:
         for number, text in enumerate(lines, first):
             if number not in self.added:
                 continue
-            if _MARKER.search(text):
+            if _MARKER.search(text) or re.match(r"(?:Why:\s+)?work[ -]around\b", text, re.I):
                 self.flag(number, "marker")
             warrant = _WARRANT.fullmatch(text) if self.check_file else None
             if _GRAFFITI.search(warrant[1] if warrant else text):
@@ -276,7 +295,13 @@ class _File:
                 edited = self.added.intersection(range(node.end_lineno, end + 1))
                 if edited:
                     self.refer(min(edited), "skip")
-            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                name = getattr(node.func.value, "id", None)
+                if name in {"collect_ignore", "collect_ignore_glob"} and node.func.attr in {"append", "extend", "insert"}:
+                    edited = self.added.intersection(range(node.lineno, node.end_lineno + 1))
+                    if edited:
+                        self.refer(min(edited), "skip")
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
                     name = getattr(target, "id", getattr(target, "attr", None))
@@ -288,9 +313,14 @@ class _File:
                             self.refer(min(edited), "skip")
             if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
                     and isinstance(node.value.value, str) and node.value.lineno not in docs):
-                for row, part in enumerate(ast.get_source_segment(source, node.value).split("\n"), node.value.lineno):
-                    if row in self.added and _has_code("python", part.strip().strip("'\"").strip()):
-                        self.flag(row, "dead-code")
+                segment = ast.get_source_segment(source, node.value)
+                for token in tokenize.generate_tokens(StringIO("(" + segment + ")").readline):
+                    if token.type != tokenize.STRING:
+                        continue
+                    first = node.value.lineno + token.start[0] - 1
+                    for row, part in enumerate(_python_string(token.string).split("\n"), first):
+                        if row in self.added and part.strip() and _has_code("python", part.strip()):
+                            self.flag(row, "dead-code")
         for token in tokenize.generate_tokens(StringIO(source).readline):
             row, col = token.start
             if token.type == tokenize.STRING and row in docs:
@@ -309,7 +339,7 @@ class _File:
         tree = parse_source(self.path, source.encode())
         rust = self.language == "rust"
         previous = None
-        options = set() if rust else _js_options(tree.root_node)
+        options = {} if rust else _js_options(tree.root_node)
         first_code = next((n.start_byte for n in tree.root_node.named_children
                            if n.type not in {"comment", "hash_bang_line"}), len(tree.root_node.text))
         for node in _walk(tree.root_node):
@@ -321,7 +351,10 @@ class _File:
                 if rust:
                     doc = node.child_by_field_name("doc")
                     if doc is not None:
-                        self.comment(line, _text(doc).removesuffix("\n"), doc=_rust_documented(node), block=block)
+                        public = _rust_documented(node)
+                        if public and not block and not doc.text.strip() and _paragraph_break(node):
+                            continue
+                        self.comment(line, _text(doc).removesuffix("\n"), doc=public, block=block)
                         continue
                 public = raw.startswith("/**") and not rust and _js_documented(node.next_named_sibling)
                 body = raw[2:-2] if block else raw[2:].removesuffix("\n")
@@ -346,8 +379,10 @@ class _File:
                     name = _text(node).removeprefix("#")
                     if _MARKER.fullmatch(name.removeprefix("r#")):
                         self.flag(line, "marker")
-                if not rust and _js_skip(node, options):
-                    self.refer(line, "skip")
+            if not rust:
+                for row in _js_skip_lines(node, options, self.added):
+                    if row in self.added:
+                        self.refer(row, "skip")
 
     def attribute(self, node, line: int, owner) -> None:
         for item, name, args in _rust_attributes(node):
@@ -380,7 +415,7 @@ def _js_documented(target) -> bool:
         return False
     if target.type == "export_statement":
         return target.child_by_field_name("declaration") is not None
-    if target.type not in {"method_definition", "method_signature", "property_signature",
+    if target.type not in {"method_definition", "method_signature", "abstract_method_signature", "property_signature",
                            "public_field_definition", "field_definition"}:
         return False
     if any(n.type == "private_property_identifier" or n.text in {b"private", b"protected"}
@@ -390,40 +425,50 @@ def _js_documented(target) -> bool:
     return owner.parent is not None and owner.parent.type == "export_statement"
 
 
-def _js_options(root) -> set[bytes]:
-    names = set()
+def _js_options(root) -> dict[bytes, set[int]]:
+    names = {}
     for node in _walk(root):
         if node.type == "call_expression":
             function = node.child_by_field_name("function")
             args = node.child_by_field_name("arguments")
             if function and args and function.text in {b"test", b"it", b"describe", b"suite"}:
-                names.update(arg.text for arg in args.named_children if arg.type == "identifier")
+                for arg in args.named_children:
+                    if arg.type == "identifier":
+                        names.setdefault(arg.text, set()).add(arg.start_point.row + 1)
     return names
 
 
-def _js_skip(node, options: set[bytes]) -> bool:
+def _js_skip_lines(node, options: dict[bytes, set[int]], added: frozenset[int]) -> Iterator[int]:
     if node.type not in {"identifier", "property_identifier", "string", "shorthand_property_identifier"}:
-        return False
+        return
     name = _text(node).strip("'\"")
     if name not in {"skip", "skipIf", "runIf", "todo", "only", "xit", "xtest", "xdescribe", "fit", "fdescribe"}:
-        return False
+        return
+    line = node.start_point.row + 1
     parent = node.parent
     if parent.type == "computed_property_name":
         node, parent = parent, parent.parent
     if parent.type == "pair":
         if parent.child_by_field_name("key") != node:
-            return False
+            return
         parent = parent.parent
     if parent.type == "object":
         parent = parent.parent
         if parent.type == "variable_declarator":
-            return parent.child_by_field_name("name").text in options
+            uses = options.get(parent.child_by_field_name("name").text)
+            if uses:
+                if line in added:
+                    yield line
+                else:
+                    yield from uses
+            return
         if parent.type != "arguments":
-            return False
+            return
         parent = parent.parent
     while parent and parent.type in {"member_expression", "subscript_expression"}:
         parent = parent.parent
-    return parent is not None and parent.type == "call_expression"
+    if parent is not None and parent.type == "call_expression":
+        yield line
 
 
 def _text(node) -> str:
@@ -438,14 +483,21 @@ def _walk(root) -> Iterator:
         stack.extend(reversed(node.named_children))
 
 
+def _previous_token(node):
+    prev = node.prev_sibling
+    while prev and prev.type in {"line_comment", "block_comment"}:
+        prev = prev.prev_sibling
+    return prev
+
+
 def _attribute(node) -> bool:
     if node.type == "attribute":
         return True
     if node.type != "token_tree" or node.children[0].type != "[":
         return False
-    prev = node.prev_sibling
+    prev = _previous_token(node)
     if prev and prev.type == "!":
-        prev = prev.prev_sibling
+        prev = _previous_token(prev)
     return prev is not None and prev.type == "#"
 
 
@@ -462,7 +514,7 @@ def _rust_attributes(node, *, conditional: bool = False) -> Iterator:
     for part in parts:
         if not part or part[0].type not in {"identifier", "scoped_identifier"}:
             continue
-        name = _text(part[0]).removeprefix("r#")
+        name = "::".join(_text(n).removeprefix("r#") for n in _walk(part[0]) if n.type == "identifier")
         for index in range(1, len(part) - 1, 2):
             if part[index].type != "::":
                 break
@@ -480,9 +532,28 @@ def _unchanged_attributes(old: bytes, source: str) -> set:
     rows = {}
     for a, b, count in SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks():
         rows.update(zip(range(a, a + count), range(b, b + count)))
+    try:
+        tree = parse_source("before.rs", original)
+    except ValueError:
+        tree = _parser("rust").parse(original)
     return {((rows[n.start_point.row], n.start_point.column), n.text)
-            for n in _walk(_parser("rust").parse(original).root_node)
+            for n in _walk(tree.root_node)
             if _attribute(n) and n.start_point.row in rows}
+
+
+def _paragraph_break(node) -> bool:
+    for direction in ("prev_named_sibling", "next_named_sibling"):
+        sibling = getattr(node, direction)
+        while sibling and sibling.type == "line_comment" and sibling.text[:3] == node.text[:3]:
+            doc = sibling.child_by_field_name("doc")
+            if not doc:
+                return False
+            if doc.text.strip():
+                break
+            sibling = getattr(sibling, direction)
+        else:
+            return False
+    return True
 
 
 def _rust_documented(node) -> bool:
@@ -526,7 +597,8 @@ def _rust_reason(args) -> bool:
     groups = {"warnings", "all", "unused", "nonstandard_style", "future_incompatible",
               "pedantic", "nursery", "restriction", "cargo", "correctness", "complexity",
               "perf", "style", "suspicious"}
-    if any(_text(t) in groups for t in tokens[:-4]):
+    if any(_text(t) in groups or re.fullmatch(r"rust_\d{4}_(?:idioms|compatibility)", _text(t))
+           for t in tokens[:-4]):
         return False
     value = _rust_string(reason)
     return (_reason(value) and not _MARKER.search(value) and not _GRAFFITI.search(value)
