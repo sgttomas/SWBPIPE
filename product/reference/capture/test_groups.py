@@ -183,7 +183,11 @@ class TestCensus(unittest.TestCase):
             altered[i] = {**rows[i], key: "0"}
             with self.assertRaisesRegex(ValueError, key):
                 counts.check_packages(altered, observed)
-        for wrong in (rows[:1], rows + rows[:1]):
+        uncounted = dict(Location="validation/benchmarks/direct", CON02="carries",
+                         CON01="direct-kernel:", **dict.fromkeys(counts.COLUMNS, ""))
+        counts.check_packages([*rows, uncounted], observed)
+        for wrong in (rows[:1], rows + rows[:1], [rows[0], dict(rows[1], CON02="excluded")],
+                      [*rows, dict(uncounted, Bound="0/0")]):
             with self.assertRaises(ValueError):
                 counts.check_packages(wrong, observed)
 
@@ -203,19 +207,24 @@ class TestCensus(unittest.TestCase):
 | undeclared control | 0 | 0 |
 | before result | 0 | 1 |
 | runner refusal | — | 1 |
+| typed success undeclared | — | 1/2 |
 | typed calls | — | 3 |
 """
         inputs = {k: {} for k in counts.COLUMNS.values()}
         inputs.update(G1={"x": 2}, bound={"x": 2}, none={"y": 3})
         inputs["before result"]["z"] = 0
         inputs["runner refusal"]["v"] = 1
-        other = {"typed calls": 3}
+        other = {"typed calls": 3, "typed success undeclared": (1, 2)}
         old = counts.global_counts(doc, inputs, other)
         self.assertEqual(old["none"], (1, 1))
         self.assertEqual(old["before result"], 0)
         for wrong in (doc.replace("bound | 0/0 | 1/2", "bound | 0/0 | 1/1"),
                       doc.replace("expected only | 1/1 | 1/3", "expected only | 1/1 | 1/4"),
                       doc.replace("typed calls | — | 3", "typed calls | — | 2"),
+                      doc.replace("typed success undeclared | — | 1/2", "typed success undeclared | — | 1/3"),
+                      doc.replace("typed calls | — | 3", "typed calls | 0 | 3"),
+                      doc.replace("| G3 | 0/0 | 0/0 |\n", ""),
+                      doc.replace("expected only | 1/1", "expected only | 2/1"),
                       doc.replace("before result | 0 | 1", "before result | 0 | 0"),
                       doc.replace("| G3 | 0/0 | 0/0 |", "| G2 | 0/0 | 0/0 |")):
             with self.assertRaises(ValueError):

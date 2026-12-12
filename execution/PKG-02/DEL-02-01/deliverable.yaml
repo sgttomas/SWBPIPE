@@ -53,8 +53,9 @@ needs:
       the bound set (G1 to G3, the owner's answer C, DL-46), the group
       totals, and the requests counted and not recorded with their reasons.
       The capture sorts each carried request by those definitions (this scope's
-      REQ-003, AC-005) and sets its totals against those of section 11,
-      naming each difference (AC-002, VER-002); the list gives section 11's
+      REQ-003, AC-005). Its totals must match the Reproduction column
+      exactly. Compare them with the Original audit column and name each
+      historical difference (AC-002, VER-002). The list gives section 11's
       reasons (REQ-006).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-

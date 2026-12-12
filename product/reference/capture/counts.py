@@ -87,7 +87,7 @@ def global_counts(document, groups, other):
         if name not in actual:
             raise ValueError(f"unknown or duplicate census row: {name}")
         observed = actual.pop(name)
-        rendered = "/".join(f"{n:,}" for n in observed) if name in solved else f"{observed:,}"
+        rendered = "/".join(f"{n:,}" for n in observed) if isinstance(observed, tuple) else f"{observed:,}"
         if current != rendered:
             raise ValueError(f"section 11/{name}: {current}, observed {rendered}")
         if name in other or name == "runner refusal":
@@ -155,6 +155,7 @@ def check_summaries(document, observed):
 
 
 def compare(data, details):
+    declaring, undeclared, incomplete = [], [], []
     typed_only = set()
     typed_calls = 0
     incidental = set()
@@ -166,6 +167,14 @@ def compare(data, details):
         count = len(row["request"]["model"]["load_cases"])
         # Raw refusals before typed capture and later value refusals of a
         # typed input are different populations. CE2 occurs in both.
+        if category == "runner refusal":
+            if row["typed"] == "MECHANICS_SOLVED":
+                target = undeclared if row["origin"] == "none" else declaring
+                target.append(count)
+            elif row["typed"] == "MODEL_INCOMPLETE":
+                incomplete.append(row["id"])
+            else:
+                raise ValueError(f"unclassified typed outcome for {row['id']}")
         if category == "typed only":
             typed_only.add(row["id"])
             category = "undeclared control" if row["origin"] == "none" else "declared control"
@@ -187,6 +196,9 @@ def compare(data, details):
     check_packages(rows, observed)
     document = DECOMPOSITION.read_text()
     totals = global_counts(document, observed["all"], {
+        "typed success declaring": (len(declaring), sum(declaring)),
+        "typed success undeclared": (len(undeclared), sum(undeclared)),
+        "typed incomplete": len(incomplete),
         "incidental raw": len(incidental),
         "typed only": len(typed_only),
         "typed calls": typed_calls,
