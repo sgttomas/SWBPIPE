@@ -165,19 +165,34 @@ the resolved build units for cycles even with departures in force. Show
 the graphs at the move and at each change of D-2, D-3, D-5 and D-8. A
 planted reverse edge that closes a cycle fails even between allowed parts.
 
-| | Departure | Removed by |
-| --- | --- | --- |
-| D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 |
-| D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 |
-| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 |
-| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. |
-| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in the loads part, as it is at `a47e75ffc9`, and not into D-8's unit, which would then depend on case solving while case solving depends on it. Only the plan unit may depend on case solving. Nothing on the solve path depends on that unit, even after D-8 closes. | DEL-03-07 |
-| D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 |
-| D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) |
-| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. DEL-03-01 states which part each source file of the unit belongs to, and the call check fails on a file assigned to neither. The calls into the load records are allowed only from the paths the record names. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07), and removes the statement of which part each file belongs to |
-| D-9 | Two tests run against the order, with three records: a test of the self-weight plan (MOD-05) uses operations (MOD-09), and since the plan moves at DEL-03-01, before the operations move, DEL-03-01 detaches it at the move; and the records' validator's vocabulary test, which comes with the validator from the operation engine into the records (MOD-02), uses library import (MOD-11) and the rules (MOD-12) to show they share one vocabulary, and DEL-05-01 detaches it at the move, its library half and its rules half each with a record of its own. At `a47e75ffc9` the test is one function in three parts; DEL-05-01 splits it into two files at two paths, and its third part, the constraint vocabulary, whose records are left (DL-22), is not carried. Each half, restored, reads the validator's vocabularies through IF-02. | DEL-03-07 (the self-weight test, restored among the tests of the application core (MOD-19), which may depend on both the loads and the operations); DEL-06-03 (the vocabulary test's library half, among the libraries' tests); DEL-08-01 (its rules half, among the rules' tests) |
-| D-10 | The model checks that only warn or inform sit in case solving (MOD-07); they belong to the model audit (MOD-10). DEL-03-01 records them at the move. | DEL-05-05 |
-| D-11 | The load pushes (`certified_loads.rs`, account row X-01) sit in case solving (MOD-07); they belong to the loads (MOD-05). DEL-03-01 records them at the move. | DEL-03-12 |
+The build reads the permission in each row. `reverse` replaces the opposite
+edge, `add` permits the edge from the whole unit, `separate` permits it
+only from the additional unit and `joint` permits it only from the named
+source files inside the combined unit. A dash grants no dependency.
+The pair of ID and removing piece identifies a row. A planned row has no
+effect. The piece placing the code replaces `planned`
+with its live record, a JSON object with a nonempty `paths` array of exact
+repository-relative file names. For a separate or joint unit also give its
+root in `unit`. For a joint unit give `owners`, the path of a JSON object
+assigning every Rust source path to its part. Only the listed kernel paths
+may call the load records. On removal replace the live record with `closed`
+and take out all its remaining paths in the same change.
+
+| ID | Departure | Removed by | Permission | Record |
+| --- | --- | --- | --- | --- |
+| D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 | - | planned |
+| D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 | reverse MOD-04 > MOD-08 | planned |
+| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 | add MOD-07 > MOD-08 | planned |
+| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. | - | planned |
+| D-5 | Load generation sits inside case solving (MOD-07), and the self-weight plan (MOD-05) depends on case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in the loads part, as it is at `a47e75ffc9`, and not into D-8's unit, which would then depend on case solving while case solving depends on it. Only the plan unit may depend on case solving. Nothing on the solve path depends on that unit, even after D-8 closes. | DEL-03-07 | separate MOD-05 > MOD-07 | planned |
+| D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 | - | planned |
+| D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) | - | planned |
+| D-8 | The solver's diagnostics (MOD-03) depend on the load records (MOD-05), which depend on the kernel (MOD-03): a cycle. Two build units cannot depend on each other, so DEL-03-01 moves the two parts as one build unit, which DEL-01-03 allows as that unit and no other. DEL-03-01 states which part each source file of the unit belongs to, and the call check fails on a file assigned to neither. The calls into the load records are allowed only from the paths the record names. | DEL-03-09, which turns the solver's findings into the three outcomes and moves the translation of load findings into case solving (MOD-07), and removes the statement of which part each file belongs to | joint MOD-03 > MOD-05 | planned |
+| D-9 | The self-weight plan's test (MOD-05) uses operations (MOD-09). DEL-03-01 detaches it at the move, before the operations move. | DEL-03-07 restores it among the application core's tests (MOD-19 may depend on both loads and operations). | - | planned |
+| D-9 | The validator's vocabulary test comes from the operation engine to the records (MOD-02). At `a47e75ffc9` it is one function in three parts. DEL-05-01 splits it into two files at two paths and detaches both. The constraint vocabulary is left with its records (DL-22). This half uses library import (MOD-11) to test the shared vocabulary. | DEL-06-03 restores the library half among the libraries' tests, reading the validator's vocabularies through IF-02. | - | planned |
+| D-9 | The other detached half of the validator's vocabulary test (MOD-02) uses the rules (MOD-12) to test the same vocabulary. | DEL-08-01 restores this half among the rules' tests, reading the validator's vocabularies through IF-02. | - | planned |
+| D-10 | The model checks that only warn or inform sit in case solving (MOD-07); they belong to the model audit (MOD-10). DEL-03-01 records them at the move. | DEL-05-05 | - | planned |
+| D-11 | The load pushes (`certified_loads.rs`, account row X-01) sit in case solving (MOD-07); they belong to the loads (MOD-05). DEL-03-01 records them at the move. | DEL-03-12 | - | planned |
 
 **One implementation.** The Python twin of the MBF engine, the Python import
 check and the browser copy of the core are left, so each responsibility has

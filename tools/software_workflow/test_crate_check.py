@@ -203,7 +203,8 @@ def test_stale_root_metadata_and_existing_dependency(product, path):
 
 def test_audit_uses_the_record_and_resolved_graphs(product, monkeypatch):
     parts, outside = structure.read(ROOT)
-    monkeypatch.setattr(structure, "read", lambda root: (parts, outside))
+    record = structure.source(ROOT)
+    monkeypatch.setattr(structure, "source", lambda root, revision=None: record)
     run(product, workspace.npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund")
     native = workspace.native_graph(product)
     window = workspace.window_graph(product)
@@ -214,7 +215,9 @@ def test_audit_uses_the_record_and_resolved_graphs(product, monkeypatch):
     audit()
     for graph in (native, window):
         for path in list(graph):
-            name = next(name for name, part in parts.items() if part.path == path)
+            name = next((name for name, part in parts.items() if part.path == path), None)
+            if name is None:
+                continue  # Non-part roots and the temporary separate plan have their own coverage.
             edges = graph.pop(path)
             with pytest.raises(ValueError, match=name):
                 audit()

@@ -14,6 +14,7 @@ class Part:
     path: str
     dependencies: frozenset[str]
     planned: bool
+    engine: bool = False
 
 
 def dependencies(entry: str) -> frozenset[str]:
@@ -55,7 +56,7 @@ def parse(text: str) -> tuple[dict[str, Part], set[str]]:
             path = path.removeprefix("`product/").removesuffix("/`")
             if path in {part.path for part in parts.values()}:
                 raise ValueError(f"{name}: shared root {path}")
-            parts[name] = Part(path, requires[name] - {"MOD-20"}, status == "planned")
+            parts[name] = Part(path, requires[name] - {"MOD-20"}, status == "planned", "MOD-20" in requires[name])
         elif row.startswith("| `product/"):
             outside.add(row.split("`")[1].removeprefix("product/").rstrip("/"))
     missing = (set(requires).union(*requires.values()) - {"MOD-20"}) - parts.keys()
@@ -64,9 +65,14 @@ def parse(text: str) -> tuple[dict[str, Part], set[str]]:
     return parts, outside
 
 
-def read(root: Path) -> tuple[dict[str, Part], set[str]]:
+def source(root: Path, revision: str | None = None) -> str:
     path = root / RECORD
-    # Product jobs omit the specifications. Only this reader needs the record.
-    if path.is_file():
-        return parse(path.read_text(encoding="utf-8"))
-    return parse(subprocess.check_output(["git", "show", f"HEAD:{RECORD}"], cwd=root, encoding="utf-8"))
+    # Only this reader needs the record in the sparse product checkout.
+    if revision is None and path.is_file():
+        return path.read_text(encoding="utf-8")
+    return subprocess.check_output(["git", "show", f"{revision or 'HEAD'}:{RECORD}"],
+                                   cwd=root, encoding="utf-8")
+
+
+def read(root: Path) -> tuple[dict[str, Part], set[str]]:
+    return parse(source(root))

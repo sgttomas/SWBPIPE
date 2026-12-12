@@ -18,7 +18,7 @@ def arguments(parser: argparse.ArgumentParser):
 
 
 def plan(root: Path, args, native, window) -> selection.Plan:
-    graph = {unit: native.get(unit, set()) | window.get(unit, set()) for unit in native.keys() | window.keys()}
+    graph = workspace.combined(native, window)
     base, paths = selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
     _, locations = structure.read(root)
