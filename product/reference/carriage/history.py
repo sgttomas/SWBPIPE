@@ -74,12 +74,39 @@ def trace(root, source, base=BASE):
     target = PREFIX + source
     changes = git(root, "log", "--follow", "--name-status", "--format=",
                   "-M", f"{base}..HEAD", "--", target).decode().splitlines()
-    if f"R100\t{source}\t{target}" not in changes:
+    # --follow can continue past a deletion and a new, unrelated addition
+    # at the same path. The current file must reach the original rename.
+    current = target
+    for change in changes:
+        if current == target and change == f"R100\t{source}\t{target}":
+            current = source
+        elif change != f"M\t{current}":
+            raise ValueError(f"broken history from {source} to {target}: {change}")
+    if current != source:
         raise ValueError(f"no history from {source} to {target}")
 
 
 def transform(path, original):
     return annular.adapt(path, portions.adapt(path, bench.adapt(path, original)))
+
+
+def change_reason(path):
+    if path.endswith("/SHA256SUMS"):
+        return "refresh current digests and membership for the adapted package"
+    if path in {annular.GENERATOR, annular.README}:
+        return "retire earlier workflow, registry and limitations document bindings"
+    reasons = {
+        "benchmarks/nonlinear": "remove links to excluded policy and convergence observations",
+        "benchmarks/numerical_integrity": "exclude the NP-B certificate counterexample",
+        "benchmarks/numerical_robustness": "remove links to excluded product observations",
+        "hand_calcs/mechanics": "exclude the retired mechanics pressure-thrust arithmetic",
+        "hand_calcs/nonlinear": "remove the excluded convergence observations index",
+        "references/exact_difference_basis": "exclude G-1 containment and G-2 admission readings",
+        "references/exact_difference_basis_completed": "exclude gate and stiffness verdicts and X5",
+        "references/op1b_difference_basis": "exclude the G-1 containment controls",
+        "references/t4_i9": "remove references to excluded certificate pins",
+    }
+    return reasons["/".join(path.split("/")[1:3])]
 
 
 def verify(root=ROOT):
@@ -115,14 +142,10 @@ def verify(root=ROOT):
         after = (reference / path).read_bytes()
         if after != git(root, "cat-file", "blob", heads[PREFIX + path]):
             raise ValueError(f"uncommitted edit: {path}")
-        if path.endswith("/SHA256SUMS"):
-            reason = "active digests and membership checked by manifests.verify"
-        else:
-            if transform(path, before) != after:
-                raise ValueError(f"unexpected content change: {path}")
-            reason = "retired workflow and document bindings" if path in {annular.GENERATOR, annular.README} else "classified exclusions"
+        if not path.endswith("/SHA256SUMS") and transform(path, before) != after:
+            raise ValueError(f"unexpected content change: {path}")
         if before != after:
-            print("changed", path, reason)
+            print("changed", path, change_reason(path))
     with ThreadPoolExecutor(6) as pool:
         list(pool.map(check, kept.items()))
     return len(kept)

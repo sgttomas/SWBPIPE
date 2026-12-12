@@ -68,6 +68,13 @@ The following additional clauses and limits also apply.
   and the support overlays in `fixtures/reference_system/SPECIFICATION.md`
   lines 665–683 also refer to that standing. These labels and certified
   ledger checks have no role in judging solved values.
+- Four other earlier test files assert standing or certificate details
+  outside the carried files. See `tests/hydrostatic_test_case.rs` lines
+  1111–1116 and 1157 (passed status), `tests/rt_a3_constant_effort_references.rs`
+  line 1169 (certified route), `tests/rt_a4_combinations.rs` line 1392
+  (combination certificate) and `tests/w16_imposed_motion.rs` line 531
+  (unqualified recovery basis). Those assertions supply no accuracy
+  criterion. Keep all physical values, support-state checks and applicable refusals.
 - The strict margins in `kd5_gap`, `friction_lift_off_normal`,
   `rt_a3_friction_pressure` and `shared_dof_supports` describe reference
   readings. No product confirmation is required. The classification already

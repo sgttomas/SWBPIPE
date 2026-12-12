@@ -154,7 +154,7 @@ def main(package):
         cantilever(row["model"], row["nodes"], row["R"], row["y_reference"], row["u_int"])
 
     # Round 01 refers back to the round 00 CSKEW and K1 displacements.
-    # Compare the new physical records and P4's criterion separately.
+    # The calling check compares P4 separately from these physical records.
     for part, key, fields in (
         ("i1_curved122", "curved_true_positive_candidates", ("id", "u_int", "u_int_binary64")),
         ("i4_k1", "k1f", ("id", "u_int")),
@@ -165,8 +165,6 @@ def main(package):
         for row, frozen in zip(generated, repair[key], strict=True):
             for field in fields:
                 require(row[field], frozen[field], key + "." + field)
-    p4 = json.loads(Path("parts/i6_p4.json").read_bytes())
-    require(p4["p4_diag_scaled"], repair["p4_diag_scaled"], "P4")
 
     # 80 decimal digits reproduce even the roundoff on zero CSKEW rotations.
     getcontext().prec = 80

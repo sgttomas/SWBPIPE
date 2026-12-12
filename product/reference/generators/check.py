@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import json
+from itertools import zip_longest
 from pathlib import Path
 import shutil
 import subprocess
@@ -146,13 +147,69 @@ def joint(root, package, work):
     compare(package / second.name, second.read_bytes())
 
 
+def compare_arc(file, data):
+    expected = file.read_bytes()
+    if data == expected:
+        return
+    # The angle precedes the inputs in the file. Report a changed chord
+    # first even when it has also changed the angle and the quadrature.
+    before = expected.splitlines(keepends=True)
+    after = data.splitlines(keepends=True)
+    case = "header"
+    for index, (old, new) in enumerate(zip_longest(before, after, fillvalue=b"")):
+        if old.startswith(b"case "):
+            case = old.decode(errors="replace").strip()
+        if old == new:
+            continue
+        if old.startswith(b"phi ") and index + 1 < min(len(before), len(after)):
+            if before[index + 1] != after[index + 1]:
+                old, new = before[index + 1], after[index + 1]
+        if old.startswith(b"args ") and new.startswith(b"args "):
+            for i, (a, b) in enumerate(zip_longest(old.split()[1:], new.split()[1:])):
+                if a != b:
+                    raise ValueError(f"{file.name} {case} args[{i}] differs: frozen {a!r}, generated {b!r}")
+        raise ValueError(f"{file.name} {case} differs: frozen {old!r}, generated {new!r}")
+    raise ValueError(f"{file.name} differs from generator output")
+
+
+def compare_fields(expected, actual, path):
+    if expected == actual:
+        return
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        if expected.keys() != actual.keys():
+            raise ValueError(f"{path} fields differ: {sorted(expected.keys() ^ actual.keys())}")
+        for key in expected:
+            compare_fields(expected[key], actual[key], f"{path}.{key}")
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            raise ValueError(f"{path} lengths differ: frozen {len(expected)}, generated {len(actual)}")
+        for i, (old, new) in enumerate(zip(expected, actual)):
+            label = old.get("id", old.get("angle_label", i)) if isinstance(old, dict) else i
+            compare_fields(old, new, f"{path}[{label}]")
+    raise ValueError(f"{path} differs: frozen {expected!r}, generated {actual!r}")
+
+
 def arc_loads(root, package, work):
     # The classification carries the load vector and excludes the certificate pins.
     data = run(root, package, "t4_i17_arc_refs.py", "_run_records/rv129_ref.py")
-    compare(package / "arc_load_references.txt", data)
+    compare_arc(package / "arc_load_references.txt", data)
+
+
+def check_kd5_archive(package):
+    # The original V1 and D1 modules are unavailable. Check consistency
+    # between the two archived reports, separately from regenerating the
+    # physical displacements and from the history check on both files.
+    folder = package / "kd5_models"
+    report = json.loads((folder / "kd5_models_comparison.json").read_bytes())
+    rows = [("compare", row) for row in report["u_int_vs_t4_i6_frozen"]]
+    rows.extend(report["frame_emulation"].items())
+    data = "".join(f"{label} {json.dumps(row)}\n" for label, row in rows)
+    if data.encode() != (folder / "kd5_models.stdout.txt").read_bytes():
+        raise ValueError("KD5 comparison archives disagree")
 
 
 def curved(root, package, work):
+    check_kd5_archive(package)
     for directory in (package, package / "round_01"):
         for line in (directory / "SHA256SUMS").read_text().splitlines():
             digest, path = line.split()
@@ -164,8 +221,7 @@ def curved(root, package, work):
     run(root, package, "_run_records/freeze_u1.py", output)
     expected = json.loads((package / "u1_reference_cases.json").read_bytes())
     actual = json.loads(output.read_bytes())
-    if actual["cases"] != expected["cases"]:
-        raise ValueError("u1_reference_cases.json cases differ")
+    compare_fields(expected["cases"], actual["cases"], "u1_reference_cases.json cases")
 
     # Each repair script writes its part beside itself. Recreate the archived
     # relative path to round 00, as documented in the package README.
@@ -178,6 +234,9 @@ def curved(root, package, work):
     for script in ("i1_curved122", "i4_k1", "i5_o4", "i6_p4", "i8_acceptance"):
         args = [package / "u1_reference_cases.json"] if script in ("i4_k1", "i6_p4") else []
         run(work, records, script + ".py", *args)
+    repair = json.loads((package / "round_01/u1_reference_cases_r01.json").read_bytes())
+    p4 = json.loads((records / "parts/i6_p4.json").read_bytes())
+    compare_fields(repair["p4_diag_scaled"], p4["p4_diag_scaled"], "P4")
     run(work, records, Path(__file__).with_name("_curved.py"), package)
 
 

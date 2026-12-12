@@ -7,6 +7,7 @@
         "product/reference/check.py"
       ],
       "inputs": [
+        "product/reference/__init__.py",
         "product/reference/baseline/**",
         "product/reference/archive.py",
         "product/reference/raw/**",
@@ -30,6 +31,8 @@
         "product.reference.capture.counts"
       ],
       "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/capture/__init__.py",
         "product/reference/archive.py",
         "product/reference/capture/counts.py",
         "product/reference/baseline/**",
@@ -68,6 +71,7 @@
         "product/reference/__init__.py",
         "product/reference/archive.py",
         "product/reference/baseline/**",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/tests.py",
         "product/reference/fixtures/reference_system/**",
         "product/reference/models/generated/**",
@@ -83,6 +87,8 @@
         "product.reference.generators"
       ],
       "inputs": [
+        ".github/workflows/governance-harness.yml",
+        ".github/workflows/nightly-full-ci.yml",
         "execution/_Decomposition/ReferenceClassification.csv",
         "product/reference/__init__.py",
         "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
@@ -104,8 +110,11 @@
         "generators.test_generators"
       ],
       "inputs": [
+        ".github/workflows/governance-harness.yml",
+        ".github/workflows/nightly-full-ci.yml",
         "execution/_Decomposition/ReferenceClassification.csv",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/tests.py",
         "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
         "product/reference/fixtures/reference_system/**",
@@ -134,11 +143,14 @@
         "product/Cargo.*",
         "product/app/Cargo.toml",
         "product/app/package.json",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
         "product/crates/*/Cargo.toml",
         "product/reference/__init__.py",
         "product/reference/carriage/**",
         "product/reference/core/**",
         "product/reference/fixtures/**",
+        "product/reference/generators/**",
         "product/reference/tools/**",
         "product/reference/validation/**",
         "product/window/*/package.json"
@@ -157,6 +169,7 @@
       "inputs": [
         "execution/_Decomposition/ReferenceClassification.csv",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/tests.py",
         "product/reference/direct/**",
         "product/reference/validation/benchmarks/**",
@@ -193,6 +206,7 @@
       "inputs": [
         "execution/_Decomposition/ReferenceClassification.csv",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/tests.py",
         "product/reference/comparison/**",
         "product/reference/criteria/**",
@@ -233,6 +247,7 @@
         "product/reference/__init__.py",
         "product/reference/archive.py",
         "product/reference/baseline/**",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/tests.py",
         "product/reference/frozen/**",
         "product/reference/raw/**",
@@ -253,6 +268,7 @@
       "inputs": [
         ".github/workflows/governance-harness.yml",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/annular.py",
         "product/reference/carriage/bench.py",
         "product/reference/carriage/catalogue.py",
@@ -281,6 +297,7 @@
       "inputs": [
         ".github/workflows/governance-harness.yml",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/witness.py",
         "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
         "product/reference/validation/hand_calcs/stress/generated/**",
@@ -301,6 +318,7 @@
       "inputs": [
         ".github/workflows/governance-harness.yml",
         "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
         "product/reference/carriage/witness.py",
         "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
         "product/reference/validation/hand_calcs/stress/generated/**",

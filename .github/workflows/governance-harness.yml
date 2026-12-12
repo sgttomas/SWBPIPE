@@ -105,7 +105,8 @@ jobs:
   readers:
     name: External readers, generators and check regressions
     needs: changes
-    runs-on: ubuntu-latest
+    # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       # Explicit readers can need a document even if no product test applies.
@@ -114,6 +115,12 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
+      - name: Check reference generation platform
+        shell: bash
+        run: |
+          echo "Runner $RUNNER_OS $RUNNER_ARCH"
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'

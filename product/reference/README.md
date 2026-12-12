@@ -143,9 +143,21 @@ The independent packages, fixtures and benchmarks retain the relative
 paths of their inputs below this directory. Their source is the same
 pinned revision as the historical capture. Embedded model identifiers,
 historical notes and test metadata remain evidence about that source.
+Resolve historical links outside the carried tree from each file's former
+location at `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. For example,
+remove the `product/reference/` prefix before following a relative link
+to the earlier solver or its execution records.
 The test-only private visibility of the invented hanger catalogue stays
 in effect. See `carriage/catalogue.py` for the source of that particular
 fixture.
+
+For exact local regeneration use CPython 3.13 on macOS on Apple silicon.
+Both hosted reader jobs use `macos-26` ARM64. The system math library
+affects the chord selected by T4-I9's seeded near-π search and the labelled
+binary64 emulations in T4-I6. A different library can change their last
+bits or select a different chord. The checks retain the original inputs,
+calculations and exact comparisons. This environment is specific to
+reproducing historical references. It places no constraint on product use.
 
 - `python3 -B -m product.reference.generators` reproduces the 59 carried
   packages and the reference-system source. The annular generator uses the
@@ -154,6 +166,14 @@ fixture.
   the additional matrix and displacement rows in both revisions. Ten
   supplementary RV131 cross-check ratios (seven curved-element and three
   skew comparisons) have no available generator. They remain archived.
+  The two reports in `t4_i6/kd5_models/`, `kd5_models.stdout.txt` and
+  `kd5_models_comparison.json`, record an additional comparison with the
+  frozen displacements and historical frame emulations. Its V1 and D1
+  dependencies (`probe_d5_check.py` and `curved_ef.py`) are absent. The
+  checks verify both reports against Git and each other. They do not
+  regenerate that comparison. The physical displacements are independently
+  calculated with `curved_ref.py`. The archived emulations, K2 and M31B0
+  diagnostics add no product guard or accuracy requirement.
 - `python3 -B -m product.reference.frozen.verify` checks unmarked snubber
   cases, the large-factor constant-effort combination and the J7 source
   mapping. See [uses of the frozen sources](frozen/README.md).
