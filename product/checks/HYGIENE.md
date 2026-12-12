@@ -46,6 +46,25 @@ move count, paths and changed-line counts even for a move with no edits.
 Removing a reason from a multiline Rust suppression changes the directive.
 The review policy still examines the raw change.
 
+## Rust documentation tests
+
+The command recognizes executable examples in public `///` documentation
+when Rust 1.97.1 lists the exact file, item and opening line. It reads the
+committed crate in isolation and invokes the installed `rustdoc` only to
+list tests. It does not run Cargo, build scripts or the examples. Cargo
+tests still establish whether a positive example works and whether a
+`compile_fail` example fails for the intended reason.
+
+The check accepts closed triple-backtick blocks with no label, `rust`,
+`compile_fail` or `rust,compile_fail`. It requires a reachable, unconditional
+public item in a doctestable, dependency-free workspace library. This
+includes public methods on a public type declared in the same module.
+Changing the manifest or module wiring rechecks prior examples. Hidden,
+ignored, non-running, malformed and unproven examples retain the
+commented-code check. Markers, workflow narration, comments, test skips
+and suppressions are checked independently. The review report collects
+these directives without invoking rustdoc.
+
 ## Diagnostics
 
 | Rule | What to check |
