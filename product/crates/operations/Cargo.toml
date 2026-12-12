@@ -1,0 +1,11 @@
+[package]
+name = "swbpipe-operations"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-units = { path = "../units" }
+swbpipe-model-records = { path = "../model-records" }
+swbpipe-solver-kernel = { path = "../solver-kernel" }
+swbpipe-case-solving = { path = "../case-solving" }

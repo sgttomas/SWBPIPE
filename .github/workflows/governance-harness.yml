@@ -1,9 +1,5 @@
 name: governance-harness
-# `harness`, the one required result on a pull request (DEL-10-04 REQ-012, REQ-013, REQ-019; docs/CI_STRATEGY.md).
-# It runs the safety scans on every change and, on the product route, builds and type-checks the desktop and
-# compile-checks the Rust. It runs no product test suite: the full suite runs on main (nightly-full-ci.yml). It also
-# runs on every push to main; main-watch.yml reports a run of main that does not pass through a `nightly` issue. While
-# such an issue is open, a pull request fails here unless it carries `repairs-main` (tools/ci/main_first.py).
+# `harness` is the required result. A failing run of main is reported by main-watch.yml.
 on:
   pull_request:
   # The merge queue's temporary merge commit is verified exactly as a pull request with that base and head.
@@ -47,8 +43,8 @@ jobs:
         run: python3 tools/software_workflow/documentation_ci.py plan --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --output documentation-ci-plan.json
       - name: Install document check dependencies
         if: steps.classify.outputs.mode == 'documentation'
-        run: python3 -m pip install pyyaml==6.0.3 pytest jsonschema==4.26.0
-      - name: Parsers, boundary guard and the checks the changed documents feed
+        run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+      - name: Verify the route and parse changed specifications
         if: steps.classify.outputs.mode == 'documentation'
         run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
       - name: Safety scans
@@ -84,50 +80,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: python3 tools/ci/repository_checks.py --route product --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
 
-  desktop-build:
-    name: Desktop type-check and build
+  workspace:
+    name: Product workspace
     needs: changes
     if: needs.changes.outputs.mode == 'product'
-    # The WebAssembly output cache is keyed by runner image (tools/software_workflow/wasm_cache.py).
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.HEAD_SHA }}
-          filter: blob:none
-          # Without execution/ and the document-route Markdown (documentation_ci.BUILD_SPARSE_CHECKOUT), so a build
-          # that reads either fails here.
-          sparse-checkout: |
-            /*
-            !/execution/
-            !/docs/**/*.md
-            !/*.md
-            /docs/THIRD_PARTY_NOTICES.md
-          sparse-checkout-cone-mode: false
-      # Node, the pinned Rust toolchain, the locked npm and Cargo dependencies and the WebAssembly engines; no browser.
-      - uses: ./.github/actions/setup-piping-e2e
-        with:
-          build-only: 'true'
-      - name: Type-check and build the desktop (tsc -b, vite build)
-        run: npm run build:desktop
-
-  desktop-rust:
-    name: Desktop host compile check
-    needs: changes
-    if: needs.changes.outputs.mode == 'product'
-    # macOS Apple Silicon is the product platform.
     runs-on: macos-26
     timeout-minutes: 45
-    env:
-      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
-          filter: blob:none
-          # Without execution/ and the document-route Markdown (documentation_ci.BUILD_SPARSE_CHECKOUT), so a build
-          # that reads either fails here.
+          # Keep build inputs separate from document-only changes (documentation_ci.BUILD_SPARSE_CHECKOUT).
           sparse-checkout: |
             /*
             !/execution/
@@ -135,66 +98,11 @@ jobs:
             !/*.md
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
-      - uses: dtolnay/rust-toolchain@1.97.1
-      # The main-scoped dependency cache shared-build-cache.yml writes (docs/CI_STRATEGY.md, "Build caches").
-      - name: Restore main-scoped desktop Rust build dependencies
-        uses: ./.github/actions/restore-build-cache
-        with:
-          suite: piping-desktop-rust
-      - name: Compile-check the desktop host and its tests
-        run: cargo check --locked --tests --manifest-path apps/desktop/src-tauri/Cargo.toml
-
-  crate-check:
-    name: Every crate compile check
-    needs: changes
-    if: needs.changes.outputs.mode == 'product'
-    # The macOS release baseline, the image of the desktop host job: macOS-only code is compiled too.
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      CARGO_INCREMENTAL: '0'
-      CARGO_TARGET_DIR: ${{ github.workspace }}/crate-check-target
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.HEAD_SHA }}
-          filter: blob:none
-          # Without execution/ and the document-route Markdown (documentation_ci.BUILD_SPARSE_CHECKOUT), so a build
-          # that reads either fails here.
-          sparse-checkout: |
-            /*
-            !/execution/
-            !/docs/**/*.md
-            !/*.md
-            /docs/THIRD_PARTY_NOTICES.md
-          sparse-checkout-cone-mode: false
-      - uses: dtolnay/rust-toolchain@1.97.1
-      - name: Restore the crate-check build dependencies
-        id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            crate-check-target
-          key: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-
-      - name: Compile-check every crate
-        run: python3 tools/ci/crate_check.py --run
-      # Main is the cache scope every pull request reads; a pull request saves nothing.
-      - name: Save the crate-check build dependencies from main
-        if: success() && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            crate-check-target
-          key: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+      - uses: ./.github/actions/check-workspace
 
   harness:
     name: harness
-    needs: [changes, safety, desktop-build, desktop-rust, crate-check]
+    needs: [changes, safety, workspace]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

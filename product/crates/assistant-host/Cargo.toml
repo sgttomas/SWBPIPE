@@ -1,0 +1,8 @@
+[package]
+name = "swbpipe-assistant-host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-assistant-tools = { path = "../assistant-tools" }

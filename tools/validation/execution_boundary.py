@@ -56,6 +56,7 @@ GITATTRIBUTES_ALLOWED = re.compile(r"^-?(whitespace(=[\w,-]+)?|text(=auto)?|eol=
 # documentation route or in the repository checks, which carry execution/.
 SPEC_READERS = (
     "tools/deliverables/",
+    "product/checks/structure.py",  # section 13 in the sparse workspace check
     "tools/validation/execution_boundary.py",
     "tools/validation/test_execution_boundary.py",
     "tools/release/check_release_readiness.py",

@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
-"""The route of a change and the document route's checks (DEL-10-04 REQ-012, REQ-013).
+"""Route a complete candidate diff and check the documentation route (DEL-01-01).
 
-The route is decided from paths alone. A change confined to declarative specifications under
-`execution/`, to document-route Markdown (Markdown under `docs/` or at the repository root), or to
-both, takes the document route, whether it edits, adds, renames or removes such files. Every other
-change takes the product route, including Markdown anywhere else, which is over-inclusive on purpose.
-
-Neither kind is a build input, by construction rather than by inference: every job of `harness`
-that builds or compiles checks out the tree without `execution/` and without document-route
-Markdown (`BUILD_SPARSE_CHECKOUT`, which the workflow's build jobs carry verbatim). A build that
-came to read such a file fails in the pull request that adds the reader, which changes code and so
-takes the product route.
+Declarative specifications and Markdown under docs/ or at the root take the document route,
+except for the product structure and third-party notices. Everything else, including an
+unavailable diff, takes the product route. Build jobs omit document-route files from their
+checkout. The workspace check reads the structure from Git at the candidate commit.
 """
 from __future__ import annotations
 
@@ -23,32 +17,23 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 
-from hosted_ci import CANDIDATE_EVENTS, RAW_DIFF_HEADER, git, text_at
+from hosted_ci import CANDIDATE_EVENTS, changes, git, text_at
 
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY = "tools/validation/execution_boundary.py"
-# Declarative specifications: never a product input (the boundary guard and product checkouts).
+# The workspace check uses the structure to identify the parts it must build.
+PRODUCT_STRUCTURE = "execution/PRODUCT_STRUCTURE.md"
 DECLARATIVE_ROOT = "execution/"
 DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha256", ".patch")
 # Document-route Markdown, and the checkout of every build job that leaves it and `execution/` out
-# (non-cone sparse-checkout patterns, in gitignore syntax). tests/test_hosted_ci_workflows.py holds the
+# (non-cone sparse-checkout patterns, in gitignore syntax). test_hosted_ci_workflows.py holds the
 # workflow's build jobs to these patterns, and test_documentation_ci.py holds the patterns to the rule.
 DOCUMENT_ROOT = "docs/"
 # Named exceptions: Markdown under docs/ that a build reads. It takes the product route, and the build
-# checkout keeps it. The desktop Tauri configuration ships docs/THIRD_PARTY_NOTICES.md as a bundle resource.
+# checkout keeps it for packaging.
 BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
 BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md",
                          *(f"/{path}" for path in BUILD_INPUT_DOCUMENTS))
-# Content checks are selected at their actual document-reading boundary. They
-# need no Rust session authorities; pytest runs without the product conftest.
-# Keys are exact paths or, ending in "/", directory prefixes.
-DOCUMENT_TESTS = {
-    "docs/security/threat_model.md": ["-m", "pytest", "--noconftest", "-q", "tests/test_security_threat_model.py"],
-    "docs/security/redaction_export_controls.md": ["-m", "pytest", "--noconftest", "-q", "tests/security/test_redaction_export_controls.py::test_changed_files_do_not_embed_disallowed_example_content"],
-    "docs/security/secret_private_library_handling.md": ["-m", "pytest", "--noconftest", "-q", "tests/security/test_secret_private_library_handling.py::test_changed_files_do_not_embed_disallowed_example_content"],
-    "docs/architecture/plugin_boundary.md": ["tests/test_api_boundary_contract.py"],
-    "docs/local_analysis/local_fea_handoff_guidance.md": ["tests/test_local_fea_handoff_contract.py"],
-}
 
 
 def declarative(path: str) -> bool:
@@ -66,24 +51,6 @@ def document_markdown(path: str) -> bool:
             and path not in BUILD_INPUT_DOCUMENTS)
 
 
-def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str, str]]:
-    """{path: (old mode, new mode, status)} for the complete diff; any malformed record raises."""
-    raw = git(root, "diff", "--raw", "--no-renames", "--no-abbrev", "-z", merge_base, head, "--")
-    if raw and not raw.endswith("\0"):
-        raise ValueError("Unterminated raw diff")
-    fields = raw[:-1].split("\0") if raw else []
-    if len(fields) % 2 or any(not field for field in fields):
-        raise ValueError("Malformed raw diff")
-    found = {}
-    for header, path in zip(fields[0::2], fields[1::2]):
-        match = RAW_DIFF_HEADER.fullmatch(header)
-        if match is None or path in found:
-            raise ValueError("Malformed raw diff entry")
-        old_mode, new_mode, _, _, status = match.groups()
-        found[path] = (old_mode, new_mode, status)
-    return found
-
-
 def document_change(root: Path, base: str, head: str, path: str, entry: tuple[str, str, str]) -> str | None:
     """Why a changed path is not a document change, or None. A rename is a deletion and an addition
     (`--no-renames`), so both paths are checked. Each side that exists must be a regular,
@@ -93,6 +60,8 @@ def document_change(root: Path, base: str, head: str, path: str, entry: tuple[st
         return "unsafe path"
     if any(mode not in {"000000", "100644"} for mode in (old_mode, new_mode)) or status not in "ADM":
         return "not a regular non-executable file before and after"
+    if path == PRODUCT_STRUCTURE:
+        return "workspace check input"
     if declarative(path):
         if not PurePosixPath(path).name.endswith(DECLARATIVE_SUFFIXES):
             return "not a declarative specification file kind"
@@ -167,50 +136,42 @@ def boundary_check(root: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / BOUNDARY), "--root", str(root)], cwd=root, check=True)
 
 
-def document_checks(root: Path, paths: list[str], *, consumers: bool, guard: bool) -> None:
-    """Parse the changed specifications, run the boundary guard when `guard`, then the content checks the
-    changed documents feed when `consumers`. The safety scans (tools/ci/repository_checks.py, both routes)
-    call this with the guard on, whatever the diff holds; `verify` leaves it to them."""
+def document_checks(root: Path, paths: list[str], *, guard: bool) -> None:
+    """Both routes run the guard through the safety scans, even with no changed specifications."""
     problems = structure_problems(root, paths)
     if problems:
         raise ValueError("Invalid declarative specification:\n" + "\n".join(problems))
-    env = {**os.environ, "PYTHONPATH": str(root)}
     if guard:
         boundary_check(root)
-    if consumers:
-        commands = []
-        for key, command in DOCUMENT_TESTS.items():
-            if any(path == key or (key.endswith("/") and path.startswith(key)) for path in paths):
-                commands.append(command)
-        for command in commands:
-            subprocess.run([sys.executable, *command], cwd=root, check=True, env=env)
 
 
-# The jobs of `harness` on the product route (.github/workflows/governance-harness.yml). Each must
-# succeed there, and each must be skipped on the document route.
-PRODUCT_JOBS = ("safety", "desktop-build", "desktop-rust", "crate-check")
+# Only these jobs are conditional. Every additional dependency must pass on both routes.
+PRODUCT_JOBS = ("safety", "workspace")
 
 
 def require_results(results: dict) -> bool:
-    """`harness`: every job of the route ran and passed. A failed, cancelled, skipped-when-selected or
-    missing job, or an unreadable route, never supplies a green result."""
-    if not isinstance(results, dict):
+    """Require the route and every result in GitHub's complete needs object."""
+    if not isinstance(results, dict) or not all(name in results for name in PRODUCT_JOBS):
         return False
-    classification = results.get("changes", {})
-    if not isinstance(classification, dict) or classification.get("result") != "success":
+    changes_job = results.get("changes")
+    if not isinstance(changes_job, dict):
         return False
-    mode = (classification.get("outputs") or {}).get("mode")
-    expected = {"documentation": "skipped", "product": "success"}.get(mode)
-    return expected is not None and all(
-        isinstance(results.get(name), dict) and results[name].get("result") == expected for name in PRODUCT_JOBS)
+    outputs = changes_job.get("outputs")
+    if not isinstance(outputs, dict) or outputs.get("mode") not in ("documentation", "product"):
+        return False
+    for name, job in results.items():
+        skip = outputs["mode"] == "documentation" and name in PRODUCT_JOBS
+        if not isinstance(job, dict) or job.get("result") != ("skipped" if skip else "success"):
+            return False
+    return True
 
 
 def verify(root: Path, selected: dict) -> None:
-    """Revalidate the exact candidate, then run only its documentation consumers."""
+    """Revalidate the exact candidate and parse changed specifications."""
     expected = plan(root, "pull_request", selected.get("base", ""), "HEAD")
     if expected != selected or selected["mode"] != "documentation":
         raise ValueError("Documentation plan differs from the checked-out complete diff")
-    document_checks(root, selected["paths"], consumers=True, guard=False)
+    document_checks(root, selected["paths"], guard=False)
 
 
 def main() -> int:
@@ -228,7 +189,12 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
-        if not require_results(json.loads(os.environ["RESULTS"])):
+        try:
+            results = json.loads(os.environ["RESULTS"], object_pairs_hook=_unique)
+        except (KeyError, ValueError):
+            print("Missing or malformed job results.", file=sys.stderr)
+            return 1
+        if not require_results(results):
             print("Selected verification did not succeed.", file=sys.stderr)
             return 1
         return 0
@@ -237,7 +203,7 @@ def main() -> int:
         return 0
     if args.command == "documents":
         previous = git(ROOT, "merge-base", args.base, "HEAD").strip()
-        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), consumers=False, guard=True)
+        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), guard=True)
         return 0
     if git(ROOT, "rev-parse", "HEAD").strip() != git(ROOT, "rev-parse", args.head).strip():
         raise ValueError("Classification must use the checked-out candidate")

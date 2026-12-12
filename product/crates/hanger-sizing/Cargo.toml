@@ -1,0 +1,13 @@
+[package]
+name = "swbpipe-hanger-sizing"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-units = { path = "../units" }
+swbpipe-model-records = { path = "../model-records" }
+swbpipe-results = { path = "../results" }
+swbpipe-case-solving = { path = "../case-solving" }
+swbpipe-operations = { path = "../operations" }
+swbpipe-libraries = { path = "../libraries" }

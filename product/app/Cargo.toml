@@ -1,0 +1,23 @@
+[package]
+name = "swbpipe-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-units = { path = "../crates/units" }
+swbpipe-model-records = { path = "../crates/model-records" }
+swbpipe-results = { path = "../crates/results" }
+swbpipe-loads = { path = "../crates/loads" }
+swbpipe-case-solving = { path = "../crates/case-solving" }
+swbpipe-combinations = { path = "../crates/combinations" }
+swbpipe-operations = { path = "../crates/operations" }
+swbpipe-model-audit = { path = "../crates/model-audit" }
+swbpipe-libraries = { path = "../crates/libraries" }
+swbpipe-rules = { path = "../crates/rules" }
+swbpipe-hanger-sizing = { path = "../crates/hanger-sizing" }
+swbpipe-project-store = { path = "../crates/project-store" }
+swbpipe-caepipe-exchange = { path = "../crates/caepipe-exchange" }
+swbpipe-pcf-import = { path = "../crates/pcf-import" }
+swbpipe-report = { path = "../crates/report" }
+swbpipe-solve-process = { path = "../crates/solve-process" }

@@ -1,11 +1,6 @@
 name: main-watch
-# The watch on main (DEL-10-04 REQ-019, AC-017; docs/CI_STRATEGY.md, "Reporting a run of main that did not pass").
-# It reconciles: each run lists the completed runs of `harness` (governance-harness.yml) and of the full run
-# (nightly-full-ci.yml) on main over a bounded window, and reports every attempt that did not succeed and that no
-# `nightly` issue records yet (tools/software_workflow/nightly_report.py reconcile). Reporting is idempotent, so it
-# does not matter which run of this workflow does it, or whether GitHub delivered the event of the run reported.
-# A `workflow_run` or scheduled workflow runs the file and code of the default branch, so no reported run's code
-# holds `issues: write`. It cannot run from a pull request: it takes effect once it is on main.
+# Reconcile failures of both checks on main and of this watch's own completed attempts.
+# Only the default branch can run this reporter with write access to issues.
 on:
   workflow_run:
     workflows: [governance-harness, nightly-full-ci]

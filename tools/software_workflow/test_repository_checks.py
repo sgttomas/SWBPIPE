@@ -1,6 +1,5 @@
 """The safety scans of `harness` (tools/ci/repository_checks.py): their order per route, their base and their
-failure, the pin of the accepted product definition, and the repository regressions the nightly runs (DEL-10-04
-REQ-012, REQ-013)."""
+failure, the pin of the accepted product definition, and the repository regressions the nightly runs (DEL-01-01)."""
 import hashlib
 import importlib.util
 import json
@@ -92,7 +91,7 @@ def test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files(re
 
 
 def test_every_safety_scan_of_the_scope_is_in_the_product_list():
-    """REQ-012's safety scans: credentials, private terms and host names, conflict markers, leaked run records, the
+    """REQ-008's safety scans: credentials, private terms and host names, conflict markers, leaked run records, the
     execution/ boundary guard and the deliverables check, with Python syntax on the product route."""
     text = ' '.join(' '.join(map(str, command)) for _, build in checks.steps(ROOT, 'product', 'pull_request', 'HEAD^1')
                     for command, _ in build() if not callable(command))
@@ -204,8 +203,18 @@ def test_the_list_validates_and_never_refreshes(repo):
 def test_the_regressions_are_one_pytest_run_of_every_target(repo):
     recorder = Recorder(repo)
     assert checks.regressions(repo, PY, recorder) == 0
-    assert commands(recorder) == [([PY, '-m', 'pytest', '-q', '-n', 'auto', *checks.REGRESSION_TARGETS,
-                                    *checks.SELECTOR_TESTS], None)]
+    [(argv, output)] = commands(recorder)
+    assert output is None and argv[:4] == [PY, '-m', 'pytest', '-q']
+    targets = set(argv[4:])
+    assert targets == {
+        'tools/deliverables/test_cli.py', 'tools/validation/test_execution_boundary.py',
+        *(f'tools/software_workflow/test_{name}.py' for name in (
+            'crate_check', 'documentation_ci', 'hosted_ci', 'hosted_ci_workflows',
+            'main_first', 'nightly_report', 'repository_checks', 'software_workflow')),
+    }
+    assert all((ROOT / item).is_file() for item in targets)
+    # A failing retained regression must fail the job.
+    assert checks.regressions(repo, PY, Recorder(repo, fail='tools/validation/test_execution_boundary.py')) == 1
 
 
 def test_the_head_must_be_the_checked_out_commit(monkeypatch):
@@ -225,13 +234,19 @@ def test_the_registry_names_the_documented_commands():
                                 'pull_request', '--base', 'origin/main', '--head', 'HEAD']}
     assert profile['checks']['repository-regressions'] == {
         'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--regressions']}
-    assert 'repository-checks' in profile['always_checks']
+    assert profile['checks']['workspace'] == {
+        'cwd': '.', 'command': ['python3', 'tools/ci/crate_check.py', '--run']}
+    assert set(profile['checks']) == {'repository-checks', 'repository-regressions', 'workspace'}
     assert select_checks(profile, [])['checks'] == ['repository-checks']
-    for paths in (['docs/CI_STRATEGY.md'], ['README.md'], ['AGENTS.md'], ['core/units/adapter.py'], ['.gitignore']):
-        assert 'repository-checks' in select_checks(profile, paths)['checks'], paths
-    for paths in (['tools/ci/repository_checks.py'], ['.github/workflows/governance-harness.yml'],
-                  ['tools/software_workflow/hosted_ci.py'], ['tests/test_ci_python.py']):
-        assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, paths)['checks']), paths
+    for path in ('docs/note.md', 'README.md', 'AGENTS.md', '.gitignore'):
+        assert 'repository-checks' in select_checks(profile, [path])['checks']
+    for path in ('tools/ci/repository_checks.py', '.github/workflows/governance-harness.yml',
+                 'tools/software_workflow/hosted_ci.py', 'tools/deliverables/test_cli.py',
+                 'tools/validation/test_execution_boundary.py', 'software-workflow.json'):
+        assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, [path])['checks'])
+    for path in ('product/crates/units/Cargo.toml', 'product/window/new/index.ts', 'product/app/src/lib.rs',
+                 'docs/THIRD_PARTY_NOTICES.md', 'tools/ci/crate_check.py', 'product/checks/workspace.py'):
+        assert {'repository-checks', 'workspace'} <= set(select_checks(profile, [path])['checks'])
 
 
 def test_a_local_run_leaves_its_output_file_ignored():

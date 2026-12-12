@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+# The second glob finds app now and runner when it lands. Cargo requires
+# each glob to match. Detached benchmark inputs stay outside the workspace.
+members = ["crates/*", "[ar]*"]
+exclude = ["reference"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
