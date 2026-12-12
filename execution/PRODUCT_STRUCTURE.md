@@ -138,6 +138,13 @@ Outside the product, and belonging to no part:
 | `product/docs/user-guide/` | The user guide (DEL-12-02). |
 | `product/docs/theory/` | The notes on the theory (DEL-12-03). |
 
+For tracked locations outside these tables, DEL-01-10 supplies the explicit
+inventory in `product/checks/outside.json`. It covers the workspace files,
+earlier code and evidence, CI, tools, governance and other non-product
+locations. The most specific outside location applies. No outside entry
+may cover a product part. Use the live departures below when assigning
+sources. Each tracked path must have exactly one owner.
+
 MOD-08 holds two decisions, how combined values are formed (REQ-018) and what
 SWBPIPE proposes (REQ-015). They are kept together because what is proposed is
 load cases and combinations, formed from the conditions and loads entered by
@@ -284,6 +291,10 @@ code land in none.
 | DEL-01-04 | none (test runner) |
 | DEL-01-05 | none (checks) |
 | DEL-01-06 | none (removes the earlier version's code, which is outside the new structure) |
+| DEL-01-07 | none (hosted checks and trials) |
+| DEL-01-08 | none (source checks) |
+| DEL-01-09 | none (tests of changed product code) |
+| DEL-01-10 | none (change, ownership and review checks) |
 | DEL-02-01 | none (reference data, the translator, and the list of misses the owner has let stand) |
 | DEL-02-02 | none (reference data) |
 | DEL-02-03 | none (reference data) |
@@ -557,6 +568,19 @@ DEL-03-09 (cases once withheld when another failed) and DEL-03-12 (a point
 load inside a span, once refused, with its expected values from DEL-02-04). DEL-03-03 releases nothing: a support held
 in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
+
+**Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
+change and the comparison for moved source. DEL-01-08 uses them for
+source hygiene and installs the pinned parsers. DEL-01-09 can then run
+alongside the rest of DEL-01-10, which reads hygiene findings for the
+review report. DEL-01-07 integrates these checks and exercises them
+together. Complete all four before dependent implementation.
+
+Use the complete change for safety, ownership, review and test selection.
+Only hygiene, coverage and mutation compare a verified relocation with
+the original source to identify changed lines (DEL-01-10). Every edit
+still counts. The history, build, generated-file and numerical checks
+stand, including DEL-03-01's examination of every moved hunk.
 
 **Shared things outside the product.** They are not parts of the product, but
 many pieces of work touch them:

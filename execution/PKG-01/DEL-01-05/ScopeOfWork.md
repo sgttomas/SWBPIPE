@@ -159,7 +159,7 @@ Choices that define the product:
 - The linter is moved with its history, not written again (P-39a; PRD/CON-07).
   This piece carries nothing from the locations P-43c leaves.
 - The current scan in `tools/validation/validate_run_record_leaks.py`
-  (lines 47–51 and 89–90) reads changed paths and head blobs. A net diff
+  (`changed_files`, `findings` and `main`) reads changed paths and head blobs. A net diff
   cannot meet AC-011. Check the introduced history before push and again
   on the host. Missing history cannot establish a clean result.
 - Credentials are kept out by this piece's scan; turning on the host's own
