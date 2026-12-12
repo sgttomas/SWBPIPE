@@ -131,6 +131,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.97.1
       - name: Install check dependencies
         run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
+      # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
+      - name: Install source parsers
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       - name: Run every selected reader and compare generated files
         run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
 
