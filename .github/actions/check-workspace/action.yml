@@ -1,0 +1,24 @@
+name: Check workspace
+description: Build and test the product workspace on Apple silicon
+runs:
+  using: composite
+  steps:
+    - name: Check runner platform
+      shell: bash
+      run: |
+        echo "Runner $RUNNER_OS $RUNNER_ARCH"
+        test "$RUNNER_OS" = macOS
+        test "$RUNNER_ARCH" = ARM64
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - uses: dtolnay/rust-toolchain@1.97.1
+    - name: Build and test workspace
+      shell: bash
+      env:
+        NODE_OPTIONS: --max-old-space-size=8192
+      run: python3 tools/ci/crate_check.py --run

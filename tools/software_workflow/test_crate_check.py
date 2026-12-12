@@ -1,36 +1,230 @@
-"""The crate check of `harness` (tools/ci/crate_check.py; DEL-10-04 REQ-012): every manifest git tracks is a root,
-with its own lock, every target and each required-feature set. The expectation is REQ-012's "every crate", read
-here from git itself rather than from the tool."""
-import importlib.util
+"""Exercise the workspace check with the real build tools in disposable copies."""
 from pathlib import Path
+import json
+import shutil
 import subprocess
 
+import pytest
+
+from product.checks import structure, workspace
+from tools.ci import crate_check
+
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('crate_check', ROOT / 'tools/ci/crate_check.py')
-crate_check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(crate_check)
-
-BASE = ['cargo', 'check', '--locked', '--manifest-path']
 
 
-def test_the_roots_are_every_manifest_git_tracks_but_the_desktop_host_s():
-    listed = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '--', '*Cargo.toml'], text=True).split()
-    tracked = {path for path in listed if Path(path).name == 'Cargo.toml' and not path.startswith('execution/')}
-    plan = crate_check.plan(ROOT)
-    assert set(plan['manifests']) == tracked - {crate_check.DESKTOP}
-    assert len(plan['manifests']) == len(set(plan['manifests']))
-    # The desktop host is checked by its own macOS job (test_hosted_ci_workflows.py).
-    assert crate_check.DESKTOP in tracked
+@pytest.fixture()
+def product(tmp_path):
+    target = tmp_path / "product"
+    shutil.copytree(ROOT / "product", target,
+                    ignore=shutil.ignore_patterns("node_modules", "dist", "target", "__pycache__", "reference"))
+    return target
 
 
-def test_each_root_checks_every_target_and_each_required_feature_set():
-    plan = crate_check.plan(ROOT)
-    for manifest in plan['manifests']:
-        mine = [command for command in plan['commands'] if command[4] == manifest]
-        assert mine[0] == [*BASE, manifest, '--all-targets'], manifest
-        assert mine[1:] == [[*BASE, manifest, '--all-targets', '--features', ','.join(features)]
-                            for features in crate_check.feature_sets(ROOT, manifest)]
-    # Round-1 finding T3's case: canonical_json's binaries need `checked-cli`, which no other build enables.
-    canonical = 'core/serialization/canonical_json/Cargo.toml'
-    assert [*BASE, canonical, '--all-targets', '--features', 'checked-cli'] in plan['commands']
-    assert crate_check.feature_sets(ROOT, 'core/units/Cargo.toml') == [('cli',)]
+def run(product, *args, fails=False):
+    result = subprocess.run(args, cwd=product, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert (result.returncode != 0) == fails, result.stdout
+    return result.stdout
+
+
+def native_unit(path):
+    (path / "src").mkdir(parents=True)
+    (path / "src/lib.rs").write_text("#[test] fn native_probe() {}\n")
+    (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\nversion = "0.1.0"\nedition = "2024"\n')
+
+
+def test_members_and_locked_build(product):
+    before = workspace.native_graph(product)
+    assert "app" in before and "crates/units" in before
+    # An absent dependency would stop metadata if a detached crate were selected.
+    (product / "reference/translator").mkdir(parents=True)
+    detached = product / "reference/benchmark"
+    native_unit(detached)
+    with (detached / "Cargo.toml").open("a") as stream:
+        stream.write('[dependencies]\nmissing = { path = "../missing" }\n')
+    assert workspace.native_graph(product) == before
+    native_unit(product / "runner")
+    probe = product / "crates/native-probe"
+    native_unit(probe)
+    original = (product / "Cargo.lock").read_bytes()
+    run(product, "cargo", "build", "--locked", "--workspace", fails=True)
+    assert (product / "Cargo.lock").read_bytes() == original
+    run(product, "cargo", "generate-lockfile")
+    assert workspace.native_graph(product).keys() == before.keys() | {"runner", "crates/native-probe"}
+    lock = product / "Cargo.lock"
+    original = lock.read_bytes()
+    with (probe / "Cargo.toml").open("a") as stream:
+        stream.write('[dependencies]\nrunner = { path = "../../runner" }\n')
+    with pytest.raises(subprocess.CalledProcessError):
+        workspace.native_graph(product)
+    assert lock.read_bytes() == original
+    run(product, "cargo", "generate-lockfile")
+    assert workspace.native_graph(product)["crates/native-probe"] == {"runner"}
+    cargo = ["cargo", "test", "--locked", "-p", "native-probe"]
+    assert "native_probe ... ok" in run(product, *cargo)
+    (probe / "src/lib.rs").write_text("#[test] fn native_probe() { panic!() }")
+    assert "native_probe ... FAILED" in run(product, *cargo, fails=True)
+    (probe / "src/lib.rs").write_text('compile_error!("native compile probe");')
+    assert "native compile probe" in run(product, *cargo, fails=True)
+
+
+def test_window_discovery_type_check_tests_and_lock(product):
+    path = product / "window/probe"
+    path.mkdir()
+    package = {"name": "@swbpipe/probe", "version": "0.0.0", "type": "module",
+               "scripts": {"test": "node --test"}}
+    manifest = path / "package.json"
+    manifest.write_text(json.dumps(package))
+    (path / "tsconfig.json").write_text('{"extends":"../../tsconfig.json","include":["index.ts"]}')
+    (path / "index.ts").write_text("export {};")
+    test = path / "probe.test.js"
+    test.write_text('import test from "node:test"; test("window_probe", () => {});')
+    npm = workspace.npm()
+    original = (product / "package-lock.json").read_bytes()
+    run(product, npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit", fails=True)
+    assert (product / "package-lock.json").read_bytes() == original
+    run(product, npm, "install", "--package-lock-only", "--ignore-scripts", "--no-fund", "--no-audit")
+    stale = product / "window/tables/dist/old.test.js"
+    stale.parent.mkdir()
+    stale.write_text('throw Error("orphaned test");')
+    stage = product.parent / "stage"
+    workspace.stage_window(product, stage)
+    workspace.install_window(stage)
+    assert not (stage / stale.relative_to(product)).exists()
+    assert stale.is_file()
+    window = workspace.window_graph(stage)
+    assert "window/probe" in window
+    build, tests = crate_check.commands(product, [], sorted(window))[-2:]
+    assert "window/probe" in run(stage, *build).replace("\\", "/")
+    assert "window_probe" in run(stage, *tests)
+    (stage / "window/probe/probe.test.js").write_text(
+        'import test from "node:test"; test("window_probe", () => { throw Error("broken"); });')
+    assert "window_probe" in run(stage, *tests, fails=True)
+    (stage / "window/probe/index.ts").write_text("const invalid: number = 'bad';")
+    assert "TS2322" in run(stage, *build, fails=True)
+    # Remove a unit after locking it. npm ci alone can leave the old
+    # workspace and its node_modules link in the lock.
+    shutil.rmtree(path)
+    check_stale_lock(product)
+
+
+def test_compiled_client_and_nodenext_tests_after_source_removal(product):
+    app = product / "app"
+    tables = product / "window/tables"
+    (app / "helper.ts").write_text("export const value = 42;")
+    (app / "index.ts").write_text('export { value } from "./helper.js"; export const client = import.meta.url;')
+    (tables / "index.ts").write_text('export { value, client } from "@swbpipe/app";')
+    (tables / "cross.test.js").write_text(
+        'import { value } from "./dist/index.js"; import test from "node:test";'
+        'test("client_import", () => { if (value !== 42) throw Error(); });')
+    (tables / "unit.test.ts").write_text(
+        'import { value, client } from "./index.js"; import test from "node:test";'
+        'import { appendFileSync } from "node:fs";'
+        'test("compiled_once", () => {'
+        '  if (value !== 42 || !client.endsWith("/app/dist/index.js")) throw Error(client);'
+        '  appendFileSync("runs.txt", import.meta.url);'
+        '});')
+    # Add another consumer under the window pattern with the same build convention.
+    probe = product / "window/added"
+    shutil.copytree(tables, probe)
+    manifest = probe / "package.json"
+    package = json.loads(manifest.read_text())
+    package["name"] = "@swbpipe/added"
+    manifest.write_text(json.dumps(package))
+    run(product, workspace.npm(), "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund")
+
+    # Emit a failing test, remove its source and build again as the job does.
+    removed = tables / "removed.test.ts"
+    removed.write_text('throw Error("deleted test still ran");')
+    run(product, workspace.npm(), "ci", "--ignore-scripts", "--no-fund", "--no-audit")
+    build, tests = crate_check.commands(product, [], sorted(workspace.window_graph(product)))[-2:]
+    run(product, *build)
+    removed.unlink()
+    assert (tables / "dist/removed.test.js").is_file()
+    stage = product.parent / "clean"
+    workspace.stage_window(product, stage)
+    workspace.install_window(stage)
+    run(stage, *build)
+    assert not list((stage / "window/tables/dist").glob("removed.*"))
+    output = run(stage, *tests)
+    assert "client_import" in output
+    for name in ("tables", "added"):
+        member = stage / "window" / name
+        assert (member / "runs.txt").read_text() == (member / "dist/unit.test.js").resolve().as_uri()
+    (stage / "window/tables/unit.test.ts").write_text('throw Error("live test failed");')
+    run(stage, *build)
+    assert "live test failed" in run(stage, *tests, fails=True)
+
+
+def check_stale_lock(product):
+    lock = product / "package-lock.json"
+    original = lock.read_bytes()
+    stage = product.parent / "stale"
+    workspace.stage_window(product, stage)
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        workspace.install_window(stage)
+    assert lock.read_bytes() == original
+    run(product, workspace.npm(), "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund")
+    assert lock.read_bytes() != original
+    repaired = product.parent / "repaired"
+    workspace.stage_window(product, repaired)
+    workspace.install_window(repaired)
+    assert (repaired / "package-lock.json").read_bytes() == lock.read_bytes()
+
+
+@pytest.mark.parametrize("path", ["package.json", "window/view3d/package.json"])
+def test_stale_root_metadata_and_existing_dependency(product, path):
+    manifest = product / path
+    package = json.loads(manifest.read_text())
+    if path == "package.json":
+        package["name"] += "-next"
+    else:
+        package["dependencies"]["@swbpipe/tables"] = "0.0.0"
+    manifest.write_text(json.dumps(package))
+    check_stale_lock(product)
+
+
+def test_audit_uses_the_record_and_resolved_graphs(product, monkeypatch):
+    parts, outside = structure.read(ROOT)
+    monkeypatch.setattr(structure, "read", lambda root: (parts, outside))
+    run(product, workspace.npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+    native = workspace.native_graph(product)
+    window = workspace.window_graph(product)
+
+    def audit():
+        workspace.check(product.parent, native, window, audit=True)
+
+    audit()
+    for graph in (native, window):
+        for path in list(graph):
+            name = next(name for name, part in parts.items() if part.path == path)
+            edges = graph.pop(path)
+            with pytest.raises(ValueError, match=name):
+                audit()
+            graph[path] = edges
+    native["crates/extra"] = set()
+    with pytest.raises(ValueError, match="crates/extra"):
+        audit()
+    del native["crates/extra"]
+    hidden = product / "other"
+    native_unit(hidden)
+    with pytest.raises(ValueError, match="Unregistered build unit"):
+        audit()
+    shutil.rmtree(hidden)
+    if parts["MOD-03"].planned:
+        native["crates/solver-kernel"].add("crates/model-records")
+        with pytest.raises(ValueError, match="MOD-03"):
+            audit()
+        native["crates/solver-kernel"].remove("crates/model-records")
+        (product / "crates/solver-kernel/src/lib.rs").write_text("fn code() {}")
+        with pytest.raises(ValueError, match="MOD-03"):
+            audit()
+
+
+def test_every_target_and_required_feature_sets(product):
+    native_unit(product / "crates/probe")
+    with (product / "crates/probe/Cargo.toml").open("a") as stream:
+        stream.write('[[bin]]\nname="probe"\nrequired-features=["cli"]\n')
+    commands = crate_check.commands(product, ["crates/probe"], ["app"])
+    assert ["cargo", "build", "--locked", "--workspace", "--all-targets"] in commands
+    assert ["cargo", "test", "--locked", "--workspace"] in commands
+    assert ["cargo", "test", "--locked", "-p", "probe", "--all-targets", "--features", "cli"] in commands

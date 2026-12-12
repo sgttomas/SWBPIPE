@@ -1,0 +1,72 @@
+"""Read the product tables as data, including in the sparse build checkout."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import subprocess
+
+RECORD = "execution/PRODUCT_STRUCTURE.md"
+
+
+@dataclass(frozen=True)
+class Part:
+    path: str
+    dependencies: frozenset[str]
+    planned: bool
+
+
+def dependencies(entry: str) -> frozenset[str]:
+    if entry == "none":
+        return frozenset()
+    names = set()
+    for term in entry.split(", "):
+        match = re.fullmatch(r"MOD-(\d{2})(?: to MOD-(\d{2}))?", term)
+        if not match:
+            raise ValueError(f"Unrecognised dependency: {term}")
+        first, last = match.groups()
+        if last and last < first:
+            raise ValueError(f"Backwards range: {term}")
+        names.update(f"MOD-{n:02}" for n in range(int(first), int(last or first) + 1))
+    return frozenset(names)
+
+
+def parse(text: str) -> tuple[dict[str, Part], set[str]]:
+    section = text.split("## 13. ", 1)[1].split("## 14. ", 1)[0]
+    table, locations = section.split("### Locations", 1)
+    requires = {}
+    for row in table.splitlines():
+        if row.startswith("| MOD-"):
+            fields = [cell.strip() for cell in row.split("|")]
+            name = fields[1]
+            if name in requires:
+                raise ValueError(f"{name}: duplicate part")
+            requires[name] = dependencies(fields[6])
+
+    parts = {}
+    outside = set()
+    for row in locations.splitlines():
+        if row.startswith("| MOD-"):
+            _, name, _, path, status, _ = [cell.strip() for cell in row.split("|")]
+            if name == "MOD-20" and status == "external":
+                continue
+            if name in parts or status not in {"planned", "built"} or not path.startswith("`product/"):
+                raise ValueError(f"{name}: invalid or duplicate location")
+            path = path.removeprefix("`product/").removesuffix("/`")
+            if path in {part.path for part in parts.values()}:
+                raise ValueError(f"{name}: shared root {path}")
+            parts[name] = Part(path, requires[name] - {"MOD-20"}, status == "planned")
+        elif row.startswith("| `product/"):
+            outside.add(row.split("`")[1].removeprefix("product/").rstrip("/"))
+    missing = (set(requires).union(*requires.values()) - {"MOD-20"}) - parts.keys()
+    if not parts or missing or "MOD-20" not in requires:
+        raise ValueError(f"Incomplete product tables, missing locations: {sorted(missing)}")
+    return parts, outside
+
+
+def read(root: Path) -> tuple[dict[str, Part], set[str]]:
+    path = root / RECORD
+    # Product jobs omit the specifications. Only this reader needs the record.
+    if path.is_file():
+        return parse(path.read_text(encoding="utf-8"))
+    return parse(subprocess.check_output(["git", "show", f"HEAD:{RECORD}"], cwd=root, encoding="utf-8"))

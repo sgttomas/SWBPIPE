@@ -1,0 +1,13 @@
+[package]
+name = "swbpipe-case-solving"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-units = { path = "../units" }
+swbpipe-model-records = { path = "../model-records" }
+swbpipe-solver-kernel = { path = "../solver-kernel" }
+swbpipe-results = { path = "../results" }
+swbpipe-loads = { path = "../loads" }
+swbpipe-stress-recovery = { path = "../stress-recovery" }

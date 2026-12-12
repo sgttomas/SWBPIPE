@@ -1,0 +1,116 @@
+"""Resolve local build units from Cargo, npm and TypeScript."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+from . import structure
+
+
+def npm() -> str:
+    path = shutil.which("npm")
+    if path is None:
+        raise ValueError("npm is required")
+    return path
+
+
+def query(product: Path, *command: str):
+    return json.loads(subprocess.check_output(command, cwd=product))
+
+
+def native_graph(product: Path) -> dict[str, set[str]]:
+    data = query(product, "cargo", "metadata", "--locked", "--format-version=1")
+    roots = {p["id"]: Path(p["manifest_path"]).resolve().parent.relative_to(product.resolve()).as_posix()
+             for p in data["packages"] if p["id"] in data["workspace_members"]}
+    return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
+            for node in data["resolve"]["nodes"] if node["id"] in roots}
+
+
+def stage_window(product: Path, stage: Path) -> None:
+    """Run npm and TypeScript on clean member sources, never on orphaned build outputs."""
+    stage.mkdir()
+    (stage / "checks").mkdir()
+    for path in ("package.json", "package-lock.json", "tsconfig.json", "checks/window.mjs"):
+        shutil.copyfile(product / path, stage / path)
+    # Resolve membership from npm's patterns before install. The lock alone
+    # would miss new units and could still name units that have been removed.
+    locations = subprocess.check_output(
+        [npm(), "exec", "--offline", "--no", "--workspaces", "--", "node", "-p", "JSON.stringify(process.cwd())"],
+        cwd=product, encoding="utf-8")
+    for line in locations.splitlines():
+        path = Path(json.loads(line)).relative_to(product.resolve())
+        shutil.copytree(product / path, stage / path, symlinks=True,
+                        ignore=shutil.ignore_patterns("node_modules", "dist", "target", "*.tsbuildinfo", "__pycache__"))
+
+
+def install_window(stage: Path) -> None:
+    """npm ci can accept stale names, links and metadata. Ask npm to reproduce the whole lock."""
+    lock = stage / "package-lock.json"
+    committed = json.loads(lock.read_bytes())
+    subprocess.run([npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=stage, check=True)
+    subprocess.run([npm(), "install", "--package-lock-only", "--offline", "--ignore-scripts",
+                    "--no-audit", "--no-fund"], cwd=stage, check=True)
+    if json.loads(lock.read_bytes()) != committed:
+        raise ValueError("stale package-lock.json: regenerate with npm install --package-lock-only")
+
+
+def window_graph(product: Path) -> dict[str, set[str]]:
+    packages = query(product, npm(), "query", ".workspace")
+    roots = {package["name"]: package["location"] for package in packages}
+    projects = query(product, "node", "checks/window.mjs", *roots.values())
+    for package in packages:
+        path = package["location"]
+        links = {roots[name] for name in roots if f"node_modules/{name}" in package["to"]}
+        if links != set(projects[path]):
+            raise ValueError(f"{path}: npm workspace links {links} differ from TypeScript references {projects[path]}")
+    return {path: set(edges) for path, edges in projects.items()}
+
+
+def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], *, audit: bool) -> None:
+    """Always require each build unit. Audit the seed before the first move."""
+    parts, outside = structure.read(root)
+    for name, part in parts.items():
+        path = part.path
+        needs_native = not path.startswith("window/")
+        needs_window = not path.startswith("crates/")
+        if (path in native) != needs_native or (path in window) != needs_window:
+            raise ValueError(f"{name}: missing or duplicate build unit at {path}")
+        expected = {parts[dep].path for dep in part.dependencies}
+        actual = native.get(path, set()) | window.get(path, set())
+        if part.planned and actual != expected:
+            raise ValueError(f"{name} at {path}: expected {sorted(expected)}, found {sorted(actual)}")
+        if audit and part.planned:
+            directory = root / "product" / path
+            allowed = {}
+            if needs_native:
+                allowed["src/lib.rs"] = ""
+            if needs_window:
+                allowed["index.ts"] = "export {};"
+            for file in directory.rglob("*"):
+                relative = file.relative_to(directory)
+                if any(s in relative.parts for s in ("node_modules", "target", "dist")) or file.is_dir():
+                    continue
+                if str(relative) in {"Cargo.toml", "package.json", "tsconfig.json"}:
+                    continue
+                if relative.as_posix() not in allowed or file.read_text(encoding="utf-8").strip() != allowed[relative.as_posix()]:
+                    raise ValueError(f"{name}: planned unit contains code at {file}")
+        print(f"{name} {path} -> {', '.join(sorted(actual)) or '(none)'}", flush=True)
+
+    if audit:
+        # An additional manifest can be invisible to workspace discovery.
+        # Outside-product locations include the detached benchmark crates.
+        product = root / "product"
+        for directory, children, files in product.walk():
+            children[:] = [d for d in children if d not in ("node_modules", "target", "dist")]
+            path = directory.relative_to(product)
+            if path == Path(".") or any(path.is_relative_to(d) for d in outside):
+                continue
+            for manifest, graph in (("Cargo.toml", native), ("package.json", window)):
+                if manifest in files and path.as_posix() not in graph:
+                    raise ValueError(f"Unregistered build unit at {path / manifest}")
+        extra = (native.keys() | window.keys()) - {part.path for part in parts.values()}
+        for path in extra:
+            if not any(Path(path).is_relative_to(directory) for directory in outside):
+                raise ValueError(f"No recorded location for {path}")

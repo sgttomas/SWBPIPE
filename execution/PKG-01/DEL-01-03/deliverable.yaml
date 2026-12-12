@@ -18,7 +18,7 @@ needs:
   - from: DEL-01-01
     condition: >-
       `harness`, which builds and tests every build unit of the new structure
-      on each pull request and fails when a build, a test or a job it waits on
+      on the product route and fails when a build, a test or a job it waits on
       fails (DEL-01-01: REQ-006, AC-006, AC-007). A change that breaks the
       order fails the build, and so `harness` (this scope's REQ-007, which
       cites DEL-01-01 for `harness`; AC-008; VER-009).

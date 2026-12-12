@@ -1,5 +1,5 @@
 """The safety scans of `harness`, and the repository regressions of the full suite, as lists that the hosted
-jobs and an agent's local run share (DEL-10-04 REQ-012, REQ-013, REQ-002).
+jobs and an agent's local run share (DEL-01-01).
 
 Safety scans. The `safety` job of `.github/workflows/governance-harness.yml` (the product route) and its
 `changes` job (the document route) call this script with the route, event, base and head they were given.
@@ -31,7 +31,7 @@ with no merge base, fails the run. A push gives the commit before it, which must
 gives none: its scans cover `HEAD^1..HEAD`, and the run says so. No range is narrowed silently.
 
 Repository regressions (`--regressions`): the tests of the shared tools, the routing and the CI itself
-(`REGRESSION_TARGETS`). They are not a pull request's: the nightly full suite of `main` runs them
+(`REGRESSION_TARGETS`). The nightly workflow of `main` runs them
 (`.github/workflows/nightly-full-ci.yml`).
 """
 from __future__ import annotations
@@ -46,15 +46,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/software_workflow"))
-from documentation_ci import declarative  # noqa: E402  (the declared reader of the specification tree)
+from documentation_ci import CANDIDATE_EVENTS, declarative  # noqa: E402  (the declared reader of the specification tree)
 DELIVERABLE_CHECK = "deliverable-check.json"
-# The shared-tool, routing and CI regressions; `tests/test_ci_python.py` keeps the first eight equal to
-# `python_test_reads.REPOSITORY_CHECK_TESTS`, the tests the Python product selection leaves to this list.
-REGRESSION_TARGETS = ("tools/software_workflow", "tools/deliverables", "tools/validation",
-                      "tests/test_ci_numerical.py", "tests/test_ci_apt_sources.py", "tests/test_release_members.py",
-                      "tests/test_release_candidate_scan.py", "tests/test_repository_history.py")
-# The selector's own tests, which no product selection holds (`python_test_reads.SELECTOR_TESTS`).
-SELECTOR_TESTS = ("tests/test_ci_python.py",)
+# Directory discovery here would collect tests of retired workflows and product selectors.
+REGRESSION_TARGETS = (
+    "tools/deliverables/test_cli.py",
+    "tools/validation/test_execution_boundary.py",
+    "tools/software_workflow/test_crate_check.py",
+    "tools/software_workflow/test_documentation_ci.py",
+    "tools/software_workflow/test_hosted_ci.py",
+    "tools/software_workflow/test_hosted_ci_workflows.py",
+    "tools/software_workflow/test_main_first.py",
+    "tools/software_workflow/test_nightly_report.py",
+    "tools/software_workflow/test_repository_checks.py",
+    "tools/software_workflow/test_software_workflow.py",
+)
 ROUTES = ("product", "documentation")
 STEP_NAMES = ("Accepted product definition pin",
               "Deliverable dependency structure",
@@ -67,7 +73,6 @@ PRD = "docs/PRD.md"
 PRD_PIN = "docs/PRD.sha256"
 # The one line `shasum -a 256 docs/PRD.md` writes.
 PIN_LINE = re.compile(rb"([0-9a-f]{64})  docs/PRD\.md\n")
-CANDIDATE_EVENTS = frozenset({"pull_request", "merge_group"})
 
 
 class StepFailed(Exception):
@@ -206,7 +211,7 @@ def run(root: Path, route: str, event: str, base: str, python: str = sys.executa
 
 def regressions(root: Path, python: str = sys.executable, runner=subprocess.run) -> int:
     """The repository regressions in one pytest run."""
-    return runner([python, "-m", "pytest", "-q", "-n", "auto", *REGRESSION_TARGETS, *SELECTOR_TESTS], cwd=root).returncode
+    return runner([python, "-m", "pytest", "-q", *REGRESSION_TARGETS], cwd=root).returncode
 
 
 def main(argv: list[str] | None = None) -> int:

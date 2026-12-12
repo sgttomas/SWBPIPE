@@ -1,0 +1,10 @@
+[package]
+name = "swbpipe-project-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-model-records = { path = "../model-records" }
+swbpipe-results = { path = "../results" }
+swbpipe-operations = { path = "../operations" }

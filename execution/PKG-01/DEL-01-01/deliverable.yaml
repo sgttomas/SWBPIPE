@@ -5,6 +5,21 @@ code_paths:
   - product/Cargo.lock
   - product/package.json
   - product/package-lock.json
+  - product/tsconfig.json
+  - product/crates/*/Cargo.toml
+  - product/crates/*/src/lib.rs
+  - product/app/Cargo.toml
+  - product/app/src/lib.rs
+  - product/app/package.json
+  - product/app/tsconfig.json
+  - product/app/index.ts
+  - product/window/*/package.json
+  - product/window/*/tsconfig.json
+  - product/window/*/index.ts
+  - product/checks/structure.py
+  - product/checks/workspace.py
+  - product/checks/window.mjs
+  - tools/validation/execution_boundary.py
   - .github/workflows/**
   - .github/actions/**
   - tools/software_workflow/documentation_ci.py

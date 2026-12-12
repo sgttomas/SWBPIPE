@@ -1,0 +1,8 @@
+[package]
+name = "swbpipe-model-records"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+swbpipe-units = { path = "../units" }
