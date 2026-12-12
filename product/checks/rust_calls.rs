@@ -406,6 +406,16 @@ impl<'tcx> Calls<'_, 'tcx> {
         }
     }
 
+    fn argument_type(&self, raw: ty::Ty<'tcx>) -> Option<ty::Ty<'tcx>> {
+        self.instance
+            .try_instantiate_mir_and_normalize_erasing_regions(
+                self.tcx,
+                ty::TypingEnv::fully_monomorphized(),
+                ty::EarlyBinder::bind(raw),
+            )
+            .ok()
+    }
+
     fn concrete_array(&self, expr: &'tcx Expr<'tcx>) -> bool {
         let ExprKind::AddrOf(_, _, array) = expr.kind else {
             return false;
@@ -417,12 +427,11 @@ impl<'tcx> Calls<'_, 'tcx> {
         // Why: The visitor must see a fresh conversion for every element before the slice is passed on.
         !items.is_empty()
             && items.iter().all(|item| {
-                let from = types.expr_ty(item);
+                let Some(from) = self.argument_type(types.expr_ty(item)) else {
+                    return false;
+                };
                 !from.has_non_region_param()
-                    && !from
-                        .walk()
-                        .filter_map(|a| a.as_type())
-                        .any(|t| t.is_trait() || t.is_fn_ptr())
+                    && !self.contains_erased_target(from)
                     && types
                         .expr_adjustments(item)
                         .iter()
@@ -430,36 +439,125 @@ impl<'tcx> Calls<'_, 'tcx> {
             })
     }
 
+    // Why: A non-generic struct can hide a callback in one of its fields.
+    fn contains_erased_target(&self, root: ty::Ty<'tcx>) -> bool {
+        let mut pending_types = vec![root];
+        let mut seen = HashSet::new();
+        let mut inspected = 0;
+        while let Some(item) = pending_types.pop() {
+            if !seen.insert(item) {
+                continue;
+            }
+            let mut walk = item.walk();
+            while let Some(arg) = walk.next() {
+                // Why: A recursively growing type can repeat subtrees exponentially.
+                inspected += 1;
+                if inspected > 16384 {
+                    return true;
+                }
+                let Some(t) = arg.as_type() else { continue };
+                if t != item && !seen.insert(t) {
+                    walk.skip_current_subtree();
+                    continue;
+                }
+                match *t.kind() {
+                    ty::Adt(def, _) if def.is_phantom_data() => walk.skip_current_subtree(),
+                    ty::Adt(def, _)
+                        if Some(def.did()) == self.tcx.lang_items().format_arguments() =>
+                    {
+                        return true;
+                    }
+                    ty::Alias(..) => return true,
+                    ty::FnPtr(..) | ty::Dynamic(..) => return true,
+                    ty::Closure(_, args) => {
+                        walk.skip_current_subtree();
+                        pending_types.push(args.as_closure().tupled_upvars_ty());
+                    }
+                    ty::Adt(def, args) if self.application(def.did()) => {
+                        for field in def.all_fields() {
+                            let Ok(field_ty) = self.tcx.try_normalize_erasing_regions(
+                                ty::TypingEnv::fully_monomorphized(),
+                                field.ty(self.tcx, args),
+                            ) else {
+                                return true;
+                            };
+                            pending_types.push(field_ty);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
+    // Why: A derived method can dispatch on a concrete field despite a generic hasher.
+    fn derived_field(&self, def: DefId, args: ty::GenericArgsRef<'tcx>) -> bool {
+        self.tcx
+            .impl_of_assoc(self.instance.def_id())
+            .is_some_and(|i| self.tcx.is_builtin_derived(i))
+            && self.tcx.trait_of_assoc(def).is_some()
+            && !args.type_at(0).has_non_region_param()
+    }
+
     fn check_arguments(
         &mut self,
         def: DefId,
         args: ty::GenericArgsRef<'tcx>,
-        inputs: &'tcx [Expr<'tcx>],
-    ) {
-        if def.is_local() || args.types().next().is_some() || !self.enforced() {
-            return;
+        inputs: impl Iterator<Item = &'tcx Expr<'tcx>>,
+    ) -> bool {
+        if def.is_local() || !self.enforced() {
+            return false;
+        }
+        let supplier = self.application(def);
+        if !supplier && args.types().next().is_some() {
+            return false;
         }
         let types = self.tcx.typeck(self.owner());
         for input in inputs {
-            let ty = types.expr_ty(input);
+            let raw = types.expr_ty(input);
+            // Why: For a dependent input, dispatch requires a concrete witness at this same call site.
+            if self.instance.args.has_non_region_param()
+                && args.has_non_region_param()
+                && raw.has_non_region_param()
+                && !self.derived_field(def, args)
+            {
+                continue;
+            }
+            let Some(ty) = self.argument_type(raw) else {
+                self.unknown(input.span);
+                continue;
+            };
             if ty.is_fn_ptr() {
                 if !self
                     .before_coercion(input)
+                    .and_then(|t| self.argument_type(t))
                     .is_some_and(|t| matches!(t.kind(), ty::FnDef(..) | ty::Closure(..)))
                 {
                     self.unknown(input.span);
                 }
-            } else if self.application(def)
-                && !ty.peel_refs().is_trait()
-                && ty
-                    .walk()
-                    .filter_map(|a| a.as_type())
-                    .any(|t| t.is_trait() || t.is_fn_ptr())
-                && !self.concrete_array(input)
-            {
-                self.unknown(input.span);
+            } else if supplier && !self.concrete_array(input) {
+                let deref = types
+                    .expr_adjustments(input)
+                    .iter()
+                    .any(|a| matches!(a.kind, Adjust::Deref(DerefAdjustKind::Overloaded(_))));
+                // Why: The visitor can place a direct conversion at an immutable initializer.
+                let known = ty.peel_refs().is_trait()
+                    && self
+                        .before_coercion(input)
+                        .and_then(|t| self.argument_type(t))
+                        .is_some_and(|t| !self.contains_erased_target(t));
+                if (deref
+                    && self
+                        .argument_type(types.expr_ty_adjusted(input))
+                        .is_none_or(|t| self.contains_erased_target(t)))
+                    || (!known && self.contains_erased_target(ty))
+                {
+                    self.unknown(input.span);
+                }
             }
         }
+        supplier
     }
 
     // Account for a callback at the last point before the concrete
@@ -530,11 +628,38 @@ impl<'tcx> Calls<'_, 'tcx> {
             let term = block.terminator();
             let span = term.source_info.span;
             match &term.kind {
-                TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. } => {
+                TerminatorKind::Call { func, args, .. }
+                | TerminatorKind::TailCall { func, args, .. } => {
                     let (file, pos) = source(tcx, span);
                     sites.push(format!("{file}:{pos}"));
                     if let ty::FnDef(d, a) = *func.ty(body, tcx).kind() {
-                        self.call(span, d, a)
+                        // Why: A consumer can erase a concrete value just before a supplier call.
+                        let direct = if self.enforced()
+                            && !d.is_local()
+                            && self.application(d)
+                            && args.len() == 1
+                            && let Some(place) = args[0].node.place()
+                            && let Some(local) = place.as_local()
+                            && let Some(stmt) = block.statements.last()
+                            && let StatementKind::Assign(assign) = &stmt.kind
+                            && assign.0.as_local() == Some(local)
+                            && let Rvalue::Cast(
+                                rustc_middle::mir::CastKind::PointerCoercion(
+                                    PointerCoercion::Unsize,
+                                    _,
+                                ),
+                                operand,
+                                target,
+                            ) = &assign.1
+                            && let Some(from) = self.argument_type(operand.ty(body, tcx))
+                            && !self.contains_erased_target(from)
+                        {
+                            self.erased(span, operand.ty(body, tcx), *target);
+                            true
+                        } else {
+                            false
+                        };
+                        self.dispatch(span, d, a, direct);
                     } else if let Some(target) = self.constant_function(func, span) {
                         self.call(span, target.def_id(), target.args)
                     } else {
@@ -592,6 +717,16 @@ impl<'tcx> Calls<'_, 'tcx> {
             .is_ok_and(|p| self.probe.roots.iter().any(|root| p.starts_with(root)))
     }
     fn call(&mut self, span: Span, def: DefId, args: ty::GenericArgsRef<'tcx>) {
+        self.dispatch(span, def, args, false)
+    }
+
+    fn dispatch(
+        &mut self,
+        span: Span,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        inspected: bool,
+    ) {
         let tcx = self.tcx;
         let span = self.origin.map(|o| o.0).unwrap_or(span);
         let (file, pos) = source(tcx, span);
@@ -614,15 +749,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             };
             (ty::TypingEnv::fully_monomorphized(), args)
         };
-        // A derived method can dispatch on a concrete field even when
-        // the method still has a generic argument (e.g. the hasher).
-        let derived = symbolic
-            && tcx
-                .impl_of_assoc(self.instance.def_id())
-                .is_some_and(|i| tcx.is_builtin_derived(i))
-            && tcx.trait_of_assoc(def).is_some()
-            && !args.type_at(0).has_non_region_param();
-        if args.has_non_region_param() && !derived {
+        if args.has_non_region_param() && !(symbolic && self.derived_field(def, args)) {
             // An uninstantiated site still needs a concrete witness, e.g.
             // in the test build or an integration target.
             if self.enforced() || self.joint_def(def) {
@@ -666,6 +793,32 @@ impl<'tcx> Calls<'_, 'tcx> {
         };
         if tcx.is_foreign_item(target) {
             return self.unknown(span);
+        }
+        // Why: Operators, destructors and downstream MIR can reach a supplier without a direct HIR call.
+        if !inspected
+            && self.enforced()
+            && self.application(target)
+            && !self.joint_def(target)
+            && matches!(
+                tcx.def_kind(target),
+                rustc_hir::def::DefKind::Fn | rustc_hir::def::DefKind::AssocFn
+            )
+        {
+            let Ok(sig) = tcx.try_instantiate_and_normalize_erasing_regions(
+                instance.args,
+                env,
+                tcx.fn_sig(target),
+            ) else {
+                return self.unknown(span);
+            };
+            if sig
+                .skip_binder()
+                .inputs()
+                .iter()
+                .any(|&t| self.contains_erased_target(t))
+            {
+                return self.unknown(span);
+            }
         }
         if let ty::InstanceKind::CloneShim(..) = instance.def {
             // Why: A copy-only clone has no nested calls, so record the shim itself as a witness too.
@@ -780,14 +933,18 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                         }
                     }
                 } else if let Some(def) = results.type_dependent_def_id(expr.hir_id) {
-                    if let ExprKind::MethodCall(_, _, inputs, _) = expr.kind {
-                        self.check_arguments(def, results.node_args(expr.hir_id), inputs);
-                    }
-                    self.call(expr.span, def, results.node_args(expr.hir_id));
+                    let args = results.node_args(expr.hir_id);
+                    let inspected = match expr.kind {
+                        ExprKind::MethodCall(_, receiver, inputs, _) => {
+                            self.check_arguments(def, args, std::iter::once(receiver).chain(inputs))
+                        }
+                        _ => false,
+                    };
+                    self.dispatch(expr.span, def, args, inspected);
                 } else if let ExprKind::Call(f, inputs) = expr.kind {
                     if let ty::FnDef(def, args) = *results.expr_ty_adjusted(f).kind() {
-                        self.check_arguments(def, args, inputs);
-                        self.call(expr.span, def, args)
+                        let inspected = self.check_arguments(def, args, inputs.iter());
+                        self.dispatch(expr.span, def, args, inspected)
                     } else {
                         self.unknown(expr.span)
                     }

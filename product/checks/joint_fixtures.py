@@ -331,6 +331,246 @@ impl Runner {pub fn run(&self,a:&[&F])->usize{slice(a)}}
                 self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={call};}}")
                 self.check("cannot resolve")
 
+    def test_forwarding_through_supplier_generic_and_receiver(self):
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+pub type F = dyn Fn(usize)->usize;
+pub fn slice(a:&[&F])->usize {a[0](1)}
+pub fn generic<T>(_:T, a:[&F;1])->usize {slice(&a)}
+pub fn relay<T>(_:T, a:&[&F])->usize {slice(a)}
+pub fn relay2(f:&&F)->usize {f(1)}
+pub trait Invoke { fn run(&self)->usize; }
+impl Invoke for [&F] { fn run(&self)->usize {slice(self)} }
+pub struct Wrap(pub Vec<&'static F>);
+impl std::ops::Deref for Wrap {
+    type Target=[&'static F];
+    fn deref(&self)->&Self::Target {&self.0}
+}
+pub struct G<'a>(pub &'a F);
+impl std::fmt::Debug for G<'_> {
+    fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {
+        write!(f,"{}", self.0(1))
+    }
+}
+pub fn show(x:&dyn std::fmt::Debug)->String { format!("{x:?}") }
+pub fn group(x:&[&dyn std::fmt::Debug])->String { show(x[0]) }
+#[derive(Debug)] pub struct Tree<T>(pub T,pub Vec<Tree<T>>);
+pub fn render<T:std::fmt::Debug>(v:&Tree<T>)->String { show(v) }
+""")
+        for arg, call in (
+            ("[&F;1]", "generic(1u8,f)"),
+            ("&[&F]", "relay(1u8,f)"),
+            ("&&F", "relay2(f)"),
+            ("&[&F]", "f.run()"),
+            ("Wrap", "slice(&f)"),
+            ("G<'_>", "show(&f)"),
+            ("G<'_>", "group(&[&f])"),
+            ("Tree<G<'_>>", "render(&f)"),
+        ):
+            with self.subTest(call=call):
+                self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={call};}}")
+                self.check("cannot resolve")
+        self.kernel.write_text("use sample_units::*;pub fn run(f:Tree<u32>){let _=render(&f);}")
+        self.check()
+        for provider, failure in (("sample_units", None), ("record", "MOD-03 -> MOD-02")):
+            self.kernel.write_text(f"pub fn run(){{sample_units::relay(1u8,&[&{provider}::apply]);}}")
+            self.check(failure)
+
+    def supplier_callbacks(self):
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+use std::fmt::{self, Debug};
+use std::ops::{Deref, Neg, Index};
+pub type F = dyn Fn(usize)->usize;
+pub fn consume(a:&[&F])->usize {a[0](1)}
+pub trait Invoke { fn run(&self)->usize; }
+impl Invoke for [&F] { fn run(&self)->usize {consume(self)} }
+pub struct Empty;
+impl Deref for Empty {
+    type Target=[&'static F];
+    fn deref(&self)->&Self::Target {&[]}
+}
+pub struct G<'a>{pub f:&'a F}
+impl Debug for G<'_> {
+    fn fmt(&self,f:&mut fmt::Formatter)->fmt::Result {write!(f,"{}",(self.f)(1))}
+}
+impl fmt::Display for G<'_> {
+    fn fmt(&self,f:&mut fmt::Formatter)->fmt::Result {Debug::fmt(self,f)}
+}
+impl From<G<'_>> for usize { fn from(g:G)->usize {(g.f)(1)} }
+impl Iterator for G<'_> {
+    type Item=usize;
+    fn next(&mut self)->Option<usize>{Some((self.f)(1))}
+}
+impl Neg for G<'_> {type Output=usize;fn neg(self)->usize {(self.f)(1)}}
+impl PartialEq for G<'_> {fn eq(&self,_:&Self)->bool {(self.f)(1)==1}}
+impl Index<usize> for G<'_> {
+    type Output=usize;
+    fn index(&self,i:usize)->&usize {(self.f)(i);&1}
+}
+pub struct Acc;
+impl From<&F> for Acc {fn from(f:&F)->Self {f(1);Acc}}
+pub struct Pointer<'a>{pub f:&'a F}
+impl Deref for Pointer<'_> {type Target=usize;fn deref(&self)->&usize {(self.f)(1); &1}}
+pub struct Guard<'a>{pub f:&'a F}
+impl Drop for Guard<'_>{fn drop(&mut self){(self.f)(1);}}
+pub fn show(x:&dyn Debug)->String {format!("{x:?}")}
+pub fn group(x:&[&dyn Debug])->String {show(x[0])}
+pub fn text(x:fmt::Arguments)->String {x.to_string()}
+#[derive(Debug)] pub struct Tree<T>{pub head:T,pub children:Vec<Tree<T>>}
+pub fn render<T:Debug>(x:&Tree<T>)->String {show(x)}
+pub trait Carrier { type Item; }
+pub struct Holder<C:Carrier>(pub C::Item);
+pub fn inspect<C:Carrier>(_:&Holder<C>){}
+pub struct Tagged<T>(pub usize,pub std::marker::PhantomData<fn()->T>);
+pub fn read_tagged<T>(t:&Tagged<T>)->usize {t.0}
+pub fn take<T>(_:&T){}
+""")
+
+    def test_concrete_projection_and_marker(self):
+        self.supplier_callbacks()
+        for source in (
+            "struct Plain;impl Carrier for Plain {type Item=u32;} "
+            "fn hop<C:Carrier>(x:&Holder<C>){inspect(x)} fn run(x:&Holder<Plain>){hop(x)}",
+            "pub fn run(x:&Tagged<u32>){read_tagged(x);}",
+            "struct Marker<T>(u32,std::marker::PhantomData<fn()->T>);"
+            "pub fn run(){take(&Marker::<u32>(0,std::marker::PhantomData));}",
+        ):
+            with self.subTest(source=source):
+                self.kernel.write_text("use sample_units::*;"+source)
+                self.check()
+        self.kernel.write_text("""
+#[derive(Debug)] pub struct Local<I:Iterator>(pub I::Item);
+fn hop<I:Iterator+std::fmt::Debug>(x:&Local<I>) where I::Item:std::fmt::Debug {sample_units::show(x);}
+pub fn run(x:&Local<std::vec::IntoIter<u32>>){hop(x)}
+""")
+        self.check()
+        self.kernel.write_text("""
+struct Real(std::marker::PhantomData<fn()>,fn());
+fn run(x:&Real){sample_units::take(x)}
+""")
+        self.check("cannot resolve")
+
+    def test_supplier_indirect_dispatch(self):
+        self.supplier_callbacks()
+        for arg, use in (
+            ("f:Empty", "consume(&f)"), ("f:Empty", "f.run()"),
+            ("f:&[&F]", "Some(f).map(consume)"), ("f:&[&F]", "Some(f).map(Invoke::run)"),
+            ("f:&F", "Acc::from(f)"), ("f:&F", "let _:Acc=f.into()"),
+            ("f:std::fmt::Arguments", "text(f)"),
+            ("f:&[&F]", "fn hop<A,R>(a:A,g:impl Fn(A)->R)->R{g(a)} hop(f,consume)"),
+            ("mut g:G", "g.next()"), ("g:G", "usize::from(g)"), ("g:G", "g.to_string()"),
+            ("g:G", 'format!("{g:?}")'), ("g:G", "-g"), ("g:G", "g==g"),
+            ("g:G", "g[0]"), ("g:Pointer", "*g"), ("g:Pointer", "let _: &usize=&g"),
+            ("g:Pointer", "g.checked_add(1)"), ("_g:Guard", ""),
+        ):
+            with self.subTest(use=use):
+                self.kernel.write_text(f"use sample_units::*;pub fn run({arg}){{{use};}}")
+                self.check("cannot resolve")
+
+    def test_specialized_and_opaque_supplier_types(self):
+        self.supplier_callbacks()
+        self.loads.write_text("""
+use sample_units::*;
+pub fn go(){}
+pub fn make()->impl std::fmt::Debug { G{f:&record::apply} }
+pub fn item()->G<'static> { G{f:&record::apply} }
+""")
+        for body in (
+            "let g=crate::loads::make();show(&g)",
+            "let g=crate::loads::make();group(&[&g])",
+            "trait Factory {type Out:Debug; fn get()->Self::Out;} "
+            "struct Source; impl Factory for Source {type Out=G<'static>;"
+            "fn get()->Self::Out{crate::loads::item()}}"
+            "fn use_item<T:Factory>(){show(&T::get());} use_item::<Source>()",
+            "let g=crate::loads::make();let d:&dyn Debug=&g;show(d)",
+            "fn hop<T:Debug>(x:&T){show(x);} hop(&g)",
+            "fn hop<T:Debug>(x:&Tree<T>){render(x);} hop(&Tree{head:g,children:vec![]})",
+            "fn hop<T:Invoke+?Sized>(x:&T){x.run();} hop(list.as_slice())",
+            "fn hop<T:std::ops::Deref>(x:&T) where T::Target:Invoke{x.run();} hop(&list)",
+        ):
+            with self.subTest(body=body):
+                self.kernel.write_text("use sample_units::*;use std::fmt::Debug;pub fn run(g:G,list:Vec<&F>){"+body+";}")
+                self.check("cannot resolve")
+
+    def test_consumer_supplies_hidden_callback(self):
+        self.supplier_callbacks()
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n'
+                       'sample-model={path="../model"}\nsample-units={path="../units"}\n')
+        self.lock()
+        for body, good, bad in (
+            ("pub fn hop<T:Debug>(x:&T){show(x);}", "&1u32", "&g"),
+            ("pub fn hop<T:Debug>(x:&Tree<T>){render(x);}", "&Tree{head:1u32,children:vec![]}",
+             "&Tree{head:g,children:vec![]}"),
+            ("pub fn hop<T:Invoke+?Sized>(x:&T){x.run();} impl Invoke for Plain {fn run(&self)->usize{0}}",
+             "&Plain", "[&sample_model::apply as &F].as_slice()"),
+        ):
+            with self.subTest(body=body):
+                self.kernel.write_text("use sample_units::*;use std::fmt::Debug;pub struct Plain;"+body+
+                                       "pub fn witness(){hop("+good+");}")
+                prefix = "use sample_units::*;use joint_alias::kernel::*;pub fn run(){"
+                test = client / "src/lib.rs"
+                test.write_text(prefix+"hop("+good+");}")
+                self.check()
+                test.write_text(prefix+"let g=G{f:&sample_model::apply};hop("+bad+");}")
+                self.check("cannot resolve")
+
+    def test_projection_witness_in_another_target(self):
+        self.supplier_callbacks()
+        with (self.root / "units/src/lib.rs").open("a") as stream:
+            stream.write("""
+pub trait Measure { fn size(&self)->usize; }
+impl Measure for u8 { fn size(&self)->usize { *self as usize } }
+impl Measure for G<'_> { fn size(&self)->usize { (self.f)(1) } }
+""")
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n'
+                       'sample-model={path="../model"}\nsample-units={path="../units"}\n')
+        self.lock()
+        consumer = client / "src/lib.rs"
+        for bound, call in (("", "take(&x)"), ("where I::Item:Measure", "x.size()")):
+            with self.subTest(call=call):
+                generic = ("use sample_units::*;pub fn hop<I:Iterator>(mut it:I) "+bound+
+                           "{if let Some(x)=it.next(){"+call+";}}")
+                witness = "hop(vec![1u8].into_iter());"
+                self.kernel.write_text(generic+"#[test] fn witness(){"+witness+"}")
+                consumer.write_text("")
+                self.check()
+                self.kernel.write_text(generic)
+                self.check("unresolved generic calls")
+                consumer.write_text("use joint_alias::kernel::hop;pub fn run(){"+witness+"}")
+                self.check()
+                consumer.write_text("use joint_alias::kernel::hop;pub fn run(){"+witness+
+                                    "hop(vec![sample_units::G{f:&sample_model::apply}].into_iter());}")
+                self.check("cannot resolve")
+
+    def test_associated_field_witness_in_another_target(self):
+        self.supplier_callbacks()
+        generic = """
+use sample_units::*;
+pub struct Container<I:Iterator>{pub item:Option<I::Item>}
+pub fn hop<I:Iterator>(x:&Container<I>) {take(x)}
+"""
+        good = "hop(&Container::<std::vec::IntoIter<u8>>{item:None});"
+        self.kernel.write_text(generic+"#[test] fn witness(){"+good+"}")
+        self.check()
+        self.kernel.write_text(generic)
+        self.check("unresolved generic calls")
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n'
+                       'sample-units={path="../units"}\n')
+        self.lock()
+        code = client / "src/lib.rs"
+        prefix = "use joint_alias::kernel::*;pub fn run(){"
+        code.write_text(prefix+good+"}")
+        self.check()
+        code.write_text(prefix+good+"hop(&Container::<std::vec::IntoIter<sample_units::G>>{item:None});}")
+        self.check("cannot resolve")
+
     def test_indirect_call_origin(self):
         self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
         body = "pub fn run()->Option<usize>{Some(1usize).map(crate::loads::answer)}"
