@@ -83,23 +83,104 @@ def test_window_discovery_type_check_tests_and_lock(product):
     run(product, npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit", fails=True)
     assert (product / "package-lock.json").read_bytes() == original
     run(product, npm, "install", "--package-lock-only", "--ignore-scripts", "--no-fund", "--no-audit")
-    run(product, npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit")
-    window = workspace.window_graph(product)
+    stale = product / "window/tables/dist/old.test.js"
+    stale.parent.mkdir()
+    stale.write_text('throw Error("orphaned test");')
+    stage = product.parent / "stage"
+    workspace.stage_window(product, stage)
+    workspace.install_window(stage)
+    assert not (stage / stale.relative_to(product)).exists()
+    assert stale.is_file()
+    window = workspace.window_graph(stage)
     assert "window/probe" in window
     build, tests = crate_check.commands(product, [], sorted(window))[-2:]
-    assert "window/probe" in run(product, *build).replace("\\", "/")
-    assert "window_probe" in run(product, *tests)
-    test.write_text('import test from "node:test"; test("window_probe", () => { throw Error("broken"); });')
-    assert "window_probe" in run(product, *tests, fails=True)
-    (path / "index.ts").write_text("const invalid: number = 'bad';")
-    assert "TS2322" in run(product, *build, fails=True)
-    package["dependencies"] = {"@swbpipe/app": "0.0.0"}
+    assert "window/probe" in run(stage, *build).replace("\\", "/")
+    assert "window_probe" in run(stage, *tests)
+    (stage / "window/probe/probe.test.js").write_text(
+        'import test from "node:test"; test("window_probe", () => { throw Error("broken"); });')
+    assert "window_probe" in run(stage, *tests, fails=True)
+    (stage / "window/probe/index.ts").write_text("const invalid: number = 'bad';")
+    assert "TS2322" in run(stage, *build, fails=True)
+    # Remove a unit after locking it. npm ci alone can leave the old
+    # workspace and its node_modules link in the lock.
+    shutil.rmtree(path)
+    check_stale_lock(product)
+
+
+def test_compiled_client_and_nodenext_tests_after_source_removal(product):
+    app = product / "app"
+    tables = product / "window/tables"
+    (app / "helper.ts").write_text("export const value = 42;")
+    (app / "index.ts").write_text('export { value } from "./helper.js"; export const client = import.meta.url;')
+    (tables / "index.ts").write_text('export { value, client } from "@swbpipe/app";')
+    (tables / "cross.test.js").write_text(
+        'import { value } from "./dist/index.js"; import test from "node:test";'
+        'test("client_import", () => { if (value !== 42) throw Error(); });')
+    (tables / "unit.test.ts").write_text(
+        'import { value, client } from "./index.js"; import test from "node:test";'
+        'import { appendFileSync } from "node:fs";'
+        'test("compiled_once", () => {'
+        '  if (value !== 42 || !client.endsWith("/app/dist/index.js")) throw Error(client);'
+        '  appendFileSync("runs.txt", import.meta.url);'
+        '});')
+    # Add another consumer under the window pattern with the same build convention.
+    probe = product / "window/added"
+    shutil.copytree(tables, probe)
+    manifest = probe / "package.json"
+    package = json.loads(manifest.read_text())
+    package["name"] = "@swbpipe/added"
     manifest.write_text(json.dumps(package))
+    run(product, workspace.npm(), "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund")
+
+    # Emit a failing test, remove its source and build again as the job does.
+    removed = tables / "removed.test.ts"
+    removed.write_text('throw Error("deleted test still ran");')
+    run(product, workspace.npm(), "ci", "--ignore-scripts", "--no-fund", "--no-audit")
+    build, tests = crate_check.commands(product, [], sorted(workspace.window_graph(product)))[-2:]
+    run(product, *build)
+    removed.unlink()
+    assert (tables / "dist/removed.test.js").is_file()
+    stage = product.parent / "clean"
+    workspace.stage_window(product, stage)
+    workspace.install_window(stage)
+    run(stage, *build)
+    assert not list((stage / "window/tables/dist").glob("removed.*"))
+    output = run(stage, *tests)
+    assert "client_import" in output
+    for name in ("tables", "added"):
+        member = stage / "window" / name
+        assert (member / "runs.txt").read_text() == (member / "dist/unit.test.js").resolve().as_uri()
+    (stage / "window/tables/unit.test.ts").write_text('throw Error("live test failed");')
+    run(stage, *build)
+    assert "live test failed" in run(stage, *tests, fails=True)
+
+
+def check_stale_lock(product):
     lock = product / "package-lock.json"
     original = lock.read_bytes()
-    with pytest.raises(ValueError, match="stale package-lock"):
-        workspace.window_graph(product)
+    stage = product.parent / "stale"
+    workspace.stage_window(product, stage)
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        workspace.install_window(stage)
     assert lock.read_bytes() == original
+    run(product, workspace.npm(), "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund")
+    assert lock.read_bytes() != original
+    repaired = product.parent / "repaired"
+    workspace.stage_window(product, repaired)
+    workspace.install_window(repaired)
+    assert (repaired / "package-lock.json").read_bytes() == lock.read_bytes()
+
+
+@pytest.mark.parametrize("path", ["package.json", "window/view3d/package.json"])
+def test_stale_root_metadata_and_existing_dependency(product, path):
+    manifest = product / path
+    package = json.loads(manifest.read_text())
+    if path == "package.json":
+        package["name"] += "-next"
+    else:
+        package["dependencies"]["@swbpipe/tables"] = "0.0.0"
+    manifest.write_text(json.dumps(package))
+    check_stale_lock(product)
 
 
 def test_audit_uses_the_record_and_resolved_graphs(product, monkeypatch):

@@ -122,7 +122,7 @@ needs:
   - from: DEL-01-01
     condition: >-
       The hosted check `harness`, building every build unit of the new
-      structure and running each unit's tests on every change, a job it
+      structure and running each unit's tests on the product route, a job it
       waits on failing it when that job fails (DEL-01-01: AC-002, AC-006,
       AC-007). The check that no code of the product's native parts, and none of the
       code of the earlier version's browser builds, is built for the

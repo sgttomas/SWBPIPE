@@ -22,24 +22,44 @@ def query(product: Path, *command: str):
 
 def native_graph(product: Path) -> dict[str, set[str]]:
     data = query(product, "cargo", "metadata", "--locked", "--format-version=1")
-    roots = {p["id"]: Path(p["manifest_path"]).parent.relative_to(product.resolve()).as_posix()
+    roots = {p["id"]: Path(p["manifest_path"]).resolve().parent.relative_to(product.resolve()).as_posix()
              for p in data["packages"] if p["id"] in data["workspace_members"]}
     return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
             for node in data["resolve"]["nodes"] if node["id"] in roots}
+
+
+def stage_window(product: Path, stage: Path) -> None:
+    """Run npm and TypeScript on clean member sources, never on orphaned build outputs."""
+    stage.mkdir()
+    (stage / "checks").mkdir()
+    for path in ("package.json", "package-lock.json", "tsconfig.json", "checks/window.mjs"):
+        shutil.copyfile(product / path, stage / path)
+    # Resolve membership from npm's patterns before install. The lock alone
+    # would miss new units and could still name units that have been removed.
+    locations = subprocess.check_output(
+        [npm(), "exec", "--offline", "--no", "--workspaces", "--", "node", "-p", "JSON.stringify(process.cwd())"],
+        cwd=product, encoding="utf-8")
+    for line in locations.splitlines():
+        path = Path(json.loads(line)).relative_to(product.resolve())
+        shutil.copytree(product / path, stage / path, symlinks=True,
+                        ignore=shutil.ignore_patterns("node_modules", "dist", "target", "*.tsbuildinfo", "__pycache__"))
+
+
+def install_window(stage: Path) -> None:
+    """npm ci can accept stale names, links and metadata. Ask npm to reproduce the whole lock."""
+    lock = stage / "package-lock.json"
+    committed = json.loads(lock.read_bytes())
+    subprocess.run([npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=stage, check=True)
+    subprocess.run([npm(), "install", "--package-lock-only", "--offline", "--ignore-scripts",
+                    "--no-audit", "--no-fund"], cwd=stage, check=True)
+    if json.loads(lock.read_bytes()) != committed:
+        raise ValueError("stale package-lock.json: regenerate with npm install --package-lock-only")
 
 
 def window_graph(product: Path) -> dict[str, set[str]]:
     packages = query(product, npm(), "query", ".workspace")
     roots = {package["name"]: package["location"] for package in packages}
     projects = query(product, "node", "checks/window.mjs", *roots.values())
-    lock = json.loads((product / "package-lock.json").read_text())["packages"]
-    # npm ci checks versions but can accept a changed edge to an already
-    # installed package. Check the workspace records in the lock as well.
-    for path in ["", *roots.values()]:
-        package = json.loads((product / path / "package.json").read_text())
-        for key in ("workspaces", "version", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-            if lock.get(path, {}).get(key) != package.get(key):
-                raise ValueError(f"{path or '.'}: stale package-lock.json ({key})")
     for package in packages:
         path = package["location"]
         links = {roots[name] for name in roots if f"node_modules/{name}" in package["to"]}
@@ -74,7 +94,7 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
                     continue
                 if str(relative) in {"Cargo.toml", "package.json", "tsconfig.json"}:
                     continue
-                if relative.as_posix() not in allowed or file.read_text().strip() != allowed[relative.as_posix()]:
+                if relative.as_posix() not in allowed or file.read_text(encoding="utf-8").strip() != allowed[relative.as_posix()]:
                     raise ValueError(f"{name}: planned unit contains code at {file}")
         print(f"{name} {path} -> {', '.join(sorted(actual)) or '(none)'}", flush=True)
 

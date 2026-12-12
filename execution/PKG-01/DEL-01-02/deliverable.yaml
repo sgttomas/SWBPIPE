@@ -21,7 +21,7 @@ needs:
   - from: DEL-01-01
     condition: >-
       `harness`, the change check, under its present name, building and
-      testing every build unit of the new structure on each pull request, its
+      testing every build unit of the new structure on the product route, its
       result the result of every job it waits on: a failing test, or a
       failing job added to those it waits on, makes it fail (DEL-01-01:
       REQ-006, AC-006, AC-007; REQ-012, AC-013). The tests this piece selects
