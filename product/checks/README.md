@@ -19,6 +19,7 @@ includes mutation testing and takes the merge base explicitly.
   set -eu
   git fetch origin main
   base=$(git merge-base origin/main HEAD)
+  python3 -B -m product.checks.safeguards --event local --base "$base" --head HEAD
   plan=$(mktemp)
   trap 'rm -f "$plan"' EXIT
   python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base origin/main --head HEAD --output "$plan"
@@ -52,6 +53,60 @@ manifest and TypeScript configuration changes also run the workspace
 discovery and lock trials. A structure change or an unclassified location
 selects all suites. Scheduled runs and pushes to main always run all suites.
 
+## Before publishing commits
+
+From a clean checkout with complete history, run the publication check
+above before each push. Repeat it after any commit or merge. The base
+must be a known published ancestor of the head. Use the branch point
+with `origin/main` to check the entire proposal, including intermediate
+versions that disappeared before the final diff. No Git hook is installed.
+
+The command reads Git objects. It checks messages, changed paths for
+sensitive names and changed file versions across all parent histories.
+Merge resolutions are checked where they differ from every parent.
+When a branch incorporates the published base, the check also compares
+paths changed on that base with the merge result. Taking an older
+parent's copy can restore a file or line that the base had removed.
+An exact move preserves existing text, but moving material into published
+text such as guides, examples, packs or templates triggers a new scan.
+For carried source entering the compiled product, the original path and
+bytes must match both the frozen source and the base. Copies are new
+inputs. Every move still gets path, credential and supplied private
+fingerprint checks. Missing history or an unreadable required input
+stops the check.
+
+The same command runs in the shared safety action with the hosted event
+and revisions. Both modes use the Rust 1.97.1 toolchain to build the
+standalone linter offline in a temporary directory. They check protected
+content indicators, private origins, evaluation and comparison language,
+public performance and agreement claims, compliance claims and credential
+patterns. The history check applies the credential patterns even to
+values containing example or test labels. It rejects environment files
+and key stores even if a later commit deletes them. It examines raw bytes, including
+link targets and binary blobs. It does not unpack archives.
+
+Exit 0 means no finding, 1 means a refusal and 2 means the check was
+unavailable. The JSON report identifies the commit, location, line and
+kind without excerpts. A redacted file number is the one-based file
+version in the traversal, including earlier commits. Commit messages
+have their own line numbers.
+
+Private origin checks recognize explicit classifications and provenance
+fields. File layout alone cannot establish origin. For additional
+local exact matching, add `--private-digests` to the local command and
+supply one SHA-256 digest per line on standard input from outside Git.
+Keep the list local. Missing or malformed requested input fails the check.
+The host does not receive that list. Unlabelled or altered files and
+unfamiliar wording may evade detection. Independent review and the
+owner's sign-off remain necessary.
+
+The linter accounts for every tracked product input, including guide and
+theory text, outside the separate checks, runner and reference trees.
+The checker compares that set with the workspace declarations and checks
+the linter's response for each file. This is a source inventory. The
+finished application still needs a comparison with its packaged files.
+The repository check does not run on a person's exports.
+
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
@@ -78,8 +133,7 @@ credential patterns regardless of extension. It also rejects executable
 or library signatures for ELF, Mach-O, PE and WebAssembly. The ordinary
 and thin ar signatures used by static libraries are blocked regardless
 of suffix or member type. Ordinary images and compressed data can pass.
-The scan checks raw bytes of changed candidate blobs. It does not expand
-archives or certify earlier commits.
+This candidate scan complements the publication history check above.
 
 Give each workflow step, reusable job and composite action step a single
 line immediately above the dash or job-level `uses`, at the same indent.

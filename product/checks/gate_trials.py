@@ -9,6 +9,8 @@ from . import selection, verdict
 
 ROOT = Path(__file__).resolve().parents[2]
 TRIALS = (
+    "product/checks/test_safeguards.py",
+    "product/checks/test_safeguards_wording.py",
     "product/checks/test_gate_trials.py",
     "product/checks/test_lineage.py",
     "product/checks/test_planned_moves.py",
