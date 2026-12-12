@@ -51,12 +51,8 @@ def _planned_seeds(root, base, before):
         return {}
     original = _tree(root, _SEED)
 
-    def parts_in(tree):
-        oid = tree[structure.RECORD][1]
-        parts, _ = structure.parse(changeset.git(root, "cat-file", "blob", oid).decode())
-        return parts
-
-    initial, parts = parts_in(original), parts_in(before)
+    initial, _ = structure.parse(structure.source(root, _SEED))
+    parts, _ = structure.parse(structure.source(root, base))
     expected = {name: ("100644", changeset.git(root, "hash-object", "--stdin", data=content).decode().strip())
                 for name, content in _PLACEHOLDERS.items()}
     entries = {}

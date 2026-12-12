@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
-import subprocess
+
+from . import changeset
 
 RECORD = "execution/PRODUCT_STRUCTURE.md"
 
@@ -70,8 +71,7 @@ def source(root: Path, revision: str | None = None) -> str:
     # Only this reader needs the record in the sparse product checkout.
     if revision is None and path.is_file():
         return path.read_text(encoding="utf-8")
-    return subprocess.check_output(["git", "show", f"{revision or 'HEAD'}:{RECORD}"],
-                                   cwd=root, encoding="utf-8")
+    return changeset.git(root, "show", f"{revision or 'HEAD'}:{RECORD}").decode("utf-8")
 
 
 def read(root: Path) -> tuple[dict[str, Part], set[str]]:
