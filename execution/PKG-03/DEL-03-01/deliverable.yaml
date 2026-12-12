@@ -154,6 +154,10 @@ needs:
       Nonfinite refusal controls use the original typed solve in VER-003.
       The JSON check has no historical output for them. VER-014 tests the
       actual typed checks against the moved solve at the same stages.
+      Use the original readers, targets and traversal rules to establish
+      the inspection population and exact input bytes for VER-007. Check
+      the live Rust targets against their mapped originals and the checked
+      head, including embedded data where present.
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose
