@@ -37,13 +37,18 @@ def test_blobs_hunks_and_move(repo):
     head = save(root)
     (root / "source").write_bytes(b"dirty")
     git(root, "add", "source")
+    (root / "untracked").write_bytes(b"local only")
     rows = {r.path: r for r in changeset.diff(root, "local", base, head)}
     assert rows.keys() == {name, "source", "empty", "binary"}
+    for revision, side in [(base, "old_path"), (head, "path")]:
+        listing = changeset.git(root, "ls-tree", "-r", "-z", "--name-only", revision)
+        assert {getattr(r, side) for r in rows.values()} - {None} == set(listing.decode().split("\0")[:-1])
     assert rows["source"] == changeset.Change("source", "source", original,
         b"one\nchanged\nthree\nfour\nadded\nfive\nend", frozenset({2, 5, 7}), "100644", "100644")
     assert rows[name].added == {1, 2, 3, 4, 5}
     assert rows["empty"].new == b"" and not rows["empty"].added
     assert rows["binary"].new == b"a\x00b" and not rows["binary"].added
+    (root / "untracked").unlink()
     git(root, "restore", "--staged", "--worktree", "source")
     (root / name).rename(root / "moved")
     save(root)
