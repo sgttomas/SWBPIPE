@@ -1,0 +1,46 @@
+id: DEL-01-10
+name: Tracked paths and review triggers
+code_paths:
+  - product/checks/changeset.py
+  - product/checks/structure.py
+  - product/checks/lineage.py
+  - product/checks/policy.py
+  - product/checks/outside.json
+  - product/checks/test_changeset.py
+  - product/checks/test_lineage.py
+  - product/checks/test_planned_moves.py
+  - product/checks/test_policy.py
+  - product/checks/POLICY.md
+  - tools/validation/execution_boundary.py
+needs:
+  - from: doc:execution/PRODUCT_STRUCTURE.md
+    condition: >-
+      Read the module roots, outside locations, live departures, consequence flags
+      and published entries from §§13–14 for both sides of a change. AC-002 to
+      AC-004 rely on them. Verify the base planned root for AC-006.
+  - from: DEL-01-01
+    condition: >-
+      Use the workspace roots and locked build metadata of AC-002 to AC-004 when
+      checking tracked paths. Use the canonical planned entry files and
+      separate removal in DEL-01-01/VER-005 to check AC-006.
+  - from: DEL-01-03
+    condition: >-
+      Use the order check's assignment of build units and sources under live and
+      closed departures, including D-5 and D-8, to verify AC-002.
+  - from: DEL-01-08
+    gating: false
+    when: Completing the report after both OUT-001 and OUT-003 are available.
+    condition: >-
+      Use inspect_changes on the committed changes for suppression and skip facts,
+      including justified suppressions, to complete AC-003 and AC-005. The reader
+      and move comparison land in sequence before hygiene. Neither needs
+      the completed report.
+  - from: external:historical-git-objects
+    condition: >-
+      The original tree at a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1 and complete
+      candidate history supply the independent path, mode and byte evidence for
+      AC-006. A historical move still requires DEL-03-01/VER-007 where applicable.
+  - from: doc:AGENTS.md
+    condition: >-
+      Review stays mandatory. Use the standing boundaries when identifying changes
+      to governing prose and checking that the report confers no merge authority.
