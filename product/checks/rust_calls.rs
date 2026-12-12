@@ -164,6 +164,7 @@ impl rustc_driver::Callbacks for Probe {
         let mut roots = tcx.hir_body_owners().collect::<Vec<_>>();
         roots.sort_by_key(|id| ty::GenericArgs::identity_for_item(tcx, *id).has_non_region_param());
         let mut seen = HashSet::new();
+        let mut instances = HashSet::new();
         let mut placed = HashSet::new();
         let mut queue = Vec::new();
         for root in roots {
@@ -181,7 +182,12 @@ impl rustc_driver::Callbacks for Probe {
                 if !seen.insert((instance, origin)) {
                     continue;
                 }
-                assert!(seen.len() <= 100_000, "unbounded concrete instance graph");
+                // Why: One specialization can need permission checks at many distinct call sites.
+                instances.insert(instance);
+                assert!(
+                    instances.len() <= 100_000,
+                    "unbounded concrete instance graph"
+                );
                 let mut calls = Calls {
                     tcx,
                     instance,
@@ -421,6 +427,10 @@ impl<'tcx> Calls<'_, 'tcx> {
         else {
             return self.unknown(span);
         };
+        // Why: Unsizing an array preserves its element type and introduces no new dispatch.
+        if matches!((target.kind(), object.kind()), (ty::Array(a, _), ty::Slice(b)) if a == b) {
+            return;
+        }
         if let ty::FnDef(id, a) | ty::Closure(id, a) = *target.kind() {
             return self.call(span, id, a);
         }
@@ -590,6 +600,10 @@ impl<'tcx> Calls<'_, 'tcx> {
         let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, def, args) else {
             return self.unknown(span);
         };
+        if let ty::InstanceKind::CloneShim(..) = instance.def {
+            self.queue.push((instance, Some((span, self.caller()))));
+            return;
+        }
         if let ty::InstanceKind::DropGlue(_, ty) = instance.def {
             if ty.is_some_and(|t| self.carries(t)) {
                 self.queue.push((instance, Some((span, self.caller()))));

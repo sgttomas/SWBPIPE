@@ -225,6 +225,40 @@ pub use loads::go as indirect;
         self.other.write_text(body)
         self.check("other.rs.*MOD-03 -> MOD-05")
 
+    def test_many_origins_share_one_specialization(self):
+        self.loads.write_text("pub fn go(){} #[derive(Clone)] pub struct Load(pub String);")
+        collect = "let _:Vec<_>=v.iter().cloned().collect();"
+        self.kernel.write_text("".join(
+            f"pub fn run{i}(v:Vec<crate::loads::Load>){{{collect * 50}}}" for i in range(60)
+        ))
+        self.check()
+
+    def test_cloning_tuple_and_closure_visits_the_captured_fields(self):
+        self.loads.write_text("pub fn go(){} #[derive(Clone)] pub struct Load(pub String);")
+        for value in ("(String::new(), x)", "move || size(&x)"):
+            with self.subTest(value=value):
+                body = f"""
+use crate::loads::Load;
+fn size(x: &Load) -> usize {{ x.0.len() }}
+pub fn run(x: Load) {{
+    let v = {value};
+    let _ = v.clone();
+}}
+"""
+                self.kernel.write_text(body)
+                self.check()
+                self.other.write_text(body)
+                self.check("other.rs.*MOD-03 -> MOD-05")
+                self.other.write_text("")
+
+    def test_slice_of_erased_debug_fields(self):
+        self.loads.write_text("pub fn go(){} #[derive(Debug)] pub struct Load;")
+        body = "#[derive(Debug)] pub struct Row(pub crate::loads::Load, pub u8, pub u8, pub u8, pub u8, pub u8);"
+        self.kernel.write_text(body)
+        self.check()
+        self.other.write_text(body)
+        self.check("other.rs.*MOD-03 -> MOD-05")
+
     def test_indirect_call_origin(self):
         self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
         body = "pub fn run()->Option<usize>{Some(1usize).map(crate::loads::answer)}"
