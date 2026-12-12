@@ -143,3 +143,322 @@ test("count", () => { count([1,2]); });
     assert report["mutants"] == 7 and report["killed"] == 2
     assert len(issues) == 5 and all(f.kind == "survivor" for f in issues)
     assert not subprocess.check_output(["git", "status", "--porcelain"], cwd=tmp_path)
+
+
+def test_nested_propagation_only_counts_reached_operators(tmp_path):
+    unit = tmp_path / "product/crates/units"
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    code = """pub fn parse_opt(a: Option<&str>) -> Option<usize> { Some(a?.parse::<usize>().ok()?) }
+#[derive(Debug, PartialEq)]
+pub enum Fault { Initial, Invalid }
+impl From<std::num::ParseIntError> for Fault {
+    fn from(_: std::num::ParseIntError) -> Self { Fault::Invalid }
+}
+pub fn parsed(a: Result<&str,Fault>) -> Result<u32,Fault> { Ok(a?.parse::<u32>()?) }
+"""
+    (unit / "src/lib.rs").write_text(code)
+    (unit / "tests").mkdir()
+    tests = unit / "tests/propagate.rs"
+    cases = [
+        'assert_eq!(parse_opt(None),None);assert_eq!(parsed(Err(Fault::Initial)),Err(Fault::Initial));',
+        'assert_eq!(parse_opt(Some("bad")),None);assert_eq!(parsed(Ok("bad")),Err(Fault::Invalid));',
+        'assert_eq!(parse_opt(Some("42")),Some(42));assert_eq!(parsed(Ok("42")),Ok(42));',
+    ]
+    for omitted in [0, 1, 2, None]:
+        tests.write_text("use swbpipe_units::*;\n#[test] fn check(){" +
+                         "".join(c for i, c in enumerate(cases) if i != omitted) + "}")
+        summary, issues = assurance.assess(tmp_path, "pull_request", base, commit(tmp_path))
+        assert summary["branches"] == 8
+        if omitted is None:
+            assert not issues
+        else:
+            outcome = "continue" if omitted == 2 else "propagate"
+            expected = set()
+            for row in (1, 7):
+                src = code.splitlines()[row - 1]
+                column = (src.index("?") if omitted == 0 else src.rindex("?")) + 1
+                expected.add(f"product/crates/units/src/lib.rs:{row} ? column {column} {outcome}")
+            if omitted == 1:
+                expected.update({"product/crates/units/src/lib.rs:5 function",
+                                 "product/crates/units/src/lib.rs:5 statement"})
+            assert {i.site for i in issues} == expected
+
+
+def test_optional_receivers_keep_evaluation_order_and_method_binding(tmp_path):
+    from product.checks.assurance_source import Source
+
+    body = """function invoke(a, arg) { return a?.b?.c?.(arg()); }
+function direct(a, arg) { return a?.b.c?.(arg()); }
+const waitFor = async (p) => (await p)?.a?.b;
+"""
+    evaluation = """import {deepStrictEqual as eq} from "node:assert";
+const events=[];
+const arg=()=>{events.push("argument");return 3;};
+const live = {get b() {events.push("b");return {
+  value: 4, get c() {events.push("c"); return function(n){events.push("call");return this.value+n;};}
+};}};
+for (const call of [invoke,direct]) {
+  eq(call(undefined,arg),undefined);
+  eq(call({b:{}},arg),undefined);
+  eq(call(live,arg),7);
+}
+eq(events,["b","c","argument","call","b","c","argument","call"]);
+eq(await waitFor(Promise.resolve(undefined)),undefined);
+eq(await waitFor(Promise.resolve({})),undefined);
+eq(await waitFor(Promise.resolve({a:{b:7}})),7);
+"""
+    sample = Source("optional.mjs", body.encode(), frozenset({1,2,3}), tmp_path / "hits", head="sample")
+    sample.folder.mkdir()
+    file = tmp_path / "optional.mjs"
+    for code in (sample.data, sample.instrument()):
+        file.write_bytes(code + evaluation.encode())
+        subprocess.run(["node", file], check=True, timeout=10)
+    assert assurance.coverage(sample) == [assurance.Issue("branch", "optional.mjs:1 receiver absent")]
+    file.write_bytes(sample.instrument() + b"invoke({},()=>{throw Error()});")
+    subprocess.run(["node", file], check=True, timeout=10)
+    assert not assurance.coverage(sample)
+
+
+def test_nonboolean_rhs_set_and_discriminant_mutants(tmp_path, monkeypatch):
+    run = assurance.Suite.run
+    observed = []
+
+    def observe(suite, mode):
+        code = (suite.product / "window/tables/index.ts").read_text().splitlines()[6]
+        if mode in {"clean", "control"} or " is " in code:
+            observed.append((mode, code))
+        return run(suite, mode)
+
+    monkeypatch.setattr(assurance.Suite, "run", observe)
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    tables = tmp_path / "product/window/tables"
+    (tables / "index.ts").write_text("""export function label(s?:string) { return s || "default"; }
+export function maybe(ok:boolean,f:()=>void) { ok && f(); }
+export const EMPTY = new Set<string>();
+export function find(ok:boolean,o:{a:number}):{a:number}|undefined {if(ok)return o;return undefined;}
+type Extract = never;
+export type Shape = {kind:"circle";r:number} | {kind:"square";s:number};
+export function area(v:Shape) { if (v.kind === "circle") return v.r * v.r; return v.s * v.s; }
+export class Holder { items:number[]; constructor(xs:number[]){this.items=xs;} }
+export default Date.now();
+export function steps(n:number) {let i=0; while(i<n) {i+=1;} return i;}
+""")
+    tests = tables / "shape.test.ts"
+    control = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import * as lib from "./index.js";
+test("guarded",()=>{
+  eq(lib.label("hi"),"hi");eq(lib.label(""),"default");eq(lib.label(),"default");
+  let count=0;
+  lib.maybe(false,()=>count++);eq(count,0);lib.maybe(true,()=>count++);eq(count,1);
+  eq(lib.EMPTY.size,0);
+  eq(lib.default>0,true);
+  eq(lib.steps(0),0);eq(lib.steps(5),5);
+  eq(new lib.Holder([4]).items[0],4);
+  const o={a:3};eq(lib.find(true,o),o);eq(lib.find(false,o),undefined);
+  let reads=0;
+  const circle: lib.Shape={get kind():"circle"{reads++;return "circle";},r:4};
+  const square: lib.Shape={get kind():"square"{reads++;return "square";},s:3};
+  const a=lib.area(circle);eq(reads,1);
+  const b=lib.area(square);eq(reads,2);
+  eq(a,16);eq(b,9);
+});
+"""
+    tests.write_text(control)
+    strong = assurance.run(tmp_path, "push", base, commit(tmp_path))
+    assert strong["mutants"] == strong["killed"] and strong["interruptions"] == 0
+    assert any(r["change"] == "seed empty set" for r in strong["results"])
+    assert any(r["change"] == "replace module value" for r in strong["results"])
+    assert {"double loop step", "triple loop step"} <= {r["change"] for r in strong["results"]}
+    tests.write_text(control.replace("eq(a,16);eq(b,9);", "").replace("eq(lib.EMPTY.size,0);", ""))
+    weak, issues = assurance.assess(tmp_path, "push", base, commit(tmp_path))
+    positions = {r["change"]: r["site"] for r in weak["results"] if "discriminant" in r["change"]}
+    row = (tables / "index.ts").read_text().splitlines()[6]
+    assert observed[:4] == observed[4:]
+    clean, unchanged, inverted, swapped = observed[:4]
+    assert clean == ("clean", row)
+    assert unchanged[0] == "control" and '.kind==="circle"' in unchanged[1]
+    assert inverted == ("mutant", unchanged[1].replace("===", "!=="))
+    assert swapped == ("mutant", unchanged[1].replace('.kind==="circle"', '.kind==="square"'))
+    assert positions == {
+        "invert discriminant operator": f"product/window/tables/index.ts:7:{row.index('===') + 1}",
+        "replace discriminant literal": f"product/window/tables/index.ts:7:{row.index(chr(34)) + 1}",
+    }
+    assert set(positions.values()) <= {r["site"] for r in strong["results"] if r["outcome"] == "killed"}
+    assert set(positions.values()) <= {f.site for f in issues if f.kind == "survivor"}
+    assert any(r["change"] == "seed empty set" and r["outcome"] == "survivor" for r in weak["results"])
+
+
+def test_fallbacks_change_the_actual_value_or_preserve_inference(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    (unit / "src/lib.rs").write_text("""pub fn find(xs:&[i32])->Option<i32> {
+    if xs.is_empty() {return None;} xs.first().copied()
+}
+pub fn empty()->String {String::new()}
+pub fn abs_sum(xs:&[i32])->i32 {xs.iter().map(|x| x.abs()).sum()}
+pub fn greet(a:String,b:&str)->String { let result=a+b; result }
+pub fn steps(n:i32)->i32 {let mut i=0; while i<n {i+=1;} i}
+""")
+    (unit / "tests").mkdir()
+    (unit / "tests/values.rs").write_text("""use swbpipe_units::*;
+#[test] fn check(){
+    assert_eq!(find(&[]),None); assert_eq!(find(&[1]),Some(1));
+    assert_eq!(empty(),""); assert_eq!(abs_sum(&[-2,3]),5);
+    assert_eq!(greet("hello".into(),"!"),"hello!");
+    assert_eq!(steps(0),0); assert_eq!(steps(5),5);
+}""")
+    result = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert result["mutants"] == result["killed"] == 9
+    assert {"double loop step", "triple loop step"} <= {r["change"] for r in result["results"]}
+    assert any(r["change"] == "extend string concatenation" for r in result["results"])
+    assert result["interruptions"] == result["interrupted"] == 1
+
+
+def test_named_reexport_is_binding_only_but_mixed_code_still_runs(tmp_path):
+    from product.checks.assurance_run import Commands, Suite, export
+
+    repo = tmp_path / "trial"
+    repo.mkdir()
+    seed(Path(__file__).resolve().parents[2], repo)
+    unit = repo / "product/window/tables"
+    (unit / "add.ts").write_text("export function add(a:number,b:number){return a+b;}")
+    base = commit(repo)
+    barrel = unit / "index.ts"
+    barrel.write_text('export { add } from "./add.js";\n')
+    (unit / "barrel.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {add} from "./index.js";
+test("barrel",()=>eq(add(1,2),3));""")
+    head = commit(repo)
+    report = assurance.run(repo, "push", base, head)
+    assert report["mode"] == "not-applicable" and report["mutants"] == 0
+    product = export(repo, head, tmp_path / "build")
+    suite = Suite(product, Commands(), False, {"window/tables"}, {"window/shell"})
+    assert suite.run("clean") == [1]
+    barrel.write_text(barrel.read_text() + "export function extra(){return 4;}\nexport default Date.now();\n")
+    summary, issues = assurance.assess(repo, "pull_request", base, commit(repo))
+    assert summary["coverage"]["product/window/tables/index.ts"]["lines"] == [2, 3]
+    assert any(i.kind == "line" and "index.ts:2" in i.site for i in issues)
+
+
+def test_nonboolean_short_circuit_needs_entry_and_bypass(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    tables = tmp_path / "product/window/tables"
+    (tables / "index.ts").write_text("""export function record(ok:boolean, emit:()=>void) { ok && emit(); }
+export function text(s:string) { return s || "none"; }
+""")
+    tests = tables / "logical.test.ts"
+    for ok, text, expected in [
+        ("true", '""', {"1 && false", "2 || true"}),
+        ("false", '"s"', {"1 && true", "1 right entered", "2 || false", "2 right entered"}),
+    ]:
+        tests.write_text('import {test} from "node:test"; import {record,text} from "./index.js";\n'
+                         f'test("logical",()=>{{record({ok},()=>{{}}); text({text});}});')
+        report, issues = assurance.assess(tmp_path, "pull_request", base, commit(tmp_path))
+        assert report["branches"] == 6
+        assert {i.site for i in issues} == {"product/window/tables/index.ts:" + site for site in expected}
+
+
+def test_collections_results_and_fixed_repeat_lengths(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    (unit / "src/lib.rs").write_text("""pub fn strings(xs:&[String])->Vec<String>{xs.to_vec()}
+pub fn abs(x:i32)->Result<i32,&'static str>{Ok(x.abs())}
+pub fn zeros()->[f64;3]{[0.0;3]}
+pub fn join(mut a:String,b:&str)->String{a+=b;a}
+pub fn parent(_x:i32)->Option<i32>{None}
+pub fn inc(x:i32)->i32{x+1}
+""")
+    (unit / "tests").mkdir()
+    tests = unit / "tests/check.rs"
+    control = """use swbpipe_units::*;
+#[test] fn check(){
+    assert_eq!(zeros(), [0.,0.,0.]);
+    assert_eq!(join("a".into(),"b"),"ab");
+    assert_eq!(parent(7),None);
+    assert!(inc(7)==8,"error: inc is wrong");
+    let words=strings(&["one".into()]);
+    let result=abs(-4);
+    assert_eq!(words,["one"]);assert_eq!(result,Ok(4));
+}"""
+    tests.write_text(control)
+    strong = assurance.run(tmp_path, "push", base, commit(tmp_path))
+    assert strong["interruptions"] == 0 and strong["mutants"] == strong["killed"] == 7
+    assert [r["change"] for r in strong["results"] if ":3:" in r["site"]] == ["replace scalar with 1.0"]
+    tests.write_text(control.replace('assert_eq!(words,["one"]);assert_eq!(result,Ok(4));', "let _ = (words,result);"))
+    weak, issues = assurance.assess(tmp_path, "push", base, commit(tmp_path))
+    assert weak["mutants"] == 7 and weak["killed"] == 5 and weak["interruptions"] == 0
+    assert {(i.kind, i.site.split(":")[1]) for i in issues} == {("survivor", "1"), ("survivor", "2")}
+
+
+def test_mixed_const_use_fails_without_evidence(tmp_path):
+    import pytest
+
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    (unit / "src/lib.rs").write_text("pub const fn two()->i32{2}\npub const TWO:i32=two();")
+    (unit / "tests").mkdir()
+    (unit / "tests/check.rs").write_text(
+        "use swbpipe_units::*; #[test] fn check(){assert_eq!(two(),2);assert_eq!(TWO,2);}")
+    with pytest.raises(ValueError, match="runtime probe required in a const context"):
+        assurance.run(tmp_path, "pull_request", base, commit(tmp_path))
+
+
+def test_typed_guards_records_and_module_collections(tmp_path, monkeypatch):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    tables = tmp_path / "product/window/tables"
+    (tables / "index.ts").write_text("""export function measure(__subject:string|number){
+  return typeof __subject === "string" ? __subject.length : __subject;
+}
+export function read(row?:{value:number}){if(!row)return undefined;return row.value;}
+export function get(o?:{v:number}){return o && o.v;}
+export type R={ok:true,value:number}|{ok:false,error:string};
+export function make(n:number):R{return {ok:true,value:n};}
+export const registry=new Map<string,number>();
+""")
+    tests = tables / "check.test.ts"
+    control = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import * as lib from "./index.js";
+test("typed",()=>{
+  eq(lib.read(),undefined);eq(lib.read({value:3}),3);
+  eq(lib.get(),undefined);eq(lib.get({v:0}),0);eq(lib.get({v:7}),7);
+  const r=lib.make(3);eq(r.ok,true);if(r.ok)eq(r.value,3);
+  eq(lib.registry.size,0);
+  let reads=0;
+  const subject={get next(){reads++;return reads===1?"abc":7;}};
+  const a=lib.measure(subject.next);eq(reads,1);
+  const b=lib.measure(subject.next);eq(reads,2);
+  eq(a,3);eq(b,7);
+});"""
+    run = assurance.Suite.run
+    observed = []
+
+    def observe(suite, mode):
+        code = (suite.product / "window/tables/index.ts").read_text().splitlines()[1]
+        if mode in {"clean", "control"} or " is " in code:
+            observed.append((mode, code))
+        return run(suite, mode)
+
+    monkeypatch.setattr(assurance.Suite, "run", observe)
+    tests.write_text(control)
+    strong = assurance.run(tmp_path, "push", base, commit(tmp_path))
+    assert strong["mutants"] == strong["killed"] == 6 and strong["interruptions"] == 0
+    assert {r["change"] for r in strong["results"]} == {
+        "invert discriminant operator", "replace discriminant literal", "force missing value",
+        "bypass guarded value", "swap tagged record", "seed empty map",
+    }
+    tests.write_text(control.replace("eq(a,3);eq(b,7);", ""))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert len(issues) == 2 and weak["killed"] == 4
+    assert observed[:4] == observed[4:]
+    clean, unchanged, inverted, swapped = observed[:4]
+    assert clean[0] == "clean" and " is " not in clean[1]
+    assert unchanged[0] == "control" and 'typeof __subject2==="string"' in unchanged[1]
+    assert inverted == ("mutant", unchanged[1].replace("===", "!=="))
+    assert swapped == ("mutant", unchanged[1].replace('"string"', '"number"'))
+    line = clean[1]
+    assert {i.site for i in issues if i.kind == "survivor"} == {
+        f"product/window/tables/index.ts:2:{line.index(token)+1}" for token in ("===", '"string"')
+    }

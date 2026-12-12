@@ -252,6 +252,7 @@ def test_reject_absent_observations_for_an_entire_changed_file(tmp_path):
     ("empty", "empty mutation report"),
     ("no-verdict", "missing mutation verdict"),
     ("no-sites", "no applicable mutation evidence"),
+    ("unchanged", r":1:\d+: ineffective mutation edit"),
 ])
 def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, failure, expected):
     if kind == "cargo":
@@ -261,6 +262,9 @@ def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, fail
     assert len(program.mutants) == 2
     if failure == "no-sites":
         program.mutants.clear()
+    if failure == "unchanged":
+        from dataclasses import replace
+        program.mutants[0] = replace(program.mutants[0], replacement=b"+")
     file = tmp_path / program.path
     file.write_bytes(program.data)
 
@@ -414,6 +418,8 @@ def test_node_process_failure_is_not_a_detected_mutation(tmp_path, body, verdict
      "if(f({v:3})!==3)throw Error();", "argument supplied"),
     ("function f(x){return x?.m?.(3);}", "if(f()!==undefined || f({})!==undefined) throw Error();",
      "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
+    ("function f(x){return x?.b?.m?.(3);}", "f();f({});f({b:{m(v){return v;}}});",
+     "f({b:{}});", "method absent"),
     ("function f(x){return x.m?.(3);}", "if(f({})!==undefined) throw Error();",
      "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
     ("const f=(x)=>x?.a?.b;", "if(f(undefined)!==undefined||f({a:{b:3}})!==3) throw Error();",
@@ -509,6 +515,10 @@ def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
     assert result.returncode == 101 and b"FAILED" in result.stdout
     with pytest.raises(ValueError, match="Rust mutant build failed"):
         killed(result, "cargo")
+    lib.write_text('#[test] fn check() {println!("error: red"); assert_eq!(1,2);}')
+    ordinary = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+    assert b"error: red" in ordinary.stdout
+    assert killed(ordinary, "cargo")
 
 
 @pytest.mark.parametrize("ext", ["rs", "mjs"])

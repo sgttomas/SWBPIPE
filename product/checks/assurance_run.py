@@ -77,11 +77,14 @@ def export(root, revision, directory, paths=("product",)):
 
 def compilation_error(result):
     return (b"could not compile" in result.stderr or b"Couldn't compile the test." in result.stdout
-            or bool(re.search(rb"(?m)^error(?:\[E\d+\])?: ", result.stdout)))
+            or (b"doctest failed" in result.stderr and
+                bool(re.search(rb"(?m)^error(?:\[E\d+\])?: ", result.stdout))))
 
 
 def count(result, kind, phase="clean"):
     if kind == "cargo" and compilation_error(result):
+        if phase == "instrumented" and b"error[E0015]" in result.stderr:
+            raise ValueError("Rust instrumented build failed: runtime probe required in a const context")
         raise ValueError(f"Rust {phase} build failed (exit {result.returncode})")
     if result.returncode:
         raise ValueError(f"{kind} {phase} test failed (exit {result.returncode})")

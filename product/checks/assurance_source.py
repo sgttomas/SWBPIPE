@@ -115,6 +115,7 @@ EXPRESSION_MACROS = {
     b"assert", b"assert_eq", b"assert_ne", b"debug_assert", b"debug_assert_eq", b"debug_assert_ne",
     b"write", b"writeln", b"dbg", b"unreachable",
 }
+DEFAULT_VALUE_TYPE = rb"(?:[ui](?:8|16|32|64|128|size)|bool|f32|f64|String)"
 
 
 def expression_tree(path, data, added):
@@ -171,6 +172,11 @@ class Source:
         self.rust = path.endswith(".rs")
         self.folder = folder
         self.identity = sha256(head.encode() + b"\0" + path.encode() + b"\0" + data).hexdigest()
+        self.initialize(None)
+
+    def initialize(self, facts):
+        self.controls = []
+        self.logical = facts
         self.probes: list[Probe] = []
         self.mutants: list[Mutant] = []
         self.edits = defaultdict(list)
@@ -178,6 +184,7 @@ class Source:
         self.sites = set()
         self.decisions = set()
         self.chains = set()
+        self.chain_scopes = defaultdict(list)
         self.defaults = {}
         self.mask = {}
         self.context = []
@@ -185,22 +192,40 @@ class Source:
         self.return_sites = defaultdict(list)
         self.fallback = {}
         self.ordinary = set()
-        data.decode("utf-8")
-        root, self.templates = expression_tree(path, data, added)
+        self.data.decode("utf-8")
+        root, self.templates = expression_tree(self.path, self.data, self.added)
         self.visit(root, None)
+        self.declare_chains()
         self.finish()
 
     def refine(self, info):
         if info.get("digest") != sha256(self.data).hexdigest():
             raise ValueError(f"{self.path}: missing or stale compiler facts")
+        self.initialize(info.get("logical", {}))
         self.mutants = self.mutants[:self.syntax_count]
         edits = info["edits"]
+        controls = set()
         for i, mutant in enumerate(self.mutants):
-            if str(mutant.start) in edits:
-                start, end, replacement, label = edits[str(mutant.start)]
+            key = str(mutant.start)
+            if key in info.get("controls", {}):
+                start, end, control = info["controls"][key]
+                if (start, end) not in controls:
+                    self.controls.append(Mutant(start, end, control.encode(), mutant.line, mutant.column))
+                    controls.add((start, end))
+            if key in edits:
+                start, end, replacement, label = edits[key]
                 if not 0 <= start <= end <= len(self.data):
                     raise ValueError(f"{self.path}: invalid typed mutation span")
                 self.mutants[i] = Mutant(start, end, replacement.encode(), mutant.line, mutant.column, label=label)
+        for offset, (end, expression, label) in info.get("initializers", {}).items():
+            start = int(offset)
+            if not 0 <= start < end <= len(self.data):
+                raise ValueError(f"{self.path}: invalid initializer span")
+            row = self.data.count(b"\n", 0, start) + 1
+            if row in self.lines and not any(start <= m.start < end for m in self.mutants):
+                self.mutants.append(Mutant(start, end, expression.encode(), row,
+                                           start - self.data.rfind(b"\n", 0, start), label=label))
+        self.alternatives = info.get("alternatives", {})
         self.finish(info["returns"])
 
     def finish(self, inferred=None):
@@ -226,14 +251,37 @@ class Source:
                     replacement = b"0"
                 elif annotation.startswith(b"Option<"):
                     replacement = b"None"
+                elif re.fullmatch(rb"Vec<" + DEFAULT_VALUE_TYPE + rb">", annotation):
+                    replacement = b"values.push(::core::default::Default::default());"
+                elif re.match(rb"Result<" + DEFAULT_VALUE_TYPE + rb",", annotation):
+                    replacement = b"Ok(::core::default::Default::default())"
                 elif annotation in {b"String", b"&str", b"string"}:
                     replacement = b'String::new()' if annotation == b"String" else b'""'
             if replacement is None or not self.return_sites[owner]:
                 self.mutants.append(interruption)
                 continue
             for expr in self.return_sites[owner]:
-                self.mutants.append(Mutant(expr.start_byte, expr.end_byte, replacement,
-                                           line(expr), expr.start_point.column + 1, label="replace returned value"))
+                original = self.data[expr.start_byte:expr.end_byte]
+                value = replacement
+                if self.rust and annotation.startswith(b"Vec<"):
+                    value = (b"{ let mut values: " + annotation + b" = " + original +
+                             b"; " + replacement + b" values }")
+                if original == value:
+                    if value == b"None" and re.fullmatch(rb"Option<" + DEFAULT_VALUE_TYPE + rb">", annotation):
+                        value = b"Some(::core::default::Default::default())"
+                    elif value == b"String::new()":
+                        value = b'String::from("changed")'
+                    elif inferred is not None:
+                        value = self.alternatives.get(str(owner), "").encode()
+                    else:
+                        value = None
+                if not value or value == original:
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte,
+                                               b'panic!("interrupted")' if self.rust else b'(()=>{throw Error()})()',
+                                               line(expr), expr.start_point.column + 1, True))
+                else:
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte, value,
+                                               line(expr), expr.start_point.column + 1, label="replace returned value"))
 
     def marker(self, key):
         return f"{self.identity}-{key}"
@@ -310,48 +358,67 @@ class Source:
     def optional(self, node):
         if node.id in self.chains:
             return
-        chain = []
-        current = node
-        while current.type in {"member_expression", "subscript_expression", "call_expression"}:
-            field = current.child_by_field_name
+        links = []
+        part = node
+        while part.type in {"call_expression", "member_expression", "subscript_expression"}:
+            field = part.child_by_field_name
             base = field("object") or field("function")
             if not base:
                 break
-            if field("optional_chain") or any(c.type == "?." for c in current.children):
-                if current.type == "call_expression" and base.type in {"member_expression", "subscript_expression"}:
+            if field("optional_chain") or any(c.type == "?." for c in part.children):
+                self.chains.add(part.id)
+                if part.type == "call_expression" and base.type in {"member_expression", "subscript_expression"}:
                     receiver = base.child_by_field_name("object")
                     key = base.child_by_field_name("property")
-                    if chain or not key or receiver.type == "super" or key.type != "property_identifier":
-                        raise ValueError(f"{self.path}:{line(current)}: unsupported optional receiver")
-                    name = self.data[key.start_byte:key.end_byte].decode()
-                    yes = self.hit("branch", line(current), "method available")
-                    no = self.hit("branch", line(current), "method absent")
-                    self.mask[receiver.end_byte] = base.end_byte
-                    prefix = "((r)=>{"
-                    if base.child_by_field_name("optional_chain"):
-                        self.chains.add(base.id)
-                        absent = self.hit("branch", line(base), "receiver absent")
-                        present = self.hit("branch", line(base), "receiver available")
-                        prefix += f"if(r==null){{{absent};return undefined;}}{present};"
-                    prefix += f"const f=r.{name}; if(f==null){{{no};return undefined;}}"
-                    self.surround(receiver, prefix + yes + ";return (...a)=>Reflect.apply(f,r,a);})(", ")")
-                    return
-                self.chains.add(current.id)
-                chain.append((base, line(current)))
-            current = base
-        if len(chain) == 1:
-            self.decision(chain[0][0], chain[0][1], "?.")
-            return
-        # Why: A null receiver short-circuits all remaining optional links.
+                    if not key or receiver.type == "super" or key.type != "property_identifier":
+                        raise ValueError(f"{self.path}:{line(part)}: unsupported optional receiver")
+                    links.append((receiver, part, base))
+                    self.chains.add(base.id)
+                    part = receiver
+                    continue
+                links.append((base, part, None))
+            part = base
+        if not links:
+            raise ValueError(f"{self.path}:{line(node)}: unmeasured optional chain")
         flag = f"__chain{node.start_byte}"
         while flag.encode() in self.data:
             flag += "_"
-        self.surround(chain[0][0], f"(()=>{{let {flag}=false; return ", ";})()")
-        for base, row in chain:
-            yes = self.hit("branch", row, "?. true")
-            no = self.hit("branch", row, "?. false")
-            prefix = f"((v)=>{{if(!{flag}){{if(v!=null) {yes}; else{{{flag}=true;{no};}}}}return v;}})("
-            self.surround(base, prefix, ")")
+        scope = node
+        while scope.parent and scope.type not in {"statement_block", "program"}:
+            if scope.parent.type == "arrow_function" and scope == scope.parent.child_by_field_name("body"):
+                break
+            scope = scope.parent
+        self.chain_scopes[scope].append(flag)
+        for index, (receiver, part, method) in enumerate(reversed(links)):
+            guard = f"if({flag})return undefined;" if index else f"{flag}=false;"
+            prefix = "((r)=>{" + guard
+            if method is None or method.child_by_field_name("optional_chain"):
+                no = self.hit("branch", line(part), "receiver absent" if method else "?. false")
+                yes = self.hit("branch", line(part), "receiver available" if method else "?. true")
+                prefix += f"if(r==null){{{flag}=true;{no};return undefined;}}{yes};"
+            if method:
+                key = method.child_by_field_name("property")
+                name = self.data[key.start_byte:key.end_byte].decode()
+                self.mask[receiver.end_byte] = method.end_byte
+                no = self.hit("branch", line(part), "method absent")
+                yes = self.hit("branch", line(part), "method available")
+                prefix += f"const f=r.{name};if(f==null){{{flag}=true;{no};return undefined;}}{yes};"
+                prefix += "return (...a)=>Reflect.apply(f,r,a);"
+            else:
+                prefix += "return r;"
+            self.surround(receiver, prefix + "})(", ")")
+
+    def declare_chains(self):
+        for scope, flags in self.chain_scopes.items():
+            statement = "let " + ",".join(flags) + ";"
+            if scope.type == "program":
+                start = scope.named_children[0]
+                self.insert(start.start_byte, statement)
+            elif scope.type == "statement_block":
+                self.insert(scope.start_byte + 1, statement)
+            else:
+                self.insert(scope.start_byte, "{" + statement + "return ", 2, scope.end_byte + 1)
+                self.insert(scope.end_byte, ";}", 0, scope.start_byte - 1)
 
     def branches(self, node):
         kind = node.type
@@ -359,12 +426,18 @@ class Source:
         condition = field("condition")
         row = line(node)
         if kind == "try_expression":
-            failure = self.hit("branch", row, "propagate")
-            success = self.hit("branch", row, "continue")
-            prefix = "({fn pass<T,G>(g:G,v:T)->T { ::core::mem::forget(g);" + success + "v } pass })("
-            prefix += "{struct Residual; impl ::core::ops::Drop for Residual {fn drop(&mut self) {"
-            prefix += failure + "}} Residual},"
-            self.surround(node, prefix, ")")
+            operand = node.named_children[0]
+            question = node.children[-1]
+            label = f"? column {question.start_point.column + 1}"
+            failure = self.hit("branch", line(question), label + " propagate")
+            success = self.hit("branch", line(question), label + " continue")
+            prefix = (
+                "({trait Outcome { fn continues(&self)->bool; }"
+                "impl<T> Outcome for ::core::option::Option<T> { fn continues(&self)->bool{self.is_some()} }"
+                "impl<T,E> Outcome for ::core::result::Result<T,E> { fn continues(&self)->bool{self.is_ok()} }"
+                "fn pass<T:Outcome>(v:T)->T{ if v.continues(){" + success + "}else{" + failure + "}v }pass})("
+            )
+            self.surround(operand, prefix, ")")
         if kind == "let_declaration" and field("alternative") and (
             row in self.added or self.changed(field("pattern")) or self.changed(field("value"))
         ):
@@ -425,7 +498,16 @@ class Source:
             if line(op) in self.added or self.changed(field("left")) or self.changed(field("right")):
                 self.decision(field("left"), line(op), op.text.decode())
                 if op.text != b"??":
-                    self.decision(field("right"), line(op), op.text.decode() + " right")
+                    if self.logical is None or self.rust:
+                        boolean = True
+                    else:
+                        boolean = self.logical.get(str(op.start_byte))
+                        if not isinstance(boolean, bool):
+                            raise ValueError(f"{self.path}:{line(op)}: missing logical type")
+                    if boolean:
+                        self.decision(field("right"), line(op), op.text.decode() + " right")
+                    else:
+                        self.enter(field("right"), self.hit("branch", line(op), "right entered"))
         if kind == "match_expression":
             for arm in field("body").named_children:
                 if arm.type == "match_arm" and (line(node) in self.added or self.changed(field("value"))
@@ -506,10 +588,39 @@ class Source:
             end = start
             replacement = b'panic!("interrupted");' if self.rust else b'throw new Error("interrupted");'
         else:
-            replacement = b'panic!("interrupted")' if self.rust else b'(()=>{throw new Error("interrupted")})()'
+            if self.rust:
+                replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
+                               + self.data[start:end] + b"}")
+            else:
+                replacement = b'(()=>{throw new Error("interrupted")})()'
         self.fallback[owner] = Mutant(start, end, replacement, line(node), node.start_point.column + 1, True)
 
+    def counter_step(self, node):
+        expr = node.parent
+        if expr.type != "compound_assignment_expr":
+            return False
+        counter = expr.child_by_field_name("left")
+        increment = expr.child_by_field_name("right")
+        op = expr.child_by_field_name("operator")
+        if (node not in (op, increment) or op.text not in {b"+=", b"-="} or
+                counter.type != "identifier" or increment.type != "integer_literal"):
+            return False
+        scope = expr.parent
+        while scope and scope.type not in FUNCTIONS | {"while_expression"}:
+            scope = scope.parent
+        if not scope or scope.type != "while_expression":
+            return False
+        condition = scope.child_by_field_name("condition")
+        if not re.search(rb"\b" + re.escape(counter.text) + rb"\b", condition.text):
+            return False
+        step, label = (b" * 2", "double loop step") if node == op else (b" * 3", "triple loop step")
+        self.mutants.append(Mutant(increment.start_byte, increment.end_byte, increment.text + step,
+                                   line(node), node.start_point.column + 1, label=label))
+        return True
+
     def mutate(self, node):
+        if self.rust and self.counter_step(node):
+            return
         parent = node.parent.type
         if parent == "field_expression" and node.parent.child_by_field_name("field") == node:
             return
@@ -521,10 +632,23 @@ class Source:
                 right = node.parent.child_by_field_name("right")
                 if right and right.type in {"integer_literal", "float_literal"} and number_change(right.text.decode()).startswith("1"):
                     replacement = "+"
-            if self.rust and op == "+" and self.context:
+            if self.rust and op in {"+", "+="} and self.context:
                 owner = self.callables[self.context[-1]]
                 annotation = owner.parent.child_by_field_name("return_type")
-                if annotation and annotation.text == b"String" and node.parent.parent == owner:
+                params = owner.parent.child_by_field_name("parameters")
+                left = node.parent.child_by_field_name("left")
+                string_parameter = params and left and any(
+                    p.type == "parameter" and p.child_by_field_name("pattern") and
+                    p.child_by_field_name("pattern").text == left.text and
+                    p.child_by_field_name("type").text == b"String" for p in params.named_children
+                )
+                if string_parameter and op == "+=":
+                    expr = node.parent
+                    updated = b"{" + self.data[expr.start_byte:expr.end_byte] + b'; ' + left.text + b'.push(\'!\');}'
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte, updated, line(node),
+                                               node.start_point.column + 1, label="extend string append"))
+                    return
+                if string_parameter or (annotation and annotation.text == b"String" and node.parent.parent == owner):
                     expr = node.parent
                     updated = b"(" + self.data[expr.start_byte:expr.end_byte] + b') + "!"'
                     self.mutants.append(Mutant(expr.start_byte, expr.end_byte, updated, line(node),
@@ -566,7 +690,9 @@ class Source:
             tail = function
             if function.type in {"block", "statement_block"}:
                 tail = next((c for c in reversed(function.named_children) if c.type not in STATIC), None)
-                if not self.rust or not tail or tail.type in {"return_expression", "let_declaration", "expression_statement"}:
+                if tail and tail.type == "expression_statement":
+                    tail = None if tail.text.endswith(b";") else tail.named_children[0]
+                if not self.rust or not tail or tail.type in {"return_expression", "let_declaration"}:
                     tail = None
             if tail and self.changed(tail):
                 self.return_sites[function.start_byte].append(tail)
@@ -583,11 +709,17 @@ class Source:
         field = node.child_by_field_name
         if kind in STATIC:
             return
+        if self.rust and node.parent and node.parent.type == "array_expression" and (
+            node == node.parent.child_by_field_name("length")
+        ):
+            return
         if kind in {"return_expression", "return_statement"} and self.context:
             if value := next((c for c in node.named_children if c.type not in STATIC), None):
                 if self.changed(value):
                     self.return_sites[self.context[-1]].append(value)
         if self.rust and rust_test(node):
+            return
+        if kind == "export_statement" and any(c.type == "export_clause" for c in node.children):
             return
         if kind in {"import_statement", "export_statement"} and any(c.type == "type" for c in node.children):
             return
