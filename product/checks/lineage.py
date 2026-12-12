@@ -6,10 +6,12 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 import subprocess
 
-from . import changeset
+from . import changeset, structure
 from .changeset import Change
 
 BASELINE = "a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1"
+_SEED = "17a512f77c61319cc9ba611a4dcde509c9678da4"
+_PLACEHOLDERS = {"src/lib.rs": b"", "index.ts": b"export {};\n"}
 _SOURCE = {".rs", ".py", ".pyi", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 _REGULAR = {"100644", "100755"}
 
@@ -34,6 +36,57 @@ def _ancestor(root: Path, earlier: str, later: str) -> bool:
     return True
 
 
+def _exclude_changed(root, start, base, entries):
+    if not entries or start == base:
+        return
+    changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "--root",
+                            "--diff-merges=separate", "--no-renames",
+                            "--format=", "--name-only", "-z", f"{start}..{base}", "--", *sorted(entries))
+    for path in changed.decode().split("\0"):
+        entries.pop(path, None)
+
+
+def _planned_seeds(root, base, before):
+    if not _ancestor(root, _SEED, base):
+        return {}
+    original = _tree(root, _SEED)
+
+    def parts_in(tree):
+        oid = tree[structure.RECORD][1]
+        parts, _ = structure.parse(changeset.git(root, "cat-file", "blob", oid).decode())
+        return parts
+
+    initial, parts = parts_in(original), parts_in(before)
+    expected = {name: ("100644", changeset.git(root, "hash-object", "--stdin", data=content).decode().strip())
+                for name, content in _PLACEHOLDERS.items()}
+    entries = {}
+    for name, part in parts.items():
+        if not part.planned or name not in initial or initial[name].path != part.path:
+            continue
+        for filename, entry in expected.items():
+            path = f"product/{part.path}/{filename}"
+            if original.get(path) == before.get(path) == entry:
+                entries[path] = entry
+    _exclude_changed(root, _SEED, base, entries)
+    return entries
+
+
+def _seed_removals(root, parents, snapshots, seeds):
+    removals = defaultdict(list)
+    for rev, prior in parents.items():
+        if len(prior) != 1:
+            continue
+        old, new = snapshots[prior[0]], snapshots[rev]
+        removed = {p for p, entry in seeds.items() if old.get(p) == entry and p not in new}
+        if removed:
+            changed = changeset.git(root, "diff", "--no-renames", "--name-only", "-z",
+                                    "--ignore-submodules=none", prior[0], rev, "--")
+            if set(changed.decode().split("\0")[:-1]) == removed:
+                for path in removed:
+                    removals[path].append(rev)
+    return {path: events[0] for path, events in removals.items() if len(events) == 1}
+
+
 def _history(root, base, head, sources, destinations):
     changeset.git(root, "merge-base", "--is-ancestor", BASELINE, base)
     if not _ancestor(root, base, head):
@@ -43,14 +96,12 @@ def _history(root, base, head, sources, destinations):
     eligible = {path: before[path] for path in sources if before[path] == frozen.get(path)}
     if not eligible:
         return {}, {}
-    changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "--root",
-                            "--diff-merges=separate", "--no-renames",
-                            "--format=", "--name-only", "-z", f"{BASELINE}..{base}", "--", *sorted(eligible))
-    for path in changed.decode().split("\0"):
-        eligible.pop(path, None)
+    _exclude_changed(root, BASELINE, base, eligible)
     if not eligible:
         return {}, {}
-    paths = eligible.keys() | destinations
+    seeds = _planned_seeds(root, base, before) if destinations & before.keys() else {}
+    destinations -= before.keys() - seeds.keys()
+    paths = eligible.keys() | destinations | seeds.keys()
     wanted = {oid for _, oid in eligible.values()}
     commits = changeset.git(root, "rev-list", "--parents", "--topo-order", f"{base}..{head}")
     parents = {rev: prior for rev, *prior in (line.split() for line in commits.decode().splitlines())}
@@ -65,6 +116,7 @@ def _history(root, base, head, sources, destinations):
         tree = before if rev == base else _tree(root, rev)
         snapshots[rev] = {path: entry for path, entry in tree.items() if path in paths or entry[1] in wanted}
 
+    removals = _seed_removals(root, parents, snapshots, seeds)
     moves = {}
     for rev, prior in parents.items():
         if len(prior) != 1:
@@ -85,16 +137,23 @@ def _history(root, base, head, sources, destinations):
 
     def continuous(source, destination, move):
         entry = eligible[source]
-        if any(snapshots[p].get(source) != entry or destination in snapshots[p] for p in boundary):
+        seed = seeds.get(destination)
+        if seed and destination not in removals:
             return False
-        moved = set()
+        if any(snapshots[p].get(source) != entry or snapshots[p].get(destination) != seed for p in boundary):
+            return False
+        cleared, moved = set(), set()
         for rev in reversed(parents):
             tree = snapshots[rev]
+            if rev == removals.get(destination) or cleared.intersection(parents[rev]):
+                cleared.add(rev)
             if rev == move or moved.intersection(parents[rev]):
+                if seed and rev not in cleared:
+                    return False
                 moved.add(rev)
                 if source in tree or destination not in tree or tree[destination][0] != entry[0]:
                     return False
-            elif tree.get(source) != entry or destination in tree:
+            elif tree.get(source) != entry or tree.get(destination) != (None if rev in cleared else seed):
                 return False
         return head in moved
 
@@ -108,7 +167,8 @@ def for_source_checks(root: Path, base: str, head: str, changes: list[Change]) -
     sources = {c.old_path: c for c in changes if c.path is None and c.old_mode in _REGULAR
                and c.old is not None and b"\0" not in c.old
                and c.old_path.startswith(("core/", "apps/")) and PurePosixPath(c.old_path).suffix in _SOURCE}
-    destinations = {c.path for c in changes if c.old_path is None and c.mode in _REGULAR
+    destinations = {c.path for c in changes if c.mode in _REGULAR
+                    and (c.old_path is None or (c.old_mode == "100644" and c.old in _PLACEHOLDERS.values()))
                     and c.new is not None and b"\0" not in c.new
                     and c.path.startswith("product/") and PurePosixPath(c.path).suffix in _SOURCE}
     if not sources or not destinations:
