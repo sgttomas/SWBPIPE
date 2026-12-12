@@ -1,0 +1,212 @@
+"""Run an unchanged control, coverage probes and single mutations in a clean build."""
+from __future__ import annotations
+
+import io
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import time
+import tomllib
+
+from . import changeset, selection, verdict, workspace
+
+
+class Commands:
+    def __init__(self, budget=1200):
+        self.deadline = time.monotonic() + budget
+
+    def run(self, cwd, argv, *, limit=180):
+        budget = self.deadline - time.monotonic()
+        remaining = min(limit, budget)
+        if remaining <= 0:
+            raise ValueError("assurance time budget exhausted")
+        env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never", CARGO_INCREMENTAL="1")
+        for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "RUSTC_WRAPPER",
+                    "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "NODE_OPTIONS"):
+            env.pop(key, None)
+        with subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=env, start_new_session=True) as process:
+            try:
+                out, err = process.communicate(timeout=remaining)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.communicate()
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+                if budget <= limit:
+                    raise ValueError(f"assurance time budget exhausted during {argv[0]}") from None
+                raise ValueError(f"{argv[0]} timed out after {remaining:g}s") from None
+            return subprocess.CompletedProcess(argv, process.returncode, out, err)
+
+    def require(self, cwd, argv):
+        result = self.run(cwd, argv)
+        if result.returncode:
+            raise ValueError(f"{argv[0]} failed with exit {result.returncode}")
+        return result.stdout
+
+
+def export(root, revision, directory, paths=("product",)):
+    entries = []
+    tree = changeset.git(root, "ls-tree", "--full-tree", "-rz", revision, "--", *paths)
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.decode("utf-8").split("\t", 1)
+        mode, kind, oid = header.split()
+        if kind != "blob" or mode not in {"100644", "100755"} or not name.startswith("product/"):
+            raise ValueError(f"non-regular workspace entry {name}")
+        file = directory / name
+        if ".." in file.parts or not file.is_relative_to(directory):
+            raise ValueError("unexpected export path")
+        entries.append((file, oid, mode))
+    blobs = changeset._blobs(root, {oid for _, oid, _ in entries})
+    for file, oid, mode in entries:
+        file.parent.mkdir(exist_ok=True, parents=True)
+        with file.open("xb") as stream:
+            stream.write(blobs[oid])
+        if mode == "100755":
+            file.chmod(0o755)
+    return directory / "product"
+
+
+def compilation_error(result):
+    return (b"could not compile" in result.stderr or b"Couldn't compile the test." in result.stdout
+            or (b"doctest failed" in result.stderr and
+                bool(re.search(rb"(?m)^error(?:\[E\d+\])?: ", result.stdout))))
+
+
+def count(result, kind, phase="clean"):
+    if kind == "cargo" and compilation_error(result):
+        if phase == "instrumented" and b"error[E0015]" in result.stderr:
+            raise ValueError("Rust instrumented build failed: runtime probe required in a const context")
+        raise ValueError(f"Rust {phase} build failed (exit {result.returncode})")
+    if result.returncode:
+        raise ValueError(f"{kind} {phase} test failed (exit {result.returncode})")
+    return verdict._result(kind, verdict._lines(io.BytesIO(result.stdout)), verdict._lines(io.BytesIO(result.stderr)))
+
+
+def killed(result, kind):
+    if result is None or result.stdout is None:
+        raise ValueError(f"{kind}: missing mutation report")
+    if kind == "cargo" and compilation_error(result):
+        raise ValueError(f"Rust mutant build failed (exit {result.returncode})")
+    if not result.stdout.strip():
+        raise ValueError(f"{kind}: empty mutation report")
+    if kind == "cargo":
+        failure = re.search(rb"(?m)^test result: FAILED\. \d+ passed; ([1-9]\d*) failed; 0 ignored; "
+                            rb"0 measured; 0 filtered out;", result.stdout)
+        if result.returncode == 101 and failure:
+            failed = re.findall(rb"(?m)^test .+ \.\.\. FAILED$", result.stdout)
+            if len(failed) == int(failure[1]):
+                return True
+        if not result.returncode and count(result, kind):
+            return False
+    else:
+        tap = result.stdout
+        summary = re.search(rb"(?m)^# tests (\d+)\n# suites \d+\n# pass (\d+)\n# fail (\d+)\n"
+                            rb"# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms [\d.]+\s*\Z", tap)
+        if summary:
+            tests, passed, failed = map(int, summary.groups())
+            if tests > 0 and tests == passed + failed:
+                if result.returncode == 0 and not failed:
+                    return False
+                failures = re.findall(rb"(?m)^ +failureType: '([^']+)'", tap)
+                if (result.returncode == 1 and failed and b"testCodeFailure" in failures
+                        and failed <= len(failures) <= failed + len(re.findall(rb"(?m)^ +type: 'suite'$", tap))
+                        and set(failures) <= {b"testCodeFailure", b"subtestsFailed"}
+                        and not re.search(rb"(?m)^ +(exitCode|signal):", tap)):
+                    return True
+    raise ValueError(f"{kind} mutation produced no valid test outcome (exit {result.returncode})")
+
+
+class Suite:
+    def __init__(self, product, commands, native, changed, planned):
+        self.product = product
+        self.commands = commands
+        self.native = native
+        self.kind = "cargo" if native else "node"
+        if native:
+            if not commands.require(product, ["rustc", "--version"]).startswith(b"rustc 1.97.1 "):
+                raise ValueError("requires Rust 1.97.1")
+            graph = workspace.native_graph(product)
+        else:
+            if not commands.require(product, ["node", "--version"]).startswith(b"v24."):
+                raise ValueError("requires Node 24")
+            commands.require(product, [workspace.npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"])
+            self.tsc = ["node", "node_modules/typescript/bin/tsc"]
+            if commands.require(product, [*self.tsc, "--version"]).strip() != b"Version 5.9.3":
+                raise ValueError("requires TypeScript 5.9.3")
+            graph = workspace.window_graph(product)
+        if missing := changed - graph.keys():
+            raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
+        self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
+        self.tests = []
+        if native:
+            for unit in self.units:
+                manifest = tomllib.loads((product / unit / "Cargo.toml").read_text())
+                argv = ["cargo", "test", "--locked", "-p", manifest["package"]["name"]]
+                self.tests.append((product, argv))
+                feature_sets = {tuple(sorted(t["required-features"]))
+                                for kind in ("bin", "example", "test", "bench")
+                                for t in manifest.get(kind, []) if t.get("required-features")}
+                for features in sorted(feature_sets):
+                    self.tests.append((product, [*argv, "--all-targets", "--features", ",".join(features)]))
+                if set(manifest.get("features", {})) - {"default"}:
+                    self.tests.append((product, [*argv, "--all-features", "--all-targets"]))
+        else:
+            for unit in self.units:
+                script = json.loads((product / unit / "package.json").read_bytes())["scripts"]["test"]
+                if script != "node --no-experimental-strip-types --test":
+                    raise ValueError(f"{unit}: unsupported Node test command")
+                self.tests.append((product / unit, script.split()))
+
+    def types(self, entries):
+        self.build("clean")
+        request = {}
+        for unit, source in entries:
+            request.setdefault(unit, []).append(source.path.removeprefix("product/"))
+        path = self.product.parent / "program.json"
+        path.write_text(json.dumps(request))
+        helper = Path(__file__).with_name("assurance_types.mjs")
+        results = json.loads(self.commands.require(self.product, ["node", helper, path]))
+        if set(results) != {file for files in request.values() for file in files}:
+            raise ValueError("incomplete TypeScript analysis")
+        for _, source in entries:
+            source.refine(results[source.path.removeprefix("product/")])
+
+    def build(self, mode):
+        extra = ["--noCheck"] if mode == "instrumented" else []
+        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
+        if build.returncode:
+            raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
+
+    def run(self, mode):
+        counts = []
+        if not self.native:
+            self.build(mode)
+        for cwd, test in self.tests:
+            argv = test
+            if not self.native:
+                reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
+                argv = [*test, "--test-reporter=" + reporter]
+            result = self.commands.run(cwd, argv, limit=90 if mode == "mutant" else 180)
+            if mode == "mutant":
+                if killed(result, self.kind):
+                    return True
+            else:
+                passed = count(result, self.kind, mode)
+                if not passed:
+                    unit = test[test.index("-p") + 1] if self.native else cwd.name
+                    raise ValueError(f"{self.kind}: no tests passed for {unit}")
+                counts.append(passed)
+        if mode == "mutant":
+            return False
+        if not counts:
+            raise ValueError(f"{self.kind}: empty test plan")
+        return counts

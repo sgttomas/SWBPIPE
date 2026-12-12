@@ -3,6 +3,7 @@ name: Coverage and mutation on changed product code
 code_paths:
   - product/checks/assurance.py
   - product/checks/assurance_*.py
+  - product/checks/assurance_types.mjs
   - product/checks/test_assurance*.py
   - product/checks/ASSURANCE.md
   - tools/validation/execution_boundary.py

@@ -1,0 +1,592 @@
+"""Counterexamples for changed-site coverage and mutation reports."""
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from product.checks import assurance as check
+from product.checks.assurance_run import Commands, count, killed
+from product.checks.assurance_source import Source
+
+
+def source(tmp_path, path, body, rows=None):
+    return Source(path, body.encode(), frozenset(rows or range(1, 1 + len(body.splitlines()))), tmp_path / "hits", head="candidate")
+
+
+@pytest.mark.parametrize("path", [
+    "product/reference/core/loads/user_loads/src/lib.rs", "product/reference/translator/weight.rs",
+    "product/checks/script.ts", "product/runner/src/main.rs", "docs/notes.md", "product/Cargo.lock",
+    "product/app/tests/fee.rs", "product/window/tables/test/fee.ts", "product/window/tables/fee.test.ts",
+])
+def test_nonproduct_or_tests(path):
+    assert check.product_source(path, {"app", "window/tables"}, {"checks", "runner", "reference"}) is None
+
+
+def test_module_paths_are_not_fixed_to_a_single_build_root():
+    for name in ("crates/new-plan/src/lib.rs", "app/generated/client.ts", "window/tables/helper.mts",
+                 "app/src/contest.rs", "app/src/testament.ts", "app/generated/fee.js"):
+        unit = str(Path(name).parent.parent)
+        assert check.product_source("product/" + name, {unit}, set()) == unit
+    with pytest.raises(ValueError, match="unassigned"):
+        check.product_source("product/unknown/src/lib.rs", {"app"}, {"checks"})
+    with pytest.raises(ValueError, match="unrecognized"):
+        check.product_source("product/app/plugin.swift", {"app"}, set())
+
+
+def test_test_items_and_type_only_sources(tmp_path):
+    code = "#[cfg(test)]\nmod tests { fn foo() { x(); } }\n#[test]\nfn it_works() { assert!(true); }"
+    assert not source(tmp_path, "src/lib.rs", code).probes
+    assert not source(tmp_path, "types.ts", "export type X = number; export interface T {}").probes
+    assert not source(tmp_path, "blank.rs", "  // ordinary text").probes
+    with pytest.raises(ValueError, match="parse"):
+        source(tmp_path, "broken.rs", "fn f( {")
+
+
+def test_mutations_touch_only_changed_token_bytes(tmp_path):
+    data = "pub fn f(α: i32) -> bool {\n    let β = α + 12;\n    β <= 0 && α != 2\n}"
+    one = source(tmp_path, "lib.rs", data, {3})
+    assert one.lines == {3}
+    assert [m.replacement for m in one.mutants] == [b"<", b"1", b"||", b"==", b"0"]
+    for mutant in one.mutants:
+        changed = mutant.apply(one.data)
+        assert changed != one.data
+        assert changed.splitlines()[:2] == one.data.splitlines()[:2]
+    assert not source(tmp_path, "lib.rs", data, {4}).probes
+
+
+def test_interruption_is_distinct_from_value_replacement(tmp_path):
+    value = source(tmp_path, "lib.rs", "pub fn pass(n: i32) -> i32 { n }")
+    assert [m.interruption for m in value.mutants] == [False]
+    assert value.mutants[0].apply(value.data).endswith(b"{ 0 }")
+    effect = source(tmp_path, "effect.ts", "function run() { sideEffect(); }")
+    assert effect.mutants and all(m.interruption for m in effect.mutants)
+
+
+@pytest.mark.parametrize("path,program", [
+    ("lib.rs", "pub fn fee(x: i32) -> i32 { if x > 0 { return 5; } 0 }"),
+    ("index.ts", "export function fee(x:number) { if (x > 0) return 5; return 0; }"),
+])
+def test_missing_empty_foreign_and_partial_reports(tmp_path, path, program):
+    measured = source(tmp_path, path, program)
+    with pytest.raises(ValueError, match="missing"):
+        check.coverage(measured)
+    measured.folder.mkdir()
+    with pytest.raises(ValueError, match="empty"):
+        check.coverage(measured)
+    foreign = measured.folder / "another-run"
+    foreign.write_bytes(b"1")
+    with pytest.raises(ValueError, match="unexpected"):
+        check.coverage(measured)
+    foreign.unlink()
+    for p in measured.probes:
+        (measured.folder / str(p.key)).write_bytes(measured.marker(p.key).encode())
+    assert not check.coverage(measured)
+    for kind in ("branch", "line"):
+        probe = next(p for p in measured.probes if p.kind == kind)
+        file = measured.folder / str(probe.key)
+        file.unlink()
+        findings = check.coverage(measured)
+        assert [issue.kind for issue in findings] == [kind]
+        with pytest.raises(ValueError, match=path):
+            check.require_success(findings)
+        file.write_bytes(b"0")
+        with pytest.raises(ValueError, match="invalid"):
+            check.coverage(measured)
+        file.write_bytes(measured.marker(probe.key).encode())
+    other = Source(path, program.encode(), frozenset({1}), measured.folder, head="another")
+    with pytest.raises(ValueError, match="stale"):
+        check.coverage(other)
+
+
+@pytest.mark.parametrize("kind", ["cargo", "node"])
+@pytest.mark.parametrize("status,text", [(0, b""), (1, b"FAILED"), (101, b"compile failed"), (124, b"timed out")])
+def test_absent_or_failed_tool_is_never_a_kill(kind, status, text):
+    result = subprocess.CompletedProcess([], status, text, b"")
+    with pytest.raises(ValueError):
+        killed(result, kind)
+    with pytest.raises(ValueError):
+        count(result, kind)
+
+
+def test_timeout_and_missing_tool_are_errors(tmp_path):
+    with pytest.raises(ValueError, match="timed out"):
+        Commands().run(tmp_path, [sys.executable, "-c", "import time; time.sleep(10)"], limit=0.08)
+    with pytest.raises(ValueError, match="exhausted"):
+        Commands(0).run(tmp_path, [sys.executable, "-V"])
+    with pytest.raises(FileNotFoundError):
+        Commands().require(tmp_path, [str(tmp_path / "missing")])
+
+
+@pytest.mark.parametrize("path,program", [
+    ("a.rs", """pub fn run(a: bool, count: &mut i32) -> bool {
+    if a && { *count += 1; *count == 1 } { return true; }
+    false
+}
+fn main() {
+    let mut n = 0;
+    assert!(!run(false, &mut n));
+    assert_eq!(n, 0);
+    assert!(run(true, &mut n));
+    assert_eq!(n, 1);
+    assert!(!run(true, &mut n));
+    assert_eq!(n, 2);
+}
+"""),
+    ("a.mjs", """function run(a, rhs) {
+    if (a && rhs()) return true;
+    return false;
+}
+let n = 0;
+const rhs = () => { n++; return n === 1; };
+if (run(false, rhs) || n !== 0 || !run(true, rhs) || n !== 1 || run(true, rhs) || n !== 2) throw Error();
+"""),
+])
+def test_live_short_circuit_keeps_the_original_side_effects(tmp_path, path, program):
+    measured = source(tmp_path, path, program, {1, 2, 3})
+    file = tmp_path / path
+    measured.folder.mkdir()
+    for body in (measured.data, measured.instrument()):
+        file.write_bytes(body)
+        if measured.rust:
+            subprocess.run(["rustc", "--edition=2024", str(file), "-o", "trial"], cwd=tmp_path, check=True)
+            command = [str(tmp_path / "trial")]
+        else:
+            command = ["node", str(file)]
+        subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
+    assert not check.coverage(measured)
+    assert len([p for p in measured.probes if p.kind == "branch"]) == 6
+
+
+@pytest.mark.parametrize("literal,expected", [
+    ("1_u32", "0_u32"), ("0_f64", "1_f64"), ("64_usize", "0_usize"),
+    ("1_000.0_f64", "0.0_f64"), ("0x0_u8", "1_u8"), ("0xff64", "0"),
+    ("0x7fff_ffff_i32", "0_i32"), ("0b01_01", "0"), ("0o0_0", "1"),
+    ("0.0e+10_f32", "1.0_f32"), ("1e-300f64", "0.0f64"), ("42_", "0"),
+])
+def test_rust_numeric_sites(tmp_path, literal, expected):
+    sample = source(tmp_path, "lib.rs", f"fn f() {{ let n = {literal}; }}")
+    mutant, = sample.mutants
+    assert not mutant.interruption
+    assert mutant.apply(sample.data) == f"fn f() {{ let n = {expected}; }}".encode()
+
+
+@pytest.mark.parametrize("literal,expected", [("1_000", "0"), ("0x80n", "0n"), (".25", "0.0"), ("0e3", "1.0")])
+def test_typescript_numeric_sites(tmp_path, literal, expected):
+    sample = source(tmp_path, "index.ts", f"export const n = {literal};")
+    mutant, = sample.mutants
+    assert not mutant.interruption
+    assert mutant.apply(sample.data) == f"export const n = {expected};".encode()
+
+
+@pytest.mark.parametrize("language", ["rust", "typescript"])
+def test_hand_enumeration_and_generated_destination(tmp_path, language):
+    from product.checks.test_assurance_trials import RUST, WINDOW
+
+    rust = language == "rust"
+    path = "product/crates/units/generated/fee.rs" if rust else "product/window/tables/generated/fee.ts"
+    assert check.product_source(path, {"crates/units", "window/tables"}, set())
+    body = RUST if rust else WINDOW
+    measured = source(tmp_path, path, body)
+    assert measured.lines == {1, 2, 3}
+    assert [(p.line, p.label.split()[-1]) for p in measured.probes if p.kind == "branch"] == [
+        (2, "true"), (2, "false")
+    ]
+    assert [(m.line, m.column) for m in measured.mutants] == [
+        (2, 10 if rust else 11), (2, 12 if rust else 13), (2, 25), (2, 27), (3, 5 if rust else 12),
+    ]
+    change = source(tmp_path, path, body, {3})
+    assert change.lines == {3}
+    assert not any(p.kind == "branch" for p in change.probes)
+    assert len(change.mutants) == 1
+
+
+def test_verified_move_and_ordinary_copy_use_different_lines(tmp_path, monkeypatch):
+    from product.checks import changeset, lineage, test_assurance_trials as trials
+
+    root = tmp_path / "trial"
+    root.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], root)
+    old = root / "core/old.rs"
+    old.parent.mkdir()
+    old.write_text(trials.RUST)
+    base = trials.commit(root)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    new = root / "product/crates/units/src/moved.rs"
+    old.rename(new)
+    moved = trials.commit(root)
+    summary = check.run(root, "pull_request", base, moved)
+    assert summary["mode"] == "not-applicable"
+    assert summary["lineage"]["moves"] == [
+        {"source": "core/old.rs", "destination": "product/crates/units/src/moved.rs", "changed_lines": 0}
+    ]
+    new.write_text(trials.RUST.replace("+ 1", "+ 2"))
+    edited = trials.commit(root)
+    adjusted = lineage.for_source_checks(root, base, edited, changeset.between(root, base, edited))
+    addition, = [c for c in adjusted if c.path]
+    assert addition.added == {2}
+    assert source(tmp_path, addition.path, addition.new.decode(), addition.added).lines == {2}
+    old.write_text(trials.RUST)
+    copy = trials.commit(root)
+    changes = lineage.for_source_checks(root, base, copy, changeset.between(root, base, copy))
+    assert not lineage.report(changes)["moves"]
+    assert changes[0].added == {1, 2, 3, 4}
+
+
+def test_reject_absent_observations_for_an_entire_changed_file(tmp_path):
+    for file in ("lib.rs", "other.rs"):
+        program = source(tmp_path, file, "fn foo() { run(); }")
+        if file == "lib.rs":
+            program.folder.mkdir()
+            for probe in program.probes:
+                (program.folder / str(probe.key)).write_text(program.marker(probe.key))
+            assert check.coverage(program) == []
+        else:
+            with pytest.raises(ValueError, match="other.rs.*stale"):
+                check.coverage(program)
+
+
+@pytest.mark.parametrize("kind", ["node", "cargo"])
+@pytest.mark.parametrize("failure, expected", [
+    ("missing", "missing mutation report"),
+    ("empty", "empty mutation report"),
+    ("no-verdict", "missing mutation verdict"),
+    ("no-sites", "no applicable mutation evidence"),
+    ("unchanged", r":1:\d+: ineffective mutation edit"),
+])
+def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, failure, expected):
+    if kind == "cargo":
+        program = source(tmp_path, "lib.rs", "pub fn plus(x: i32) -> i32 { x + 1 }")
+    else:
+        program = source(tmp_path, "index.ts", "export function plus(x:number) { return x + 1; }")
+    assert len(program.mutants) == 2
+    if failure == "no-sites":
+        program.mutants.clear()
+    if failure == "unchanged":
+        from dataclasses import replace
+        program.mutants[0] = replace(program.mutants[0], replacement=b"+")
+    file = tmp_path / program.path
+    file.write_bytes(program.data)
+
+    class Silent:
+        product = tmp_path / "product"
+
+        def run(self, mode):
+            if mode == "instrumented":
+                for p in program.probes:
+                    (program.folder / str(p.key)).write_text(program.marker(p.key))
+            if mode != "mutant":
+                return [1]
+            if failure == "no-verdict":
+                return None
+            report = None if failure == "missing" else subprocess.CompletedProcess([], 0, b"", b"")
+            return killed(report, kind)
+
+    results = []
+    with pytest.raises(ValueError, match=expected):
+        check.evaluate(Silent(), [program], True, results)
+    assert not results
+    assert file.read_bytes() == program.data
+
+
+@pytest.mark.parametrize("language", ["rust", "typescript"])
+def test_several_boolean_decisions_on_the_same_line(tmp_path, language):
+    if language == "rust":
+        path = "nested.rs"
+        text = "fn f(a:bool,b:bool)->bool { a && b || !a }"
+        entry = "fn main(){ assert!(f(false,false)); assert!(!f(true,false)); assert!(f(true,true)); }"
+    else:
+        path = "nested.mjs"
+        text = "const f = (a,b) => a && b || !a;"
+        entry = "if (!f(false,false) || f(true,false) || !f(true,true)) throw Error();"
+    program = source(tmp_path, path, text + "\n" + entry, {1})
+    file = tmp_path / path
+    program.folder.mkdir()
+    file.write_bytes(program.instrument())
+    if program.rust:
+        subprocess.run(["rustc", "--edition=2024", str(file), "-o", "nested"], cwd=tmp_path, check=True)
+        command = [str(tmp_path / "nested")]
+    else:
+        command = ["node", str(file)]
+    subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
+    assert len([p for p in program.probes if p.kind == "branch"]) == 8
+    assert not check.coverage(program)
+
+
+@pytest.mark.parametrize("path,body", [
+    ("a.rs", "fn f(a:i32,b:i32) -> bool { let mut n = a * b; n += 1; n = b; n >= 4 && a != b || false }"),
+    ("a.ts", "function f(a:number,b:number) { let n = a * b; n += 1; n = b; return n >= 4 && a !== b || false; }"),
+])
+def test_each_eligible_occurrence_is_a_separate_edit(tmp_path, path, body):
+    sample = source(tmp_path, path, body)
+    expected = [
+        ("*", "/"), ("+=", "-="), ("1", "0"), ("n = b", "()" if sample.rust else "void 0"),
+        (">=", ">"), ("4", "0"), ("&&", "||"), ("!=", "==") if sample.rust else ("!==", "==="),
+        ("||", "&&"), ("false", "true"),
+    ]
+    assert [(body[m.start:m.end], m.replacement.decode()) for m in sample.mutants] == expected
+    assert len(set(m.apply(sample.data) for m in sample.mutants)) == len(expected)
+
+
+def test_each_trial_requires_a_defect_and_a_clean_control():
+    from product.checks.test_assurance_trials import check_sites, rejection
+
+    with pytest.raises(ValueError, match="did not isolate"):
+        rejection([], "line")
+    with pytest.raises(ValueError, match="did not isolate"):
+        rejection([check.Issue("branch", "unit")], "line")
+    with pytest.raises((KeyError, ValueError)):
+        check_sites({"coverage": {}})
+
+
+@pytest.mark.parametrize("path, program", [
+    ("lib.rs", "macro_rules! opaque { () => { 0 } }"),
+    ("lib.rs", "fn f(x:Option<i32>){ if let Some(n)=x && n>0 {} }"),
+    ("index.ts", "let x = false; x ||= true;"),
+])
+def test_unsupported_changes_must_be_named(tmp_path, path, program):
+    with pytest.raises(ValueError, match=path + ":1: unsupported"):
+        source(tmp_path, path, program)
+
+
+def test_trial_report_prevents_a_partial_run(tmp_path):
+    program = source(tmp_path, "lib.rs", "pub fn plus(x: i32) -> i32 { x + 1 }")
+    file = tmp_path / program.path
+    file.write_bytes(program.data)
+
+    class Interrupted:
+        product = tmp_path / "product"
+        attempted = 0
+
+        def run(self, mode):
+            if mode == "instrumented":
+                for p in program.probes:
+                    (program.folder / str(p.key)).write_text(program.marker(p.key))
+            if mode == "mutant":
+                self.attempted += 1
+                if self.attempted == 2:
+                    raise ValueError("build timeout")
+                return True
+            return [1]
+
+    results = []
+    with pytest.raises(ValueError, match="lib.rs:1:.*build timeout"):
+        check.evaluate(Interrupted(), [program], True, results)
+    assert len(results) == 1
+    assert file.read_bytes() == program.data
+
+
+@pytest.mark.parametrize("path,code", [
+    ("main.rs", "fn main(){ for i in [1, 2] { if i == 1 { break; } } }"),
+    ("main.mjs", "for (const i of [1, 2]) { if (i === 1) break; }"),
+])
+def test_break_is_not_exhaustion(tmp_path, path, code):
+    sample = source(tmp_path, path, code)
+    sample.folder.mkdir()
+    file = tmp_path / path
+    file.write_bytes(sample.instrument())
+    if sample.rust:
+        subprocess.run(["rustc", "--edition=2024", str(file), "-o", "trial"], cwd=tmp_path, check=True)
+        command = [str(tmp_path / "trial")]
+    else:
+        command = ["node", str(file)]
+    subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
+    issues = check.coverage(sample)
+    assert any(issue.site.endswith("iterator exhausted") for issue in issues)
+    assert not any(issue.site.endswith("loop body") for issue in issues)
+
+
+@pytest.mark.parametrize("body, verdict", [
+    ("process.exit(1);", None),
+    ("import { test } from 'node:test'; test('example', () => { throw Error(); });", True),
+    ("import { test } from 'node:test'; test('example', () => {});", False),
+])
+def test_node_process_failure_is_not_a_detected_mutation(tmp_path, body, verdict):
+    (tmp_path / "example.test.mjs").write_text(body)
+    result = Commands().run(tmp_path, ["node", "--test", "--test-reporter=tap"])
+    if verdict is None:
+        with pytest.raises(ValueError, match="no valid test outcome"):
+            killed(result, "node")
+    else:
+        assert killed(result, "node") is verdict
+
+
+@pytest.mark.parametrize("program,partial,additional,missed", [
+    ("const f=(n=9)=>n;", "if(f()!==9) throw Error();", "if(f(1)!==1) throw Error();", "argument supplied"),
+    ("function f(n=9){return n;}", "if(f(1)!==1) throw Error();", "if (f()!==9) throw Error();", "argument default"),
+    ("function f(o){const {v=9}=o;return v;}", "if(f({})!==9)throw Error();",
+     "if(f({v:3})!==3)throw Error();", "argument supplied"),
+    ("function f(x){return x?.m?.(3);}", "if(f()!==undefined || f({})!==undefined) throw Error();",
+     "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
+    ("function f(x){return x?.b?.m?.(3);}", "f();f({});f({b:{m(v){return v;}}});",
+     "f({b:{}});", "method absent"),
+    ("function f(x){return x.m?.(3);}", "if(f({})!==undefined) throw Error();",
+     "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
+    ("const f=(x)=>x?.a?.b;", "if(f(undefined)!==undefined||f({a:{b:3}})!==3) throw Error();",
+     "if(f({})!==undefined)throw Error();", "?. false"),
+])
+def test_optional_evaluation(tmp_path, program, partial, additional, missed):
+    measured = source(tmp_path, "optional.mjs", program)
+    measured.folder.mkdir()
+    script = tmp_path / measured.path
+    for exercise, expected in ((partial, [check.Issue("branch", f"optional.mjs:1 {missed}")]), (additional, [])):
+        script.write_bytes(measured.instrument() + b"\n" + exercise.encode())
+        subprocess.run(["node", script], check=True, timeout=10)
+        assert check.coverage(measured) == expected
+
+
+def test_compiler_type_information_is_required_for_inferred_results(tmp_path):
+    sample = source(tmp_path, "sizes.ts", "function size(xs: number[]) {return xs.length;}")
+    with pytest.raises(ValueError, match="missing or stale"):
+        sample.refine({})
+    from hashlib import sha256
+    with pytest.raises(ValueError, match="missing return type"):
+        sample.refine({"digest": sha256(sample.data).hexdigest(), "returns": {}, "edits": {}})
+
+
+@pytest.mark.parametrize("path, body", [
+    ("retry.tsx", 'type Builder<T> = import("./types").Builder<T>;\nconst a = f<typeof import("./π")>();'),
+    ("retry.tsx", 'type Builder<T> = import("./types").Builder<T>;\nconst a = useState<import("./x").Item[]>([]);'),
+    ("retry.rs", "fn f(){ let x: fn(&mut _) = g; }"),
+    ("retry.rs", "fn f(){ let x = raw::<L>(false); }"),
+])
+def test_grammar_retry_preserves_original_source(tmp_path, path, body):
+    sample = source(tmp_path, path, body)
+    assert sample.probes
+    assert sample.data == body.encode()
+    assert b"r_w" not in sample.instrument()
+    for mutant in sample.mutants:
+        assert body.encode()[:mutant.start] == mutant.apply(sample.data)[:mutant.start]
+
+
+def test_fallthrough_does_not_credit_an_unmatched_case(tmp_path):
+    program = source(tmp_path, "switch.mjs", """
+function f(n) {
+  switch (n) {
+    case 0:
+    case 1:
+      return "hit";
+    default:
+      return "miss";
+  }
+}
+""")
+    program.folder.mkdir()
+    script = tmp_path / program.path
+    for exercise, missing in [
+        ('if(f(0)!=="hit" || f(2)!=="miss") throw Error();', [check.Issue("branch", "switch.mjs:5 switch arm")]),
+        ('if(f(1)!=="hit") throw Error();', []),
+    ]:
+        script.write_bytes(program.instrument() + exercise.encode())
+        subprocess.run(["node", script], check=True, timeout=10)
+        assert check.coverage(program) == missing
+
+
+def test_export_ignores_replacement_objects_and_local_git_overrides(tmp_path, monkeypatch):
+    from product.checks import test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    trial = tmp_path / "repo"
+    trial.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], trial)
+    strong = trials.fixture(trial, "clean")
+    weak = trials.fixture(trial, "boundary")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=trial).decode().strip()
+
+    paths = ["product/crates/units/tests/fee.rs", "product/window/tables/fee.test.ts"]
+    for path in paths:
+        git("replace", git("rev-parse", f"{weak}:{path}"), git("rev-parse", f"{strong}:{path}"))
+        assert git("show", f"{weak}:{path}") != (trial / path).read_text().strip()
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "absent"))
+    monkeypatch.setenv("GIT_GRAFT_FILE", str(tmp_path / "unused"))
+    export(trial, weak, tmp_path / "copy")
+    for path in paths:
+        assert (tmp_path / "copy" / path).read_bytes() == (trial / path).read_bytes()
+
+
+def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="example"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    lib.write_text('/// ```\n/// let n: i32 = "wrong";\n/// ```\npub fn example() {}\n')
+    result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--doc"])
+    assert result.returncode == 101 and b"FAILED" in result.stdout
+    with pytest.raises(ValueError, match="Rust mutant build failed"):
+        killed(result, "cargo")
+    lib.write_text('#[test] fn check() {println!("error: red"); assert_eq!(1,2);}')
+    ordinary = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+    assert b"error: red" in ordinary.stdout
+    assert killed(ordinary, "cargo")
+
+
+@pytest.mark.parametrize("ext", ["rs", "mjs"])
+@pytest.mark.parametrize("op,first,second,third", [
+    ("||", "true,0", "false,0", "false,20"),
+    ("&&", "false,0", "true,20", "true,0"),
+])
+def test_rhs_must_reach_both_outcomes(tmp_path, ext, op, first, second, third):
+    if ext == "rs":
+        body = f"fn f(a:bool,x:i32)->i32 {{if a {op} x > 10 {{1}} else {{0}}}}"
+    else:
+        body = f"function f(a,x) {{ if (a {op} x > 10) return 1; else return 0; }}"
+    sample = source(tmp_path, "probe." + ext, body)
+    sample.folder.mkdir()
+    path = tmp_path / sample.path
+    for calls, missing in (([first, second], True), ([third], False)):
+        entry = "".join(f"f({args});" for args in calls)
+        if sample.rust:
+            entry = "fn main(){" + entry + "}"
+        path.write_bytes(sample.instrument() + b"\n" + entry.encode())
+        if sample.rust:
+            subprocess.run(["rustc", "--edition=2024", path, "-o", "probe"], cwd=tmp_path, check=True)
+            command = [tmp_path / "probe"]
+        else:
+            command = ["node", path]
+        subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
+        issues = check.coverage(sample)
+        assert len(issues) == int(missing)
+        if missing:
+            assert issues[0].kind == "branch" and op + " right" in issues[0].site
+
+
+def test_catch_alone_cannot_credit_normal_completion(tmp_path):
+    sample = source(tmp_path, "probe.mjs", "function parse(s){ try { return JSON.parse(s); } catch { return -1; }}")
+    sample.folder.mkdir()
+    script = tmp_path / sample.path
+    for code, missing in [('parse("bad");', True), ('parse("42");', False)]:
+        script.write_bytes(sample.instrument() + b"\n" + code.encode())
+        subprocess.run(["node", script], cwd=tmp_path, check=True, timeout=10)
+        issues = check.coverage(sample)
+        assert len(issues) == int(missing)
+        if missing:
+            assert issues[0].site.endswith("try completed")
+
+
+def test_type_reexports_casts_fields_and_patterns_are_not_values(tmp_path):
+    assert not source(tmp_path, "a.ts", "export type { Foo as Bar };").probes
+    cast = source(tmp_path, "a.ts", "function f(x:number){ return (x as 1) + 1; }")
+    assert len(cast.mutants) == 2 and all(m.start > cast.data.index(b"as 1") + 3 for m in cast.mutants)
+    field = source(tmp_path, "b.ts", "class B {\n value:number;\n constructor(v:number) {this.value=v;}\n}")
+    assert 2 not in field.lines
+    matched = source(tmp_path, "c.rs", "fn f(b:bool)->i32 {match b {true=>1,false=>2}}")
+    assert [matched.data[m.start:m.end] for m in matched.mutants] == [b"1", b"2"]
+
+
+def test_rust_module_test_reachability(tmp_path):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    base = trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "lib.rs").write_text("#[cfg(test)] mod tests;\n#[cfg(all(test,not(miri)))] mod nested;\n")
+    (src / "tests.rs").write_text("fn helper() -> i32 { 3 }")
+    (src / "nested.rs").write_text("fn helper() -> i32 { 4 }")
+    head = trials.commit(tmp_path)
+    report = check.run(tmp_path, "local", base, head)
+    assert report["mode"] == "not-applicable"
+    (src / "lib.rs").write_text('#[cfg(test)] mod tests;\n#[path="tests.rs"] mod shipped;\n')
+    changed = trials.commit(tmp_path)
+    assert "product/crates/units/src/tests.rs" not in assurance_rust.test_modules(tmp_path, changed, "crates/units")
+    assert not source(tmp_path, "module.rs", "#[cfg(all(test,not(miri)))] mod t {fn helper(){ f(); }}").probes
+    assert source(tmp_path, "module.rs", "#[cfg(any(test,unix))] mod t {fn helper(){ f(); }}").probes
