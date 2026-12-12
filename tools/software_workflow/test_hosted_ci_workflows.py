@@ -379,11 +379,13 @@ def require_protections(config, action, name, reader, route):
         options = checkout(job)
         assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
         assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
-    setup, *commands = action["steps"]
-    assert setup == PYTHON
+    setup, paths, compiler, *scans = action["steps"]
+    assert setup == PYTHON and compiler == {"uses": "dtolnay/rust-toolchain@1.97.1"}
+    commands = [paths, *scans]
     assert all(step["shell"] == "bash" and set(step) == {"name", "shell", "run"} for step in commands)
     assert [step["run"] for step in commands] == [
         f"python3 tools/validation/validate_run_record_leaks.py --paths-only {CANDIDATE}",
+        f"python3 -B -m product.checks.safeguards {CANDIDATE}",
         "python3 -m pip install pyyaml==6.0.3", PARSERS,
         "python3 -B -m product.checks.warrants",
         f"python3 -B -m product.checks.policy {CANDIDATE}",
@@ -412,6 +414,9 @@ def assurance_history(tmp_path_factory):
     trial.seed(ROOT, root)
     shutil.copytree(ROOT / "product/checks", root / "product/checks", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
+    scanner = Path("tools/validation/validate_run_record_leaks.py")
+    (root / scanner.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / scanner, root / scanner)
     base = trial.commit(root)
     unit = root / "product/crates/units"
     source = unit / "src/lib.rs"
@@ -512,7 +517,7 @@ def test_analysis_needs_base_blobs_without_fetching(assurance_history, tmp_path)
     action = load(ROOT / safety["uses"] / "action.yml")["runs"]["steps"]
     commands = [step["run"] for step in action if "product.checks." in step.get("run", "")
                 and "--event" in step["run"]]
-    assert len(commands) == 2 and safety["env"]["GIT_NO_LAZY_FETCH"] == "1"
+    assert len(commands) == 3 and safety["env"]["GIT_NO_LAZY_FETCH"] == "1"
     [assurance] = [step for step in jobs["readers"]["steps"] if "product.checks.assurance " in step.get("run", "")]
     assert assurance["env"]["GIT_NO_LAZY_FETCH"] == "1"
     commands.append(assurance["run"])

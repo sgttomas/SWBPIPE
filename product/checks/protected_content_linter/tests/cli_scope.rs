@@ -1,60 +1,81 @@
-use std::fs;
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
 
-#[test]
-fn cli_scans_only_the_explicitly_named_file() {
-    let directory = std::env::temp_dir().join(format!("ops-lint-cli-scope-{}", std::process::id()));
-    fs::create_dir_all(&directory).expect("create fixture directory");
-    let selected = directory.join("selected.txt");
-    let neighbor = directory.join("selected.txt.neighbor");
-    fs::write(&selected, "OPS_SYNTHETIC_PROTECTED_TABLE\n").expect("write selected fixture");
-    fs::write(&neighbor, "OPS_SYNTHETIC_CODE_FORMULA\n").expect("write neighbor fixture");
-
-    let output = Command::new(env!(concat!(
+fn run(args: &[&str], bytes: &[u8]) -> Output {
+    let mut child = Command::new(env!(concat!(
         "CARGO_BIN_EXE_protected_content_lint_",
         "cli"
     )))
-    .arg("--provenance-mode")
-    .arg("external")
-    .arg(&selected)
-    .output()
+    .args(args)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
     .expect("run lint CLI");
-    fs::remove_dir_all(&directory).expect("remove fixture directory");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let payload = String::from_utf8(output.stdout).expect("UTF-8 JSON output");
-    assert!(payload.contains("\"target_count\":1,\"scanned_target_count\":1"));
-    assert!(payload.contains("\"skipped_private_target_count\":0"));
-    assert!(payload.contains("\"finding_count\":1"));
-    assert!(payload.contains("\"path\":\""));
-    assert!(payload.contains("/selected.txt\""));
-    assert!(payload.contains("\"excerpt\":\"OPS_SYNTHETIC_PROTECTED_TABLE\""));
-    assert!(!payload.contains("selected.txt.neighbor"));
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    child.wait_with_output().unwrap()
 }
 
-#[cfg(unix)]
-#[test]
-fn cli_refuses_an_explicit_file_it_cannot_scan_without_rewriting_identity() {
-    let directory =
-        std::env::temp_dir().join(format!("ops-lint-cli-backslash-{}", std::process::id()));
-    fs::create_dir_all(&directory).expect("create fixture directory");
-    let selected = directory.join("literal\\backslash.txt");
-    fs::write(&selected, "OPS_SYNTHETIC_PROTECTED_TABLE\n").expect("write selected fixture");
+fn frame(bytes: &[u8]) -> Vec<u8> {
+    let mut result = (bytes.len() as u64).to_be_bytes().to_vec();
+    result.extend_from_slice(bytes);
+    result
+}
 
-    let output = Command::new(env!(concat!(
-        "CARGO_BIN_EXE_protected_content_lint_",
-        "cli"
-    )))
-    .arg("--provenance-mode")
-    .arg("external")
-    .arg(&selected)
-    .output()
-    .expect("run lint CLI");
-    fs::remove_dir_all(&directory).expect("remove fixture directory");
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be represented in lint scope"));
+#[test]
+fn cli_checks_only_supplied_frames_and_does_not_show_content() {
+    let mut bytes = frame("invented UTF-8 ≠ ASCII\r\n".as_bytes());
+    bytes.extend(frame(b""));
+    bytes.extend(frame(
+        concat!(
+            "invented\nOPS_SYNTHETIC_",
+            "PROTECTED_TABLE\nOPS_SYNTHETIC_",
+            "PRIVATE_RULE_PAYLOAD\n",
+            "This report is code comp",
+            "liant."
+        )
+        .as_bytes(),
+    ));
+    bytes.extend(frame(b"0 checked\n"));
+    let output = run(&["--repository"], &bytes);
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"0 checked\n1 checked\n2 2 protected-standards\n2 3 private-data\n2 4 compliance\n2 checked\n3 checked\n");
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn cli_has_no_file_selection_or_provenance_bypass() {
+    for args in [
+        &[][..],
+        &["--repository", "literal\\backslash.txt"],
+        &["--provenance-mode", "external", "selected.txt"],
+    ] {
+        let output = run(args, &[]);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            output.stderr,
+            b"usage: protected_content_lint_cli --repository\n"
+        );
+    }
+}
+
+#[test]
+fn cli_refuses_unreadable_frames_without_acknowledging_them() {
+    for broken in [
+        vec![0; 7],
+        u64::MAX.to_be_bytes().to_vec(),
+        frame(b"invented")[..12].to_vec(),
+        frame(b"invented\xff"),
+    ] {
+        let mut bytes = frame(b"safe");
+        bytes.extend(broken);
+        let output = run(&["--repository"], &bytes);
+        assert!(!output.status.success());
+        assert_eq!(output.stdout, b"0 checked\n");
+        assert_eq!(
+            output.stderr,
+            b"repository lint failed to read a UTF-8 frame or write results\n"
+        );
+    }
 }

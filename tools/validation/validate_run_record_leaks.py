@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -39,7 +40,24 @@ COMPILED = {name: re.compile(pattern) for name, pattern in PATTERNS.items()}
 
 
 def git(*args: str | bytes) -> bytes:
-    return subprocess.check_output(['git', *args], stderr=subprocess.DEVNULL)
+    env = dict(os.environ, GIT_GRAFT_FILE=os.devnull, GIT_NO_LAZY_FETCH="1")
+    return subprocess.check_output(['git', '--no-replace-objects', '-c', 'advice.graftFileDeprecated=false',
+                                    *args], stderr=subprocess.DEVNULL, env=env)
+
+
+def credential_hits(data: bytes, *, strict: bool = True):
+    """Report line and pattern, never a matched value. History includes synthetic forms."""
+    views = [data.decode('utf-8', errors='ignore')]
+    if not data.isascii():
+        views.append(data.decode('ascii', errors='replace'))
+    if strict and (b'\0' in data or data.startswith((b'\xff\xfe', b'\xfe\xff'))):
+        views.extend(data.decode(codec, errors='replace') for codec in ('utf-16-le', 'utf-16-be'))
+    for name, pattern in COMPILED.items():
+        for text in views:
+            match = next((m for m in pattern.finditer(text) if strict or not FAKE_RE.search(m.group())), None)
+            if match:
+                yield text.count('\n', 0, match.start()) + 1, name
+                break
 
 
 def sensitive_path(path: str) -> bool:
@@ -136,16 +154,8 @@ def findings(path: str, data: bytes, mode: str = '100644') -> list[tuple[str, st
             results.append(('BLOCK', f'{location}: symlink to a machine-local path'))
     if len(data) > LARGE_BYTES:
         results.append(('WARN', f'{location}: {len(data) / 1e6:.1f} MB committed file; keep large evidence as CI artifacts'))
-    views = [data.decode('utf-8', errors='ignore')]
-    if not data.isascii():
-        views.append(data.decode('ascii', errors='replace'))
-    for name, pattern in COMPILED.items():
-        for text in views:
-            match = next((m for m in pattern.finditer(text) if not FAKE_RE.search(m.group())), None)
-            if match:
-                line = text.count('\n', 0, match.start()) + 1
-                results.append(('BLOCK', f'{location}:{line}: possible {name}'))
-                break
+    for line, name in credential_hits(data, strict=False):
+        results.append(('BLOCK', f'{location}:{line}: possible {name}'))
     return results
 
 

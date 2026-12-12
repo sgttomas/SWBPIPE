@@ -115,6 +115,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     from product.checks import test_assurance_trials
 
     required = {
+        "test_safeguards.py", "test_safeguards_wording.py",
         "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
         "test_run_record_leaks.py", "test_resolved_reverse_edge_even_if_renamed_or_test_only",

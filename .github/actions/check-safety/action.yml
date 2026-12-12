@@ -11,6 +11,12 @@ runs:
     - name: Check changed paths
       shell: bash
       run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-05: Build the isolated protected content checker with the workspace compiler version.
+    - uses: dtolnay/rust-toolchain@1.97.1
+    # Warrant: CON-05: Reject prohibited content in every introduced commit and its message.
+    - name: Check publication history
+      shell: bash
+      run: python3 -B -m product.checks.safeguards --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
     # Warrant: CON-04: Parse workflows and specifications with the pinned YAML reader.
     - name: Install specification parsers
       shell: bash

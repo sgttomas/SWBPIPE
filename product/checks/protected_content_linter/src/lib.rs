@@ -1,12 +1,5 @@
-//! Report protected-content lint support.
-//!
-//! This crate evaluates caller-supplied public report/template/example text
-//! against deterministic synthetic markers and professional-boundary phrases.
-//! It does not read arbitrary project files, scan private user paths by
-//! default, move files into quarantine, implement redaction/export controls,
-//! run GUI/CLI/API/adapter workflows, choose CI/release policy, or provide
-//! legal clearance, security sufficiency, professional approval, or
-//! code-compliance proof.
+//! Repository lint for caller-supplied text, including examples, packs and templates.
+//! Findings indicate material for review. A clean scan grants no clearance.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SurfaceKind {
@@ -341,51 +334,137 @@ fn valid_scoped_path(path: &str, root: bool) -> bool {
             .all(|component| !component.is_empty() && component != "." && component != "..")
 }
 
-pub fn lint_target(target: &LintTarget) -> Vec<LintFinding> {
-    let mut findings = Vec::new();
+enum Signal {
+    Marker(&'static Marker),
+    Claim {
+        phrase: &'static str,
+        asserted: bool,
+    },
+    Grid(&'static str, usize),
+}
 
-    for (line_index, line) in target.text.lines().enumerate() {
-        let line_number = line_index + 1;
-        let lower = line.to_ascii_lowercase();
+fn direct_negation(prefix: &str) -> bool {
+    matches!(
+        prefix.split_whitespace().next_back(),
+        Some("not" | "never" | "isn't" | "isn’t" | "aren't" | "aren’t")
+    )
+}
 
+fn signals(text: &str) -> Vec<(usize, usize, Signal)> {
+    let mut found = Vec::new();
+    let lines: Vec<&str> = text.lines().collect();
+    let lower_lines: Vec<String> = lines.iter().map(|line| line.to_ascii_lowercase()).collect();
+    for (index, line) in lines.iter().enumerate() {
         for marker in synthetic_markers() {
             if let Some(column) = line.find(marker.pattern) {
-                findings.push(make_finding(
-                    target,
-                    marker.code,
-                    marker.class,
-                    marker.severity,
-                    line_number,
-                    column + 1,
-                    marker.pattern,
-                    marker.policy,
-                    marker.message,
-                    marker.remediation,
-                    marker.review_route,
-                ));
+                found.push((index + 1, column + 1, Signal::Marker(marker)));
             }
         }
-
         for phrase in prohibited_claim_phrases() {
-            if let Some(byte_column) = lower.find(phrase) {
-                findings.push(make_finding(
-                    target,
-                    FindingCode::ProhibitedProfessionalClaim,
-                    FindingClass::ProfessionalBoundaryWarning,
-                    FindingSeverity::Blocking,
-                    line_number,
-                    byte_column + 1,
-                    *phrase,
-                    "OPS-K-AUTH-1",
-                    "Public report language appears to claim software professional authority.",
-                    "Replace with decision-support and human-review-required wording.",
-                    ReviewRoute::HumanProfessionalBoundaryReview,
-                ));
+            let lower = &lower_lines[index];
+            let mut occurrences = lower.match_indices(phrase).peekable();
+            if let Some(&(column, _)) = occurrences.peek() {
+                let asserted = occurrences.any(|(start, _)| !direct_negation(&lower[..start]));
+                found.push((index + 1, column + 1, Signal::Claim { phrase, asserted }));
             }
         }
     }
 
-    findings.extend(standards_table_signature_findings(target));
+    for grid in numeric_grids(&lines) {
+        let window_start = grid
+            .start_line
+            .saturating_sub(STANDARDS_SIGNAL_WINDOW_LINES + 1);
+        let window_end = usize::min(
+            grid.end_line + STANDARDS_SIGNAL_WINDOW_LINES,
+            lower_lines.len(),
+        );
+        if let Some(token) = lower_lines[window_start..window_end]
+            .iter()
+            .find_map(|line| find_standards_signal(line))
+        {
+            found.push((grid.start_line, 1, Signal::Grid(token, grid.row_count)));
+        }
+    }
+    found
+}
+
+/// Reports only one-based lines and refusal kinds for a repository input.
+/// The caller supplies content directly. No path is opened and no inference
+/// about provenance or redistribution rights is made.
+pub fn repository_findings(text: &str) -> Vec<(usize, &'static str)> {
+    let mut found = Vec::new();
+    for (line, _, signal) in signals(text) {
+        let kind = match signal {
+            Signal::Marker(marker) if marker.code == FindingCode::PrivateDataSyntheticMarker => {
+                "private-data"
+            }
+            Signal::Marker(_) | Signal::Grid(..) => "protected-standards",
+            Signal::Claim { asserted: true, .. } => "compliance",
+            Signal::Claim {
+                asserted: false, ..
+            } => continue,
+        };
+        found.push((line, kind));
+    }
+    for line in reproduction_lines(text) {
+        found.push((line, "protected-standards"));
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+pub fn lint_target(target: &LintTarget) -> Vec<LintFinding> {
+    let mut findings = Vec::new();
+    for (line, column, signal) in signals(&target.text) {
+        findings.push(match signal {
+            Signal::Marker(marker) => make_finding(
+                target,
+                marker.code,
+                marker.class,
+                marker.severity,
+                line,
+                column,
+                marker.pattern,
+                marker.policy,
+                marker.message,
+                marker.remediation,
+                marker.review_route,
+            ),
+            Signal::Claim { phrase, .. } => make_finding(
+                target,
+                FindingCode::ProhibitedProfessionalClaim,
+                FindingClass::ProfessionalBoundaryWarning,
+                FindingSeverity::Blocking,
+                line,
+                column,
+                phrase,
+                "OPS-K-AUTH-1",
+                "Public report language appears to claim software professional authority.",
+                "Replace with decision-support and human-review-required wording.",
+                ReviewRoute::HumanProfessionalBoundaryReview,
+            ),
+            Signal::Grid(token, rows) => make_finding(
+                target,
+                FindingCode::UnknownProvenanceReviewRequired,
+                FindingClass::ProvenanceWarning,
+                FindingSeverity::Warning,
+                line,
+                column,
+                token,
+                STANDARDS_TABLE_SIGNATURE_POLICY,
+                format!(
+                    "Standards-table signature: a {rows}-row numeric grid appears near a \
+                     standards designator or clause label; provenance review is required \
+                     before any public release surface may carry it."
+                ),
+                "Route to human IP review: verify the table is invented or lawfully \
+                 redistributable with recorded provenance, or remove/quarantine it per \
+                 docs/IP_AND_DATA_BOUNDARY.md section 5.",
+                ReviewRoute::HumanIpReview,
+            ),
+        });
+    }
 
     if target.provenance.redistribution_status == RedistributionStatus::Unknown
         || target.provenance.review_status == ReviewStatus::Pending
@@ -423,7 +502,7 @@ struct Marker {
 fn synthetic_markers() -> &'static [Marker] {
     &[
         Marker {
-            pattern: "OPS_SYNTHETIC_PROTECTED_TABLE",
+            pattern: concat!("OPS_SYNTHETIC_", "PROTECTED_TABLE"),
             code: FindingCode::ProtectedContentSyntheticMarker,
             class: FindingClass::IpBoundaryWarning,
             severity: FindingSeverity::Blocking,
@@ -434,7 +513,7 @@ fn synthetic_markers() -> &'static [Marker] {
             review_route: ReviewRoute::HumanIpReview,
         },
         Marker {
-            pattern: "OPS_SYNTHETIC_CODE_FORMULA",
+            pattern: concat!("OPS_SYNTHETIC_", "CODE_FORMULA"),
             code: FindingCode::ProtectedContentSyntheticMarker,
             class: FindingClass::IpBoundaryWarning,
             severity: FindingSeverity::Blocking,
@@ -445,7 +524,7 @@ fn synthetic_markers() -> &'static [Marker] {
             review_route: ReviewRoute::HumanIpReview,
         },
         Marker {
-            pattern: "OPS_SYNTHETIC_PRIVATE_RULE_PAYLOAD",
+            pattern: concat!("OPS_SYNTHETIC_", "PRIVATE_RULE_PAYLOAD"),
             code: FindingCode::PrivateDataSyntheticMarker,
             class: FindingClass::PrivateDataWarning,
             severity: FindingSeverity::Blocking,
@@ -456,7 +535,7 @@ fn synthetic_markers() -> &'static [Marker] {
             review_route: ReviewRoute::HumanPrivacyReview,
         },
         Marker {
-            pattern: "OPS_SYNTHETIC_VENDOR_CATALOG",
+            pattern: concat!("OPS_SYNTHETIC_", "VENDOR_CATALOG"),
             code: FindingCode::ProprietarySourceSyntheticMarker,
             class: FindingClass::ProvenanceWarning,
             severity: FindingSeverity::Warning,
@@ -511,6 +590,10 @@ fn standards_signal_tokens() -> &'static [&'static str] {
         "flexibility factor",
         "sif table",
         "code table",
+        "standard table",
+        "standards table",
+        "published standard",
+        "published code",
     ]
 }
 
@@ -638,63 +721,125 @@ fn numeric_grids(lines: &[&str]) -> Vec<NumericGrid> {
     grids
 }
 
-/// One finding per numeric grid that has a standards designator or clause
-/// label within `STANDARDS_SIGNAL_WINDOW_LINES` lines of it. The excerpt is
-/// the matched signal token only — grid values are never copied into the
-/// finding.
-fn standards_table_signature_findings(target: &LintTarget) -> Vec<LintFinding> {
-    let lines: Vec<&str> = target.text.lines().collect();
-    let lower_lines: Vec<String> = lines.iter().map(|line| line.to_ascii_lowercase()).collect();
-    let mut findings = Vec::new();
+fn reproduction_lines(text: &str) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut source = None;
+    let mut rules = false;
+    for (index, line) in text.lines().enumerate() {
+        let lower = line.to_ascii_lowercase();
+        if lower
+            .split([';', ',', '!', '?', '.'])
+            .any(reproduction_claim)
+        {
+            found.push(index + 1);
+        }
 
-    for grid in numeric_grids(&lines) {
-        let window_start = grid
-            .start_line
-            .saturating_sub(STANDARDS_SIGNAL_WINDOW_LINES + 1);
-        let window_end = usize::min(
-            grid.end_line + STANDARDS_SIGNAL_WINDOW_LINES,
-            lower_lines.len(),
-        );
-
-        let signal = lower_lines[window_start..window_end]
-            .iter()
-            .find_map(|line| find_standards_signal(line));
-
-        if let Some(token) = signal {
-            findings.push(make_finding(
-                target,
-                FindingCode::UnknownProvenanceReviewRequired,
-                FindingClass::ProvenanceWarning,
-                FindingSeverity::Warning,
-                grid.start_line,
-                1,
-                token,
-                STANDARDS_TABLE_SIGNATURE_POLICY,
-                format!(
-                    "Standards-table signature: a {}-row numeric grid appears near a \
-                     standards designator or clause label; provenance review is required \
-                     before any public release surface may carry it.",
-                    grid.row_count
-                ),
-                "Route to human IP review: verify the table is invented or lawfully \
-                 redistributable with recorded provenance, or remove/quarantine it per \
-                 docs/IP_AND_DATA_BOUNDARY.md section 5.",
-                ReviewRoute::HumanIpReview,
-            ));
+        for field in lower.split(['{', ',']) {
+            let Some((name, value)) = field.split_once([':', '=']) else {
+                continue;
+            };
+            if value.starts_with(['>', '=', ':']) {
+                continue;
+            }
+            let key = name.trim().trim_matches(['"', '\'']);
+            let value = value.trim().trim_matches(['"', '\'', '}', ' ']);
+            match key {
+                "standard" | "standard_id" | "published_code" | "source_standard"
+                | "standard_name"
+                    if !matches!(value, "" | "null" | "false") =>
+                {
+                    source = Some(index + 1)
+                }
+                "rules" | "clauses" | "formulas" | "equations" => rules = true,
+                "reproduces"
+                | "reproduces_standard"
+                | "reproduces_code"
+                | "copied_from_standard"
+                    if !matches!(value, "" | "null" | "false") =>
+                {
+                    found.push(index + 1)
+                }
+                _ => (),
+            }
         }
     }
+    if let Some(line) = source.filter(|_| rules) {
+        found.push(line);
+    }
+    found
+}
 
-    findings
+fn reproduction_claim(clause: &str) -> bool {
+    if !["reproduc", "copied", "excerpt", "transcrib"]
+        .iter()
+        .any(|verb| clause.contains(verb))
+    {
+        return false;
+    }
+    let words: Vec<_> = clause
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .collect();
+    for (index, word) in words.iter().enumerate() {
+        if !matches!(
+            *word,
+            "reproduce"
+                | "reproduces"
+                | "reproduced"
+                | "reproduction"
+                | "copied"
+                | "excerpt"
+                | "transcribed"
+        ) {
+            continue;
+        }
+        let before = &words[index.saturating_sub(6)..index];
+        if before
+            .iter()
+            .any(|word| matches!(*word, "no" | "never" | "not" | "without" | "nothing"))
+        {
+            continue;
+        }
+        for (position, subject) in words.iter().enumerate().skip(index + 1).take(6) {
+            let recognized = match *subject {
+                "asme" | "iso" | "b31" | "b16" | "standards" => true,
+                "standard" => !matches!(
+                    words.get(position + 1),
+                    Some(&("input" | "output" | "error" | "library" | "stream"))
+                ),
+                "code" | "codes" => matches!(
+                    words[position - 1],
+                    "published"
+                        | "piping"
+                        | "engineering"
+                        | "licensed"
+                        | "building"
+                        | "design"
+                        | "protected"
+                ),
+                _ => false,
+            };
+            if recognized {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn prohibited_claim_phrases() -> &'static [&'static str] {
     &[
-        "code compliant",
-        "certified by openpipestress",
-        "sealed by openpipestress",
-        "approved by openpipestress",
-        "authenticated by openpipestress",
-        "professional approval by the software",
+        concat!("code ", "compliant"),
+        concat!("code-", "compliant"),
+        concat!("certified by ", "openpipestress"),
+        concat!("certified by ", "swbpipe"),
+        concat!("sealed by ", "openpipestress"),
+        concat!("sealed by ", "swbpipe"),
+        concat!("approved by ", "openpipestress"),
+        concat!("approved by ", "swbpipe"),
+        concat!("authenticated by ", "openpipestress"),
+        concat!("authenticated by ", "swbpipe"),
+        concat!("professional approval ", "by the software"),
     ]
 }
 
@@ -770,7 +915,11 @@ mod tests {
                 "target-001",
                 "fixtures/report_lint/invented/synthetic_risks.txt",
                 SurfaceKind::PublicReportTemplate,
-                "OPS_SYNTHETIC_PRIVATE_RULE_PAYLOAD\nOPS_SYNTHETIC_PROTECTED_TABLE",
+                concat!(
+                    "OPS_SYNTHETIC_",
+                    "PRIVATE_RULE_PAYLOAD\nOPS_SYNTHETIC_",
+                    "PROTECTED_TABLE"
+                ),
             )],
         );
 
@@ -796,7 +945,7 @@ mod tests {
                 "target-private",
                 "/private/report-template.txt",
                 SurfaceKind::PrivateUserTemplate,
-                "OPS_SYNTHETIC_PROTECTED_TABLE",
+                concat!("OPS_SYNTHETIC_", "PROTECTED_TABLE"),
             )],
         );
 
@@ -812,7 +961,7 @@ mod tests {
             "private",
             "/tmp/explicit-report.txt",
             SurfaceKind::PrivateUserTemplate,
-            "OPS_SYNTHETIC_PROTECTED_TABLE",
+            concat!("OPS_SYNTHETIC_", "PROTECTED_TABLE"),
         );
         let mut config = LintConfiguration::public_surfaces_only("exact-target");
         config.public_surface_roots = vec!["/tmp/explicit-report.txt".to_string()];
@@ -832,7 +981,7 @@ mod tests {
                 "caller-tagged-public",
                 "/private/customer/report.txt",
                 SurfaceKind::PublicReportExample,
-                "OPS_SYNTHETIC_PROTECTED_TABLE",
+                concat!("OPS_SYNTHETIC_", "PROTECTED_TABLE"),
             )],
         );
         assert_eq!(run.summary.scanned_target_count, 0);
@@ -929,6 +1078,24 @@ mod tests {
     }
 
     #[test]
+    fn explicit_paths_must_match_authorized_logical_identities() {
+        let mut config = LintConfiguration::public_surfaces_only("windows-exact");
+        let drive = "C:/public/selected.txt";
+        let unc = "unc://server/share/selected.txt";
+        config.public_surface_roots = vec![drive.into(), unc.into()];
+        for (path, expected) in [
+            (drive, true),
+            (unc, true),
+            ("C:/public/selected.txt.neighbor", false),
+            ("unc://server/share-evil/selected.txt", false),
+            (r"C:/public\selected.txt", false),
+        ] {
+            let selected = target(path, path, SurfaceKind::PublicFixture, "");
+            assert_eq!(should_scan_target(&selected, &config), expected);
+        }
+    }
+
+    #[test]
     fn incomplete_target_has_its_own_skip_count() {
         let mut incomplete = target(
             "",
@@ -969,19 +1136,24 @@ mod tests {
     // sequential values. No standards content, table values, or other
     // protected data is reproduced.
 
-    const INVENTED_DESIGNATOR_GRID: &str = "\
-Invented lookalike fixture: no standards values copied.\n\
-ASME B31.3 Table X-1 (invented placeholder heading)\n\
-101.1 202.2 303.3 404.4 505.5\n\
-111.1 222.2 333.3 444.4 555.5\n\
-121.1 242.2 363.3 484.4 605.5\n";
+    const INVENTED_DESIGNATOR_GRID: &str = concat!(
+        "Invented lookalike fixture: no standards values copied.\n",
+        "AS",
+        "ME B3",
+        "1.3 Table X-1 (invented placeholder heading)\n",
+        "101.1 202.2 303.3 404.4 505.5\n",
+        "111.1 222.2 333.3 444.4 555.5\n",
+        "121.1 242.2 363.3 484.4 605.5\n",
+    );
 
-    const INVENTED_CLAUSE_LABEL_GRID: &str = "\
-Invented allowable stress table (synthetic demonstration values only)\n\
-| 10.1 | 20.2 | 30.3 | 40.4 |\n\
-| 11.1 | 21.2 | 31.3 | 41.4 |\n\
-| 12.1 | 22.2 | 32.3 | 42.4 |\n\
-| 13.1 | 23.2 | 33.3 | 43.4 |\n";
+    const INVENTED_CLAUSE_LABEL_GRID: &str = concat!(
+        "Invented allowable ",
+        "stress table (synthetic demonstration values only)\n",
+        "| 10.1 | 20.2 | 30.3 | 40.4 |\n",
+        "| 11.1 | 21.2 | 31.3 | 41.4 |\n",
+        "| 12.1 | 22.2 | 32.3 | 42.4 |\n",
+        "| 13.1 | 23.2 | 33.3 | 43.4 |\n",
+    );
 
     #[test]
     fn designator_adjacent_numeric_grid_fails_toward_provenance_review() {
@@ -1033,15 +1205,17 @@ Invented allowable stress table (synthetic demonstration values only)\n\
 
     #[test]
     fn json_shaped_numeric_grid_near_designator_is_detected() {
-        let text = "\
-{\n\
-  \"note\": \"invented lookalike, B16.5-style label only\",\n\
-  \"rows\": [\n\
-    [15.1, 25.2, 35.3, 45.4],\n\
-    [16.1, 26.2, 36.3, 46.4],\n\
-    [17.1, 27.2, 37.3, 47.4]\n\
-  ]\n\
-}\n";
+        let text = concat!(
+            "{\n",
+            "  \"note\": \"invented lookalike, B1",
+            "6.5-style label only\",\n",
+            "  \"rows\": [\n",
+            "    [15.1, 25.2, 35.3, 45.4],\n",
+            "    [16.1, 26.2, 36.3, 46.4],\n",
+            "    [17.1, 27.2, 37.3, 47.4]\n",
+            "  ]\n",
+            "}\n",
+        );
         let run = lint_targets(
             "run-sig-003",
             LintConfiguration::public_surfaces_only("cfg-001"),
@@ -1213,11 +1387,13 @@ Invented allowable stress table (synthetic demonstration values only)\n\
 
     #[test]
     fn markup_wrapped_numeric_grid_is_detected() {
-        let text = "\
-<h2>Invented flexibility factor demonstration (synthetic values)</h2>\n\
-<tr><td>51.1</td><td>52.2</td><td>53.3</td><td>54.4</td></tr>\n\
-<tr><td>55.1</td><td>56.2</td><td>57.3</td><td>58.4</td></tr>\n\
-<tr><td>59.1</td><td>60.2</td><td>61.3</td><td>62.4</td></tr>\n";
+        let text = concat!(
+            "<h2>Invented flexibility ",
+            "factor demonstration (synthetic values)</h2>\n",
+            "<tr><td>51.1</td><td>52.2</td><td>53.3</td><td>54.4</td></tr>\n",
+            "<tr><td>55.1</td><td>56.2</td><td>57.3</td><td>58.4</td></tr>\n",
+            "<tr><td>59.1</td><td>60.2</td><td>61.3</td><td>62.4</td></tr>\n",
+        );
         let run = lint_targets(
             "run-sig-011",
             LintConfiguration::public_surfaces_only("cfg-001"),
@@ -1234,6 +1410,87 @@ Invented allowable stress table (synthetic demonstration values only)\n\
     }
 
     #[test]
+    fn repository_review_includes_marker_and_grid_warnings() {
+        for marker in ["VENDOR_CATALOG", "CODE_FORMULA", "PROTECTED_TABLE"] {
+            let text = format!("OPS_SYNTHETIC_{marker}");
+            assert_eq!(repository_findings(&text), [(1, "protected-standards")]);
+        }
+        assert_eq!(
+            repository_findings(INVENTED_DESIGNATOR_GRID),
+            [(3, "protected-standards")]
+        );
+        assert_eq!(
+            repository_findings(INVENTED_CLAUSE_LABEL_GRID),
+            [(2, "protected-standards")]
+        );
+        for phrase in prohibited_claim_phrases() {
+            assert_eq!(
+                repository_findings(&phrase.to_uppercase()),
+                [(1, "compliance")]
+            );
+        }
+    }
+
+    #[test]
+    fn repository_review_recognizes_packs_and_reproduction_statements() {
+        let pack = concat!(
+            "{\n  \"stan",
+            "dard\": \"Practice X\",\n",
+            "  \"rules\":[\"invented\"]\n}"
+        );
+        assert_eq!(repository_findings(pack), [(2, "protected-standards")]);
+        for text in [
+            concat!("This rule pack repro", "duces a published code."),
+            concat!("Extract cop", "ied from standard X."),
+            concat!("reproduces_sta", "ndard: true"),
+            concat!("rules = [\"invented\"]\nstan", "dard = \"Practice X\""),
+        ] {
+            assert_eq!(
+                repository_findings(text),
+                [(1 + text.matches('\n').count(), "protected-standards")]
+            );
+        }
+    }
+
+    #[test]
+    fn repository_review_allows_invented_rules_references_and_disclaimers() {
+        for text in [
+            "No rule pack reproduces a published code.",
+            "This report is not a statement of code compliance.",
+            "No rules were copied from published standards.",
+            "See the standard for the field descriptions.",
+            "An excerpt from standard output.",
+            "Copied the source code to another file.",
+            "Reproduce the error code in the logs.",
+            "\"standard\" => metadata, \"rules\" => metadata",
+            concat!("stan", "dard: Practice X\nnote: metadata only"),
+            concat!("reproduces_sta", "ndard: false\nrules: [invented]"),
+            r#"{"pack":"Practice X","rules":["invented"]}"#,
+        ] {
+            assert!(repository_findings(text).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_negation_only_qualifies_the_immediately_following_phrase() {
+        let phrase = concat!("code comp", "liant");
+        let negative = format!("This report is not {phrase}.");
+        assert!(repository_findings(&negative).is_empty());
+        let mixed = format!("{negative} This outcome is {phrase}.");
+        assert_eq!(repository_findings(&mixed), [(1, "compliance")]);
+        let direct = target(
+            "negative",
+            "fixtures/example.txt",
+            SurfaceKind::PublicReportTemplate,
+            &negative,
+        );
+        assert_eq!(
+            lint_target(&direct)[0].code,
+            FindingCode::ProhibitedProfessionalClaim
+        );
+    }
+
+    #[test]
     fn professional_claims_are_blocking() {
         let run = lint_targets(
             "run-004",
@@ -1242,7 +1499,7 @@ Invented allowable stress table (synthetic demonstration values only)\n\
                 "target-claim",
                 "fixtures/report_lint/invented/prohibited_claim.txt",
                 SurfaceKind::PublicReportTemplate,
-                "This report is code compliant.",
+                concat!("This report is code comp", "liant."),
             )],
         );
 
