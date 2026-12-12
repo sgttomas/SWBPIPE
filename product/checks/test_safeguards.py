@@ -346,3 +346,62 @@ def test_events_and_incomplete_comparisons(repo, binary):
         with pytest.raises(ValueError):
             history.revisions(event, base, base)
     assert not inspect(binary, base)["findings"]
+
+
+def test_promotion_to_shipped_text_applies_even_to_byte_identical_moves(repo, binary):
+    root, _ = repo
+    indicator = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE"
+    base = save(root, "legacy/source", indicator)
+    git(root, "mv", "legacy/source", "legacy/renamed")
+    save(root)
+    assert not inspect(binary, base)["findings"]
+    (root / "product/docs").mkdir()
+    git(root, "mv", "legacy/renamed", "product/docs/report")
+    promoted = save(root)
+    assert observed(inspect(binary, base)) == {(promoted, 1, "protected-standards")}
+    assert not inspect(binary, promoted)["findings"]
+    save(root, "legacy/ordinary", b"Invented example")
+    git(root, "mv", "legacy/ordinary", "product/docs/example")
+    save(root)
+    assert not inspect(binary, promoted)["findings"]
+
+
+def test_declared_runner_is_a_workspace_member_outside_shipped_inputs(repo, binary):
+    root, base = repo
+    manifest = b'[workspace]\nmembers = ["crates/*", "runner/bindings/*"]\n'
+    save(root, "product/Cargo.toml", manifest)
+    with pytest.raises(ValueError):
+        inspect(binary, base)
+    save(root, "product/runner/bindings/example/Cargo.toml", b'[package]\nname = "trial"\n')
+    report = inspect(binary, base)
+    assert not report["findings"] and report["product_inputs"] == 4
+
+
+def test_exact_carried_code_and_new_publication_have_distinct_scopes(repo, binary, monkeypatch):
+    root, _ = repo
+    content = b'const SAMPLE: &str = "' + b"OPS_SYNTHETIC_" + b'PROTECTED_TABLE";\n'
+    base = save(root, "core/legacy.rs", content)
+    monkeypatch.setattr(history.lineage, "BASELINE", base)
+    target = "product/crates/test/legacy.rs"
+    git(root, "mv", "core/legacy.rs", target)
+    moved = save(root)
+    assert not inspect(binary, base)["findings"]
+    digest = hashlib.sha256(content).hexdigest()
+    assert observed(guard.inspect(binary, base, moved, {digest})) == {(moved, 1, "private-data")}
+    edited = save(root, target, content + content)
+    assert observed(inspect(binary, base)) == {(edited, 2, "protected-standards")}
+    (root / "product/crates/test/examples").mkdir()
+    git(root, "mv", target, "product/crates/test/examples/published.rs")
+    promoted = save(root)
+    assert observed(inspect(binary, edited)) == {(promoted, line, "protected-standards") for line in (1, 2)}
+
+
+def test_exact_move_cannot_hide_a_credential(repo):
+    root, _ = repo
+    kind, value = credentials()[0]
+    original = save(root, "legacy", value.encode())
+    git(root, "mv", "legacy", "relocated")
+    moved = save(root)
+    for event in ("local", "pull_request"):
+        code, report = run(root, original, event, hidden=[value.encode()])
+        assert code == 1 and observed(report) == {(moved, 1, "credential-" + kind)}

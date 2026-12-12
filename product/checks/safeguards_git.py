@@ -10,6 +10,7 @@ import subprocess
 import tomllib
 
 from tools.validation.validate_run_record_leaks import git
+from . import hygiene, lineage
 
 
 @dataclass(frozen=True)
@@ -69,7 +70,40 @@ class Blobs:
         return data
 
 
-def _files(commit: str, parent: str | None, blobs: Blobs) -> Iterator[Entry]:
+def _product_input(path: str) -> bool:
+    return path.startswith("product/") and not path.startswith((
+        "product/checks/", "product/reference/", "product/runner/",
+    ))
+
+
+def _published(path: str) -> bool:
+    parts = PurePosixPath(path.lower()).parts
+    if path.startswith("docs/") or path == "README.md":
+        return True
+    if not _product_input(path):
+        return False
+    if set(parts) & {"docs", "examples", "example", "templates", "template", "packs", "pack", "assets"}:
+        return True
+    return not (path.startswith(("product/crates/", "product/app/", "product/window/"))
+                and PurePosixPath(path).suffix in hygiene.SOURCE_SUFFIXES)
+
+
+def _promotion(original: str, path: str, oid: bytes, base: str) -> bool:
+    if _published(path):
+        return not _published(original) or (_product_input(path) and not _product_input(original))
+    if not _product_input(path) or _product_input(original):
+        return False
+    if not original.startswith(("core/", "apps/")) or PurePosixPath(original).suffix != PurePosixPath(path).suffix:
+        return True
+    git("merge-base", "--is-ancestor", lineage.BASELINE, base)
+    for revision in (lineage.BASELINE, base):
+        row = git("--literal-pathspecs", "ls-tree", "-z", revision, "--", original)
+        if not row or row.partition(b"\t")[0].split()[-1] != oid:
+            return True
+    return False
+
+
+def _files(commit: str, parent: str | None, blobs: Blobs, base: str) -> Iterator[Entry]:
     pair = [parent, commit] if parent else ["--root", commit]
     raw = git("diff-tree", "-r", "--no-commit-id", "--no-abbrev", "--raw", "-z", "--no-ext-diff",
               "--ignore-submodules=none", "--find-renames=100%", *pair, "--")
@@ -79,14 +113,15 @@ def _files(commit: str, parent: str | None, blobs: Blobs) -> Iterator[Entry]:
     fields = iter(records)
     for record in fields:
         old_mode, mode, before, after, status = record.split()
-        path = next(fields).decode()
+        original = path = next(fields).decode()
         if status == b"D":
             continue
         if status == b"R100":
             path = next(fields).decode()
         if status not in {b"R100", b"M", b"T", b"A"} or mode not in {b"100644", b"100755", b"120000"}:
             raise ValueError
-        moved = (status == b"R100" and before == after and old_mode[1:3] == mode[:2])
+        moved = (status == b"R100" and before == after and old_mode[1:] == mode
+                 and not _promotion(original, path, after, base))
         old = blobs.read(before) if status == b"M" else None
         yield Entry(commit, path, blobs.read(after), old, moved)
 
@@ -105,7 +140,7 @@ def introduced(base: str, head: str, blobs: Blobs) -> Iterator[Entry]:
             names = git("diff-tree", "-r", "-c", "--name-only", "--no-commit-id", "--no-renames",
                         "--ignore-submodules=none", "-z", commit, "--")
             resolved = set(names.decode().split("\0")[:-1])
-        for entry in _files(commit, parents[0] if parents else None, blobs):
+        for entry in _files(commit, parents[0] if parents else None, blobs, base):
             if resolved is None or entry.path in resolved:
                 yield entry
 
@@ -113,12 +148,15 @@ def introduced(base: str, head: str, blobs: Blobs) -> Iterator[Entry]:
 def shipped(head: str, blobs: Blobs) -> dict[str, bytes]:
     """Conservatively include all tracked product inputs except separate checks and evidence."""
     files = {}
+    manifests = set()
     raw = git("ls-tree", "-rz", "--full-tree", head, "--", "product/")
     for record in raw.split(b"\0")[:-1]:
         description, name = record.split(b"\t", 1)
         mode, kind, oid = description.split()
         path = name.decode()
-        if path.startswith(("product/checks/", "product/reference/", "product/runner/")):
+        if path.endswith(("/Cargo.toml", "/package.json")) and mode in {b"100644", b"100755"}:
+            manifests.add(PurePosixPath(path))
+        if not _product_input(path):
             continue
         if kind != b"blob" or mode not in {b"100644", b"100755"}:
             raise ValueError
@@ -129,6 +167,6 @@ def shipped(head: str, blobs: Blobs) -> dict[str, bytes]:
         if not members:
             raise ValueError
         for member in members:
-            if not any(PurePosixPath(path).full_match(f"product/{member}/{manifest}") for path in files):
+            if not any(path.full_match(f"product/{member}/{manifest}") for path in manifests):
                 raise ValueError
     return files

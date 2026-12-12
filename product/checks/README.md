@@ -64,9 +64,13 @@ versions that disappeared before the final diff. No Git hook is installed.
 The command reads Git objects. It checks messages, changed paths for
 sensitive names and changed file versions across all parent histories.
 Merge resolutions are checked where they differ from every parent.
-An exact move preserves existing text while the new path, credentials
-and any supplied private fingerprints are still checked. Copies are new
-inputs. Missing history or an unreadable required input stops the check.
+An exact move preserves existing text, but moving material into published
+text such as guides, examples, packs or templates triggers a new scan.
+For carried source entering the compiled product, the original path and
+bytes must match both the frozen source and the base. Copies are new
+inputs. Every move still gets path, credential and supplied private
+fingerprint checks. Missing history or an unreadable required input
+stops the check.
 
 The same command runs in the shared safety action with the hosted event
 and revisions. Both modes use the Rust 1.97.1 toolchain to build the

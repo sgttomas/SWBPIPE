@@ -107,8 +107,8 @@ def _introduced(binary: Path, entry: history.Entry, location: str, checked):
         yield from found
         return
     old = _text(entry.old)
-    before = old.split("\n")
-    after = text.split("\n")
+    before = old.removesuffix("\n").split("\n")
+    after = text.removesuffix("\n").split("\n")
     previous = _content(binary, old, location)
     if previous:
         for start, dest, count in SequenceMatcher(None, before, after).get_matching_blocks():
