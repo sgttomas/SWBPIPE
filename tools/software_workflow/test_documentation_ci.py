@@ -351,15 +351,36 @@ def test_runnable_or_mixed_execution_changes_keep_product_checks(repo, change):
     assert docs.plan(root, "pull_request", base, commit(root))["mode"] == "product"
 
 
-@pytest.mark.parametrize("path,text", [("execution/_Coordination/data.json", '{"a": 1, "a": 2}'), ("execution/_Coordination/data.json", "{"),
-                                       ("execution/PKG-01/DEL-01-01/deliverable.yaml", "a: [1\n"), ("execution/_Coordination/rows.csv", "a,b\n1,2,3\n")])
+@pytest.mark.parametrize("path,text", [
+    ("execution/_Coordination/data.json", '{"inert-sentinel": 1, "inert-sentinel": 2}'),
+    ("execution/_Coordination/data.json", '{"inert-sentinel"'),
+    ("execution/PKG-01/DEL-01-01/deliverable.yaml", "a: [inert-sentinel\n"),
+    ("execution/PKG-01/DEL-01-01/deliverable.yaml", "a: b\ninert-sentinel: [c\n"),
+    ("execution/_Coordination/rows.csv", "a,b\n1,2,inert-sentinel\n"),
+])
 def test_invalid_declarative_specifications_fail_document_checks(repo, path, text):
     root, base = repo
     (root / path).write_text(text)
     selected = docs.plan(root, "pull_request", base, commit(root))
     assert selected["mode"] == "documentation"
-    with pytest.raises(ValueError, match="Invalid declarative specification"):
+    with pytest.raises(ValueError, match="Invalid declarative specification") as failure:
         docs.verify(root, selected)
+    # Why: a parser's message may quote the offending source, so only the path and failure kind are reported.
+    assert "inert-sentinel" not in str(failure.value)
+
+
+def test_an_unestablished_route_does_not_repeat_the_error(repo, monkeypatch):
+    root, base = repo
+    (root / "README.md").write_text("changed\n")
+    head = commit(root)
+
+    def fail(*args):
+        raise ValueError("inert-sentinel")
+
+    monkeypatch.setattr(docs, "changes", fail)
+    selected = docs.plan(root, "pull_request", base, head)
+    assert selected["mode"] == "product" and "ValueError" in selected["reason"]
+    assert "inert-sentinel" not in json.dumps(selected)
 
 
 def test_boundary_failure_fails_the_document_route(repo, monkeypatch):

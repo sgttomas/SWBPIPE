@@ -79,10 +79,17 @@ def _check_file(path: Path, local: set[Path], action: bool) -> int:
         source += "\n"
     lines = source.splitlines()
     document = _fields(yaml.compose(source, Loader=LOADER))
-    warrants = {number for number, line in enumerate(lines) if line.lstrip().startswith("# Warrant:")}
-    for token in yaml.scan(source, Loader=LOADER):
-        if isinstance(token, yaml.tokens.ScalarToken):
-            warrants.difference_update(range(token.start_mark.line + 1, token.end_mark.line))
+    # Why: a '#' inside any scalar's span, even on a quoted scalar's final line, is text, not a warrant.
+    starts, offset = [], 0
+    for line in source.splitlines(keepends=True):
+        starts.append(offset)
+        offset += len(line)
+    warrants = {number: starts[number] + len(line) - len(line.lstrip())
+                for number, line in enumerate(lines) if line.lstrip().startswith("# Warrant:")}
+    spans = [(token.start_mark.index, token.end_mark.index)
+             for token in yaml.scan(source, Loader=LOADER) if isinstance(token, yaml.tokens.ScalarToken)]
+    warrants = {number for number, mark in warrants.items()
+                if not any(start <= mark < end for start, end in spans)}
     count = 0
     for number, uses, job in _steps(document, action):
         prefix = re.match(r"^( *)(?:uses:|['\"]uses['\"]:)" if job else r"^( *)- +", lines[number])

@@ -298,6 +298,54 @@ def test_candidate_scan(tmp_path, route, script, path, content, reason, monkeypa
         require_block(missed, reason)
 
 
+CONFLICT = b"<" * 7 + b" branch\n"
+IMITATION = "docs/a:1: trailing whitespace.\n+b.md"
+
+
+@pytest.mark.parametrize("files,status,reason", [
+    ({"docs/ordinary.md": b"spaced  \n", "docs/c:1: trailing whitespace.\n+f.md": b"ordinary  \n"}, 0, "PASS"),
+    ({"docs/line\n+break.md": b"tab\t \n", "docs/x.md": b"plain\n"}, 0, "PASS"),
+    ({IMITATION: CONFLICT}, 1, "1 leftover conflict marker"),
+    ({"docs/ordinary.md": b"spaced  \n", "docs/b\n+c.md": CONFLICT, "docs/z.md": CONFLICT}, 1,
+     "2 leftover conflict marker"),
+    ({"docs/a": b"spaced  \n", IMITATION: CONFLICT}, 1, "cannot read its diagnostics unambiguously"),
+])
+@pytest.mark.parametrize("route", repository_checks.ROUTES)
+def test_conflict_check_reads_names_apart_from_diagnostics(tmp_path, route, files, status, reason):
+    git(tmp_path, "init", "-q")
+    (tmp_path / "README.md").write_text("A clean example\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    base = revision(tmp_path)
+    for path, data in files.items():
+        (tmp_path / path).parent.mkdir(exist_ok=True)
+        (tmp_path / path).write_bytes(data)
+        git(tmp_path, "add", "-f", "--", path)
+    git(tmp_path, "commit", "-qm", "candidate")
+    diagnostics = subprocess.run(["git", "diff", "--check", base, "HEAD"], cwd=tmp_path, capture_output=True)
+    assert diagnostics.returncode == 2
+    script = "tools/validation/validate_conflict_markers.py"
+    [conflicts] = [cmd for name, build in repository_checks.steps(tmp_path, route, "pull_request", base)
+                   for cmd, _ in build() if not callable(cmd) and cmd[1:2] == [script]]
+    result = subprocess.run([conflicts[0], ROOT / conflicts[1], *conflicts[2:]], cwd=tmp_path,
+                            capture_output=True, text=True)
+    assert result.returncode == status and reason in result.stdout, result.stdout
+    assert "docs/" not in result.stdout + result.stderr and "spaced" not in result.stdout + result.stderr
+
+
+def test_conflict_diagnostics_outside_the_known_forms_fail_closed():
+    from tools.validation import validate_conflict_markers as conflicts
+
+    paths = [b"a.md", b"b.md"]
+    assert conflicts.readings(b"", paths) == {0}
+    assert conflicts.readings(b"a.md:1: trailing whitespace, tab in indent.\n+\t x \nb.md:2: new blank line at EOF.\n"
+                              b"b.md:3: leftover conflict marker\n", paths) == {1}
+    for stream in (b"c.md:1: leftover conflict marker\n", b"a.md:1: trailing whitespace.\n",
+                   b"a.md:1: unexpected.\n+x\n", b"a.md:1: leftover conflict marker", b"a.md:x: tab in indent.\n+y\n",
+                   b"b.md:1: leftover conflict marker\na.md:1: leftover conflict marker\n"):
+        assert conflicts.readings(stream, paths) == set(), stream
+
+
 @pytest.mark.parametrize("route,suffix", [("documentation", ".md"), ("product", ".dat")])
 def test_sensitive_path_stops_route_and_reports_before_output(tmp_path, route, suffix, monkeypatch):
     import yaml
@@ -333,11 +381,15 @@ def test_sensitive_path_stops_route_and_reports_before_output(tmp_path, route, s
         assert run(command).returncode == 0
     output = tmp_path / "plan.json"
     assert json.loads(output.read_text())["mode"] == route
-    output.unlink()
+    output.rename(tmp_path / "selected.json")
+    verify = "python3 tools/software_workflow/documentation_ci.py verify --plan selected.json"
+    documents = "python3 tools/software_workflow/documentation_ci.py documents --base HEAD^"
+    if route == "documentation":
+        assert run(verify).returncode == 0
     sensitive = "-----BEGIN " + "PRIVATE KEY-----" + suffix
     git(tmp_path, "mv", "--", name, sensitive)
     git(tmp_path, "commit", "-qm", "rename")
-    for command in (plan, preflight, validate, repo):
+    for command in (plan, preflight, validate, repo, verify, documents):
         result = run(command)
         require_block(result, "possible credential in changed path")
         assert "BEGIN" not in result.stdout + result.stderr

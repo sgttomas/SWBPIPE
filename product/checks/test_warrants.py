@@ -56,6 +56,18 @@ def test_final_script_line_cannot_supply_or_duplicate_a_warrant(hosted, ending):
             warrants.check(hosted)
 
 
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_closing_line_of_a_quoted_scalar_is_not_a_warrant(hosted, quote):
+    path = hosted / WORKFLOW
+    source = f"jobs:\n  trial:\n    steps:\n      {REASON}\n      - run: {quote}echo start\n      {REASON}{quote}"
+    for following, steps in (("", 2), (f"\n      {REASON}\n      - run: echo second\n", 3)):
+        path.write_text(source + following)
+        assert warrants.check(hosted) == steps
+    path.write_text(source + "\n      - run: echo second\n")
+    with pytest.raises(ValueError, match="7: missing or invalid warrant"):
+        warrants.check(hosted)
+
+
 def test_real_steps_each_need_their_own_warrant(tmp_path):
     shutil.copytree(ROOT / ".github", tmp_path / ".github")
     count = warrants.check(tmp_path)
