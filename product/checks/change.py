@@ -8,7 +8,7 @@ import sys
 import tempfile
 import venv
 
-from . import generation, selection, verdict, workspace
+from . import generation, selection, structure, verdict, workspace
 
 
 def arguments(parser: argparse.ArgumentParser):
@@ -21,7 +21,8 @@ def plan(root: Path, args, native, window) -> selection.Plan:
     graph = {unit: native.get(unit, set()) | window.get(unit, set()) for unit in native.keys() | window.keys()}
     base, paths = selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
-    selected = selection.select(graph, checks, tracked, paths)
+    _, locations = structure.read(root)
+    selected = selection.select(graph, checks, tracked, paths, locations=locations)
     selection.report(selected, checks)
     return selected
 
@@ -35,7 +36,9 @@ def interpreter(root: Path, requirements: str, directory: Path) -> str:
 
 
 def external(root: Path, selected: selection.Plan) -> None:
-    if selected.regressions:
+    if selected.workspace_target:
+        verdict.run([sys.executable, "-m", "pytest", "-q", selected.workspace_target], root, "pytest")
+    elif selected.regressions:
         verdict.run([sys.executable, "tools/ci/repository_checks.py", "--regressions"], root, "pytest")
     with tempfile.TemporaryDirectory() as temp:
         environments = {}

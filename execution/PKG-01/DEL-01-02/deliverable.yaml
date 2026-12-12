@@ -41,24 +41,30 @@ needs:
     condition: >-
       The one translator, at `product/reference/translator/`, that turns
       each captured request into a model in the rebuilt format except a
-      typed-only refusal control constructed with non-finite values for
-      which no JSON request exists. DEL-02-01 marks that value entry
-      unrepresentable and replays the typed refusal bit for bit. It supplies
-      the translator and all the requests it translates (DEL-02-01:
+      nonfinite refusal control constructed directly in Rust, proved to
+      contain a nonfinite number and refused without publication on every
+      original call. That control has no corresponding JSON request.
+      DEL-02-01 marks that value entry unrepresentable and must replay the
+      original typed input bit for bit in each original mode, reproducing
+      the refusal. It translates and checks every representable capture,
+      including refusals and incidental requests without a carried package.
+      It checks incidental translations in memory. DEL-02-01 supplies the
+      translator and all the requests it translates (DEL-02-01:
       REQ-001, AC-001; REQ-007, AC-009). This piece's generator comparison
-      runs the translator again on those requests, compares its output with
-      each committed model, and writes nothing (this scope's CLM-004, AC-006,
-      AC-009). It does not stop this piece starting, since the comparison is
-      first shown on a generator of its own; it stops AC-006 for the
-      translated reference models until the translator and the captured
-      requests exist.
+      runs the translator again on the carried packages' representable
+      requests, compares its output with each committed model, and writes
+      nothing (this scope's CLM-004, AC-006, AC-009). It does not stop this
+      piece starting, since the comparison is first shown on a generator of
+      its own. It stops AC-006 for the translated reference models until
+      the translator and the captured requests exist.
     gating: false
   - from: DEL-02-02
     condition: >-
-      The translated reference models, committed in `product/reference/`: for
-      each solved package, exactly the models DEL-02-01's translator generates
-      from its captured requests, one for each except the typed-only refusal
-      controls described above. Those have no model. No model is written by hand
+      Only the carried packages' translated reference models are committed
+      in `product/reference/`. For each solved package, these are exactly
+      the models DEL-02-01's translator generates from its captured
+      requests, one for each except the nonfinite refusal controls
+      described above. Those have no model. No model is written by hand
       (DEL-02-02: REQ-005, AC-005). They are the committed files this piece's
       generator comparison holds against the translator's output (this
       scope's CLM-004, AC-006). It does not stop this piece starting; it stops

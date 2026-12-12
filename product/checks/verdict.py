@@ -65,6 +65,10 @@ def _cargo(out: Iterator[str], err: Iterator[str]) -> int:
         count = int(start[1])
         for _ in range(count):
             result = next(out, "")
+            # libtest emits progress notices for long-running tests. A
+            # notice does not complete the test or satisfy the count.
+            while re.fullmatch(r"test .+ has been running for over [0-9]+ seconds", result):
+                result = next(out, "")
             if not re.fullmatch(r"test .+ \.\.\. ok", result):
                 raise ValueError(f"missing or unsuccessful Cargo test: {result[:160]}")
         summary = next(out, "")

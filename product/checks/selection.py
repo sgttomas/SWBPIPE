@@ -9,11 +9,13 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
+from . import structure
+
 DECLARATION = "swbpipe-checks.json"
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
 KINDS = {
-    "boundary-scans": "protected content, private data, evaluation, public text and credential scans",
+    "boundary-scans": "additional DEL-01-05 protected content, private data, evaluation, public text and credential scans",
     "numerical-comparison": "CON-01 and CON-02 through the rebuilt solver and numerical readers",
     "presentation": "presentation versus result reader",
     "pdf": "independent PDF reading",
@@ -63,6 +65,7 @@ class Plan:
     checks: tuple[Check, ...]
     regressions: bool
     fallback: tuple[str, ...]
+    workspace_target: str | None = None
 
 
 def git(root: Path, *args: str) -> str:
@@ -162,7 +165,8 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
     return affected
 
 
-def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None) -> Plan:
+def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None,
+           *, locations: set[str] | None = None) -> Plan:
     # Unit paths in both build graphs are relative to product/.
     def owner(path):
         return next((unit for unit in graph if path.startswith(f"product/{unit}/")), None)
@@ -172,9 +176,19 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     touched = set()
     regressions = False
     unknown = set()
+    # A dedicated runner or criteria folder is not covered by ordinary
+    # repository pytest discovery. Its declared reader must account for it.
+    if locations is None:
+        _, locations = structure.read(Path(__file__).resolve().parents[2])
+    special = tuple(f"product/{p}/" for p in locations if p.startswith("checks/"))
     for path in paths:
         unit = owner(path)
-        if path.endswith("/" + DECLARATION) and path not in tracked:
+        if path == structure.RECORD:
+            # The record determines both unit membership and whether zero tests are legitimate.
+            unknown.add(path)
+        elif path.startswith(special) and not any(c.matches(path) for c in checks):
+            unknown.add(path)
+        elif path.endswith("/" + DECLARATION) and path not in tracked:
             unknown.add(path)  # Include surviving readers when a declaration moves or disappears.
         elif unit:
             touched.add(unit)
@@ -194,7 +208,14 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     suppliers = {path for path in tracked if owner(path) in affected} if affected else set()
     selected = tuple(c for c in checks if any(c.matches(path) for path in paths)
                      or any(p.fullmatch(path) for p in patterns(c.inputs) for path in suppliers))
-    return Plan(affected, selected, regressions, ())
+    # The audit reads every unit's actual files. The discovery and lock
+    # trials additionally consume the live workspace build configuration.
+    workspace_target = None
+    if touched and not regressions:
+        workspace_target = "tools/software_workflow/test_crate_check.py"
+        if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
+            workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
+    return Plan(affected, selected, regressions or bool(touched), (), workspace_target)
 
 
 def report(plan: Plan, checks: list[Check]) -> None:
@@ -202,7 +223,7 @@ def report(plan: Plan, checks: list[Check]) -> None:
         print("Unclassified paths, running all tests:", *plan.fallback)
     print("Test units:", *sorted(plan.units))
     print("External checks:", *(c.id for c in plan.checks))
-    print("Repository regressions:", plan.regressions)
+    print("Repository regressions:", plan.workspace_target or plan.regressions)
     for key, kind in KINDS.items():
         if not any(c.id == key or c.id.startswith(key + ".") for c in checks):
             print(f"No check yet for {kind} ({key})")

@@ -109,6 +109,21 @@ def test_window_discovery_type_check_tests_and_lock(product):
 
 
 def test_compiled_client_and_nodenext_tests_after_source_removal(product):
+    # A valid live consumer must not compile against the synthetic API.
+    (product / "app/index.ts").write_text("export const liveClient = 1;")
+    (product / "window/view3d/index.ts").write_text(
+        'import { liveClient } from "@swbpipe/app"; export const y = liveClient;')
+    (product / "window/tables/current.ts").write_text('export { liveClient } from "@swbpipe/app";')
+    (product / "window/tables/unrelated.test.js").write_text('throw Error("ran a live test");')
+
+    # Exercise the real manifests, compiler options and package scripts in
+    # a workspace that contains only the sources authored for this trial.
+    sample = product.parent / "synthetic"
+    for name in ("package.json", "package-lock.json", "tsconfig.json", "checks/window.mjs",
+                 "app/package.json", "app/tsconfig.json", "window/tables/package.json", "window/tables/tsconfig.json"):
+        (sample / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(product / name, sample / name)
+    product = sample
     app = product / "app"
     tables = product / "window/tables"
     (app / "helper.ts").write_text("export const value = 42;")
@@ -213,6 +228,12 @@ def test_audit_uses_the_record_and_resolved_graphs(product, monkeypatch):
     with pytest.raises(ValueError, match="Unregistered build unit"):
         audit()
     shutil.rmtree(hidden)
+    if parts["MOD-01"].planned:
+        source = product / "crates/units/src/lib.rs"
+        source.write_text("// first change to a planned unit")
+        with pytest.raises(ValueError, match="MOD-01: planned unit contains code"):
+            audit()
+        source.write_bytes(b"")
     if parts["MOD-03"].planned:
         native["crates/solver-kernel"].add("crates/model-records")
         with pytest.raises(ValueError, match="MOD-03"):

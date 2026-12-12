@@ -133,8 +133,9 @@ needs:
       to pass beside the reviewer's reading of all changed files (AC-005).
   - from: DEL-01-01
     condition: >-
-      The hosted check `harness` building every build unit of the new
-      structure and running its tests on macOS on Apple silicon, with
+      The hosted check `harness` building every unit on the product route
+      and running the tests of the units selected by DEL-01-02 on macOS
+      on Apple silicon, with
       nothing in the workspace or the build that ties the product to one
       platform beyond the native shell (DEL-01-01: AC-006, AC-012). VER-006
       observes the change check's build of every part completing on a host

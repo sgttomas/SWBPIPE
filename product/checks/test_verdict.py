@@ -148,3 +148,13 @@ def test_node(tmp_path):
         (dist / "probe.test.js").write_text('import test, {describe} from "node:test";' + extra)
         with pytest.raises(ValueError):
             run(command, stage, "node")
+
+
+def test_cargo_progress_does_not_replace_a_terminal_result(tmp_path):
+    notice = "test slow_pass has been running for over 60 seconds"
+    summary = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.01s"
+    prefix = f"running 2 tests\n{notice}\ntest short ... ok\n"
+    run(emit(prefix + "test slow_pass ... ok\n" + summary), tmp_path, "cargo")
+    for result in ("", notice, "test slow_pass ... ignored", "test slow_pass ... FAILED"):
+        with pytest.raises(ValueError):
+            run(emit(prefix + result + "\n" + summary), tmp_path, "cargo")

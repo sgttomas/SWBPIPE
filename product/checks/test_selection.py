@@ -52,7 +52,7 @@ def test_supplier_closure_including_both_surfaces_of_app():
     plan = selection.select(graph, [a, b], tracked, both | {"product/reference/other"})
     assert plan.units == {left, right}
     assert plan.checks == (a, b)
-    assert not plan.regressions
+    assert plan.regressions and plan.workspace_target.endswith("::test_audit_uses_the_record_and_resolved_graphs")
 
 
 def test_document_and_nonpart_inputs_and_unavailable_kinds(capsys):
@@ -89,8 +89,11 @@ def test_changes_to_checks_select_their_tests(path):
 
 
 @pytest.fixture
-def generated(tmp_path):
+def generated(tmp_path, monkeypatch):
     git(tmp_path, "init", "-q")
+    # The disposable repository contains only the generator and its data.
+    population = structure.read(ROOT)
+    monkeypatch.setattr(structure, "read", lambda root: population)
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
     (tmp_path / SCRIPT).write_text(
@@ -167,3 +170,46 @@ def test_declared_contract_is_unambiguous(edit):
     entry = {"id": "reader", "argv": ["python3", SCRIPT], "inputs": [SCRIPT]}
     with pytest.raises(ValueError):
         selection.parse(DECL, json.dumps({"checks": [{**entry, **edit}]}))
+
+
+def test_structure_is_a_workspace_and_regression_input_even_with_a_declared_reader():
+    reader = check("structure-reader", structure.RECORD)
+    other = check("other", "product/reference/other")
+    graph = {"crates/solver-kernel": set(), "app": set()}
+    selected = selection.select(graph, [reader, other], set(), {structure.RECORD})
+    assert selected.units == graph.keys() and selected.regressions
+    assert selected.checks == (reader, other)
+
+
+@pytest.mark.parametrize("path", [
+    "product/checks/real-window/steps/DEL-10-06/step.ts",
+    "product/checks/performance/probe.rs",
+    "product/checks/interface-criteria/criteria.md",
+])
+def test_nested_check_location_requires_its_reader_or_full_run(path):
+    graph = {"app": set()}
+    other = check("other", "product/reference/other")
+    selected = selection.select(graph, [other], set(), {path})
+    assert selected.fallback == (path,) and selected.units == {"app"}
+    assert selected.checks == (other,) and selected.regressions
+    reader = check("nested", path)
+    selected = selection.select(graph, [reader, other], set(), {path})
+    assert selected.checks == (reader,) and selected.regressions
+    assert not selected.units and not selected.fallback
+
+
+@pytest.mark.parametrize("path", ["product/app/index.ts", "product/crates/units/src/lib.rs"])
+def test_unit_files_run_the_live_audit_without_unrelated_units(tmp_path, monkeypatch, path):
+    graph = {"crates/units": set(), "app": set(), "window/view3d": {"app"}}
+    selected = selection.select(graph, [], set(), {path})
+    commands = []
+    monkeypatch.setattr(change.verdict, "run", lambda argv, cwd, kind: commands.append((argv, kind)))
+    change.external(tmp_path, selected)
+    assert commands == [([sys.executable, "-m", "pytest", "-q",
+                          "tools/software_workflow/test_crate_check.py::test_audit_uses_the_record_and_resolved_graphs"],
+                         "pytest")]
+    assert selected.units == ({"app", "window/view3d"} if path.startswith("product/app/") else {"crates/units"})
+    config = selection.select(graph, [], set(), {"product/app/package.json"})
+    assert config.workspace_target == "tools/software_workflow/test_crate_check.py"
+    mixed = selection.select(graph, [], set(), {path, "tools/ci/crate_check.py"})
+    assert mixed.regressions and not mixed.workspace_target

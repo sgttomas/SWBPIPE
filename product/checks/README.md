@@ -12,10 +12,14 @@ Omit the event, base and head for the full run. The comparison uses the
 entire diff from the merge base. The workspace job builds everything and
 tests the affected units. A part's consumers include its indirect consumers.
 The application client and native crate are one part. Only a planned unit
-can report zero tests. Window tests use `node:test` and run the emitted JS.
+can report zero tests. Rust tests use the standard libtest output. Window
+tests use `node:test` and run the emitted JS.
 
 The reader job runs on both routes. It also runs the repository regressions
-when the checks change. An unknown input selects all suites. Scheduled runs
+when the checks change. A unit change runs the live workspace audit. Unit
+manifest and TypeScript configuration changes also run the workspace
+discovery and lock trials. A structure change or an unclassified location
+selects all suites. Scheduled runs
 and pushes to main always run all suites.
 
 ## External tests and generators
@@ -58,6 +62,8 @@ For example, two independent checks could share a declaration like this.
   on stderr or a final JSON line on stdout such as
   `{"passed":48,"failed":0,"skipped":0}`. Counts must be integers and at
   least one test must pass. A missing, contradictory or skipped result fails.
+  Reserve JSON lines and test result prefixes such as `OK`, `FAILED` and
+  `Error` for the result. Use plain text for earlier diagnostics.
 - A generator receives the empty directory in place of `{output}`. It runs
   in a disposable copy of tracked `product/` files without its previous
   outputs. It must reproduce every relative path and byte in its declared

@@ -6,7 +6,8 @@ code_paths:
 needs:
   - from: DEL-01-01
     condition: >-
-      `harness`, building and testing every build unit of the new structure,
+      `harness`, building every unit on the product route and running the
+      tests selected by DEL-01-02,
       its result the result of every job it waits on (DEL-01-01: REQ-006,
       AC-006, AC-007). At the removal's head the new structure builds and
       every check `harness` runs passes (this scope's REQ-002; AC-005;
