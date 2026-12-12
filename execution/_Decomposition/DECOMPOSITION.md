@@ -25,8 +25,8 @@ reconciles the PRD of pull request 740 (DL-50) was approved by the owner on
 what setup's scopes could not settle (DL-51) was approved at `6cc5f0c2ee`
 (pull request 751). The owner approved DL-52 at `af53cb5d84` (pull request 753).
 The owner approved the census correction (DL-53) at `ac26fbeab2` (pull
-request 760). The phase 1 amendment (DL-54) awaits Agent 0’s decision under the owner’s
-delegation after independent review and passing checks. The first checkpoint was accepted by the owner on
+request 760). The owner delegated the decision on the phase 1 checks (DL-54)
+to Agent 0 after independent review and passing checks. The first checkpoint was accepted by the owner on
 2026-12-09 at `b294256aaa`, the second on 2026-12-09 at `56415a202a`, and
 the third on 2026-12-10 at `e70c79adb1`, each with the owner's answers
 written in (DL-10 to DL-12, DL-34 to DL-37, DL-46 and DL-47). The pull request that carries this file records the owner's words
@@ -1427,7 +1427,8 @@ in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
-change and the comparison for moved source. DEL-01-08 uses them for
+change, then the comparison for moved source, including the planned
+entry files under DEL-01-01/VER-005. DEL-01-08 uses both for
 source hygiene and installs the pinned parsers. DEL-01-09 can then run
 alongside the rest of DEL-01-10, which reads hygiene findings for the
 review report. DEL-01-07 integrates these checks and exercises them
@@ -1627,7 +1628,7 @@ DEL-11-03, DEL-12-01 to DEL-12-05.
 | OBJ-010 | Two scores of 4 or more on each criterion, then the owner's trial | DEL-12-04; the owner |
 | OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-10-02, DEL-10-05, DEL-04-03 (real window); DEL-01-05 (scan) |
 | OBJ-012 | Containment checks; no outbound connection from the application but to the provider | DEL-10-01, DEL-11-02 |
-| OBJ-013 | A change runs the tests of the parts it touches and of every part that depends on them, directly or through others, and no other part's tests; a change that touches no part runs the tests that read what it changed; a test that belongs to no part runs on a change to any part it reads; a stale generated file fails. Verify ownership, hygiene, changed lines and branches, mutation sensitivity and all five review reasons against clean and adverse changes | DEL-01-02, DEL-01-03, DEL-01-04 and DEL-01-07 to DEL-01-10 |
+| OBJ-013 | A change runs the tests of the parts it touches and of every part that depends on them, directly or through others, and no other part's tests; a change that touches no part runs the tests that read what it changed; a test that belongs to no part runs on a change to any part it reads; a stale generated file fails. Reject a forbidden dependency and, in phase 2, a failed real-window step or stale runner result. Verify ownership, hygiene, changed lines and branches, mutation sensitivity and all five review reasons against clean and adverse changes | DEL-01-02, DEL-01-03, DEL-01-04 and DEL-01-07 to DEL-01-10 |
 | OBJ-014 | A signed and notarized build on macOS 15; the guide and notes reviewed | DEL-12-01 to DEL-12-03 |
 | OBJ-015 | Repository scans on every change | DEL-01-05 |
 | OBJ-016 | Each refusal the earlier version made and the PRD overturns, shown happening against expected values | DEL-03-04, DEL-03-05, DEL-03-10, DEL-05-02; integration owner PKG-03 |
@@ -2131,7 +2132,7 @@ Three pieces grow from medium to large without changing phase (section 20).
 How a deliberately left-out support enters arithmetic and extrema remains
 for discussion with the owner.
 
-**Proposed phase 1 checks (DL-54).** The original selection
+**Phase 1 checks (DL-54).** The original selection
 check did not cover the whole development environment. Four additional
 pieces exercise the required check, identify every file and reason for
 review, check source changes, and show where tests miss changed behaviour.
@@ -2158,7 +2159,7 @@ Every pull request still receives independent review.
 
 | | |
 | --- | --- |
-| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair; accepted by the owner at the third checkpoint, 2026-12-10, at `e70c79adb1`; reconciled with the PRD of pull request 737 (DL-48); setup's first findings answered (DL-49); setup's second findings answered and the PRD of pull request 740 reconciled (DL-50); the list of what setup's scopes could not settle answered (DL-51, approved at `6cc5f0c2ee`); amendments to the published entries and staging (DL-52, approved at `af53cb5d84`); census correction (DL-53, approved at `ac26fbeab2`); proposed phase 1 checks (DL-54) |
+| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair; accepted by the owner at the third checkpoint, 2026-12-10, at `e70c79adb1`; reconciled with the PRD of pull request 737 (DL-48); setup's first findings answered (DL-49); setup's second findings answered and the PRD of pull request 740 reconciled (DL-50); the list of what setup's scopes could not settle answered (DL-51, approved at `6cc5f0c2ee`); amendments to the published entries and staging (DL-52, approved at `af53cb5d84`); census correction (DL-53, approved at `ac26fbeab2`); phase 1 checks (DL-54) |
 | Items | 241: 214 IN, 27 OUT, 0 TBD |
 | Areas of work | 12 |
 | Pieces of work | 69 (size S 5, M 33, L 31, XL 0) |
@@ -2176,7 +2177,7 @@ Every pull request still receives independent review.
 | Earlier version's parts accounted for | 136: 12 moved, 72 adapted, 14 written again, 33 left, 5 left for later |
 | Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
 | Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 2 tried (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). The convention for deliberately left-out supports remains open for discussion outside DL-52. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
-| Decision pending | Agent 0 may approve DL-54 under the owner’s delegation after independent review and passing checks. |
+| DL-54 decision | The owner’s delegation to Agent 0 requires independent review and passing checks (pull request 762). |
 
 ## 21. Decisions taken in preparing this
 
@@ -2235,7 +2236,7 @@ Every pull request still receives independent review.
 | DL-51 | Setup's findings (pull requests 749 and 750, P1-01 to P1-101 and the review across scopes). The five decisions in section 19 govern. DEL-03-11 separates the second route for replay instead of deleting it. DEL-03-02 measures, then removes D-4. DEL-03-12 removes both verifier callers and verifiers and reverses D-2 before combinations read result declarations. Waiting for DEL-07-02 would make a cycle. Code that only reads a standing may go earlier (section 11). Direct benchmarks count at their own entries. P-24 keeps the scientific form. Coverage in the real window counts every IN item across passing steps, including native work (DEL-01-04 REQ-006 and AC-007 at setup). Sections 13–16 assign the shared work, from case choices, support loads and comparison bindings to edits across documents, recovery and person-only file acts. D-10 and D-11 name the checks and load pushes still in case solving. Independent panels and application services have separate orders to avoid serialising unrelated work. No phase change. Setup reconciles the needs for each pair. | Owner through Agent 0 for the five decisions, Agent 0 for engineering and coordination | The scopes exposed work with no carrier, conflicting orders and checks that could pass with missing evidence. Section 19 and the size register give the three size changes. Review placed direct edits and removal of load defaults at each move, so no earlier phase waits on later callers. |
 | DL-52 | IF-30 for stress recovery and IF-31 for resolved weights and generated loads. Only MOD-08 gains a dependency, on MOD-06. Stage IF-06, the preview checks and DEL-02-04 within existing phases. DEL-02-04, DEL-03-09 and DEL-06-02 grow to L for the reasons in `ContextBudgetQA.csv`. | Approved by the owner at `af53cb5d84` (pull request 753) | Keep one stress calculation, trace each balance to the solved case and supply independent values before use. No decision on arithmetic or extrema for deliberately left-out supports. |
 | DL-53 | Correction after pull request 756. Use the reproduced inventory in section 11 with DL-46 and DL-49 unchanged. Keep the audit figures and the historical differences. Retain all 28 nonlinear fixture notes, including the one DEL-03-09 needs. | Approved by the owner at `ac26fbeab2` (pull request 760) | Count complete inputs across packages at the value entry. Keep earlier trials identifiable without assuming their coverage of the reproduced set. |
-| DL-54 | Add DEL-01-07 to DEL-01-10 in PKG-01, phase 1, under CON-04 and OBJ-013. They extend the checks outside the product. Keep the scope of DEL-01-02 at its own landing and DEL-01-04 in phase 2. | Proposed for Agent 0’s delegated decision | Selection alone cannot show that a changed line ran, that its test detects a wrong result or that a check still rejects its adverse case. Treating every unchanged line of a verified move as new would conflict with DEL-03-01’s preservation check. No change to the 25 parts, their published entries, review or merge authority. |
+| DL-54 | Add DEL-01-07 to DEL-01-10 in PKG-01, phase 1, under CON-04 and OBJ-013. They extend the checks outside the product. Keep the scope of DEL-01-02 at its own landing and DEL-01-04 in phase 2. | Agent 0 under the owner’s delegation, subject to independent review and passing checks | Selection alone cannot show that a changed line ran, that its test detects a wrong result or that a check still rejects its adverse case. Treating every unchanged line of a verified move as new would conflict with DEL-03-01’s preservation check. No change to the 25 parts, their published entries, review or merge authority. |
 
 ## 22. Files of this decomposition
 

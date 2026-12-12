@@ -570,7 +570,8 @@ in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
-change and the comparison for moved source. DEL-01-08 uses them for
+change, then the comparison for moved source, including the planned
+entry files under DEL-01-01/VER-005. DEL-01-08 uses both for
 source hygiene and installs the pinned parsers. DEL-01-09 can then run
 alongside the rest of DEL-01-10, which reads hygiene findings for the
 review report. DEL-01-07 integrates these checks and exercises them

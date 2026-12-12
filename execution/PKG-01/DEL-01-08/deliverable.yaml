@@ -8,11 +8,16 @@ code_paths:
   - .github/workflows/governance-harness.yml
   - .github/workflows/nightly-full-ci.yml
 needs:
+  - from: DEL-01-01
+    condition: >-
+      Use the existing hosted reader jobs and permissions (AC-006, AC-010,
+      AC-013) to install the pinned parsers for the checks' own regressions
+      on clean machines (this piece's AC-005).
   - from: DEL-01-10
     condition: >-
       Use the shared change reader and its source-line comparison (OUT-001,
       OUT-003, AC-001, AC-006) for the exact revisions, blobs and edited lines.
-      The first landing of those two outputs suffices. Do not wait for the review
+      Both outputs must be available before this check. Do not wait for the review
       report that consumes this check.
   - from: DEL-01-02
     condition: >-
