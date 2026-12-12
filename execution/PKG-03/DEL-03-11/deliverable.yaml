@@ -53,11 +53,14 @@ needs:
       The inventory of the captured requests, sorted into G1 to G4 and
       declaring none, with its counts set against section 11 and
       `ReferenceClassification.csv` (DEL-02-01: OUT-001, AC-002, AC-005). The
-      requests that declare none (1,171 requests, 1,440 cases, by section 11)
+      undeclared sparse solves (1,222 requests, 1,480 cases, section 11)
       are the population this piece sorts and solves (REQ-010; AC-004, AC-012,
       AC-013; VER-004), and the exact-route models of the evidence, fixed
       before the change, include the translated requests of G1 to G4 (ontology;
-      AC-008, VER-008).
+      AC-008, VER-008). Separately preserve the raw attempts and the
+      original typed bits, modes, refusal bytes, diagnostics and absence
+      of publication for undeclared nonfinite controls (DEL-02-01 AC-019,
+      VER-021). These controls have no JSON model (AC-001, VER-001).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -134,13 +137,11 @@ needs:
       holds.
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
-      The classification's `CON01` column, which gives package by package what
-      refused each request that declares none on the exact route once the
-      missing pressure data was supplied (this scope's CLM-005), and its
-      `Reason` column, which says which clauses of a carried set rest on the
-      excluded machinery and fall away. VER-004 sets this piece's sort of
-      those requests against those counts, and AC-012 names every difference;
-      REQ-009 and VER-011 list the clauses that fall away as not held.
+      The reproduced `Undeclared` counts by package, the historical
+      exact-route trial in `CON01` (CLM-005), and the expectations excluded
+      in `Reason`. VER-004 requires the full inventory and checks each
+      difference from that trial. AC-012 names the differences. REQ-009
+      and VER-011 list the clauses that fall away as not held.
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The account's rows for the pressure-free route and the parts this piece

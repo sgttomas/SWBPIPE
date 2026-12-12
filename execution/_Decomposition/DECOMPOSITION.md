@@ -23,7 +23,8 @@ request 741), the follow-up that answers setup's second findings and
 reconciles the PRD of pull request 740 (DL-50) was approved by the owner on
 2026-12-10 (pull request 746), and the follow-up that answers the list of
 what setup's scopes could not settle (DL-51) was approved at `6cc5f0c2ee`
-(pull request 751). The text of DL-52 awaits the owner's approval. The first checkpoint was accepted by the owner on
+(pull request 751). The owner approved DL-52 at `af53cb5d84` (pull request 753).
+The census correction (DL-53) awaits approval. The first checkpoint was accepted by the owner on
 2026-12-09 at `b294256aaa`, the second on 2026-12-09 at `56415a202a`, and
 the third on 2026-12-10 at `e70c79adb1`, each with the owner's answers
 written in (DL-10 to DL-12, DL-34 to DL-37, DL-46 and DL-47). The pull request that carries this file records the owner's words
@@ -737,7 +738,10 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   no requirement asks for.
 - **Benchmark crates, hand calculations and the 27-node reference system:**
   these carry, apart from the files that record product observations and
-  policy.
+  policy. In the nonlinear hand calculations, keep all 28 fixture notes
+  and the README. Only `convergence_observations.md` records measured
+  iterations. DEL-03-09 REQ-010 identifies the placeholder expectations
+  that do not apply. The benchmark's iteration-limit outcomes still hold.
 - **Independence:** none of the carried expected values comes from product
   code, as far as a search of every generator shows. One benchmark group's
   record of expectations made before the run was never in the repository, so
@@ -746,79 +750,109 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   the carried models that declare a pressure treatment. A carried model that
   declares none, which the earlier version solved on the pressure-free route,
   is left out of CON-01 and held to its independent expected values only.
-  Nothing is recorded for it, on either route. The column `CON01` says which
-  applies to each package.
-- **What counts as a model.** A model here is a request the earlier version
-  actually solves for a carried package, and the case where its tests solve
-  one case at a time. Most committed files are in formats the earlier
-  version no longer reads as files; its tests convert them before solving.
-  The count logged every solve at the one function every request passes
-  through, while the earlier version's maintained tests ran at `a47e75ffc9`
-  (those of every crate that solves a carried package's request, and the
-  Python tests that reach the runner), and counted each request once by its
-  complete input, once across all the packages whose tests solve it. A
-  request the tests solved only in dense mode was solved again in sparse
-  mode, CON-01's mode. The counts are exact for the suites run; the requests
-  refused before any result are a lower bound; two small points are not
-  settled (below) (DL-39).
+  No CON-01 result is recorded for it.
+- **What counts as a model.** Count a carried request once by its complete
+  input across the named suites at `a47e75ffc9`. Where a test solves one
+  case at a time, count that input. Classify by origin, then replay through
+  the unmodified value runner in sparse mode, even for a dense-only caller
+  (DL-49). Only a sparse publication enters the groups below. The archive
+  records calls in those suites. The [review of pull request 756](https://github.com/sgttomas/SWBPIPE/pull/756#issuecomment-7646091871)
+  found eight further calls outside them. A separate check confirmed they
+  repeated two undeclared inputs with no new package or mode. They are
+  outside the archived call count.
 - **Four groups of requests that declare a pressure treatment** and solve on
   the exact route in sparse mode:
   - **G1, committed and declared:** the request and its declaration are in a
     committed file (request files, fixtures, and committed generated
     fixtures such as `t3_r1`'s census inputs), solved as committed or after
-    the tests convert its format: 451 requests, 531 cases;
+    the tests convert its format;
   - **G2, test variants of G1:** the tests derive the request from a G1
     request by changing values, options or cases (pressure elongation on or
-    off, mutants, controls): 292 requests, 377 cases;
+    off, mutants, controls);
   - **G3, built by the tests where no committed model exists:** the tests
     build the request, with its declaration, from reference data,
     generators, sweeps or models written in the test code (all 559 of
-    `shared_dof_supports` among them): 1,085 requests, 1,231 cases. At least
-    669 of them the tests also solve without a declaration;
+    `shared_dof_supports` among them);
   - **G4, the declared form of a model committed without one:** the tests
     build the request with a declaration from a model that is a committed
     file or reference record declaring no pressure treatment (the kind of
     model the owner was told "declares none"), including the tests' edits of
     it (`kd5_nonlinear`, `kd5_nonlinear_preload`, and `hanger_sizing`'s R125
-    and preload models): 86 requests, 91 cases.
-- **The bound set (the owner's answer C, DL-46).** CON-01 binds G1, G2 and
-  G3: 1,828 requests (2,139 cases). G4, 86 requests (91 cases), is left out:
-  nothing is recorded for it and it is held to its expected values alone,
-  as are the 1,171 requests (1,440 cases) that declare none, 1,257 (1,531)
-  in all. DEL-02-01 records results for the bound set only; for any request
-  outside it nothing is recorded, and a difference in it is not detected.
-  The capture still sorts every request into its group, and can be repeated
-  at `a47e75ffc9` at any time. This document calls this "the bound set".
-  - Ten packages have nothing bound (counted among the 47 packages and
-    groups whose requests are counted on their own): eight because every
-    request of theirs declares none (`demo_friction_reversal_preload`,
-    `op1b_difference_basis`, `rt_g5_s2_conditions`, `skew_restraints`,
-    `t4_o13`, `w16_nonlinear_motion`, `numerical_integrity` and
-    `physics_audit_regression`), and `kd5_nonlinear` and
-    `kd5_nonlinear_preload`, whose declaring requests are all G4. Beyond
-    those 47, `w16_nonlinear_motion_preload`, whose values are checked on
-    another package's solve, and the packages with no request of their own
-    also have nothing bound.
-  - The owner was also shown Answer A (G1 to G4, binding 1,914 requests,
-    2,230 cases) and Answer B (G1 only, binding 451, 531).
-  - **Not settled:** one two-case request of `t4_u5b` (its MO-F model with a
-    second case, built at `w16_exact_combinations.rs:802-815` and held in the
-    committed combination reader corpus) may also be counted under
-    `w16_exact_combinations`; if so, G1 and the bound set fall by one
-    request and two cases. `t4_i7` may hold 324 requests, not
-    325. Whether the tests' edits of an undeclared model belong in G4 or G3
-    is a reading; G4 includes them, so they are not bound.
-- **Also counted, and not recorded:** 3 requests that solve only in dense mode
-  and refuse in sparse (one each in `friction_one_way_normal`, `rt_a3_s6`
-  and `t3_r1`), which CON-01 does not bind because the earlier version did
-  not solve them in its default mode; 349 declaring and 244 pressure-free
-  refusal controls, which publish no result; at least 46 requests refused
-  before any result (29 of them in `t3_r1`, for numbers beyond the range the
-  request entry takes); the three reference-system packages' staged data,
-  which their generators read; the benchmarks that call the solver's parts
-  directly (`t4_i6`, `t4_i9`, `mechanics`, `nonlinear`,
-  `numerical_robustness`), held to their expected values against the moved
-  parts; and seven carried packages the earlier version never solved
+    and preload models).
+- **The bound set (the owner's answer C, DL-46).** CON-01 binds G1 to
+  G3. G4 and the sparse solves that declare no pressure treatment are held
+  to independent expected values only. The rule is unchanged. The original
+  audit is shown beside DEL-02-01's reproduction (pull request 756).
+  Pairs count requests / load cases. The refusal rows count distinct inputs,
+  except where calls are named. A dash means no earlier separate count.
+
+| Population | Original audit | Reproduction |
+| --- | ---: | ---: |
+| G1 | 451/531 | 449/527 |
+| G2 | 292/377 | 311/402 |
+| G3 | 1,085/1,231 | 1,079/1,226 |
+| bound | 1,828/2,139 | 1,839/2,155 |
+| G4 | 86/91 | 86/91 |
+| none | 1,171/1,440 | 1,222/1,480 |
+| expected only | 1,257/1,531 | 1,308/1,571 |
+| dense only | 3 | 3 |
+| declared control | 349 | 351 |
+| undeclared control | 244 | 247 |
+| before result | 46 | 62 |
+| incidental raw | — | 32 |
+| runner refusal | — | 33 |
+| typed success declaring | — | 4/10 |
+| typed success undeclared | — | 24/36 |
+| typed incomplete | — | 5 |
+| linked refusals | — | 16 |
+| typed only | — | 7 |
+| typed calls | — | 12 |
+
+**Reading the counts.** In `ReferenceClassification.csv`, the counted
+`CON01` narratives retain the original audit and its trials. The columns
+from `G1` onward give the reproduction for those 47 package and group rows
+and for `t4_i6`. They count requests / cases, except the last two columns,
+which count inputs. A blank means no separate request census. A shared
+input counts for each package and once overall.
+
+- The bound package sum is 1,840 requests (2,157 cases). The two-case MO-F
+  input belongs to both `t4_u5b` and `w16_exact_combinations`. The four-case
+  undeclared input shared by `op1b_difference_basis` and
+  `rt_g5_s2_conditions` also counts once overall. `t4_i7` has 331 bound
+  requests. The original totals did not identify each input, so a net
+  difference cannot identify every earlier omission.
+- Ten of the 47 have nothing bound. Eight have only undeclared sparse
+  solves (`demo_friction_reversal_preload`, `op1b_difference_basis`,
+  `rt_g5_s2_conditions`, `skew_restraints`, `t4_o13`, `w16_nonlinear_motion`,
+  `numerical_integrity`, `physics_audit_regression`). The declaring solves
+  of `kd5_nonlinear` and `kd5_nonlinear_preload` are G4. The additional
+  `t4_i6` row has five undeclared elbow requests and 45 independent values,
+  alongside its direct stiffness checks. Neither entry is bound, making
+  11 of the 48 counted rows with nothing bound.
+  `w16_nonlinear_motion_preload` uses another package's solve.
+- **Also counted, and not recorded.** Dense-only solves refuse in sparse mode.
+  The declaring and undeclared controls include the typed-only refusals.
+  The original count before any result was a lower bound. `RawRefusals`
+  counts assigned inputs rejected before typed capture. Keep the incidental
+  raw attempts separate. `ValueRefusals` counts finite typed inputs the
+  value runner refused. The three rows after “runner refusal” divide those
+  same inputs by typed outcome. The pairs count inputs / case entries.
+  The five incomplete outcomes were `MODEL_INCOMPLETE`. A link by complete
+  historical readback, caller and mode preserves both events.
+  Never total these overlapping populations as distinct solves. Of the
+  40 raw refusals assigned to `t3_r1`, 29 are J7 inputs and 11 are S11
+  controls. The latter are linked to separate typed attempts. The P1
+  runner refusal has both `t3_r1` and `t4_o13` links and counts once.
+- Preserve each raw attempt at its actual entry. Translate all representable
+  requests, including refusals. For the seven directly constructed nonfinite
+  inputs there is no JSON model. Replay original bits in each original mode
+  and compare refusal bytes, full diagnostics and absence of publication.
+  Where construction becomes impossible, show rejection there without
+  publication. Retain historical replay and claim no comparison at an
+  entry that cannot be called.
+- The reference system's staged data feed generators. Keep direct inputs
+  and checks for `t4_i6`, `t4_i9`, `mechanics`, `nonlinear` and
+  `numerical_robustness`. Seven carried packages had no earlier solve
   (`annular_bend_elasticity`, `exact_difference_basis`,
   `exact_difference_basis_completed`, `friction_lift_off_normal`, `kd5_gap`,
   `rt_a3_friction_pressure`, `snubber_static`).
@@ -826,7 +860,7 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   in G1, in the bound set. `kd5_nonlinear` is in G4, so not bound.
   `numerical_integrity` and `w16_nonlinear_motion` declare none and are
   outside it.
-- **These counts correct** the ones the owner was told with pull request 735
+- **Earlier counts.** The original audit corrected the counts in pull request 735
   (248 models and 318 cases recorded; 64 and 157 not), which counted
   pressure declarations in committed files, and three earlier corrections
   during the audit, which counted requests by their shape (542 and 728),
@@ -836,8 +870,9 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
   to G3, and 6 preload requests moved to G4, which now holds 23 preload
   requests where it held 17.
 - **Requests held to expected values that the earlier version's exact route
-  refuses.** Each of the 1,171 requests that declare none was solved again on
-  the exact route with the missing pressure data supplied:
+  refuses.** The following trial covered the original audit's 1,171
+  undeclared requests, with missing pressure data supplied. These are
+  historical results only. The reproduction did not repeat that trial.
   - 910 (1,036 cases) then solve: DEL-03-11 makes the exact route take a
     model with no pressure without asking for pressure data it does not
     need;
@@ -854,9 +889,11 @@ classification is [`ReferenceClassification.csv`](ReferenceClassification.csv):
     settings; 1 more refuses for a result-name collision. DEL-03-11's check
     settles them.
 
-  Seven requests are in more than one kind. DEL-03-11 and DEL-03-13 come
-  before any certifying machinery is removed (section 15), so every removal
-  step is checked against these requests' expected values when it is made.
+  Seven requests were in more than one kind. DEL-03-11 classifies the
+  full reproduced undeclared set by input before the change, names every
+  difference from the trial and retains overlaps. DEL-03-13 takes every
+  request of its four kinds. Both precede removal (section 15). Apply
+  CON-02 at each removal and at first solvability as section 16 requires.
 - **The local branch `claude/confirmation-references` (NI-07):** not used. Its
   one new package is a portal frame, not the inclined friction the PRD needs.
 
@@ -1055,8 +1092,8 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. From DEL-03-09 give the applied forces and moments recorded through IF-06 for that solve and case, with their sources, axes and reference point. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
 | IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration. IF-04 and IF-05 supply solved data for common-station extrema, including both sides of a discontinuity, without another solve | DEL-07-01 | free | accepted |
 | IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | accepted |
-| IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | proposed |
-| IF-30 | MOD-06 | in-process | Pure stress recovery at a member station and side from the section and its basis, signed actions in stated axes, pressure terms and applicable intensification factors | Return the REQ-044 stress parts on the stated nominal or reduced section. Use this same calculation for bending and shear in algebraic sums. No stress without a pipe section. No solve or change to the model | DEL-03-08 | free (held to CON-01) | proposed |
+| IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | accepted |
+| IF-30 | MOD-06 | in-process | Pure stress recovery at a member station and side from the section and its basis, signed actions in stated axes, pressure terms and applicable intensification factors | Return the REQ-044 stress parts on the stated nominal or reduced section. Use this same calculation for bending and shear in algebraic sums. No stress without a pipe section. No solve or change to the model | DEL-03-08 | free (held to CON-01) | accepted |
 | IF-06 | MOD-07 | in-process | Solve a case and return its results. The audit can run admission alone | DEL-03-01 moves the exact route unchanged with its partial admission check (section 15). From DEL-03-09 each case ends solved, solved with a named warning, or not solved with the reason and place. A failed case withholds no successful case. Give support identities and states, member forces and moments and support loads in both model and respective local axes, and the loads actually applied to each solved case. DEL-03-07 completes the generated contributions through IF-31. From DEL-03-14 admission alone and the solve give all and only the independently knowable refusals across stages, even within one case, by code, case and item, without guessing consequences. CON-01 applies throughout | DEL-03-01 | free (held to CON-01) | accepted |
 | IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15); declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
 | IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
@@ -1466,7 +1503,7 @@ DEL-02-04 is complete only when all sets pass.
 typed capture can lose a refusal. Keep the frozen sources, including
 `rt_a3_constant_effort` case 10, combination 8 (zero-based). Retire only
 the obsolete gate expectations. DEL-03-02 step (b) replaces receipt parsing
-on the solve and admission paths. Exercise all 29 refused `t3_r1` requests
+on the solve and admission paths. Exercise the 29 J7 refusals in `t3_r1`
 (19 range, 10 cancellation) through both value and typed entries, checking
 every applicable independent expectation among the 2,007 source rows.
 Report missing comparisons and actual outcomes. Admission alone proves
@@ -1483,7 +1520,7 @@ residual fails the rule. The original ten alone cannot show that.
 | DEL-01-04 | A synthetic step runs in a real application window built for the purpose, through a hook in the earlier application's form, and the scripted client's tool call reaches a stub tool; every requirement of the PRD with no step that exercises it, observes its outcome, has run and passed in a real window, and is shown to fail when that outcome is made false is reported by name; a requirement shared across native and window pieces stays until all its IN items have passing steps (section 15), shown by dropping one step, by a step that merely names the item and by an unassigned requirement; a step can quit SWBPIPE, end it abruptly as a crash would, start it again in a fresh process and go on | runner output | yes |
 | DEL-01-05 | Planted protected text, private data, CAEPIPE evaluation text and credential-shaped text (a provider key's form, a private-key block, a token) are each refused, the credential scan `harness` already runs adopted as this piece's; locally before push and on the host, a credential in a commit message or intermediate content is caught even when absent at the head | scan results | yes |
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location; what the account gives this piece to remove is gone, code, data, schemas and tools of the earlier version among it, while the repository's own tooling, and every file `AGENTS.md` or `harness` uses, stays; README current, live checks and their inputs preserved. Account for every earlier queue caller and its real-window check before retiring its files | build and history check | yes |
-| DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; every request the earlier version's maintained tests solve for a carried package is captured at `a47e75ffc9`, written out by the serializer and sorted into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; for every other request nothing is recorded, and it is listed as held to expected values only; the comparison reads the list of misses the owner has let stand: an inherited miss on it that grows no larger passes, one that grows fails, and one not on it fails; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; inventory every raw attempt in the named suites at `a47e75ffc9`, write out every captured typed request with the serializer, retain incidental calls separately and sort each sparse value-entry solve into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; no other request has a CON-01 record. List G4 and undeclared sparse solves as expected only. List dense-only solves and refusals by outcome and original entry, with typed replay as in section 11; the comparison reads the list of misses the owner has let stand: an inherited miss on it that grows no larger passes, one that grows fails, and one not on it fails; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved with its history and its checksums hold; where the earlier version solved a request for it, its model is translated from the captured request; its generator reproduces its values; the carried references credited with showing an effect are named, each by a case meeting CON-02's hundred-times test; the never-solved packages and the direct-kernel benchmarks keep their own inputs; the sets whose stated criterion is the certifying machinery's own bound are named (those known today: `kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`, `w16_nonlinear_motion_preload`), and a further one found is added. Nothing here runs against product parts: each package is run, held to CON-02's rule, by the piece of work that first makes it solvable; current manifests verify the current files, including archived bytes. Historical digests such as the three in t3_r1 revision 1 describe their own revision | generator output; checksums; translation | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code; each physical effect a package shows is shown by a case in which leaving the effect out changes at least one compared response by at least a hundred times the error CON-02 allows for it; same-kind springs set differently, a single friction override, an acting snubber with a distinguishing moment, and independently resolved support axes including inclined directions. Supply section 15's friction evidence as needed | generator output | yes |
 | DEL-02-04 | As DEL-02-03. Distinguish test pressure and contents separately by omission and substitution of operating values. Include a combination with the test, each quantity REQ-018 covers, envelopes, a nonzero large-factor combination and a separate 1e80 solve with detectable cancellation, a peak between sample stations away from either operand's peak with location checked, a point load inside a shear-deformable span, and independent weights and balances including eccentric forces and applied couples | as DEL-02-03 | yes |
@@ -1731,26 +1768,29 @@ proposal was accepted at `56415a202a`, with these answers:
 expected values only, a change to the solver is checked against an
 independent reference to engineering practice (CON-03), which shows the
 result agrees with that reference under CON-02's rule, not that nothing changed.
-Under the owner's answer C (DL-46) that covers 1,257 requests (1,531 cases):
-the 86 (91) of G4 and the 1,171 (1,440) that declare none. For each of them
-nothing is recorded, so a difference from the earlier version cannot be
-detected.
+Under the owner's answer C (DL-46) the reproduced set outside CON-01 is
+1,308 requests (1,571 cases), G4 and the undeclared solves in section 11.
+No result is recorded for comparison with the earlier version. The 28
+typed successes refused by the value runner, including 24 undeclared,
+count in neither sparse value-entry population. Preserve their original
+outcomes and all applicable independent checks when they become solvable.
+Before removing source recovery, refer each bound difference between
+entries to the owner as section 11 requires. The risk and the owner's
+decision are unchanged.
 
 - **Taking out the certifying machinery (DEL-03-02, DEL-03-12).** The risk
   is greatest for moderately ill-conditioned cases and for a gap closing
   exactly at its clearance. `numerical_integrity`'s constructed
   ill-conditioned cases, `w16_nonlinear_motion`'s gaps and imposed motions
-  (125 requests) and `kd5_nonlinear`'s nonlinear-support requests (G4) are
+  (125 requests in the original trial) and `kd5_nonlinear`'s nonlinear-support requests (G4) are
   held to expected values; the scale cases of `t3_r1` are in the bound set.
-- **When each is first checked.** Every kind is solvable on the exact route
-  before the first removal step: by DEL-03-11, and by DEL-03-13 for imposed
-  support motion, operating conditions, inclined linear supports and the
-  declared difference. Each removal step is checked against all of them when
-  it is made. Nothing is removed unverified, except up to 23 requests whose
-  solvability is not yet settled (section 11), which DEL-03-11's check
-  settles before any removal, and the seven packages the earlier version never
-  solved, which have no earlier result and are first checked by the piece of
-  work that makes them solvable.
+- **When each is first checked.** DEL-03-11 settles the full inventory
+  before removal. DEL-03-13 restores imposed support motion, operating
+  conditions, inclined linear supports and the declared difference. The
+  earlier trial's 23 unsettled requests do not cap that work. Check every
+  solvable carried reference against its expected values at each removal.
+  Name any reference or value still unavailable, including among the seven
+  packages without an earlier solve, and apply CON-02 when first possible.
 - **A case that already misses its reference.** Under ordinary publication,
   `t4_u5b` case AS-F-R misses the displacement criterion its set states, at 1.97
   times the allowed error in sparse mode (section 11). The owner
@@ -1764,7 +1804,9 @@ work names, in its check, which of its models are outside CON-01. The
 earlier version's results for those models are not recorded, so a
 difference from them cannot be detected.
 
-**Brought to the owner after the audit.** Three independent reviewers audited
+**Brought to the owner after the audit.** The counts and alternatives
+in points 1 to 15 are historical. Section 11 gives the reproduction.
+Three independent reviewers audited
 this checkpoint over two rounds, and fresh examiners then examined the
 repairs. They found things that do not hold in what the owner accepted at the
 first and second checkpoints, or was told with pull request 735. Each is
@@ -2055,7 +2097,7 @@ from empty when the forms are in place. No phase changes. At DL-51, 5 of 65 piec
 were small, 35 medium and 25 large. The support references and results
 tables grow to large and the model file to medium.
 
-**Proposed amendment (DL-52).** A case and a combination use the same
+**Amendment approved at `af53cb5d84` (DL-52).** A case and a combination use the same
 stress calculation. The weight check and load generation use the same
 weights. The balance shows what was applied in the solve being read.
 Three pieces grow from medium to large without changing phase (section 20).
@@ -2076,7 +2118,7 @@ for discussion with the owner.
 
 | | |
 | --- | --- |
-| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair; accepted by the owner at the third checkpoint, 2026-12-10, at `e70c79adb1`; reconciled with the PRD of pull request 737 (DL-48); setup's first findings answered (DL-49); setup's second findings answered and the PRD of pull request 740 reconciled (DL-50); the list of what setup's scopes could not settle answered (DL-51, approved at `6cc5f0c2ee`); proposed amendments to the published entries and staging (DL-52) |
+| Revision | final package for the third checkpoint, 2026-12-10, on the second checkpoint accepted at `56415a202a`, repaired after the audit's two rounds and the examination of that repair; accepted by the owner at the third checkpoint, 2026-12-10, at `e70c79adb1`; reconciled with the PRD of pull request 737 (DL-48); setup's first findings answered (DL-49); setup's second findings answered and the PRD of pull request 740 reconciled (DL-50); the list of what setup's scopes could not settle answered (DL-51, approved at `6cc5f0c2ee`); amendments to the published entries and staging (DL-52, approved at `af53cb5d84`); proposed census correction (DL-53) |
 | Items | 241: 214 IN, 27 OUT, 0 TBD |
 | Areas of work | 12 |
 | Pieces of work | 65 (size S 5, M 32, L 28, XL 0) |
@@ -2084,7 +2126,7 @@ for discussion with the owner.
 | Items without an area of work | 0 |
 | IN items without a piece of work | 1: SOW-210, CON-10's account, which this checkpoint delivers |
 | Objectives without a piece of work | 0 (OBJ-017 is carried by this checkpoint and DEL-01-06) |
-| Parts of the product; entries they publish | 25 (24 accepted, 1 external); 30 (27 accepted, 1 existing, 2 proposed) |
+| Parts of the product; entries they publish | 25 (24 accepted, 1 external); 30 (29 accepted, 1 existing) |
 | Parts without a steward | none |
 | Entries without one definer | none. IF-24's pinned revision is chosen at DEL-11-01 (section 19); IF-18's definer is DEL-09-04 since OQ-6 was settled (DL-48) |
 | Parts not yet built without a piece of work that builds them | none |
@@ -2094,7 +2136,7 @@ for discussion with the owner.
 | Earlier version's parts accounted for | 136: 12 moved, 72 adapted, 14 written again, 33 left, 5 left for later |
 | Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
 | Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 2 tried (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). The convention for deliberately left-out supports remains open for discussion outside DL-52. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
-| Open for the owner | approval of the text of DL-52 |
+| Open for the owner | approval of the census correction (DL-53) |
 
 ## 21. Decisions taken in preparing this
 
@@ -2151,7 +2193,8 @@ for discussion with the owner.
 | DL-49 | Project setup's first slice (pull request 739) found gaps in this decomposition; each is closed with no change of phase; one piece of work is split (below), which lengthens case solving's order by one. (1) Agent 0 first gave the setup step (DEL-05-05) the work of making the solver's own admission check refuse a model with an unclassified component or an undefined support, rather than the records (DEL-05-01), because refusing a solve is case solving's; after the split below it is DEL-03-14's, shown on records without the importer, and the import (DEL-09-04) needs DEL-03-14, since being in phase 4 together orders nothing. (2) An attribute kept from an imported file is defined as kept and unchangeable by the records (DEL-05-01), a change to it is refused by the operations (DEL-05-02), and DEL-05-04 and DEL-10-04 show the refusal. Considered: the operations alone, with no mark in the records; not taken, because the field must be known as kept wherever it is read and chosen by (REQ-095, REQ-092), not only where it is changed. (3) A matter of precision: for the first release the only finding REQ-066's "looks wrong" adds is the one it names, one weight repeated across unlike components, because REQ-066 gives one example and no rule, and a check needs a list. Considered: a general rule for what looks wrong; not taken, because the PRD gives none to check against, and writing one would be a product choice. (4) Undo and redo (DEL-05-03) and reading the setup step's items and totals (DEL-05-05) are added to the one capability list (IF-29), each used by the scripted client in its check. Considered: offering them in the window only; not taken, because the assistant does any part of the work as the person can (REQ-070), through the one list. (5) IF-09's kind reads "in-process; kept through crash recovery (DEL-06-02)", not "stored inside the project file": the PRD asks for a history of saved states in the project file (REQ-035, REQ-080), which is different and already carried (section 12), so no requirement is lost. Considered: keeping the change history inside the project file as well; not taken, because neither the PRD nor section 12, which the owner accepted, asks for it. (6) P-25c is done by DEL-05-03 and DEL-06-02. Considered: DEL-05-03 alone; not taken, because surviving recovery is crash recovery's work (P-28a). (7) MOD-02's order is placed where the Library's setup cross-check reads it; no content change. (8) The five stale F-08 lines, and SOW-200's open flag, are corrected to the owner's decision (phase 5, P-43c). (7) and (8) are corrections, with no alternative. (A) The earlier operation engine's document validator decides what a valid model is, the records' hidden decision, so DEL-05-01 places it in MOD-02 and every opening and change calls it there; the engine's on-demand model checks are not carried, the audit giving that reading; DEL-05-05's size note now matches its allocation. The validator's vocabulary test is detached by DEL-05-01 at the move and restored by DEL-06-03 and DEL-08-01, so its library half does not run from phase 2 to phase 4 (D-9). Considered: carrying the validator into the operations (MOD-09) and having DEL-05-05 remove the on-demand checks from there; not taken, because validity would sit outside the records part and MOD-09's order would grow to five. (B) An entered value's origin, and the assistant's mark on a value it entered, are held with the value in the records and saved with the model; the change history also records each change's origin. On confirmation the mark goes and the origin is kept as it was, with the confirmation recorded beside it: a matter of precision, because REQ-071 removes the mark but does not say what the origin then says, and keeping both loses nothing the report could show (REQ-002). Considered: holding them only in the change history; not taken, because the mark must outlast any history kept, and REQ-066's "marked as from the file" is on the value. (C) The operations (DEL-05-02) need the records (DEL-05-01): a need, not an order. With (4), which puts undo and redo in the list the native side declares (DEL-10-01), phase 2's longest sequence becomes six pieces of work: DEL-03-01 > DEL-05-01 > DEL-05-02 > DEL-10-01 > DEL-05-03 > DEL-10-09, where the native side's need of the operations is read from MOD-19 holding the model and its history. Considered: moving the operations first and re-pointing them when the records land; not taken, as work done twice and one more step in MOD-09's order. (D) Every check that refuses a solve is the admission check and stays in case solving; the checks that only warn or inform go to the audit; the audit prevents no solve of its own; DEL-05-05 shows the set of models refused on the carried cases unchanged when the checks that only warn or inform move out (section 15, IF-10). After review, Agent 0 decided that the check run alone must refuse exactly what a solve refuses, because REQ-004's setup step lists what the model still needs before it can be solved: DEL-03-01 moves the part the earlier version runs alone (the refusals before formation and in load generation, refusing nothing a solve admits), and the refusals a solve makes later from the model and its cases (pressure preparation, basis resolution, load application) are brought in, with a check on the carried cases and a model refused at each of those stages that fails against a check alone skipping any one. Considered: stating only what the earlier check alone does; not taken, because a model the solve refuses could then show the setup step nothing that prevents a solve. The split: sized fresh, the setup step (DEL-05-05) was over the limit of L once it had to change case solving under CON-01 (re-sequencing refusals made inside the solve, in a pressure preparation of 3,545 lines and a solver file of 26,106 lines with 175 places graded blocking at `a47e75ffc9`), which is a second domain beside the audit. Agent 0 decided the split: DEL-03-14, the solver's admission check, complete (PKG-03, phase 4, L), takes REQ-066's two refusals and the completion, immediately before DEL-05-05 in case solving's order, which becomes sixteen steps; this reverses Agent 0's earlier placement of the two refusals in DEL-05-05, since both are admission work. DEL-05-05 keeps the setup step, the audit, the checks that only warn or inform moved out of case solving, the totals and its capability-list additions, and stays L. Considered: splitting off the completion only, leaving the two refusals in DEL-05-05; not taken, because DEL-05-05 would still change the admission check, in another domain. Considered: keeping DEL-05-05 whole; not taken, because it would be over L, an exception only the owner can accept. After a fresh review, Agent 0 decided that DEL-03-14's check compares every refusal by code and by the case and item it names, on the carried cases, on one model for each stage the piece lists from the code (those known at `a47e75ffc9` named) and on a model with two independent refusals, and fails against a check alone that skips a stage or drops a refusal; a refusal is what a solve decides from the model and its cases before it solves, the dense memory guard included (decided from the model's size, and the person should see it before a solve), and an end met only while solving is an outcome; considered: leaving resource guards outside "exactly"; not taken, because the setup step would then not show that a model is too large. The import needs DEL-03-14 for the refusal and DEL-05-05 for the listing. The setup step keeps the weight and centre of gravity: REQ-094's totals are shown in the setup step, beside what the model still needs, and read the same model; considered: a piece of their own; not taken, because it would be a small piece landing in the same part and window. The solve entry: CON-01's record is the earlier version's value entry, which its product (the desktop's solve) and its runner call, in sparse mode; the typed entry, which its tests sometimes use, does not pass a case to retained-source recovery and can publish otherwise (on one fixture, a different producer, 145 rows against 132 and 19 values differing); "case by case as its tests solve it" settles how a request is split into cases, not the entry, and the capture lists every bound request where the two differ, with how: values, rows, or whether the case solves. At `a47e75ffc9` the two entries agree on every committed current-format document in a carried package (15) and differ on the 13 retained-source fixtures, none carried: on 11 values move (on `n05`, in a case whose recorded condition estimate is 1.06e-11, so exempt from the numerical part), on 2 (`n06`) the ordinary path does not solve, and a case a maintained test generates (`w16_exact_equivalent_static`'s seismic companion) also differs. So CON-01 can fail in two ways when source recovery goes: a case no longer solves, or a value moves beyond the allowance in a case not exempt; before DEL-03-02 removes source recovery, a bound request on the capture's list is brought to the owner, who alone releases a recorded value. The runner is `openpipestress-runner`; the crate's other binary, `headless_preview_runner`, calls the typed entry. Considered: recording as each test solved it; not taken, because that records a historical entry, not what the earlier version gave the person. Considered: moving the whole admission check into the audit; not taken, because case solving would then depend on the audit, against IF-10. (E) DEL-09-04 adds, through IF-08, classifying an imported component and defining an imported support, shown on a model built from records; removing an imported support is the ordinary delete; the records name the two states. Considered: DEL-05-02 declaring both with the list it moves; not taken, because a piece that moves would gain new kinds. DEL-05-01 and DEL-09-04 were rechecked together and stay L. Also: DEL-03-03 offers what each case is solved with, and DEL-03-10 sizing and the schedule, in the one capability list (considered: dropping their additions to the list, so that they add operations only; not taken, because the person and the assistant both read what a case is solved with and size hangers (REQ-070), and neither is an operation); the standing is corrected; DL-30 carries a note; the bar on the assistant entering k and SIFs, which two pieces of work are told to remove, is one check in the operation engine, whose library-apply route calls two predicates in library apply: DEL-05-02 removes the check (P-22), DEL-06-03 removes the two predicates when it moves library apply (P-34c), and the window's own refusal (P-25b) is a third place, removed by DEL-05-02. | Agent 0, on WORKING_ITEMS's proposals; F-08 by the owner, 2026-12-10 | Each closes a point project setup could not settle from the decomposition; none is a product or policy choice. |
 | DL-50 | The basis moves to `docs/PRD.md` at `8f9c7dfdcc` (pull request 740, SHA-256 `7b835848…c010`), which wrote into CON-02 the rule by which a solved result agrees with its expected value and the measurement before any of the machinery CON-03 excludes is taken out, with one clause of CON-03 pointing to it; CON-01 is unchanged. **Reconciliation.** The open issue on tolerances closes. Wherever a piece or model is held to its expected values, CON-02's rule is meant (section 3); for solved results it takes the place of any tolerance a reference states and of any criterion resting on machinery CON-03 excludes. DEL-03-12 is no longer held on `t4_u5b` AS-F-R, which used 0.13% of the rule when measured for pull request 740. The measurement before removal moves from before step (c) to before step (a) and is DEL-03-02's, through a test driver that turns all the machinery off, since the existing switch turns off only part; support states are compared at each step, and what CON-02 names is brought to the owner first. The sets whose stated criterion is the machinery's own bound are named as those known today (`kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`, `w16_nonlinear_motion_preload`, each checked against its own files), and DEL-02-02 confirms the list when it moves them; `t4_u4a`'s requirement of certified standing and `w16_timoshenko_partial_wind`'s certified judging rest on the excluded machinery and fall away, their value criteria replaced by the rule. One comparison, DEL-02-01's, applies CON-01's test and CON-02's rule. New expected values show a physical effect as CON-02 says (DEL-02-03, DEL-02-04). Four items are added, SOW-238 to SOW-241. Setup's points 27 and 29 are answered by the rule. **Section 8:** `execution/_ScopeChange/` and `execution/_Coordination/` are removed by pull request 743. **DEL-03-02's size:** L, since it also makes the measurement, through a driver that turns the machinery off at the sites DEL-03-12 removes, across two parts and two steps; considered: the measurement as a piece of its own; not taken, because the measurement belongs with the piece that removes what it measures, and a further piece would add a step to MOD-07's order. **Who runs the carried packages in phase 2:** DEL-03-01, for every package and benchmark the moved solver solves; DEL-02-02's own criteria are what phase 1 can show (moved with history, checksums, generators reproducing, translations). Considered: moving DEL-02-02 to phase 2 to run them; not taken, as a phase change for work the moving piece can do. **Setup's second findings, as Agent 0 decided them**, first the seven Agent 0 sent, (i) to (vii), then setup's points by their numbers in pull request 744. (i) A departure names the paths it covers, recorded by the piece that places the code there (DEL-03-01 at the move; DEL-05-02 for D-7), one record for each piece that removes it; DEL-01-03 fails a departure removed while a named path exists and a live departure whose paths are gone; considered: no standing check, each removing piece showing the code gone; not taken, because removing a record early would fail nothing. (ii) Credentials: a scan in DEL-01-05, shown by planted credential-shaped text, and an item of its own (SOW-241) citing the repository's boundary and CON-05; considered: GitHub's secret scanning; not taken here, as a repository setting and the owner's. (iii) Every requirement shown: DEL-01-04's runner reports by name every requirement with no step that exercises it, observes its outcome, has run and passed and is shown to fail when that outcome is made false, and DEL-12-05 establishes, in the product's window, that the report is empty; a requirement the window cannot show goes to the owner; considered: an objective-level check by the integration owner; not taken, because no piece of work would own it. (iv) DEL-03-01 states which part each file of the interim unit belongs to, and DEL-03-09 removes the statement; considered: DEL-01-03 writing it in phase 1; not taken, because the code has not moved then. (v) The self-weight plan moves as a build unit of its own (D-5), so D-8's unit stays that unit and no other; considered: leaving it behind until DEL-03-07; not taken, because the native side calls it in phase 2. (vi) UB-14 is tried and true, with what was not established (section 18). (vii) A change runs the tests of the parts it touches and of every part that depends on them, directly or through others, and no other part's tests; a change that touches no part runs the tests that read what it changed (DEL-01-02's check and OBJ-013's reworded); considered: each part's own tests only; not taken, because a reader broken by a change to what it reads is borne on (CON-04). (A1) DEL-01-01 makes every part's build unit empty, with its declared dependencies; considered: the first piece to land code making the unit; not taken, because the order check would see parts only as they appear. (A4) DEL-01-04 is complete on a window of its own built for the purpose, through a hook in the earlier application's form (DEL-01-04's check reworded). The hook is native-side code (P-47), so DEL-10-01, which moves the native side, carries it into the product, and DEL-10-06's check is the first real-window step on the product's window; considered: DEL-10-06 carrying the hook, as first decided; not taken after review, because it would land DEL-10-06 in MOD-19 and lengthen that part's order. (A7) The MBF parity vectors carry as frozen data, reproducible at `a47e75ffc9`, where their two generator scripts stay in Git; the scripts import the Python twin, which is left (P-41b), and do not run without it, so they are left with it (P-44). Agent 0 first decided to carry the scripts with the vectors and withdrew that when review showed the premise false; considered: rewriting the scripts against the carried Rust engine; not taken, because vectors produced by the code they check show nothing. (A9) DEL-03-09, which produces support loads in the support's own axes, runs DEL-02-03's values for them. (A10) DEL-02-04 gives the hydrostatic test case's values; considered: DEL-02-03; not taken, as they belong with the several-conditions values. (A11) DEL-02-04 gives combinations and envelopes of every quantity REQ-018 applies to; considered: each combination piece producing its own; not taken, because expected values come from pieces without product code. (A12) The rack is produced by its generator and checked against it, and a change to the records updates the generator; considered: regenerating it by hand; not taken (CON-04). (point 4) `kd5_nonlinear`'s models are generated by the translator, not re-authored (a correction). (point 6) The rack's cases use only what the kept route solves by phase 3, each case's own operating condition added when DEL-03-03 lands; considered: moving the rack and the probe after DEL-03-03; not taken, because the probe would lose its early warning. (point 9) DEL-01-05 supports OBJ-011 (a correction). (point 10) One scripted client, DEL-01-04's, pointed at the real tool endpoint by DEL-11-01; considered: two clients; not taken, as both would build the same thing. (point 18) P-56: the driver is DEL-01-04's and the performance runner DEL-10-07's. (point 20) P-38a: the report's dependency on the wording linter goes. (point 21) DEL-01-06 removes what the account gives it of the earlier version (code, data, schemas and tools), not the repository's tooling or the files `AGENTS.md` and `harness` use; considered: listing them; not taken, as a list would go stale. (point 23) The rebuilt format when DEL-02-01 lands is the format the moved solver reads, unchanged until DEL-05-01. (point 28) `tools/validation/pressure_elongation.py` moves with the packages (P-64). (point 30) DEL-05-05's totals and DEL-07-02's sums are run against DEL-02-04's values. (point 31) DEL-10-07 commits the measurement tools it uses, with nothing private; considered: leaving them outside with Agent 0; not taken, because DEL-12-05 must repeat the measurement. Point 3, the entry a request is solved through, was answered in DL-49. Points A6 and A8, the kept files under the private folders: Agent 0 decided their handling as scope detail and gave it to setup. With the MBF parity vectors carried as frozen data and their generators left (A7), nothing carried reads the 55 files under `validation/caepipe_correlation/authored/` and `cases/`, so they are left with the comparison harness (P-41a, P-43c) and stay in Git at `a47e75ffc9`; the files carried out of those folders are the 34 model documents `annular_bend_elasticity`'s generator reads (DEL-02-02), and DEL-09-01 takes its round-trip MBF files from P-44's invented fixtures, writing new invented files where those do not cover its check; considered: carrying the 55 as test inputs that no carried code reads; not taken, because a part is carried for a requirement it serves. Setup's ten points that do not change what a piece must achieve (11 to 15, 19, 22, 24 to 26) stay as open points in the scopes, settled by whoever builds, and so do the other sub-points of points 28, 29 and 31 (beyond the helper, the criterion while thresholds were undecided, and the measurement tools). | Agent 0, on WORKING_ITEMS's proposals; the PRD revision by the owner, 2026-12-10 | The PRD of pull request 740 changes what agreement with an expected value means and when the machinery may come out; setup's second findings were gaps the build could not settle from the decomposition. No phase changes and no order is longer; one size changes (DEL-03-02, M to L). |
 | DL-51 | Setup's findings (pull requests 749 and 750, P1-01 to P1-101 and the review across scopes). The five decisions in section 19 govern. DEL-03-11 separates the second route for replay instead of deleting it. DEL-03-02 measures, then removes D-4. DEL-03-12 removes both verifier callers and verifiers and reverses D-2 before combinations read result declarations. Waiting for DEL-07-02 would make a cycle. Code that only reads a standing may go earlier (section 11). Direct benchmarks count at their own entries. P-24 keeps the scientific form. Coverage in the real window counts every IN item across passing steps, including native work (DEL-01-04 REQ-006 and AC-007 at setup). Sections 13–16 assign the shared work, from case choices, support loads and comparison bindings to edits across documents, recovery and person-only file acts. D-10 and D-11 name the checks and load pushes still in case solving. Independent panels and application services have separate orders to avoid serialising unrelated work. No phase change. Setup reconciles the needs for each pair. | Owner through Agent 0 for the five decisions, Agent 0 for engineering and coordination | The scopes exposed work with no carrier, conflicting orders and checks that could pass with missing evidence. Section 19 and the size register give the three size changes. Review placed direct edits and removal of load defaults at each move, so no earlier phase waits on later callers. |
-| DL-52 | Proposed IF-30 for stress recovery and IF-31 for resolved weights and generated loads. Only MOD-08 gains a dependency, on MOD-06. Stage IF-06, the preview checks and DEL-02-04 within existing phases. DEL-02-04, DEL-03-09 and DEL-06-02 grow to L for the reasons in `ContextBudgetQA.csv`. | Agent 0, for owner review | Keep one stress calculation, trace each balance to the solved case and supply independent values before use. No decision on arithmetic or extrema for deliberately left-out supports. |
+| DL-52 | IF-30 for stress recovery and IF-31 for resolved weights and generated loads. Only MOD-08 gains a dependency, on MOD-06. Stage IF-06, the preview checks and DEL-02-04 within existing phases. DEL-02-04, DEL-03-09 and DEL-06-02 grow to L for the reasons in `ContextBudgetQA.csv`. | Approved by the owner at `af53cb5d84` (pull request 753) | Keep one stress calculation, trace each balance to the solved case and supply independent values before use. No decision on arithmetic or extrema for deliberately left-out supports. |
+| DL-53 | Proposed correction after pull request 756. Use the reproduced inventory in section 11 with DL-46 and DL-49 unchanged. Keep the audit figures and the historical differences. Retain all 28 nonlinear fixture notes, including the one DEL-03-09 needs. | Agent 0, for owner approval | Count complete inputs across packages at the value entry. Keep earlier trials identifiable without assuming their coverage of the reproduced set. |
 
 ## 22. Files of this decomposition
 
