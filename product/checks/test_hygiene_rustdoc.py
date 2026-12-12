@@ -1,17 +1,14 @@
 """Exercise rustdoc discovery on an isolated committed library and on controls."""
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
-import sys
 
 import pytest
 
 from product.checks import hygiene, policy, test_hygiene as helpers, test_policy
 
 
-ROOT = Path(__file__).resolve().parents[2]
 CRATE = "product/crates/Fixture-Case"
 MODULE = f"{CRATE}/src/Exact/Example.rs"
 LIB = f"{CRATE}/src/lib.rs"
@@ -178,22 +175,35 @@ pub fn sample() {}
 """)
     put(root, test_policy.KERNEL + "/Cargo.toml", PACKAGE + "doctest = false\n")
     head = test_policy.commit(root)
-    monkeypatch.setattr(hygiene, "_listed", lambda *args: pytest.fail("policy ran a compiler"))
+    allow_only_git(monkeypatch)
     report = policy.evaluate(root, base, head, hygiene.changeset.between(root, base, head))
     reasons = {item["reason"] for item in report["triggers"] if item["trigger"] == 1}
     assert {"skip at line 1", "skip at line 2", "suppression at line 3", "skip at line 8"} <= reasons
 
 
-def test_unavailable_tool_does_not_echo_a_diagnostic(crate, monkeypatch):
-    root, base = crate
-    put(root, MODULE, DOC)
-    head = helpers.save(root)
-    monkeypatch.setenv("PATH", str(Path(shutil.which("git")).parent))
-    result = subprocess.run([sys.executable, "-B", "-m", "product.checks.hygiene", "--event", "local",
-                             "--base", base, "--head", head], cwd=root, capture_output=True)
-    assert result.returncode == 2
-    assert json.loads(result.stdout)["error"] == "hygiene unavailable"
-    assert b"Tagged" not in result.stdout + result.stderr
+def allow_only_git(monkeypatch):
+    popen = subprocess.Popen
+
+    def checked(argv, *args, **kwargs):
+        assert argv[0] == "git"
+        return popen(argv, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", checked)
+
+
+@pytest.mark.parametrize("edition", ["2021", "2024"])
+def test_neither_scanner_invokes_candidate_tools(tmp_path, monkeypatch, edition):
+    root, _ = test_policy.repo.__wrapped__(tmp_path)
+    put(root, "product/Cargo.toml", WORKSPACE)
+    put(root, test_policy.KERNEL + "/Cargo.toml", PACKAGE.replace("2021", edition))
+    base = test_policy.commit(root)
+    put(root, test_policy.SOURCE, "/// Fenced.\n/// ```rust\n/// assert_eq!(1 + 1, 2);\n/// ```\npub fn f() {}")
+    head = test_policy.commit(root)
+    allow_only_git(monkeypatch)
+    changes = hygiene.changeset.between(root, base, head)
+    assert hygiene.Finding(test_policy.SOURCE, 3, "dead-code") in hygiene.inspect_changes(changes).findings
+    assert not hygiene._committed_report(root, base, head, changes).findings
+    assert policy.evaluate(root, base, head, changes)["review_required"]
 
 
 @pytest.mark.parametrize("kind, explicit, active", [
@@ -234,18 +244,14 @@ def test_matching_line_in_an_unreferenced_file_does_not_count(crate):
     assert {p for p, _, _ in run(root, base)} == {orphan}
 
 
-def test_missing_or_shifted_listing_cannot_prove_an_example(crate, monkeypatch):
+def test_unreachable_sibling_does_not_match_on_item_name_and_line(crate):
     root, base = crate
     put(root, MODULE, DOC)
-    head = helpers.save(root)
-    changes = hygiene.changeset.between(root, base, head)
-    report = hygiene.inspect_changes(changes)
-    for listing in (set(), {"src/Exact/Example.rs - demo::take (line 3): test"},
-                    {"src/Exact/example.rs - demo::take (line 2): test"},
-                    {"src/Exact/Example.rs - other::take (line 2): test"}):
-        monkeypatch.setattr(hygiene, "_listed", lambda *args: listing)
-        guarded = hygiene._with_doctests(root, base, head, changes, report)
-        assert hygiene.Finding(MODULE, 3, "dead-code") in guarded.findings
+    sibling = f"{CRATE}/src/Exact/Other.rs"
+    put(root, sibling, DOC)
+    put(root, LIB, MODULE_DECL.replace("Example.rs", "Other.rs"))
+    helpers.save(root)
+    assert (MODULE, 3, "dead-code") in run(root, base)
 
 
 def test_example_hidden_by_markdown_or_a_conditional_still_fails(crate):
@@ -266,3 +272,264 @@ def test_manifest_test_flag_alone_does_not_disable_doctests(crate):
     assert not run(root, base)
     result = cargo(root)
     assert result.returncode == 0 and b"2 passed; 0 failed; 0 ignored" in result.stdout
+
+
+def test_frequent_unchanged_import_is_rechecked_when_example_becomes_text(crate):
+    root, _ = crate
+    block = "/// Example.\n/// ```\n/// use example_core::f0;\n/// f0();\n/// ```\npub fn f{}() {{}}\n"
+    old = "".join(block.format(i) for i in range(4)) + "\n" * 205
+    put(root, LIB, old)
+    base = helpers.save(root)
+    put(root, LIB, old.replace("/// ```", "/// ```text", 1).replace("/// f0();", "/// Example only.", 1))
+    helpers.save(root)
+    assert (LIB, 3, "dead-code") in run(root, base)
+
+
+@pytest.mark.parametrize("doc, expected", [
+    ("/// ```text\n/// example\n/// ````\n/// ```ignore\n/// ```", {(4, "skip")}),
+    ("///  Summary.\n///  ```ignore\n///  ```", {(2, "skip")}),
+    ("///   ~~~ignore\n///   ~~~", {(1, "skip")}),
+    ("//! ```ignore\n//! ```", {(1, "skip")}),
+    ("/**\n * ```ignore\n * ```\n */", {(2, "skip")}),
+    ('#[doc = "```ignore\\n```"]', {(1, "skip")}),
+    ('#[doc = "```\\n#[allow(dead_code)]\\n```"]', {(1, "suppression")}),
+    ('#[doc = r"```\n#[ignore]\n```"]', {(2, "skip")}),
+    ("//! ```\n//! #[allow(dead_code)]\n//! ```", {(2, "suppression")}),
+    ("/**\n * ```\n * #[allow(dead_code)]\n * ```\n */", {(3, "suppression")}),
+    ("/// ```text\n/// a\n/// ````\n/// ```\n/// #[allow(unused)]\n/// #[ignore]\n/// ```",
+     {(5, "suppression"), (6, "skip")}),
+    ("#![doc(test(attr(allow(dead_code))))]", {(1, "suppression")}),
+])
+def test_review_facts_survive_documentation_forms(doc, expected):
+    report = helpers.check(doc + "\npub fn f() {}", "rs")
+    assert helpers.rules(report.review) == expected
+    assert {row for row in helpers.rules(report.findings) if row[1] == "suppression"} == {
+        row for row in expected if row[1] == "suppression"
+    }
+
+
+def test_deleted_multiline_example_reason():
+    old = """/// ```
+/// #[allow(
+///     dead_code,
+///     reason = "Host callback dispatch"
+/// )]
+/// fn f() {}
+/// ```
+pub fn example() {}
+"""
+    changed = old.replace('///     reason = "Host callback dispatch"\n', "")
+    report = helpers.check(changed, "rs", old=old, added=set())
+    assert (2, "suppression") in helpers.rules(report.findings)
+    assert (2, "suppression") in helpers.rules(report.review)
+    unrelated = helpers.check(old + "\n", "rs", old=old, added={9})
+    assert not unrelated.findings and not unrelated.review
+
+
+@pytest.mark.parametrize("document", [
+    "lib.doctest = false", "lib = { doctest = false }", '"lib"."doctest"=false',
+])
+def test_toml_library_skip_uses_semantics(document):
+    item = helpers.change(MANIFEST, document)
+    assert helpers.rules(hygiene.inspect_changes([item]).review) == {(1, "skip")}
+    for text in ("# " + document, 'note = "doctest = false"', "[package.metadata]\ndoctest=false"):
+        assert not hygiene.inspect_changes([helpers.change(MANIFEST, text)]).review
+
+
+@pytest.mark.parametrize("change", ["parent", "method", "impl"])
+def test_parent_exclusion_dependencies_and_hidden_items(crate, change):
+    root, _ = crate
+    source = "pub struct Tagged(pub i32);\nimpl Tagged {\n" + DOC.replace("pub struct Tagged(pub i32);", "}")
+    put(root, MODULE, source)
+    base = helpers.save(root)
+    if change == "parent":
+        put(root, "product/Cargo.toml", WORKSPACE + 'exclude = ["crates"]\n')
+    else:
+        at = "impl Tagged {" if change == "impl" else "pub fn take(_: Tagged) {"
+        put(root, MODULE, source.replace(at, at + " #![doc(hidden)]"))
+    helpers.save(root)
+    assert (MODULE, 5, "dead-code") in run(root, base)
+
+
+@pytest.mark.parametrize("path, text", [
+    ("product/Cargo.toml", 'workspace = "bad"'),
+    ("product/Cargo.toml", WORKSPACE + "package = []"),
+    (MANIFEST, 'lib = "bad"\n' + PACKAGE.split("[lib]")[0]),
+    (MANIFEST, "features = []\n" + PACKAGE),
+    (MANIFEST, PACKAGE.replace('"author-trial"', "123")),
+])
+def test_invalid_manifest_types_are_unavailable(crate, path, text):
+    root, base = crate
+    put(root, MODULE, DOC)
+    put(root, path, text)
+    helpers.save(root)
+    status, report = helpers.run(root, base)
+    assert status == 2 and report["error"] == "hygiene unavailable"
+
+
+@pytest.mark.parametrize("count", [197, 215, 500])
+def test_repeated_lines_have_exact_dormancy_sets(crate, count):
+    root, _ = crate
+    single = "/// let result = 1;\n"
+    source = "/// First.\n/// ```rust\n" + single * count + "/// ```\npub fn entry(){}\n"
+    adjacent = "/// Other.\n/// ```text\n" + single * 3 + "/// ```\npub fn other(){}\n"
+    put(root, MODULE, source + adjacent)
+    base = helpers.save(root)
+    for text, expected in [
+        (source.replace("First.", "Active."), 0),
+        (source.replace("```rust", "```text").replace("/// ```\n", "/// ~~~\n").replace("entry", "revised"), count),
+        (source.replace("```rust", "```text").replace("/// ```\n", "/// let other = 2;\n/// ```\n"), count + 1),
+    ]:
+        put(root, MODULE, text + adjacent)
+        helpers.save(root)
+        assert run(root, base) == {(MODULE, line, "dead-code") for line in range(3, 3 + expected)}
+
+
+@pytest.mark.parametrize("excluded, active", [
+    ("crates", False), ("crates/", False), ("crates/*", True), ("crates/Fixture-Case", False),
+])
+def test_workspace_exclusion_matches_cargo_directory_rules(crate, excluded, active):
+    root, _ = crate
+    put(root, MODULE, DOC)
+    base = helpers.save(root)
+    put(root, "product/Cargo.toml", WORKSPACE + f'exclude = ["{excluded}"]\n')
+    helpers.save(root)
+    result = subprocess.run(["cargo", "+1.97.1", "metadata", "--offline", "--no-deps",
+                             "--format-version", "1", "--manifest-path", "product/Cargo.toml"],
+                            cwd=root, capture_output=True, check=True)
+    assert bool(json.loads(result.stdout)["workspace_members"]) is active
+    failures = run(root, base)
+    assert failures == (set() if active else {(MODULE, i, "dead-code") for i in (3, 4, 8, 9)})
+
+
+@pytest.mark.parametrize("gap", ["\n\n", "#[inline]\n\n", "// Why: Preserve layout.\n\n"])
+def test_discontinuous_docs_cannot_match_another_fence(crate, gap):
+    root, base = crate
+    opening = "/// ```text\n" + gap
+    put(root, LIB, opening + "/// ```\n/// use dead::path;\n/// ```\n/// ```\npub fn f() {}\n")
+    helpers.save(root)
+    assert (LIB, 5, "dead-code") in run(root, base)
+
+
+def test_independent_comment_on_same_line_stays_disabled(crate):
+    root, base = crate
+    put(root, LIB, """/// ```
+/// let n = 3;
+/* Why: let old = f(); */ /// let current = n;
+/// ```
+pub fn f() {}
+""")
+    helpers.save(root)
+    assert (LIB, 3, "dead-code") in run(root, base)
+
+
+@pytest.mark.parametrize("addition", ["dependencies", "dev-dependencies", "dev_dependencies",
+                                      "build-dependencies", "build_dependencies", "include"])
+def test_unrelated_edit_then_real_disable(crate, addition):
+    root, _ = crate
+    put(root, MODULE, DOC)
+    base = helpers.save(root)
+    if addition == "include":
+        put(root, LIB, '#![doc = include_str!("../README.md")]\n' + MODULE_DECL)
+        put(root, f"{CRATE}/README.md", "Library summary.")
+    else:
+        put(root, "product/crates/extra/src/lib.rs", "")
+        put(root, "product/crates/extra/Cargo.toml", '[package]\nname="extra"\nversion="0.1.0"\n')
+        put(root, MANIFEST, PACKAGE + f'[{addition}]\nextra = {{ path = "../extra" }}\n')
+    active = helpers.save(root)
+    assert not run(root, base)
+    trial = cargo(root)
+    assert trial.returncode == 0 and b"2 passed; 0 failed; 0 ignored" in trial.stdout
+    manifest = (root / MANIFEST).read_text()
+    put(root, MANIFEST, manifest.replace("[lib]", "[lib]\ndoctest=false"))
+    helpers.git(root, "add", MANIFEST)
+    helpers.git(root, "commit", "-qm", "Disable documentation tests")
+    assert run(root, active) == {(MODULE, line, "dead-code") for line in (3, 4, 8, 9)}
+
+
+def test_standard_module_path_does_not_credit_an_unlinked_file(crate):
+    root, base = crate
+    put(root, LIB, "pub mod outer;\n")
+    put(root, f"{CRATE}/src/outer.rs", "pub mod demo;\n")
+    linked, dormant = f"{CRATE}/src/outer/demo.rs", f"{CRATE}/src/demo.rs"
+    put(root, linked, DOC)
+    put(root, dormant, DOC)
+    helpers.save(root)
+    assert run(root, base) == {(dormant, line, "dead-code") for line in (3, 4, 8, 9)}
+
+
+@pytest.mark.parametrize("key", ["build_dependencies", "dev_dependencies"])
+@pytest.mark.parametrize("inherited", [True, False])
+def test_underscore_dependencies_follow_effective_edition(crate, key, inherited):
+    root, base = crate
+    put(root, MODULE, DOC)
+    put(root, "product/crates/extra/src/lib.rs", "")
+    put(root, "product/crates/extra/Cargo.toml", '[package]\nname="extra"\nversion="0.1.0"\n')
+    declaration = 'edition.workspace=true' if inherited else 'edition = "2024"'
+    manifest = PACKAGE.replace('edition = "2021"', declaration)
+    if inherited:
+        put(root, "product/Cargo.toml", WORKSPACE + '[workspace.package]\nedition="2024"\n')
+    put(root, MANIFEST, manifest + f'[{key}]\nextra = {{ path = "../extra" }}\n')
+    helpers.save(root)
+    status, report = helpers.run(root, base)
+    assert status == 2 and report["error"] == "hygiene unavailable"
+    invalid = cargo(root)
+    assert invalid.returncode and key.encode() in invalid.stderr
+
+
+@pytest.mark.parametrize("build, path", [("", "build.rs"), ("true", "build.rs"),
+                                         ('"scripts/custom.rs"', "scripts/custom.rs"), ("false", "build.rs")])
+def test_build_script_choice_is_independent_of_dependencies(crate, build, path):
+    root, _ = crate
+    put(root, MODULE, DOC)
+    put(root, "product/crates/extra/src/lib.rs", "")
+    put(root, "product/crates/extra/Cargo.toml", '[package]\nname="extra"\nversion="0.1.0"\n')
+    dependencies = """[build-dependencies]
+extra = {path="../extra"}
+[target.'cfg(unix)'.dependencies]
+extra = {path="../extra"}
+"""
+    put(root, MANIFEST, PACKAGE + dependencies)
+    base = helpers.save(root)
+    if build:
+        put(root, MANIFEST, PACKAGE.replace("[lib]", f"build = {build}\n[lib]") + dependencies)
+    put(root, f"{CRATE}/{path}", 'fn main() { panic!("synthetic script selected"); }')
+    helpers.save(root)
+    assert bool(run(root, base)) == (build != "false")
+    trial = cargo(root)
+    if build == "false":
+        assert trial.returncode == 0 and b"2 passed; 0 failed; 0 ignored" in trial.stdout
+    else:
+        assert trial.returncode != 0 and b"synthetic script selected" in trial.stderr
+
+
+def test_git_beside_rust_tools_does_not_invoke_them(tmp_path, monkeypatch):
+    root, _ = test_policy.repo.__wrapped__(tmp_path)
+    put(root, "product/Cargo.toml", WORKSPACE)
+    put(root, test_policy.KERNEL + "/Cargo.toml", PACKAGE.replace("2021", "2024"))
+    base = test_policy.commit(root)
+    put(root, test_policy.SOURCE, "/// ```\n/// assert_eq!(1 + 1, 2);\n/// ```\npub fn f() {}\n")
+    head = test_policy.commit(root)
+    tools = root / "tools-on-path"
+    tools.mkdir()
+    (tools / "git").symlink_to(shutil.which("git"))
+    for name in ("rustdoc", "rustc", "cargo", "rustup"):
+        tool = tools / name
+        tool.write_text('#!/bin/sh\nprintf invoked > "$SENTINEL"\nexit 99\n')
+        tool.chmod(0o755)
+    marker = root / "tool-invoked"
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("SENTINEL", str(marker))
+    changes = hygiene.changeset.between(root, base, head)
+    assert hygiene.Finding(test_policy.SOURCE, 2, "dead-code") in hygiene.inspect_changes(changes).findings
+    assert not hygiene._committed_report(root, base, head, changes).findings
+    assert policy.evaluate(root, base, head, changes)["review_required"]
+    assert not marker.exists()
+
+
+def test_malformed_input_is_unavailable_and_redacted(crate):
+    root, base = crate
+    put(root, MODULE, 'pub fn f() { /* sensitive-sample')
+    helpers.save(root)
+    status, report = helpers.run(root, base)
+    assert status == 2 and report["error"] == "hygiene unavailable" and report["path"] == MODULE
