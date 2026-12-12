@@ -491,6 +491,15 @@ impl<'tcx> Calls<'_, 'tcx> {
         false
     }
 
+    // Why: A derived method can dispatch on a concrete field despite a generic hasher.
+    fn derived_field(&self, def: DefId, args: ty::GenericArgsRef<'tcx>) -> bool {
+        self.tcx
+            .impl_of_assoc(self.instance.def_id())
+            .is_some_and(|i| self.tcx.is_builtin_derived(i))
+            && self.tcx.trait_of_assoc(def).is_some()
+            && !args.type_at(0).has_non_region_param()
+    }
+
     fn check_arguments(
         &mut self,
         def: DefId,
@@ -506,7 +515,16 @@ impl<'tcx> Calls<'_, 'tcx> {
         }
         let types = self.tcx.typeck(self.owner());
         for input in inputs {
-            let Some(ty) = self.argument_type(types.expr_ty(input)) else {
+            let raw = types.expr_ty(input);
+            // Why: For a dependent input, dispatch requires a concrete witness at this same call site.
+            if self.instance.args.has_non_region_param()
+                && args.has_non_region_param()
+                && raw.has_non_region_param()
+                && !self.derived_field(def, args)
+            {
+                continue;
+            }
+            let Some(ty) = self.argument_type(raw) else {
                 self.unknown(input.span);
                 continue;
             };
@@ -731,15 +749,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             };
             (ty::TypingEnv::fully_monomorphized(), args)
         };
-        // A derived method can dispatch on a concrete field even when
-        // the method still has a generic argument (e.g. the hasher).
-        let derived = symbolic
-            && tcx
-                .impl_of_assoc(self.instance.def_id())
-                .is_some_and(|i| tcx.is_builtin_derived(i))
-            && tcx.trait_of_assoc(def).is_some()
-            && !args.type_at(0).has_non_region_param();
-        if args.has_non_region_param() && !derived {
+        if args.has_non_region_param() && !(symbolic && self.derived_field(def, args)) {
             // An uninstantiated site still needs a concrete witness, e.g.
             // in the test build or an integration target.
             if self.enforced() || self.joint_def(def) {

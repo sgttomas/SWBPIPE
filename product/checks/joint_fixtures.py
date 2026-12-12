@@ -517,6 +517,60 @@ pub fn item()->G<'static> { G{f:&record::apply} }
                 test.write_text(prefix+"let g=G{f:&sample_model::apply};hop("+bad+");}")
                 self.check("cannot resolve")
 
+    def test_projection_witness_in_another_target(self):
+        self.supplier_callbacks()
+        with (self.root / "units/src/lib.rs").open("a") as stream:
+            stream.write("""
+pub trait Measure { fn size(&self)->usize; }
+impl Measure for u8 { fn size(&self)->usize { *self as usize } }
+impl Measure for G<'_> { fn size(&self)->usize { (self.f)(1) } }
+""")
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n'
+                       'sample-model={path="../model"}\nsample-units={path="../units"}\n')
+        self.lock()
+        consumer = client / "src/lib.rs"
+        for bound, call in (("", "take(&x)"), ("where I::Item:Measure", "x.size()")):
+            with self.subTest(call=call):
+                generic = ("use sample_units::*;pub fn hop<I:Iterator>(mut it:I) "+bound+
+                           "{if let Some(x)=it.next(){"+call+";}}")
+                witness = "hop(vec![1u8].into_iter());"
+                self.kernel.write_text(generic+"#[test] fn witness(){"+witness+"}")
+                consumer.write_text("")
+                self.check()
+                self.kernel.write_text(generic)
+                self.check("unresolved generic calls")
+                consumer.write_text("use joint_alias::kernel::hop;pub fn run(){"+witness+"}")
+                self.check()
+                consumer.write_text("use joint_alias::kernel::hop;pub fn run(){"+witness+
+                                    "hop(vec![sample_units::G{f:&sample_model::apply}].into_iter());}")
+                self.check("cannot resolve")
+
+    def test_associated_field_witness_in_another_target(self):
+        self.supplier_callbacks()
+        generic = """
+use sample_units::*;
+pub struct Container<I:Iterator>{pub item:Option<I::Item>}
+pub fn hop<I:Iterator>(x:&Container<I>) {take(x)}
+"""
+        good = "hop(&Container::<std::vec::IntoIter<u8>>{item:None});"
+        self.kernel.write_text(generic+"#[test] fn witness(){"+good+"}")
+        self.check()
+        self.kernel.write_text(generic)
+        self.check("unresolved generic calls")
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n'
+                       'sample-units={path="../units"}\n')
+        self.lock()
+        code = client / "src/lib.rs"
+        prefix = "use joint_alias::kernel::*;pub fn run(){"
+        code.write_text(prefix+good+"}")
+        self.check()
+        code.write_text(prefix+good+"hop(&Container::<std::vec::IntoIter<sample_units::G>>{item:None});}")
+        self.check("cannot resolve")
+
     def test_indirect_call_origin(self):
         self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
         body = "pub fn run()->Option<usize>{Some(1usize).map(crate::loads::answer)}"
