@@ -4,6 +4,12 @@ code_paths:
   - product/checks/**
   - README.md
 needs:
+  - from: DEL-01-10
+    condition: >-
+      Check ownership of the tracked tree after retirement against §13
+      and the outside inventory (DEL-01-10/AC-002). Reconcile entries
+      affected by removal while preserving coverage of every remaining
+      path. Check selection and dependencies separately under AC-005.
   - from: DEL-01-01
     condition: >-
       `harness`, building every unit on the product route and running the

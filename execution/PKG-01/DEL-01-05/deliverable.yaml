@@ -5,7 +5,16 @@ code_paths:
   - tools/validation/validate_run_record_leaks.py
   - tools/ci/repository_checks.py
   - .github/workflows/governance-harness.yml
+  - .github/actions/check-safety/action.yml
 needs:
+  - from: DEL-01-07
+    condition: >-
+      Extend the shared safety action and scanner on both routes, preserving
+      required step warrants, forbidden-file and binary checks, and redacted
+      diagnostics (DEL-01-07/AC-001 to DEL-01-07/AC-003). Its candidate blob
+      checks cannot replace the credential scan of every new commit and
+      message before push and on the host (this piece's AC-011), or owner
+      sign-off.
   - from: DEL-01-01
     condition: >-
       `harness`, under its present name, pointed at the new structure, its
