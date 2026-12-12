@@ -2,17 +2,18 @@ id: DEL-11-01
 name: The assistant's tools
 code_paths:
   - product/crates/assistant-tools/**
+  - product/checks/real-window/steps/DEL-11-01/**
 needs:
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list, each capability declared once with the
-      layers that may serve it (window command, assistant tool), and file
-      acts declared for the person only: the entries the assistant layer
+      layers that may serve it (window command, assistant tool), and person-only
+      acts including file and provider settings commands excluded from tools: the entries the assistant layer
       dispatches are, entry for entry, the list's entries for that layer; a
       synthetic capability, or a synthetic file act, added through IF-29 in a
       file of its own is served from that one declaration, the file act as a
       window command and not in the assistant layer; and every operation of
-      the one list of operations, solving and reading results are on the list
+      the one list of operations, model reads, solving and reading results are on the list
       (DEL-10-01: AC-008, AC-009, AC-010). The tools are served from the list
       and nothing else, a synthetic capability and the synthetic file acts of
       the six kinds are added through it in the checks, and the window-command
@@ -21,11 +22,10 @@ needs:
   - from: DEL-10-01
     condition: >-
       The application core holding the open model and its change history in a
-      native session with no window process, with a revision number that every
-      change replaces: a call in the assistant layer naming a revision earlier
+      native session with no window process, with a model revision that every
+      model change replaces and separate open pack revisions: a call in the assistant layer naming a revision earlier
       than the current one, or none, is refused with the model, its revision
-      and its history unchanged (the history once DEL-05-03 has landed, which
-      DEL-10-01's CLM-003 places after it); and a test client in the window's
+      and its history unchanged. A test client in the window's
       place calls the window layer and receives the view of the model after
       each change (DEL-10-01: AC-001, AC-002, AC-004). The tools pass on the
       revision their caller names and rely on this refusal; the person's
@@ -46,9 +46,9 @@ needs:
     condition: >-
       IF-08, the one list of operations: a change by the assistant applies
       directly, whole or not at all, with nothing asking for an acceptance;
-      each change records its author and request, a caller's claim of another
-      origin is not recorded, and each operation applies for the assistant as
-      for the person, the model then holding what was asked (DEL-05-02:
+      each change records its author, request, actual origin and pending mark
+      separately regardless of caller claims. Each operation applies for
+      both actors, the model then holding what was asked (DEL-05-02:
       AC-004, AC-005, AC-008). A change made through a tool is in the model
       when its call returns, recorded as the assistant's for its request
       whatever the call's arguments say of its author (this piece's REQ-003,
@@ -73,10 +73,8 @@ needs:
       gives for that act (DEL-05-03: REQ-008, AC-008). A change made through
       a tool is undone by the undo the list offers, called through the tool
       path (this piece's REQ-003, AC-005, VER-005); the decomposition places
-      this piece after DEL-05-03 in phase 2 (section 21, DL-49, quoted in this
-      scope's CLM-002). DEL-05-03 rests on this piece, not stopping its start,
-      to run its VER-008 through the tool path, so the query reports the two
-      as a cycle.
+      this piece after DEL-05-03 in phase 2 (section 21, DL-49).
+      Repeat DEL-05-03/VER-008 through IF-25 when the endpoint lands.
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine, another project: a revision of it, as a
@@ -97,24 +95,16 @@ needs:
       tool endpoint (IF-25) directly, the pull request records the attempt
       and what prevented it, and the Engine's path is first shown at
       DEL-11-03 (this piece's REQ-007, AC-009, VER-009).
-  - from: unknown
+  - from: DEL-08-01
     gating: false
+    when: On addition of the open pack
     condition: >-
-      Putting on the capability list (IF-29) writing or changing a rule pack,
-      which PRD/REQ-070 asks the assistant to have ("read, write and evaluate
-      rule packs") and which section 15 gives no piece of work to add:
-      DEL-08-02, whose work rule packs as files are, has no landing in MOD-19,
-      and section 15 gives DEL-08-01, the rule language and its evaluation, an
-      addition through IF-29 without saying that it includes writing or
-      changing a pack. The accepted decomposition gives this act to no piece
-      of work (this scope's TBD-001; DEL-10-01's TBD-001 states the same of
-      the rule pack's acts). It does not stop this piece starting. It stops
-      the part of REQ-002 and AC-002 that concerns writing or changing a rule
-      pack, which is not passed for it meanwhile; once it is on the list,
-      AC-001 serves it with no change to MOD-21.
+      Reading, editing and evaluating the working pack through IF-29 with
+      independent revisions and IF-09 history, for AC-002 to AC-005. Saving the
+      pack file stays with the person.
   - from: DEL-01-04
     gating: false
-    when: Examining this piece's own AC-003 to AC-009 and AC-012
+    when: Examining this piece's own AC-003 to AC-009, AC-012 and AC-014 to AC-015
     condition: >-
       The one scripted client of the real-window test runner, which, with no
       harness present and no provider key given, makes a tool call that
@@ -122,9 +112,10 @@ needs:
       arguments the client sent and the client reporting the result it
       returned, and which runs in the change check (DEL-01-04: REQ-003,
       AC-003, AC-004; its OUT-002, "which DEL-11-01 points at the real tool
-      endpoint"). This piece points that client at the real tool endpoint,
-      through the Engine's tool path or, under the fallback, at IF-25, and
-      writes no second client (this piece's REQ-007, AC-009, VER-009); the
+      endpoint"). Its runner drives named IN-item steps with observed and
+      falsified outcomes for AC-015. Point that client at the real endpoint,
+      through the Engine's tool path or, under the fallback, at IF-25.
+      Use no second client (this piece's REQ-007, AC-009, VER-009); the
       checks of this scope call every tool through the tool path with it:
       VER-003's session, in which every tool offered is called, the changes,
       undo, file acts and sentinel reads of VER-004 to VER-007, the names and
@@ -134,8 +125,7 @@ needs:
       rests on this piece, not stopping its start, for the Engine revision
       it pins and the outcome of this piece's first check on the Engine's
       tool path (UB-03), and for the tool endpoint (IF-25) if that path
-      cannot be used, so the query reports the two as a cycle; DEL-01-04 is
-      needed here only to examine those criteria.
+      cannot be used. The checks use the client already proven with a stub.
   - from: DEL-06-04
     gating: false
     when: Examining AC-006, once DEL-06-04 has landed
@@ -150,23 +140,69 @@ needs:
       person's window command for it, as control, writing the file it names,
       and its writes set apart from those of the tools over VER-003's
       session, in which a project or model file of the person is open (this
-      piece's REQ-005, AC-006, VER-006). DEL-06-04 rests on DEL-01-04's
-      runner, which rests on this piece, not stopping its start, for the
-      Engine revision and, under the fallback, the tool endpoint, so the
-      query reports this need in a cycle through those two pieces; DEL-06-04
-      is needed here only to examine AC-006 for the save.
-  - from: unknown
-    gating: false
+      piece's REQ-005, AC-006, VER-006).
+  - from: DEL-10-01
     condition: >-
-      Putting reading the model on the capability list (IF-29), so that the
-      assistant can "read the model" (PRD/REQ-070) through its tools. The
-      capabilities DEL-10-01's description lists do not include it, section
-      15 gives no piece of work that addition through IF-29, and the view of
-      the model IF-22 gives is the window's. The accepted decomposition
-      gives this act to no piece of work (this scope's TBD-003; DEL-10-01's
-      TBD-003 states the same act). It does not stop this piece starting.
-      It stops the "read the model" activity in REQ-002 and AC-002, and in
-      AC-008 and VER-008 the values of the model read through the tools,
-      which are not passed meanwhile; reading results does not wait. Once
-      reading the model is on the list, AC-001 serves it with no change to
-      MOD-21.
+      IF-29 host binding and native startup via MOD-19 with IF-22 changes,
+      session and request identity and separate revisions (DEL-10-01 AC-022).
+      AC-015 uses
+      both layers on this same session without the provisional test dispatch.
+  - from: DEL-05-01
+    condition: >-
+      IF-02 tool schema generator and P-24 vectors including exact integers,
+      canonical bytes and earlier common-domain hashes. Kept attributes retain
+      their source. AC-001 and AC-014 compare through the tool boundary.
+  - from: DEL-10-06
+    gating: false
+    when: When the shell lands
+    condition: >-
+      The shell runs the first product-window step via DEL-01-04. Exercise the
+      scripted host in that window for AC-015.
+  - from: DEL-07-01
+    gating: false
+    when: With the result reader and CSV commands
+    condition: >-
+      IF-04 states, identities and values and IF-29 filtered table preparation
+      with person-only CSV writing, for AC-006 and AC-008.
+  - from: DEL-03-10
+    gating: false
+    when: On addition of hanger sizing
+    condition: >-
+      Hanger sizing, placing a selection, reading the schedule and preparing
+      its CSV through the actual extensions for VER-006.
+  - from: DEL-05-04
+    gating: false
+    when: When bulk operations land
+    condition: >-
+      Selection by kept attributes and split, copy and repeat operations for
+      both actors through IF-29, for AC-014.
+  - from: DEL-09-04
+    gating: false
+    when: When PCF import lands
+    condition: >-
+      Invented PCF import with kept attributes and source associations for
+      AC-014. The person imports it.
+  - from: DEL-06-03
+    gating: false
+    when: On library application
+    condition: >-
+      Library application keeps the file and version beside the assistant mark
+      for AC-004.
+  - from: DEL-04-03
+    gating: false
+    when: On proposal support
+    condition: >-
+      Applied proposals retain their origin for AC-004.
+  - from: DEL-03-02
+    gating: false
+    when: At step (b), without delaying tool ingress tests
+    condition: >-
+      The receipt path's old magnitude refusal is removed in step (b). Repeat
+      the tool ingress, solve binding and result reading for the newly admitted
+      controls in VER-014.
+  - from: DEL-02-01
+    gating: false
+    when: If numerical meaning is affected
+    condition: >-
+      Comparison paths and the list of inherited misses only the owner can
+      allow, for CLM-004. Absence from the list excuses no inherited miss.

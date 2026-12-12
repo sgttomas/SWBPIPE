@@ -3,6 +3,8 @@ name: No second copy of the core in the window
 code_paths:
   - product/app/**
   - product/crates/operations/**
+  # DEL-03-01 adds the separate D-5 root here when it records the move.
+  - product/reference/browser/**
   - product/checks/real-window/steps/DEL-10-09/**
 needs:
   - from: DEL-10-01
@@ -12,7 +14,7 @@ needs:
       sends is checked before it is acted on, and the one capability list
       IF-29 from which the window's commands are served, with MOD-19's build
       unit at `product/app/` (DEL-10-01: AC-001, AC-003, AC-008, AC-019). This
-      piece is next in MOD-19's order (DEL-10-01 > DEL-10-09 > DEL-10-08 >
+      piece is next in MOD-19's core order (DEL-10-01 > DEL-10-09 > DEL-10-08 >
       DEL-12-01) and changes MOD-19 to answer the window's six uses natively
       (this piece's OUT-001, CLM-001).
   - from: DEL-10-01
@@ -46,13 +48,11 @@ needs:
       product (this piece's REQ-006, AC-003, AC-006, VER-004, VER-007).
   - from: DEL-05-01
     condition: >-
-      Canonical JSON and hashing (account row P-24, adapted by DEL-05-01,
-      its second hashing form for state records leaving with the store), in
-      the new structure with its history reaching its location at
-      `a47e75ffc9` (DEL-05-01: CLM-002, AC-011).
-      The model hash the window asks for is computed natively by that moved
-      code and by nothing else in the product (this piece's REQ-006, AC-003,
-      AC-006, VER-007).
+      P-24 as adapted by DEL-05-01 after the move supplies the single
+      scientific binary64 canonical form across model, storage and hashing.
+      Use it in AC-003 and AC-006. Compare both browser profiles on the
+      shared domain, checking declared integers before rounding. Retain
+      old magnitude refusals only as evidence (VER-004).
   - from: DEL-05-01
     condition: >-
       The records' validator, the earlier operation engine's document
@@ -78,31 +78,27 @@ needs:
       moved code (this piece's REQ-006, AC-004, AC-006, VER-005, VER-007).
   - from: DEL-10-06
     gating: false
+    when: For AC-010 after the first product-window step and before entry controls.
     condition: >-
-      The window shell (MOD-25), written again, arranging the window and
-      making the solve reachable through the shell's command (DEL-10-06:
-      AC-001, AC-005). The real-window step of AC-010 starts the window and
-      reads the cantilever's results in it (this piece's REQ-010, AC-010,
-      VER-012). It does not stop this piece starting; it stops AC-010.
+      The shell and IF-28 (DEL-10-06 AC-002 and AC-012) let the runner
+      launch the real window and read the table of supplied results. No
+      layout or case entry or solve command is needed for this step.
   - from: DEL-07-01
     gating: false
+    when: For AC-010 after the table lands and before entry controls.
     condition: >-
-      The carried results table in the real window, each number shown with
-      its column's label and unit, and the native results reader serving
-      pages that name the solve they come from, each kind declared with its
-      unit (DEL-07-01: AC-005, AC-007, AC-013). The step of AC-010 compares the
-      cantilever's tip deflection and anchor's force and moment, as the
-      window shows them, with the value the native results reader gives and
-      the label and unit the native side declares (this piece's REQ-010,
-      AC-010, VER-012). It does not stop this piece starting; it stops
-      AC-010.
+      The carried table reads the supplied cantilever results from the
+      native reader in the shell. Compare tip deflection and signed
+      anchor force and moment with the same state, solve, case, item,
+      axes, units, labels and declared rounding in VER-012.
   - from: DEL-01-04
     gating: false
+    when: At AC-010 before entry controls.
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
       window step by step, comparing what is shown, with its label, against
       what the step expects, and runs this piece's step file from
-      `product/checks/real-window/steps/DEL-10-09/`, naming the requirements
+      `product/checks/real-window/steps/DEL-10-09/`, naming requirements and IN items
       it shows, without this piece writing any other file of the runner, in
       the product's window through the hook the native side carries
       (DEL-10-01) (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002). This piece's
@@ -111,6 +107,7 @@ needs:
       stop this piece starting; it stops AC-010.
   - from: DEL-10-01
     gating: false
+    when: At AC-010 before entry controls.
     condition: >-
       The hook through which the real-window test runner drives the product's
       window, carried into the product by the native side: `native_smoke.rs`
@@ -145,42 +142,33 @@ needs:
       `fixtures/operating_conditions/preview_parity.json`,
       `fixtures/model_operations/condition_set_contract_corpus.json`), and
       can be made again there by the recorded means (this piece's REQ-002,
-      AC-002, VER-003 to VER-005).
-  - from: unknown
-    gating: false
+      AC-002, VER-003 to VER-006).
+  - from: DEL-07-01
+    when: For the native result replacement and its comparisons.
     condition: >-
-      Saying which result-reader answers the native side gives, and so what
-      "the same answer" is for them. Section 11, section 16 and
-      `Deliverables.csv` require each answer the browser copy gave, the
-      result readers' among them, while rows P-35a and P-37d and departure
-      D-7 say the modules computing them go; the accepted decomposition
-      contradicts itself (this scope's TBD-001). It does not stop this piece
-      starting. It stops REQ-005, AC-005 and VER-006, which cannot be
-      examined and are not passed meanwhile.
-  - from: unknown
-    gating: false
+      IF-04 reads values, states and metadata by solved state and case
+      without calling the retained verifiers. Use its native pages and
+      arrays for AC-005 and both numerical comparisons in VER-006.
+      The real-window step is separate.
+  - from: DEL-03-01
     condition: >-
-      Giving a landing to the removal of the self-weight plan's browser build
-      from the new structure. Row X-06 gives it to this piece, while DEL-03-01
-      moves the plan, its browser build with it, into the loads (MOD-05) as a
-      build unit of its own in phase 2 (section 13, D-5; DEL-03-01: AC-002),
-      and section 15 gives
-      this piece no landing in MOD-05, whose order (DEL-03-01 > DEL-03-12 >
-      DEL-03-07) does not name it; the accepted decomposition contradicts
-      itself (this scope's TBD-002). It does not stop this piece starting. It
-      stops REQ-008, AC-009 and VER-011; AC-008 holds for every other build
-      unit meanwhile.
-  - from: unknown
-    gating: false
+      D-5 supplies a self-weight plan in its own build unit, its root
+      recorded at the move and added to this piece's code_paths then.
+      Remove its browser build while preserving native execution and the
+      detached D-9 test (X-06, AC-009).
+  - from: DEL-10-01
     condition: >-
-      A way to take the thin path's cantilever into the window for this
-      piece's real-window step: opening it from a model file (DEL-06-04), or
-      entering it in the layout table with its load case and point load
-      (DEL-10-02 and DEL-10-10). This scope's list of what the sources do not
-      settle states that they order this piece only after DEL-05-02 and before
-      the thin path is run in the window, and do not say which way the
-      cantilever is taken in; AC-010's row of the matrix says the step cannot
-      be run until the window can take the cantilever in by one of those ways.
-      It does not stop this piece starting. It stops AC-010 and VER-012, which
-      cannot be run, and are not passed, until one of those ways has landed
-      with the shell (DEL-10-06) and the results table (DEL-07-01).
+      The retained native command for the self-weight plan uses IF-29 and
+      the open model (DEL-10-01 AC-010). Check the same answer after
+      removing the browser build (VER-011).
+  - from: DEL-02-01
+    condition: >-
+      Translated requests, recorded results and the comparison for both
+      PRD/CON-01 and PRD/CON-02 support VER-006 through the replacement
+      reader. Its owner-controlled list permits only explicitly listed,
+      non-growing inherited misses of expected values.
+  - from: DEL-02-02
+    condition: >-
+      The carried references and benchmark inputs with independent expected
+      values and applicable criteria establish coverage for VER-006.
+      Compare every affected case through the native reader.

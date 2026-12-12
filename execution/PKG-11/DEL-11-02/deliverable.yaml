@@ -2,6 +2,8 @@ id: DEL-11-02
 name: Key, provider connection and harness limits
 code_paths:
   - product/crates/assistant-host/**
+  - product/app/**
+  - product/checks/real-window/steps/DEL-11-02/**
 needs:
   - from: DEL-11-01
     condition: >-
@@ -31,6 +33,7 @@ needs:
       assistant host, hands a harness is captured (account row P-60; this
       piece's REQ-007, AC-002, AC-007, VER-002, VER-007).
   - from: external:chirality-engine
+    when: Exercising held per-harness limits under OI-07
     gating: false
     condition: >-
       The external hold on the Chirality Engine (decomposition section 19,
@@ -53,7 +56,7 @@ needs:
       for each pair of a harness and a provider on its list, whether that
       pair can be used through the relay, with the documentation that shows
       it, a pair that cannot being held marked as one SWBPIPE cannot use and
-      not selectable, with the reason in words (Agent 0's settlement, this
+      not selectable, with the reason in words (this
       scope's CLM-009); the independent reviewer reads each harness's
       provider list and each pair's statement against the documentation,
       and the protocols the relay must route are those of the usable pairs
@@ -68,6 +71,8 @@ needs:
       tool of each kind the protocol runs at the provider (this piece's
       AC-003, AC-006, VER-003, VER-006).
   - from: external:harnesses
+    gating: false
+    when: Checking each real offer once available
     condition: >-
       Codex, Claude Code and Antigravity, the three harnesses the Chirality
       Engine offers (PRD/REQ-078), each made by another party: a request
@@ -78,15 +83,46 @@ needs:
       (UB-04) and Claude Code's launch through a relay for its own protocol
       (UB-05) are untried (section 18).
   - from: DEL-06-01
+    gating: false
+    when: Checking the project writer once available
     condition: >-
       The project file and its saving: a project saved where chosen and
       reopened (DEL-06-01: AC-001). AC-001's run saves a project with the
       provider in use, and the project file is among what is searched for the
       key (this piece's REQ-001, AC-001, VER-001).
   - from: DEL-06-02
+    gating: false
+    when: Checking recovery storage once available
     condition: >-
       Crash recovery: unsaved work held for recovery by the native side, in
       SWBPIPE's own folder and not in the project file (DEL-06-02: AC-001,
       AC-004). AC-001's run holds unsaved work until what SWBPIPE keeps for
       crash recovery is written, and those files are among what is searched
       for the key (this piece's REQ-001, AC-001, VER-001).
+  - from: DEL-10-01
+    condition: >-
+      IF-29 startup with host bindings and person-only layer declarations,
+      IF-22 shared native session and revisions for AC-016. Bind through
+      MOD-21.
+  - from: DEL-11-01
+    condition: >-
+      IF-25 on the shared session and the compiled startup path into MOD-19
+      (AC-015), for AC-016's positive control and forbidden tool calls.
+  - from: external:macos-keychain
+    condition: >-
+      An isolated macOS test account with a disposable OS keychain and
+      production backend, using only invented keys, for VER-001's independent
+      custody and restart checks.
+  - from: DEL-11-04
+    gating: false
+    when: On addition of the panel and Stop
+    condition: >-
+      The person configures the provider and key in the real window and stops a
+      request through IF-22. Repeat AC-016 in the panel and AC-015 on Stop.
+      Native setup and revocation tests run independently.
+  - from: DEL-01-04
+    gating: false
+    when: When DEL-11-04 exposes setup
+    condition: >-
+      Real-window runner and IN-item coverage with observable outcomes and
+      false controls, for VER-016.

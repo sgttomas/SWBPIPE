@@ -2,6 +2,7 @@ id: DEL-08-01
 name: Rule language and evaluation
 code_paths:
   - product/crates/rules/**
+  - product/crates/operations/**
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-08-01/**
@@ -24,7 +25,7 @@ needs:
       AC-020). The restored rules half compares the vocabulary the rules
       (MOD-12) define with the one this validator uses for them, and fails
       when either side is changed without the other (REQ-013, AC-014,
-      VER-010).
+      VER-010). Read the actual validator vocabulary through IF-02.
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units, as DEL-03-01 moves and defines it: the
@@ -53,7 +54,8 @@ needs:
       MOD-12 depends on MOD-04 (section 13); evaluation reads the results of
       the cases and combinations a rule applies to through it, and an
       evaluation whose result is absent reports no outcome (REQ-003, REQ-005,
-      AC-003, AC-005, AC-006, VER-002, VER-005).
+      AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
+      signed or unsigned component identity through IF-04.
   - from: DEL-03-09
     condition: >-
       Each case the admission check admits ending in exactly one of three
@@ -83,7 +85,8 @@ needs:
       evaluating rules is added through IF-29 by this piece (DEL-10-01:
       REQ-006). Evaluating rules is added once, so that the person in the
       window and the assistant through its tools reach the same evaluation
-      (REQ-009, AC-010, VER-008).
+      (REQ-009, AC-010, VER-008). Serve draft reads, writes and changes from
+      the same list in both layers (AC-017).
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel is added in files
@@ -98,9 +101,10 @@ needs:
       REQ-001, AC-001); each call by the scripted client through the tool path
       doing what it asks (DEL-11-01: AC-003); and the scripted client pointed
       at the real tool endpoint, through the Chirality Engine's tool path or
-      directly (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
+      directly only under UB-03 (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
       the scripted client evaluates an invented rule pack on a solved model
-      and obtains the expected outcomes (REQ-009, AC-010, VER-008).
+      and obtains the expected outcomes (REQ-009, AC-010, VER-008). Use this path for request grouping, marks
+      and revision checks in VER-016 to VER-018.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -112,6 +116,7 @@ needs:
       piece's step file evaluates an invented pack in the real window and
       reads the stress and ratio table, and the scripted client evaluates the
       same pack through the tool path (REQ-014, AC-010, AC-011, VER-008).
+      Fail on falsified outcomes including the draft and history checks.
   - from: DEL-10-01
     condition: >-
       The hook through which DEL-01-04's runner drives the product's window,
@@ -134,3 +139,45 @@ needs:
       among MOD-12's tests, which uses no part beyond those MOD-12 may depend
       on, its moved path gone and D-9's record for it removed together
       (REQ-013, AC-014, VER-010).
+  - from: DEL-05-02
+    condition: >-
+      IF-08 accepts pack operations as additions, applied whole with origin,
+      author and request for AC-017.
+  - from: DEL-05-03
+    condition: >-
+      IF-09 supports single and request undo and redo across documents with
+      unrelated edits retained. Exercise real packs in AC-018.
+  - from: DEL-10-01
+    condition: >-
+      IF-22 holds independent model and working-pack revisions, rejects stale
+      changes and guards unsaved work with a clean model for AC-017 to
+      AC-019.
+  - from: DEL-08-02
+    gating: false
+    when: When pack files and the moved corpus first land.
+    condition: >-
+      Saved and draft IF-13 sources for AC-003 and AC-019. Run the carried
+      expression corpus on P-33 (VER-009).
+  - from: DEL-06-02
+    gating: false
+    when: Repeat the real pack checks when recovery lands.
+    condition: >-
+      Recovery on acknowledgement including pack-only and mixed IF-09 changes
+      for AC-018 and AC-019.
+  - from: DEL-11-04
+    gating: false
+    when: Repeat the interleaved test with Stop and recovery when available.
+    condition: >-
+      Scripted request and Stop controls for DEL-11-04/AC-014 with our
+      AC-018.
+  - from: DEL-04-01
+    gating: false
+    when: Repeat with actual combinations when available.
+    condition: >-
+      Actual signed and unsigned combinations with source operation and
+      factors for VER-005.
+  - from: DEL-04-02
+    gating: false
+    when: Repeat with actual envelopes when available.
+    condition: >-
+      Mixed-source envelope components and governing identities for VER-005.

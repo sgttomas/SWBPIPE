@@ -40,7 +40,7 @@ needs:
       moved path, where it shows the library vocabulary in MOD-02 and
       MOD-11's are one and fails when either side changes alone; the path
       D-9's library-half record names is gone and that record removed in the
-      same change, D-9's other two records staying (REQ-009, AC-009,
+      same change, other live records preserved and IF-02 supplying vocabulary (REQ-009, AC-009,
       VER-007).
   - from: DEL-05-02
     condition: >-
@@ -60,12 +60,9 @@ needs:
       value applied from a library is recorded with the library file and the
       version of it that was opened, and the assistant's change with its
       author and request (REQ-004, AC-002, AC-005, AC-007, VER-001, VER-004,
-      VER-005). DEL-05-02's scope leaves undecided which origin is recorded
-      for a value the assistant takes from a library, "from a library file
-      and version" or "entered by the assistant", and AC-005 is not passed on
-      that case; so no criterion of DEL-05-02 yet makes true the recording of
-      the library file and version on the assistant's application, which
-      this piece's AC-007 and VER-005 examine.
+      VER-005). Assistant authorship and the pending mark never replace
+      library origin. Personal confirmation clears the mark with the
+      confirmation and original source recorded.
   - from: DEL-05-03
     condition: >-
       IF-09, the change history: every change of an operation kind on the
@@ -138,9 +135,9 @@ needs:
       through the panel, saves the project through the person's save as it
       stands, moves its file, quits and restarts SWBPIPE and opens the moved
       file (AC-014, VER-013); the scripted client makes the assistant's calls
-      of AC-007 (VER-005). No criterion of DEL-01-04 lets a step quit SWBPIPE
-      and start it again within one check, which VER-013 needs; that is
-      missing from DEL-01-04's scope.
+      of AC-007 (VER-005). Continue the same step in a fresh process after
+      quit (DEL-01-04/AC-001). Test
+      immediate application and undo, and fail false outcomes.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the
@@ -200,6 +197,11 @@ needs:
       both pieces exist (DEL-06-01 has landed), AC-014 requires VER-013 to
       run and pass through DEL-06-01's project file so the real handoff to
       the project store is verified (REQ-004, AC-014, VER-013; CLM-004).
-      DEL-06-01's scope holds no criterion that waits on this piece: that the
-      file and version reach the store by the real route is this piece's
-      AC-014 (DEL-06-01's CLM-003 says so).
+      DEL-06-01/AC-024 shows the name and version and asks for missing
+      files. Equal labels with different content must stay distinct.
+  - from: DEL-06-02
+    gating: false
+    when: On first application with recovery available.
+    condition: >-
+      Recover applied values with exact library source, author, request and
+      pending marks under IF-09 (VER-013).

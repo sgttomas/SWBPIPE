@@ -1,6 +1,7 @@
 id: DEL-12-05
 name: Section 7's measurement, final
-code_paths: []
+code_paths:
+  - product/checks/performance/**
 needs:
   - from: DEL-02-05
     condition: >-
@@ -8,8 +9,8 @@ needs:
       model, with exactly 1,000 nodes, at least one bend, gap, friction
       support and rest that lifts off, one sustained and two operating cases
       and three combinations each the algebraic sum of a distinct pair of
-      them with factors one and minus one, each case solved with gaps
-      closing, rests lifting off and friction supports sliding, and the
+      them with factors one and minus one, all cases solved with at least one gap closing,
+      one rest lifting off and one friction support sliding across the cases, and the
       committed file byte for byte what its generator writes (DEL-02-05:
       AC-001, AC-003, AC-004, AC-006, AC-007), the rack being produced by its
       generator and checked against it, so that a later change to the form
@@ -21,31 +22,36 @@ needs:
       supports that slide (this piece's CLM-003, REQ-001, AC-001, VER-001).
   - from: DEL-06-04
     condition: >-
-      Opening a model file in the real application window, the opened model
-      equal to the one saved (DEL-06-04: AC-001, AC-003). The committed rack
-      is opened from its file in the real window (this piece's REQ-001,
-      AC-001).
+      The ordinary model-file path (IF-15) opens the generated rack with
+      unchanged inputs and no cached results when DEL-02-05 supplies it
+      (DEL-06-04 AC-011). This establishes the inputs carried into the project-file path.
+  - from: DEL-03-03
+    condition: >-
+      Each rack case has its own operating condition through the generator
+      (DEL-03-03 AC-017). Verify the conditions in the opened candidate
+      before the three fresh solves and three differences (AC-001).
+  - from: DEL-06-01
+    condition: >-
+      The project path opens that exact generated rack without changing
+      its inputs and without cached solves (DEL-06-01 AC-017). Measure through
+      this path, rejecting a seeded solve or altered model (AC-001, VER-002).
   - from: DEL-04-01
     condition: >-
-      The combination arithmetic DEL-04-01 defines (IF-07): each algebraic
-      sum giving every signed component as the factored sum of its cases'
-      values, its resultants formed from the combined components (DEL-04-01:
-      AC-002). The rack's three differences, each the algebraic sum of a pair
-      of its cases with the factors one and minus one, are formed by it in
-      the measured solve, and section 16 says they "first become possible in
-      phase 4 (DEL-04-01, DEL-07-02), and are measured in full at DEL-12-05"
-      (this piece's CLM-003, CLM-004, REQ-001, AC-001, AC-002). Forming them
-      after the solve, on the path to the person, is this scope's TBD-006,
-      declared below.
+      After solving, MOD-19 dispatches the requested differences through
+      IF-07. Form the three distinct pairs with factors one and minus one,
+      signed components first and resultants from them, and serve each
+      result or reason for refusal (§§14–16). All three must form for
+      AC-001 and their results and tables count for AC-002 to AC-006.
   - from: DEL-07-01
     condition: >-
       Each kind of result declared once through IF-05, every number the
       reader serves belonging to a declared kind, and the carried results
       table in the real window showing each number with its label and unit
-      (section 14, IF-04, IF-05; DEL-07-01: AC-007, AC-009, AC-013). The
-      results asked for in the timed run are every result the build gives
-      for each of the three cases and three differences, of every kind it
-      declares, and the clock stops when each can be read in the tables
+      (section 14, IF-04, IF-05; DEL-07-01: AC-005, AC-006, AC-007, AC-013). The
+      timed request includes every applicable kind for each case and
+      difference. Compare actual rows and arrays against that population
+      by solved state, solve, case or combination, place and units. The clock
+      stops only once every requested result is available in tables and 3D
       (this piece's AC-002, VER-001).
   - from: DEL-07-02
     condition: >-
@@ -55,8 +61,9 @@ needs:
       every page (DEL-07-02: AC-001, AC-003). At least 100 sorts, filters and
       searches of the largest table are timed afterwards with the results
       open, and the record lists every table of results with its rows and
-      columns (this piece's CLM-003, REQ-001, AC-006, VER-003); the tables of
-      the three differences among them wait on this scope's TBD-006.
+      columns (this piece's CLM-003, REQ-001, AC-006, VER-003),
+      including the three differences. Include any distinct largest table
+      by value count as well as row count.
   - from: DEL-10-03
     condition: >-
       The 3D view showing a solved model's results: the displaced shape, the
@@ -76,18 +83,18 @@ needs:
       the window for the colour (this piece's AC-005, VER-002, VER-003).
   - from: DEL-10-04
     condition: >-
-      One selection shown in every view: a node, member or support selected
-      in one view is selected in every other, and choosing a number in a
-      table of results gives the 3D view that item as its selection
-      (DEL-10-04: AC-001, AC-006). At least 100 selections in each phase are
-      timed until each is shown in both the tables and the 3D view (this
-      piece's CLM-003, AC-004, VER-002, VER-003). The 3D view's showing the
-      selection it is given waits on DEL-10-04's TBD-002 (and DEL-10-03's
-      TBD-001), and is not passed there meanwhile.
+      The shared selection reaches every view and choosing a result in any
+      table locates its item in the solved state (§16). Time each selection
+      through both displays and check navigation in AC-004 and AC-011.
+  - from: DEL-10-03
+    condition: >-
+      MOD-23 binds and shows the supplied selection and returns selections
+      to the shell (§15). AC-004 needs the composited view to show the
+      same selected item as the tables in both phases (VER-002, VER-003).
   - from: DEL-10-01
     condition: >-
-      IF-23, the solve process: started by the application and not its own
-      process, within a memory grant, reporting its peak physical footprint,
+      IF-23, the solve process: started by the application in a separate process
+      bound to one revision within a host resource grant, reporting its peak physical footprint,
       its memory counted toward PRD/REQ-033's memory limit (section 14;
       section 17; DEL-10-01: AC-011). The solve process is among the
       processes counted during the solve (this piece's CLM-003, CLM-005,
@@ -105,27 +112,18 @@ needs:
       (CLM-003). The memory's verdict rests on the run on the workload
       `docs/PRD.md` §7 states, with no harness required; a further run with a
       harness running may be made and, where made, is reported apart with
-      its own values, and the verdict does not rest on it (Agent 0's
-      settlement, recorded in this scope's "Settled by Agent 0"; AC-003,
-      VER-003).
+      its own values, and the verdict does not rest on it (AC-003, VER-003).
   - from: DEL-01-04
     condition: >-
-      The real-window test runner (DEL-01-04), which drives a real
-      application window step by step, comparing what is shown, with its
-      label, with what the step expects, carrying row P-56's real-window
-      driver into `product/checks/real-window/` with its history, and runs
-      each piece's step files from `steps/DEL-nn-nn/`, each naming the
-      requirements it shows, in the product's window through the hook the
-      native side carries (DEL-10-01); and its report, which names every
-      requirement of `docs/PRD.md` §4 unless a step exercises it, observes its
-      outcome, has run and passed in a real window and is shown to fail when
-      that outcome is made false, a requirement leaving it only by such a
-      step (DEL-01-04: REQ-001, AC-001, REQ-002, AC-002, AC-005, REQ-006,
-      AC-007). The nine measurements are made in the real application window
-      with the real-window driver (this piece's CLM-003, REQ-001, AC-001), and
-      VER-007 runs every step file through the runner in the product's
-      window at the commit measured and reads its report (REQ-006, AC-010,
-      VER-007).
+      The P-56 driver in `product/checks/real-window/` compares labelled
+      observations to expected outcomes in the real application window.
+      Its runner reads each contributor's steps under `steps/DEL-nn-nn/`
+      and reports unmet requirements by name. It credits only exercised,
+      observed and passing items with failing false-outcome controls,
+      combining steps including native work against ScopeLedger.csv and
+      Deliverables.csv (§15 and DEL-01-04 AC-007). Use the driver for AC-001, run the whole
+      suite and independently check the report for AC-010, and use the
+      scripted client for AC-011.
   - from: DEL-10-01
     condition: >-
       The real-window runner's hook carried into the product: a file in
@@ -145,24 +143,21 @@ needs:
       OS-reported lifetime-maximum physical footprint (with any observation
       gap identified and their sum reported when observation is complete),
       and any tighter upper bound on their footprints taken together that its
-      record
-      establishes, with the evidence the bound rests on, and frame time with
+      record establishes, with the evidence the bound rests on, and frame time with
       the rack coloured by a result distinguishing actual redraws from
-      compositor repeats, taken with that runner in the new structure, its
+      compositor repeats, taken with that runner in `product/checks/performance/`, its
       files' histories reaching `apps/desktop/native-smoke/` at `a47e75ffc9`
       (DEL-10-07: AC-002, AC-003, AC-004, AC-007). This piece takes the nine
       values with that runner and adds to it only those of the nine it does not
-      yet make (this piece's OUT-001, REQ-004, AC-008, VER-005). DEL-10-07's
-      move of the runner, its AC-007, waits on its TBD-001, where the runner
-      goes, which is this scope's TBD-003.
+      yet make (this piece's OUT-001, REQ-004, AC-008, VER-005).
   - from: doc:execution/_Decomposition/Deliverables.csv
     condition: >-
       The phase of each piece of work, from which VER-004 takes the pieces
       of phases 1 to 4. "With every capability in place" means a build at
       which every piece whose phase there is 1 to 4 has landed; VER-004
       confirms each had landed at the commit measured, taking the list from
-      that file and not from the pull request (this piece's ontology,
-      REQ-001, AC-001, VER-004).
+      that file and not from the pull request (AC-001, VER-004). Match
+      the registered assignments to the ledger for AC-010 and VER-007.
   - from: external:least-machine
     condition: >-
       NI-08, the least machine: a MacBook Air with an Apple M3 and 16 GB of
@@ -170,83 +165,90 @@ needs:
       7; PRD/REQ-033). The nine measurements are made on it, and its hardware
       as the operating system reports it is named in the record (this
       piece's REQ-001, AC-001, AC-007, VER-001).
-  - from: unknown
+  - from: doc:docs/PRD.md
+    condition: >-
+      Take all §4 requirements and clauses independently of the runner
+      (AC-010), all seven steps of §3 A for both actors (AC-011) and the
+      nine §7 measurements and limits of PRD/REQ-033 for AC-001 to AC-007.
+  - from: doc:execution/_Decomposition/ScopeLedger.csv
+    condition: >-
+      For each requirement take every IN item, its text and assignment,
+      including shared and native items. Reconcile to the passing steps
+      independently under VER-007. Report missing assignments to Agent 0.
+      Requirements without items or without window demonstrations stay
+      visible and go to the owner.
+  - from: package:PKG-10
+    when: After the capabilities for activity A land
+    condition: >-
+      Under §16 OBJ-001 the package integrates the seven steps with
+      DEL-01-04's runner and common expected outcomes for the person's
+      steps and the scripted client. Run both on the 27-node system and
+      show failure for a missing step or wrong outcome on either path
+      (AC-011 and VER-008).
+  - from: DEL-02-02
+    condition: >-
+      The carried P-66 reference system in product/reference/ provides
+      the 27-node inputs and applicable references for both entry paths
+      (DEL-02-02 REQ-005 and AC-005). Use product-generated weight.
+  - from: DEL-02-01
+    condition: >-
+      Use the one translator's model of the captured P-66 request as
+      the entry target (DEL-02-01 AC-009). Its numerical comparisons and
+      owner-controlled list of inherited misses remain separate from the
+      common activity outcomes (CLM-001 and VER-008).
+  - from: DEL-03-07
+    condition: >-
+      The product generates weight from the entered model and the chosen
+      basis, with sources and contributions visible (§§15–16). Verify
+      generated weight on both paths and reject captured loads (AC-011).
+  - from: DEL-11-01
+    condition: >-
+      The scripted client calls the actual tools on the open model without
+      a harness or provider through the Engine tool path. Use the direct
+      SWBPIPE tool endpoint only if UB-03 applies. Check real assistant
+      attribution and the person-only file boundary (AC-011 and VER-008).
+  - from: DEL-05-05
+    condition: >-
+      The setup audit exposes missing inputs and graded findings through
+      IF-10. Check expected findings on both paths before solving (AC-011).
+  - from: DEL-05-03
+    condition: >-
+      IF-09 preserves attribution and undo for the support change.
+      Observe the changed solve and keep or undo outcome on each path
+      (AC-011 and VER-008).
+  - from: DEL-03-10
+    condition: >-
+      IF-14 supplies sizing and the schedule for the selected cases and
+      entered criteria. Check named sources, loads and movements on both
+      paths against the common expectations (AC-011 and VER-008).
+  - from: DEL-07-02
+    condition: >-
+      Read the support table across cases and combinations with extrema,
+      governing sources, axes, signs, units and explicit omissions. Use
+      the same solved state for navigation and handoff (AC-011).
+  - from: DEL-07-01
+    condition: >-
+      Both actors prepare the support table through IF-29 (DEL-07-01 AC-009). Only the person
+      saves the CSV, with the rows and units shown (IF-19). Compare the
+      saved handoff to the prepared table under VER-008.
+  - from: DEL-01-05
+    condition: >-
+      The checks of restriction wording in the application and public
+      text supply separate evidence for VER-007. They cannot clear a
+      missing real-window demonstration.
+  - from: doc:execution/PRODUCT_STRUCTURE.md
+    when: A limit is missed or a result remains inconclusive
     gating: false
     condition: >-
-      Bringing the product within a limit of PRD/REQ-033 that this
-      measurement finds missed. The accepted decomposition gives the
-      measurement to this piece and the change that would meet a missed limit
-      to no piece of work (this scope's TBD-001). It does not stop this piece
-      starting. Only where a limit is missed, it stops the part of REQ-002
-      that limit falls under and the criterion among AC-002 to AC-006 that
-      states it, which stays unmet.
-  - from: unknown
+      Section 13 gives the steward for diagnosis and repair. Report to
+      the integrator and Agent 0, who coordinates and reports the cause
+      and plan to the owner (decomposition §17). A missed limit remains
+      unmet until repeated measurements demonstrate the repair (AC-012).
+  - from: DEL-12-04
+    when: A scoring repair changes the candidate
     gating: false
     condition: >-
-      Where row P-56's performance runner goes in the repository. DEL-10-07
-      carries it, but `execution/PRODUCT_STRUCTURE.md` §13 names no place for
-      it and section 15 gives DEL-10-07 "none (measurement)"; the accepted
-      decomposition names no place (this scope's TBD-003; DEL-10-07's
-      TBD-001). It does not stop this piece starting. If at the build
-      measured the runner is not in the new structure, it stops REQ-004,
-      AC-008 and VER-005, and the values the runner takes.
-  - from: unknown
-    gating: false
-    condition: >-
-      Making the 3D view show the selection it is given, which section 13 says
-      the view does and which the accepted decomposition gives consistently to
-      no piece of work (this scope's TBD-004; DEL-10-04's TBD-002 and
-      DEL-10-03's TBD-001 state the act). It does not stop this piece
-      starting. Until it is settled a selection can be timed only until it
-      shows in the tables, which is not the selection section 7 of the PRD
-      measures, so the selection part of AC-004 and of VER-002 and VER-003
-      cannot be examined and is not passed.
-  - from: unknown
-    gating: false
-    condition: >-
-      Writing a real-window step for a genuinely unallocated window-showable
-      requirement of `docs/PRD.md` §4 that no piece of work in the accepted
-      decomposition has been assigned. The runner leaves such an unallocated
-      requirement on its report, which this piece must find empty, and each
-      step file is written by the piece of work that adds the capability (this
-      scope's TBD-005). An omitted or failing step for a capability already
-      assigned to a piece of work (such as `DEL-10-03` or `DEL-10-04`) is NOT
-      covered by this entry: it stays unmet and goes back to that owning piece
-      for repair (`AGENTS.md`, "Whoever owns a result owns its repair"). It
-      does not stop this piece starting. Only where a genuinely unallocated
-      window-showable requirement is left on the report, it stops REQ-006 and
-      AC-010, which are not passed while any requirement is left; this piece
-      writes no such step.
-  - from: unknown
-    gating: false
-    condition: >-
-      Forming, from the solves, every combination the model asks for, on the
-      path by which results reach the person, once forming has left case
-      solving; for this piece, the rack's three differences after its solve.
-      The accepted decomposition gives the call that forms them after a solve
-      to no piece of work (this scope's TBD-006; DEL-04-01's TBD-003 and
-      DEL-07-02's TBD-003 hold the same). It does not stop this piece
-      starting. It stops the parts of REQ-001, AC-001, AC-002, AC-003 and
-      AC-006, and of VER-001 and VER-003, that rest on the three differences
-      being formed after the solve and shown: their formation, the time until
-      their results can be read, the memory over §7's workload, which
-      includes them, and their tables among those the largest is chosen
-      from; these cannot be examined and are not passed meanwhile. What rests
-      on the three cases alone, and selection and frames, do not wait.
-  - from: unknown
-    gating: false
-    condition: >-
-      Multi-piece partial-clause aggregation of shared PRD requirements on
-      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
-      other requirement of `docs/PRD.md` §4 split across multiple UI
-      deliverables), so that one piece's steps alone cannot prematurely clear
-      a shared PRD requirement before complementary pieces' steps also pass
-      (this scope's TBD-007; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
-      DEL-10-03/TBD-003 and DEL-10-04/TBD-003 hold the same open condition).
-      The accepted decomposition assigns this extension to no piece of work.
-      It does not stop this piece starting. Until it is settled, automated
-      runner-report detection of partial-clause omission on a shared PRD
-      requirement waits on it, while VER-007's independent reviewer reading
-      checks that no complementary clause of a cleared shared requirement was
-      left unshown and REQ-006 and AC-010 stay unmet if any clause lacks
-      passing real-window evidence.
+      The scored build, finding and repair identified under DEL-12-04
+      AC-004 locate the change to check for affected measurements. Repeat
+      them on the repaired build before rescoring (§16, AC-012, VER-009).
+      Initial measurement precedes scoring.

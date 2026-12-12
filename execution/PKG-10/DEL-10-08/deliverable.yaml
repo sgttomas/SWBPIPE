@@ -19,13 +19,10 @@ needs:
       OUT-002).
   - from: DEL-10-04
     condition: >-
-      The window shell (MOD-25) as DEL-10-04 leaves it: holding the one
-      selection with P-52's files at `product/window/shell/`, giving it to
-      the 3D view and the tables, and holding the table that lists the model
-      by kind, with no import from MOD-23 or MOD-24 into MOD-25 (DEL-10-04:
-      AC-001, AC-002, AC-003, AC-009). This piece is next in MOD-25's order
-      (DEL-10-06 > DEL-10-04 > DEL-10-08) and changes MOD-25 so that no window
-      file holds a model of its own (this piece's REQ-002, AC-002, AC-010).
+      P-52 state in the shell and shared IF-22 keys, plus P-49 and P-51
+      already moved with history, native queries and direct edits by kind
+      with undo (DEL-10-04/AC-004). Preserve these while completing the
+      remaining adapters in MOD-24 and MOD-25 and rerun each caller step.
   - from: DEL-10-01
     condition: >-
       IF-22 and IF-29 as DEL-10-01 defines them: a read-only view of the
@@ -57,7 +54,9 @@ needs:
       (DEL-05-02: AC-004, AC-008, AC-011). Each surface's commit is such an
       operation, and a form's preview before a reconnect or a bend insertion
       checks the change without applying it (this piece's REQ-004, REQ-006,
-      AC-004, AC-006, VER-005, VER-008).
+      AC-004, AC-006, VER-005, VER-008). Exercise the current-revision
+      predicate and commit guard in both forms before retiring the
+      corresponding queue callers. A stale preview authorizes neither.
   - from: DEL-05-01
     condition: >-
       Each entered value's origin held with the value in the model's records
@@ -68,7 +67,8 @@ needs:
       VER-011).
   - from: DEL-05-03
     condition: >-
-      IF-09, the change history held in MOD-09 on the native side, in which
+      IF-09, the change history held in MOD-09 on the native side, in which IF-02 defines the canonical engineering number form and
+      exact integer fields for the original-token checks.
       every operation kind is undone and redone and a change of many things
       is one step (DEL-05-03: AC-001, AC-003, AC-005). Each commit from a
       surface this piece carries gains one step there, undone and redone
@@ -101,7 +101,8 @@ needs:
       AC-015). This piece changes MOD-24, and its checks show changed values,
       send a refused edit and enter a model through the layout table (this
       piece's REQ-001, REQ-002, AC-001, AC-002, AC-003, VER-001, VER-002,
-      VER-004).
+      VER-004). Direct entry and undo at the layout table’s move are
+      exercised again before queue screens go (AC-008).
   - from: DEL-07-01
     condition: >-
       The carried results table in the real window, reading pages that name
@@ -119,7 +120,9 @@ needs:
       AC-003, AC-004, AC-009). The scripted client, as the assistant, makes
       the rounds of changes outside the window that every surface must then
       show (this piece's AC-001, VER-001), and the assistant's change undone
-      from the window (AC-005, VER-007).
+      from the window (AC-005, VER-007). Include source notes, labels and confirmation
+      through tools in VER-016 and VER-017, with the Engine hold and UB-03
+      fallback retained.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -134,7 +137,7 @@ needs:
       VER-002, VER-004, VER-005, VER-007, VER-008, VER-010, VER-011).
   - from: DEL-02-01
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       The earlier version's recorded results for every recorded case of the
       bound set (G1 to G3), the translator, and the one comparison applying
@@ -147,7 +150,7 @@ needs:
       held to that comparison (this piece's REQ-011, AC-012, VER-014).
   - from: DEL-02-01
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       DEL-02-01's one comparison, which applies PRD/CON-02's rule as
       `docs/PRD.md` states it, in full, to any solved result against its
@@ -159,7 +162,7 @@ needs:
       at the head, failing (this piece's REQ-011, AC-012, VER-014).
   - from: DEL-02-02
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       The carried reference packages and benchmark models in
       `product/reference/`, moved with their history, with no expected value
@@ -172,7 +175,7 @@ needs:
       DEL-03-01's and the comparison DEL-02-01's.
   - from: DEL-03-01
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014).
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       The runs of the carried reference packages and benchmarks against the
       moved solver: every carried package and benchmark solvable at
@@ -183,7 +186,7 @@ needs:
       and at its head (this piece's REQ-011, AC-012, VER-014).
   - from: DEL-02-03
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014), for the packages of new expected values committed when the work lands.
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       The new expected values of how supports behave: packages whose
       generators, run with no product code present, write their committed
@@ -194,7 +197,7 @@ needs:
       (this piece's REQ-011, AC-012, VER-014).
   - from: DEL-02-04
     gating: false
-    when: Where the reviewer finds that the work changes a path a recorded result passes through on its way to the person (VER-014), for the sets of new expected values committed when the work lands.
+    when: Checking a changed path affecting numerical values, states or interpretation (VER-014)
     condition: >-
       The new expected values of loads, stresses and combinations: sets whose
       generators reproduce their values from their declared inputs with no
@@ -203,52 +206,68 @@ needs:
       one (DEL-02-04: AC-001, AC-009, AC-011). Those committed when the work
       lands are among the new expected values held through DEL-02-01's
       comparison (this piece's REQ-011, AC-012, VER-014).
-  - from: unknown
-    gating: false
+  - from: DEL-10-03
+    when: Before removing queue screens
     condition: >-
-      Saying which piece moves to direct application the callers of the
-      queue that lie in parts other pieces carry (`features/viewport/`,
-      `features/library/`, `features/hanger-selection/`,
-      `features/hanger-sizing/` at `a47e75ffc9`), and runs each one's
-      real-window step before the queue screens are left. Section 11 and row
-      X-09 give "the window's callers" to this piece; rows P-48, P-34c, P-34d
-      and P-55 and the phases give those parts to others; the accepted
-      decomposition disagrees with itself (this scope's TBD-002). It does not
-      stop this piece starting. It stops REQ-008, AC-008 and VER-010, which
-      cannot be examined and are not passed meanwhile.
-  - from: unknown
+      The viewport's real-window caller steps demonstrate direct entry
+      and undo (DEL-10-03/AC-001). Rerun them in VER-010.
+  - from: DEL-02-01
     gating: false
+    when: Applying VER-014 to expected values
     condition: >-
-      Dividing nine of P-54's sixteen folders of model entry forms
-      (`load-cases/`, `condition-sets/`, `pressure-authoring/`,
-      `support-configuration/`, `boundary-authoring/`,
-      `self-weight-authoring/`, `wind-exposure/`, `material-temperature/` and
-      `bulk-change/`) between this piece and DEL-10-05, and saying which of
-      the two adapts two controls in folders that are otherwise this piece's,
-      which enter a load PRD/REQ-010 names: the choice to include pressure
-      elongation for chosen cases (`model-settings/`) and a component's weight
-      with its centre of gravity (`component-creation/`). The account gives
-      P-54 to both pieces and divides nothing, and the accepted decomposition
-      gives the division to no piece of work (this scope's TBD-003;
-      DEL-10-05's CLM-001 says the same). It does not stop this piece
-      starting. It stops AC-010, and the forms among the members of AC-001,
-      AC-004 and AC-009, for those of the nine the pull request does not name
-      this piece's; and AC-004 for either of the two controls this piece does
-      not adapt, which is reported as not settled and not passed whatever the
-      pull request names, since which piece adapts each control is not the
-      pull request's to say (VER-005); the files holding the two controls are
-      carried by this piece either way, and P-54 as a whole is not passed by
-      this piece meanwhile.
-  - from: unknown
+      The comparison reads the owner-controlled list beside the reference
+      data. New, enlarged and unlisted inherited misses block the change.
+  - from: DEL-05-01
+    condition: >-
+      IF-02 records support individual notes and labels, separate authorship,
+      value origin and pending status, signed up and bare-weight source,
+      units and conversion for AC-014 through AC-016.
+  - from: DEL-05-02
+    condition: >-
+      IF-08 permits both actors to edit notes and labels, change up and
+      resolve conflicting weights. It preserves identity and geometry,
+      identifies affected loads and restricts clearing a pending mark to
+      personal change or confirmation (VER-016 through VER-018).
+  - from: DEL-06-04
+    when: Checking marks after reopening (VER-017)
+    condition: >-
+      A model round trip preserves attribution, marks and confirmations.
+  - from: DEL-06-01
     gating: false
+    when: Repeating VER-016 after project storage lands
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      Agent 0's decision recorded in CLM-005). The accepted decomposition
-      gives this act to no piece of work. It does not stop this piece
-      starting. It stops only AC-012's and VER-014's reading of that list:
-      meanwhile no miss is on it, so a miss present and no larger at the
-      work's base and at its head stops this piece.
+      Project reopening preserves the model's identities, labels, source
+      notes and origins.
+  - from: DEL-07-03
+    gating: false
+    when: Repeating VER-016 with the report
+    condition: >-
+      The report identifies each noted input and retains origin even where
+      no note was supplied.
+  - from: DEL-06-03
+    gating: false
+    when: Repeating VER-017 with a live library edit
+    condition: >-
+      Library application retains the source version and assistant mark.
+  - from: DEL-04-03
+    gating: false
+    when: Repeating VER-017 with a live proposal
+    condition: >-
+      Explicit application by the assistant preserves proposal origin.
+  - from: DEL-09-04
+    gating: false
+    when: Repeating VER-018 on imported records
+    condition: >-
+      PCF supplies the known axis convention and competing weight evidence
+      where present. Use supplied records for the phase 3 check.
+  - from: DEL-01-04
+    gating: false
+    when: Running the real-window steps
+    condition: >-
+      The runner combines demonstrated IN items across passing steps for
+      each PRD requirement. A step names its items, exercises the product
+      and observes their outcomes. Each step fails on a falsified outcome.
+      Other pieces' uncovered items remain visible (section 15).
   - from: DEL-10-01
     condition: >-
       A solve's progress and its outcome reaching the window across IF-22,
@@ -269,3 +288,12 @@ needs:
       entered through the layout table and this piece's surfaces is solved
       and read (this piece's REQ-003, AC-003, VER-004); this scope's trace for
       AC-003 names DEL-10-06 as where the solve panels come from.
+
+  - from: external:swbpipe-at-a47e75ffc9
+    when: Before moving the preview logic into either form.
+    condition: >-
+      Both X-10 source ranges in CLM-002, the predicate in
+      BatchReviewPanel.tsx and the single-operation and editor guards in
+      workspaceSession.ts, available in Git for the split trace to each
+      successor (AC-010, VER-012). DEL-01-06 repeats the history and
+      functional checks before retirement.

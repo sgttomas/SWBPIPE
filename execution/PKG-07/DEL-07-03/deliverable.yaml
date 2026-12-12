@@ -27,6 +27,7 @@ needs:
       input listing lists every entered value of the test model with its unit
       and shows beside each value the note it carries, taken by the check from
       the records (REQ-004, AC-005, VER-006).
+      Every value carries origin independently of notes and authorship.
   - from: DEL-05-01
     condition: >-
       The one canonical form of the model and its hashing (P-24), moved into
@@ -47,6 +48,8 @@ needs:
       and the warnings part is compared with the solve's outcomes as the
       reader gives them (REQ-006, REQ-008, AC-003, AC-007, AC-009, VER-003,
       VER-008, VER-010).
+      Match the independently extracted PDF with the selected IF-04 rows
+      including governing sources (AC-019, VER-022).
   - from: DEL-07-01
     condition: >-
       IF-05, the one declaration of each kind of result, stating its unit,
@@ -67,6 +70,7 @@ needs:
       order of section 15 names this piece (CLM-001), so this does not stop
       the piece starting; it stops the criteria on combinations formed by
       those rules until IF-07 exists at the head.
+    when: When the application serves IF-07 sums.
   - from: DEL-08-01
     gating: false
     condition: >-
@@ -79,6 +83,7 @@ needs:
       VER-011, VER-016). No order of section 15 names this piece (CLM-001), so
       this does not stop the piece starting; it stops those criteria until
       IF-12 exists at the head.
+    when: When IF-12 evaluations are available.
   - from: DEL-03-10
     gating: false
     condition: >-
@@ -89,6 +94,7 @@ needs:
       (REQ-007, AC-001, AC-008, AC-014, VER-009, VER-016). No order of section
       15 names this piece (CLM-001), so this does not stop the piece starting;
       it stops those criteria until IF-14 exists at the head.
+    when: When IF-14 hanger schedules are available.
   - from: DEL-06-01
     gating: false
     condition: >-
@@ -106,6 +112,8 @@ needs:
       of section 15 names this piece (CLM-001), so this does not stop the
       piece starting; it stops those criteria until the project file exists at
       the head.
+      Check exact source versions on reopening, distinguishing drafts.
+    when: When IF-15 records solves and source versions.
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once with the
@@ -179,6 +187,7 @@ needs:
       not yet given at the head cannot be examined and is not passed meanwhile
       (the scope's evaluation matrix). No order of section 15 names this
       piece, so this does not stop the piece starting.
+    when: When stress parts land.
   - from: DEL-02-02
     condition: >-
       The 27-node reference system carried into `product/reference/` with its
@@ -199,6 +208,7 @@ needs:
       stop this piece starting, and no order of section 15 names the two; it
       stops AC-007 for this item, which cannot be examined and is not passed
       until that piece has landed.
+    when: When acting and inactive snubber results are available.
   - from: DEL-03-03
     gating: false
     condition: >-
@@ -209,6 +219,7 @@ needs:
       VER-008). It does not stop this piece starting, and no order of section
       15 names the two; it stops AC-007 for this item, which cannot be
       examined and is not passed until that piece has landed.
+    when: When per-case spring behaviour lands.
   - from: DEL-03-06
     gating: false
     condition: >-
@@ -219,6 +230,7 @@ needs:
       stop this piece starting, and no order of section 15 names the two; it
       stops AC-007 for this item, which cannot be examined and is not passed
       until that piece has landed.
+    when: When lifted-rest dependencies land.
   - from: DEL-04-02
     gating: false
     condition: >-
@@ -229,119 +241,34 @@ needs:
       stop this piece starting, and no order of section 15 names the two; it
       stops AC-007 for this item, which cannot be examined and is not passed
       until that piece has landed.
-  - from: unknown
+    when: When IF-07 serves declared envelopes.
+  - from: DEL-06-02
     gating: false
     condition: >-
-      A decision on whether this piece carries PRD/CON-01's comparison with
-      the earlier version's recorded results through the report. The
-      decomposition disagrees with itself: section 15's sentence gives the
-      comparison to every piece that changes a path a recorded result passes
-      through on its way to the person, which the report is, while the list
-      under that sentence, section 16's row for this piece and OBJ-008's
-      carriers name neither this piece nor the report part (MOD-17); the
-      accepted decomposition settles it for no piece of work (this scope's
-      TBD-002); the owner decides, through Agent 0. It does not stop this
-      piece starting. It stops REQ-018, AC-019 and VER-022, which cannot be
-      examined and are not passed until it is settled, and which are removed
-      if it is settled against.
-  - from: DEL-02-01
+      Shared person-only overwrite protection in MOD-19 for PDF saving. Verify
+      successful backup and unchanged target on failure (AC-012).
+    when: When the shared guard and PDF writer are both available.
+  - from: DEL-05-02
+    condition: >-
+      Source notes for equal values by either actor, with origin and
+      authorship distinct through relabelling (AC-005).
+  - from: DEL-05-03
+    condition: >-
+      Undo of the relabelling with origins and notes intact (VER-006).
+  - from: DEL-08-02
     gating: false
     condition: >-
-      The earlier version's recorded results for every recorded case of the
-      bound set (G1 to G3), the translator that turns each captured request
-      into a model in the rebuilt format, and DEL-02-01's one comparison
-      applying PRD/CON-01's test as `docs/PRD.md` states it, which fails a
-      solve in which a recorded case no longer solves, a recorded value is
-      missing, a support ends in another state or a value lies beyond its
-      allowance, and runs with no build of the earlier version present
-      (DEL-02-01: REQ-008, AC-007, AC-009, AC-010, AC-011, AC-013). Used only
-      if this scope's TBD-002 settles that the comparison travels with the
-      report: every recorded case of the bound set is then solved, reported
-      with its results chosen, its values read from the PDF and held to that
-      test (REQ-018, AC-019, VER-022). It does not stop this piece starting;
-      if TBD-002 is settled against, AC-019 is removed and this need with it.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: DEL-02-01
+      Same-labelled pack versions for the reopened outcome check (VER-011).
+    when: When versioned pack files and the project file land.
+  - from: DEL-06-03
     gating: false
     condition: >-
-      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
-      `docs/PRD.md` states it, in full, to any solved result against its
-      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
-      AC-017, AC-018). Used only if this scope's TBD-002 settles that the
-      comparison travels with the report: each carried and new expected value
-      solvable at the head is then held through it, through the report where
-      the product solves its model and the report prints the quantity, and at
-      its own entry point otherwise (REQ-018, AC-019, VER-022). It does not
-      stop this piece starting; if TBD-002 is settled against, AC-019 is
-      removed and this need with it.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: DEL-02-02
+      Library values with an exact source and file version for the input
+      listing (AC-005).
+    when: When library application lands.
+  - from: DEL-04-03
     gating: false
     condition: >-
-      The carried reference packages and benchmark models, moved into
-      `product/reference/` with their history, each solved package's models
-      generated by DEL-02-01's translator, and the never-solved packages and
-      direct-kernel benchmarks keeping their own inputs (DEL-02-02: AC-001,
-      AC-005, AC-006). Used only if this scope's TBD-002 settles that the
-      comparison travels with the report: an expected value of a model the
-      product solves, for a quantity the report prints, is then met by the
-      value read from that solve's report; every other expected value, those
-      of the benchmarks that call the solver's parts directly among them, is
-      met at its own entry point (REQ-018, AC-019, VER-022). It does not stop
-      this piece starting; if TBD-002 is settled against, AC-019 is removed
-      and this need with it.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: DEL-03-01
-    gating: false
-    condition: >-
-      Running every carried reference package and benchmark by its own accepted
-      entry point against the moved solver (through the moved command-line
-      runner at `product/runner/` for runner-driven suites, and through the
-      direct commands that run them at `a47e75ffc9` for benchmarks that call
-      the solver's parts directly; DEL-03-01: REQ-004, REQ-006, AC-005,
-      AC-008). Used only if this scope's TBD-002 settles that the comparison
-      travels with the report: the expected values that have no solve for the
-      report to print, those of the benchmarks that call the solver's parts
-      directly among them, are then held at their own accepted entry points
-      (REQ-018, AC-019, VER-022). It does not stop this piece starting.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: DEL-02-03
-    gating: false
-    condition: >-
-      The new reference packages for how supports behave, with their models,
-      independent expected values computed by a generator that reads no
-      product code and reproduces them, each value a solved result held by
-      PRD/CON-02's rule or of a kind for which PRD/CON-02 keeps its package's
-      criterion (DEL-02-03: AC-001, AC-003, AC-004, AC-010). Used only if this
-      scope's TBD-002 settles that the comparison travels with the report:
-      those solvable at the head are then met by the values read from the
-      report, through DEL-02-01's comparison (REQ-018, AC-019, VER-022). It
-      does not stop this piece starting; if TBD-002 is settled against, AC-019
-      is removed and this need with it.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: DEL-02-04
-    gating: false
-    condition: >-
-      The new reference sets for loads, stresses, combinations, envelopes and
-      totals, with their models, independent expected values reproduced by
-      each set's generator, every value of a solved result held by
-      PRD/CON-02's rule and a criterion of its own stated only where
-      PRD/CON-02 keeps one (DEL-02-04: AC-001, AC-009, AC-011, AC-013). Used
-      only if this scope's TBD-002 settles that the comparison travels with
-      the report: those solvable at the head are then met by the values read
-      from the report, through DEL-02-01's comparison (REQ-018, AC-019,
-      VER-022). It does not stop this piece starting; if TBD-002 is settled
-      against, AC-019 is removed and this need with it.
-    when: Only if TBD-002 settles that the comparison travels with the report.
-  - from: unknown
-    gating: false
-    condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-003, under
-      CLM-005 and AC-019). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. What waits on it
-      (if TBD-002 settles that the comparison travels with the report): the
-      exception in AC-019 and VER-022 for a miss present and no larger at the
-      base commit and after the change; until the list exists no miss is on
-      it, so such a miss fails.
-    when: Only if TBD-002 settles that the comparison travels with the report.
+      Assistant-applied proposal with distinct origin, author and confirmation
+      for VER-006.
+    when: When proposal application lands.

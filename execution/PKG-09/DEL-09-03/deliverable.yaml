@@ -12,7 +12,7 @@ needs:
     condition: >-
       CAEPIPE exchange (MOD-15) as DEL-09-02, import of a CAEPIPE model,
       leaves it: the MBF reader's import changed there to bring in what the
-      file holds and list the rest by name (DEL-09-02: AC-001, AC-008). This
+      file holds, preserve up direction and verified identities, and list losses (DEL-09-02: AC-001, AC-008). This
       piece is last in MOD-15's order (DEL-09-01 > DEL-09-02 > DEL-09-03); it
       adds there the reader of CAEPIPE's printed results, new code in Rust
       (this piece's REQ-002, AC-002).
@@ -28,19 +28,18 @@ needs:
     when: Before this piece's change to the project store.
   - from: DEL-09-01
     condition: >-
-      The export of a model as a CAEPIPE 15.10 model batch file, recorded
-      against the state of the model it was made from, whether or not that
-      state was saved (DEL-09-01: REQ-007, AC-008). This scope relies on those
-      export records (CLM-001), and its check exports two states of one
-      invented model and finds the side-by-side naming the state it is
-      compared with (REQ-006, AC-006, VER-005), and exports an invented model
-      whose labels are not numbered 1 to n under each vertical axis the export
-      can declare (AC-003, VER-003).
+      Export records identify the exact state, whether saved or unsaved, and
+      distinguish multiple exports of that state. Each provides the verified
+      item, end, unit and axis mapping (DEL-09-01/AC-008). Compare two states,
+      multiple solves and exports of one state and every supported vertical
+      convention with nonsequential labels (AC-003, AC-006). Keep the load associations
+      and losses of DEL-09-01/AC-013 through comparison and reopening.
   - from: DEL-06-01
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file (IF-15 is defined by
       DEL-06-04): one file holding the results the person imported, each with
-      the state it is compared with and whether the person chose it, which
+      its state, solve, case, applicable export, item, end, transformations,
+      unmatched entries and who made each choice (IF-15), which
       reopens after it is moved, with SWBPIPE's own data folder empty and no
       solve run, to the same imported results (DEL-06-01: REQ-002, AC-001).
       This piece keeps imported results there and its check runs that round
@@ -49,16 +48,19 @@ needs:
   - from: DEL-06-02
     condition: >-
       Crash-recovery data and backups kept only in SWBPIPE's own folder on the
-      machine and not in the project file (DEL-06-02: AC-003, AC-004). The
+      machine and not in the project file. Recover every acknowledged import
+      with its exact bindings, even with a clean model (section 15, AC-007). The
       check searches every file written during an import, the side-by-side and
       the saves for the planted imported values, and fails on one found in any
       file but the project file, that data and those backups, and the CSV the
-      person names (REQ-008, AC-009, VER-008).
+      person names (REQ-008, AC-009, VER-008). Test backup before CSV
+      replacement and the blocked-backup path (AC-008, VER-007).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration
       (unit, sign meaning, axes, place, section, how it combines), where a new
-      kind needs no change to existing kinds and is served in pages, arrays
+      kind needs no change to existing provider files, imports or registries
+      and is served in pages, arrays
       and a CSV stream with its declaration (DEL-07-01: REQ-008, AC-007,
       AC-008). The imported kinds of result are added through it, and the
       check finds no file or page of an existing kind changed (REQ-009,
@@ -66,7 +68,8 @@ needs:
   - from: DEL-07-01
     condition: >-
       IF-04, pages of result rows, each naming the solve and the model state
-      it comes from and identifying each number by its case, kind and place
+      it comes from and identifying each number by case, item, section, end,
+      signed axes, unit and source in the original solved state
       (DEL-07-01: REQ-005, AC-003, AC-005). SWBPIPE's own values beside the
       imported ones are those the reader serves for the state compared with
       (REQ-003, REQ-006, AC-003, AC-006, VER-003, VER-005).
@@ -74,7 +77,8 @@ needs:
     condition: >-
       IF-19, results tables saved as CSV, each table as shown with its labels
       and units, every row in the order shown (DEL-07-01: REQ-009, AC-009).
-      The side-by-side table is saved as CSV this way and compared with the
+      Both layers prepare the table, and only the person saves it through
+      IF-29. The side-by-side table is saved this way and compared with the
       table as shown (REQ-007, AC-008, VER-007).
   - from: DEL-03-01
     condition: >-
@@ -92,7 +96,8 @@ needs:
       not presented as current (DEL-10-01: REQ-004, AC-006, AC-007). After a
       further change to the model the side-by-side still names the state it is
       compared with and does not present that state's values as the current
-      model's (REQ-006, AC-006, VER-005).
+      model's (REQ-006, AC-006, VER-005). IF-22 guards unsaved imports on
+      close even with no unsaved model edit (AC-007).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
@@ -119,7 +124,8 @@ needs:
       the same capability (DEL-11-01: REQ-003, AC-003); no file act offered as
       a tool and a call naming one refused (DEL-11-01: REQ-005, AC-006); and
       the scripted client pointed at the real tool endpoint, through the
-      Chirality Engine's tool path or directly (DEL-11-01: REQ-007, AC-009;
+      Chirality Engine's tool path without a harness or provider, or
+      directly only under the documented UB-03 fallback (DEL-11-01: REQ-007, AC-009;
       DEL-01-04: OUT-002). The scripted client's call to import an invented
       results file is refused, leaving no imported results, and the
       side-by-side it reads through the tool path is compared row for row with
@@ -136,7 +142,9 @@ needs:
       the requirements they show; they read the side-by-side panel row by row
       in the window, and again after the project is saved and reopened there
       (AC-011, VER-010); the scripted client makes the assistant's calls of
-      AC-001 (VER-001).
+      AC-001 (VER-001). The runner checks IN items across passing steps,
+      requires failure on falsified outcomes and can kill and restart
+      the application (AC-007, AC-011).
   - from: DEL-10-01
     condition: >-
       The hook through which DEL-01-04's runner drives the product's window,
@@ -165,7 +173,9 @@ needs:
       missing, a support ends in another state or a value lies beyond its
       allowance, and runs with no build of the earlier version present
       (DEL-02-01: REQ-008, AC-007, AC-009, AC-010, AC-011, AC-013). This piece
-      carries that comparison through the path it changes: every recorded case
+      carries that comparison through the path it changes, preserving all
+      support states. Only a prior release naming the specific result,
+      case and requirement applies. Check every recorded case
       solved, recorded in a project file that also holds imported results,
       saved, reopened and read through the reader (REQ-013, AC-014, VER-012).
   - from: DEL-02-01
@@ -173,8 +183,11 @@ needs:
       DEL-02-01's one comparison, which applies PRD/CON-02's rule as
       `docs/PRD.md` states it, in full, to any solved result against its
       expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
-      AC-017, AC-018). Every carried and new reference package and benchmark
-      model of the set fixed at this piece's base commit is held through it
+      AC-017, AC-018). That comparison reads the list kept in product/reference/
+      with each owner decision beside its entry. Only the owner changes it.
+      New, increased and unlisted misses fail (CLM-008). Every carried and new
+      reference package and benchmark model of the set fixed at this
+      piece's base commit is held through it
       after its results pass through the project file (REQ-014, AC-015,
       VER-013).
   - from: DEL-02-02
@@ -239,13 +252,8 @@ needs:
       are of the same layout (REQ-011). It does not stop this piece starting;
       it stops AC-013 only.
     when: When AC-013 is judged.
-  - from: unknown
-    gating: false
+  - from: DEL-05-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
-      CLM-008 and AC-015). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. Waiting on it:
-      AC-015's and VER-013's exception for a miss present and no larger at
-      base and head; until the list exists no miss is on it, so such a miss
-      fails.
+      IF-02 supplies stable identities, signed up direction and preserved
+      source convention. Compare bindings to the solved model independently of
+      current labels and orientation (AC-003, AC-006).

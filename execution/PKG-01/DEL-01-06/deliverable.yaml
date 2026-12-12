@@ -2,6 +2,7 @@ id: DEL-01-06
 name: The earlier version retired
 code_paths:
   - product/checks/**
+  - README.md
 needs:
   - from: DEL-01-01
     condition: >-
@@ -59,37 +60,21 @@ needs:
       At the removal's head this piece runs it as DEL-02-02 runs it, by the
       criterion its package states, and requires every reference file to be
       byte for byte as before the removal (this scope's REQ-006; AC-003;
-      VER-006; VER-004). DEL-02-02's scope leaves unsettled what becomes of
-      the parts of that check that read the earlier version's limitations
-      document, registry and workflow (its "Not settled"); where the removal
-      takes any of those away, the check as it stands fails on it.
+      VER-006; VER-004). Check the retained generator after obsolete document, registry and workflow reads have been retired.
   - from: DEL-09-01
     condition: >-
-      The MBF reader and writer's carried parity tests replaying their parity
-      vectors, carried as frozen data (P-44): each vector file under
-      `fixtures/caepipe_mbf/invented/parity/` the same Git object it was at
-      `a47e75ffc9`, and each replayed call whose output the change P-41a
-      requires does not alter giving the vector's output (DEL-09-01: AC-015,
-      AC-023). At the removal's head this piece runs them as DEL-09-01 runs
-      them, and requires every reference file, the vectors among them, to be
-      byte for byte as before the removal (this scope's REQ-006, REQ-008;
-      AC-003, AC-006; VER-006; VER-004). For a call whose output that change
-      alters, DEL-09-01's AC-023 states that the sources do not say what the
-      replay must show, and leaves that part not passed.
-  - from: unknown
+      P-44 fixtures and frozen parity vectors moved with history, except the
+      excluded print-to-file pair which stays untouched. Export replay
+      matches each unchanged call and names the requirement and round-trip
+      proof for each changed one (DEL-09-01 AC-015, AC-023, VER-025).
+      VER-004 and VER-006 require identical frozen files and rerun the
+      comparison after retirement.
+  - from: DEL-09-02
     condition: >-
-      A decision on what becomes of a path present at `a47e75ffc9` that lies
-      within no location the account gives and is neither the repository's
-      own tooling nor a file `AGENTS.md` or `harness` uses: for example
-      `LICENSE`, `README.md`, `.gitignore`, and the earlier version's tests
-      under `tests/` that import the material this piece removes. The
-      accepted decomposition gives this act to no piece of work (this scope's
-      TBD-003); the owner decides, through Agent 0. It does not stop this
-      piece starting. For those paths only, it holds back REQ-001, AC-001 and
-      VER-001, and AC-005 and VER-002: until it is settled the removal takes
-      none of them away, the checks report each by path and neither fail nor
-      pass it, and AC-001 and AC-005 are not passed for those paths.
-    gating: false
+      P-41a import calls replayed from the unchanged vectors under the same
+      rule for changed calls, including each round-trip proof (DEL-09-02
+      AC-009, VER-010). VER-006 repeats the import check without the earlier
+      generator.
   - from: DEL-01-04
     condition: >-
       The part of the earlier version that the account
@@ -146,34 +131,17 @@ needs:
       carried part has landed (this scope's CLM-002; REQ-003; AC-007;
       VER-003).
   - from: DEL-03-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-03-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-01a (Frame element kernel: element formulas, assembly, exact
-      summation, factor and solve, condition estimate); P-02a (Straight
-      pipe element); P-02b (Curved bend element with two flexibility
-      directions); P-03 (Sparse direct solver); P-04a (Linear supports);
-      P-04b (Nonlinear support behaviour (one-way, gap, lift-off,
-      friction)); P-04c (Nonlinear solve loop); P-05b (Correctly rounded
-      norms); P-06 (Mechanics adapter: model to elements, the loop over
-      cases, recovery, result rows); P-07a (The exact pressure route
-      (thrust, end caps, elongation, bend, reducer and joint terms));
-      P-08 (Components: rigid-family stiffness, expansion joints and tie
-      rods); P-09a (Temperatures and properties with temperature); P-10b
-      (Static seismic); P-14a (Load records and generation); P-16
-      (Units); P-19a (Command-line runner); X-04 (Force-scaled solve for
-      cases that overflow or underflow); X-06 (Self-weight plan); P-67
-      (Mechanics tests against references). Every file at the locations
-      DEL-03-01's CLM-002 lists, the self-weight plan
-      (`core/loads/self_weight_wasm/`, X-06) among them, is in the new
-      structure with its history reaching its path, the plan moved as a
-      build unit of its own in the loads part (DEL-03-01: REQ-001,
-      AC-001, AC-002). This piece's history check fails, naming the row,
-      for a carried part whose location no file's history reaches, so it
-      passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-01a, P-02a, P-02b, P-03, P-04a, P-04b, P-04c, P-05b, P-06, P-07a,
+      P-08, P-09a, P-10b, P-14a, P-14c, P-16, P-19a, X-04, X-06, P-24,
+      P-35a, P-65, P-67. Moves the kept solver, units, model hashing, load
+      records, combination arithmetic, result records, self-weight plan in
+      its separate unit, and runner with their carried code and tests. The
+      benchmark inputs move with DEL-02-02. Here the benchmarks are bound
+      and run. Follow carried files through later adaptations and removals
+      (AC-001, AC-002). The retirement check follows the carried locations
+      at a47e75ffc9 through these changes (AC-007, VER-003 of this scope).
   - from: DEL-03-03
     condition: >-
       The parts of the earlier version that the account
@@ -269,60 +237,33 @@ needs:
       every piece of work the account names for a carried part has
       landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-03-10
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-03-10 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-18a (Hanger sizing); P-34d (Hanger hardware selection); P-55
-      (Checks, missing data, solve, hanger sizing and project panels).
-      Every file under the locations of its REQ-010, hanger sizing's
-      code and panels and `hanger_sizing_job.rs` (P-55's hanger-sizing
-      panel among them), has a move into the new structure that `git log
-      --follow` reaches (DEL-03-10: REQ-010, AC-011). The account gives
-      P-55 to DEL-05-05, DEL-03-10 and DEL-06-01 together and does not
-      say which moves its solve panels
-      (`apps/desktop/src/features/solve/`); the scopes of DEL-03-10 and
-      DEL-10-06 say so, and none of the three scopes carries them. This
-      piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has
-      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-18a, P-34d, P-37a, P-55. Hanger sizing, hardware selection,
+      HangerSizingPanel, hanger-sizing files and native job move with
+      history. Verify the direct selection and undo step at the phase 4 move
+      before retiring the earlier callers (AC-011, AC-013). The retirement
+      check follows the carried locations at a47e75ffc9 through these
+      changes (AC-007, VER-003 of this scope).
   - from: DEL-03-11
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-03-11 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-06 (Mechanics adapter: model to elements, the loop over cases,
-      recovery, result rows); P-07a (The exact pressure route (thrust,
-      end caps, elongation, bend, reducer and joint terms)); P-07b (What
-      the exact route admits); P-08 (Components: rigid-family stiffness,
-      expansion joints and tie rods); P-11b (Variable spring preload);
-      P-21b (The solver's readers of the model); P-67 (Mechanics tests
-      against references). Each file DEL-03-11 changes of the parts its
-      REQ-011 names keeps its history to its location, and the helpers
-      it keeps keep the origin of their lines (DEL-03-11: AC-014,
-      AC-002); the move of those parts is DEL-03-01's. This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-06, P-07a, P-07b, P-08, P-11b, P-19a, P-21b, P-67. Shared helpers
+      retain their origin. The original route and its test readers are
+      isolated for replay with runner bindings updated, before measured
+      removal by DEL-03-02 (AC-002, AC-014). The retirement check follows
+      the carried locations at a47e75ffc9 through these changes (AC-007,
+      VER-003 of this scope).
   - from: DEL-03-12
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-03-12 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-01a (Frame element kernel: element formulas, assembly, exact
-      summation, factor and solve, condition estimate); P-02a (Straight
-      pipe element); X-01 (Load pushes inside certified_loads.rs). Every
-      file of P-01a and P-02a, other than P-01b's, and
-      `certified_loads.rs` (X-01), that remains in the product has a
-      history reaching its location, and the plain load pushes are in a
-      file whose history reaches `certified_loads.rs` (DEL-03-12:
-      AC-012, AC-010). This piece's history check fails, naming the row,
-      for a carried part whose location no file's history reaches, so it
-      passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-01a, P-02a, P-06, P-14c, P-19a, X-01, P-35a. The retained kernel,
+      case-solving and runner code and plain load pushes retain ancestry to
+      their sources including certified_loads.rs. Result verifiers and their
+      callers leave together, combination identities remain readable and the
+      original MOD-08 to MOD-04 dependency is restored. The retirement check
+      follows the carried locations at a47e75ffc9 through these changes
+      (AC-007, VER-003 of this scope).
   - from: DEL-03-13
     condition: >-
       The parts of the earlier version that the account
@@ -353,32 +294,19 @@ needs:
       account names for a carried part has landed (this scope's CLM-002;
       REQ-003; AC-007; VER-003).
   - from: DEL-04-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-04-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-13a (Combination operand graph and order); P-14c (Combination
-      arithmetic). Each file of
-      `core/product_physics/src/combination_plan.rs` and
-      `core/loads/load_case_algebra/` is reached by the history of a
-      file at the new location of MOD-08, but the lockfile and any file
-      the pull request names as removed under P-13a (DEL-04-01: AC-019).
-      This piece's history check fails, naming the row, for a carried
-      part whose location no file's history reaches, so it passes only
-      once every piece of work the account names for a carried part has
-      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-13a, P-14c, P-19a. The combination plan and carried arithmetic keep
+      their history as forming leaves case solving. The runner dispatches
+      sums through IF-07. The retirement check follows the carried locations
+      at a47e75ffc9 through these changes (AC-007, VER-003 of this scope).
   - from: DEL-04-02
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-04-02 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-14c (Combination arithmetic). The file holding the envelope's
-      forming at MOD-08's location has history reaching a file under
-      `core/loads/load_case_algebra/` (DEL-04-02: AC-013). This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-14c, P-19a. Trace envelope arithmetic to the moved algebra and the
+      runner that adds envelope dispatch after sums. The retirement check
+      follows the carried locations at a47e75ffc9 through these changes
+      (AC-007, VER-003 of this scope).
   - from: DEL-05-01
     condition: >-
       The parts of the earlier version that the account
@@ -408,48 +336,29 @@ needs:
       once every piece of work the account names for a carried part has
       landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
   - from: DEL-05-05
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-05-05 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-12 (Model checks before a solve, and topology); P-55 (Checks,
-      missing data, solve, hanger sizing and project panels). Each part
-      DEL-05-05 adapts from P-12 and P-55, the ones its CLM-002 names,
-      is in the new structure with its history reaching its location
-      (DEL-05-05: REQ-010, AC-020). This piece's history check fails,
-      naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (this scope's CLM-002;
-      REQ-003; AC-007; VER-003).
+      P-12, P-37a, P-55. Model checks, diagnostics, missing-data files and
+      WeightSummaryPanel move with history. The solve folder belongs to
+      DEL-10-06 (AC-020 here for the audit). The retirement check follows
+      the carried locations at a47e75ffc9 through these changes (AC-007,
+      VER-003 of this scope).
   - from: DEL-06-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-06-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-26b (Saved states and recorded solves); P-26c (Measuring before
-      writing, and memory leases); P-27 (Opening and saving a model
-      file); P-29a (History panel); P-55 (Checks, missing data, solve,
-      hanger sizing and project panels). Every file of P-26b, P-26c,
-      P-29a, P-55's project page and P-27's native half is reached by
-      the history of a file in the new structure, unless the pull
-      request names it as not carried (DEL-06-01: AC-018). This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-26b, P-26c, P-27, P-29a, P-55. Trace saved states, solves, history,
+      project panels and both halves of the model file through the project
+      conversion, with excluded files justified against the account
+      (AC-018). The retirement check follows the carried locations at
+      a47e75ffc9 through these changes (AC-007, VER-003 of this scope).
   - from: DEL-06-02
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-06-02 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-28a (Autosave and crash recovery); P-28b (Backup on overwrite,
-      and the atomic writer). Every file the locations of P-28a and
-      P-28b held is reached by the history of a path in the locations
-      DEL-06-02 lands in (DEL-06-02: AC-011). This piece's history check
-      fails, naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (this scope's CLM-002;
-      REQ-003; AC-007; VER-003).
+      P-28a, P-28b. Trace autosave, recovery and backup.rs. The atomic
+      writer was moved by DEL-06-04. Confirm that any overwrite uses the
+      backup guard (AC-011 for the move). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-06-03
     condition: >-
       The parts of the earlier version that the account
@@ -463,44 +372,32 @@ needs:
       history reaches, so it passes only once every piece of work the
       account names for a carried part has landed (this scope's CLM-002;
       REQ-003; AC-007; VER-003).
+      Before retirement verify the caller’s direct application and undo
+      in the real window at its move (this scope’s AC-012).
   - from: DEL-06-04
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-06-04 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-27 (Opening and saving a model file). Each of P-27's four native
-      files is reached by the history of a file of the new structure
-      (DEL-06-04: AC-009). This piece's history check fails, naming the
-      row, for a carried part whose location no file's history reaches,
-      so it passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-27, P-28b. Both model-file halves, including all four native files
+      and the window panels, and the atomic writer move with history before
+      the project conversion (AC-009). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-07-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-07-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-35a (Result record vocabulary (row kinds, units, identities,
-      support-state law)); P-36b (Native CSV writing). For P-35a's five
-      files and P-36b's two, the history of files in the new structure
-      reaches each location (DEL-07-01: AC-016). This piece's history
-      check fails, naming the row, for a carried part whose location no
-      file's history reaches, so it passes only once every piece of work
-      the account names for a carried part has landed (this scope's
-      CLM-002; REQ-003; AC-007; VER-003).
+      P-35a, P-36b, P-37a. Trace the five result-vocabulary files, both
+      native CSV files, results panels, sorting, navigator and result-export
+      code (AC-016). The verifiers remain until DEL-03-12. The retirement
+      check follows the carried locations at a47e75ffc9 through these
+      changes (AC-007, VER-003 of this scope).
   - from: DEL-07-02
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-07-02 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-37a (Results tables and support summaries). Each file of P-37a
-      DEL-07-02 carries is in the new structure with its history
-      (DEL-07-02: AC-013); for the files of its TBD-001 that criterion
-      waits on that entry and is not passed meanwhile. This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-35a, P-37a. Trace SupportLoadSummaryPanel, changes to the carried
+      results table and retained result vocabulary through the earlier move
+      and verifier removal (AC-013). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-07-03
     condition: >-
       The parts of the earlier version that the account
@@ -515,20 +412,14 @@ needs:
       carried part has landed (this scope's CLM-002; REQ-003; AC-007;
       VER-003).
   - from: DEL-08-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-08-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-31a (Rule expression evaluator); P-31b (Completeness checker);
-      P-31d (Rule runner and result selection); P-37c (Stress and ratio
-      table). Every file at each location DEL-08-01's CLM-005 gives is
-      reached by the history of a file in the new structure, unless the
-      pull request names it as not carried with the account's words
-      (DEL-08-01: AC-013). This piece's history check fails, naming the
-      row, for a carried part whose location no file's history reaches,
-      so it passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-31a, P-31b, P-31c, P-31d, P-37c. Trace the evaluator, completeness
+      checks, rule runner, result selection and stress and ratio table,
+      including the unchanged move of the pack document and lifecycle before
+      DEL-08-02 adapts them (AC-013). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-08-02
     condition: >-
       The parts of the earlier version that the account
@@ -580,20 +471,13 @@ needs:
       carried part has landed (this scope's CLM-002; REQ-003; AC-007;
       VER-003).
   - from: DEL-10-01
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-01 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-28c (Close guard); P-47 (Native side: commands, solve worker in
-      a child process, job registry, memory pool, packaging).
-      `close_guard.rs`, and each file of P-47's location that no other
-      row names, is reached by the history of a file in the new
-      structure unless the pull request names it as one the criterion
-      lists (DEL-10-01: AC-017). This piece's history check fails,
-      naming the row, for a carried part whose location no file's
-      history reaches, so it passes only once every piece of work the
-      account names for a carried part has landed (this scope's CLM-002;
-      REQ-003; AC-007; VER-003).
+      X-06, P-28c, P-47. Trace the close guard and native application files
+      within the move (AC-017), preserving files assigned to later pieces
+      and the native command invoking the separately moved self-weight plan.
+      The retirement check follows the carried locations at a47e75ffc9
+      through these changes (AC-007, VER-003 of this scope).
   - from: DEL-10-02
     condition: >-
       The part of the earlier version that the account
@@ -608,115 +492,69 @@ needs:
       passes only once every piece of work the account names for a
       carried part has landed (this scope's CLM-002; REQ-003; AC-007;
       VER-003).
+      Before retirement verify the caller’s direct application and undo
+      in the real window at its move (this scope’s AC-012).
   - from: DEL-10-03
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-03 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-48 (3D view). Each of the 67 files of
-      `apps/desktop/src/features/viewport/` but P-52's two and the three
-      of its TBD-001 is moved unchanged to a path under
-      `product/window/view3d/` (DEL-10-03: AC-013). This piece's history
-      check fails, naming the row, for a carried part whose location no
-      file's history reaches, so it passes only once every piece of work
-      the account names for a carried part has landed (this scope's
-      CLM-002; REQ-003; AC-007; VER-003).
+      P-48, P-52. Trace all 72 viewport files including the selection
+      binding and three tests to product/window/view3d/ (AC-013). Require
+      the drawing caller's direct edit and undo at its move. The retirement
+      check follows the carried locations at a47e75ffc9 through these
+      changes (AC-007, VER-003 of this scope).
   - from: DEL-10-04
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-04 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-52 (The selection shared by every view). Each of the four files
-      of P-52 is in the new structure with its history reaching its
-      path, moved before it was changed (DEL-10-04: AC-009). This
-      piece's history check fails, naming the row, for a carried part
-      whose location no file's history reaches, so it passes only once
-      every piece of work the account names for a carried part has
-      landed (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-49, P-51, P-52. Trace the two workspace selection files, engineering
+      table, tree and inspector except runSheet to the list-by-kind move
+      (AC-009). Require direct edit through IF-22 and undo there, before
+      DEL-10-08. The retirement check follows the carried locations at
+      a47e75ffc9 through these changes (AC-007, VER-003 of this scope).
   - from: DEL-10-05
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-05 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-54 (Model entry forms (loads and cases, supports, geometry, bulk
-      change, bends, components, pressure, conditions, materials,
-      self-weight, wind, units, settings)). Every file of the five
-      directories DEL-10-05's REQ-015 names was moved into the new
-      structure with its history (DEL-10-05: AC-014). This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-54. Trace later edits in the five load and condition folders,
+      case-specific support configuration and both additional load controls
+      through the earlier form move (AC-014). The empty magnitude and target
+      are retested here. The retirement check follows the carried locations
+      at a47e75ffc9 through these changes (AC-007, VER-003 of this scope).
   - from: DEL-10-06
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-06 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-53 (Shell: workspace session, toolbar, panels, styles). Each
-      file of the moved parts of P-53 has a file under
-      `product/window/shell/` whose history reaches its path (DEL-10-06:
-      AC-006). Row P-53 is written again; the design tokens with their
-      generator, and the context menu, are moved, and this scope counts
-      those as carried. This piece's history check fails, naming the
-      row, for a carried part whose location no file's history reaches,
-      so it passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      P-53, P-55. The moved parts of the rewritten shell are its design
+      tokens and generator and context menu. Trace them and the solve folder
+      to product/window/shell/ (AC-006). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-10-07
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-07 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-56 (Real-window test driver and performance runner). DEL-10-07
-      carries the row's performance runner into the new structure with
-      its history, its files' histories reaching `perf.mjs`,
-      `perf-driver.js` and `perf-sampler.py` of
-      `apps/desktop/native-smoke/` (DEL-10-07: REQ-004, AC-007). Where
-      the runner goes is DEL-10-07's TBD-001, and its move, with AC-007,
-      waits on that entry and is not passed meanwhile. This piece's
-      history check fails, naming the row, for a carried part whose
-      location no file's history reaches, so it passes only once every
-      piece of work the account names for a carried part has landed
-      (this scope's CLM-002; REQ-003; AC-007; VER-003).
+      P-56. The performance runner at product/checks/performance/ has
+      history reaching perf.mjs, perf-driver.js and perf-sampler.py under
+      apps/desktop/native-smoke/ (AC-007). The retirement check follows the
+      carried locations at a47e75ffc9 through these changes (AC-007, VER-003
+      of this scope).
   - from: DEL-10-08
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The parts of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-08 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      P-49 (Engineering table); P-51 (Model tree and property
-      inspector); P-54 (Model entry forms (loads and cases, supports,
-      geometry, bulk change, bends, components, pressure, conditions,
-      materials, self-weight, wind, units, settings)); X-10 (Preview
-      before a reconnect or bend insertion). Each file of P-49, of P-51
-      other than `runSheet/`, and of the folders of P-54 DEL-10-08
-      carries is reached by the history of a file under
-      `product/window/tables/` or `product/window/shell/` (DEL-10-08:
-      AC-010). Row X-10 lies inside files other rows leave or write
-      again and becomes the form's own preview (DEL-10-08: AC-006); this
-      scope says no file need have history reaching it, and the check
-      reports it by name rather than examining it. This piece's history
-      check fails, naming the row, for a carried part whose location no
-      file's history reaches, so it passes only once every piece of work
-      the account names for a carried part has landed (this scope's
-      CLM-002; REQ-003; AC-007; VER-003).
+      P-49, P-51, P-54, X-10. Trace all sixteen form folders and remaining
+      native adapters through their moves, retaining the earlier table and
+      inspector history. Check direct application and undo for all callers
+      moved by this point, and removal of prefill and queue screens. For
+      X-10 require the predicate and guard from both locations through the
+      split and move commits to successor lines and both forms'
+      current-preview and stale-preview checks (AC-006, AC-010, VER-012).
+      The retirement check follows the carried locations at a47e75ffc9
+      through these changes (AC-007, VER-003 of this scope).
   - from: DEL-10-09
+    when: Before retirement of the corresponding sources.
     condition: >-
-      The part of the earlier version that the account
-      (`EarlierVersionAccount.csv`) names DEL-10-09 for in its DoneBy
-      column, as moved or adapted, alone or with other pieces of work:
-      X-06 (Self-weight plan). DEL-10-09 adapts X-06 by taking its
-      browser build out: the self-weight plan has no browser build in
-      the new structure, and its build unit declares none (DEL-10-09:
-      REQ-008, AC-009); the plan is in the loads part once DEL-03-01 has
-      moved it, where section 15 gives DEL-10-09 no landing, which is
-      DEL-10-09's TBD-002, on which REQ-008 and AC-009 wait and are not
-      passed meanwhile. DEL-10-09 moves no file of X-06; the plan's
-      files are reached through the moves the account gives DEL-03-01
-      and DEL-03-07. This piece's history check fails, naming the row,
-      for a carried part whose location no file's history reaches, so it
-      passes only once every piece of work the account names for a
-      carried part has landed (this scope's CLM-002; REQ-003; AC-007;
-      VER-003).
+      X-06, P-24. The self-weight plan's browser build is removed from
+      loads, with native plan history through DEL-03-01 and DEL-03-07. Check
+      the replacement using captured reads and both hash profiles on the
+      shared domain (AC-009). The retirement check follows the carried
+      locations at a47e75ffc9 through these changes (AC-007, VER-003 of this
+      scope).
   - from: DEL-11-01
     condition: >-
       The part of the earlier version that the account
@@ -783,3 +621,16 @@ needs:
       location no file's history reaches, so it passes only once every
       piece of work the account names for a carried part has landed
       (this scope's CLM-002; REQ-003; AC-007; VER-003).
+  - from: DEL-03-02
+    when: Before checking the history of carried files.
+    condition: >-
+      For P-06, P-07a, P-19a, P-21b and P-24, trace carried code only
+      through the measured removals and entry changes, preserving the
+      original ancestry of the retained solver, readers, numerical
+      representation and runner. Do not require a deleted test route to
+      survive (AC-007 and VER-003 here).
+  - from: doc:docs/THIRD_PARTY_NOTICES.md
+    condition: >-
+      The existing notices including the complete T3 Code MIT notice remain
+      intact. Keep the README design acknowledgement and its link working
+      (AC-001). This preservation makes no distribution or signing decision.

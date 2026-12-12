@@ -3,6 +3,8 @@ name: Certifying machinery out, first part
 code_paths:
   - product/crates/solver-kernel/**
   - product/crates/case-solving/**
+  - product/crates/model-records/**
+  - product/runner/**
 needs:
   - from: DEL-03-13
     condition: >-
@@ -57,8 +59,8 @@ needs:
       recovery publishes before and after step (b) (AC-002, VER-003, VER-010),
       the enabled baseline and disabled driver run of the pre-removal
       measurement (REQ-014, AC-015, VER-016), and the model with an undeclared
-      field (AC-017, VER-018). How the runner is changed where it binds source
-      recovery's output is given to no piece (the need on `unknown` below).
+      field (AC-017, VER-018). This piece adapts the affected bindings and
+      tests with each removal (P-19a).
   - from: DEL-01-02
     condition: >-
       The change check, which runs, for a change touching a build unit of the
@@ -104,8 +106,8 @@ needs:
       (AC-001, VER-002), the requests outside PRD/CON-01 held to their expected
       values and named (REQ-005, REQ-006, AC-006, VER-004, VER-005), every
       captured request for the admission check (AC-014, VER-015), `t3_r1`'s 29
-      upstream-refused requests whose disposition waits on the owner under
-      PRD/CON-09 (TBD-005, AC-018, VER-019), the population of the measurement
+      raw J7 inputs inventoried before typed capture (DEL-02-01/AC-019)
+      for AC-018 and VER-019, the population of the measurement
       beside `ReferenceClassification.csv` (VER-016), and a translated model
       that solves at the base commit, to which AC-017 and VER-018 add one field
       no record declares (a model of DEL-02-02's packages that solves there
@@ -143,10 +145,10 @@ needs:
       `source_block_recovery`, which this piece removes, and the clauses the
       named sets give as resting on machinery PRD/CON-03 excludes; the
       certified rows of the sets judged by the machinery's own bound are held
-      to the rule. The disposition of `rt_a3_constant_effort`'s expectation, at
-      `references.json`, `cases[10].results.combinations[8]`, field `gate`,
-      waits on the owner under PRD/CON-09 and is not passed meanwhile (TBD-005,
-      AC-018, VER-019). The reference packages are moved before any piece of
+      to the rule. Keep the frozen `rt_a3_constant_effort` source including
+      `references.json`, `cases[10].results.combinations[8]`. Only its
+      obsolete magnitude gate expectation goes (AC-018, VER-019).
+      The reference packages are moved before any piece of
       work that changes solver code (decomposition DL-14).
   - from: DEL-02-02
     condition: >-
@@ -158,7 +160,7 @@ needs:
       first piece of work that can.
   - from: external:owner-decision
     gating: false
-    when: Before the commit that makes step (b).
+    when: If any bound request differs, before the commit that makes step (b).
     condition: >-
       The owner's answer, through Agent 0, on each bound request on DEL-02-01's
       list of the two entries' differences, brought to the owner before source
@@ -178,8 +180,8 @@ needs:
       and AC-008 rest on its order of moves. And the rows that make up all of
       the certifying machinery for the measurement, X-02, X-01's
       certification, P-01a's formation check and bound records, P-01b, P-02a's
-      load wrapper that carries bounds and P-04d (ontology), against which
-      VER-016's reviewer reads the test driver.
+      load wrapper that carries bounds, P-04d, D-4 and all certifying
+      callers including bounds using Dyadic (VER-016).
   - from: doc:docs/PRD.md#CON-02
     condition: >-
       PRD/CON-02's rule of agreement with an expected value for a solved
@@ -193,42 +195,40 @@ needs:
       and AC-016 rest on it, and its words "where they bear on a requirement
       here", by which CLM-009 names the carried entry and the clauses not
       held; this scope copies none of its numbers.
-  - from: unknown
-    gating: false
+  - from: DEL-02-01
     condition: >-
-      Changing the command-line runner at `product/runner/` where it binds or
-      tests source recovery's output once source recovery is out (for example
-      its test requiring a selected case to publish `pressure-source-1`). The
-      runner is outside the product, section 15 gives this piece landings in
-      the solver kernel and case solving only, and the accepted decomposition
-      gives the act to no piece of work (this scope's TBD-002). It does not
-      stop this piece starting. It stops REQ-002, AC-002 and VER-003 so far as
-      step (b) cannot pass the change check while the runner's tests require
-      source recovery's output, and VER-001, which runs through the runner's
-      solve and needs it to solve.
-  - from: unknown
-    gating: false
+      The comparison reads the list in product/reference/ with the owner's
+      decision beside each entry (DEL-02-01/AC-020). Only the owner changes
+      it. A new or larger miss always stops the change. An inherited miss
+      no larger than at the base stays reported and unmet and stops the
+      change unless listed. No entry is presumed.
+  - from: DEL-03-11
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004). Agent
-      0's decision recorded in this scope lets a miss present and no larger at
-      the base and the head pass only when it is on that list; the accepted
-      decomposition gives the act to no piece of work. It does not stop this
-      piece starting. What waits is the part of REQ-005, AC-005 and VER-004
-      that passes such a miss because the owner has let it stand; until the
-      list exists no miss is on it, so such a miss stops this piece.
-  - from: external:owner-decision
-    gating: false
-    when: Before passing AC-018.
+      Isolated D-4 entry, original readers in MOD-02, helpers outside replay,
+      complete old callers, held solve and standing, exact-only product
+      route and live paths (DEL-03-11/AC-001, DEL-03-11/AC-002 and DEL-03-11/AC-008). DEL-03-13 preserves
+      replay through measurement (DEL-03-13/AC-006).
+  - from: DEL-01-03
     condition: >-
-      The owner's decision under PRD/CON-09 on whether the rebuilt product
-      imposes any safe-integer or upper-magnitude input limit on JSON requests
-      (this scope's TBD-005). Agent 0 withdrew its earlier ruling carrying over
-      the earlier `canonical_json` `|v| > 2^53 - 1` refusal because `PRD/CON-01`
-      binds solved cases only, `2^53` is exact in binary64, the check rejects
-      every finite float of magnitude `>= 2^53` anywhere in a request, and
-      carrying over an earlier limitation is reserved to the owner under
-      PRD/CON-09. It does not stop this piece starting; what waits on it is
-      AC-018 and VER-019 (the disposition of `t3_r1`'s 29 upstream-refused
-      requests and `rt_a3_constant_effort` `cases[10].results.combinations[8]`
-      `gate` expectation), neither passed meanwhile.
+      Check D-4's record and paths disappear together. A remaining path
+      or a missing individual path on any live record fails (VER-020).
+  - from: DEL-05-01
+    when: Replacing receipt parsing at step (b).
+    condition: >-
+      One scientific binary64 representation for engineering numbers and
+      factors, exact validation of integer fields from original tokens and
+      shared-domain canonical bytes and hashes (P-24, §15).
+  - from: DEL-02-04
+    when: Before the commit that makes step (b). Measurement, D-4 removal and (a) proceed independently.
+    condition: >-
+      The independently derived and reproduced 1e80 cancellation solve
+      with detectable nonzero residual and reviewed comparison for that
+      subject (DEL-02-04/AC-015 and DEL-02-04/AC-018). Must land before
+      changing parsing. Neither the 29 originals nor the separate large
+      combination replaces it. No other subject must finish for this step.
+  - from: DEL-10-09
+    when: Checking the condition preview across step (b).
+    condition: >-
+      Original browser inputs and answers and the native preview comparison
+      (DEL-10-09/AC-004). Preserve those captures and distinguish the
+      receipt-gate change from previous changes to resolution (VER-019).

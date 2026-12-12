@@ -21,7 +21,7 @@ needs:
   - from: DEL-05-01
     condition: >-
       The kept attribute in IF-02, the model's records: held with its line,
-      component or support exactly as the file wrote it, written and read
+      component or support with its original source, exactly as written, written and read
       back byte for byte, and marked kept and unchangeable in the definition
       and in each generated projection (DEL-05-01: REQ-013, AC-016). This
       piece's operations refuse a change to the attribute, shown on test
@@ -32,27 +32,48 @@ needs:
       moved into the model records (MOD-02) with its tests, which refuses a
       change's result it finds malformed when given that result and accepts
       a model holding every record kind with each field filled in at least one
-      valid record of its kind (DEL-05-01: REQ-016, AC-020). Every operation on
-      the list, alone and in a batch,
+      valid record of its kind (DEL-05-01: REQ-016, AC-020). Every model operation
+      on the list, alone and in a batch,
       calls it, and a change whose result it finds malformed is refused with
       the model as it was (this piece's REQ-014, AC-014, VER-014).
   - from: DEL-05-01
     condition: >-
       The fields of IF-02, the model's records, holding each entered value's
-      origin and the assistant's mark with the value and saved with the
+      origin, author and pending mark separately with the value and saved with the
       model, and on the person's confirmation no mark, the origin as it was
       and the confirmation recorded beside it (DEL-05-01: REQ-015, AC-019).
       This piece's operations write the origin each change actually gives a
-      value, and the mark, into those fields, and the person's confirm
+      value, the author and the mark into those fields, and the person's confirm
       removes the mark and keeps the origin (REQ-005, REQ-006, AC-005,
       AC-006, VER-005, VER-006).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a departure record removed while a
-      path it names still exists and a live record whose paths are gone
+      path it names still exists and a live record missing any named path
       (DEL-01-03: REQ-009, AC-010), reading the departures from section 13 of
       `execution/PRODUCT_STRUCTURE.md` (DEL-01-03: AC-007). This piece makes
       D-7's record naming library apply's paths in the change that moves the
       operations, and shows the check passing with it, failing with the
-      record removed and the paths left, and failing with all paths the record
-      names removed and the record left (REQ-015, AC-015, VER-015).
+      record removed and the paths left, and failing with any or all named
+      paths removed and the record left (REQ-015, AC-015, VER-015).
+  - from: DEL-05-01
+    condition: >-
+      IF-02 holds per-value notes, mutable labels apart from identities,
+      signed up, source orientation and weight choices with conversion
+      basis. A case declaring no pressure regions is distinct from an
+      unanswered choice (AC-018). Its P-24 form admits engineering numbers and checks declared
+      integers before conversion (AC-005, AC-007, AC-022, AC-023).
+      Exercise each through operations for both actors (AC-017, AC-018).
+  - from: DEL-01-02
+    condition: >-
+      The generator comparison detects a stale generated file against
+      its inputs for the IF-08 discovery check (AC-003).
+    when: IF-08 additions use generated inputs.
+  - from: DEL-03-10
+    gating: false
+    when: Repeating VER-003 when actual hanger sizing lands.
+    condition: >-
+      Add the placement operation and its example alongside an independent
+      contribution. Exercise discovery, placement and undo through the
+      actual panel and capability list (DEL-03-10 AC-013). The phase 2
+      provider check uses synthetic additions.

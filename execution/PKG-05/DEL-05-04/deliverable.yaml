@@ -2,6 +2,9 @@ id: DEL-05-04
 name: Changing many things at once
 code_paths:
   - product/crates/operations/**
+  - product/app/**
+  - product/window/shell/**
+  - product/checks/real-window/steps/DEL-05-04/**
 needs:
   - from: DEL-05-02
     condition: >-
@@ -12,7 +15,7 @@ needs:
       (DEL-05-02: AC-004); and each change records its author, its request
       and the origin of its values (DEL-05-02: AC-005). Each of the eight
       block edits, and the choice of what a change applies to by a kept
-      attribute, is added to it this way (OUT-001, REQ-007, AC-005, AC-006,
+      attribute, uses a single declaration and its own example (OUT-001, REQ-007, AC-005, AC-006,
       VER-005, VER-006).
   - from: DEL-05-02
     condition: >-
@@ -61,13 +64,19 @@ needs:
       (AC-002, VER-002).
   - from: DEL-10-01
     condition: >-
-      IF-29, the one capability list, on which every operation of IF-08's
-      list, an operation added later through IF-08 alone included, is served
-      to the window layer and the assistant layer with no second declaration
-      (DEL-10-01: AC-008, AC-010). Being operations on IF-08, the block edits
-      and the change chosen by a kept attribute reach the tool path through
-      it with no declaration by this piece (CLM-001, REQ-007); AC-007's
-      change by the scripted client is made that way.
+      IF-29 serves IF-08 operations once to both layers. Add capabilities
+      in independent files for all block edits and selection by attribute,
+      reached in the window and via tools (AC-007, AC-010).
+  - from: DEL-10-06
+    condition: >-
+      IF-28 accepts new panels in their own files without changing shell
+      code (AC-002). Provide the controls for all eight edits (AC-010).
+  - from: DEL-05-02
+    condition: >-
+      Adapted split and transform keep attachments and physical loads
+      on connected pipes. Both split segments keep source associations,
+      copies do not. Use these operations and per-value note and label
+      edits (AC-013, AC-017, AC-019) in VER-008 to VER-010.
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint a scripted client calls, offering as tools
@@ -75,8 +84,8 @@ needs:
       operation added through IF-29 then offered with no change to MOD-21),
       a call by the scripted client doing what it asks on a model built for
       it, and the scripted client pointed at the real tool endpoint
-      (DEL-11-01: AC-001, AC-003, AC-009). AC-007's change chosen by a kept
-      attribute is made through it by the scripted client (CLM-001; AC-007,
+      (DEL-11-01: AC-001, AC-003, AC-009). All eight edits and AC-007's choice by a kept
+      attribute are exercised through it by the scripted client (CLM-001; AC-007,
       VER-007).
   - from: DEL-01-04
     condition: >-
@@ -87,3 +96,11 @@ needs:
       DEL-01-04's, pointed at the real tool endpoint by DEL-11-01 (this
       piece's CLM-001; DL-50, point 10). AC-007 is checked with it, making
       the change chosen by a kept attribute through the tool path (VER-007).
+      The runner exercises real-window steps for every edit with observed
+      outcomes and named scope coverage, including failure probes (VER-010).
+  - from: DEL-10-08
+    condition: >-
+      The carried P-54 geometry and bulk controls use direct native
+      application. Exercise them alongside this piece's new controls for
+      all eight edits without changing shared forms (AC-006, AC-010).
+    when: Running the real-window block-edit steps.

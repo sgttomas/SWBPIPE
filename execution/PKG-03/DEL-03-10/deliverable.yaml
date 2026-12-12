@@ -11,13 +11,9 @@ code_paths:
 needs:
   - from: DEL-03-01
     condition: >-
-      IF-06, solving a case: model and case in; results, outcome and support
-      states out (section 14; DEL-03-01: REQ-009, AC-003, AC-004). Hanger
-      sizing (MOD-13) depends on case solving (MOD-07) and builds every solve
-      it makes through it, adding no solver of its own (this piece's CLM-001
-      and its choices, "Sizing builds its solves through case solving"); its
-      AC-001, AC-003, AC-007, AC-008 and AC-010 compare what those solves
-      give.
+      The moved exact route is the case-solving entry used by MOD-13 for
+      every derived solve. P-18b was omitted there, allowing REQ-010 to
+      replace it in MOD-13 without a second parser in case solving.
   - from: DEL-03-01
     condition: >-
       The command-line runner moved to `product/runner/`, detached from hanger
@@ -119,9 +115,10 @@ needs:
       offered and what a file would hold prepared through the tools, and
       DEL-01-04's scripted client pointed by DEL-11-01 at the real tool
       endpoint through the Chirality Engine's tool path (DEL-11-01: AC-001,
-      AC-006, AC-009). The scripted client sizes, reads the schedule and
-      places a selection through them, and its attempt to save the schedule as
-      a table is refused (this piece's AC-006, VER-006).
+      AC-006, AC-009). The scripted client sizes, reads the schedule,
+      places and undoes a selection and prepares CSV. Its attempt to save
+      a table is refused (AC-006, VER-006). Use only the §18 UB-03 fallback
+      if needed. The Engine hold remains in force.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -157,6 +154,7 @@ needs:
       and travel with what case solving gives for the same model.
   - from: DEL-03-06
     gating: false
+    when: When integrating dependent weight cases in AC-008.
     condition: >-
       A case solved on another case's lifted rests: the dependent case solved
       with every rest that lifted off in its other case left out, its result
@@ -169,6 +167,7 @@ needs:
       meanwhile.
   - from: DEL-06-03
     gating: false
+    when: When hardware selection and placement are exercised through the library.
     condition: >-
       IF-11, the library file the person keeps, hanger hardware included, read
       through libraries (MOD-11): a hanger hardware record read with its
@@ -181,6 +180,7 @@ needs:
       which cannot be examined until MOD-11 is at the head.
   - from: DEL-06-03
     gating: false
+    when: When hardware selection and placement are exercised through the library.
     condition: >-
       Applying a library record: its values applied as one change, by the
       person and by the assistant, each recording its source and the library
@@ -280,8 +280,8 @@ needs:
       package stating a criterion of its own only where PRD/CON-02 keeps one
       (DEL-02-03: REQ-008, AC-004, AC-010). Those present and solvable at the
       base commit are in the list this piece's REQ-007, AC-009 and VER-009
-      hold after the change (this piece's CLM-006). Those that arrive later
-      are not a condition of this piece.
+      hold after the change (this piece's CLM-006). The independent sizing
+      references below precede the mechanics they test.
   - from: DEL-02-04
     condition: >-
       DEL-02-04's reference sets of independent expected values for loads,
@@ -301,34 +301,51 @@ needs:
       VER-016's reviewer builds a throwaway clone at that commit and logs which
       sizing input made each recorded sizing solve while hanger sizing's tests
       run.
-  - from: unknown
+  - from: DEL-02-01
     gating: false
+    when: When comparing independent expectations at base and head.
     condition: >-
-      Which piece carries hanger sizing's files among the results tables
-      (`HangerSizingPanel`, `hangerSizingView.ts`, `hangerSizingResult.ts`,
-      `hangerSizingCsv.ts` and their tests, in
-      `apps/desktop/src/features/results/`): the account gives row P-37a to
-      DEL-07-02 alone and the decomposition gives hanger sizing and its
-      schedule to this piece, so the accepted decomposition settles it for no
-      piece of work (this scope's TBD-002). The owner decides, through Agent 0.
-      It does not stop this piece starting. It stops whether those files are
-      in REQ-010's and AC-011's population (VER-011).
-  - from: unknown
+      The one comparison reads the owner's list with the reference data
+      (§15). It stops on every new or larger miss and on each unlisted
+      inherited miss. Report even a listed miss with both values as unmet.
+      Only the owner changes the list, initially empty.
+  - from: DEL-02-03
+    when: Before implementing each corresponding sizing change.
+    condition: >-
+      Subject (j) supplies independently derived load, travel and verified
+      variation for an inclined hanger and for sizing with the weight case
+      on another case’s lifted rests. Use these values and the identities of
+      omitted rests in AC-007 and AC-008. The large-load control above 2^53
+      supplies the independent values for AC-020.
+  - from: DEL-05-01
+    condition: >-
+      P-24 supplies the common scientific binary64 representation and exact
+      integer validation on original text. Exercise model and sizing inputs,
+      binding, publication and read-back in AC-020.
+  - from: DEL-03-09
+    condition: >-
+      Independent case outcomes, support states and reactions in model and
+      support axes through IF-06 allow the directed sizing comparisons in
+      AC-007.
+  - from: DEL-03-02
+    condition: >-
+      The comparison-only route has gone after measurement and the receipt
+      gate has gone at step (b). The sizing path uses the same accepted
+      engineering inputs (AC-012, AC-020).
+  - from: DEL-07-01
+    condition: >-
+      The reader and shared CSV commands through IF-29 let either actor
+      prepare filtered sorted rows with stable identity across pages. Only
+      the person saves them (AC-006).
+  - from: DEL-06-02
     gating: false
+    when: Run each check when its protection and the actual placement or save path are both available.
     condition: >-
-      Independent expected values for sizing a hanger along an inclined
-      direction and for sizing with the weight case solved on another case's
-      lifted rests. The accepted decomposition gives producing them to no
-      piece of work (this scope's TBD-003). It does not stop this piece
-      starting. It stops the comparison of AC-007 and AC-008 with independent
-      values: neither is passed as shown against expected values meanwhile.
-  - from: unknown
-    gating: false
+      Recover acknowledged direct placements with history. On schedule
+      overwrite preserve a backup and leave the target unchanged if backup
+      fails (VER-004 and VER-006).
+  - from: DEL-01-02
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      CLM-008's decision 1). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. What waits on it:
-      the exemption, in AC-009 and VER-009, of an inherited miss on that list;
-      until the list exists no miss is on it, and every inherited miss stops
-      this piece.
+      Generator comparisons reject stale generated outputs, including
+      TypeScript client bindings for independently discovered sizing
+      capabilities (VER-013).

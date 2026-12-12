@@ -4,6 +4,9 @@ code_paths:
   - product/crates/solver-kernel/**
   - product/crates/case-solving/**
   - product/crates/loads/**
+  - product/crates/results/**
+  - product/crates/combinations/**
+  - product/runner/**
 needs:
   - from: DEL-03-02
     condition: >-
@@ -17,9 +20,9 @@ needs:
       CLM-004; REQ-009, AC-004).
   - from: DEL-03-02
     condition: >-
-      Case solving (MOD-07) as DEL-03-02 leaves it: steps (a) and (b) made,
-      source recovery and its receipts gone and every case published by the
-      ordinary calculation, and each of the six locations of account row X-02
+      Case solving (MOD-07) with D-4 removed after measurement, steps
+      (a) and (b) made, source recovery and its receipts gone, the earlier
+      typed publication retained, and each location of account row X-02
       either taken out or named in DEL-03-02's pull request as left for this
       piece (DEL-03-02: AC-002, AC-003, AC-004). This piece is next in MOD-07's
       order (... > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > ...), each
@@ -30,11 +33,13 @@ needs:
   - from: DEL-03-02
     condition: >-
       DEL-03-02's measurement before any part of the certifying machinery is
-      taken out, made before its first step, and its retained test-only driver
-      in the new structure: every carried reference the solver can then solve
+      taken out, including replay of the original held cases before D-4
+      removal, and its retained test driver in product/runner/. Every carried
+      reference the solver can then solve was
       measured against PRD/CON-02's rule through DEL-02-01's one comparison —
       each request-backed carried reference on the value entry and each
-      direct-kernel benchmark (`mechanics`, `nonlinear`) at its declared direct
+      direct benchmark (mechanics, nonlinear, numerical_robustness,
+      t4_i6 and t4_i9) at its actual
       entry point below the request level — with all of the certifying machinery
       switched off, each
       one's largest use of the rule reported and each item PRD/CON-02 names
@@ -46,19 +51,17 @@ needs:
       that measurement as made and reported before its first step (REQ-016,
       AC-018, VER-015), runs the retained driver at its base with step (c)'s
       machinery switched off to give the values step (c)'s published values are
-      compared with (AC-005, VER-006), and removes the test-only driver and all
-      of its remaining switches once step (e) is complete (REQ-004, AC-013,
-      VER-004).
+      compared with (AC-005, VER-006). Remove switches with each site
+      and the driver after (e). Track the enabled and disabled inventories
+      of missing values through first measurement (AC-018, VER-015).
   - from: DEL-03-01
     condition: >-
       The loads part (MOD-05) as DEL-03-01 moves it: the load records and
       generation (P-14a) in the new structure unchanged, each file with its
       history reaching its path at `a47e75ffc9`, as part of the interim unit
-      with the solver kernel (DEL-03-01: AC-001, AC-002, AC-007). This piece is
-      next in MOD-05's order (DEL-03-01 > DEL-03-12 > DEL-03-07); it moves the
-      load pushes into the loads part as DEL-03-01 leaves it and makes them
-      plain pushes of the case's nodal loads and spring base-motion forces
-      (REQ-006, AC-010).
+      with the solver kernel (DEL-03-01: AC-001, AC-002, AC-007). Move
+      the plain pushes into MOD-05’s portion of this interim unit until
+      DEL-03-09 splits it. Update D-8’s paths and source assignments.
   - from: DEL-03-01
     condition: >-
       Case solving (MOD-07), as DEL-03-01 moves it, holding the load pushes,
@@ -66,7 +69,7 @@ needs:
       unchanged and with its history reaching that path at `a47e75ffc9`:
       DEL-03-01's CLM-002 keeps the file with case solving, of which it is a
       module, and its AC-001 moves every file with its history; and the
-      departure that covers the pushes in case solving recorded by DEL-03-01,
+      D-11 departure that covers the pushes in case solving recorded by DEL-03-01,
       naming the path it covers and DEL-03-12 as the piece of work that
       removes it (DEL-03-01: REQ-008, AC-010). This piece moves the pushes
       from there into the loads part with their history and makes them plain,
@@ -109,7 +112,7 @@ needs:
     condition: >-
       The check on departure records and their paths: a change that removes
       a departure's record while a path it names still exists fails, and so
-      does a live record whose paths are gone, a path kept in the repository
+      does a live record missing any path, a path kept in the repository
       out of the build counting as existing (DEL-01-03: REQ-009, AC-010).
       This piece removes the record that covers the load pushes in case
       solving in the same change that takes that path away, and requires the
@@ -123,7 +126,7 @@ needs:
       lies beyond its allowance, and exempting only a single result a release
       names (DEL-02-01: REQ-008, AC-007, AC-010, AC-011, AC-012). Every
       recorded case is compared at the base and at the head of each of steps
-      (c), (d) and (e) and of the changes of REQ-005 and REQ-006, the cases
+      (c), (d) and (e) and of the changes of REQ-005, REQ-006 and REQ-017, the cases
       counted from the record (REQ-009, AC-004, VER-001), and step (c)'s
       published values of the recorded cases are compared with those
       DEL-03-02's test driver gives at this piece's base, the cases taken from
@@ -198,43 +201,40 @@ needs:
       stresses and combinations, every value of a solved result held by
       PRD/CON-02's rule (DEL-02-04: REQ-011, AC-011). Those present at this
       piece's base are held the same way as the carried references (REQ-010,
-      AC-007). It does not stop this piece starting; those that land later
-      are not a condition of this piece.
-  - from: unknown
-    gating: false
+      AC-007). Later sets need not land for this piece except the timed
+      inside-span subset below.
+  - from: DEL-02-01
     condition: >-
-      Independent expected values for the results of a point load inside a
-      span, a shear-deformable member's among them. Section 15 holds those
-      results to expected values, and the accepted decomposition gives no piece
-      of work the act of producing them: they are not among DEL-02-03's or
-      DEL-02-04's subjects and no carried package holds them (this scope's
-      TBD-001). It is settled when the decomposition, and section 15 of
-      `execution/PRODUCT_STRUCTURE.md`, give the act to a piece of work. It
-      does not stop this piece starting. It stops the part of REQ-005 that
-      holds the results to expected values, AC-009 and VER-008, which are not
-      passed meanwhile.
-  - from: unknown
-    gating: false
+      The comparison reads the list in product/reference/ with the owner's
+      decision beside each entry (DEL-02-01/AC-020). Only the owner changes
+      it. A new or larger miss always stops the change. An inherited miss
+      no larger than at the base stays reported and unmet and stops the
+      change unless listed. No entry is presumed.
+  - from: DEL-02-04
+    when: Before the change lifting the inside-span refusal.
     condition: >-
-      Which piece of work takes out the arc certificate, and the certified
-      greatest stress along a bend computed with it, and when. The account
-      gives the arc certificate to this piece to leave (P-01b) and the bend
-      maximum to DEL-03-08, later in MOD-03's order, to write again as a plain
-      search (P-01c); the bend maximum still rests on the certificate's
-      arithmetic, so the accepted decomposition gives no piece an order in
-      which both can be done (this scope's TBD-002). It is settled when the
-      decomposition, and section 15 of `execution/PRODUCT_STRUCTURE.md`, say
-      which piece and when. It does not stop this piece starting. It stops the
-      arc certificate's part of REQ-001 and AC-001, which is not passed
-      meanwhile; the bend maximum stays held by the comparison (AC-004).
-  - from: unknown
-    gating: false
+      DEL-02-04/AC-015 and DEL-02-04/AC-017 for the two span models.
+      Land this subject with independent derivations, reviewed comparison
+      and reproducible controls for position and shear before lifting
+      the refusal. Other work may proceed without the rest of DEL-02-04.
+  - from: DEL-07-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-005, under
-      CLM-008). The accepted decomposition gives this act to no piece of
-      work. It does not stop this piece starting. What waits on it: the part
-      of REQ-010, AC-007, AC-008 and VER-003 that lets a miss present and no
-      larger at the base and the head pass because the owner has let it
-      stand; until the list exists no miss is on it, so such a miss stops this
-      piece.
+      The result reader works independently of P-35a’s unchanged verifiers.
+      The verifiers and the MOD-04 to MOD-08 dependency remain through
+      measurement so this piece can remove them together (D-2).
+  - from: DEL-10-09
+    condition: >-
+      The browser builds and wasm re-export are gone. The native self-weight
+      plan remains separate and off the solve path in MOD-05 before moving
+      the plain pushes. No browser caller needs P-35a’s verifiers.
+  - from: DEL-03-01
+    condition: >-
+      D-2 replaced the seeded MOD-08 to MOD-04 dependency with its reverse
+      at the move. MOD-08 still provides the earlier combination arithmetic.
+      Restore the forward dependency on removing the verifiers (AC-019).
+  - from: DEL-10-01
+    when: Checking application callers across removal of P-35a’s verifiers.
+    condition: >-
+      P-47's native callers of document_combination_identities build against
+      the result records, so VER-016 can exercise them before and after
+      relocating that helper (§11).

@@ -23,22 +23,28 @@ needs:
       whose identities are not a fresh numbering (DEL-09-01: REQ-011, AC-013).
       This piece's check exports an invented model holding records of every
       kind the export writes by that export and imports the file unchanged,
-      finding each record with its identity (REQ-004, AC-005, VER-006).
+      matching verified item, end and load identities to the exact export
+      mapping including axis and unit conversions (DEL-09-01/AC-008). Check
+      sums, cancellations and stale associations, and repeat the documented
+      precision comparison of DEL-09-01/AC-022 through the real importer
+      (REQ-004, AC-005, VER-006).
   - from: DEL-09-01
     condition: >-
       The MBF parity vectors carried as frozen data with P-41a's parity tests:
       each file of `fixtures/caepipe_mbf/`, the parity vectors among them,
       reached by the history of a file in the new structure, each vector file
       under `fixtures/caepipe_mbf/invented/parity/` the same Git object as at
-      `a47e75ffc9`, and the carried parity tests replaying them (DEL-09-01:
+      `a47e75ffc9`, with the export calls replayed by DEL-09-01 (DEL-09-01:
       AC-015, AC-023). The import's tests that replay those vectors carry with
-      the import and run with the Python twin's folder absent (REQ-008,
+      the import. Replay all import calls without the twin (REQ-008,
       AC-009, VER-010).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: a definition holding every record kind and
       field the requirements of `docs/PRD.md` section 4 name, with each entered
-      value carrying its origin (DEL-05-01: REQ-002, REQ-015, AC-002, AC-019).
+      value carrying its origin separately from author and pending status,
+      and signed up direction and bare-weight conversion basis recorded
+      (IF-02, section 15).
       The import brings in what the file holds into those records with the
       "imported" origin meaning, lists nothing the records can express, and the
       reviewer reads the definition to judge it (REQ-001, AC-001, AC-002,
@@ -78,17 +84,12 @@ needs:
   - from: DEL-05-05
     gating: false
     condition: >-
-      The setup step (IF-10, MOD-10), which lists by name every value a model
-      still needs before it can be solved, a value a blank field of an
-      imported CAEPIPE file left unsupplied among them, with the audit
-      supplying no value for it, in a panel added to the window (DEL-05-05:
-      REQ-001, OUT-003, AC-001, AC-022). The sources give no order between it
-      and this piece; it does not stop this piece starting. It stops AC-003
-      (the setup step lists exactly the missing values of the expected model,
-      and the model solves once they are entered; VER-003, VER-008) and the
-      setup step's part of AC-007 (VER-005), which cannot be examined before
-      the setup step exists.
-    when: Before AC-003 and AC-007 are examined.
+      The setup step (IF-10) lists exactly the missing values, including any
+      blank that would call for an external value (DEL-05-05/AC-022). Exercise
+      the setup list and solve after entering the missing values (AC-003,
+      AC-007). Check imported records and losses independently before setup is
+      available.
+    when: When the setup step lands, before completing AC-003 and AC-007.
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
@@ -100,7 +101,7 @@ needs:
       through IF-29 by this piece (DEL-10-01: REQ-006). Importing an MBF is
       added through it, declared once for the person only, and the check reads
       the window's commands and the assistant's tools from the list (REQ-005,
-      AC-006, VER-007).
+      AC-006, VER-007). IF-22 guards all unsaved work on close (AC-004).
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel is added in files
@@ -115,7 +116,8 @@ needs:
       assistant's for its request (DEL-11-01: REQ-003, AC-003, AC-004); no
       file act offered as a tool and a call naming one refused (DEL-11-01:
       REQ-005, AC-006); and the scripted client pointed at the real tool
-      endpoint, through the Chirality Engine's tool path or directly
+      endpoint, through the Chirality Engine's tool path without a harness or provider, or
+      directly only under the documented UB-03 fallback
       (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). The scripted client
       changes the imported model through them (REQ-003, AC-004, VER-004), and
       the list of the assistant's tools served from the capability list does
@@ -133,7 +135,8 @@ needs:
       imports an invented MBF file chosen in the window, reads the import list
       and the setup step's list by name, and makes and undoes a change
       (AC-004, AC-007, VER-005); the scripted client makes the assistant's
-      change of AC-004 (VER-004).
+      change of AC-004 (VER-004). The runner aggregates demonstrated IN
+      items, tests falsified outcomes and can kill and restart a session.
   - from: DEL-10-01
     condition: >-
       The hook through which DEL-01-04's runner drives the product's window,
@@ -172,3 +175,10 @@ needs:
       (DEL-03-01: REQ-009, AC-011). This piece's checks compare each value
       brought in with the file's number and unit as a quantity, converted by
       those definitions (AC-001, AC-003, VER-001).
+  - from: DEL-06-02
+    gating: false
+    condition: >-
+      Use the common recovery path for acknowledged unsaved imports, history,
+      origin and pending marks. Test this import in a fresh process after an
+      abrupt termination (section 15, AC-004).
+    when: When checking crash recovery of import work.

@@ -1,28 +1,29 @@
 id: DEL-12-04
 name: Interface criteria and scoring
-code_paths: []
+code_paths:
+  - product/checks/interface-criteria/**
 needs:
   - from: DEL-12-05
+    when: Before scoring and before rescoring a changed candidate
+    gating: false
     condition: >-
-      Section 7's final measurement on the least machine, with every piece of
-      work of phases 1 to 4 landed at the commit it names, its record in its
-      pull request naming the build's commit (DEL-12-05: AC-001, AC-007).
-      Section 16, "What follows it", item 2, puts it before this piece: "The
-      final measurement is DEL-12-05, with everything in place, before the
-      interface is scored (DEL-12-04)". Each scoring names a build that is
-      the commit DEL-12-05's measurement names or a descendant of it, and the measurement is made before either reviewer begins scoring (this
-      piece's REQ-005, AC-006, VER-007).
-  - from: package:PKG-10
+      The final §7 run on NI-08 after phases 1 to 4 names its commit in
+      the pull request (DEL-12-05 AC-001, AC-007 and AC-012).
+      For a descendant, repeat every affected measurement
+      on that candidate, including after scoring repairs. Check the builds
+      and timing under AC-006 and VER-007. Criteria can be written earlier.
+  - from: DEL-12-05
+    when: Preparing the owner's trial
+    gating: false
     condition: >-
-      OBJ-001's check, carried by the integration owner PKG-10 with
-      DEL-01-04's runner: "Activity A walked through in the real window on
-      the 27-node reference system, by the person's steps and by the
-      scripted client" (section 16, "Each objective"). VER-008 reads that
-      check's result on the build put before the owner; activity A whose
-      check has not passed on that build fails AC-007 (this piece's REQ-006,
-      AC-007, VER-008). No scope of the integration owner states this check
-      as a criterion; it is written from the decomposition.
+      The two passing runs of OBJ-001 on the build offered to the owner
+      (DEL-12-05 AC-011). PKG-10 integrates activity A on the 27-node
+      reference system with DEL-01-04's runner. DEL-12-05 checks both
+      the person's steps and the scripted client against the same outcomes
+      (§16). VER-008 needs both for AC-007.
   - from: DEL-08-02
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-002's check, which section 16 gives to DEL-08-02: activity B walked
       through, a rule pack written in the real window, saved as a file of its
@@ -30,27 +31,36 @@ needs:
       exceeding (DEL-08-02: AC-005, AC-008). VER-008 reads its result on the
       build put before the owner (this piece's AC-007, VER-008).
   - from: DEL-09-01
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-003's check, in its part carried by DEL-09-01: invented models
       round-tripped through the model batch file, exported in the real window,
-      and an exported invented model opened by the owner in CAEPIPE 15.10,
-      whose observation stays private (DEL-09-01: AC-010, AC-013, AC-014).
+      and the owner's private run of the listed cases on an exported
+      invented model in CAEPIPE 15.10 (DEL-09-01: AC-010, AC-013, AC-014).
       VER-008 reads that check's result on the build put before the owner,
-      and of the owner's private run only that the owner reports it made
-      (this piece's AC-007, VER-008).
+      and of the owner's private run only that the owner reports it made,
+      subject to the owner's decision on whether or how that word is
+      recorded (AC-007 and VER-008).
   - from: DEL-09-03
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-003's check, in its part carried by DEL-09-03: invented results
       files imported and shown side by side in the real window (DEL-09-03:
       AC-003, AC-011). VER-008 reads its result on the build put before the
       owner (this piece's AC-007, VER-008).
   - from: DEL-09-02
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-004's check, in its part carried by DEL-09-02: an invented MBF file
       imported in the real window and the imported model then changed and
       undone (DEL-09-02: AC-004, AC-007). VER-008 reads its result on the
       build put before the owner (this piece's AC-007, VER-008).
   - from: DEL-09-04
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-004's check, in its part carried by DEL-09-04: an invented PCF file
       imported through the import panel in the real window, then completed
@@ -58,6 +68,8 @@ needs:
       client (DEL-09-04: AC-015, AC-016). VER-008 reads its result on the
       build put before the owner (this piece's AC-007, VER-008).
   - from: DEL-11-01
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-005's check, in its part carried by DEL-11-01: the scripted client
       calling every capability the assistant may use through the Chirality
@@ -65,6 +77,8 @@ needs:
       (DEL-11-01: AC-003, AC-009). VER-008 reads its result on the build put
       before the owner (this piece's AC-007, VER-008).
   - from: DEL-11-03
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-005's check, in its part carried by DEL-11-03: each of the three
       harnesses completing a request with a tool call through the Engine's
@@ -73,6 +87,8 @@ needs:
       piece's AC-007, VER-008). DEL-11-03 is held until the Engine has a
       contained session for each harness (section 19, OI-07).
   - from: DEL-07-03
+    when: Preparing the owner's trial on the scored build
+    gating: false
     condition: >-
       OBJ-006's check, which section 16 gives to DEL-07-03: a report made
       from the 27-node reference system with every optional part (DEL-07-03:
@@ -85,6 +101,7 @@ needs:
       trial among them, by kind (DEL-01-05: AC-001, AC-004). VER-010 observes
       them on the pull request's head (this piece's AC-009, VER-010).
   - from: external:owner-steering
+    when: Selecting the two independent scorers
     gating: false
     condition: >-
       The owner's steering for the session naming the models the agents run
@@ -112,13 +129,12 @@ needs:
       condition it would show is not shown: the criterion it bears on is
       neither passed nor failed on that account, and the point is taken to
       whoever integrates. It does not stop this piece starting.
-  - from: unknown
+  - from: doc:execution/PRODUCT_STRUCTURE.md
+    when: A reviewer scores any criterion below 4
     gating: false
     condition: >-
-      Bringing a part of the interface that a scoring finds below 4 up to 4.
-      The accepted decomposition gives the criteria and the scoring to this
-      piece and the change that would raise a score to no piece of work (this
-      scope's TBD-001). It does not stop this piece starting. Only where a criterion is scored below 4, it stops AC-004, AC-005 and
-      AC-010, with VER-005, VER-006 and VER-011: the criterion stays unmet,
-      this piece changes no product code to raise it, and the owner is not
-      asked for the trial.
+      Match §15's allocations to the change that landed the feature.
+      Obtain its repair from that piece of work for rescoring under the
+      same criterion (decomposition §16). Keep every score in the pull
+      request with its build. AC-004 and AC-010 require the repair and
+      passing scores on the repaired build before the owner's trial.

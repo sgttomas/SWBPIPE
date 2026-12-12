@@ -4,13 +4,14 @@ code_paths:
   - product/crates/case-solving/**
   - product/crates/solver-kernel/**
   - product/crates/results/**
+  - product/crates/loads/**
 needs:
   - from: DEL-03-12
     condition: >-
       The solver kernel (MOD-03) as DEL-03-12 leaves it: the formation check
       and the bound records on load terms, the kernel's certifying checks, and
       the confirmation of converged states and the exact gap check taken out,
-      apart from the arc certificate its TBD-002 holds, with every recorded
+      apart from the bend arithmetic retained for DEL-03-08, with every recorded
       case passing DEL-02-01's comparison at its head (DEL-03-12: AC-001,
       AC-002, AC-004). This piece is next in MOD-03's order (... > DEL-03-12 >
       DEL-03-09 > DEL-03-03 > ...); it changes the kernel's diagnostics as
@@ -24,7 +25,8 @@ needs:
       and maxima and the refusal gates taken out, each gate named in its pull
       request with what it refused and whether it is a refusal decided before
       solving or an end met only while solving, and every published value
-      coming from the ordinary calculation (DEL-03-12: AC-003, AC-004, AC-005,
+      except the retained bend maximum coming from ordinary calculation
+      (DEL-03-12: AC-003, AC-004, AC-005,
       AC-013). This piece is next in MOD-07's order (... > DEL-03-12 >
       DEL-03-09 > DEL-03-03 > ...), each piece held to CON-01 before the next
       starts; it turns into outcomes the findings that can still arise once
@@ -65,14 +67,15 @@ needs:
       (REQ-011, AC-014, VER-013).
   - from: DEL-03-01
     condition: >-
-      IF-06, solve a case, as DEL-03-01 defines it: model and case in; results,
-      outcome and support states out; and the admission check run alone, which
-      gives every refusal the solve makes before forming a stiffness and in its
+      IF-06 as moved by DEL-03-01 gives the unchanged exact-route results
+      and findings, with the standalone admission subset. It initially
+      gives every refusal before forming a stiffness and in its
       load generation function and refuses nothing the solve admits, a refusal
       being what a solve decides from the model and its cases before it solves
       (section 14, IF-06; DEL-03-01: REQ-009, AC-003, AC-014). This piece's
-      outcomes are those of the cases the admission check admits; a case it
-      refuses is given no result and is not shown as solved, and withholds no
+      outcomes distinguish an admission refusal from failure while solving.
+      A refused case is reported as not solved with its reason and place,
+      supplies no numerical result, and withholds no
       other case (REQ-001, REQ-002; AC-003, VER-002), and each finding of
       REQ-003's population is sorted as a refusal or an outcome against that
       definition (AC-004, VER-003).
@@ -108,7 +111,7 @@ needs:
       kind needing no change to existing kinds; shown by a synthetic kind added
       through it, served in pages, arrays and a CSV stream with its
       declaration (section 14, IF-05; DEL-07-01: REQ-008, AC-007, AC-008). The
-      kinds this piece adds, outcomes, support states with locked and left out
+      kinds this piece adds, applied loads, outcomes, states with locked and left out
       among them, and member forces and moments and support loads in the
       member's and the support's own axes, go through it in files of their own
       (REQ-006, AC-009, VER-010); each support kind's own axes, as REQ-005
@@ -161,18 +164,10 @@ needs:
   - from: DEL-02-01
     gating: false
     condition: >-
-      In the record, for every kind of support whose declared own axes differ
-      from the model's, a recorded model holding that kind with a witness
-      support of that kind, whose recorded model-axes loads, carried into the
-      declared axes by the rotation and by its transpose, differ by more than
-      PRD/CON-01's test allows, so that a support left in model axes or
-      rotated by the transpose fails (this scope's AC-007 and VER-007, which
-      search the whole record for one). DEL-02-01 records what the earlier
-      version's tests captured (DEL-02-01: REQ-005, AC-007), and its scope
-      holds no criterion requiring the record to hold such a model for each
-      kind. It does not stop this piece starting; for a kind the record holds
-      in no such model, AC-007's support part is not examinable and not
-      passed.
+      Actual recorded support forces and couples by identity, sign,
+      axes and application point. Compare every recorded model and
+      identify coverage gaps by kind. Independent subject (h) examples
+      supply the skew and vertical checks in AC-007 and AC-008.
   - from: DEL-02-01
     gating: false
     condition: >-
@@ -247,25 +242,12 @@ needs:
       holds is reported by name as not shown, and AC-006 is not passed for it.
   - from: DEL-02-03
     condition: >-
-      DEL-02-03's reference package for its subject (h), support loads in the
-      support's own axes, on `main` before this piece's change of them merges:
-      invented models whose supports' own axes are not the model's, each
-      component given in the support's axes differing from the same component
-      in the model's axes, with independent expected values naming their axes
-      and the meaning of each sign, every value of a solved result held by
-      PRD/CON-02's rule (DEL-02-03: REQ-006 (h), AC-001, AC-005, AC-006,
-      AC-008, REQ-008). This piece runs that package and holds support loads
-      in each support's own axes to it by PRD/CON-02's rule, through
-      DEL-02-01's one comparison (REQ-007, AC-008, VER-008); where the
-      package is not on `main` at the reviewed head, VER-008 fails. This
-      scope's CLM-004 gives DEL-02-03 that subject (h)'s values are in the
-      axes REQ-005 fixes for each support; DEL-02-03's scope requires each
-      value to name its axes (its AC-006) and requires those axes, a support
-      along the model's vertical axis among its cases (its REQ-006 (h),
-      AC-008), holding the second and third axes of a directed support and its
-      vertical-direction case on the same vertical-axis open condition
-      (DEL-02-03/TBD-001, matching this scope's TBD-003; neither passed
-      meanwhile).
+      DEL-02-03’s subject (h) supplies independent signed components,
+      with a skew case that distinguishes model and local frames and
+      a wrong transpose, and parallel and antiparallel directions under
+      signed up (DEL-02-03/REQ-006, AC-008). Exercise actual solved
+      records as each direction becomes solvable (AC-007 and AC-008).
+    when: Before the corresponding mechanics change (DL-14).
   - from: DEL-02-04
     when: At the base of this piece's change.
     gating: false
@@ -279,30 +261,42 @@ needs:
       of a solved result that bears on a requirement here (REQ-010, AC-013,
       VER-012). It does not stop this piece starting; the sets on `main` at
       the base are those AC-013 holds.
-  - from: unknown
-    gating: false
+  - from: DEL-02-01
     condition: >-
-      How the model's vertical axis is determined — whether by adding a
-      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing one
-      vertical axis in the model's convention — on which Agent 0's settlement
-      of a directed support's own axes rests (REQ-005): no source states it,
-      DEL-05-01 defines none, and the choice between those two options is for
-      the decomposition and the owner and is not pre-decided here (this scope's
-      TBD-003; same open condition in DEL-02-03/TBD-001, DEL-05-01/TBD-002 and
-      DEL-07-02/TBD-005). It does not stop this piece starting. It stops, in
-      AC-007, AC-008, VER-007 and VER-008, the second and third axes of a
-      support along a chosen direction and the case of a direction parallel or
-      anti-parallel to vertical (`+vertical` or `-vertical`), which are not
-      passed meanwhile; the first axis along the support's direction, the
-      right-handedness of the set and supports with no direction of their own
-      do not wait.
-  - from: unknown
-    gating: false
+      The comparison reads the owner’s list in product/reference/ (DEL-02-01/AC-020).
+      An inherited miss passes only if listed with the owner’s decision and
+      no larger at the head. New and larger misses fail. Only the owner
+      changes the list. Report inherited misses with both values (AC-013,
+      VER-012). No entry relaxes CON-01.
+  - from: DEL-05-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-002, under
-      REQ-010). The accepted decomposition gives this act to no piece of
-      work. It does not stop this piece starting. What waits on it: in
-      REQ-010, AC-013 and VER-012, only the exemption of a miss the owner has
-      let stand; until the list exists no miss is exempt, and a miss present
-      and no larger at the base and the head stops the piece.
+      IF-02 exposes signed up (±X, ±Y or ±Z), preserving any established
+      orientation and identifying a missing choice (DEL-05-01/AC-023). Use it for the
+      directed support frame, gravity and elevation (REQ-005, AC-007).
+  - from: DEL-03-12
+    condition: >-
+      MOD-05’s ordinary pushes in the interim unit and the interior
+      span load are available for the split and the real IF-06 data
+      check. The self-weight plan remains separate under D-5 (AC-011).
+  - from: DEL-10-01
+    condition: >-
+      IF-23 executes IF-06 on one revision and publishes its results for
+      IF-04. Exercise the compiled worker with mixed outcomes as this
+      piece first returns successful siblings (AC-003). The initial
+      worker does not have to supply this later case behaviour.
+  - from: DEL-07-01
+    condition: >-
+      IF-04 and IF-05 preserve solved state, case and source, including
+      intermediate and one-sided data (DEL-07-01/AC-007). Read actual
+      mixed outcomes and reaction components in both frames at AC-003,
+      AC-007, AC-008 and AC-018. The applied-load declaration is added
+      here, after the generic reading path is available.
+  - from: DEL-02-04
+    when: Before implementing the applied side of the balance in DEL-03-09.
+    condition: >-
+      The independently derived and reviewed applied-load subset of
+      subject (g) includes an eccentric force and point couple with
+      sources, application points, axes, units and moment reference
+      (DEL-02-04/AC-008 and DEL-02-04/AC-015). Compare through IF-06 and
+      IF-04 (AC-018). Later weight, snubber and table checks do not delay
+      this subset.

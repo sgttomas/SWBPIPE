@@ -79,16 +79,11 @@ needs:
       and the case it names (REQ-015, AC-015, VER-014).
   - from: DEL-05-01
     condition: >-
-      The model's records (IF-02) holding per-case support behaviour, every
-      field decomposition section 15 lists for MOD-02 found in the record
-      definition, and a default offered for a field held as a default,
-      distinguishable from an entered value, the support behaviour offered as
-      acting as designed in a case held this way (DEL-05-01: REQ-007, AC-002,
-      AC-008). The solve applies the support behaviour the records hold and
-      writes none into them; a case with a setting still held as the default
-      either is not solved, naming the support, or is solved stating that
-      default, and the records after the solve hold no entered value for it
-      (REQ-005, AC-005, VER-008); the operations of REQ-009 set those fields.
+      IF-02 represents test pressure, contents and applicable temperature
+      independently or by explicit reuse. It distinguishes an offered spring
+      setting from a choice by either actor and represents per-support
+      choices, case friction and individual overrides. Use these
+      distinctions in REQ-005 and REQ-006.
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: an operation added through it in a
@@ -129,9 +124,10 @@ needs:
       any file of MOD-21; a call by the scripted client through the tool path
       doing what it asks; and DEL-01-04's scripted client pointed by DEL-11-01
       at the tool path (section 14, IF-25; DEL-11-01: AC-001, AC-003, AC-009).
-      The scripted client reads, in the assistant layer, what each case of a
+      The scripted client checks missing choices and reads what each case of a
       model with two operating conditions and permuted support behaviour is
-      solved with (REQ-014, AC-014, VER-013). Decomposition section 19 (OI-07)
+      solved with (AC-005, AC-014). Use only the UB-03 fallback if needed.
+      Decomposition section 19 (OI-07)
       holds parts of the assistant's work on the Chirality Engine; the tools
       and the scripted client are not held.
   - from: DEL-01-04
@@ -191,8 +187,9 @@ needs:
       DEL-02-04's reference set for its subject (c), several operating
       conditions in one model: at least two conditions whose temperatures,
       pressures and contents each differ, one case for each solved with that
-      condition's own, with independent expected values, landed before this
-      piece's change (DEL-02-04: REQ-004, AC-001, AC-004, AC-015). Every case
+      condition's own, including a temperature outside the earlier resolution
+      range, with independent expected values, checked and landed before
+      the corresponding mechanics (DEL-02-04: REQ-004, AC-001, AC-004, AC-015). Every case
       of the set meets its values by PRD/CON-02's rule through case solving as
       this piece leaves it, and VER-001 fails if the set is not on `main`
       (REQ-007, AC-001, AC-012, VER-001).
@@ -208,18 +205,14 @@ needs:
       condition's temperature, then its pressure, then its contents, fails
       the comparison.
   - from: DEL-02-04
+    when: Before the test mechanics, under DEL-02-04/AC-015.
     condition: >-
-      DEL-02-04's reference set for its subject (h), the hydrostatic test
-      case: a model with an operating condition and a hydrostatic test case,
-      the test case solved with the test's contents and pressure and stating
-      how each of its spring supports and its friction act in it, with
-      independent expected values for the test case and the operating case,
-      leaving out the test's contents, and its pressure, each shown as a
-      physical effect by PRD/CON-02's sentence, landed before this piece's
-      change (DEL-02-04: REQ-016, AC-016, AC-015). Every case of the set meets
-      its values by PRD/CON-02's rule through case solving as this piece
-      leaves it, a miss treated as CLM-009 says, and VER-006 fails if the set
-      is not on `main` (REQ-007, AC-006, AC-012, VER-006).
+      Subject (h) supplies independent operating and test cases with
+      distinct inputs, a standalone test and explicit reuse, individual
+      omission and substitution controls for pressure, contents and applicable
+      temperature and
+      stated spring and friction settings. Use the values and effect checks
+      in AC-006. DEL-04-01 tests combination arithmetic.
   - from: DEL-02-03
     condition: >-
       DEL-02-03's reference packages for its subjects (e) a spring support
@@ -254,14 +247,22 @@ needs:
       REQ-005, AC-005, AC-006). This piece's AC-017 and VER-016 have the
       committed rack be byte for byte what its changed generator writes,
       that comparison holding it.
-  - from: unknown
+  - from: DEL-02-01
     gating: false
+    when: When comparing independent expectations at base and head.
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-005). Agent
-      0's decision recorded in CLM-009 lets an inherited miss pass only when
-      it is on that list; the accepted decomposition gives the act to no piece
-      of work. It does not stop this piece starting. What waits: an inherited
-      miss reported by AC-007, AC-009, VER-005 and VER-007 stops this piece
-      unless it is on that list, so while the list is not placed every such
-      miss stops it.
+      The one comparison reads the owner's list with the reference data
+      (§15). It stops on every new or larger miss and on each unlisted
+      inherited miss. Report even a listed miss with both values as unmet.
+      Only the owner changes the list, initially empty.
+  - from: DEL-10-09
+    condition: >-
+      Original document-check and preview captures and the native replacement provide
+      controls for comparison with actual admission and resolution in
+      VER-001. Preserve the earlier changes at DEL-03-13 and DEL-03-02.
+  - from: DEL-02-03
+    when: Before implementing the corresponding support choices.
+    condition: >-
+      Independent cases distinguish differently set same-kind springs, one
+      friction override, switched-off friction and loss of contact for
+      AC-003, including the normal response.

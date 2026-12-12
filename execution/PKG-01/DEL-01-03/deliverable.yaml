@@ -29,5 +29,5 @@ needs:
       the departures from the order with their records, kept current there
       from setup on. The checks take the parts, the entries, the locations
       and the live departures from it and keep no second copy by hand; the
-      record's departures are D-1 to D-9 as the decomposition states them
+      record's departures are D-1 to D-11 as the decomposition states them
       (this scope's REQ-002, REQ-006; AC-003, AC-007; VER-007, VER-008).

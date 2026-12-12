@@ -18,7 +18,8 @@ needs:
       MOD-14's order (DEL-06-04 > DEL-06-01 > DEL-06-02); it keeps recovery
       data beside the project file, and adds the backup to the writing of a
       project file over an existing one (REQ-003, REQ-005, AC-003, AC-005,
-      AC-010).
+      AC-010). Include all acknowledged records and comparison bindings
+      under the native guard (DEL-06-01/AC-026, AC-018 here).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, recording on each change its
@@ -43,6 +44,8 @@ needs:
       compared in full with the history just before the crash, and undo and
       redo, of one change and of one request's changes together, run on the
       recovered history (REQ-002, REQ-013; AC-002, AC-017; VER-001, VER-017).
+      Restore one request across documents, with independent edits and
+      marks intact (AC-019).
   - from: DEL-05-01
     condition: >-
       IF-02, the definition of every kind of record a model holds and of the
@@ -64,8 +67,10 @@ needs:
       process, the window holding no model of its own, a change the window
       makes to a view it received changing nothing in the open model
       (DEL-10-01: AC-001, AC-004; IF-22). Unsaved work is held for recovery,
-      and recovered, by the native side from the model it holds, with no
+      and recovered, by the native side from all acknowledged work it holds, with no
       window running (REQ-004, AC-004, VER-001, VER-007).
+      IF-22 guards clean-model work and holds independent model and pack
+      revisions for AC-018 and AC-019.
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list: each capability declared once, the
@@ -76,7 +81,8 @@ needs:
       (DEL-10-01: AC-008, AC-009). Each capability this piece adds that opens
       or deletes recovery data or a backup is declared for the person only,
       and the check reads them from the list itself (REQ-007, AC-008,
-      VER-004).
+      VER-004). MOD-19 file acts from DEL-10-01 precede this change to
+      route every overwrite through MOD-14 (AC-007, VER-012).
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window: a panel added in files of its own
@@ -109,9 +115,9 @@ needs:
       PRD/REQ-076, crashes and restarts SWBPIPE, recovers, reads the shown
       values with their labels and checks the backup kept by a save over the
       file (AC-006, VER-005); the scripted client makes the assistant's calls
-      of AC-008 (VER-004). No criterion of DEL-01-04 lets a step crash or quit
-      SWBPIPE and start it again within one check, which VER-005 needs; that
-      is missing from DEL-01-04's scope.
+      of AC-008 (VER-004). Continue the same step after abrupt termination
+      in a new process (DEL-01-04/AC-001).
+      Each false outcome must fail the step.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the
@@ -144,7 +150,8 @@ needs:
       AC-017, AC-018). This piece runs its solved results through it: each
       model of REQ-011's set, fixed at the base commit, solved, recorded in a
       project, written over an existing project file and read from the
-      reopened file (REQ-011, AC-012, VER-010).
+      reopened file (REQ-011, AC-012, VER-010). Repeat on recovered results. Its list
+      of owner decisions controls inherited misses (CLM-007).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -187,49 +194,82 @@ needs:
       passing through the path this piece changes (REQ-011, AC-012, VER-010).
   - from: DEL-07-01
     gating: false
+    when: Running the recovered-result checks.
     condition: >-
-      The result reader (IF-04), serving pages of a held result read from the
-      holding, each page naming the solve and the model state it comes from
-      (DEL-07-01: AC-003, AC-005). Where recovered work holds results, this
-      piece reads them back through it and compares every result that comes
-      back with the solve made before the crash (REQ-010, AC-010, VER-009).
-      It does not stop this piece starting; whether recovered work holds
-      results is undecided, and the check has nothing to compare where it
-      holds none.
+      IF-04 pages name their solve and state. Compare every expected result
+      and its basis after recovery against the acknowledged solve without
+      re-solving (AC-010, AC-012, AC-018).
   - from: DEL-06-03
     gating: false
+    when: Repeat on first actual application.
     condition: >-
-      A value applied from a library file as one change on the one list of
-      operations, recorded with that library file and the version of it that
-      was opened (DEL-06-03: AC-002, AC-005). This piece's test models hold a
-      value of each origin the list of operations records, a library value
-      with its file and version among them, so that recovered work keeps
-      each origin (AC-001, AC-002, VER-001). The sources set no order between
-      the two pieces, both in phase 4, nor between this piece and the pieces
-      that first give a value the other origins (imported, proposed, carried
-      from the row above); until a piece that gives an origin has landed,
-      that origin is not examined and the criterion is not passed for it.
-  - from: unknown
+      IF-11 gives exact file versions even for equal labels. Include these
+      origins in AC-001, AC-002 and AC-018. Use supplied records before the
+      actual path exists.
+  - from: DEL-08-01
     gating: false
+    when: As soon as pack edits and recovery coexist.
     condition: >-
-      Making SWBPIPE keep a backup when it writes over a file other than the
-      project file (and the model file before it) and the CAEPIPE model file:
-      rule pack files, results tables as CSV, the hanger schedule saved as a
-      table and the report as a PDF, each a file a requirement of the PRD has
-      SWBPIPE write (this scope's REQ-006), and library files if SWBPIPE
-      writes them, which is not settled. The accepted decomposition gives
-      this act to no piece of work: `ScopeLedger.csv` gives SOW-167 to
-      DEL-06-02 alone, while section 15 gives DEL-06-02 no landing in the
-      parts that write those files (this scope's TBD-001). It does not stop
-      this piece starting. It stops REQ-006, AC-007 and VER-012, which are
-      not passed meanwhile for those kinds of file.
-  - from: unknown
+      An open pack edited by either actor through IF-08 and IF-29, with
+      independent revision, marks and cross-document IF-09 history, for
+      AC-018 and AC-019. Use the IF-09 stand-in before real packs.
+  - from: DEL-11-04
     gating: false
+    when: Repeat on the actual Stop path at first availability.
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-003, under
-      CLM-007 and AC-012). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. What waits on it:
-      the exception in AC-012 and VER-010 for a miss present and no larger at
-      the base commit and after the change; until the list exists no miss is
-      on it, so such a miss fails.
+      Real Stop over the scripted session and request with late calls
+      refused, for AC-019 and DEL-11-04/AC-014.
+  - from: DEL-07-01
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      Both actors prepare filtered sorted CSV. The person saves it. Exercise
+      the actual route, including blocked backup for every overwrite (AC-007,
+      VER-012) and recovery for acknowledged work (AC-018).
+  - from: DEL-03-10
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      Hanger schedule prepared as a table and saved by the person. Exercise
+      the actual route, including blocked backup for every overwrite (AC-007,
+      VER-012) and recovery for acknowledged work (AC-018).
+  - from: DEL-07-03
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      Actual report PDF written by the person. Exercise the actual route,
+      including blocked backup for every overwrite (AC-007, VER-012) and
+      recovery for acknowledged work (AC-018).
+  - from: DEL-08-02
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      IF-13 pack save by the person and distinct saved and draft identities.
+      Exercise the actual route, including blocked backup for every overwrite
+      (AC-007, VER-012) and recovery for acknowledged work (AC-018).
+  - from: DEL-09-01
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      Actual export and project record, with state and mapping. Exercise the
+      actual route, including blocked backup for every overwrite (AC-007,
+      VER-012) and recovery for acknowledged work (AC-018).
+  - from: DEL-09-03
+    gating: false
+    when: At first availability with recovery and backup.
+    condition: >-
+      Imported results bound to exports, solves and states with choice
+      recorded. Exercise the actual route, including blocked backup for every
+      overwrite (AC-007, VER-012) and recovery for acknowledged work
+      (AC-018).
+  - from: DEL-04-03
+    gating: false
+    when: Repeat as each origin becomes available.
+    condition: >-
+      Actual proposed case with proposal origin and separate authorship for
+      VER-001.
+  - from: DEL-09-04
+    gating: false
+    when: Repeat through the real import once available.
+    condition: >-
+      Invented import with kept attributes and exact source for VER-001.

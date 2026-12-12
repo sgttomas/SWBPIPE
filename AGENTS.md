@@ -17,7 +17,6 @@ the check and delete the instruction.
 
 ## How the work is organised
 
-This section applies to each deliverable once its locality holds a scope of work.
 The decomposition names the packages and deliverables, listed in
 `execution/_Decomposition/Deliverables.csv`. Each deliverable has a
 locality, `execution/PKG-nn/DEL-nn-nn/`, holding only its
@@ -28,9 +27,16 @@ live in the project's code locations, outside `execution/`. The scope leads: whe
 difference is work to do or a finding to report.
 
 From a purpose, find the part in that list, open its scope, then check its
-declared inputs and consumers with `<query> neighborhood DEL-nn-nn`. From a
-change, ask which deliverables it bears on: `<query> touches origin/main...HEAD`.
-`<query>` is `python3 -m tools.deliverables --project .`, run from the repository root with Python 3 and PyYAML. Read the scope and its needs, then the code. A query that
+declared inputs and consumers with `<query> neighborhood DEL-nn-nn`.
+To see whether a predecessor has landed, check `planned` or `built` in
+`execution/PRODUCT_STRUCTURE.md` under Locations, then `git log` and the code,
+since `observed` and `unknown` describe only what the query found.
+Once the branch has a committed change, run `<query> touches origin/main...HEAD`
+and inspect changes to `execution/PRODUCT_STRUCTURE.md` directly because
+`touches` leaves that file unmapped. Run `<query> check` to validate the
+declarations across the project.
+`<query>` is `python3 -m tools.deliverables --project .`, run from the
+repository root with Python 3 and PyYAML. Read the scope and its needs, then the code. A query that
 fails is not an empty answer: read the files and say the check was
 unavailable.
 
@@ -158,13 +164,16 @@ has been repeated.
 
 ## The owner's
 
-Publishing a release; acceptance and issuance; a change to an issued or
-protected baseline; accepting a risk; placing or lifting a hold; licence,
-legal and professional sign-off; spending money; credentials; repository
-settings and protections; changes to the PRD; and the verdict on the product.
-`docs/RELEASE_TARGET_v1.0.md` ("Reserved to the owner") lists further
-reservations that still stand. Completed work, checks, reviews and merges
-never imply acceptance.
+The owner alone decides on acceptance, issuance, publication of a release,
+changes to an issued or protected baseline, acceptance of a risk, placing or
+lifting a hold, spending money, credentials, repository settings and
+protections, changes to the PRD and the verdict on the product. The owner
+reserves licence, legal and professional sign-off, signing the build and
+signing off the content and repository scans. Only the owner may review
+the full private benchmark record, check the CAEPIPE licence for benchmark
+clauses, waive a release gate or change native-smoke `expected.json`
+values. These reservations give no permission to publish benchmark
+agreement. Completed work, checks, reviews and merges never imply acceptance.
 
 HELP_HUMAN may edit acceptance-criterion wording that must change only to
 describe consequences of decisions the owner has already made, with every

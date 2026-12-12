@@ -21,8 +21,9 @@ needs:
       order (DEL-06-04 > DEL-06-01) and changes the model file into the
       project file; its save keeps P-27's atomic write and re-open check
       (REQ-006, AC-008, AC-023) and gives the SHA-256 of the bytes it wrote
-      (REQ-006, AC-021, VER-021), and its history check follows P-27's native
-      half through this change (REQ-014, AC-018).
+      (REQ-006, AC-021, VER-021), and its history check follows both
+      halves of P-27 through this change (REQ-014, AC-018). The model-file panels and P-28b writer are moved
+      by DEL-06-04 before this change to IF-15.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, "stored inside the project file": every
@@ -34,7 +35,8 @@ needs:
       project file holds the model with every record and identity of IF-02,
       each origin and mark among them, and a project saved, moved, copied and
       reopened gives back the same model in every record, field and identity
-      (REQ-002, AC-001, VER-001).
+      (REQ-002, AC-001, VER-001). Compare IF-02 canonical bytes and hash with common-domain
+      vectors, from original tokens through binding and reopening.
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: the holding stores each solve's values as
@@ -46,7 +48,10 @@ needs:
       the project file in pages, never as a whole, and every check of this
       piece reads results back through the reader after the project is
       reopened (REQ-004, AC-001, AC-005, AC-006, AC-015, VER-001, VER-005,
-      VER-006, VER-015).
+      VER-006, VER-015). Verify older state navigation in AC-014 against the
+      same IF-04 data, including location, units and governing source.
+      Preserve actual applied forces and moments, source, station and
+      side data and governing components without another solve (AC-001).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with a revision number, and the
@@ -103,6 +108,7 @@ needs:
       the requirements it names, PRD/REQ-035 and PRD/REQ-080 among them
       (AC-014, VER-014); the scripted client's open, save, change, solve and
       history calls are made through it (AC-012, AC-013, VER-012, VER-013).
+      Fail false outcomes for each IN item shown in the window.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the
@@ -136,6 +142,8 @@ needs:
       set solvable at this piece's base commit is fixed before the change and
       each meets its expected values after it, through the project file
       where it is solved through the product (REQ-012, AC-016, VER-016).
+      Its list kept with the references exempts only owner-listed inherited
+      misses no larger than at base (CLM-009).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -189,18 +197,8 @@ needs:
       `O(log M)` B-tree bytes read, and whole-app peak checked across the
       series for AC-022 (VER-022); the paging and memory-grant
       checks read its recorded solve (AC-006, AC-007, VER-006, VER-007).
-  - from: unknown
-    gating: false
-    condition: >-
-      Moving the window half of P-27, `apps/desktop/src/features/model-file/`,
-      into the new structure with its history. The account gives P-27 to
-      DEL-06-04 and DEL-06-01 together without saying which moves which
-      location; the accepted decomposition gives this act to no piece of work
-      (this scope's TBD-003; DEL-06-04's scope states it as its TBD-001). It
-      does not stop this piece starting, and AC-018 does not examine that
-      location meanwhile. It stops the part of REQ-014 that concerns that
-      location, and DEL-01-06's history check does not pass for P-27 until it
-      is settled.
+      Open the exact generated input before solving and exclude any cached
+      result in this file format (AC-017).
   - from: DEL-10-01
     condition: >-
       The application's memory grant: the memory pool the application core
@@ -208,20 +206,65 @@ needs:
       which an act that reads or writes stored results takes what it will use
       before it starts. This piece's store takes its grant from it for
       opening a project, reading its history and reading and writing results
-      (CLM-001; REQ-005, AC-007, VER-007). DEL-10-01's criteria examine the
-      pool only through the grant a solve process is given (DEL-10-01:
-      AC-011); no criterion of DEL-10-01 shows the pool granting an act of
-      the store, and that is what is missing. The
-      project store's "Depends on" entry does not name the application core,
-      and the sources do not say how the store receives its grant; this
-      scope requires the behaviour and names no mechanism.
-  - from: unknown
-    gating: false
+      (CLM-001, REQ-005, AC-007, VER-007). The app supplies the grant to
+      the store without a dependency from MOD-14 back to MOD-19. The store
+      test must show this path independently of solve-process grants.
+  - from: DEL-10-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      CLM-009 and AC-016). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. Waiting on it:
-      AC-016's and VER-016's exception for a miss present and no larger at
-      base and head; until the list exists no miss is on it, so such a miss
-      fails.
+      IF-22 tracks unsaved work across independent model and open-pack
+      revisions. Use the native close guard for every acknowledged project
+      change in AC-026.
+  - from: DEL-05-02
+    condition: >-
+      IF-08 lets either actor edit labels and individual source notes without
+      losing identity or origin. Verify persistence in VER-001.
+  - from: DEL-06-02
+    gating: false
+    when: Repeating the guard check when recovery is available.
+    condition: >-
+      Recover acknowledged project additions after a kill with no unsaved
+      model edit in VER-026.
+  - from: DEL-06-03
+    gating: false
+    when: On first real library application with project save and reopen.
+    condition: >-
+      Exact library file and content identity for each applied value under
+      IF-11 in VER-024.
+  - from: DEL-08-01
+    gating: false
+    when: When working packs first operate with the project.
+    condition: >-
+      Independent draft revisions and IF-12 evaluation bound to exact draft
+      content, used in VER-024 and VER-026.
+  - from: DEL-08-02
+    gating: false
+    when: Repeating AC-024 with actual pack files when available.
+    condition: >-
+      IF-13 saved pack identity and outcomes preserved separately from draft
+      sources in VER-024.
+  - from: DEL-09-01
+    gating: false
+    when: When export first writes through the store.
+    condition: >-
+      Real export record with state, mappings and losses for AC-025 and
+      AC-026.
+  - from: DEL-09-03
+    gating: false
+    when: When result import first writes through the store.
+    condition: >-
+      Imported results and verified, chosen or unresolved matches through the
+      real importer for AC-025 and AC-026.
+  - from: DEL-03-07
+    gating: false
+    when: Checking the solved load basis through the project file.
+    condition: >-
+      The completed generated load basis through IF-06 includes actual
+      resolved weights, application points, couples and sources. Check that
+      each recorded solve keeps its own basis through IF-04 (VER-001).
+  - from: DEL-01-04
+    gating: false
+    when: Running VER-024 and VER-026.
+    condition: >-
+      Continue a real-window step in a fresh process after orderly quit and
+      abrupt termination (DEL-01-04/AC-001). Observe exact sources and
+      history across the restart.

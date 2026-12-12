@@ -20,9 +20,10 @@ needs:
     when: Before this piece's change to case solving.
     condition: >-
       Case solving (MOD-07) as DEL-03-05 leaves it: no model refused for
-      holding a snubber, a marked case solved in two steps, and every
+      holding a snubber, a marked case solved in two steps with the reaction
+      of each acting snubber counted once, and every
       recorded case of the bound set passing the comparison (DEL-03-05:
-      AC-004, AC-005, AC-007, AC-012). Case solving is changed one piece at a
+      AC-004, AC-005, AC-007, AC-012, AC-015). Case solving is changed one piece at a
       time, each held to PRD/CON-01 before the next starts; this piece is
       next after DEL-03-05 in that order (... > DEL-03-04 > DEL-03-05 >
       DEL-03-06 > DEL-03-14 > DEL-05-05) (REQ-011, AC-011, CLM-002).
@@ -155,46 +156,29 @@ needs:
       VER-008, VER-012).
   - from: DEL-01-04
     gating: false
-    when: Once the choice in the real window (this scope's TBD-001) is settled.
+    when: When both the case form and dependency operation are available for VER-007.
     condition: >-
-      The real-window test runner (DEL-01-04), which drives a real
-      application window step by step and runs this piece's step files from
-      `steps/DEL-03-06/`, each naming the requirements it shows, in the
-      product's window through the hook the native side carries (DEL-10-01)
-      (DEL-01-04: REQ-001, REQ-002, AC-001, AC-002). VER-007, a real-window
-      step in which the person chooses for one case another solved case whose
-      lifted rests are left out, is run by it once TBD-001 is settled
-      (REQ-006, AC-007). It does not stop this piece starting; AC-007 waits on
-      TBD-001 meanwhile.
+      The runner discovers the PRD/REQ-017 step under steps/DEL-03-06/,
+      drives the real window, checks the model and results and fails on a
+      falsified outcome.
   - from: DEL-10-01
     gating: false
-    when: Once the choice in the real window (this scope's TBD-001) is settled.
+    when: When both the case form and dependency operation are available for VER-007.
     condition: >-
-      The real-window runner's hook carried into the product, in the
-      application core (MOD-19), behind a test-only build feature, so that the
-      runner drives the product's window (DEL-10-01: REQ-017, AC-021). VER-007
-      is a step in the product's window (REQ-006, AC-007). It does not stop
-      this piece starting; AC-007 waits on TBD-001 meanwhile.
-  - from: unknown
+      The native test-only hook lets the runner drive the product and
+      observe the open model and solve results in AC-007.
+  - from: DEL-10-05
     gating: false
+    when: When both the case form and dependency operation are available for VER-007.
     condition: >-
-      The person's choice, in the real window, that a load case be solved
-      with the rests that lifted off in another, solved, case left out
-      (PRD/REQ-017). The accepted decomposition gives this act to no piece of
-      work: this piece lands in no part of the window, and DEL-10-05's scope
-      states the same act as given to no piece (this scope's TBD-001). What
-      waits: REQ-006, AC-007 and VER-007, which cannot be examined and are
-      not passed meanwhile; the operation by which the person and the
-      assistant set the choice does not wait.
-  - from: unknown
+      The person can choose the other case whose lifted rests are to be left
+      out through the case form (SOW-067, §16). This is a joint check,
+      independent of implementing or testing IF-08 directly.
+  - from: DEL-02-01
     gating: false
+    when: When comparing independent expectations at base and head.
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-002). Agent
-      0's decision recorded in CLM-009 lets an inherited miss pass only when
-      it is on that list; the accepted decomposition gives the list, and its
-      reading by the comparison, to no piece of work. It does not stop this
-      piece starting. What waits: the part of REQ-007, AC-009 and VER-008
-      that passes an inherited miss the owner has let stand; until the list
-      exists no inherited miss is passed as let stand, and AC-009 is not
-      passed while one is reported.
+      The one comparison reads the owner's list with the reference data
+      (§15). It stops on every new or larger miss and on each unlisted
+      inherited miss. Report even a listed miss with both values as unmet.
+      Only the owner changes the list, initially empty.

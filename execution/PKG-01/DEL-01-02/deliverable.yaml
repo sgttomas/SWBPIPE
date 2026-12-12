@@ -63,7 +63,7 @@ needs:
       This piece selects it as the test that a change to the model records,
       the solver kernel, result records, loads, stress recovery, case
       solving, the solve process, the project file or hanger sizing, or to a
-      path a recorded result passes through, bears on, and runs it as
+      path affecting numerical values, states or interpretation, bears on, and runs it as
       DEL-02-01 states it, setting no tolerance (this scope's CLM-001,
       CLM-003, REQ-003, AC-003). It does not stop this piece starting; until
       the comparison exists AC-003 reports that kind of change by name, and

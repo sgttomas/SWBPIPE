@@ -10,24 +10,20 @@ needs:
     condition: >-
       Case solving (MOD-07) as DEL-03-03 leaves it: each case resolved and
       solved with its own operating condition's temperature, pressure and
-      contents and with its support behaviour, the hydrostatic test case's held
-      supports made per-case settings, and every recorded case passing
+      contents and its chosen support behaviour. The hydrostatic test uses
+      independent pressure and contents, temperature where applicable, or
+      explicit reuse. Every recorded case passes
       DEL-02-01's comparison at its head with nothing released (DEL-03-03:
-      AC-001, AC-007, AC-008). This piece is next in MOD-07's order (... >
+      AC-001, AC-002, AC-005, AC-006, AC-007, AC-008). This piece is next in MOD-07's order (... >
       DEL-03-03 > DEL-03-07 > DEL-03-08 > ...), each piece held to CON-01
       before the next starts (CLM-004); it moves load generation out of case
       solving as DEL-03-03 leaves it (REQ-007, AC-007), and its comparison at
       its base is the one DEL-03-03 left passing (REQ-005, AC-005).
   - from: DEL-03-12
     condition: >-
-      The loads part (MOD-05) as DEL-03-12 leaves it: the nodal loads and
-      spring base-motion forces of each case pushed into the solve as plain
-      pushes, with no certification attached, and every recorded case passing
-      DEL-02-01's comparison at its head (DEL-03-12: AC-004, AC-010). This
-      piece is next in MOD-05's order (DEL-03-01 > DEL-03-12 > DEL-03-07); it
-      adds wind varying with elevation and lining and coating weight to the
-      loads part as DEL-03-12 leaves it, and takes load generation into it
-      (CLM-004; REQ-001, REQ-002, REQ-007).
+      DEL-03-12 leaves plain load pushes and every recorded case passing
+      DEL-02-01’s comparison (AC-004, AC-010). DEL-03-09 separates the load
+      records before this piece moves generation into that unit (REQ-007).
   - from: DEL-03-12
     condition: >-
       The load pushes of `certified_loads.rs` (account row X-01) moved with
@@ -46,8 +42,9 @@ needs:
       solver kernel, depending on the kernel and on nothing the order forbids,
       with departure D-8 removed from the record and the translation of load
       findings in case solving (DEL-03-09: AC-011). This piece rests on that
-      ("DEL-03-09 separates that unit before this piece", CLM-003): the loads
-      part it changes is that unit, and DEL-01-03's build-order check must
+      as its immediate predecessor in MOD-05. Only the separate plan unit
+      may depend on case solving and it stays off the solve path until
+      this piece brings it into Loads. DEL-01-03’s build-order check must
       pass on it with D-5 removed (REQ-007, AC-007, VER-008).
   - from: DEL-03-01
     condition: >-
@@ -102,7 +99,8 @@ needs:
     condition: >-
       The model's records (IF-02) holding a wind profile, a lining and a
       coating among the fields decomposition section 15 lists for MOD-02, the
-      definition holding lining and coating (DEL-05-01: AC-002, AC-011). Wind
+      signed up axis, imported bare pipe weight, section-derived alternative,
+      explicit selection, units and conversion basis (DEL-05-01/AC-023). Wind
       varying with elevation and lining and coating weight are made from those
       fields (REQ-001, REQ-002), and the refusals of a missing value are
       listed from that record definition, one for each value load generation
@@ -209,6 +207,8 @@ needs:
       and listed for the owner; every other entry is held (VER-006).
   - from: DEL-02-04
     condition: >-
+      Independent, reproducible and reviewed values for
+      wind with elevation using the signed up axis.
       DEL-02-04's reference set for its subject (a), wind varying with
       elevation: a model spanning elevations over which the wind it states
       differs, with independent expected values for the loads the wind puts on
@@ -219,8 +219,11 @@ needs:
       The wind loads this piece generates meet the set's criterion for them,
       or PRD/CON-02's rule where it states none, and the support loads
       PRD/CON-02's rule (REQ-001, REQ-006; AC-001, VER-001).
+    when: Before changing the wind mechanics (DEL-02-04/AC-015).
   - from: DEL-02-04
     condition: >-
+      Independent, reproducible and reviewed values for
+      gravity and inertia with either bare weight, layers and two fills.
       DEL-02-04's reference set for its subject (b), lining and coating
       weight: a lining and a coating each with a weight, with independent
       expected values for the loads each puts on the piping and the support
@@ -230,6 +233,7 @@ needs:
       weights meet the set's criterion for them, or PRD/CON-02's rule where it
       states none, and the support loads PRD/CON-02's rule (REQ-002, REQ-006;
       AC-002, VER-002).
+    when: Before changing weight or inertia mechanics (DEL-02-04/AC-015).
   - from: DEL-02-04
     condition: >-
       DEL-02-04's subject (a) set showing wind's variation with elevation, and
@@ -241,25 +245,37 @@ needs:
       REQ-002, REQ-003, AC-002, AC-003). This piece's CLM-008, AC-001, AC-002,
       VER-001 and VER-002 rest on it; AC-001 or AC-002 is not passed against a
       set that does not show its effect.
-  - from: unknown
-    gating: false
+  - from: DEL-02-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-003). Agent
-      0's decision recorded in CLM-009 lets an inherited miss pass only when
-      it is on that list; the accepted decomposition gives the act to no piece
-      of work. It does not stop this piece starting. What waits: the
-      exemption, in AC-006 and VER-006, of a miss on that list; until the list
-      exists no miss is on it, so an inherited miss stops this piece.
-  - from: unknown
-    gating: false
+      The comparison reads the owner’s list in product/reference/ (DEL-02-01/AC-020).
+      An inherited miss passes only if listed with the owner’s decision and
+      no larger at the head. New and larger misses fail. Only the owner
+      changes the list. Report inherited misses with both values (AC-006,
+      VER-006). No entry relaxes CON-01.
+  - from: DEL-10-01
     condition: >-
-      Where this piece restores the self-weight plan's test. Departure D-9 and
-      section 16 give this piece the self-weight test restored among the tests
-      of the application core (MOD-19); section 15's allocation gives this
-      piece no landing in the application core, whose order does not name it.
-      The accepted decomposition disagrees with itself here and gives the act
-      no settled place (this scope's TBD-004). It does not stop this piece
-      starting. What waits: the restoration in REQ-008, AC-008 and VER-009,
-      which cannot be examined and is not passed meanwhile; the rest of AC-008
-      stands.
+      The native command invokes the self-weight plan (X-06) in the app
+      where the detached D-9 test runs. Compare its output on the plan’s
+      original models across the move (AC-008, AC-009).
+  - from: DEL-05-03
+    condition: >-
+      Undo through IF-09 restores the prior model for new load operations
+      by either actor (AC-011).
+  - from: DEL-07-01
+    condition: >-
+      IF-04 and IF-05 retain solved data (DEL-07-01/AC-007) and return
+      applied contributions by solve, state, case and source from DEL-03-09,
+      including location and couples, for checking IF-06 publication
+      (AC-016). The audit and tables can use this evidence later.
+  - from: DEL-02-04
+    condition: >-
+      Independent derivations and reviewed comparisons of the applicable
+      weights, forces and moments (subjects b and g), including eccentric
+      loading and couples, support VER-016 before the mechanics they test.
+    when: Before the corresponding load or balance change (DEL-02-04/AC-015).
+  - from: DEL-03-09
+    condition: >-
+      The applied loads recorded at IF-06 through IF-05 and read through
+      IF-04 by solve, state and case (DEL-03-09/AC-018). Feed the completed
+      IF-31 contributions into the same records, preserving all prior
+      results (AC-004 and AC-016).

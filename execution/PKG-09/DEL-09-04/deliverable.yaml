@@ -17,13 +17,15 @@ needs:
       equipment or as a nozzle with no restraint; a closed end; and a
       component or support not yet defined (DEL-05-01: REQ-002, AC-002). The
       import brings a file's layout into these fields (REQ-002 to REQ-010,
-      AC-001 to AC-007).
+      AC-001 to AC-007). The signed up axis, source orientation and weight
+      conversion basis keep geometry and imported weight unambiguous
+      (section 15, AC-019).
   - from: DEL-05-01
     condition: >-
       IF-02's kept attribute: a numbered or free-text attribute held with the
       line, component or support it belongs to, written and read back byte for
       byte, the definition and each generated projection marking it kept and
-      unchangeable (DEL-05-01: REQ-013, AC-016). The import keeps every other
+      unchangeable with its exact source (section 15). The import keeps every other
       attribute of the file there, as the file wrote it (REQ-011, AC-008,
       VER-008).
   - from: DEL-05-01
@@ -47,7 +49,8 @@ needs:
     condition: >-
       IF-08, the one list of operations, recording on each change the origin
       each value it enters actually has, "imported" only where an import
-      brought a value in and never on an assistant's change (DEL-05-02:
+      brought a value in. Author, request and pending marks are distinct
+      from the origin of a value carried through an edit (DEL-05-02:
       REQ-005, AC-005). The values the import enters are recorded as from the
       file on the change that enters them (ontology, "marked as from the
       file"; REQ-009, REQ-010, AC-002, AC-007, VER-002, VER-007).
@@ -55,7 +58,7 @@ needs:
     condition: >-
       IF-08 as an extension point: another piece adds an operation through it
       in files of its own, declared, served and applied with no change to the
-      operations already on the list (DEL-05-02: REQ-003, AC-003). This piece
+      existing provider files, registries or imports (IF-08). This piece
       adds the two operations that classify an imported component and define
       an imported support through it, in files of their own (REQ-020, AC-017,
       AC-018, VER-017, VER-020; OUT-007).
@@ -79,6 +82,7 @@ needs:
       and give what the setup step asks for, and the model solves (REQ-018,
       AC-011, AC-016, VER-011, VER-016, VER-018).
   - from: DEL-03-14
+    gating: false
     condition: >-
       The solver's admission check refusing a model that holds a component not
       yet classified or a support neither defined nor removed, the solve and
@@ -88,8 +92,10 @@ needs:
       solvable, the one with only an unclassified component and the one with
       only an undefined support are each refused a solve, and solve once the
       item is classified, defined or removed (REQ-014, AC-011, VER-011).
-    when: Before AC-011 is examined.
+      Check both together and after each repair (section 16).
+    when: At the admission and solve checks of AC-011, before completion.
   - from: DEL-05-05
+    gating: false
     condition: >-
       The setup step (IF-10, MOD-10), which lists each missing value by name
       (DEL-05-05: AC-001), and lists an unclassified component and an
@@ -101,7 +107,11 @@ needs:
       them (this scope's CLM-003, citing `Deliverables.csv` and section 19).
       It stops check (k), AC-011 and VER-011, and the setup step's part of
       AC-016 (VER-016, VER-018).
-    when: Before this piece is done; before AC-011 and AC-016 are examined.
+      Check all independent blockers and the nonblocking warning for
+      repeated imported component weight across known differences of kind,
+      nominal size or outside diameter in compatible units. Audit totals
+      share the chosen bare weight (AC-019, AC-020).
+    when: On integration with setup, before completing AC-011, AC-016, AC-019 and AC-020.
   - from: DEL-10-04
     condition: >-
       The table that lists the model by kind, in which the person reads a kept
@@ -109,10 +119,7 @@ needs:
       wrote it, and cannot change it there, shown on model records built
       without the importer (DEL-10-04: REQ-007, AC-007, AC-008). On an
       imported model the person reads each kept attribute there and is refused
-      a change to it (REQ-011, AC-008, VER-008). The assistant's reading of it
-      through the tool path waits, in DEL-10-04's criterion as in this scope,
-      on reading the model being on the capability list (DEL-11-01/TBD-003;
-      this scope's TBD-003), and is not passed meanwhile.
+      a change to it (REQ-011, AC-008, VER-008).
   - from: DEL-10-01
     condition: >-
       IF-29, the one capability list in the application core (MOD-19): each
@@ -145,7 +152,8 @@ needs:
       tool endpoint (IF-25), no file act offered as a tool and a call naming
       one refused with the model unchanged (DEL-11-01: REQ-005, AC-006); and
       the scripted client pointed at the real tool endpoint, through the
-      Chirality Engine's tool path or directly (DEL-11-01: REQ-007, AC-009;
+      Chirality Engine's tool path without a harness or provider, or
+      directly only under the documented UB-03 fallback (DEL-11-01: REQ-007, AC-009;
       DEL-01-04: OUT-002). The scripted client's call to import a PCF file is
       refused, leaving the model unchanged (REQ-001, AC-014, VER-015).
   - from: DEL-11-01
@@ -156,7 +164,8 @@ needs:
       each call by the scripted client through the tool path doing what it
       asks on the open model, a change applied directly and recorded as the
       assistant's for its request (DEL-11-01: REQ-003, AC-003, AC-004).
-      Through them the scripted client is refused a change to each kept
+      The scripted client reads the open model and solves through those
+      tools (AC-008, AC-016). It is refused a change to each kept
       attribute of an imported model (REQ-011, AC-008, VER-008), applies the
       two operations of REQ-020 (AC-018, VER-020), and defines the supports
       and gives what the setup step lists until the model solves (REQ-018,
@@ -174,7 +183,9 @@ needs:
       the panel and carries the model to a solve (AC-015, AC-016, VER-016),
       and reads the statement where the import is offered (AC-013, VER-013);
       real-window steps and the scripted client run VER-008, VER-011, VER-015,
-      VER-018 and VER-020.
+      VER-018 and VER-020 to VER-022. The runner checks the demonstrated
+      IN items across passing steps, tests falsified outcomes and can
+      terminate and restart the application to test recovery.
   - from: DEL-10-01
     condition: >-
       The hook through which DEL-01-04's runner drives the product's window,
@@ -222,14 +233,47 @@ needs:
       coordinate and each value brought in with the file's number and unit as
       a quantity, converted by those definitions (REQ-002, REQ-004, AC-001,
       AC-002, VER-001, VER-002).
-  - from: unknown
+  - from: DEL-10-01
+    condition: >-
+      IF-29 supplies model reads and solve for both layers (section 16). Check
+      that the scripted client reads kept attributes in the open model and
+      solves through the real tools. IF-22 guards unsaved import work on close
+      (AC-008, AC-016).
+  - from: DEL-05-03
+    condition: >-
+      IF-09 restores records, kept attributes, original sources and marks on
+      undo, grouping changes by request. Exercise after deleting a tagged
+      record and applying each new operation (AC-008, AC-018).
+  - from: DEL-05-04
     gating: false
     condition: >-
-      Putting reading the model on the one capability list, so that the
-      assistant can read the model through its tools (PRD/REQ-070). The
-      accepted decomposition gives this act to no piece of work (this scope's
-      TBD-003; DEL-11-01's TBD-003 and DEL-10-01's TBD-003 state the same). It
-      does not stop this piece starting. It stops the scripted client's
-      reading of kept attributes through the tool path in REQ-011, AC-008 and
-      VER-008, which is not passed meanwhile; the person's reading, and the
-      refusal of a change for the person and the scripted client, do not wait.
+      Use attribute selection and block edits with both actors on the imported
+      model. Split, copy and repeat expose whether associations survive exactly
+      on the required segments (AC-008).
+    when: When exercising block edits on the imported model.
+  - from: DEL-10-08
+    condition: >-
+      Forms show signed up direction, bare-weight source, conversion basis and
+      affected loads. Check the person's choices through them on an imported
+      model (AC-019).
+  - from: DEL-03-07
+    gating: false
+    condition: >-
+      Resolved weights and generated contributions from MOD-05 use the chosen
+      bare-weight source once for gravity and seismic inertia. Trace through
+      the application and compare with audit on actual PCF input (AC-019).
+    when: When checking the weight basis on the imported layout, before completion.
+  - from: DEL-06-02
+    gating: false
+    condition: >-
+      Recover acknowledged imports, changes, attribution and pending marks
+      after a crash. Check this on real PCF import work through the application
+      (AC-016).
+    when: At the crash recovery check, before completion.
+  - from: DEL-07-01
+    gating: false
+    condition: >-
+      IF-04 returns the actual applied case contributions in their solved state
+      through the result reader, so the weight check can distinguish the
+      selected basis from one regenerated after an edit (AC-019).
+    when: When applied loads first reach the reader, before completing AC-019.

@@ -5,59 +5,57 @@ code_paths:
 needs:
   - from: DEL-03-01
     condition: >-
-      The kept solver moved into the new structure: units and their conversion
-      (IF-01), the element formulas, the support laws, the nonlinear loop and
-      the solution of the assembled system (MOD-03, IF-03), case solving
-      (IF-06), and the loads it generates for pressure, temperature, point
-      loads, imposed movement and seismic load (section 13, MOD-01, MOD-03,
-      MOD-05, MOD-07; section 16, DEL-03-01's row). The notes set out how each
-      of these is computed, in each way the code computes it, and trace each
-      formula to that code (this piece's population, entries 1, 2 and 8;
-      CLM-003; AC-001, AC-002, AC-003). Provider's criteria: every file of the
-      earlier version's code at its locations moved with its history reaching
-      its path at `a47e75ffc9`, every exact-route model giving the same result
-      bytes at the solve entry after the move, and every unit of the catalogue
-      converting to the same value (DEL-03-01: AC-001, AC-003, AC-011).
+      The solver moved with its history, unchanged exact-route results and
+      unit conversions (§16, DEL-03-01). Follow IF-01, IF-03 and the original
+      exact route into the implemented calculations at each revision
+      examined. Trace units, element formulas, support laws, assembly,
+      nonlinear solution, pressure, temperature, point loads, imposed
+      movement and seismic load (entries 1, 2 and 8, AC-001 to AC-003).
+  - from: DEL-03-02
+    condition: >-
+      The retained exact pressure route and ordinary calculations after
+      removal of the separate replay route and the first group of certifying
+      steps (§16). Follow these calculations in the final code for the trace
+      of entries 1 and 2, excluding superseded procedures (REQ-002).
+  - from: DEL-03-12
+    condition: >-
+      Ordinary publication of results, including loads within a span, after
+      the remaining removal steps (§§15, 16). Explain the actual computation
+      on straight members including shear deformation where applicable. Trace
+      the bend search separately through DEL-03-08 (entries 1 to 4, AC-001
+      and AC-002).
   - from: DEL-03-13
     condition: >-
-      Every kind the earlier version solved, solved on one route: imposed
-      support motion, operating conditions, inclined linear supports and a
-      declared difference (section 16, DEL-03-13's row). The notes set out how
-      operating conditions enter a case's loads (this piece's population,
-      entry 2; CLM-003, which gives operating conditions to DEL-03-13 and
-      DEL-03-03; AC-001, AC-002). Provider's criteria: for each of the
-      temperature, added-weight and wind-exposure uses of a condition, a model
-      whose case takes that use alone solving and meeting its reference's
-      values (DEL-03-13: AC-002).
+      Imposed movement, operating conditions and inclined linear supports on
+      the exact route (§16, DEL-03-13). Explain the temperature, added-weight
+      and wind-exposure uses of an operating condition. Trace actual case
+      differences through DEL-04-01 (entry 2, AC-001 and AC-002).
   - from: DEL-03-03
     condition: >-
-      Each case solved with its own operating condition's temperature,
-      pressure and contents, support behaviour per case (springs acting as
-      designed, locked or left out; friction acting or not) and the
-      hydrostatic test case (section 16, DEL-03-03's row; PRD/REQ-012,
-      PRD/REQ-016). The notes set out how each is computed (this piece's
-      population, entries 1 and 2; CLM-003; AC-001, AC-002). Provider's
-      criteria: every case of DEL-02-04's several-conditions reference, the
-      spring settings and friction per case of DEL-02-03's subjects (e) to
-      (g), and every case of DEL-02-04's set for the hydrostatic test case
-      meeting their expected values through case solving (DEL-03-03: AC-001,
-      AC-002, AC-006).
+      Operating conditions distinct by case, independent hydrostatic pressure
+      and contents, temperature where relevant and explicit reuse. Spring
+      behaviour, the case friction choice and overrides are explicit. Explain
+      the effect of each applicable choice, including missing inputs
+      affecting the dependent case (§16, DEL-03-03, entries 1 and 2, AC-001
+      and AC-002).
   - from: DEL-03-04
     condition: >-
       Supports along any direction, and friction as real supports have it,
-      including friction in the plane of a support (section 16, DEL-03-04's
-      row; PRD/REQ-020). The notes set out the support laws along any
-      direction and the friction law (this piece's population, entry 1;
-      CLM-003; AC-001, AC-002). Provider's criteria: each nonlinear kind along
-      an inclined direction solving and meeting its expected values, friction
-      loaded along both directions of its plane acting as one resultant, and
-      an inclined support of each kind solving every case with no refusal the
-      piece lifts (DEL-03-04: AC-001, AC-002, AC-003).
+      including friction in the plane of a support (section 16, DEL-03-04's row;
+      PRD/REQ-020). The notes set out the support laws along any direction and
+      the friction law, with one-dimensional friction for physically confined
+      motion and one in-plane resultant otherwise (§15) (this piece's
+      population, entry 1; CLM-003; AC-001, AC-002). Provider's criteria: each
+      nonlinear kind along an inclined direction solving and meeting its
+      expected values, friction loaded along both directions of its plane acting
+      as one resultant, and an inclined support of each kind solving every case
+      with no refusal the piece lifts (DEL-03-04: AC-001, AC-002, AC-003).
   - from: DEL-03-05
     condition: >-
       Snubbers acting in cases marked for them, the snubber's two steps
       (section 16, DEL-03-05's row; PRD/REQ-021). The notes set out how the
-      two steps are computed (this piece's population, entry 1; CLM-003;
+      two steps are computed and why an unmarked case has no snubber
+      action (this piece's population, entry 1; CLM-003;
       AC-001, AC-002). Provider's criteria: every case of DEL-02-03's package
       for subject (c), marked and unmarked, meeting its expected values, and a
       marked case whose first step has no solution ending not solved with its
@@ -73,29 +71,27 @@ needs:
       rests on a model built for the check (DEL-03-06: AC-001, AC-002).
   - from: DEL-03-07
     condition: >-
-      Loads completed: weight with lining and coating, and wind varying with
-      elevation (section 16, DEL-03-07's row; section 13, MOD-05). The notes
-      set out how the weight of each component and the wind load are computed
-      (this piece's population, entry 2; CLM-003; AC-001, AC-002). Provider's
-      criteria: the wind loads and the weight loads, the lining's and the
-      coating's among them, this piece generates agreeing with their sets'
-      expected values (DEL-03-07: AC-001, AC-002).
+      MOD-05 supplies resolved weights and generated load contributions with
+      sources, application points and couples. Explain the single bare-weight
+      basis, mass conversion, contents, layers, seismic inertia and wind by
+      elevation. Trace the same weights to the audit and the actual applied
+      contributions of each solved case through IF-06 and IF-04, including
+      eccentric and point loads (§16, DEL-03-07, entries 2 and 7, AC-001 and
+      AC-002).
   - from: DEL-03-08
     condition: >-
-      All the stress parts of PRD/REQ-044 on the nominal section and on the
-      section reduced by the corrosion allowance and mill tolerance, at the
-      ends and greatest along each member, and none where there is no pipe
-      section (section 16, DEL-03-08's row; section 13, MOD-06). The notes set
-      out how each stress part is computed, for each way the code computes it
-      (this piece's population, entry 4; CLM-003; AC-001, AC-002). Provider's
-      criteria: each of the nine stress parts at both ends of every member and
-      greatest along it with its place, on the nominal and the reduced
-      section, meeting the stress set's expected values, given for every
-      member with a pipe section, each added kind declared in files of its own
-      (DEL-03-08: AC-001, AC-002, AC-007).
+      MOD-06 recovers each PRD/REQ-044 stress part from section, signed
+      actions, position and side. Trace the shared recovery for single cases
+      and algebraic resultants, stresses on nominal and reduced sections at
+      both ends and greatest along each member with its place, the bend
+      search and no stress without a pipe section. Distinguish retained Nw/As
+      from the pressure-free axial part, longitudinal pressure and their sum.
+      Count pressure once and assume no factors or reductions (§§15, 16,
+      DEL-03-08, entries 4 and 5, AC-001 and AC-002).
   - from: DEL-03-09
     condition: >-
-      Plain solve outcomes, support states and results in each set of axes
+      Independent case outcomes without withholding successful siblings,
+      support states and both sets of axes consistent with the signed up axis
       (section 16, DEL-03-09's row; PRD/REQ-023). The notes set out how the
       state each support ends in is found, and how results are given in the
       model's axes and in the member's or support's axes (this piece's
@@ -117,68 +113,59 @@ needs:
       limit (DEL-03-10: AC-001, AC-003).
   - from: DEL-04-01
     condition: >-
-      Combinations formed by PRD/REQ-018's rules (algebraic sum, absolute sum,
-      square root of the sum of squares, each with its factors) in the axes
-      the values are reported in, and resultants formed from combined
-      components (section 14, IF-07; section 16, DEL-04-01's row). The notes
-      set out how each kind of combination is formed (this piece's population,
-      entry 5; CLM-003; AC-001, AC-002). Provider's criteria: every quantity
-      given a combined value in each combination of each kind, each algebraic
-      sum's resultants formed from the combined components and its greatest
-      along a member found from the combined values, and each absolute sum and
-      square root of the sum of squares formed from each quantity alone at its
-      place (DEL-04-01: AC-001, AC-002, AC-003).
+      IF-07 uses solved data at common positions on the same section in the
+      reported axes. Trace the factors, algebraic sums of signed components
+      and stress recovery through MOD-06, absolute sums and square roots
+      of sums of squares on each reported quantity independently, and extrema
+      of the combined values including between samples and both sides of
+      jumps. No re-solve (§16, DEL-04-01, PRD/REQ-018, entry 5, AC-001 and
+      AC-002).
   - from: DEL-04-02
     condition: >-
-      Envelopes: the greatest and the least value, each with the case or
-      combination that gave it (section 16, DEL-04-02's row; PRD/REQ-013). The
-      notes set out how an envelope is formed (this piece's population, entry
-      5; CLM-003; AC-001, AC-002). Provider's criteria: in each envelope a
-      greatest and a least equal to the largest and smallest of the operands'
-      own values at each place, each naming the operand that gives it
-      (DEL-04-02: AC-001, AC-002).
+      Declared envelopes require all named operands, include nested
+      envelopes, identify both extremes and their sources and flag mixed
+      sources. Automatic support extrema use available results and identify
+      omissions separately (§16, DEL-04-02, IF-07). Explain both procedures
+      in entry 5 (AC-001 and AC-002).
   - from: DEL-05-05
     condition: >-
       The setup step's distance and length compared with the person's limits
       (PRD/REQ-003, PRD/REQ-093), and the weight and centre of gravity of the
-      system, empty and with the contents of each operating condition and of
-      the test (DEL-05-05: AC-004, AC-011). The notes set out how each is
-      computed (this piece's population, entries 7 and 11; CLM-003; AC-001,
-      AC-002).
+      system, from the same resolved weights as MOD-05, empty and with the
+      contents of each operating condition and of the test (DEL-05-05: AC-004,
+      AC-011). The notes set out how each is computed (this piece's population,
+      entries 7 and 11; CLM-003; AC-001, AC-002).
   - from: DEL-07-01
     condition: >-
-      Each kind of result declared once through IF-05, with its unit, sign
-      meaning, axes, place, section and how it combines, every number the
-      reader serves belonging to a declared kind (section 14, IF-05;
-      DEL-07-01: AC-007, AC-008). The population of the notes takes each kind
-      declared through IF-05 at the work's head, and VER-002 takes it from
-      those declarations (this piece's AC-001, VER-002).
+      Every result kind declared through IF-05 with unit, sign, axes, place,
+      section and combination rule. IF-04 supplies the solved data, including
+      common positions and sides of jumps and the applied contributions bound
+      to the solve and state. Use the declarations at both examined revisions
+      in VER-002 and VER-007 and trace the reader’s numbers (AC-001 and
+      AC-002, §§14 to 16).
   - from: DEL-07-02
     condition: >-
-      The support table across cases and combinations with the greatest and
-      least of each component of a support's load, the sum of the support
-      loads beside the sum of the loads applied for each solved case, and
-      forces, moments and support loads in the model's axes and in the
-      member's or support's axes with the meaning of each sign stated
-      (DEL-07-02: AC-003, AC-004, AC-007, AC-008, AC-010). The notes set out
-      how each is computed (this piece's population, entries 3, 5 and 7;
-      CLM-003; AC-001, AC-002).
+      Both axis sets and signs, the automatic support summary and the balance
+      of support and applied loads for each solved case. Trace sums and
+      moments about the stated point to the recorded contributions for that
+      solve. Count an acting snubber once with its moment. Never reconstruct
+      applied forces from reactions or a later model (§16, DEL-07-02, entries
+      3, 5 and 7, AC-001 and AC-002).
   - from: DEL-08-01
     condition: >-
       The rule language and its evaluation: unit-aware arithmetic with powers
       and roots, conditions, minimum and maximum, interpolation and table
-      lookup, and each outcome within or exceeding the person's limit
+      lookup, and each complete outcome within or exceeding the person's limit
       (DEL-08-01: AC-001, AC-002, AC-009). The notes set out how a rule
       pack's evaluation is computed (this piece's population, entry 9;
       CLM-003; AC-001, AC-002, AC-005).
   - from: DEL-09-03
     condition: >-
-      The side-by-side: for each node, member, support, case and quantity of
-      a results file, the file's value, SWBPIPE's own value and their
-      difference in the direction it states, with unit, sign meaning and axes
-      (DEL-09-03: AC-003). The notes set out that difference as arithmetic
-      only (this piece's population, entry 10; CLM-003; AC-001, AC-002,
-      AC-006).
+      Match state, solve, case, applicable export, item and end before
+      computing differences. Use the actual unit and axis transformations,
+      sign conventions and stated subtraction order. Ambiguous and unmatched
+      entries cannot establish a difference (§16, DEL-09-03). Explain the
+      arithmetic only (entry 10, AC-001, AC-002 and AC-006).
   - from: DEL-09-04
     condition: >-
       The import of a layout from a PCF file: a bend's radius taken from its
@@ -194,17 +181,14 @@ needs:
       agree, and compliance wording, each by kind (DEL-01-05: AC-001, AC-003,
       AC-005, AC-006). The change that adds the notes passes them (this
       piece's AC-004, AC-005, AC-006, VER-004).
-  - from: external:release-commit
+  - from: external:owner-named-release-candidate
+    when: Before publication, for the release candidate named by the owner.
     gating: false
     condition: >-
-      The release commit, the commit from which the first release is built;
-      publishing a release is the owner's (this piece's ontology; `AGENTS.md`,
-      "The owner's"). VER-007 repeats the trace, the completeness count and
-      the reader's account at it for each formula and procedure in a note
-      changed after the work's head and for each member whose code or passage
-      in the notes changed after it, or that is new since (this piece's
-      REQ-001 to REQ-003, AC-001 to AC-003, VER-007). It does not stop this
-      piece starting. Until the release commit exists, VER-007 cannot be
-      examined and the release-commit part of AC-001 to AC-003 is not passed;
-      AC-004 to AC-008, and AC-001 to AC-003 at the work's head, can be passed
-      when this piece's pull request merges (this scope's Words).
+      The owner identifies the exact release candidate revision. The notes'
+      independent reviewer repeats the full population check and trace of
+      every formula and procedure there even on an empty diff. Repeat the
+      controlled reader check on changed notes and new or affected
+      computations (VER-007, §16, DEL-12-03). AC-001 to AC-003 remain open at
+      the candidate until then. The reviewed head checks proceed
+      independently. Publication remains the owner's.
