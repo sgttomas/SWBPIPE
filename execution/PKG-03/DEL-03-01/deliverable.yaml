@@ -166,9 +166,11 @@ needs:
       to be a path named by a recorded departure naming the remover the
       account's row or section 15 gives (for `certified_loads.rs`, DEL-03-12,
       by row X-01; for the detached self-weight test, DEL-03-07, by D-9)
-      (AC-010, VER-011). Trace the X-02 rule into the P-01b functional
-      helper under REQ-002. Its relocation leaves the file assignments
-      and X-02 removal obligations unchanged.
+      (AC-010, VER-011). Trace the X-02 rule by original and moved symbols
+      and hunks into the P-01b functional helper (REQ-002, VER-007).
+      Carry this trace to DEL-03-02 for mandatory removal of the rule in
+      MOD-03 at step (b) under DL-55. File assignments stay unchanged.
+      The original P-01b checks and tests remain DEL-03-12’s.
   - from: doc:docs/PRD.md#CON-02
     condition: >-
       PRD/CON-02's rule of agreement with an expected value for a solved
