@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
+from difflib import SequenceMatcher
 from functools import cache
 from io import StringIO
 import json
@@ -33,36 +33,44 @@ class Report:
     review: tuple[Finding, ...]
 
 
+class _SourceError(ValueError):
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(f"cannot analyze source at {path!r}")
+
+
 _LANGUAGES = {
     ".py": "python", ".pyi": "python", ".rs": "rust",
     ".ts": "typescript", ".tsx": "tsx", ".mts": "typescript", ".cts": "typescript",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
 }
-_MARKER = re.compile(r"\b(?:TODO|FIXME|HACK|XXX|WORKAROUND|DEPRECATED)\b", re.I)
+SOURCE_SUFFIXES = frozenset(_LANGUAGES)
+_MARKER = re.compile(r"\b(?:TODO|FIXME|HACK|XXX|WORK[ -]?AROUND|DEPRECATED)\b", re.I)
 _GRAFFITI = re.compile(
-    r"\b(?:DEL-\d+-\d+|SOW-\d+|PR\s*#?\s*\d+|pull[ -]request\s*#?\s*\d+|"
+    r"\b(?:DEL-\d+-\d+|SOW-\d+|(?:PR|pull[ -]request)\s*[-(]?\s*#?\s*\d+|"
     r"(?:review[ -]round|round[ -]of[ -]review|review[ -]pass)[ -]*#?\d+|"
-    r"(?:first|second|third|round[ -]?\d+)\s+(?:round\s+)?review|"
+    r"(?:first|second|third|round[ -]?\d+)\s+(?:round\s+(?:of\s+)?)?review|"
     r"(?:in|during|from) (?:this|the|our|last|previous) (?:session|turn|review)|"
     r"(?:review|round|session)[- ](?:r?\d+|one|two|three)\b|"
     r"(?:agent|reviewer)\s*\d+|(?:claude|codex|gemini|the agent|I|we) "
     r"(?:changed|added|removed|fixed|updated|wrote|implemented|reviewed)\b)|"
     r"(?<!\w)#\d+\b|/pull/\d+\b", re.I)
 _WARRANT = re.compile(
-    r"Warrant:\s+(?:(?:DEL-\d+-\d+\s+)?(?:AC|REQ|SOW|CON|IF)-\d+|#\d+)[: ]\s*(\w.+)"
+    r"Warrant:\s+(?:(?:DEL-\d+-\d+\s+)?(?:AC|REQ|VER|OBJ|SOW|CON|IF)-\d+|Defect)[: ]\s*(\w.+)"
 )
 _REASON = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
 _DIRECTIVE = re.compile(
     r"(?<![\w-])(?:noqa|(?:type|pyright|mypy)\s*:\s*ignore|"
     r"mypy\s*:\s*(?:disable-error-code|ignore-errors)|pyright\s*:\s*report\w+\s*=\s*(?:false|none)|"
     r"(?:ruff|flake8)\s*:\s*noqa|pylint\s*:\s*(?:disable|skip-file)|"
-    r"pragma\s*:\s*no\s*(?:cover|branch)|(?:fmt|yapf)\s*:\s*(?:off|skip|disable)|"
+    r"pragma\s*:\s*no\s*(?:cover|branch)|(?:fmt|yapf|isort)\s*:\s*(?:off|skip(?:_file)?|disable)|"
     r"no[- ]?cover|nosec|nosonar|noinspection|istanbul\s+ignore|[vc]8\s+ignore|"
+    r"node:coverage\s+(?:disable|ignore)|"
     r"eslint\s+[^\n]*?:\s*['\"]?(?:off|0)\b|"
     r"eslint-disable(?:-next-line|-line)?|@ts-(?:ignore|expect-error|nocheck)|"
     r"prettier-ignore|biome-ignore|deno-lint-ignore|tslint:disable|\$FlowFixMe)\b", re.I)
 _PY_SKIP = {"skip", "skipTest", "skipif", "skipIf", "skipUnless", "SkipTest",
-            "importorskip", "xfail", "__unittest_skip__"}
+            "importorskip", "xfail", "__unittest_skip__", "expectedFailure"}
 _PY_RULE = r"[a-zA-Z][\w-]*(?:\.[\w-]+)*"
 _JS_RULE = r"@?[\w-]+(?:/[\w-]+)*"
 _REASONED = re.compile(
@@ -84,7 +92,7 @@ def _justified(text: str, language: str) -> bool:
     if (language == "python") != bool(match[1]) or language == "rust":
         return False
     reason = match[match.lastindex]
-    return (_reason(reason) and not _is_code(language, reason)
+    return (_reason(reason) and not _has_code(language, reason)
             and "all" not in re.findall(r"\w+", text[:-len(reason)].lower()))
 
 
@@ -102,6 +110,60 @@ def _parser(language: str):
         "javascript": tree_sitter_javascript.language,
     }[language]
     return Parser(Language(grammar()))
+
+
+def parse_source(path: str, data: bytes):
+    """Parse native source, preserving byte ranges into the original blob on retry."""
+    language = _LANGUAGES[Path(path).suffix.lower()]
+    parser = _parser(language)
+    tree = parser.parse(data)
+    if not tree.root_node.has_error:
+        return tree
+    retry = bytearray(data)
+    for node in _walk(tree.root_node):
+        if language == "rust":
+            if node.type == "identifier" and node.text == b"raw" and data[node.end_byte:node.end_byte + 3] == b"::<":
+                retry[node.start_byte:node.end_byte] = b"r_w"
+            if (node.is_error and node.parent and node.parent.type == "parameters"
+                    and node.parent.parent.type == "function_type"
+                    and re.fullmatch(rb"&\s*mut\s+_", node.text)):
+                retry[node.end_byte - 1] = ord("T")
+        elif language in {"typescript", "tsx"}:
+            _typescript_retry(node, data, retry)
+    if retry != data:
+        tree = parser.parse(bytes(retry))
+    if tree.root_node.has_error:
+        raise ValueError("source parse failed")
+    return tree
+
+
+def _typescript_retry(node, data: bytes, retry: bytearray) -> None:
+    if node.is_error and node.parent:
+        context = node.parent.type
+        if context == "jsx_element" and re.fullmatch(rb"&[ \t]+[\w \t]+", node.text):
+            retry[node.start_byte] = ord(" ")
+        if (context, node.text) in {("binary_expression", b"unique."), ("tuple_type", b"symbol:")}:
+            retry[node.start_byte] = ord("_")
+    if node.type != "call_expression" or node.has_error:
+        return
+    function = node.child_by_field_name("function")
+    args = node.child_by_field_name("arguments")
+    if not (function and function.type == "import" and args and args.named_child_count == 1
+            and args.named_children[0].type == "string" and node.named_child_count == 2):
+        return
+    prefix = node.prev_sibling
+    if prefix and prefix.type == "typeof" and re.compile(rb"\s*>").match(data, node.end_byte):
+        retry[prefix.start_byte:prefix.end_byte] = b"      "
+        retry[function.start_byte:function.end_byte] = b"      "
+    elif node.parent.type == "member_expression" and node.parent.parent.type in {
+        "type_alias_declaration", "subscript_expression"
+    } and b"\n" not in node.text:
+        retry[node.start_byte:node.end_byte] = b"M".ljust(len(node.text))
+
+
+def _has_code(language: str, text: str) -> bool:
+    parts = re.split(r"(?<=;)\s+|(?:\.|:|//|#)\s+", text)
+    return any(_is_code(language, part) for part in parts if part)
 
 
 def _is_code(language: str, text: str) -> bool:
@@ -130,7 +192,8 @@ class _File:
     def __init__(self, path: str, language: str, added: frozenset[int]):
         self.path = path
         self.language = language
-        self.check_file = (path.startswith(("product/checks/", "tools/ci/", "tools/software_workflow/", ".github/"))
+        self.check_file = (path.startswith(("product/checks/", "tools/ci/", "tools/software_workflow/",
+                                            "tools/validation/", ".github/"))
                            or Path(path).name == "build.rs")
         self.added = added
         self.findings: set[Finding] = set()
@@ -144,20 +207,14 @@ class _File:
 
     def comment(self, first: int, raw: str, *, doc: bool = False, block: bool = False,
                 header: bool = False) -> None:
-        shebang = header and first == 1 and raw.startswith("#!")
+        shebang = header and first == 1 and raw.startswith("!")
+        lines = [s.strip() for s in raw.split("\n")]
         if block:
-            raw = raw[2:-2]
-        elif self.language == "python":
-            raw = raw if doc else raw.removeprefix("#")
-        else:
-            raw = raw if doc else raw.removeprefix("//")
-        lines = raw.rstrip("\n").split("\n")
-        for number, source in enumerate(lines, first):
+            lines = [s.removeprefix("*").strip() for s in lines]
+        documented = doc and any(lines)
+        for number, text in enumerate(lines, first):
             if number not in self.added:
                 continue
-            text = source.strip()
-            if block:
-                text = text.removeprefix("*").strip()
             if _MARKER.search(text):
                 self.flag(number, "marker")
             warrant = _WARRANT.fullmatch(text) if self.check_file else None
@@ -170,9 +227,9 @@ class _File:
                 if len(lines) != 1 or not _justified(text, self.language):
                     self.flag(number, "suppression")
                 continue
-            if self.language == "javascript" and text == "@ts-check":
+            if header and self.language == "javascript" and text == "@ts-check":
                 continue
-            if self.language in {"typescript", "tsx"} and re.fullmatch(
+            if header and self.language in {"typescript", "tsx"} and re.fullmatch(
                 r'/\s*<reference (?:types|path|lib)="[^"]+"\s*/>', text
             ):
                 continue
@@ -185,120 +242,182 @@ class _File:
             body = warrant[1] if warrant else text
             if explanation:
                 body = explanation[2]
-            if any(_is_code(self.language, part) for part in re.split(r"(?::|;|//|#)\s+", body) if part):
+            if _has_code(self.language, body):
                 self.flag(number, "dead-code")
-            if (doc and (text or len(lines) > 1)) or (warrant and _reason(body)):
+            if documented or (warrant and _reason(body)):
                 continue
             if not (explanation and (explanation[1] == "Why" or self.language == "rust")
                     and len(lines) == 1 and len(text) <= 120 and _reason(body)):
                 self.flag(number, "comment")
 
     def python(self, source: str) -> None:
-        for token in tokenize.generate_tokens(StringIO(source).readline):
-            if token.start[0] not in self.added:
-                continue
-            if token.type == tokenize.COMMENT:
-                self.comment(token.start[0], token.string, header=token.start[1] == 0)
-            elif token.type == tokenize.NAME and _MARKER.fullmatch(token.string):
-                self.flag(token.start[0], "marker")
-
         tree = ast.parse(source)
         aliases = set(_PY_SKIP)
-        controls = set()
+        controls = {}
+        docs = {}
         for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if ast.get_docstring(node, clean=False) is not None:
+                    value = node.body[0].value
+                    public = isinstance(node, ast.Module) or not node.name.startswith("_")
+                    for row in range(value.lineno, value.end_lineno + 1):
+                        docs[row] = (value, public)
             if isinstance(node, ast.ImportFrom) and node.module in {"pytest", "unittest"}:
                 aliases.update(a.asname for a in node.names if a.name in _PY_SKIP and a.asname)
             if isinstance(node, ast.Call):
-                controls.add(node.func)
+                controls[node.func] = node
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                controls.update(node.decorator_list)
+                controls.update((d, d) for d in node.decorator_list)
         for node in ast.walk(tree):
-            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                docs = ast.get_docstring(node, clean=False)
-                if docs is not None:
-                    start = node.body[0].lineno
-                    public = isinstance(node, ast.Module) or not node.name.startswith("_")
-                    self.comment(start, docs, doc=public)
-            if isinstance(node, ast.Attribute) and node.attr in _PY_SKIP:
-                if node.end_lineno in self.added:
-                    self.refer(node.end_lineno, "skip")
-            if isinstance(node, ast.Name) and node.id in aliases and node.lineno in self.added:
-                if node.id in {"__unittest_skip__", "SkipTest"} or node in controls:
-                    self.refer(node.lineno, "skip")
+            if ((isinstance(node, ast.Attribute) and node.attr in _PY_SKIP)
+                    or (isinstance(node, ast.Name) and node.id in aliases
+                        and (node.id in {"__unittest_skip__", "SkipTest"} or node in controls))):
+                end = controls.get(node, node).end_lineno
+                edited = self.added.intersection(range(node.end_lineno, end + 1))
+                if edited:
+                    self.refer(min(edited), "skip")
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    name = getattr(target, "id", getattr(target, "attr", None))
+                    if name in {"collect_ignore", "collect_ignore_glob"} or (
+                        name == "__test__" and isinstance(node.value, ast.Constant) and node.value.value is False
+                    ):
+                        edited = self.added.intersection(range(node.lineno, node.end_lineno + 1))
+                        if edited:
+                            self.refer(min(edited), "skip")
+            if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str) and node.value.lineno not in docs):
+                for row, part in enumerate(ast.get_source_segment(source, node.value).split("\n"), node.value.lineno):
+                    if row in self.added and _has_code("python", part.strip().strip("'\"").strip()):
+                        self.flag(row, "dead-code")
+        for token in tokenize.generate_tokens(StringIO(source).readline):
+            row, col = token.start
+            if token.type == tokenize.STRING and row in docs:
+                value, public = docs[row]
+                offset = len(token.line[:col].encode())
+                if ((value.lineno, value.col_offset) <= (row, offset)
+                        < (value.end_lineno, value.end_col_offset)):
+                    self.comment(row, _python_string(token.string), doc=public)
+            elif row in self.added:
+                if token.type == tokenize.COMMENT:
+                    self.comment(row, token.string[1:], header=col == 0)
+                elif token.type == tokenize.NAME and _MARKER.fullmatch(token.string):
+                    self.flag(row, "marker")
 
     def native(self, source: str, old: bytes | None) -> None:
-        tree = _parser(self.language).parse(source.encode())
-        if tree.root_node.has_error:
-            raise ValueError("source parse failed")
+        tree = parse_source(self.path, source.encode())
         rust = self.language == "rust"
-        previous = Counter()
-        if rust and old and b"#" in old:
-            original = _parser("rust").parse(old.replace(b"\r\n", b"\n"))
-            previous.update(n.text for n in _walk(original.root_node) if _attribute(n))
+        previous = None
+        options = set() if rust else _js_options(tree.root_node)
+        first_code = next((n.start_byte for n in tree.root_node.named_children
+                           if n.type not in {"comment", "hash_bang_line"}), len(tree.root_node.text))
         for node in _walk(tree.root_node):
             line = node.start_point.row + 1
             kind = node.type
-            if kind in {"line_comment", "block_comment", "comment"}:
+            if kind in {"line_comment", "block_comment", "comment", "html_comment"}:
                 raw = _text(node)
                 block = raw.startswith("/*")
                 if rust:
                     doc = node.child_by_field_name("doc")
                     if doc is not None:
-                        self.comment(line, _text(doc), doc=_rust_documented(node))
+                        self.comment(line, _text(doc).removesuffix("\n"), doc=_rust_documented(node), block=block)
                         continue
-                successor = node.next_named_sibling
-                public = (raw.startswith("/**") and successor is not None
-                          and successor.type in {"export_statement", "method_definition", "method_signature",
-                                                 "property_signature", "public_field_definition"})
-                self.comment(line, raw, doc=public, block=block)
+                public = raw.startswith("/**") and not rust and _js_documented(node.next_named_sibling)
+                body = raw[2:-2] if block else raw[2:].removesuffix("\n")
+                if kind == "html_comment":
+                    body = raw[4:] if raw.startswith("<!--") else raw[3:]
+                self.comment(line, body, doc=public, block=block, header=node.start_byte < first_code and not block)
             elif rust and _attribute(node):
                 last = node.end_point.row + 1
                 touched = self.added.intersection(range(line, last + 1))
-                existed = previous[node.text] > 0
-                previous[node.text] -= 1
-                if touched or (old is not None and not existed):
-                    self.attribute(node, min(touched, default=line))
+                if not touched:
+                    if old is None:
+                        continue
+                    if previous is None:
+                        previous = _unchanged_attributes(old, source)
+                    if (tuple(node.start_point), node.text) in previous:
+                        continue
+                self.attribute(node, min(touched, default=line), node.parent)
             elif line in self.added:
-                if kind in {"identifier", "property_identifier", "type_identifier", "field_identifier"}:
-                    name = _text(node)
+                if kind in {"identifier", "property_identifier", "type_identifier", "field_identifier",
+                            "shorthand_property_identifier", "shorthand_property_identifier_pattern",
+                            "private_property_identifier"}:
+                    name = _text(node).removeprefix("#")
                     if _MARKER.fullmatch(name.removeprefix("r#")):
                         self.flag(line, "marker")
-                if not rust and _js_skip(node):
+                if not rust and _js_skip(node, options):
                     self.refer(line, "skip")
 
-    def attribute(self, node, line: int) -> None:
-        items = node.named_children
-        for index, item in enumerate(items):
-            if item.type not in {"identifier", "scoped_identifier"}:
-                continue
-            name = _text(item).removeprefix("r#")
-            args = items[index + 1] if index + 1 < len(items) else None
-            if name == "cfg_attr" and args and args.type == "token_tree":
-                self.attribute(args, line)
+    def attribute(self, node, line: int, owner) -> None:
+        for item, name, args in _rust_attributes(node):
             if name == "ignore":
                 self.refer(max(line, item.start_point.row + 1), "skip")
             if name == "doc" and args and args.type in {"string_literal", "raw_string_literal"}:
-                self.comment(args.start_point.row + 1, _rust_string(args), doc=_rust_documented(node.parent))
-            if name in {"allow", "expect", "rustfmt::skip"}:
+                self.comment(args.start_point.row + 1, _rust_string(args), doc=_rust_documented(owner))
+            coverage_off = name == "coverage" and args and any(
+                n.text == b"off" for n in args.named_children)
+            if (coverage_off or name in {"allow", "expect", "rustfmt::skip", "no_coverage"}
+                    or name.startswith("rustfmt::skip::")):
                 location = max(line, item.start_point.row + 1)
                 self.refer(location, "suppression")
-                if not args or args.type != "token_tree" or not _rust_reason(args):
+                if name not in {"allow", "expect"} or not args or args.type != "token_tree" or not _rust_reason(args):
                     self.flag(location, "suppression")
 
 
-def _js_skip(node) -> bool:
+def _python_string(text: str) -> str:
+    match = re.match(r"""([rRuU]?)('{3}|"{3}|'|")""", text)
+    body = text[match.end():-len(match[2])]
+    return body if match[1].lower() == "r" else _physical_text(body)
+
+
+def _physical_text(text: str) -> str:
+    return re.sub(r"\\(?:\\|[nrt])", " ", text)
+
+
+def _js_documented(target) -> bool:
+    if not target:
+        return False
+    if target.type == "export_statement":
+        return target.child_by_field_name("declaration") is not None
+    if target.type not in {"method_definition", "method_signature", "property_signature",
+                           "public_field_definition", "field_definition"}:
+        return False
+    if any(n.type == "private_property_identifier" or n.text in {b"private", b"protected"}
+           for n in target.named_children):
+        return False
+    owner = target.parent.parent
+    return owner.parent is not None and owner.parent.type == "export_statement"
+
+
+def _js_options(root) -> set[bytes]:
+    names = set()
+    for node in _walk(root):
+        if node.type == "call_expression":
+            function = node.child_by_field_name("function")
+            args = node.child_by_field_name("arguments")
+            if function and args and function.text in {b"test", b"it", b"describe", b"suite"}:
+                names.update(arg.text for arg in args.named_children if arg.type == "identifier")
+    return names
+
+
+def _js_skip(node, options: set[bytes]) -> bool:
     if node.type not in {"identifier", "property_identifier", "string", "shorthand_property_identifier"}:
         return False
     name = _text(node).strip("'\"")
-    if name not in {"skip", "todo", "only", "xit", "xtest", "xdescribe", "fit", "fdescribe"}:
+    if name not in {"skip", "skipIf", "runIf", "todo", "only", "xit", "xtest", "xdescribe", "fit", "fdescribe"}:
         return False
     parent = node.parent
+    if parent.type == "computed_property_name":
+        node, parent = parent, parent.parent
     if parent.type == "pair":
         if parent.child_by_field_name("key") != node:
             return False
         parent = parent.parent
     if parent.type == "object":
         parent = parent.parent
+        if parent.type == "variable_declarator":
+            return parent.child_by_field_name("name").text in options
         if parent.type != "arguments":
             return False
         parent = parent.parent
@@ -330,21 +449,69 @@ def _attribute(node) -> bool:
     return prev is not None and prev.type == "#"
 
 
+def _rust_attributes(node, *, conditional: bool = False) -> Iterator:
+    tokens = node.children if node.type == "attribute" else node.children[1:-1]
+    parts = [[]]
+    for token in tokens:
+        if token.type == ",":
+            parts.append([])
+        elif token.type not in {"line_comment", "block_comment"}:
+            parts[-1].append(token)
+    if conditional:
+        parts = parts[1:]
+    for part in parts:
+        if not part or part[0].type not in {"identifier", "scoped_identifier"}:
+            continue
+        name = _text(part[0]).removeprefix("r#")
+        for index in range(1, len(part) - 1, 2):
+            if part[index].type != "::":
+                break
+            name += "::" + _text(part[index + 1])
+        args = part[-1] if len(part) > 1 else None
+        if name == "cfg_attr" and args and args.type == "token_tree":
+            yield from _rust_attributes(args, conditional=True)
+        else:
+            yield part[0], name, args
+
+
+def _unchanged_attributes(old: bytes, source: str) -> set:
+    original = old.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n")
+    before, after = original.split(b"\n"), source.encode().split(b"\n")
+    rows = {}
+    for a, b, count in SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks():
+        rows.update(zip(range(a, a + count), range(b, b + count)))
+    return {((rows[n.start_point.row], n.start_point.column), n.text)
+            for n in _walk(_parser("rust").parse(original).root_node)
+            if _attribute(n) and n.start_point.row in rows}
+
+
 def _rust_documented(node) -> bool:
     if node.type == "inner_attribute_item" or node.child_by_field_name("inner"):
-        return node.parent.type == "source_file" or node.parent.type == "declaration_list"
-    target = node.next_named_sibling
-    while target and target.type in {"line_comment", "block_comment", "attribute_item"}:
-        target = target.next_named_sibling
+        if node.parent.type == "source_file":
+            return True
+        if node.parent.type != "declaration_list" or node.parent.parent.type not in {"trait_item", "mod_item"}:
+            return False
+        target = node.parent.parent
+    else:
+        target = node.next_named_sibling
+        while target and target.type in {"line_comment", "block_comment", "attribute_item"}:
+            target = target.next_named_sibling
     if target is None:
         return False
     if target.type == "enum_variant" or (target.parent.parent and target.parent.parent.type == "trait_item"):
         target = target.parent.parent
-    return any(child.type == "visibility_modifier" and child.text == b"pub" for child in target.named_children)
+    while target:
+        if not any(c.type == "visibility_modifier" and c.text == b"pub" for c in target.named_children):
+            return False
+        target = target.parent
+        while target and target.type not in {"mod_item", "struct_item", "union_item"}:
+            target = target.parent
+    return True
 
 
 def _rust_string(node) -> str:
-    return _text(node).split('"', 1)[1].rsplit('"', 1)[0]
+    body = _text(node).split('"', 1)[1].rsplit('"', 1)[0]
+    return _physical_text(body) if node.type == "string_literal" else body
 
 
 def _rust_reason(args) -> bool:
@@ -356,11 +523,14 @@ def _rust_reason(args) -> bool:
     reason = tokens[-1]
     if reason.type not in {"string_literal", "raw_string_literal"}:
         return False
-    if any(_text(t) in {"warnings", "all"} for t in tokens[:-4]):
+    groups = {"warnings", "all", "unused", "nonstandard_style", "future_incompatible",
+              "pedantic", "nursery", "restriction", "cargo", "correctness", "complexity",
+              "perf", "style", "suspicious"}
+    if any(_text(t) in groups for t in tokens[:-4]):
         return False
     value = _rust_string(reason)
     return (_reason(value) and not _MARKER.search(value) and not _GRAFFITI.search(value)
-            and not _is_code("rust", value))
+            and not _has_code("rust", value))
 
 
 def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
@@ -368,13 +538,13 @@ def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
     review: set[Finding] = set()
     checked = 0
     for change in changes:
-        if not change.path:
+        if not change.path or change.mode == "120000":
             continue
         language = _LANGUAGES.get(Path(change.path).suffix.lower())
         if not language:
             continue
         if change.new is None or b"\x00" in change.new:
-            raise ValueError("unreadable source")
+            raise _SourceError(change.path)
         if not change.added and not (language == "rust" and change.old and change.new != change.old):
             continue
         file = _File(change.path, language, change.added)
@@ -386,7 +556,7 @@ def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
             else:
                 file.native(source, change.old)
         except (SyntaxError, ValueError, ImportError, tokenize.TokenError, UnicodeError, RecursionError) as exc:
-            raise ValueError(f"cannot analyze source at {change.path!r}") from exc
+            raise _SourceError(change.path) from exc
         findings.update(file.findings)
         review.update(file.review)
         checked += 1
@@ -406,7 +576,10 @@ def main() -> int:
         changes = lineage.for_source_checks(root, base, head, raw)
         result = inspect_changes(changes)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-        print(json.dumps({"error": "hygiene unavailable", "kind": type(exc).__name__}))
+        failure = {"error": "hygiene unavailable", "kind": type(exc).__name__}
+        if isinstance(exc, _SourceError):
+            failure["path"] = exc.path
+        print(json.dumps(failure))
         return 2
     print(json.dumps({"head": head, "base": base, "lineage": lineage.report(changes), **asdict(result)}, sort_keys=True))
     return int(bool(result.findings))
