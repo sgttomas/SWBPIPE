@@ -16,7 +16,7 @@ _LOCAL = rf"(?:{_RESULT} (?:from|of) )?OURS(?: {_RESULT})?"
 _LINK = r" (?:and |with |against |to |versus |vs |v |from |between )?(?:the )?"
 _PAIR = rf"(?:{_EXTERNAL}{_LINK}{_LOCAL}|{_LOCAL}{_LINK}{_EXTERNAL})"
 _AUX = r"(?:(?:is|are|was|were|do|does|did|has|have|had|been|can|cannot|not|never|no) ){0,4}"
-_DEGREE = r"(?:(?:very|extremely|highly|quite|more|less|much|too|nearly|almost|fully|exactly|closely|poorly|\d+) ){0,2}"
+_DEGREE = r"(?:(?:very|extremely|highly|quite|more|less|much|too|nearly|almost|fully|exactly|closely|poorly|\d+(?: percent)?) ){0,2}"
 _RATING = r"(?:good|bad|great|excellent|poor|superior|inferior|better|worse|best|worst|terrible|unacceptable)"
 _METRIC = r"(?:accuracy|speed|precision|performance|runtime|run time|solve time|throughput|error|efficiency)"
 _QUALITY = (
@@ -55,7 +55,7 @@ _PERFORMANCE = _phrases(
     rf"{_EXTERNAL} {_AUX}(?:takes?|took|needs?|(?:finished|solves?|solved|runs?|ran) in) (?:only |over |under )?\d+",
     rf"{_EXTERNAL} (?:has |had |achieves? |achieved )?{_METRIC} {_AUX}{_DEGREE}{_VALUE}",
     rf"{_METRIC} (?:of |for )?{_EXTERNAL} {_AUX}{_DEGREE}{_VALUE}",
-    rf"{_EXTERNAL} (?:has |had |achieves? |achieved )?{_DEGREE}{_VALUE} {_METRIC}",
+    rf"{_EXTERNAL} (?:has |had |achieves? |achieved )?{_DEGREE}{_VALUE} (?:percent )?{_METRIC}",
     rf"{_EXTERNAL} {_AUX}(?:crash(?:es|ed|ing)?|hangs?|hung|timed? out|times out)",
     rf"{_EXTERNAL} {_AUX}{_DEGREE}(?:higher|lower|larger|smaller) than (?:ours|{_LOCAL})",
     rf"{_EXTERNAL} {_AUX}(?:outperform(?:s|ed)?|beats?|lags?|underperform(?:s|ed)?|struggles?|excels?)",
@@ -69,7 +69,7 @@ _AGREEMENT = _phrases(
     rf"(?:{_VALUE} |close |strong |weak )?{_DIFFERENCE}",
     rf"(?:{_DIFFERENCE}|correlation) (?:of|for|between|with|against|to|from) (?:{_PAIR}|{_EXTERNAL})",
     rf"(?:{_PAIR}|{_EXTERNAL}) correlation (?:is )?{_VALUE}",
-    rf"(?:{_LOCAL}|results?) {_AUX}(?:{_AGREE} (?:to )?)?within \d+ (?:of |from )?{_EXTERNAL}",
+    rf"(?:{_LOCAL}|results?) {_AUX}(?:{_AGREE} (?:to )?)?within \d+ (?:percent )?(?:of |from )?{_EXTERNAL}",
     rf"(?:{_LOCAL}|results?) {_AUX}(?:in |a )?{_DEGREE}(?:{_VALUE} |close )?{_DIFFERENCE} (?:with |to )?{_EXTERNAL}",
 )
 
@@ -96,12 +96,12 @@ def _names(external: str, local: str):
 
     names = rf"(?P<OTHER>{spelling(external)})|(?P<OURS>{spelling(local)})"
     relevant = re.compile(rf"{names}|compl|conform|meet|satisf|accordance", re.IGNORECASE)
-    tokens = re.compile(rf"(?:{names})(?![^\W_])|[^\W_]+|==|!=|(?<=\s)-(?=\s)|[.!?;](?=\s|$)")
+    tokens = re.compile(rf"(?:{names})(?![^\W_])|[^\W_]+|==|!=|(?<=\s)-(?=\s)|%|[.!?;](?=\s|$)")
     return relevant, tokens
 
 
 _PUBLIC = _names("CAEPIPE", "SWBPIPE")
-_SYMBOLS = {"==": "eq", "!=": "neq", "-": "minus"}
+_SYMBOLS = {"==": "eq", "!=": "neq", "-": "minus", "%": "percent"}
 _RULES = (
     ("evaluation", _EVALUATION),
     ("public-performance", _PERFORMANCE),
@@ -127,9 +127,41 @@ def _words(text: str, tokens: re.Pattern) -> tuple[str, list[int]]:
     return " ".join(words), starts
 
 
+_VERDICT = re.compile(
+    rf"\b(?:{_RATING}|{_QUALITY}|small|large|tiny|huge|minor|major|insignificant|significant|"
+    r"minimal|slight|negligible|substantial|zero|exact|perfect|favourable|favorable|"
+    r"exceptional|strong|weak|high|low|marginal|identical|close|closely|percent|"
+    r"higher|lower|within \d+|(?:under|over|about|by|below|above|is|was|of) \d+)\b"
+)
+
+
+_END = re.compile(r" [.!?;](?: |$)")
+
+
+def _qualified(before: str, after: str) -> bool:
+    if re.search(r"\bno doubt\b[^.?!;]*$", before):
+        return True
+    prefix = before.removesuffix("side by side ").removesuffix("how closely ").strip()
+    if prefix and _VERDICT.fullmatch(prefix.split()[-1]):
+        return True
+    clause, *rest = _END.split(after, maxsplit=1)
+    if _VERDICT.search(clause.replace("how closely", "")) or re.match(r" \d(?!\d* files\b)", clause):
+        return True
+    if not rest:
+        return False
+    following = rest[0].strip()
+    return bool(_VERDICT.fullmatch(following)
+                or (re.match(r"(?:(?:it|they|this|the|a|an|we|its|their|our|results|difference|agreement)\b|\d)",
+                             following) and _VERDICT.search(following)))
+
+
 def _mentions_only(kind: str, match: re.Match) -> bool:
     before = match.string[max(0, match.start() - 140):match.start()]
-    after = match.string[match.end():match.end() + 80]
+    boundary = _END.search(match.string, match.end())
+    following = _END.search(match.string, boundary.end()) if boundary else None
+    after = match.string[match.end():following.start() if following else None]
+    if kind in {"public-agreement", "evaluation"} and _qualified(before, after):
+        return False
     words = match.group()
     if words in {"OTHER benchmark", "OTHER fails"} and before.endswith(("validation ", "tests test ")):
         return bool(re.match(r" (?:\.|(?:py|absent|is (?:removed|absent)|validation|as they|[0-9]+ files)\b)", after))
@@ -144,11 +176,13 @@ def _mentions_only(kind: str, match: re.Match) -> bool:
         if words.startswith("difference between ") and re.match(
             r"(?:$| \.| (?:for the same|side by side|in the table|in the view|shown|displayed)\b)", after
         ):
-            return not re.search(r"\b(?:measured|observed|actual|percent|\d+) $", before)
+            return not before or bool(re.search(
+                r"(?:^|[.!?;] |(?:show|shows|display|displays|view|compute|computes|calculate|list) )(?:the |a )?$",
+                before))
         if before.endswith("printed by ") and words in {"OTHER no difference", "OTHER a difference"}:
             return after.startswith(" between ")
         return bool(re.search(
-            r"\b(?:no|nothing|never|do not|does not|must not|forbids?|prohibits?) "
+            r"\b(?:no public text|no file|nothing|never|do not|does not|must not|forbids?|prohibits?) "
             r"(?:\w+ ){0,10}how closely $", before))
     if kind == "compliance":
         return bool(re.match(r" (?:or standard )?is (?:refused|forbidden|prohibited)\b", after))

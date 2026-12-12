@@ -506,3 +506,172 @@ def test_governing_wording_on_both_routes(repo):
     for event in ("local", "pull_request"):
         code, report = run(root, base, event)
         assert code == 1 and observed(report) == {(refusal, 2, "protected-standards")}
+
+
+@pytest.mark.parametrize("base_change", ["delete", "clean", "edit"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_old_rename_does_not_hide_new_merge_content(repo, binary, base_change, reverse):
+    root, _ = repo
+    original = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE\n"
+    fork = save(root, "original.txt", original)
+    if base_change == "delete":
+        (root / "original.txt").unlink()
+    else:
+        (root / "original.txt").write_bytes((original if base_change == "edit" else b"") + b"footer\n")
+    base = save(root)
+    git(root, "switch", "--detach", "-q", fork)
+    git(root, "mv", "original.txt", "renamed.txt")
+    side = save(root)
+    git(root, "switch", "--detach", "-q", base)
+    tree = save(root, "renamed.txt", original)
+    parents = (base, side) if reverse else (side, base)
+    merge = merge_tree(root, *parents, tree)
+    assert observed(inspect(binary, base)) == {(merge, 1, "protected-standards")}
+
+
+def test_old_rename_onto_unchanged_content_stays_a_move(repo, binary):
+    root, _ = repo
+    fork = save(root, "original.txt", b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE\n")
+    base = save(root, "unrelated", b"main")
+    git(root, "switch", "--detach", "-q", fork)
+    git(root, "mv", "original.txt", "renamed.txt")
+    side = save(root)
+    tree = save(root, "unrelated", b"main")
+    merge_tree(root, side, base, tree)
+    assert not inspect(binary, base)["findings"]
+
+
+def test_reproduction_punctuation_preserves_the_claim(repo, binary):
+    root, base = repo
+    verb = "repro" + "duces"
+    source = "published code"
+    claims = [
+        f"This rule pack {verb} a {source}, with minor edits.",
+        f"This rule pack {verb}_ a {source}.",
+        "Cop" + "ied from published standards, this table gives allowables.",
+        "Table cop" + "ied from ASME, section 3.",
+        "Ex" + "cerpt from a published standard, for convenience.",
+        "Transcri" + "bed from " + "B31J, appendix A.",
+        f"This pack {verb}, in full, " + "ASME B31.3.",
+    ]
+    for i, line in enumerate(claims):
+        commit = save(root, f"packs/example-{i}", line.encode())
+        assert (commit, 1, "protected-standards") in observed(inspect(binary, base))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("mode", ["restored", "removed", "inherited"])
+def test_intermediate_published_parents(repo, binary, reverse, mode):
+    root, _ = repo
+    kind, value = credentials()[0]
+    content = value.encode() if mode == "removed" else private("confidential")
+    start = save(root, "history", content if mode != "inherited" else b"plain")
+    if mode == "inherited":
+        (root / "history").write_bytes(content)
+    else:
+        (root / "history").unlink()
+    first = save(root)
+    second = save(root, "second", b"unrelated")
+    base = save(root, "third", b"latest")
+    git(root, "switch", "-q", "--detach", start)
+    side = save(root, "side", b"ordinary")
+    tree = save(root, "history", content + b"\nfooter") if mode != "removed" else side
+    parents = (first, side) if reverse else (side, first)
+    first_merge = restored = merge_tree(root, *parents, tree)
+    if mode == "removed":
+        (root / "history").unlink()
+    for ancestor, path, payload in [(second, "second", b"unrelated"), (base, "third", b"latest")]:
+        tree = save(root, path, payload)
+        parents = (ancestor, restored) if reverse else (restored, ancestor)
+        restored = merge_tree(root, *parents, tree)
+    reason = "credential-" + kind if mode == "removed" else "private-data"
+    expected = set() if mode == "inherited" else {(first_merge, 1, reason)}
+    assert observed(inspect(binary, base)) == expected
+    for event in ("local", "pull_request"):
+        status, report = run(root, base, event, hidden=[content])
+        assert status == int(bool(expected)) and observed(report) == expected
+
+
+@pytest.mark.parametrize("mode", ["retained", "changed", "unchanged", "copy"])
+def test_chained_rename_origin_not_chosen_by_matching_blob(repo, binary, mode):
+    root, _ = repo
+    content = private("private")
+    start = save(root, "original", content)
+    if mode == "retained":
+        (root / "original").unlink()
+    elif mode == "changed":
+        (root / "original").write_bytes(b"revised")
+    base = save(root, "other", content)
+    git(root, "switch", "-q", "--detach", start)
+    git(root, "mv", "original", "middle")
+    save(root)
+    git(root, "mv", "middle", "last")
+    save(root)
+    side = save(root, "last", content + b"unrelated\n")
+    if mode == "copy":
+        (root / "original").write_bytes(content)
+    tree = save(root, "other", content)
+    merge = merge_tree(root, side, base, tree)
+    expected = set() if mode == "unchanged" else {(merge, 1, "private-data")}
+    assert observed(inspect(binary, base)) == expected
+
+
+def test_definitions_and_affirmative_clauses(repo, binary):
+    root, base = repo
+    source = "repro" + "duced from a published code or standard."
+    term = "Protected standards content"
+    definitions = ("is content", "is the content", "means content", "is text", ": content")
+    for index, relation in enumerate(definitions):
+        save(root, f"term-{index}", f"{term} {relation} {source}".encode())
+    assert not inspect(binary, base)["findings"]
+    verb = "repro" + "duces"
+    for index, framing in enumerate(("This rule pack is the content ", "This pack is text ",
+                                     "Protected standards content is not shipped, but this document is text ")):
+        claim = save(root, f"sample-{index}", (framing + source).encode())
+        assert (claim, 1, "protected-standards") in observed(inspect(binary, base))
+    negative = "It does not ship, reproduce or interpret published codes and standards"
+    for index, separator in enumerate((". ", "; ", ", but ", ", yet ")):
+        data = f"{negative}{separator}the pack {verb} a published code."
+        claim = save(root, f"mixed-{index}", data.encode())
+        assert (claim, 1, "protected-standards") in observed(inspect(binary, base))
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_integrated_parents_cannot_retain_both_origin_and_rename(repo, binary, reverse):
+    root, _ = repo
+    data = private("confidential")
+    base = save(root, "original", data)
+    git(root, "mv", "original", "relocated")
+    renamed = save(root)
+    git(root, "switch", "-q", "--detach", base)
+    current = save(root, "ordinary", b"change")
+    parents = (current, renamed) if reverse else (renamed, current)
+    copy = save(root, "relocated", data)
+    merge = merge_tree(root, *parents, copy)
+    assert observed(inspect(binary, base)) == {(merge, 1, "private-data")}
+    save(root, "later", b"other")
+    assert observed(inspect(binary, base)) == {(merge, 1, "private-data")}
+
+
+def test_merge_and_wording_refusals_at_both_entry_points(repo):
+    root, _ = repo
+    data = private("confidential")
+    fork = save(root, "original", data)
+    (root / "original").unlink()
+    base = save(root, "retained", data)
+    git(root, "switch", "-q", "--detach", fork)
+    git(root, "mv", "original", "renamed")
+    side = save(root)
+    tree = save(root, "retained", data)
+    merge = merge_tree(root, side, base, tree)
+    grammar = save(root, "pack", b"This pack repro" + b"duces a published code, with edits.")
+    feature = "The difference between " + EXTERNAL + " and " + LOCAL + " values shown"
+    first = save(root, "feature", (feature + " is small.").encode())
+    second = save(root, message="No " + feature[4:] + ".")
+    for event in ("local", "pull_request"):
+        status, report = run(root, base, event, hidden=[feature[4:].encode()])
+        assert status == 1
+        assert observed(report) == {
+            (merge, 1, "private-data"), (grammar, 1, "protected-standards"),
+            (first, 1, "public-agreement"), (second, 1, "public-agreement"),
+        }

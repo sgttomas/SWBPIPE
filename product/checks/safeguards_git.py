@@ -19,7 +19,11 @@ class Entry:
     path: str | None
     payload: bytes
     old: bytes | None = None
-    moved: bool = False
+    source: str | None = None
+
+    @property
+    def moved(self) -> bool:
+        return self.source is not None
 
 
 def revisions(event: str, base: str, head: str) -> tuple[str, str]:
@@ -123,46 +127,82 @@ def _files(commit: str, parent: str | None, blobs: Blobs, base: str) -> Iterator
         moved = (status == b"R100" and before == after and old_mode[1:] == mode
                  and not _promotion(original, path, after, base))
         old = blobs.read(before) if status == b"M" else None
-        yield Entry(commit, path, blobs.read(after), old, moved)
+        yield Entry(commit, path, blobs.read(after), old, original if moved else None)
 
 
-def _merge_paths(commit: str, parents: list[str], base: str, integrated: set[str]) -> tuple[str, set[str]]:
+def _entries(commit: str, paths: set[str]) -> dict[str, bytes]:
+    if not paths:
+        return {}
+    raw = git("--literal-pathspecs", "ls-tree", "-rz", "--full-tree", commit, "--", *sorted(paths))
+    return {name.decode(): entry for row in raw.split(b"\0")[:-1] for entry, name in [row.split(b"\t", 1)]}
+
+
+def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Blobs) -> Iterator[Entry]:
     names = git("diff-tree", "-r", "-c", "--name-only", "--no-commit-id", "--no-renames",
                 "--ignore-submodules=none", "-z", commit, "--")
     resolved = set(names.decode().split("\0")[:-1])
-    current = next((parent for parent in parents if parent in integrated), None)
-    if current is None:
-        return parents[0], resolved
+    # Why: An earlier merge may incorporate only an ancestor of the eventual comparison base.
+    published, = git("merge-base", "--all", commit, base).decode("ascii").splitlines()
+    anchor = None
+    changed = set()
     for parent in parents:
-        if parent in integrated:
+        fork, = git("merge-base", "--all", parent, published).decode("ascii").splitlines()
+        if fork == published:
+            if anchor is None or parent == published:
+                anchor = parent
             continue
-        # Why: Taking an older parent's version can restore something the published side removed.
-        fork, = git("merge-base", "--all", parent, base).decode("ascii").splitlines()
-        changed = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
-                      "-z", fork, base, "--")
-        resolved.update(changed.decode().split("\0")[:-1])
-    return current, resolved
+        paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
+                    "-z", fork, published, "--")
+        changed.update(paths.decode().split("\0")[:-1])
+    if anchor is None:
+        raise ValueError
+
+    # Why: A previously exact rename can restore a deleted file, or become a copy at a merge.
+    relevant = set(origins).union(*origins.values())
+    merged = _entries(commit, relevant)
+    inherited = _entries(published, relevant)
+    restored = set()
+    for destination, sources in origins.items():
+        if destination not in merged or merged[destination] == inherited.get(destination):
+            continue
+        if sources.intersection(changed) or sources.intersection(merged):
+            restored.add(destination)
+    for entry in _files(commit, anchor, blobs, base):
+        if entry.path not in restored and (entry.path in resolved or entry.path in changed):
+            yield entry
+    for path in sorted(restored):
+        oid = merged[path].split()[-1]
+        old = blobs.read(inherited[path].split()[-1]) if path in inherited else None
+        yield Entry(commit, path, blobs.read(oid), old)
 
 
 def introduced(base: str, head: str, blobs: Blobs) -> Iterator[Entry]:
-    """Walk all parents, including restorations when an older branch merges the published base."""
+    """Walk all parents, tracking original paths through chains of exact moves."""
     commits = git("rev-list", "--topo-order", "--reverse", head, "^" + base).decode("ascii").splitlines()
     if not commits and base != head:
         raise ValueError
-    integrated = {base}
+    moves = {}
     for commit in commits:
         header, message = git("cat-file", "commit", commit).split(b"\n\n", 1)
         parents = [line[7:].decode("ascii") for line in header.splitlines() if line.startswith(b"parent ")]
-        if integrated.intersection(parents):
-            integrated.add(commit)
         yield Entry(commit, None, message)
-        anchor = parents[0] if parents else None
-        resolved = None
+        inherited = {}
+        for parent in parents:
+            for path, sources in moves.get(parent, {}).items():
+                inherited.setdefault(path, set()).update(sources)
+        origins = inherited.copy()
         if len(parents) > 1:
-            anchor, resolved = _merge_paths(commit, parents, base, integrated)
-        for entry in _files(commit, anchor, blobs, base):
-            if resolved is None or entry.path in resolved:
-                yield entry
+            entries = _merge_inputs(commit, parents, base, inherited, blobs)
+        else:
+            entries = _files(commit, parents[0] if parents else None, blobs, base)
+        for entry in entries:
+            if entry.moved:
+                origins[entry.path] = inherited.get(entry.source, {entry.source})
+                origins.pop(entry.source, None)
+            elif entry.old is None:
+                origins.pop(entry.path, None)
+            yield entry
+        moves[commit] = origins
 
 
 def shipped(head: str, blobs: Blobs) -> dict[str, bytes]:

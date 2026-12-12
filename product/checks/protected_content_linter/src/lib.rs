@@ -830,12 +830,28 @@ fn has_reproduction_verb(clause: &str) -> bool {
         .any(|verb| clause.contains(verb))
 }
 
+fn definition(before: &[&str]) -> bool {
+    let Some(tail) = before
+        .windows(3)
+        .rposition(|w| w == ["protected", "standards", "content"])
+    else {
+        return false;
+    };
+    let relation = &before[tail + 3..];
+    let relation = match relation {
+        ["is" | "means" | "denotes", rest @ ..] => rest,
+        rest => rest,
+    };
+    matches!(relation, ["content" | "text"] | ["the", "content" | "text"])
+}
+
 fn reproduction_claim(clause: &str) -> bool {
     if !has_reproduction_verb(clause) {
         return false;
     }
     let words: Vec<_> = clause
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ',')
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .map(|word| word.trim_matches('_'))
         .filter(|word| !word.is_empty())
         .collect();
     for (index, word) in words.iter().enumerate() {
@@ -859,14 +875,14 @@ fn reproduction_claim(clause: &str) -> bool {
         if before
             .iter()
             .rev()
-            .take_while(|w| !matches!(**w, "but" | "however"))
+            .take_while(|w| !matches!(**w, "but" | "however" | "yet" | "instead"))
             .any(|word| {
                 matches!(
                     *word,
                     "no" | "never" | "not" | "without" | "nothing" | "none"
                 )
             })
-            || before.ends_with(&["content", "is", "content"])
+            || definition(&words[..index])
             || before.ends_with(&["as", "if"])
             || clause.ends_with("is a prohibition")
             || (words[..index]
@@ -1261,7 +1277,7 @@ mod tests {
         assert_eq!(finding.review_route, ReviewRoute::HumanIpReview);
         assert_eq!(finding.matched_policy, STANDARDS_TABLE_SIGNATURE_POLICY);
         assert_eq!(finding.source_location.line, 3);
-        assert_eq!(finding.excerpt, "asme");
+        assert_eq!(finding.excerpt, concat!("as", "me"));
         assert!(!run.summary.clean_scan_is_clearance);
     }
 
@@ -1312,7 +1328,7 @@ mod tests {
         );
 
         assert_eq!(run.summary.finding_count, 1);
-        assert_eq!(run.findings[0].excerpt, "b16.");
+        assert_eq!(run.findings[0].excerpt, concat!("b1", "6."));
     }
 
     #[test]

@@ -154,3 +154,26 @@ def test_more_comparisons_and_outcomes():
     _expect("public-agreement", "Deviation from ", _EXTERNAL, " is 8%.")
     _expect("public-agreement", _LOCAL, " values line up with ", _EXTERNAL, ".")
     _expect("compliance", _LOCAL, " output satisfies the governing ", _SPEC, ".")
+
+
+def test_qualifying_a_difference_is_a_claim():
+    for description in ("No", "Zero", "Negligible", "Small", "Large", "A significant", "A tiny"):
+        _expect("public-agreement", description, " difference between ", _EXTERNAL, " and ", _LOCAL, " values.")
+    assert not _detect("The difference between ", _EXTERNAL, " and ", _LOCAL, " values.")
+    assert not _detect("Display the difference between ", _EXTERNAL, " and ", _LOCAL, " values.")
+
+
+def test_feature_or_policy_language_does_not_qualify_a_verdict():
+    for qualifier in ("with a difference of 3 percent", "shows agreement within 2 percent",
+                      "is under 1 percent", "is small", "is negligible", "shows a very large gap",
+                      ". It is insignificant.", ". A significant deviation.", "; the difference is 4%.", ": 5%."):
+        _expect("evaluation", "Side by side comparison with ", _EXTERNAL, " in the product ", qualifier)
+        _expect("public-agreement", "The difference between ", _EXTERNAL, " and ", _LOCAL,
+                " values side by side ", qualifier)
+        _expect("public-agreement", "The difference between ", _EXTERNAL, " and ", _LOCAL,
+                " values shown ", qualifier)
+    _expect("public-agreement", "No doubt about how closely ", _EXTERNAL, " and ", _LOCAL, " agree.")
+    _expect("public-agreement", "The owner forbids publishing anything about agreement with ",
+            _EXTERNAL, ", which was excellent.")
+    assert not _detect("Do not publish how closely ", _EXTERNAL, " and ", _LOCAL, " agree.")
+    assert not _detect("Show the difference between ", _EXTERNAL, " and ", _LOCAL, " values side by side.")
