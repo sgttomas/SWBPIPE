@@ -1,5 +1,6 @@
 """Candidate file checks against disposable Git objects."""
 import gzip
+import secrets
 import subprocess
 import sys
 
@@ -114,6 +115,47 @@ def test_redacts_inline_match_and_sensitive_path(repo):
     assert 'ordinary:2: possible private-key' in result.stdout
     assert '<redacted path>:1: possible private-key' in result.stdout
     assert MARKER[:8].decode() not in result.stdout + result.stderr
+
+
+def check_names(root, event, base, head='HEAD'):
+    return subprocess.run(
+        [sys.executable, '-B', leaks.__file__, '--paths-only', '--event', event, '--base', base, '--head', head],
+        cwd=root, capture_output=True, text=True,
+    )
+
+
+def require_name_block(result, name):
+    assert result.returncode == 1 and 'possible credential in changed path' in result.stderr
+    assert name not in result.stdout + result.stderr and MARKER[:8].decode() not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('event', ['pull_request', 'merge_group', 'push', 'local'])
+def test_renaming_away_from_a_sensitive_name_is_checked_on_its_old_side(repo, event):
+    name = f'inert-{secrets.token_hex(4)}-' + MARKER.decode()
+    (repo / name).write_bytes(b'inert content\n')
+    (repo / 'plain-before.txt').write_bytes(b'other inert content\n')
+    base = commit(repo)
+    git(repo, 'mv', '--', 'plain-before.txt', 'plain-after.txt')
+    commit(repo)
+    assert check_names(repo, event, base).returncode == 0
+    git(repo, 'mv', '--', name, 'clean-name.txt')
+    commit(repo)
+    assert git(repo, 'diff', '-M', '--name-only', base, 'HEAD').splitlines() == ['clean-name.txt', 'plain-after.txt']
+    require_name_block(check_names(repo, event, base), name)
+
+
+@pytest.mark.parametrize('event', ['schedule', 'workflow_dispatch'])
+def test_an_empty_base_checks_the_candidate_against_its_first_parent(repo, event):
+    (repo / 'plain.txt').write_bytes(b'inert content\n')
+    commit(repo)
+    assert check_names(repo, event, '').returncode == 0
+    name = f'inert-{secrets.token_hex(4)}-' + MARKER.decode()
+    (repo / name).write_bytes(b'inert content\n')
+    commit(repo)
+    require_name_block(check_names(repo, event, ''), name)
+    (repo / 'later.txt').write_bytes(b'inert content\n')
+    commit(repo)
+    assert check_names(repo, event, '').returncode == 0
 
 
 def test_missing_revision_is_not_a_clean_scan(repo):
