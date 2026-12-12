@@ -108,3 +108,9 @@ remain recoverable through Git and archive tags.
 See the [MIT License](LICENSE), [IP and data boundary](docs/IP_AND_DATA_BOUNDARY.md)
 and [validation strategy](docs/VALIDATION_STRATEGY.md). Product claims retain their
 stated scope and qualification limits.
+
+T3 Code served as a design reference for SWBPIPE's agent interface.
+**SWBPIPE is an independent, unofficial project. It is not affiliated with,
+endorsed by, or maintained by T3 Tools, Inc.**
+See the [third-party notices](docs/THIRD_PARTY_NOTICES.md#t3-code) for
+the T3 Code MIT license.
