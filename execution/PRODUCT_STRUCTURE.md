@@ -1,12 +1,15 @@
 # SWBPIPE product structure
 
 The parts of the rebuilt product, what each publishes, and where each piece of
-work lands. The owner accepted this structure with the decomposition
+work lands. The owner accepted the underlying structure with the decomposition
 ([`_Decomposition/DECOMPOSITION.md`](_Decomposition/DECOMPOSITION.md), sections
 13 to 15), and it is kept current here: a change that adds, splits or moves a
 part, or changes what a part publishes, changes this file in the same pull
 request. Moving a part to another steward is a change to the accepted
 decomposition and goes to the owner.
+
+DL-52 proposes IF-30 and IF-31 and the changes to the existing entries
+and dependencies that go with them. The text awaits owner approval.
 
 The sections keep the decomposition's numbers, 13 to 15, so that a reference
 such as "section 15" means the same here and there. Any other section number
@@ -44,7 +47,7 @@ several trust boundaries, so a shorter form would hide what matters.
 | MOD-05 | Loads | Makes the loads of a case from the model: weight with lining and coating, wind with elevation, seismic, point loads, imposed movement. | How loads are generated | PKG-03 | MOD-01, MOD-02, MOD-03 | native | yes | P-10, P-14a, X-01, X-06 | accepted |
 | MOD-06 | Stress recovery | Gives every stress part from the forces and the sections, at the ends and greatest along each member. | How stresses are recovered | PKG-03 | MOD-01, MOD-02, MOD-03, MOD-05 | native | yes | P-15; P-01c (written again) | accepted |
 | MOD-07 | Case solving | Plans and solves a case: the pressure route, support behaviour per case, a case on another's lifted rests, the snubber's two steps, outcomes, support states, results in each set of axes. | How a case is set up and solved | PKG-03 | MOD-01 to MOD-06 | native | yes | P-06 to P-09, P-11, X-04; P-12 (the checks that refuse a solve) | accepted |
-| MOD-08 | Combinations and proposed cases | Forms combinations and envelopes by REQ-018's rules, and proposes cases and combinations from the conditions and loads entered. | How combined values are formed, and what is proposed | PKG-04 | MOD-01, MOD-02, MOD-03, MOD-04, MOD-05 | native | yes | P-13, P-14c | accepted |
+| MOD-08 | Combinations and proposed cases | Forms combinations and envelopes by REQ-018's rules, and proposes cases and combinations from the conditions and loads entered. | How combined values are formed, and what is proposed | PKG-04 | MOD-01, MOD-02, MOD-03, MOD-04, MOD-05, MOD-06 | native | yes | P-13, P-14c | accepted |
 | MOD-09 | Operations and history | The one list of operations that change a model or an open pack, applied whole or not at all, with who made each change, for which request, from what source, and undo. | How a change is checked, applied and undone | PKG-05 | MOD-01, MOD-02, MOD-03, MOD-07 | native | yes | P-22, P-25b, P-25c | accepted |
 | MOD-10 | Model audit | Finds what is missing and what looks wrong, graded, reading the solver's own admission check; totals weight and centre of gravity. | What is checked before a solve | PKG-05 | MOD-01, MOD-02, MOD-05, MOD-07 | native | yes | P-12 | accepted |
 | MOD-11 | Libraries | Reads and checks the person's library files, including hanger hardware, and applies their values with their source. | The library file format | PKG-06 | MOD-01, MOD-02, MOD-09 | native | no | P-34a, P-34c | accepted |
@@ -216,11 +219,13 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-01 | MOD-01 | in-process | Quantities with units and conversions | Every quantity carries its unit | DEL-03-01 | free | accepted |
 | IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including the signed up axis (±X, ±Y or ±Z), bare-weight source and conversion basis, test conditions and every field the requirements name | One canonical form for the model, storage and hashing (section 15). Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source and carries its origin, and a value the assistant entered carries the assistant's mark until the person changes or confirms it; an attribute kept from an imported file cannot be changed; the one validator of what a valid model is lives here, and every opening and every change calls it; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
 | IF-03 | MOD-03 | in-process | Forming and solving the assembled system; support laws | Every change holds CON-01's test on every recorded value and support state, except an individual result a requirement changes, named with its case and requirement | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
+| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. From DEL-03-09 give the applied forces and moments recorded through IF-06 for that solve and case, with their sources, axes and reference point. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
 | IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration. IF-04 and IF-05 supply solved data for common-station extrema, including both sides of a discontinuity, without another solve | DEL-07-01 | free | accepted |
 | IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | accepted |
-| IF-06 | MOD-07 | in-process | Solve a case: model and case in; results, outcome, support states out, in model and member or support axes. The admission check, run alone without solving: model in; the refusals a solve of it would make out, which the audit (MOD-10) reads | One of three outcomes per case; a failed case withholds nothing; the admission check run alone gives every refusal a solve makes before forming a stiffness and in its load generation function, and refuses nothing a solve admits; from DEL-03-14 on, both give all independently knowable refusals, even at different stages of one case, each by code, case and item. Neither guesses consequences of missing inputs. A refusal is what a solve decides from the model and its cases before it solves, the dense memory guard included; an end met only while solving (a singular system, a support loop that does not settle) is an outcome, not a refusal; held to CON-01 | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018's rules, in the axes the values are reported in; declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
+| IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | proposed |
+| IF-30 | MOD-06 | in-process | Pure stress recovery at a member station and side from the section and its basis, signed actions in stated axes, pressure terms and applicable intensification factors | Return the REQ-044 stress parts on the stated nominal or reduced section. Use this same calculation for bending and shear in algebraic sums. No stress without a pipe section. No solve or change to the model | DEL-03-08 | free (held to CON-01) | proposed |
+| IF-06 | MOD-07 | in-process | Solve a case and return its results. The audit can run admission alone | DEL-03-01 moves the exact route unchanged with its partial admission check (section 15). From DEL-03-09 each case ends solved, solved with a named warning, or not solved with the reason and place. A failed case withholds no successful case. Give support identities and states, member forces and moments and support loads in both model and respective local axes, and the loads actually applied to each solved case. DEL-03-07 completes the generated contributions through IF-31. From DEL-03-14 admission alone and the solve give all and only the independently knowable refusals across stages, even within one case, by code, case and item, without guessing consequences. CON-01 applies throughout | DEL-03-01 | free (held to CON-01) | accepted |
+| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15); declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
 | IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
 | IF-09 | MOD-09 | in-process; kept through crash recovery (DEL-06-02) | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together across model and open rule pack, with author, origin and pending marks | DEL-05-03 | free | accepted |
 | IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it: every check that refuses a solve is that admission check and stays in case solving; the checks that only warn or inform are the audit's, graded by REQ-093; the audit prevents no solve of its own (section 15) | DEL-05-05 | free | accepted |
@@ -278,8 +283,8 @@ code land in none.
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
 | DEL-03-06 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08) |
-| DEL-03-07 | MOD-05 changes; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08); MOD-19 adds (the self-weight plan's test, D-9) |
-| DEL-03-08 | MOD-06 changes; MOD-03 changes (the bend maximum moves out), removes (the arc certificate's arithmetic the bend maximum used); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
+| DEL-03-07 | MOD-05 changes, defines IF-31; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08); MOD-19 adds (the self-weight plan's test, D-9) |
+| DEL-03-08 | MOD-06 changes, defines IF-30; MOD-03 changes (the bend maximum moves out), removes (the arc certificate's arithmetic the bend maximum used); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
 | DEL-03-09 | MOD-07 changes; MOD-03 changes (diagnostics); MOD-05 changes (the load records leave the one build unit); MOD-04 adds (through IF-05) |
 | DEL-03-10 | MOD-13 adds, defines IF-14; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-03-11 | MOD-07 changes; MOD-02 changes (pressure-free route and readers isolated for tests) |
@@ -427,6 +432,30 @@ value, distinguishing unsaved drafts. DEL-06-02 recovers all acknowledged
 work, including drafts, history, imports, exports and recorded solves, even
 when the model has no unsaved edit. Each later writer uses the same guard
 and recovery and shows it on its own additions.
+
+**Combining results (DEL-04-01).** Match the node or member, station,
+side, section and axes. Apply each factor first. For an algebraic sum,
+combine signed components and signed stresses, then form resultants.
+MOD-08 calls MOD-06 through IF-30 with the combined moments and shear
+forces for bending with and without intensification and for shear. For
+absolute sums and square roots of sums of squares, combine each reported
+quantity independently, including each total and resultant. In every
+method find the maximum and its place from the combined values along
+the member, including both sides of jumps. The operand peaks and
+sample stations alone do not suffice. Use IF-04 and IF-05 without solving
+again or copying stress formulas.
+
+**Weights and balance (REQ-094).** DEL-05-05 uses IF-31 for weight and
+centre of gravity of the empty system, with each operating condition's
+contents and with the test contents.
+DEL-03-09 records the applied side of the balance as part of each solved
+case through IF-06 and IF-05. DEL-03-07 feeds the completed load generation
+into that same record. Include point and eccentric loads, counting each
+physical load once even when represented by equivalent nodal loads.
+DEL-07-02 reads that solve, model state and case through IF-04. Show both
+force sums in model axes and both moment sums about one stated point.
+Include each force's moment about that point and each couple once. Keep the applied sum with its solve.
+Never reconstruct it from the reactions or the current model.
 
 **The admission check and the audit, stated once.** Every check that
 refuses a solve is the solver's own admission check. It stays in case
