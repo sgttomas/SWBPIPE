@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -533,3 +534,110 @@ def test_malformed_input_is_unavailable_and_redacted(crate):
     helpers.save(root)
     status, report = helpers.run(root, base)
     assert status == 2 and report["error"] == "hygiene unavailable" and report["path"] == MODULE
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_documented_crate_parser_failure_is_redacted(crate, missing):
+    root, base = crate
+    put(root, MODULE, DOC if missing else "/// ```\npub fn f() { /* sensitive-sample")
+    head = helpers.save(root)
+    tools = root / "tools-on-path"
+    tools.mkdir()
+    (tools / "git").symlink_to(shutil.which("git"))
+    for name in ("rustdoc", "rustc", "rustup", "cargo"):
+        binary = tools / name
+        binary.write_text('#!/bin/sh\nprintf invoked > marker\nexit 99\n')
+        binary.chmod(0o755)
+    python = [sys.executable, "-S"] if missing else [sys.executable]
+    result = subprocess.run([*python, "-B", "-m", "product.checks.hygiene", "--event", "local",
+                             "--base", base, "--head", head], cwd=root, capture_output=True,
+                            env={"PATH": str(tools)})
+    assert not result.stderr and b"sensitive-sample" not in result.stdout
+    assert result.returncode == 2 and not (root / "marker").exists()
+    assert json.loads(result.stdout) == {
+        "error": "hygiene unavailable", "kind": "_SourceError", "path": LIB if missing else MODULE,
+    }
+
+
+@pytest.mark.parametrize("indent, executable", [("   ", True), ("    ", False), ("\t", False)])
+def test_indentation_controls_whether_a_fence_closes(crate, indent, executable):
+    root, base = crate
+    put(root, LIB, f"/// ```text\n/// {indent}```\n/// ```\n/// use dead::path;\n/// ```\npub fn f() {{}}\n")
+    helpers.save(root)
+    trial = cargo(root)
+    if executable:
+        assert trial.returncode and b"E043" in trial.stdout + trial.stderr
+        assert not run(root, base)
+    else:
+        assert trial.returncode == 0
+        assert (LIB, 4, "dead-code") in run(root, base)
+
+
+@pytest.mark.parametrize("first", [
+    "/// ```text\n///     ```\n/// ```",
+    "/// ```text\n/// \t```\n/// ```",
+    "/// ```text ``",
+    "//! ```text",
+    "/** ```text */ pub fn g() {}",
+    '#[doc = "```text"] pub fn g() {}',
+])
+def test_fence_state_cannot_swallow_the_next_directive(first):
+    start = first.count("\n") + 2
+    ignored = first + "\n/// ```ignore\n/// ```\npub fn f() {}"
+    assert helpers.rules(helpers.check(ignored, "rs").review) == {(start, "skip")}
+    code = first + "\n/// ```\n/// #[allow(dead_code)]\n/// #[ignore]\n/// ```\npub fn f() {}"
+    report = helpers.check(code, "rs")
+    assert helpers.rules(report.review) == {(start + 1, "suppression"), (start + 2, "skip")}
+    assert (start + 1, "suppression") in helpers.rules(report.findings)
+
+
+@pytest.mark.parametrize("attribute", ["test", "core::prelude::v1::test", "::core::prelude::v1::test"])
+def test_unit_test_function_does_not_host_live_documentation(crate, attribute):
+    root, base = crate
+    text = "/// ```\n/// use dead::path;\n/// ```\npub fn f() {}"
+    put(root, LIB, text)
+    active = helpers.save(root)
+    assert not run(root, base)
+    put(root, LIB, text.replace("pub fn", f"#[{attribute}]\npub fn"))
+    helpers.save(root)
+    trial = cargo(root)
+    assert trial.returncode == 0 and b"0 passed; 0 failed" in trial.stdout
+    assert (LIB, 2, "dead-code") in run(root, active)
+
+
+@pytest.mark.parametrize("old, added", [
+    ("[features]\ntrue = []\n", "false = []\n"),
+    ("[package.metadata.true]\na = 1\n", "[package.metadata.false]\nb = 2\n"),
+    ("[features]\n\"true\" = []\n", "\"false\" = []\n"),
+])
+def test_unrelated_false_keys_do_not_change_a_library_skip(crate, old, added):
+    root, _ = crate
+    manifest = PACKAGE + "doctest = false\n" + old
+    put(root, MANIFEST, manifest)
+    base = helpers.save(root)
+    put(root, MANIFEST, manifest + added)
+    head = helpers.save(root)
+    assert cargo(root).returncode == 0
+    assert not run(root, base)
+    changes = hygiene.changeset.between(root, base, head)
+    assert not hygiene.inspect_changes(changes).review
+
+
+def test_probe_collision_does_not_hide_a_real_skip(tmp_path):
+    root, base = test_policy.repo.__wrapped__(tmp_path)
+    name = test_policy.KERNEL + "/Cargo.toml"
+    keys = '[package.metadata]\n"flag=true" = 1\n"flag=false" = 2\n'
+    put(root, name, PACKAGE + "doctest = false\n" + keys)
+    head = test_policy.commit(root)
+    changes = hygiene.changeset.between(root, base, head)
+    assert helpers.rules(hygiene.inspect_changes(changes).review) == {(8, "skip")}
+    triggers = policy.evaluate(root, base, head, changes)["triggers"]
+    assert any(t["path"] == name and t["reason"] == "skip at line 8" for t in triggers)
+
+
+def test_malformed_original_does_not_use_probe_recovery(crate):
+    root, base = crate
+    put(root, MANIFEST, PACKAGE + "doctest = false\ndoctest = true\n")
+    helpers.save(root)
+    code, report = helpers.run(root, base)
+    assert code == 2 and report["error"] == "hygiene unavailable"

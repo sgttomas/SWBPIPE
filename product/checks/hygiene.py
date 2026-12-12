@@ -452,7 +452,7 @@ def _documentation(root):
             for row, raw in enumerate(_text(doc).removesuffix("\n").split("\n"), doc.start_point.row + 1):
                 if node.type == "block_comment":
                     raw = raw.lstrip().removeprefix("*")
-                yield node, row, raw.removeprefix(" "), outer
+                yield node, row, raw, outer
         elif _attribute(node):
             for _, name, value in _rust_attributes(node):
                 if name != "doc" or not value or value.type not in {"string_literal", "raw_string_literal"}:
@@ -465,32 +465,47 @@ def _documentation(root):
                         yield node, row, line, False
 
 
-def _examples(root) -> Iterator[_Example]:
-    opened = None
-    last = 0
+def _doc_groups(root):
+    group = []
+    previous = None
+    was_inner = False
     for node, line, text, outer in _documentation(root):
-        fence = re.fullmatch(r"\s*(`{3,}|~{3,})(.*)", text)
-        if opened and line > last + 1:
+        owner = node.parent if node.type == "attribute" else node
+        inner = owner.type == "inner_attribute_item" or owner.child_by_field_name("inner") is not None
+        if group and (inner != was_inner or line > group[-1][1] + 1
+                      or (owner != previous and owner.prev_named_sibling != previous)):
+            yield group
+            group = []
+        group.append((node, line, text, outer))
+        previous, was_inner = owner, inner
+    if group:
+        yield group
+
+
+def _examples(root) -> Iterator[_Example]:
+    for group in _doc_groups(root):
+        indent = min((len(text) - len(text.lstrip(" ")) for _, _, text, _ in group if text.strip()), default=0)
+        opened = None
+        for node, line, raw, outer in group:
+            text = raw[indent:]
+            fence = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", text)
+            if opened is None:
+                if fence and not (fence[1].startswith("`") and "`" in fence[2]):
+                    opened, delimiter, mode, body, rows = line, fence[1], fence[2].strip(), [], []
+                    live = outer and text.startswith("```") and delimiter == "```"
+                continue
+            live = live and outer
+            if fence and fence[1].startswith(delimiter) and not fence[2].strip(" \t"):
+                target = node.next_named_sibling
+                while target and target.type in {"line_comment", "attribute_item"}:
+                    target = target.next_named_sibling
+                yield _Example(opened, mode, tuple(body), tuple(rows), live and text.startswith(delimiter), target)
+                opened = None
+            else:
+                body.append(text)
+                rows.append(line)
+        if opened is not None:
             yield _Example(opened, mode, tuple(body), tuple(rows), False, None)
-            opened = None
-        last = line
-        if not opened:
-            if fence:
-                opened, delimiter, mode, body, rows = line, fence[1], fence[2].strip(), [], []
-                live = outer and text.startswith("```") and delimiter == "```"
-            continue
-        live = live and outer
-        if fence and fence[1].startswith(delimiter) and not fence[2].strip():
-            target = node.next_named_sibling
-            while target and target.type in {"line_comment", "attribute_item"}:
-                target = target.next_named_sibling
-            yield _Example(opened, mode, tuple(body), tuple(rows), live and text.startswith(delimiter), target)
-            opened = None
-        else:
-            body.append(text)
-            rows.append(line)
-    if opened:
-        yield _Example(opened, mode, tuple(body), tuple(rows), False, None)
 
 
 def _example_tree(block):
@@ -520,7 +535,7 @@ def _unconditional(item) -> bool:
     if body and any(n.type == "inner_attribute_item" and re.search(r"\b(?:cfg|cfg_attr|doc)\b", _text(n))
                     for n in body.named_children):
         return False
-    return not any(re.search(r"\b(?:cfg|cfg_attr|doc)\b", attr) for attr in _attributes(item))
+    return not any(re.search(r"\b(?:cfg|cfg_attr|doc|test|bench)\b", attr) for attr in _attributes(item))
 
 
 def _api_name(target):
@@ -575,7 +590,10 @@ def _reachable(files, entry: str):
         if path in visited or str(path) not in files:
             continue
         visited.add(path)
-        tree = parse_source(str(path), files[str(path)]).root_node
+        try:
+            tree = parse_source(str(path), files[str(path)]).root_node
+        except (ImportError, ValueError, RecursionError) as exc:
+            raise _SourceError(str(path)) from exc
         if any(n.type == "inner_attribute_item" and re.search(r"\b(?:cfg|cfg_attr)\b|\bdoc\s*\(", _text(n))
                for n in tree.named_children):
             continue
@@ -697,8 +715,11 @@ def _doc_inputs(root, revision, crates):
         files = {p[len(crate) + 1:]: data[oid] for p, oid in paths.items() if p.startswith(crate + "/")}
         if "Cargo.toml" not in files:
             continue
-        for path, line in _active_examples(files, workspace):
-            active.add(Finding(f"{crate}/{path}", line, "dead-code"))
+        try:
+            for path, line in _active_examples(files, workspace):
+                active.add(Finding(f"{crate}/{path}", line, "dead-code"))
+        except _SourceError as exc:
+            raise _SourceError(f"{crate}/{exc.path}") from exc
     return sources, active
 
 
@@ -957,6 +978,23 @@ def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
     return _inspect(changes, ())
 
 
+def _doctest_skips(change) -> Iterator[int]:
+    if _manifest(change.new).get("lib", {}).get("doctest") is not False:
+        return
+    for match in re.finditer(rb"=[ \t]*(false)\b", change.new):
+        line = change.new.count(b"\n", 0, match.start(1)) + 1
+        if line not in change.added:
+            continue
+        trial = change.new[:match.start(1)] + b"true" + change.new[match.end(1):]
+        try:
+            parsed = tomllib.loads(trial.decode("utf-8-sig"))
+        except tomllib.TOMLDecodeError:
+            # Why: A quoted key can collide in this probe even though the original parsed correctly.
+            continue
+        if parsed["lib"]["doctest"] is True:
+            yield line
+
+
 def _inspect(changes, active) -> Report:
     findings: set[Finding] = set()
     review: set[Finding] = set()
@@ -965,13 +1003,8 @@ def _inspect(changes, active) -> Report:
         if not change.path or change.mode == "120000":
             continue
         if Path(change.path).name == "Cargo.toml" and change.new and b"false" in change.new:
-            if _manifest(change.new).get("lib", {}).get("doctest") is False:
-                for match in re.finditer(rb"\bfalse\b", change.new):
-                    line = change.new.count(b"\n", 0, match.start()) + 1
-                    if line in change.added:
-                        trial = change.new[:match.start()] + b"true" + change.new[match.end():]
-                        if _manifest(trial)["lib"]["doctest"] is True:
-                            review.add(Finding(change.path, line, "skip"))
+            for line in _doctest_skips(change):
+                review.add(Finding(change.path, line, "skip"))
         language = _LANGUAGES.get(Path(change.path).suffix.lower())
         if not language:
             continue
@@ -1007,7 +1040,7 @@ def main() -> int:
         raw = changeset.between(root, base, head)
         changes = lineage.for_source_checks(root, base, head, raw)
         result = _committed_report(root, base, head, changes)
-    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
         failure = {"error": "hygiene unavailable", "kind": type(exc).__name__}
         if isinstance(exc, _SourceError):
             failure["path"] = exc.path
