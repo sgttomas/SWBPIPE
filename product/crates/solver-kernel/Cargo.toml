@@ -6,4 +6,3 @@ publish.workspace = true
 
 [dependencies]
 swbpipe-units = { path = "../units" }
-swbpipe-model-records = { path = "../model-records" }
