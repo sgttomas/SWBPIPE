@@ -179,6 +179,7 @@ def test_comment_default(comment):
 def test_plain_narrative_fails_only_the_comment_rule():
     assert rules(check("# Read the next record.").findings) == {(1, "comment")}
     assert not check("# Why: The stream can split a record across reads.").findings
+    assert (1, "marker") in rules(check("# Why: Work around the vendor bug until they patch it.").findings)
 
 
 def git(root, *args):
@@ -218,7 +219,8 @@ def test_cli_reads_git_objects_and_rejects_unavailable_input(tmp_path):
     assert run(tmp_path, "absent")[0] == 2
     file.write_bytes(b"\xffsensitive-sample")
     save(tmp_path)
-    assert run(tmp_path, clean)[0] == 2
+    status, failure = run(tmp_path, clean)
+    assert status == 2 and failure["path"] == "tools.py"
     file.write_bytes(b"\0sensitive-sample")
     save(tmp_path)
     assert run(tmp_path, clean)[0] == 2
@@ -433,7 +435,7 @@ def test_cli_reports_exact_lines_and_review_facts(tmp_path):
     ]
 
 
-def test_historical_inputs_are_filtered_only_by_verified_lineage(tmp_path, monkeypatch):
+def test_historical_inputs_are_filtered_only_by_verified_lineage(tmp_path, monkeypatch, capsys):
     committed_checker(tmp_path)
     source = tmp_path / "core/source.rs"
     dest = tmp_path / "product/destination.rs"
@@ -441,11 +443,18 @@ def test_historical_inputs_are_filtered_only_by_verified_lineage(tmp_path, monke
     source.write_text("// TODO\nfn f() {}\n")
     base = save(tmp_path)
     monkeypatch.setattr(lineage, "BASELINE", base)
+    monkeypatch.setattr(hygiene, "__file__", str(tmp_path / "product/checks/hygiene.py"))
 
     def inspect(head):
         raw = changeset.diff(tmp_path, "local", base, head)
         filtered = lineage.for_source_checks(tmp_path, base, head, raw)
-        return hygiene.inspect_changes(filtered), lineage.report(filtered)
+        report, moves = hygiene.inspect_changes(filtered), lineage.report(filtered)
+        monkeypatch.setattr(sys, "argv", ["hygiene", "--event", "local", "--base", base, "--head", head])
+        assert hygiene.main() == int(bool(report.findings))
+        actual = json.loads(capsys.readouterr().out)
+        assert actual["checked"] == report.checked and actual["lineage"] == moves
+        assert actual["findings"] == [vars(f) for f in report.findings]
+        return report, moves
 
     shutil.copyfile(source, dest)
     copy, info = inspect(save(tmp_path))
@@ -537,3 +546,410 @@ pub trait Transport {
 }
 """
     assert not check(source, "rs").findings
+
+
+def test_policy_and_parser_share_source_suffixes():
+    assert hygiene.SOURCE_SUFFIXES == frozenset({
+        ".py", ".pyi", ".rs", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts",
+    })
+
+
+@pytest.mark.parametrize("gap, line", [
+    (" /* Why: Platform specific option. */ ", 1),
+    ("\n// Why: Platform specific option.\n", 3),
+])
+def test_attribute_trivia_cannot_hide_nested_controls(gap, line):
+    text = f"#[cfg_attr{gap}(unix, allow(dead_code), ignore)]\nfn f(){{}}"
+    report = check(text, "rs")
+    assert rules(report.review) == {(line, "suppression"), (line, "skip")}
+    assert rules(report.findings) == {(line, "suppression")}
+    assert (1, "marker") in rules(check('#[doc = /* Why: Keep separate docs. */ "TODO fix me"] pub fn f(){}',
+                                       "rs").findings)
+    assert not check(f'#[cfg_attr{gap}(unix, doc = "Public unix doc.")] pub fn f(){{}}', "rs").findings
+    assert (1, "marker") in rules(check("#[cfg_attr /* Why: TODO replace this. */ (unix, ignore)]", "rs").findings)
+
+
+@pytest.mark.parametrize("extension, source, line", [
+    ("rs", "// Why: let x = 1; keep buffer alive", 1),
+    ("rs", "// Why: do_work(); the socket stays open", 1),
+    ("rs", "/**\n * let discarded = 0;\n */\npub fn active() {}", 2),
+    ("rs", "/*! Module doc.\n * let old = 1;\n */", 2),
+    ("rs", "/// Return the length. let old = 1;\npub fn f() {}", 1),
+    ("rs", "// Why: The buffer splits. let x = 1;", 1),
+    ("py", "# Why: The buffer splits. x = 1", 1),
+    ("ts", "// Why: The buffer splits. const x = 1;", 1),
+    ("js", "// Why: The buffer splits. const x = 1;", 1),
+])
+def test_disabled_code_between_prose_and_delimiters(extension, source, line):
+    assert (line, "dead-code") in rules(check(source, extension, added={line}).findings)
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("py", "import x  # noqa: F401 - keep this; x = 1"),
+    ("ts", "// @ts-expect-error TS2345: keep this; const x = 1;"),
+    ("js", "// eslint-disable-next-line no-console -- keep this; foo();"),
+    ("rs", '#[allow(dead_code, reason = "keep this; let x = 1;")] fn f() {}'),
+    ("rs", r'#[allow(dead_code, reason = "Valid reason\nTODO")] fn f() {}'),
+])
+def test_reason_cannot_hide_code_or_marker(extension, source):
+    report = check(source, extension)
+    assert (1, "suppression") in rules(report.findings)
+    assert (1, "suppression") in rules(report.review)
+
+
+@pytest.mark.parametrize("extension, directive", [
+    ("rs", "#[coverage(off)]"), ("rs", "#[cfg_attr(test, coverage(off))]"),
+    ("rs", "#[cfg_attr(coverage_nightly, coverage(off))]"), ("rs", "#[no_coverage]"),
+    ("js", "/* node:coverage disable */"), ("js", "/* node:coverage ignore next */"),
+    ("ts", "// node:coverage ignore next 2"),
+])
+def test_coverage_directives_and_inert_twins(extension, directive):
+    if extension == "rs":
+        source, data = directive + "\nfn f() {}", f'const SAMPLE: &str = "{directive}";'
+    else:
+        source, data = directive + "\nf();", f'const sample = "{directive}";'
+    report = check(source, extension)
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+    assert check(data, extension) == hygiene.Report(1, (), ())
+
+
+@pytest.mark.parametrize("extension, source, line, rule", [
+    ("py", 'def f():\n    """\\\n    TODO fix this\n    """\n    return 1\n', 3, "marker"),
+    ("py", 'def f():\n    (\n        "First line. "\n        "TODO: second line"\n    )\n', 4, "marker"),
+    ("py", 'def f():\n    """Summary.\\nTODO: fix this"""\n    return 1\n', 2, "marker"),
+    ("rs", r'#[doc = "Summary.\nTODO: fix me"] pub fn f() {}', 1, "marker"),
+    ("rs", r'#[doc = "Summary.\nDEL-01-08"] pub fn f() {}', 1, "graffiti"),
+])
+def test_physical_document_lines(extension, source, line, rule):
+    for added in [None, {line}]:
+        assert rules(check(source, extension, added=added).findings) == {(line, rule)}
+    assert not check(source, extension, added={line + 1}).findings
+    assert not check('def naïve(): "Public API."; return "TODO"').findings
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("ts", "class Internal { /** Read next item. */ step() {} }"),
+    ("ts", "interface Internal { /** Read count. */ x: number; }"),
+    ("ts", "export class C { /** Read count. */ private read() {} }"),
+    ("ts", "export class C { /** Read count. */ protected x = 0; }"),
+    ("js", "export class C { /** Read count. */ #read() {} }"),
+    ("rs", "mod private {\n    //! Private module.\n}"),
+    ("rs", "struct S;\nimpl S {\n    //! Private impl narrative.\n}"),
+    ("rs", "mod outer { pub mod inner {\n//! Module documentation.\n} }"),
+    ("rs", "/**\n *\n */\npub fn f() {}"),
+    ("js", "/**\n *\n */\nexport function f() {}"),
+    ("py", 'def f():\n    """\n    """\n    return 1'),
+])
+def test_private_or_empty_doc_is_not_public_documentation(extension, source):
+    assert any(f.rule == "comment" for f in check(source, extension).findings)
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("js", "export class C { /** Read count. */ read() {} }"),
+    ("ts", "export interface C { /** Read count. */ x: number; }"),
+    ("rs", "pub mod m {\n    //! Public transport.\n}"),
+    ("rs", "/**\n * Return the count.\n *\n */\npub fn f() {}"),
+    ("py", 'def f():\n    """\n    Return the count.\n    """\n    return 1'),
+])
+def test_public_doc_accepts_blank_lines(extension, source):
+    assert not check(source, extension).findings
+
+
+@pytest.mark.parametrize("source", ["const x = { TODO };", "const { TODO } = obj;", "class C { #TODO = 1; }"])
+def test_marker_property_identifiers(source):
+    assert (1, "marker") in rules(check(source, "js").findings)
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("py", "@unittest.expectedFailure\ndef test_one(): pass"),
+    ("js", "test.skipIf(isUnix)('one', fn);"), ("ts", "test.runIf(isUnix)('two', fn);"),
+])
+def test_conditional_skips(extension, source):
+    assert rules(check(source, extension).review) == {(1, "skip")}
+
+
+def test_link_targets_are_paths_not_source():
+    link = changeset.Change(None, "a.py", None, b"../target.py", frozenset({1}), mode="120000")
+    assert hygiene.inspect_changes([link]) == hygiene.Report(0, (), ())
+    file = changeset.Change("a.py", "a.py", link.new, b"# TODO", frozenset({1}), "120000", "100644")
+    assert (1, "marker") in rules(hygiene.inspect_changes([file]).findings)
+
+
+def test_deleted_reason_is_not_attributed_to_identical_later_directive():
+    source = "#[allow(\nunused,\n)]\nfn a(){}\n#[allow(\nunused,\n)]\nfn b(){}"
+    old = source.replace("unused,\n", 'unused,\nreason = "Platform specific callback",\n', 1)
+    report = check(source, "rs", added=set(), old=old)
+    assert rules(report.review) == rules(report.findings) == {(1, "suppression")}
+
+
+def test_repeated_unchanged_attributes_between_two_edits():
+    old = "".join(f"#[allow(unused)]\nfn f{i}(){{}}\n" for i in range(200))
+    source = old.replace("fn f123()", "fn renamed()").replace("fn f124()", "fn another()")
+    assert check(source, "rs", added={248, 250}, old=old) == hygiene.Report(1, (), ())
+
+
+def test_validation_is_check_context():
+    warrant = "# Warrant: CON-04: Reject a missing manifest."
+    assert not hygiene.inspect_changes([change("tools/validation/check.py", warrant)]).findings
+
+
+@pytest.mark.parametrize("extension, text", [
+    ("js", "// @ts-check"), ("ts", '/// <reference types="node" />'),
+])
+def test_leading_annotations_cannot_follow_code(extension, text):
+    statement = "const n = 1;"
+    assert not check(text + "\n" + statement, extension).findings
+    assert rules(check(statement + "\n" + text, extension).findings) == {(2, "comment")}
+
+
+def test_cfg_attr_predicate_is_not_the_applied_attribute():
+    text = "#[cfg_attr(ignore, cfg_attr(allow, coverage(on)))] fn f() {}"
+    assert check(text, "rs") == hygiene.Report(1, (), ())
+    text = "#[cfg_attr(unix, rustfmt::skip)] fn f() {}"
+    report = check(text, "rs")
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+
+
+def test_cli_identifies_each_coverage_directive_in_source_only(tmp_path):
+    committed_checker(tmp_path)
+    base = save(tmp_path)
+    (tmp_path / "sample.rs").write_text(
+        'const EXAMPLE: &str = "#[coverage(off)]";\n'
+        '#[coverage(off)]\nfn a() {}\n#[cfg_attr(test, coverage(off))]\nfn b() {}\n'
+    )
+    (tmp_path / "sample.js").write_text(
+        'const example = "/* node:coverage disable */";\n'
+        '/* node:coverage disable */\nf();\n/* node:coverage ignore next */\ng();\n'
+    )
+    save(tmp_path)
+    status, report = run(tmp_path, base)
+    assert status == 1
+    assert report["findings"] == report["review"] == [
+        {"path": path, "line": line, "rule": "suppression"}
+        for path in ("sample.js", "sample.rs") for line in (2, 4)
+    ]
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("ts", 'const a = f<typeof import("./x")>();'),
+    ("tsx", 'const a = f<typeof import("./π")>();'),
+    ("tsx", 'const a = useState<import("./x").Item[]>([]);'),
+    ("ts", 'type Builder<T> = import("./types").Builder<T>;'),
+    ("ts", 'const list: ReadonlyArray<readonly [symbol: string, name: string]> = [];'),
+    ("ts", 'for (let i = 0; i < unique.length; i++) {}'),
+    ("tsx", 'const panel = <div>Files & Settings</div>;'),
+    ("rs", "fn f() { let x: fn(&mut _) = g; }"),
+    ("rs", "fn f() { let x = raw::<L>(false); }"),
+])
+def test_native_syntax_preserves_original_byte_offsets(extension, source):
+    assert check(source, extension) == hygiene.Report(1, (), ())
+    planted = source + " // TODO\n"
+    data = planted.encode()
+    tree = hygiene.parse_source("example." + extension, data)
+    comment, = [n for n in hygiene._walk(tree.root_node) if n.type in {"comment", "line_comment"}]
+    assert comment.start_byte == data.index(b"// TODO")
+    assert rules(check(planted, extension).findings) == {(1, "marker"), (1, "comment")}
+    assert rules(check(source + "\n// FIXME", extension, added={2}).findings) == {(2, "marker"), (2, "comment")}
+    with pytest.raises(ValueError, match="cannot analyze source"):
+        check(source + "\n/* unfinished", extension)
+
+
+@pytest.mark.parametrize("text", [
+    "See PR-182 for the ordering constraint.",
+    "The pull request (766) fixed the ordering.",
+    "The second round of review asked for ordered reads.",
+])
+def test_named_review_and_request_references(text):
+    assert (1, "graffiti") in rules(check("# Why: " + text).findings)
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("py", '"""Return the count. old = compute()"""'),
+    ("py", 'def f():\n    x = 3\n    """old = compute()"""\n    return x'),
+    ("rs", "/// Return the length. let old = compute();\npub fn f() {}"),
+    ("rs", "/**\n * let old = compute();\n */\npub fn f() {}"),
+])
+def test_disabled_statements_in_documentation_and_unused_blocks(extension, source):
+    assert any(f.rule == "dead-code" for f in check(source, extension).findings)
+    assert not check('example = """old = compute()"""').findings
+
+
+def test_script_html_comments_have_diagnostics():
+    assert (1, "marker") in rules(check("<!-- TODO fix this", "js").findings)
+    assert (1, "marker") in rules(check("--> FIXME", "js").findings)
+    report = check("<!-- eslint-disable -->", "cjs")
+    assert rules(report.review) == rules(report.findings) == {(1, "suppression")}
+    assert check('const text = "<!-- eslint-disable -->";', "js") == hygiene.Report(1, (), ())
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("rs", "#![rustfmt::skip::macros(foo)]"),
+    ("rs", '#[allow(unused, reason = "Platform dependent bindings")] fn f() {}'),
+    ("rs", '#[allow(clippy::pedantic, reason = "Platform dependent bindings")] fn f() {}'),
+    ("py", "# Why: isort:skip keeps the plugin import order."),
+])
+def test_tool_skips_and_lint_groups_are_suppressions(extension, source):
+    report = check(source, extension)
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("ts", "describe.skipIf(!process.env.ROOT)('x', () => {});"),
+    ("ts", "test.runIf(false)('x', () => {});"),
+    ("js", "const opts = { skip: true };\ntest('x', opts, fn);"),
+    ("js", 'test("x", {["skip"]: true}, fn);'),
+    ("py", "__test__ = False"),
+    ("py", 'collect_ignore = ["test_a.py"]'),
+    ("py", 'collect_ignore_glob = ["test_*"]'),
+])
+def test_skip_controls_and_collection_exclusions(extension, source):
+    assert rules(check(source, extension).review) == {(1, "skip")}
+
+
+def test_edit_to_skip_condition_is_a_review_fact():
+    source = "@pytest.mark.skipif(\n    True,\n    reason='Platform')\ndef test_x(): pass"
+    assert rules(check(source, added={2}).review) == {(2, "skip")}
+
+
+def test_warrant_needs_a_named_basis():
+    path = "product/checks/check.py"
+    assert hygiene.inspect_changes([change(path, "# Warrant: #123: Require a current manifest.")]).findings
+    assert not hygiene.inspect_changes([change(path, "# Warrant: Defect: Empty manifests hid missing files.")]).findings
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("ts", "// Why: const options = { retries: 3 };"),
+    ("js", "// Why: if (ready) { run(); }"),
+    ("js", "// Why: Reader blocks. if (ready) { run(); }"),
+    ("js", "// if (ready) { run(); }"),
+    ("js", "// Why: Keep it alive. for (let i = 0; i < 3; i++) { run(); } Keep order."),
+    ("rs", "// Why: if ready { run(); }"),
+    ("rs", "// SAFETY: if ready { run(); }"),
+    ("rs", "/// Return the length. if ready { run(); }\npub fn f() {}"),
+    ("py", "# Why: options = {'retries': 3, 'delay': 2}"),
+    ("py", "# Why: Keep order stable, items.sort()"),
+    ("py", "# Why: Keep order stable - items.sort()"),
+    ("py", "# Why: Keep order stable (items.sort())"),
+])
+def test_prose_boundaries_preserve_internal_statement_punctuation(extension, source):
+    assert (1, "dead-code") in rules(check(source, extension).findings)
+
+
+@pytest.mark.parametrize("extension, source", [
+    ("rs", '#[allow(dead_code, reason = "Reader blocks. if ready { run(); }")] fn f() {}'),
+    ("js", "// eslint-disable-next-line no-console -- Reader blocks. if (ready) { run(); }"),
+])
+def test_internal_separators_in_suppression_reasons(extension, source):
+    report = check(source, extension)
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+
+
+@pytest.mark.parametrize("source", [
+    "#[rustfmt\n// Why: The table layout mirrors the wire format.\n::skip]\nfn f(){}",
+    "#[rustfmt::\n// Why: The table layout mirrors the wire format.\nskip]\nfn f(){}",
+    "#![rustfmt\n// Why: The table layout mirrors the wire format.\n::skip::macros(vec)]",
+    "#[rustfmt /* Why: The layout mirrors the protocol. */ ::skip]\nfn f(){}",
+])
+def test_attribute_path_comments_preserve_suppression(source):
+    report = check(source, "rs")
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+
+
+@pytest.mark.parametrize("extension, good", [
+    ("rs", '#[allow(dead_code, reason="Registered by a native framework")] fn f() {}'),
+    ("ts", "// Why: The host reads the final byte before closing the pipe."),
+    ("ts", 'export const example = "if (ready) { run(); }";'),
+    ("rs", 'const EXAMPLE: &str = "#[rustfmt /* note */ ::skip]";'),
+    ("py", "# Why: The reader must work around line 4 of the frame."),
+])
+def test_statement_and_attribute_controls(extension, good):
+    assert not check(good, extension).findings
+
+
+def test_rust_edition_group_cannot_silence_multiple_rules():
+    report = check('#[allow(rust_2018_idioms, reason="Required for older systems")] fn f() {}', "rs")
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+
+
+@pytest.mark.parametrize("extension, before, statement", [
+    ("py", "collect_ignore = []", 'collect_ignore += ["module.py"]'),
+    ("py", "collect_ignore_glob = []", 'collect_ignore_glob.append("test_*")'),
+    ("py", "collect_ignore = []", 'collect_ignore.extend(["module.py"])'),
+    ("js", "const options = { skip: true };", 'test("example", options, () => {});'),
+])
+def test_collection_changes_and_existing_option_use(tmp_path, extension, before, statement):
+    committed_checker(tmp_path)
+    path = tmp_path / ("test." + extension)
+    path.write_text(before + "\n")
+    base = save(tmp_path)
+    path.write_text(before + "\n" + statement + "\n")
+    save(tmp_path)
+    status, report = run(tmp_path, base)
+    assert status == 0
+    assert report["review"] == [{"path": path.name, "line": 2, "rule": "skip"}]
+    unrelated = "x = 2" if extension == "py" else 'test("example", () => {});'
+    inert = ("example = " if extension == "py" else "const example = ") + json.dumps(statement)
+    for other in (unrelated, inert):
+        assert not check(before + "\n" + other, extension, added={2}).review
+
+
+@pytest.mark.parametrize("prefix, target", [("///", "pub fn f() {}\n"), ("//!", "")])
+def test_rust_line_doc_paragraphs(prefix, target):
+    source = f"{prefix} Summary.\n{prefix}\n{prefix} Details.\n{target}"
+    assert not check(source, "rs").findings
+    assert not check(source, "rs", added={2}).findings
+    assert (2, "marker") in rules(check(source.replace(f"{prefix}\n", f"{prefix} TODO\n"), "rs").findings)
+    assert (1, "comment") in rules(check(f"{prefix}\n{prefix}\n{target}", "rs").findings)
+    if target:
+        assert (2, "comment") in rules(check(source.replace("pub ", ""), "rs").findings)
+
+
+@pytest.mark.parametrize("attribute", [
+    "# /* Why: Keep spacing. */ [allow(unused)]",
+    "#! /* Why: Keep spacing. */ [allow(unused)]",
+    "# /* Why: Keep spacing. */ ! /* Why: Preserve layout. */ [allow(unused)]",
+    "#[rustfmt::skip /* Why: Keep spacing. */ :: macros(foo)]",
+])
+def test_rust_macro_attribute_comments(attribute):
+    text = "macro_rules! m { () => { " + attribute + " pub fn f() {} } }\nm!();"
+    report = check(text, "rs")
+    assert rules(report.findings) == rules(report.review) == {(1, "suppression")}
+    assert check('const S: &str = "' + attribute + '";', "rs") == hygiene.Report(1, (), ())
+
+
+@pytest.mark.parametrize("body, line", [
+    ('"""\n    x = \'a\'\n    """', 4),
+    ('"""\n    return "hello"\n    """', 4),
+    ('r"""old = compute()"""', 3),
+    ('u"""old = compute()"""', 3),
+])
+def test_bare_python_blocks_preserve_internal_quotes(body, line):
+    source = "def f():\n    x = 1\n    " + body + "\n    return x"
+    for edited in [None, {line}]:
+        assert rules(check(source, added=edited).findings) == {(line, "dead-code")}
+    assert not check(source.replace("    " + body, "    sample = " + body)).findings
+
+
+@pytest.mark.parametrize("second", [
+    'const a = f<typeof import("./π")>();',
+    'const a = useState<import("./x").Item[]>([]);',
+    'const rows: ReadonlyArray<readonly [symbol: string, name: string]> = [];',
+    'for (let i = 0; i < unique.length; i++) {}',
+])
+def test_tsx_composed_grammar_retries(second):
+    source = 'type Builder<T> = import("./types").Builder<T>;\r\n' + second
+    assert check(source, "tsx") == hygiene.Report(1, (), ())
+    planted = source + "\r\n// TODO\r\n"
+    data = planted.encode()
+    root = hygiene.parse_source("a.tsx", data).root_node
+    comment, = [n for n in hygiene._walk(root) if n.type == "comment"]
+    assert comment.start_byte == data.index(b"// TODO")
+    assert (3, "marker") in rules(check(planted, "tsx", added={3}).findings)
+    with pytest.raises(ValueError, match="cannot analyze source"):
+        check(source + "\n/* unfinished", "tsx")
+
+
+def test_exported_abstract_method_documentation():
+    source = "export abstract class C { /** Read count. */ abstract read(): void; }"
+    assert not check(source, "ts").findings
+    assert (1, "comment") in rules(check(source.removeprefix("export "), "ts").findings)

@@ -28,6 +28,16 @@ lines in Python and stubs, Rust, JavaScript and TypeScript, including JSX,
 TSX and the common and ECMAScript module suffixes. This includes tests,
 tools, executable reference scripts and the check itself. String literals
 in tests can hold negative examples. No fixture directory is exempt.
+The review policy uses `SOURCE_SUFFIXES` from the same parser map. A Git
+symlink stores a target path. The checker never follows it or parses the
+path as source. Repository safety checks still apply to the link.
+
+For Rust and JavaScript or TypeScript, use `parse_source(path, data)`
+with the original bytes. If the pinned grammar reports errors, the
+parser retries recognized syntax such as type imports and Rust function
+pointer arguments on a temporary copy. Byte positions and line breaks
+are preserved. Read original text from `data[start_byte:end_byte]`.
+Residual parse errors make the analysis unavailable.
 
 Ordinary additions and moves are checked in full. The shared lineage
 check identifies exact historical moves and supplies only changed lines
@@ -53,6 +63,12 @@ The limit is 120 characters after the comment delimiter. Use `SAFETY:`
 for Rust safety obligations. Empty labels and generic commentary do not
 qualify. A structured `Warrant:` in check or build code identifies what a
 step enforces. The workflow warrant check handles YAML steps.
+
+Use nonempty API documentation on public declarations. The checker
+uses explicit exports for JavaScript and TypeScript and checks member
+visibility. Keep file directives such as `@ts-check` before code.
+Disabling coverage with Node directives or Rust attributes fails the
+check and also appears in the review facts.
 
 An exception must identify its rule and explain the constraint in prose.
 Examples of the accepted syntax follow.
