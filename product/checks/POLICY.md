@@ -37,6 +37,25 @@ parent and reports the old and new paths. Subsequent edits still count.
 Copies, ambiguous moves and ordinary new files receive the full line checks.
 This does not change the numerical comparisons or review of moved code.
 
+### Moving into a planned workspace unit
+
+The destination must be absent at the base unless it is the original
+placeholder from `17a512f77c` at the same planned module root. The only
+eligible placeholders are the empty `src/lib.rs` and `index.ts` containing
+exactly `export {};` followed by LF. Each must retain mode 100644.
+
+1. Remove the displaced placeholders in a commit containing only those removals.
+2. If the move also displaces a manifest, remove it in a separate commit.
+3. Use `git mv` to move the original files without editing them or changing modes.
+   Confirm that `git log --follow` reaches the old paths.
+4. Make permitted adaptations in subsequent commits. Check the complete branch
+   against its base before submitting it.
+
+Combining a manifest removal with a placeholder removal can preserve Git
+history, but leaves the raw changed lines subject to all source checks.
+Replacing an entry in the move commit also loses the evidence of a prior
+removal. Keep the removal and move commits together in the pull request.
+
 ## Ownership
 
 The check reads [the product structure](../../execution/PRODUCT_STRUCTURE.md)
