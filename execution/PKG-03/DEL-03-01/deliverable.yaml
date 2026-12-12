@@ -68,6 +68,8 @@ needs:
       VER-010 has the check fail on a copy with one file left out of it.
       Apply that same check to X-02 at both plan and replay (VER-007).
       Reject an unresolved target and a call back from MOD-03 to MOD-07.
+      For DL-57 check both pressure maps independently against the same
+      call permissions, including the reversed-call controls (VER-007).
   - from: DEL-01-03
     condition: >-
       The check that a departure's record and its paths go together: removing
@@ -158,6 +160,9 @@ needs:
       the inspection population and exact input bytes for VER-007. Check
       the live Rust targets against their mapped originals and the checked
       head, including embedded data where present.
+      For DL-57 compare the original pressure wrapper and its callers,
+      including the thermal path, against the moved entries. Use the
+      original kernel accumulator for the reference behaviour (VER-007).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose
