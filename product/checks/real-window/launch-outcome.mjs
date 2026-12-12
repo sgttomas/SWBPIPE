@@ -79,3 +79,25 @@ export function recordedCensusFailures(outcome, report, problem = null) {
   if (!completeOutcome(outcome)) return [NOT_RECORDED];
   return launchFailures({ status: outcome.status, signal: outcome.signal, timedOut: outcome.timed_out, census: outcome.census ?? null, report, problem, nonce: outcome.nonce });
 }
+
+/**
+ * The named failures of one real-window launch; empty when it passed. An orderly launch is judged by
+ * `launchFailures`. A launch the runner ends by force must end on exactly the runner's SIGKILL, and is then judged
+ * by the same rule for everything but its ending. Either way the report must be this launch's: the checked head,
+ * the launch's number and a completed run of the plan.
+ */
+export function windowLaunchFailures({ ending, status, signal, timedOut, census, report, problem = null, nonce, head, launch }) {
+  if (ending !== "quit" && ending !== "kill") return [`LAUNCH-ENDING-UNKNOWN: ${JSON.stringify(ending ?? null)}`];
+  const killed = ending === "kill";
+  const failures = [];
+  if (killed && (signal !== "SIGKILL" || status !== null)) {
+    failures.push(`LAUNCH-NOT-KILLED: expected the runner's SIGKILL, saw status ${status ?? "none"} and signal ${signal ?? "none"}`);
+  }
+  failures.push(...launchFailures({ status: killed ? 0 : status, signal: killed ? null : signal, timedOut, census: census ?? { resolved: false, reason: "no census" },
+    report, problem, nonce }));
+  if (failures.length || !report) return failures;
+  if (report.head !== head) return [`LAUNCH-REPORT-OTHER-REVISION: the report names ${JSON.stringify(report.head ?? null)}, not the checked head`];
+  if (report.launch !== launch) return [`LAUNCH-REPORT-OTHER-LAUNCH: the report names launch ${JSON.stringify(report.launch ?? null)}, not ${launch}`];
+  if (report.completed !== true) return [`LAUNCH-PLAN-INCOMPLETE: ${report.error ?? report.steps?.find((step) => step.error)?.error ?? "the driver did not complete the plan"}`];
+  return [];
+}

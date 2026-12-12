@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { callTool } from "./client.mjs";
+import { judgedLaunch } from "./judged-launch.mjs";
+import { createThrowawayHome } from "./launch-env.mjs";
+import { newNonce } from "./launch-outcome.mjs";
+import { serveStub } from "./stub.mjs";
+
+export const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(HERE, "../../..");
+const PIECE = /^DEL-\d{2}-\d{2}$/;
+const ENDINGS = new Set(["quit", "kill"]);
+
+/** Every step file under `stepsDir`, found by walking it: one folder per piece, named for that piece. */
+export function discover(stepsDir) {
+  const files = [];
+  for (const piece of readdirSync(stepsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!piece.isDirectory() || !PIECE.test(piece.name)) throw new Error(`steps/${piece.name}: not a folder named for a piece of work`);
+    for (const entry of readdirSync(path.join(stepsDir, piece.name), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) throw new Error(`steps/${piece.name}/${entry.name}: not a step file`);
+      const file = `steps/${piece.name}/${entry.name}`;
+      files.push({ piece: piece.name, file, steps: validSteps(file, JSON.parse(readFileSync(path.join(stepsDir, piece.name, entry.name), "utf8"))) });
+    }
+  }
+  if (!files.length) throw new Error("no step files");
+  return files;
+}
+
+function validSteps(file, document) {
+  const steps = document?.steps;
+  if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
+  const ids = new Set();
+  let afterRestart = false;
+  let observedSince = true;
+  for (const step of steps) {
+    if (Object.hasOwn(step, "restart")) {
+      if (!ENDINGS.has(step.restart) || Object.keys(step).length !== 1) throw new Error(`${file}: a restart is {"restart": "quit" | "kill"}`);
+      if (!observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
+      afterRestart = true;
+      observedSince = false;
+      continue;
+    }
+    if (typeof step.id !== "string" || !step.id || ids.has(step.id)) throw new Error(`${file}: each step needs a unique id`);
+    ids.add(step.id);
+    for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
+    if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
+    if (Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
+    if (step.read !== undefined) observedSince = true;
+  }
+  if (afterRestart && !observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
+  return steps;
+}
+
+/** The scenario's launches: window steps between restarts share one launch, ended as the following restart says. */
+export function launches(steps) {
+  const found = [{ steps: [], calls: [], ending: "quit" }];
+  for (const step of steps) {
+    if (step.restart) {
+      found.at(-1).ending = step.restart;
+      found.push({ steps: [], calls: [], ending: "quit" });
+    } else if (step.call) {
+      found.at(-1).calls.push(step);
+    } else {
+      found.at(-1).steps.push(step);
+    }
+  }
+  return found;
+}
+
+/** Whether `observed` meets `expect`: equal text, or {"process": "launched"}, the launch's own process. */
+export function meets(expect, observed, pid) {
+  if (observed === undefined) return false;
+  if (typeof expect === "string") return observed.value === expect;
+  if (expect?.process === "launched") return Number.isInteger(pid) && observed.value === String(pid);
+  return false;
+}
+
+/** The same expectation made false, so a step that could not fail is found. */
+export function falsify(expect, pid) {
+  if (typeof expect === "string") return `${expect} (falsified)`;
+  return String((pid ?? 0) + 1);
+}
+
+/** Build the window, with its test-only hook unless `hook` is false, and return the executable cargo reports. */
+export function buildWindow({ targetDir, hook = true }) {
+  const result = spawnSync("cargo", ["build", "--locked", ...(hook ? ["--features", "real-window"] : []), "--message-format=json-render-diagnostics",
+    "--manifest-path", path.join(HERE, "window", "Cargo.toml")], {
+    env: { ...process.env, CARGO_TARGET_DIR: targetDir }, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
+  });
+  if (result.status !== 0) throw new Error(`the window did not build (cargo exited ${result.status ?? result.signal})`);
+  const executables = result.stdout.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))
+    .filter((message) => message.reason === "compiler-artifact" && message.target?.name === "real-window-check" && message.executable)
+    .map((message) => message.executable);
+  if (executables.length !== 1) throw new Error(`expected one window executable from cargo, found ${executables.length}`);
+  return executables[0];
+}
+
+async function runCall(step, stub, call) {
+  const outcome = { observed: [], error: null, result: undefined };
+  const before = stub?.received.length ?? 0;
+  try {
+    outcome.result = await call({ url: stub?.url ?? "http://127.0.0.1:9/", secret: stub?.secret ?? "none", name: step.call.tool, args: step.call.arguments });
+  } catch (error) {
+    outcome.error = error.message;
+    return outcome;
+  }
+  const reached = stub?.received.slice(before) ?? [];
+  if (reached.length !== 1 || reached[0].name !== step.call.tool || !isDeepStrictEqual(reached[0].arguments, step.call.arguments)) {
+    outcome.error = "the stub did not receive, once, the tool name and arguments the client sent";
+  } else if (!isDeepStrictEqual(reached[0].result, outcome.result)) {
+    outcome.error = "the client reported a result the stub did not return";
+  }
+  return outcome;
+}
+
+/**
+ * Run every step file under `stepsDir` against the window executable `app` and return the results document.
+ * Each launch gets its own nonce and report path in a fresh run folder; each scenario a fresh home.
+ */
+export async function run({ app, stepsDir, head, invocation, withStub = true, homeRoot = os.tmpdir(), log = console.log, launch = judgedLaunch, limitMs, call = callTool }) {
+  const files = discover(stepsDir);
+  const runDir = mkdtempSync(path.join(homeRoot, "swbpipe-real-window-run-"));
+  const copy = path.join(runDir, "real-window-check");
+  copyFileSync(app, copy);
+  chmodSync(copy, 0o755);
+  const stub = withStub ? await serveStub() : null;
+  const results = { schema: "swbpipe-real-window-results/v1", window: "purpose-built", head, invocation, launches: [], steps: [] };
+  try {
+    let number = 0;
+    for (const { piece, file, steps } of files) {
+      const { home, tmpdir } = createThrowawayHome(homeRoot);
+      try {
+        const seen = new Set();
+        for (const planned of launches(steps)) {
+          let pid = null;
+          let failures = [];
+          let report = null;
+          if (planned.steps.length) {
+            number += 1;
+            const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending,
+              steps: planned.steps.map(({ id, click, read }) => ({ id, click, read })) };
+            const outcome = await launch({ app: copy, home, tmpdir, driver: path.join(HERE, "driver.js"), plan,
+              reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
+            ({ pid, failures, report } = outcome);
+            if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
+            if (pid !== null) seen.add(pid);
+            results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures });
+            for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
+          }
+          for (const step of planned.steps) {
+            const done = report?.steps?.find((entry) => entry.id === step.id);
+            const observed = done?.observed?.find((entry) => entry.label === step.read);
+            const reason = failures[0] ?? done?.error ?? (observed ? null : "nothing read from the window");
+            const falsified = observed ? (meets(step.expect, { ...observed, value: falsify(step.expect, pid) }, pid) ? "passed" : "failed") : null;
+            const met = reason === null && meets(step.expect, observed, pid);
+            const passed = met && falsified === "failed";
+            record(results, log, { piece, file, step, passed,
+              reason: reason ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : `read ${JSON.stringify(observed.value)}`),
+              observed: observed ? [{ label: observed.label, value: observed.value, expected: typeof step.expect === "string" ? step.expect : String(pid), falsified }] : [],
+              falsified });
+          }
+          for (const step of planned.calls) {
+            const outcome = await runCall(step, stub, call);
+            const falsified = outcome.error ? null : (isDeepStrictEqual({ falsified: outcome.result }, step.expect) ? "passed" : "failed");
+            const met = outcome.error === null && isDeepStrictEqual(outcome.result, step.expect);
+            const passed = met && falsified === "failed";
+            record(results, log, { piece, file, step, passed,
+              reason: outcome.error ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : "the result differs from the expected one"),
+              observed: outcome.error ? [] : [{ label: `tool ${step.call.tool}`, value: JSON.stringify(outcome.result), expected: JSON.stringify(step.expect), falsified }],
+              falsified });
+          }
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    await stub?.close();
+    rmSync(runDir, { recursive: true, force: true });
+  }
+  return results;
+}
+
+function record(results, log, { piece, file, step, passed, reason, observed, falsified }) {
+  results.steps.push({ file, piece, id: step.id, requirements: step.requirements, items: step.items,
+    status: passed ? "passed" : "failed", observed, falsified, reason });
+  log(`step ${file} ${step.id}: ${passed ? "passed" : `not met (${reason})`}`);
+}
+
+function option(argv, name) {
+  const index = argv.indexOf(name);
+  if (index === -1) return undefined;
+  if (index + 1 >= argv.length) throw new Error(`${name} needs a value`);
+  return argv[index + 1];
+}
+
+async function main(argv) {
+  const head = option(argv, "--head") ?? spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("the checked head is not a commit");
+  const app = option(argv, "--app") ?? buildWindow({ targetDir: process.env.REAL_WINDOW_TARGET ?? path.join(os.tmpdir(), "swbpipe-real-window-target") });
+  const results = await run({ app, head, stepsDir: path.resolve(option(argv, "--steps") ?? path.join(HERE, "steps")),
+    invocation: option(argv, "--invocation") ?? newNonce(), withStub: !argv.includes("--without-stub") });
+  const out = option(argv, "--results");
+  if (out) writeFileSync(out, `${JSON.stringify(results, null, 2)}\n`);
+  const failed = results.steps.filter((step) => step.status !== "passed").length + results.launches.filter((entry) => entry.failures.length).length;
+  return failed ? 1 : 0;
+}
+
+if (import.meta.main) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => {
+    console.error(`real-window runner: ${error.message}`);
+    process.exitCode = 2;
+  });
+}

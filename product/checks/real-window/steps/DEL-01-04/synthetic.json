@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"id": "starts-at-zero", "requirements": [], "items": [], "read": "Count", "expect": "0"},
+    {"id": "adds-one", "requirements": [], "items": [], "click": "Add one", "read": "Count", "expect": "1"},
+    {"id": "shows-its-process", "requirements": [], "items": [], "read": "Process", "expect": {"process": "launched"}},
+    {"restart": "quit"},
+    {"id": "keeps-count-after-quit", "requirements": [], "items": [], "read": "Count", "expect": "1"},
+    {"id": "new-process-after-quit", "requirements": [], "items": [], "read": "Process", "expect": {"process": "launched"}},
+    {"id": "adds-before-kill", "requirements": [], "items": [], "click": "Add one", "read": "Count", "expect": "2"},
+    {"restart": "kill"},
+    {"id": "keeps-count-after-kill", "requirements": [], "items": [], "read": "Count", "expect": "2"},
+    {"id": "new-process-after-kill", "requirements": [], "items": [], "read": "Process", "expect": {"process": "launched"}},
+    {"id": "calls-the-stub", "requirements": [], "items": [], "call": {"tool": "echo", "arguments": {"text": "inert"}},
+     "expect": {"content": [{"type": "text", "text": "{\"text\":\"inert\"}"}]}}
+  ]
+}
