@@ -427,16 +427,15 @@ impl<'tcx> Calls<'_, 'tcx> {
             })
     }
 
-    // A struct can hide a callback even without type arguments. Follow
-    // instantiated fields and stop at cycles. Expanding generic types
-    // that exceed the traversal bound cannot establish a concrete target.
+    // Why: A non-generic struct can hide a callback in one of its fields.
     fn contains_erased_target(&self, root: ty::Ty<'tcx>) -> bool {
-        let mut todo = vec![root];
+        let mut pending_types = vec![root];
         let mut seen = HashSet::new();
-        while let Some(item) = todo.pop() {
+        while let Some(item) = pending_types.pop() {
             if !seen.insert(item) {
                 continue;
             }
+            // Why: Recursive generics can keep producing new types without a cycle.
             if seen.len() > 1024 {
                 return true;
             }
@@ -447,7 +446,7 @@ impl<'tcx> Calls<'_, 'tcx> {
                     ty::FnPtr(..) | ty::Dynamic(..) => return true,
                     ty::Closure(_, args) => {
                         walk.skip_current_subtree();
-                        todo.push(args.as_closure().tupled_upvars_ty());
+                        pending_types.push(args.as_closure().tupled_upvars_ty());
                     }
                     ty::Adt(def, args) if self.application(def.did()) => {
                         for field in def.all_fields() {
@@ -457,7 +456,7 @@ impl<'tcx> Calls<'_, 'tcx> {
                             ) else {
                                 return true;
                             };
-                            todo.push(field_ty);
+                            pending_types.push(field_ty);
                         }
                     }
                     _ => {}
@@ -495,9 +494,7 @@ impl<'tcx> Calls<'_, 'tcx> {
                     .expr_adjustments(input)
                     .iter()
                     .any(|a| matches!(a.kind, Adjust::Deref(DerefAdjustKind::Overloaded(_))));
-                // Why: A direct trait object can have an immutable initializer
-                // whose concrete conversion is also visited. A container or
-                // an overloaded dereference needs its own argument check.
+                // Why: The visitor can place a direct conversion at an immutable initializer.
                 let known = ty.peel_refs().is_trait()
                     && self
                         .before_coercion(input)
