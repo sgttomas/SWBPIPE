@@ -1,0 +1,61 @@
+id: DEL-01-07
+name: The required check and its adverse trials
+code_paths:
+  - .github/workflows/governance-harness.yml
+  - .github/workflows/nightly-full-ci.yml
+  - .github/workflows/main-watch.yml
+  - .github/actions/check-workspace/action.yml
+  - .github/actions/check-safety/action.yml
+  - product/checks/warrants.py
+  - product/checks/test_warrants.py
+  - product/checks/gate_trials.py
+  - product/checks/test_gate_trials.py
+  - product/checks/thin_trial.py
+  - product/checks/test_thin_trial.py
+  - product/checks/README.md
+  - tools/ci/repository_checks.py
+  - tools/validation/validate_run_record_leaks.py
+  - tools/validation/validate_conflict_markers.py
+  - tools/validation/execution_boundary.py
+  - tools/software_workflow/documentation_ci.py
+  - tools/software_workflow/test_documentation_ci.py
+  - tools/software_workflow/test_hosted_ci_workflows.py
+  - tools/software_workflow/test_repository_checks.py
+  - tools/software_workflow/test_run_record_leaks.py
+  - tools/software_workflow/nightly_report.py
+  - tools/software_workflow/test_nightly_report.py
+needs:
+  - from: DEL-01-01
+    condition: >-
+      Use the required harness aggregate, workspace and existing safety and
+      main-first checks (AC-006 to AC-010, AC-013). Verify both routes, preserving
+      the name and permissions.
+  - from: DEL-01-02
+    condition: >-
+      Exercise the selected tests, external readers, generator comparison and real
+      result checks (AC-001 to AC-008), including negative trials for stale
+      bindings and an omitted selected test.
+  - from: DEL-01-03
+    condition: >-
+      Use the live build-order and departure checks for the adverse boundary
+      trials (AC-001 to AC-008).
+  - from: DEL-01-08
+    condition: >-
+      Run the source check with its pinned dependencies on every route and in its
+      own regressions. Exercise the findings and review facts separately (AC-001
+      to AC-005).
+  - from: DEL-01-09
+    condition: >-
+      Run coverage, mutation and their Rust and TypeScript trials on the revisions
+      and events specified in AC-001 to AC-005. Preserve the distinction between
+      inapplicable checks and success.
+  - from: DEL-01-10
+    condition: >-
+      Use the raw change for safety and review and include the move trials
+      (AC-006). Consume the resolved change and ownership and review report on
+      every route. Exercise each trigger and compare the path and reason,
+      including multiple reasons for a path (AC-001 to AC-005).
+  - from: doc:AGENTS.md
+    condition: >-
+      Keep review mandatory and retain the failing-main response, standing Git
+      boundaries and owner reservations in every trial.

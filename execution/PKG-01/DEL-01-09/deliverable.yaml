@@ -1,0 +1,35 @@
+id: DEL-01-09
+name: Coverage and mutation on changed product code
+code_paths:
+  - product/checks/assurance.py
+  - product/checks/assurance_*.py
+  - product/checks/test_assurance*.py
+  - product/checks/ASSURANCE.md
+  - tools/validation/execution_boundary.py
+needs:
+  - from: DEL-01-10
+    condition: >-
+      Use the shared reader and line comparison (OUT-001, OUT-003, AC-001, AC-006)
+      and their effective base, paths, adjusted changed line numbers and move
+      report. No completed policy report is needed.
+  - from: DEL-01-08
+    condition: >-
+      Install the same hash-pinned parser inputs (AC-005) before coverage,
+      mutation or their regression tests. No separate helper workspace is
+      required.
+  - from: DEL-01-01
+    condition: >-
+      Run disposable product changes under the locked native and window workspaces
+      (AC-002 to AC-004), with their normal build and test tools.
+  - from: DEL-01-02
+    condition: >-
+      Run the tests selected for the changed units and consumers (AC-001 to
+      AC-003), including the checks of the checks when applicable.
+  - from: DEL-01-03
+    condition: >-
+      Respect the recorded joint and separate units in the checked build (AC-003
+      to AC-006). Use the same source assignments to locate product code.
+  - from: doc:execution/PRODUCT_STRUCTURE.md#13
+    condition: >-
+      The authoritative parts, roots, outside locations and active departures
+      determine the population independent of what the tests observed.
