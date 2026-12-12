@@ -1,0 +1,14 @@
+{
+  "checks": [
+    {
+      "id": "real-window",
+      "argv": ["node", "product/checks/real-window/check.mjs"],
+      "inputs": [
+        "product/checks/real-window/**",
+        "docs/PRD.md",
+        "execution/_Decomposition/ScopeLedger.csv",
+        "execution/_Decomposition/Deliverables.csv"
+      ]
+    }
+  ]
+}

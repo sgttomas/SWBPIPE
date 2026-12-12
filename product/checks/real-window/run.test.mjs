@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { discover, falsify, launches, meets, run } from "./run.mjs";
+
+const HEAD = "e".repeat(40);
+const read = (id, label, expect, more = {}) => ({ id, requirements: [], items: [], read: label, expect, ...more });
+
+function steps(t, files) {
+  const root = mkdtempSync(path.join(tmpdir(), "real-window-steps-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, document] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), typeof document === "string" ? document : JSON.stringify(document));
+  }
+  return root;
+}
+
+test("every step file in a piece's folder is found without any list of them", (t) => {
+  const root = steps(t, { "DEL-01-04/a.json": { steps: [read("one", "Count", "0")] },
+    "DEL-99-99/second.json": { steps: [read("two", "Count", "0")] } });
+  assert.deepEqual(discover(root).map((f) => [f.piece, f.file]), [["DEL-01-04", "steps/DEL-01-04/a.json"], ["DEL-99-99", "steps/DEL-99-99/second.json"]]);
+});
+
+test("a folder not named for a piece, a stray file or a malformed step file is refused", (t) => {
+  assert.throws(() => discover(steps(t, { "misc/a.json": { steps: [read("x", "Count", "0")] } })), /not a folder named for a piece/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/notes.txt": "x" })), /not a step file/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [] } })), /nonempty "steps"/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0"), read("x", "Count", "0")] } })), /unique id/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [{ id: "x", requirements: [], items: [], read: "Count" }] } })), /must state what it expects/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0"), { restart: "crash" }] } })), /"quit" \| "kill"/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0"), { restart: "quit" }] } })), /read the window before it ends/);
+  assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0", { call: { tool: "echo" } })] } })), /either reads the window or calls/);
+});
+
+test("window steps between restarts share a launch, ended as the following restart says", () => {
+  const found = launches([read("a", "Count", "0"), { restart: "quit" }, read("b", "Count", "0"),
+    { id: "c", requirements: [], items: [], call: { tool: "echo", arguments: {} }, expect: {} }, { restart: "kill" }, read("d", "Count", "0")]);
+  assert.deepEqual(found.map((l) => [l.steps.map((s) => s.id), l.calls.map((s) => s.id), l.ending]), [[["a"], [], "quit"], [["b"], ["c"], "kill"], [["d"], [], "quit"]]);
+});
+
+test("an expectation meets only the value shown, and its falsified form never does", () => {
+  assert.equal(meets("1", { value: "1" }), true);
+  assert.equal(meets("1", { value: "2" }), false);
+  assert.equal(meets("1", undefined), false);
+  assert.equal(meets({ process: "launched" }, { value: "77" }, 77), true);
+  assert.equal(meets({ process: "launched" }, { value: "77" }, 78), false);
+  assert.equal(meets({ process: "launched" }, { value: "77" }, null), false);
+  assert.equal(meets(falsify("1"), { value: "1" }), false);
+  assert.equal(meets({ process: "launched" }, { value: falsify({ process: "launched" }, 77) }, 77), false);
+});
+
+function fakeLaunch(answers) {
+  let index = 0;
+  return async ({ plan }) => {
+    const answer = answers[index++];
+    const pid = answer.pid ?? 100 + index;
+    const steps = plan.steps.map((step) => ({ id: step.id, observed: [{ label: step.read, value: answer.values?.[step.id] ?? (step.read === "Process" ? String(pid) : "0") }] }));
+    return { pid, status: 0, signal: null, failures: answer.failures ?? [], report: { ...plan, completed: true, steps } };
+  };
+}
+
+async function runWith(t, files, answers, options = {}) {
+  const lines = [];
+  const app = path.join(steps(t, { "app": "" }), "app");
+  const results = await run({ app, stepsDir: steps(t, files), head: HEAD, invocation: "abc", homeRoot: tmpdir(), log: (line) => lines.push(line),
+    launch: fakeLaunch(answers), ...options });
+  return { results, lines };
+}
+
+test("a value other than the expected one fails its step, and each passing step is shown to fail when falsified", async (t) => {
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), read("one", "Count", "1")] } }, [{}]);
+  assert.deepEqual(results.steps.map((s) => [s.id, s.status, s.falsified]), [["zero", "passed", "failed"], ["one", "failed", "failed"]]);
+  assert.equal(results.head, HEAD);
+  assert.equal(results.window, "purpose-built");
+});
+
+test("a failed launch fails every step it carried", async (t) => {
+  const { results, lines } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0")] } }, [{ failures: ["LAUNCH-NO-REPORT: no report"] }]);
+  assert.equal(results.steps[0].status, "failed");
+  assert.match(results.steps[0].reason, /LAUNCH-NO-REPORT/);
+  assert.ok(lines.some((line) => line.includes("LAUNCH-NO-REPORT")));
+});
+
+test("a restart served by the same process fails, and the new process must be the one shown", async (t) => {
+  const file = { "DEL-01-04/a.json": { steps: [read("p1", "Process", { process: "launched" }), { restart: "quit" }, read("p2", "Process", { process: "launched" })] } };
+  const reused = await runWith(t, file, [{ pid: 5 }, { pid: 5 }]);
+  assert.match(reused.results.launches[1].failures.join(), /LAUNCH-PROCESS-REUSED/);
+  assert.equal(reused.results.steps[1].status, "failed");
+  const stale = await runWith(t, file, [{ pid: 5 }, { pid: 6, values: { p2: "5" } }]);
+  assert.equal(stale.results.steps[1].status, "failed");
+  const fresh = await runWith(t, file, [{ pid: 5 }, { pid: 6 }]);
+  assert.deepEqual(fresh.results.steps.map((s) => s.status), ["passed", "passed"]);
+});
+
+const call = { id: "echo", requirements: [], items: [], call: { tool: "echo", arguments: { text: "inert" } },
+  expect: { content: [{ type: "text", text: "{\"text\":\"inert\"}" }] } };
+
+test("with no harness and no provider the scripted call reaches the stub, which received what the client sent", async (t) => {
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), call] } }, [{}]);
+  const step = results.steps.find((s) => s.id === "echo");
+  assert.equal(step.status, "passed");
+  assert.equal(step.falsified, "failed");
+});
+
+test("the scripted call fails when no stub is served", async (t) => {
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), call] } }, [{}], { withStub: false });
+  const step = results.steps.find((s) => s.id === "echo");
+  assert.equal(step.status, "failed");
+  assert.match(step.reason, /fetch failed|ECONNREFUSED|HTTP/);
+});
+
+test("a call whose result differs from the expected one fails", async (t) => {
+  const wrong = { ...call, expect: { content: [] } };
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), wrong] } }, [{}]);
+  assert.equal(results.steps.find((s) => s.id === "echo").status, "failed");
+});
