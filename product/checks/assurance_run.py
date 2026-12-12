@@ -8,11 +8,10 @@ from pathlib import Path
 import re
 import signal
 import subprocess
-import tarfile
 import time
 import tomllib
 
-from . import selection, verdict, workspace
+from . import changeset, selection, verdict, workspace
 
 
 class Commands:
@@ -20,7 +19,8 @@ class Commands:
         self.deadline = time.monotonic() + budget
 
     def run(self, cwd, argv, *, limit=180):
-        remaining = min(limit, self.deadline - time.monotonic())
+        budget = self.deadline - time.monotonic()
+        remaining = min(limit, budget)
         if remaining <= 0:
             raise ValueError("assurance time budget exhausted")
         env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never", CARGO_INCREMENTAL="1")
@@ -39,6 +39,8 @@ class Commands:
                 process.communicate()
                 if isinstance(error, KeyboardInterrupt):
                     raise
+                if budget <= limit:
+                    raise ValueError(f"assurance time budget exhausted during {argv[0]}") from None
                 raise ValueError(f"{argv[0]} timed out after {remaining:g}s") from None
             return subprocess.CompletedProcess(argv, process.returncode, out, err)
 
@@ -49,21 +51,37 @@ class Commands:
         return result.stdout
 
 
-def export(root, revision, directory):
-    with (directory / "tree.tar").open("w+b") as buffer:
-        subprocess.run(["git", "archive", "--format=tar", revision, "--", "product"], cwd=root,
-                       check=True, stdout=buffer)
-        buffer.seek(0)
-        with tarfile.open(fileobj=buffer) as archive:
-            for entry in archive:
-                if not entry.isdir() and not entry.isfile():
-                    raise ValueError(f"non-regular workspace entry {entry.name}")
-                archive.extract(entry, directory, filter="data")
+def export(root, revision, directory, paths=("product",)):
+    entries = []
+    tree = changeset.git(root, "ls-tree", "--full-tree", "-rz", revision, "--", *paths)
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.decode("utf-8").split("\t", 1)
+        mode, kind, oid = header.split()
+        if kind != "blob" or mode not in {"100644", "100755"} or not name.startswith("product/"):
+            raise ValueError(f"non-regular workspace entry {name}")
+        file = directory / name
+        if ".." in file.parts or not file.is_relative_to(directory):
+            raise ValueError("unexpected export path")
+        entries.append((file, oid, mode))
+    blobs = changeset._blobs(root, {oid for _, oid, _ in entries})
+    for file, oid, mode in entries:
+        file.parent.mkdir(exist_ok=True, parents=True)
+        with file.open("xb") as stream:
+            stream.write(blobs[oid])
+        if mode == "100755":
+            file.chmod(0o755)
     return directory / "product"
 
 
+def compilation_error(result):
+    return (b"could not compile" in result.stderr or b"Couldn't compile the test." in result.stdout
+            or bool(re.search(rb"(?m)^error(?:\[E\d+\])?: ", result.stdout)))
+
+
 def count(result, kind, phase="clean"):
-    if kind == "cargo" and b"could not compile" in result.stderr:
+    if kind == "cargo" and compilation_error(result):
         raise ValueError(f"Rust {phase} build failed (exit {result.returncode})")
     if result.returncode:
         raise ValueError(f"{kind} {phase} test failed (exit {result.returncode})")
@@ -73,7 +91,7 @@ def count(result, kind, phase="clean"):
 def killed(result, kind):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
-    if kind == "cargo" and b"could not compile" in result.stderr:
+    if kind == "cargo" and compilation_error(result):
         raise ValueError(f"Rust mutant build failed (exit {result.returncode})")
     if not result.stdout.strip():
         raise ValueError(f"{kind}: empty mutation report")
@@ -96,7 +114,9 @@ def killed(result, kind):
                 if result.returncode == 0 and not failed:
                     return False
                 failures = re.findall(rb"(?m)^ +failureType: '([^']+)'", tap)
-                if (result.returncode == 1 and failed and failures.count(b"testCodeFailure") == failed
+                if (result.returncode == 1 and failed and b"testCodeFailure" in failures
+                        and failed <= len(failures) <= failed + len(re.findall(rb"(?m)^ +type: 'suite'$", tap))
+                        and set(failures) <= {b"testCodeFailure", b"subtestsFailed"}
                         and not re.search(rb"(?m)^ +(exitCode|signal):", tap)):
                     return True
     raise ValueError(f"{kind} mutation produced no valid test outcome (exit {result.returncode})")
@@ -134,7 +154,7 @@ class Suite:
                                 for t in manifest.get(kind, []) if t.get("required-features")}
                 for features in sorted(feature_sets):
                     self.tests.append((product, [*argv, "--all-targets", "--features", ",".join(features)]))
-                if manifest.get("features"):
+                if set(manifest.get("features", {})) - {"default"}:
                     self.tests.append((product, [*argv, "--all-features", "--all-targets"]))
         else:
             for unit in self.units:
@@ -143,13 +163,30 @@ class Suite:
                     raise ValueError(f"{unit}: unsupported Node test command")
                 self.tests.append((product / unit, script.split()))
 
+    def types(self, entries):
+        self.build("clean")
+        request = {}
+        for unit, source in entries:
+            request.setdefault(unit, []).append(source.path.removeprefix("product/"))
+        path = self.product.parent / "program.json"
+        path.write_text(json.dumps(request))
+        helper = Path(__file__).with_name("assurance_types.mjs")
+        results = json.loads(self.commands.require(self.product, ["node", helper, path]))
+        if set(results) != {file for files in request.values() for file in files}:
+            raise ValueError("incomplete TypeScript analysis")
+        for _, source in entries:
+            source.refine(results[source.path.removeprefix("product/")])
+
+    def build(self, mode):
+        extra = ["--noCheck"] if mode == "instrumented" else []
+        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
+        if build.returncode:
+            raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
+
     def run(self, mode):
         counts = []
         if not self.native:
-            extra = ["--noCheck"] if mode == "instrumented" else []
-            build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
-            if build.returncode:
-                raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
+            self.build(mode)
         for cwd, test in self.tests:
             argv = test
             if not self.native:
@@ -162,7 +199,8 @@ class Suite:
             else:
                 passed = count(result, self.kind, mode)
                 if not passed:
-                    raise ValueError(f"{self.kind}: no tests passed for {cwd.name}")
+                    unit = test[test.index("-p") + 1] if self.native else cwd.name
+                    raise ValueError(f"{self.kind}: no tests passed for {unit}")
                 counts.append(passed)
         if mode == "mutant":
             return False

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from . import changeset, departures, lineage, order, structure
+from . import assurance_rust, changeset, departures, lineage, order, structure
 from .assurance_run import Commands, Suite, export
 from .assurance_source import Source
 
@@ -57,30 +57,46 @@ def coverage(source):
     found = {p.name for p in source.folder.iterdir()}
     if not expected or not found or found - expected.keys():
         raise ValueError(f"{source.path}: missing, empty or unexpected coverage evidence")
+    counts = {}
+    repeated = source.defaults.keys() | set(source.defaults.values())
     for name in found:
         file = source.folder / name
-        if file.is_symlink() or file.read_bytes() != source.marker(name).encode():
+        if file.is_symlink() or not file.is_file():
+            raise ValueError(f"{source.path}: invalid coverage file")
+        record = file.read_bytes()
+        marker = source.marker(name).encode()
+        hits = len(record) // len(marker) if not source.rust or int(name) in repeated else 1
+        if not hits or record != marker * hits:
             raise ValueError(f"{source.path}: invalid coverage evidence or stale head")
+        counts[int(name)] = hits
+    for total, defaults in source.defaults.items():
+        if counts.get(total, 0) <= counts.get(defaults, 0):
+            found.discard(str(total))
     return [Issue(p.kind, f"{source.path}:{p.line} {p.label}") for name, p in expected.items() if name not in found]
 
 
 def evaluate(suite, sources, mutation, results):
     clean = suite.run("clean")
-    for source in sources:
-        file = suite.product.parent / source.path
-        if file.read_bytes() != source.data:
-            raise ValueError(f"{source.path}: source drift during baseline")
-        source.folder.mkdir()
-        file.write_bytes(source.instrument())
-    if suite.run("instrumented") != clean:
-        raise ValueError("test population changed under instrumentation")
     issues = []
-    for source in sources:
-        issues.extend(coverage(source))
-        file = suite.product.parent / source.path
-        if file.read_bytes() != source.instrument():
-            raise ValueError(f"{source.path}: source drift under instrumentation")
-        file.write_bytes(source.data)
+    originals = {}
+    try:
+        for source in sources:
+            file = suite.product.parent / source.path
+            if file.read_bytes() != source.data:
+                raise ValueError(f"{source.path}: source drift during baseline")
+            source.folder.mkdir()
+            originals[file] = source.data
+            file.write_bytes(source.instrument())
+        if suite.run("instrumented") != clean:
+            raise ValueError("test population changed under instrumentation")
+        for source in sources:
+            issues.extend(coverage(source))
+            file = suite.product.parent / source.path
+            if file.read_bytes() != source.instrument():
+                raise ValueError(f"{source.path}: source drift under instrumentation")
+    finally:
+        for file, original in originals.items():
+            file.write_bytes(original)
     if mutation:
         for source in sources:
             file = suite.product.parent / source.path
@@ -128,6 +144,7 @@ def assess(root, event, base, head, *, changes=None):
     with TemporaryDirectory(prefix="assurance-") as scratch:
         folder = Path(scratch).resolve()
         groups = {True: [], False: []}
+        test_modules = {}
         for change in changes:
             unit = product_source(change.path, units, outside)
             if not unit:
@@ -136,6 +153,11 @@ def assess(root, event, base, head, *, changes=None):
                 raise ValueError(f"invalid product source {change.path}")
             if not change.added:
                 continue
+            if change.path.endswith(".rs") and not change.path.endswith(("/lib.rs", "/main.rs", "/build.rs")):
+                if unit not in test_modules:
+                    test_modules[unit] = assurance_rust.test_modules(root, head, unit)
+                if change.path in test_modules[unit]:
+                    continue
             source = Source(change.path, change.new, change.added, folder / str(summary["files"]), head=head)
             if source.probes:
                 groups[source.rust].append((unit, source))
@@ -146,14 +168,12 @@ def assess(root, event, base, head, *, changes=None):
                     "lines": sorted(source.lines),
                     "branches": [f"{p.line} {p.label}" for p in source.probes if p.kind == "branch"],
                 }
-                if mutation:
-                    for mutant in source.mutants:
-                        summary["interruptions" if mutant.interruption else "mutants"] += 1
         if not summary["files"]:
             return dict(summary, mode="not-applicable"), []
         product = export(root, head, folder)
         commands = Commands()
         issues = []
+        suites = []
         for native, entries in groups.items():
             if not entries:
                 continue
@@ -161,7 +181,15 @@ def assess(root, event, base, head, *, changes=None):
                 if (folder / source.path).read_bytes() != source.data:
                     raise ValueError(f"{source.path}: wrong candidate bytes")
             suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned)
-            issues.extend(evaluate(suite, [s for _, s in entries], mutation, summary["results"]))
+            if mutation and not native:
+                suite.types(entries)
+            for _, source in entries:
+                if mutation:
+                    for mutant in source.mutants:
+                        summary["interruptions" if mutant.interruption else "mutants"] += 1
+            suites.append((suite, [s for _, s in entries]))
+        for suite, sources in suites:
+            issues.extend(evaluate(suite, sources, mutation, summary["results"]))
         if len(summary["results"]) != summary["mutants"] + summary["interruptions"]:
             raise ValueError("incomplete mutation results")
         summary["killed"] = sum(r["outcome"] == "killed" for r in summary["results"])

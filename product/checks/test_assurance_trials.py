@@ -4,12 +4,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
-import tarfile
 import tempfile
 
 from product.checks import assurance, structure
 from product.checks.assurance_run import Commands, Suite, export, killed
-from product.checks.assurance_source import Source
+from product.checks.assurance_source import Mutant, Source
 
 
 SEED = "17a512f77c61319cc9ba611a4dcde509c9678da4"
@@ -41,11 +40,7 @@ def seed(root, trial):
     record = trial / structure.RECORD
     record.parent.mkdir()
     record.write_text(structure.source(root, SEED), encoding="utf-8")
-    with tempfile.TemporaryFile() as stream:
-        subprocess.run(["git", "archive", SEED, "--", *paths], cwd=root, stdout=stream, check=True)
-        stream.seek(0)
-        with tarfile.open(fileobj=stream) as archive:
-            archive.extractall(trial, filter="data")
+    export(root, SEED, trial, paths)
     (trial / "product/crates/units/src/lib.rs").write_text("")
     (trial / "product/window/tables/index.ts").write_text("export {};\n")
     subprocess.run(["git", "init", "-q"], cwd=trial, check=True)
@@ -145,9 +140,8 @@ def invalid_evidence(trial, base, rust):
         path.write_text(assertion)
         source = Source(file.relative_to(directory).as_posix(), file.read_bytes(), frozenset({1}),
                         directory / "hits", head=base)
-        mutant, = source.mutants
-        if mutant.replacement != b"-":
-            raise ValueError("expected the string addition mutation")
+        plus = source.data.index(b"+")
+        source.mutants = [Mutant(plus, plus + 1, b"-", 1, plus + 1)]
         results = []
         expect_failure(f"{language} mutant build failed", assurance.evaluate, suite, [source], True, results)
         if results or file.read_bytes() != source.data:

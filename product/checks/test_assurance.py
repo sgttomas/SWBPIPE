@@ -58,7 +58,7 @@ def test_mutations_touch_only_changed_token_bytes(tmp_path):
 def test_interruption_is_distinct_from_value_replacement(tmp_path):
     value = source(tmp_path, "lib.rs", "pub fn pass(n: i32) -> i32 { n }")
     assert [m.interruption for m in value.mutants] == [False]
-    assert value.mutants[0].apply(value.data).endswith(b"{0}")
+    assert value.mutants[0].apply(value.data).endswith(b"{ 0 }")
     effect = source(tmp_path, "effect.ts", "function run() { sideEffect(); }")
     assert effect.mutants and all(m.interruption for m in effect.mutants)
 
@@ -120,7 +120,7 @@ def test_timeout_and_missing_tool_are_errors(tmp_path):
 
 @pytest.mark.parametrize("path,program", [
     ("a.rs", """pub fn run(a: bool, count: &mut i32) -> bool {
-    if a && { *count += 1; true } { return true; }
+    if a && { *count += 1; *count == 1 } { return true; }
     false
 }
 fn main() {
@@ -129,6 +129,8 @@ fn main() {
     assert_eq!(n, 0);
     assert!(run(true, &mut n));
     assert_eq!(n, 1);
+    assert!(!run(true, &mut n));
+    assert_eq!(n, 2);
 }
 """),
     ("a.mjs", """function run(a, rhs) {
@@ -136,8 +138,8 @@ fn main() {
     return false;
 }
 let n = 0;
-const rhs = () => { n++; return true; };
-if (run(false, rhs) || n !== 0 || !run(true, rhs) || n !== 1) throw Error();
+const rhs = () => { n++; return n === 1; };
+if (run(false, rhs) || n !== 0 || !run(true, rhs) || n !== 1 || run(true, rhs) || n !== 2) throw Error();
 """),
 ])
 def test_live_short_circuit_keeps_the_original_side_effects(tmp_path, path, program):
@@ -153,7 +155,7 @@ def test_live_short_circuit_keeps_the_original_side_effects(tmp_path, path, prog
             command = ["node", str(file)]
         subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
     assert not check.coverage(measured)
-    assert len([p for p in measured.probes if p.kind == "branch"]) == 4
+    assert len([p for p in measured.probes if p.kind == "branch"]) == 6
 
 
 @pytest.mark.parametrize("literal,expected", [
@@ -303,7 +305,7 @@ def test_several_boolean_decisions_on_the_same_line(tmp_path, language):
     else:
         command = ["node", str(file)]
     subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
-    assert len([p for p in program.probes if p.kind == "branch"]) == 4
+    assert len([p for p in program.probes if p.kind == "branch"]) == 8
     assert not check.coverage(program)
 
 
@@ -336,7 +338,7 @@ def test_each_trial_requires_a_defect_and_a_clean_control():
 @pytest.mark.parametrize("path, program", [
     ("lib.rs", "macro_rules! opaque { () => { 0 } }"),
     ("lib.rs", "fn f(x:Option<i32>){ if let Some(n)=x && n>0 {} }"),
-    ("index.ts", "const f = (x = 1) => x;"),
+    ("index.ts", "let x = false; x ||= true;"),
 ])
 def test_unsupported_changes_must_be_named(tmp_path, path, program):
     with pytest.raises(ValueError, match=path + ":1: unsupported"):
@@ -403,3 +405,178 @@ def test_node_process_failure_is_not_a_detected_mutation(tmp_path, body, verdict
             killed(result, "node")
     else:
         assert killed(result, "node") is verdict
+
+
+@pytest.mark.parametrize("program,partial,additional,missed", [
+    ("const f=(n=9)=>n;", "if(f()!==9) throw Error();", "if(f(1)!==1) throw Error();", "argument supplied"),
+    ("function f(n=9){return n;}", "if(f(1)!==1) throw Error();", "if (f()!==9) throw Error();", "argument default"),
+    ("function f(o){const {v=9}=o;return v;}", "if(f({})!==9)throw Error();",
+     "if(f({v:3})!==3)throw Error();", "argument supplied"),
+    ("function f(x){return x?.m?.(3);}", "if(f()!==undefined || f({})!==undefined) throw Error();",
+     "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
+    ("function f(x){return x.m?.(3);}", "if(f({})!==undefined) throw Error();",
+     "if(f({k:2,m(v){return this.k+v;}})!==5) throw Error();", "method available"),
+    ("const f=(x)=>x?.a?.b;", "if(f(undefined)!==undefined||f({a:{b:3}})!==3) throw Error();",
+     "if(f({})!==undefined)throw Error();", "?. false"),
+])
+def test_optional_evaluation(tmp_path, program, partial, additional, missed):
+    measured = source(tmp_path, "optional.mjs", program)
+    measured.folder.mkdir()
+    script = tmp_path / measured.path
+    for exercise, expected in ((partial, [check.Issue("branch", f"optional.mjs:1 {missed}")]), (additional, [])):
+        script.write_bytes(measured.instrument() + b"\n" + exercise.encode())
+        subprocess.run(["node", script], check=True, timeout=10)
+        assert check.coverage(measured) == expected
+
+
+def test_compiler_type_information_is_required_for_inferred_results(tmp_path):
+    sample = source(tmp_path, "sizes.ts", "function size(xs: number[]) {return xs.length;}")
+    with pytest.raises(ValueError, match="missing or stale"):
+        sample.refine({})
+    from hashlib import sha256
+    with pytest.raises(ValueError, match="missing return type"):
+        sample.refine({"digest": sha256(sample.data).hexdigest(), "returns": {}, "edits": {}})
+
+
+@pytest.mark.parametrize("path, body", [
+    ("retry.tsx", 'type Builder<T> = import("./types").Builder<T>;\nconst a = f<typeof import("./π")>();'),
+    ("retry.tsx", 'type Builder<T> = import("./types").Builder<T>;\nconst a = useState<import("./x").Item[]>([]);'),
+    ("retry.rs", "fn f(){ let x: fn(&mut _) = g; }"),
+    ("retry.rs", "fn f(){ let x = raw::<L>(false); }"),
+])
+def test_grammar_retry_preserves_original_source(tmp_path, path, body):
+    sample = source(tmp_path, path, body)
+    assert sample.probes
+    assert sample.data == body.encode()
+    assert b"r_w" not in sample.instrument()
+    for mutant in sample.mutants:
+        assert body.encode()[:mutant.start] == mutant.apply(sample.data)[:mutant.start]
+
+
+def test_fallthrough_does_not_credit_an_unmatched_case(tmp_path):
+    program = source(tmp_path, "switch.mjs", """
+function f(n) {
+  switch (n) {
+    case 0:
+    case 1:
+      return "hit";
+    default:
+      return "miss";
+  }
+}
+""")
+    program.folder.mkdir()
+    script = tmp_path / program.path
+    for exercise, missing in [
+        ('if(f(0)!=="hit" || f(2)!=="miss") throw Error();', [check.Issue("branch", "switch.mjs:5 switch arm")]),
+        ('if(f(1)!=="hit") throw Error();', []),
+    ]:
+        script.write_bytes(program.instrument() + exercise.encode())
+        subprocess.run(["node", script], check=True, timeout=10)
+        assert check.coverage(program) == missing
+
+
+def test_export_ignores_replacement_objects_and_local_git_overrides(tmp_path, monkeypatch):
+    from product.checks import test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    trial = tmp_path / "repo"
+    trial.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], trial)
+    strong = trials.fixture(trial, "clean")
+    weak = trials.fixture(trial, "boundary")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=trial).decode().strip()
+
+    paths = ["product/crates/units/tests/fee.rs", "product/window/tables/fee.test.ts"]
+    for path in paths:
+        git("replace", git("rev-parse", f"{weak}:{path}"), git("rev-parse", f"{strong}:{path}"))
+        assert git("show", f"{weak}:{path}") != (trial / path).read_text().strip()
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "absent"))
+    monkeypatch.setenv("GIT_GRAFT_FILE", str(tmp_path / "unused"))
+    export(trial, weak, tmp_path / "copy")
+    for path in paths:
+        assert (tmp_path / "copy" / path).read_bytes() == (trial / path).read_bytes()
+
+
+def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="example"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    lib.write_text('/// ```\n/// let n: i32 = "wrong";\n/// ```\npub fn example() {}\n')
+    result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--doc"])
+    assert result.returncode == 101 and b"FAILED" in result.stdout
+    with pytest.raises(ValueError, match="Rust mutant build failed"):
+        killed(result, "cargo")
+
+
+@pytest.mark.parametrize("ext", ["rs", "mjs"])
+@pytest.mark.parametrize("op,first,second,third", [
+    ("||", "true,0", "false,0", "false,20"),
+    ("&&", "false,0", "true,20", "true,0"),
+])
+def test_rhs_must_reach_both_outcomes(tmp_path, ext, op, first, second, third):
+    if ext == "rs":
+        body = f"fn f(a:bool,x:i32)->i32 {{if a {op} x > 10 {{1}} else {{0}}}}"
+    else:
+        body = f"function f(a,x) {{ if (a {op} x > 10) return 1; else return 0; }}"
+    sample = source(tmp_path, "probe." + ext, body)
+    sample.folder.mkdir()
+    path = tmp_path / sample.path
+    for calls, missing in (([first, second], True), ([third], False)):
+        entry = "".join(f"f({args});" for args in calls)
+        if sample.rust:
+            entry = "fn main(){" + entry + "}"
+        path.write_bytes(sample.instrument() + b"\n" + entry.encode())
+        if sample.rust:
+            subprocess.run(["rustc", "--edition=2024", path, "-o", "probe"], cwd=tmp_path, check=True)
+            command = [tmp_path / "probe"]
+        else:
+            command = ["node", path]
+        subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
+        issues = check.coverage(sample)
+        assert len(issues) == int(missing)
+        if missing:
+            assert issues[0].kind == "branch" and op + " right" in issues[0].site
+
+
+def test_catch_alone_cannot_credit_normal_completion(tmp_path):
+    sample = source(tmp_path, "probe.mjs", "function parse(s){ try { return JSON.parse(s); } catch { return -1; }}")
+    sample.folder.mkdir()
+    script = tmp_path / sample.path
+    for code, missing in [('parse("bad");', True), ('parse("42");', False)]:
+        script.write_bytes(sample.instrument() + b"\n" + code.encode())
+        subprocess.run(["node", script], cwd=tmp_path, check=True, timeout=10)
+        issues = check.coverage(sample)
+        assert len(issues) == int(missing)
+        if missing:
+            assert issues[0].site.endswith("try completed")
+
+
+def test_type_reexports_casts_fields_and_patterns_are_not_values(tmp_path):
+    assert not source(tmp_path, "a.ts", "export type { Foo as Bar };").probes
+    cast = source(tmp_path, "a.ts", "function f(x:number){ return (x as 1) + 1; }")
+    assert len(cast.mutants) == 2 and all(m.start > cast.data.index(b"as 1") + 3 for m in cast.mutants)
+    field = source(tmp_path, "b.ts", "class B {\n value:number;\n constructor(v:number) {this.value=v;}\n}")
+    assert 2 not in field.lines
+    matched = source(tmp_path, "c.rs", "fn f(b:bool)->i32 {match b {true=>1,false=>2}}")
+    assert [matched.data[m.start:m.end] for m in matched.mutants] == [b"1", b"2"]
+
+
+def test_rust_module_test_reachability(tmp_path):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    base = trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "lib.rs").write_text("#[cfg(test)] mod tests;\n#[cfg(all(test,not(miri)))] mod nested;\n")
+    (src / "tests.rs").write_text("fn helper() -> i32 { 3 }")
+    (src / "nested.rs").write_text("fn helper() -> i32 { 4 }")
+    head = trials.commit(tmp_path)
+    report = check.run(tmp_path, "local", base, head)
+    assert report["mode"] == "not-applicable"
+    (src / "lib.rs").write_text('#[cfg(test)] mod tests;\n#[path="tests.rs"] mod shipped;\n')
+    changed = trials.commit(tmp_path)
+    assert "product/crates/units/src/tests.rs" not in assurance_rust.test_modules(tmp_path, changed, "crates/units")
+    assert not source(tmp_path, "module.rs", "#[cfg(all(test,not(miri)))] mod t {fn helper(){ f(); }}").probes
+    assert source(tmp_path, "module.rs", "#[cfg(any(test,unix))] mod t {fn helper(){ f(); }}").probes
