@@ -70,6 +70,7 @@ def test_move_then_edit_and_merge(repo):
         removed, destination = rows
         assert removed.old_path == OLD and removed.path is None
         assert destination.old_path == OLD and destination.old == ORIGINAL
+        assert destination.old_mode == removed.old_mode == "100644"
         assert destination.path == NEW and destination.added == {3, 5}
         assert lineage.report(rows)["moves"][0]["changed_lines"] == 2
 
@@ -168,3 +169,161 @@ def test_two_identical_deleted_origins_are_not_proof(repo, monkeypatch):
     (root / "core/another.rs").unlink()
     head = save(root)
     assert adjusted(root, base, head) == changeset.between(root, base, head)
+
+
+@pytest.mark.parametrize("change", ["mode-after", "source-returns", "outside-twin", "other-mode-twin"])
+def test_move_must_stay_one_to_one(repo, change):
+    root, base = repo
+    move(root)
+    if change == "mode-after":
+        save(root)
+        (root / NEW).chmod(0o755)
+    elif change == "source-returns":
+        save(root)
+        write(root, OLD)
+        save(root)
+        (root / OLD).unlink()
+    else:
+        write(root, "other.txt")
+        if change == "other-mode-twin":
+            (root / "other.txt").chmod(0o755)
+    tip = save(root)
+    assert adjusted(root, base, tip) == changeset.between(root, base, tip)
+
+
+def test_divergent_local_pair_keeps_all_changed_lines(repo):
+    root, base = repo
+    write(root, "upstream.md", b"upstream")
+    previous = save(root)
+    git(root, "checkout", "-q", "--detach", base)
+    move(root)
+    tip = save(root)
+    assert adjusted(root, previous, tip) == changeset.between(root, previous, tip)
+
+
+def test_unrelated_baseline_cannot_attest_to_the_same_tree(repo, monkeypatch):
+    root, base = repo
+    other = git(root, "commit-tree", "HEAD^{tree}", "-m", "unrelated")
+    monkeypatch.setattr(lineage, "BASELINE", other)
+    move(root)
+    with pytest.raises(subprocess.CalledProcessError):
+        adjusted(root, base, save(root))
+
+
+def test_merge_itself_is_not_an_independent_move(repo):
+    root, base = repo
+    git(root, "checkout", "-qb", "topic")
+    write(root, "topic.md", b"topic")
+    other = save(root)
+    git(root, "checkout", "-q", "--detach", base)
+    write(root, "upstream.md", b"upstream")
+    previous = save(root)
+    git(root, "merge", "--no-commit", "--no-ff", other)
+    move(root)
+    tip = save(root)
+    assert adjusted(root, previous, tip) == changeset.between(root, previous, tip)
+
+
+def test_destination_must_be_new_at_base(repo):
+    root, _ = repo
+    write(root, NEW, b"earlier destination\n")
+    base = save(root)
+    (root / NEW).unlink()
+    save(root)
+    move(root)
+    tip = save(root)
+    assert adjusted(root, base, tip) == changeset.between(root, base, tip)
+
+
+def test_binary_bytes_do_not_establish_source_lineage(repo, monkeypatch):
+    root, _ = repo
+    write(root, OLD, b"abc\0def\n")
+    base = save(root)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    move(root)
+    tip = save(root)
+    assert not lineage.report(adjusted(root, base, tip))["moves"]
+
+
+def test_symbolic_revisions_resolve_to_the_same_pair(repo):
+    root, base = repo
+    move(root)
+    tip = save(root)
+    assert adjusted(root, "HEAD^", "HEAD") == adjusted(root, base, tip)
+
+
+def node(root, *parents):
+    tree = git(root, "write-tree")
+    args = [v for p in parents for v in ("-p", p)]
+    return git(root, "commit-tree", tree, *args, "-m", "joined history")
+
+
+@pytest.mark.parametrize("change", ["delete", "edit"])
+def test_restored_earlier_source_is_not_continuous(repo, change):
+    root, _ = repo
+    if change == "delete":
+        (root / OLD).unlink()
+    else:
+        write(root, OLD, b"transient")
+    save(root)
+    write(root, OLD)
+    base = save(root)
+    move(root)
+    head = save(root)
+    assert adjusted(root, base, head) == changeset.between(root, base, head)
+
+
+@pytest.mark.parametrize("fork", ["orphan", "before-baseline", "existing-destination"])
+def test_merged_move_requires_a_proven_origin_on_every_parent(repo, monkeypatch, fork):
+    root, first = repo
+    if fork == "orphan":
+        other = node(root)
+        base = first
+    elif fork == "before-baseline":
+        other = first
+        (root / OLD).unlink()
+        save(root)
+        write(root, OLD)
+        base = save(root)
+        monkeypatch.setattr(lineage, "BASELINE", base)
+    else:
+        write(root, NEW, b"unrelated")
+        other = save(root)
+        (root / NEW).unlink()
+        base = save(root)
+    move(root)
+    git(root, "add", "-A")
+    moved = node(root, other)
+    if fork == "existing-destination":
+        primary = node(root, base)
+        write(root, NEW, b"different")
+        git(root, "add", "-A")
+        moved = node(root, other)
+        head = node(root, moved, primary)
+    else:
+        head = node(root, base, moved)
+    assert adjusted(root, base, head) == changeset.between(root, base, head)
+
+
+def test_executable_source_retains_its_mode(repo, monkeypatch):
+    root, _ = repo
+    (root / OLD).chmod(0o755)
+    base = save(root)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    move(root)
+    head = save(root)
+    _, added = adjusted(root, base, head)
+    assert added.old_mode == added.mode == "100755" and added.old_path == OLD
+
+
+def test_copy_then_delete_is_not_a_move(repo):
+    root, base = repo
+    write(root, NEW)
+    save(root)
+    (root / OLD).unlink()
+    tip = save(root)
+    assert adjusted(root, base, tip) == changeset.between(root, base, tip)
+
+
+def test_historical_reference():
+    assert lineage.BASELINE == "a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1"
