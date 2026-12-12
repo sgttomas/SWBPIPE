@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -98,7 +99,31 @@ def test_registered_checks_timeout_and_contain_output(tmp_path: Path) -> None:
     assert not outside_path.exists()
 
 
+# HTTPServer calls getfqdn before listen, which can consume the entire
+# readiness deadline. These lifecycle checks require only numeric loopback.
+LOOPBACK_SERVER = """
+import sys
+from http.server import SimpleHTTPRequestHandler
+from socketserver import TCPServer
+from unittest.mock import patch
+
+with patch("socket.getfqdn", side_effect=AssertionError("unexpected hostname lookup")):
+    with TCPServer(("127.0.0.1", int(sys.argv[1])), SimpleHTTPRequestHandler) as server:
+        server.serve_forever()
+"""
+
+
+def service_diagnostic(result: dict) -> str:
+    service = result.get("service", {})
+    return (
+        f"check exit={result['exit_code']} service={service.get('status')} "
+        f"service exit={service.get('exit_code')} stopped={service.get('stopped_after_run')} "
+        f"error={result['stderr'][-500:]} server error={service.get('stderr_tail', '')[-500:]}"
+    )
+
+
 def test_registered_check_owns_service_lifecycle(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_bytes(b"ready")
     profile = tmp_path / "software-workflow.json"
     profile.write_text(
         json.dumps({
@@ -111,10 +136,11 @@ def test_registered_check_owns_service_lifecycle(tmp_path: Path) -> None:
                     "command": [
                         sys.executable,
                         "-c",
-                        "import os, urllib.request; urllib.request.urlopen(os.environ['TEST_URL'])",
+                        "import os, urllib.request, sys; "
+                        "sys.exit(urllib.request.urlopen(os.environ['TEST_URL']).read() != b'ready')",
                     ],
                     "service": {
-                        "command": [sys.executable, "-m", "http.server", "{port}", "--bind", "127.0.0.1"],
+                        "command": [sys.executable, "-I", "-c", LOOPBACK_SERVER, "{port}"],
                         "ready_url": "http://127.0.0.1:{port}",
                         "check_env": {"TEST_URL": "http://127.0.0.1:{port}"},
                         "startup_timeout_seconds": 5,
@@ -128,12 +154,14 @@ def test_registered_check_owns_service_lifecycle(tmp_path: Path) -> None:
     completed = subprocess.run(
         [sys.executable, str(script), str(profile), "--check", "self-contained", "--output", "evidence.json"],
         text=True,
+        env={**os.environ, "no_proxy": "127.0.0.1"},
         capture_output=True,
         check=False,
     )
-    assert completed.returncode == 0, completed.stderr
     report = json.loads((tmp_path / "evidence.json").read_text(encoding="utf-8"))
     result = report["results"][0]
+    assert completed.returncode == 0, service_diagnostic(result)
+    assert result["exit_code"] == 0, service_diagnostic(result)
     assert result["status"] == "PASS"
     assert result["service"]["status"] == "READY"
     assert result["service"]["stopped_after_run"] is True
@@ -155,7 +183,7 @@ def test_registered_check_stops_service_after_check_failure(tmp_path: Path) -> N
                     "cwd": ".",
                     "command": [sys.executable, "-c", "raise SystemExit(7)"],
                     "service": {
-                        "command": [sys.executable, "-m", "http.server", "{port}", "--bind", "127.0.0.1"],
+                        "command": [sys.executable, "-I", "-c", LOOPBACK_SERVER, "{port}"],
                         "ready_url": "http://127.0.0.1:{port}",
                         "startup_timeout_seconds": 5,
                     },
@@ -168,13 +196,15 @@ def test_registered_check_stops_service_after_check_failure(tmp_path: Path) -> N
     completed = subprocess.run(
         [sys.executable, str(script), str(profile), "--check", "failing", "--output", "evidence.json"],
         text=True,
+        env={**os.environ, "no_proxy": "127.0.0.1"},
         capture_output=True,
         check=False,
     )
-    assert completed.returncode == 1
     report = json.loads((tmp_path / "evidence.json").read_text(encoding="utf-8"))
     result = report["results"][0]
-    assert result["exit_code"] == 7
+    assert completed.returncode == 1, service_diagnostic(result)
+    assert result["exit_code"] == 7, service_diagnostic(result)
+    assert result["service"]["status"] == "READY"
     assert result["service"]["stopped_after_run"] is True
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.5)
