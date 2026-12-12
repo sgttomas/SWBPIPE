@@ -165,13 +165,16 @@ needs:
       AC-001, AC-002, AC-006, AC-015; VER-001, VER-002, VER-006, VER-015).
   - from: DEL-02-01
     condition: >-
-      The inventory of captured requests: every request the earlier version's
-      tests solve for a carried package, captured once and sorted into G1 to
-      G4 or declaring none, with the requests that publish no result listed
-      (DEL-02-01: AC-001, AC-005). Every request of it, with the carried
-      packages that keep their own inputs, is solved at the base and at the
-      head and gives the same result bytes, a refusal included, the population
-      taken from the inventory (REQ-004, AC-004, VER-004).
+      The inventory, including each original input, caller, mode and outcome
+      (DEL-02-01: AC-001, AC-005, AC-019). Each representable request and
+      each retained direct input gives identical result bytes in sparse mode
+      at the base and head, including refusals and applied loads. Preserve
+      pre-parse attempts at their actual entry. Replay the original bits of
+      each nonfinite refusal control through the typed solve in each original
+      mode, comparing refusal bytes and full diagnostics with no publication.
+      If construction is impossible, show the rejection there with no
+      publication, retain the historical replay and claim no solve comparison
+      for that call (REQ-004, AC-004, VER-004).
   - from: DEL-02-01
     gating: false
     condition: >-

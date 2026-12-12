@@ -18,8 +18,11 @@ needs:
       binary, which calls the typed entry (REQ-004, AC-006); each bound
       request is also solved there through the typed entry its tests may use,
       to list where the two entries differ (REQ-013, AC-016); each bound
-      request's translation is solved there (AC-009); and the capture can be
-      repeated there at any time (REQ-011). From the first move of a kept
+      request's translation is solved there (AC-009); each nonfinite refusal
+      control is read back bit for bit and replayed through the original
+      typed entry in each original mode to reproduce its refusal and
+      diagnostics without publication (AC-003, AC-019); and the capture can
+      be repeated there at any time (REQ-011). From the first move of a kept
       part the earlier version runs only at that commit (decomposition
       section 19, OI-10).
   - from: doc:docs/PRD.md#CON-01
@@ -49,17 +52,17 @@ needs:
       definitions of the groups G1 to G4 and of a request that declares none,
       the bound set (G1 to G3, the owner's answer C, DL-46), the group
       totals, and the requests counted and not recorded with their reasons.
-      The capture sorts every request by those definitions (this scope's
-      REQ-003, AC-005) and sets its totals against those of section 11,
-      naming each difference (AC-002, VER-002); the list gives section 11's
+      The capture sorts each carried request by those definitions (this scope's
+      REQ-003, AC-005). Its totals must match the Reproduction column
+      exactly. Compare them with the Original audit column and name each
+      historical difference (AC-002, VER-002). The list gives section 11's
       reasons (REQ-006).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
-      The classification's column `CON01`: for each package, its counts and
-      whether anything of it is bound; and column `CON02`, which names the
-      carried packages whose requests are captured. The inventory's
-      per-package counts are set against `CON01`, each difference named
-      (this scope's AC-002, VER-002), and every package with nothing bound
+      The original audit in `CON01`, the reproduced per-package counts
+      from `G1` onward and the carried packages in `CON02`. Match the
+      reproduction, preserve the historical comparison and name every
+      difference (AC-002, VER-002). Each package with nothing bound
       has no record (AC-008, VER-010).
   - from: doc:execution/_Decomposition/DECOMPOSITION.md#16
     condition: >-

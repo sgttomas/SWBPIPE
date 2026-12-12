@@ -141,6 +141,14 @@ def assert_toolchain(steps):
     assert {"uses": "dtolnay/rust-toolchain@1.97.1"} in steps
 
 
+def assert_apple_silicon(platform):
+    assert platform["shell"] == "bash"
+    for system, arch in (("macOS", "ARM64"), ("Linux", "ARM64"), ("macOS", "X64")):
+        env = {**os.environ, "RUNNER_OS": system, "RUNNER_ARCH": arch}
+        result = subprocess.run(["bash", "-e", "-c", platform["run"]], env=env, capture_output=True)
+        assert (result.returncode == 0) == ((system, arch) == ("macOS", "ARM64"))
+
+
 def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon():
     for name in (HARNESS, NIGHTLY):
         job = workflow(name)["jobs"]["workspace"]
@@ -157,11 +165,7 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     for step in action["steps"]:
         assert "if" not in step and "continue-on-error" not in step
         assert "${{" not in step.get("run", "")
-    assert platform["shell"] == "bash"
-    for system, arch in (("macOS", "ARM64"), ("Linux", "ARM64"), ("macOS", "X64")):
-        env = {**os.environ, "RUNNER_OS": system, "RUNNER_ARCH": arch}
-        result = subprocess.run(["bash", "-e", "-c", platform["run"]], env=env, capture_output=True)
-        assert (result.returncode == 0) == ((system, arch) == ("macOS", "ARM64"))
+    assert_apple_silicon(platform)
     assert build["shell"] == "bash" and "working-directory" not in build
     assert build["env"]["NODE_OPTIONS"] == "--max-old-space-size=8192"
     assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
@@ -228,3 +232,10 @@ def test_readers_run_on_both_routes_at_the_candidate_head():
     assert all("if" not in step for step in job["steps"])
     assert job["steps"][-1]["run"] == (
         'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"')
+
+
+@pytest.mark.parametrize("workflow_name, job_name", [(HARNESS, "readers"), (NIGHTLY, "repository-regressions")])
+def test_reference_generators_require_apple_silicon(workflow_name, job_name):
+    job = workflow(workflow_name)["jobs"][job_name]
+    assert job["runs-on"] == "macos-26"
+    assert_apple_silicon(job["steps"][1])

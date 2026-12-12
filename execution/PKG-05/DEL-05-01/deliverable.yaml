@@ -21,7 +21,10 @@ needs:
       Case solving (MOD-07) as DEL-03-01 leaves it: moved with its history,
       every exact-route model of the evidence giving the same result bytes at
       the solve entry after the move as at `a47e75ffc9` (DEL-03-01: AC-001,
-      AC-003). This piece is next in MOD-07's order (DEL-03-01 > DEL-05-01):
+      AC-003). Preserve the separate typed replay for every declaring
+      nonfinite refusal control on the original bits in each original
+      mode, with identical refusal bytes and no publication, for the
+      comparison at extraction (AC-012, VER-012). This piece is next in MOD-07's order (DEL-03-01 > DEL-05-01):
       it takes the model's records out of case solving and compares its
       results before and after doing so (this piece's REQ-010, AC-012,
       VER-012).
@@ -65,7 +68,7 @@ needs:
       comparison (REQ-014, AC-017, VER-017).
   - from: DEL-02-01
     condition: >-
-      The translator that turns each captured request of the earlier version
+      The translator that turns each representable captured request, refusals included,
       into a model in the rebuilt format, at `product/reference/translator/`,
       with the captured requests (DEL-02-01: AC-009). Where the revised
       records change the form of a model, this piece updates the translator

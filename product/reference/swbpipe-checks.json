@@ -1,0 +1,330 @@
+{
+  "checks": [
+    {
+      "id": "reference-baseline",
+      "argv": [
+        "python3",
+        "product/reference/check.py"
+      ],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/baseline/**",
+        "product/reference/archive.py",
+        "product/reference/raw/**",
+        "product/reference/check.py",
+        "product/reference/test_baseline.py",
+        "product/reference/provenance/**",
+        "product/reference/capture/**",
+        "product/reference/comparison/**",
+        "product/reference/records/**",
+        "product/reference/translator/__init__.py",
+        "product/reference/translator/models.py",
+        "product/reference/translator/typed_only.py",
+        "product/reference/translator/test_models.py"
+      ]
+    },
+    {
+      "id": "reference-census",
+      "argv": [
+        "python3",
+        "-m",
+        "product.reference.capture.counts"
+      ],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/capture/__init__.py",
+        "product/reference/archive.py",
+        "product/reference/capture/counts.py",
+        "product/reference/baseline/**",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "execution/_Decomposition/DECOMPOSITION.md"
+      ]
+    },
+    {
+      "id": "reference-models",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.translator",
+        "{output}"
+      ],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/archive.py",
+        "product/reference/baseline/**",
+        "product/reference/fixtures/reference_system/**",
+        "product/reference/translator/**"
+      ],
+      "output": "product/reference/models/generated"
+    },
+    {
+      "id": "reference-models.coverage",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "translator.test_product_models"
+      ],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/archive.py",
+        "product/reference/baseline/**",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/fixtures/reference_system/**",
+        "product/reference/models/generated/**",
+        "product/reference/translator/**"
+      ]
+    },
+    {
+      "id": "reference-values",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.generators"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        ".github/workflows/nightly-full-ci.yml",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
+        "product/reference/fixtures/reference_system/**",
+        "product/reference/generators/**",
+        "product/reference/tools/validation/pressure_elongation.py",
+        "product/reference/validation/caepipe_benchmark/models/**",
+        "product/reference/validation/references/**"
+      ],
+      "requirements": "product/reference/validation/references/annular_bend_elasticity/requirements.txt"
+    },
+    {
+      "id": "reference-values.controls",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "generators.test_generators"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        ".github/workflows/nightly-full-ci.yml",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
+        "product/reference/fixtures/reference_system/**",
+        "product/reference/generators/**",
+        "product/reference/tools/validation/pressure_elongation.py",
+        "product/reference/validation/caepipe_benchmark/models/**",
+        "product/reference/validation/references/**"
+      ]
+    },
+    {
+      "id": "reference-values.carriage",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "carriage.test_bench",
+        "carriage.test_history",
+        "carriage.test_support",
+        "carriage.test_manifests"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        "execution/_Decomposition/EarlierVersionAccount.csv",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/Cargo.*",
+        "product/app/Cargo.toml",
+        "product/app/package.json",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
+        "product/crates/*/Cargo.toml",
+        "product/reference/__init__.py",
+        "product/reference/carriage/**",
+        "product/reference/core/**",
+        "product/reference/fixtures/**",
+        "product/reference/generators/**",
+        "product/reference/tools/**",
+        "product/reference/validation/**",
+        "product/window/*/package.json"
+      ],
+      "requirements": "product/reference/validation/references/annular_bend_elasticity/requirements.txt"
+    },
+    {
+      "id": "reference-values.direct",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "direct.test_direct"
+      ],
+      "inputs": [
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/direct/**",
+        "product/reference/validation/benchmarks/**",
+        "product/reference/validation/hand_calcs/**",
+        "product/reference/validation/references/t4_i6/**",
+        "product/reference/validation/references/t4_i9/**"
+      ]
+    },
+    {
+      "id": "reference-values.robustness",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.direct.robustness"
+      ],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/direct/__init__.py",
+        "product/reference/direct/robustness.py",
+        "product/reference/validation/benchmarks/numerical_robustness/cases/**",
+        "product/reference/validation/references/t3_r1/**"
+      ]
+    },
+    {
+      "id": "reference-values.criteria",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "criteria.test_criteria"
+      ],
+      "inputs": [
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/comparison/**",
+        "product/reference/criteria/**",
+        "product/reference/validation/references/**"
+      ]
+    },
+    {
+      "id": "reference-values.frozen",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.frozen.verify"
+      ],
+      "inputs": [
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/archive.py",
+        "product/reference/baseline/**",
+        "product/reference/frozen/**",
+        "product/reference/raw/**",
+        "product/reference/validation/references/rt_a3_constant_effort/**",
+        "product/reference/validation/references/snubber_static/**",
+        "product/reference/validation/references/t3_r1/**"
+      ]
+    },
+    {
+      "id": "reference-values.frozen-controls",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "frozen.test_frozen"
+      ],
+      "inputs": [
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "product/reference/__init__.py",
+        "product/reference/archive.py",
+        "product/reference/baseline/**",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/frozen/**",
+        "product/reference/raw/**",
+        "product/reference/validation/references/rt_a3_constant_effort/**",
+        "product/reference/validation/references/snubber_static/**",
+        "product/reference/validation/references/t3_r1/**"
+      ]
+    },
+    {
+      "id": "reference-values.witness",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.tests",
+        "carriage.test_witness"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/annular.py",
+        "product/reference/carriage/bench.py",
+        "product/reference/carriage/catalogue.py",
+        "product/reference/carriage/history.py",
+        "product/reference/carriage/manifests.py",
+        "product/reference/carriage/portions.py",
+        "product/reference/carriage/test_witness.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/carriage/witness.py",
+        "product/reference/fixtures/reference_system/invented_hanger_catalogue.json",
+        "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
+        "product/reference/validation/hand_calcs/stress/generated/**",
+        "product/reference/validation/witness/**"
+      ]
+    },
+    {
+      "id": "reference-values.witness-markdown",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.witness",
+        "markdown",
+        "{output}"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/witness.py",
+        "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
+        "product/reference/validation/hand_calcs/stress/generated/**",
+        "product/reference/validation/witness/**"
+      ],
+      "output": "product/reference/validation/hand_calcs/stress/generated"
+    },
+    {
+      "id": "reference-values.witness-mathml",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.reference.carriage.witness",
+        "mathml",
+        "{output}"
+      ],
+      "inputs": [
+        ".github/workflows/governance-harness.yml",
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/witness.py",
+        "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
+        "product/reference/validation/hand_calcs/stress/generated/**",
+        "product/reference/validation/witness/**"
+      ],
+      "output": "product/reference/validation/witness/generated"
+    }
+  ]
+}
