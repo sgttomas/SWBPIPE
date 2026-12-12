@@ -134,7 +134,7 @@ def _history(root, base, head, sources, destinations):
     def continuous(source, destination, move):
         entry = eligible[source]
         seed = seeds.get(destination)
-        if seed and destination not in removals:
+        if seed and (destination not in removals or not _ancestor(root, _SEED, removals[destination])):
             return False
         if any(snapshots[p].get(source) != entry or snapshots[p].get(destination) != seed for p in boundary):
             return False

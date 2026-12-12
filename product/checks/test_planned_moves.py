@@ -18,9 +18,16 @@ def git(root, *args, data=None):
 
 @pytest.fixture
 def index(tmp_path):
-    git(tmp_path, "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), ".")
-    git(tmp_path, "read-tree", SEED)
+    prepare_index(tmp_path, ROOT, SEED)
     return tmp_path
+
+
+def prepare_index(target, source, revision):
+    structure.source(source, revision)
+    for path in (*RUST, *WINDOW, "README.md"):
+        changeset.git(source, "cat-file", "blob", f"{revision}:{path}")
+    git(target, "clone", "--quiet", "--shared", "--no-checkout", str(source), ".")
+    git(target, "read-tree", revision)
 
 
 def put(root, path, data, mode="100644"):
@@ -34,11 +41,11 @@ def drop(root, *paths):
 
 def save(root, *parents):
     args = [arg for p in parents for arg in ("-p", p)]
-    return git(root, "commit-tree", git(root, "write-tree"), *args, "-m", "trial")
+    return git(root, "commit-tree", git(root, "write-tree", "--missing-ok"), *args, "-m", "trial")
 
 
-def transfer(root, source, destination):
-    data = changeset.git(root, "cat-file", "blob", f"{SEED}:{source}")
+def transfer(root, source, destination, revision=SEED):
+    data = changeset.git(root, "cat-file", "blob", f"{revision}:{source}")
     drop(root, source)
     put(root, destination, data)
     return data
@@ -58,7 +65,7 @@ def test_planned_moves_keep_the_original_and_every_subsequent_edit(index):
     originals = {dest: transfer(index, old, dest) for old, dest in (RUST, WINDOW)}
     moved = save(index, cleared)
     for old, dest in (RUST, WINDOW):
-        history = git(index, "log", "--follow", "--format=", "--name-status", moved, "--", dest)
+        history = git(index, "log", "--follow", "--format=", "--name-status", f"{lineage.BASELINE}..{moved}", "--", dest)
         assert f"R100\t{old}\t{dest}" in history
     raw, rows = compare(index, SEED, moved)
     assert len(rows) == 4
@@ -128,3 +135,88 @@ def test_other_replacements_receive_no_historical_credit(index, case):
     raw, rows = compare(index, base, tip)
     assert lineage.report(rows)["count"] == 0
     assert rows == raw and any(row.path == dest and row.added for row in rows)
+
+
+def test_planned_moves_in_partial_checkout_after_source_retirement(tmp_path, monkeypatch):
+    origin, runner, trial = (tmp_path / name for name in ("origin", "runner", "trial"))
+    origin.mkdir()
+    git(origin, "init", "-q")
+    git(origin, "config", "uploadpack.allowFilter", "true")
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    put(origin, structure.RECORD, structure.source(ROOT, SEED).encode())
+    put(origin, "README.md", b"original")
+    for old, dest in (RUST, WINDOW):
+        for path in (old, dest):
+            put(origin, path, changeset.git(ROOT, "cat-file", "blob", f"{SEED}:{path}"))
+        put(origin, str(Path(dest).with_name("unrelated.txt")), b"other bytes")
+    original = save(origin)
+    git(origin, "read-tree", "--empty")
+    put(origin, structure.RECORD, b"later structure")
+    retired = save(origin, original)
+    git(origin, "update-ref", "HEAD", retired)
+    git(tmp_path, "clone", "-q", "--filter=blob:none", origin.as_uri(), str(runner))
+    assert git(runner, "config", "remote.origin.partialclonefilter") == "blob:none"
+    assert "?" in git(runner, "rev-list", "--objects", "--missing=print", original)
+    monkeypatch.setattr(lineage, "BASELINE", original)
+    monkeypatch.setattr(lineage, "_SEED", original)
+    trial.mkdir()
+    prepare_index(trial, runner, original)
+    drop(trial, RUST[1], WINDOW[1])
+    cleared = save(trial, original)
+    for source, dest in (RUST, WINDOW):
+        transfer(trial, source, dest, original)
+    moved = save(trial, cleared)
+    _, result = compare(trial, original, moved)
+    assert lineage.report(result)["count"] == 2
+    assert "?" in git(runner, "rev-list", "--objects", "--missing=print", original)
+
+
+def test_application_entry_pair_on_a_merge_push(index):
+    native, client = "product/app/src/lib.rs", "product/app/index.ts"
+    drop(index, native, client)
+    removed = save(index, SEED)
+    transfer(index, RUST[0], native)
+    transfer(index, WINDOW[0], client)
+    moved = save(index, removed)
+    git(index, "read-tree", SEED)
+    put(index, "separate.txt", b"other change")
+    previous = save(index, SEED)
+    git(index, "read-tree", moved)
+    put(index, "separate.txt", b"other change")
+    head = save(index, previous, moved)
+    _, rows = compare(index, previous, head)
+    assert {(r.old_path, r.path) for r in rows if r.path} == {(RUST[0], native), (WINDOW[0], client)}
+    assert all(not r.added for r in rows)
+
+
+def test_placeholder_removed_by_a_merge_is_not_a_separate_retirement(index):
+    source, dest = RUST
+    side = save(index, SEED)
+    drop(index, dest)
+    cleared = save(index, SEED, side)
+    transfer(index, source, dest)
+    raw, rows = compare(index, SEED, save(index, cleared))
+    assert raw == rows
+
+
+def test_symlink_is_not_a_committed_structure_record(index):
+    put(index, structure.RECORD, structure.source(index, SEED).encode(), "120000")
+    base = save(index, SEED)
+    drop(index, RUST[1])
+    cleared = save(index, base)
+    transfer(index, *RUST)
+    with pytest.raises(ValueError, match="regular file"):
+        compare(index, base, save(index, cleared))
+
+
+def test_entry_moved_before_the_seed_revision_has_no_credit(index):
+    earlier = "8dfb066308b52875ea1beab038072ecf29ce507f"
+    git(index, "read-tree", earlier)
+    drop(index, RUST[1])
+    removed = save(index, earlier)
+    transfer(index, *RUST)
+    side = save(index, removed)
+    git(index, "read-tree", SEED)
+    transfer(index, *RUST)
+    raw, rows = compare(index, SEED, save(index, SEED, side))
+    assert raw == rows

@@ -70,7 +70,11 @@ def source(root: Path, revision: str | None = None) -> str:
     if revision is None and path.is_file():
         return path.read_text(encoding="utf-8")
     from . import changeset
-    return changeset.git(root, "show", f"{revision or 'HEAD'}:{RECORD}").decode("utf-8")
+    commit = changeset.commit(root, revision or "HEAD")
+    entry = changeset.git(root, "ls-tree", "--full-tree", commit, "--", RECORD)
+    if not entry.startswith(b"100644 blob "):
+        raise ValueError("expected the committed product structure to be a regular file")
+    return changeset.git(root, "cat-file", "blob", f"{commit}:{RECORD}").decode("utf-8")
 
 
 def read(root: Path) -> tuple[dict[str, Part], set[str]]:
