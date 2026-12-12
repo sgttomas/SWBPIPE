@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"id": "built-to-fail", "requirements": [], "items": [], "read": "Count", "expect": "999"}
+  ]
+}
