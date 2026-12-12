@@ -27,7 +27,8 @@ needs:
       and is of a kind this piece takes (imposed support motion, operating
       conditions in the uses the earlier version admitted, inclined supports,
       a declared difference), with each difference from the classification's
-      counts named (DEL-03-11: AC-012). This piece's population of the
+      historical counts reconciled (DEL-03-11: AC-012, VER-004). Include any
+      additional packages of those kinds. This piece's population of the
       requests of the four kinds is read from `ReferenceClassification.csv`,
       section 11 and that named list (AC-001, VER-001, VER-008).
   - from: DEL-03-01
@@ -172,11 +173,10 @@ needs:
       (AC-002, VER-003).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
-      The classification's `CON01` column, which gives per package the
-      requests of each of the four kinds (this scope's ontology, the table of
-      the nine packages). AC-001 and VER-001 take the population per package
-      and kind from it, never from what solves, and fail on any package and
-      kind whose number run differs from its count.
+      The historical trial in `CON01` and the reproduced `Undeclared`
+      counts. Require every input of the four kinds on DEL-03-11's
+      reconciled list, including the nine historical packages, and fail
+      any unexplained difference by package or kind (AC-001, VER-001).
   - from: doc:docs/PRD.md#CON-02
     condition: >-
       PRD/CON-02's rule of agreement with an expected value for a solved

@@ -58,11 +58,10 @@ needs:
       reasons (REQ-006).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
-      The classification's column `CON01`: for each package, its counts and
-      whether anything of it is bound; and column `CON02`, which names the
-      carried packages whose requests are captured. The inventory's
-      per-package counts are set against `CON01`, each difference named
-      (this scope's AC-002, VER-002), and every package with nothing bound
+      The original audit in `CON01`, the reproduced per-package counts
+      from `G1` onward and the carried packages in `CON02`. Match the
+      reproduction, preserve the historical comparison and name every
+      difference (AC-002, VER-002). Each package with nothing bound
       has no record (AC-008, VER-010).
   - from: doc:execution/_Decomposition/DECOMPOSITION.md#16
     condition: >-

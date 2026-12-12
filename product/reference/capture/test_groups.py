@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from product.reference import archive
-from product.reference.capture import groups, suites
+from product.reference.capture import counts, groups, suites
 
 
 def call(project, *, binary="", test="", declared=True, **fields):
@@ -159,6 +159,77 @@ class TestGroups(unittest.TestCase):
         event = call("project:silent-zero", binary="w16_exact_combinations",
                      combinations=[{"terms": [{"factor": {"$binary64": "7ff0000000000000"}}]}])
         self.assertEqual(groups.classify(event), {"w16_exact_combinations": "G2"})
+
+
+class TestCensus(unittest.TestCase):
+    """Synthetic documents keep the archive tests runnable without a checkout."""
+
+    def test_package_counts_and_direct_entry_are_checked_separately(self):
+        rows = [
+            dict(Location="validation/references/a", CON02="carries", CON01="Counted at audit"),
+            dict(Location="validation/references/t4_i6", CON02="carries", CON01="direct-kernel:"),
+        ]
+        groups = {"G1": {"x": 2}, "bound": {"x": 2}, "runner refusal": {"y": 1}}
+        direct = {"none": {"z": 3}}
+        observed = {"a": groups, "t4_i6": direct}
+        for row, inputs in zip(rows, (groups, direct)):
+            row.update(counts.current_counts(inputs))
+        self.assertEqual(rows[0]["Bound"], "1/2")
+        self.assertEqual(rows[0]["ValueRefusals"], "1")
+        self.assertEqual(rows[1]["Undeclared"], "1/3")
+        counts.check_packages(rows, observed)
+        for i, key in ((0, "G1"), (0, "Bound"), (0, "ValueRefusals"), (1, "Undeclared")):
+            altered = rows.copy()
+            altered[i] = {**rows[i], key: "0"}
+            with self.assertRaisesRegex(ValueError, key):
+                counts.check_packages(altered, observed)
+        for wrong in (rows[:1], rows + rows[:1]):
+            with self.assertRaises(ValueError):
+                counts.check_packages(wrong, observed)
+
+    def test_reproduction_and_historical_targets_are_distinct(self):
+        doc = """## 11. Requests
+| Population | Original audit | Reproduction |
+| --- | ---: | ---: |
+| G1 | 0/0 | 1/2 |
+| G2 | 0/0 | 0/0 |
+| G3 | 0/0 | 0/0 |
+| bound | 0/0 | 1/2 |
+| G4 | 0/0 | 0/0 |
+| none | 1/1 | 1/3 |
+| expected only | 1/1 | 1/3 |
+| dense only | 0 | 0 |
+| declared control | 0 | 0 |
+| undeclared control | 0 | 0 |
+| before result | 0 | 1 |
+| runner refusal | — | 1 |
+| typed calls | — | 3 |
+"""
+        inputs = {k: {} for k in counts.COLUMNS.values()}
+        inputs.update(G1={"x": 2}, bound={"x": 2}, none={"y": 3})
+        inputs["before result"]["z"] = 0
+        inputs["runner refusal"]["v"] = 1
+        other = {"typed calls": 3}
+        old = counts.global_counts(doc, inputs, other)
+        self.assertEqual(old["none"], (1, 1))
+        self.assertEqual(old["before result"], 0)
+        for wrong in (doc.replace("bound | 0/0 | 1/2", "bound | 0/0 | 1/1"),
+                      doc.replace("expected only | 1/1 | 1/3", "expected only | 1/1 | 1/4"),
+                      doc.replace("typed calls | — | 3", "typed calls | — | 2"),
+                      doc.replace("before result | 0 | 1", "before result | 0 | 0"),
+                      doc.replace("| G3 | 0/0 | 0/0 |", "| G2 | 0/0 | 0/0 |")):
+            with self.assertRaises(ValueError):
+                counts.global_counts(wrong, inputs, other)
+
+    def test_shared_inputs_do_not_inflate_global_counts(self):
+        groups = {"bound": {"x": 2}, "none": {"y": 4}, "G4": {"z": 1}}
+        observed = {"a": groups, "b": groups, "all": groups}
+        doc = ("The bound package sum is 2 requests (4 cases). "
+               "The risk for the reproduced set outside CON-01 is 2 requests (5 cases).")
+        counts.check_summaries(doc, observed)
+        for wrong in (doc.replace("4 cases", "2 cases"), doc.replace("5 cases", "10 cases")):
+            with self.assertRaises(ValueError):
+                counts.check_summaries(wrong, observed)
 
 
 if __name__ == "__main__":
