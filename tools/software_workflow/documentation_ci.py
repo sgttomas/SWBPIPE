@@ -94,7 +94,7 @@ def plan(root: Path, event: str, base: str, head: str) -> dict:
                 result["reason"] = f"{path}: {problem}"
                 return result
     except (subprocess.CalledProcessError, UnicodeError, ValueError, OSError) as error:
-        result["reason"] = f"Route cannot be established ({type(error).__name__}: {error}); product route"
+        result["reason"] = f"Route cannot be established ({type(error).__name__}); product route"
         return result
     result.update(mode="documentation",
                   reason="Complete diff changes declarative specifications or Markdown under docs/ or at the root only")
@@ -127,7 +127,7 @@ def structure_problems(root: Path, paths: list[str]) -> list[str]:
                 if rows and len({len(row) for row in rows}) != 1:
                     raise ValueError("rows differ in field count from the header")
         except Exception as error:  # every parser failure is a document failure
-            problems.append(f"{path}: {type(error).__name__}: {error}")
+            problems.append(f"{path}: {type(error).__name__}")
     return problems
 
 
@@ -146,12 +146,12 @@ def document_checks(root: Path, paths: list[str], *, guard: bool) -> None:
 
 
 # Only these jobs are conditional. Every additional dependency must pass on both routes.
-PRODUCT_JOBS = ("safety", "workspace")
+PRODUCT_JOBS = ("workspace",)
 
 
 def require_results(results: dict) -> bool:
     """Require the route and every result in GitHub's complete needs object."""
-    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers")):
+    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers", "safety")):
         return False
     changes_job = results.get("changes")
     if not isinstance(changes_job, dict):
@@ -172,6 +172,13 @@ def verify(root: Path, selected: dict) -> None:
     if expected != selected or selected["mode"] != "documentation":
         raise ValueError("Documentation plan differs from the checked-out complete diff")
     document_checks(root, selected["paths"], guard=False)
+
+
+def check_paths(root: Path, event: str, base: str, head: str) -> int:
+    return subprocess.run([
+        sys.executable, str(ROOT / "tools/validation/validate_run_record_leaks.py"), "--paths-only",
+        "--event", event, "--base", base, "--head", head,
+    ], cwd=root).returncode
 
 
 def main() -> int:
@@ -199,14 +206,21 @@ def main() -> int:
             return 1
         return 0
     if args.command == "verify":
-        verify(ROOT, json.loads(Path(args.plan).read_text()))
+        selected = json.loads(Path(args.plan).read_text())
+        if code := check_paths(ROOT, "pull_request", selected["base"], "HEAD"):
+            return code
+        verify(ROOT, selected)
         return 0
     if args.command == "documents":
+        if code := check_paths(ROOT, "local", args.base, "HEAD"):
+            return code
         previous = git(ROOT, "merge-base", args.base, "HEAD").strip()
         document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), guard=True)
         return 0
     if git(ROOT, "rev-parse", "HEAD").strip() != git(ROOT, "rev-parse", args.head).strip():
         raise ValueError("Classification must use the checked-out candidate")
+    if code := check_paths(ROOT, args.event, args.base, args.head):
+        return code
     result = plan(ROOT, args.event, args.base, args.head)
     Path(args.output).write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

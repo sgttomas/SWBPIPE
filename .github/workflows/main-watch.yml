@@ -31,11 +31,13 @@ jobs:
       issues: write
     steps:
       # The default branch's own copy of the reporter, never a reported run's head.
+      # Warrant: CON-04: Use only default-branch reporting code for issue writes.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
+      # Warrant: CON-04: Report failures of main even when a completion notification went missing.
       - name: Reconcile the nightly issues with the runs of main
         env:
           GH_TOKEN: ${{ github.token }}

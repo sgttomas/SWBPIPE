@@ -45,7 +45,7 @@ WATCHED = {"governance-harness.yml": "governance-harness", "nightly-full-ci.yml"
 RUN_KINDS = {"nightly-full-ci": "Full run of main", "governance-harness": "harness on main",
              "main-watch": "main-watch on main"}
 # Every job of nightly-full-ci.yml the verdict requires to have succeeded.
-FULL_RUN_JOBS = frozenset({"workspace", "repository-regressions"})
+FULL_RUN_JOBS = frozenset({"safety", "workspace", "repository-regressions"})
 # GitHub lets a run be re-run up to 30 days after it began, so an attempt can complete that long after its run
 # was created; the window covers that.
 WINDOW = timedelta(days=30)
