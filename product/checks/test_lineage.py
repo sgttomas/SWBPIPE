@@ -139,3 +139,32 @@ def test_missing_required_history_fails(repo, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(lineage, "BASELINE", "1" * 40)
     with pytest.raises(subprocess.CalledProcessError):
         lineage.for_source_checks(root, base, tip, raw)
+
+
+def test_one_edited_line_in_application_source(repo, monkeypatch):
+    root, _ = repo
+    path = "apps/desktop/source.ts"
+    target = "product/window/shell/moved.ts"
+    write(root, path, b"export const x = 2;\nexport const y = 4;\n")
+    base = save(root)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    (root / target).parent.mkdir(parents=True)
+    (root / path).rename(root / target)
+    save(root)
+    write(root, target, b"export const x = 2;\nexport const y = 5;\n")
+    tip = save(root)
+    raw = changeset.between(root, base, tip)
+    rows = adjusted(root, base, tip)
+    assert raw[1].added == {1, 2} and rows[1].added == {2}
+    assert lineage.report(rows)["moves"] == [{"source": path, "destination": target, "changed_lines": 1}]
+
+
+def test_two_identical_deleted_origins_are_not_proof(repo, monkeypatch):
+    root, _ = repo
+    write(root, "core/another.rs")
+    base = save(root)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    move(root)
+    (root / "core/another.rs").unlink()
+    head = save(root)
+    assert adjusted(root, base, head) == changeset.between(root, base, head)
