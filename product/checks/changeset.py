@@ -24,8 +24,9 @@ def git(root: Path, *args: str, data: bytes | None = None) -> bytes:
     for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_DIFF_OPTS",
                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE"):
         env.pop(name, None)
+    command = ["git", "--no-replace-objects", "-c", "advice.graftFileDeprecated=false", *args]
     return subprocess.run(
-        ["git", "--no-replace-objects", *args], cwd=root, input=data, env=env, stdout=subprocess.PIPE, check=True
+        command, cwd=root, input=data, env=env, stdout=subprocess.PIPE, check=True
     ).stdout
 
 
