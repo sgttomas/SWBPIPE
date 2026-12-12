@@ -117,3 +117,43 @@ test("a call whose result differs from the expected one fails", async (t) => {
   const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), wrong] } }, [{}]);
   assert.equal(results.steps.find((s) => s.id === "echo").status, "failed");
 });
+
+test("a call that reports the expected result without reaching the stub fails", async (t) => {
+  const forged = async () => call.expect;
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), call] } }, [{}], { call: forged });
+  const step = results.steps.find((s) => s.id === "echo");
+  assert.equal(step.status, "failed");
+  assert.match(step.reason, /did not receive, once/);
+});
+
+test("each call needs its own record at the stub, not an earlier identical one", async (t) => {
+  const { callTool } = await import("./client.mjs");
+  let calls = 0;
+  let remembered;
+  const caching = async (request) => {
+    calls += 1;
+    if (calls === 1) remembered = await callTool(request);
+    return remembered;
+  };
+  const again = { ...call, id: "echo-again" };
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), call, again] } }, [{}], { call: caching });
+  assert.deepEqual(results.steps.filter((s) => s.call !== undefined || s.id.startsWith("echo")).map((s) => [s.id, s.status]), [["echo", "passed"], ["echo-again", "failed"]]);
+});
+
+test("a call whose reported result differs from what the stub returned fails", async (t) => {
+  const { callTool } = await import("./client.mjs");
+  const altered = async (request) => ({ ...(await callTool(request)), extra: true });
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0"), { ...call, expect: { ...call.expect, extra: true } }] } }, [{}], { call: altered });
+  assert.match(results.steps.find((s) => s.id === "echo").reason, /did not return/);
+});
+
+test("a value is read by its own label, not by its place in the report", async (t) => {
+  const lines = [];
+  const app = path.join(steps(t, { "app": "" }), "app");
+  const launch = async ({ plan }) => ({ pid: 9, status: 0, signal: null, failures: [],
+    report: { ...plan, completed: true, steps: plan.steps.map((s) => ({ id: s.id, observed: [{ label: "Other", value: "1" }, { label: s.read, value: "0" }] })) } });
+  const results = await run({ app, stepsDir: steps(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0")] } }), head: HEAD, invocation: "abc",
+    homeRoot: tmpdir(), log: (line) => lines.push(line), launch });
+  assert.deepEqual(results.steps[0].observed, [{ label: "Count", value: "0", expected: "0", falsified: "failed" }]);
+  assert.equal(results.steps[0].status, "passed");
+});

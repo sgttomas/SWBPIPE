@@ -100,18 +100,19 @@ export function buildWindow({ targetDir, hook = true }) {
   return executables[0];
 }
 
-async function runCall(step, stub) {
+async function runCall(step, stub, call) {
   const outcome = { observed: [], error: null, result: undefined };
+  const before = stub?.received.length ?? 0;
   try {
-    outcome.result = await callTool({ url: stub?.url ?? "http://127.0.0.1:9/", secret: stub?.secret ?? "none", name: step.call.tool, args: step.call.arguments });
+    outcome.result = await call({ url: stub?.url ?? "http://127.0.0.1:9/", secret: stub?.secret ?? "none", name: step.call.tool, args: step.call.arguments });
   } catch (error) {
     outcome.error = error.message;
     return outcome;
   }
-  const reached = stub?.received.at(-1);
-  if (!reached || reached.name !== step.call.tool || !isDeepStrictEqual(reached.arguments, step.call.arguments)) {
-    outcome.error = "the stub did not receive the tool name and arguments the client sent";
-  } else if (!isDeepStrictEqual(reached.result, outcome.result)) {
+  const reached = stub?.received.slice(before) ?? [];
+  if (reached.length !== 1 || reached[0].name !== step.call.tool || !isDeepStrictEqual(reached[0].arguments, step.call.arguments)) {
+    outcome.error = "the stub did not receive, once, the tool name and arguments the client sent";
+  } else if (!isDeepStrictEqual(reached[0].result, outcome.result)) {
     outcome.error = "the client reported a result the stub did not return";
   }
   return outcome;
@@ -121,7 +122,7 @@ async function runCall(step, stub) {
  * Run every step file under `stepsDir` against the window executable `app` and return the results document.
  * Each launch gets its own nonce and report path in a fresh run folder; each scenario a fresh home.
  */
-export async function run({ app, stepsDir, head, invocation, withStub = true, homeRoot = os.tmpdir(), log = console.log, launch = judgedLaunch, limitMs }) {
+export async function run({ app, stepsDir, head, invocation, withStub = true, homeRoot = os.tmpdir(), log = console.log, launch = judgedLaunch, limitMs, call = callTool }) {
   const files = discover(stepsDir);
   const runDir = mkdtempSync(path.join(homeRoot, "swbpipe-real-window-run-"));
   const copy = path.join(runDir, "real-window-check");
@@ -133,42 +134,50 @@ export async function run({ app, stepsDir, head, invocation, withStub = true, ho
     let number = 0;
     for (const { piece, file, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
-      const seen = new Set();
-      for (const planned of launches(steps)) {
-        let pid = null;
-        let failures = [];
-        let report = null;
-        if (planned.steps.length) {
-          number += 1;
-          const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending,
-            steps: planned.steps.map(({ id, click, read }) => ({ id, click, read })) };
-          const outcome = await launch({ app: copy, home, tmpdir, driver: path.join(HERE, "driver.js"), plan,
-            reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
-          ({ pid, failures, report } = outcome);
-          if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
-          if (pid !== null) seen.add(pid);
-          results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures });
-          for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
+      try {
+        const seen = new Set();
+        for (const planned of launches(steps)) {
+          let pid = null;
+          let failures = [];
+          let report = null;
+          if (planned.steps.length) {
+            number += 1;
+            const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending,
+              steps: planned.steps.map(({ id, click, read }) => ({ id, click, read })) };
+            const outcome = await launch({ app: copy, home, tmpdir, driver: path.join(HERE, "driver.js"), plan,
+              reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
+            ({ pid, failures, report } = outcome);
+            if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
+            if (pid !== null) seen.add(pid);
+            results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures });
+            for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
+          }
+          for (const step of planned.steps) {
+            const done = report?.steps?.find((entry) => entry.id === step.id);
+            const observed = done?.observed?.find((entry) => entry.label === step.read);
+            const reason = failures[0] ?? done?.error ?? (observed ? null : "nothing read from the window");
+            const falsified = observed ? (meets(step.expect, { ...observed, value: falsify(step.expect, pid) }, pid) ? "passed" : "failed") : null;
+            const met = reason === null && meets(step.expect, observed, pid);
+            const passed = met && falsified === "failed";
+            record(results, log, { piece, file, step, passed,
+              reason: reason ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : `read ${JSON.stringify(observed.value)}`),
+              observed: observed ? [{ label: observed.label, value: observed.value, expected: typeof step.expect === "string" ? step.expect : String(pid), falsified }] : [],
+              falsified });
+          }
+          for (const step of planned.calls) {
+            const outcome = await runCall(step, stub, call);
+            const falsified = outcome.error ? null : (isDeepStrictEqual({ falsified: outcome.result }, step.expect) ? "passed" : "failed");
+            const met = outcome.error === null && isDeepStrictEqual(outcome.result, step.expect);
+            const passed = met && falsified === "failed";
+            record(results, log, { piece, file, step, passed,
+              reason: outcome.error ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : "the result differs from the expected one"),
+              observed: outcome.error ? [] : [{ label: `tool ${step.call.tool}`, value: JSON.stringify(outcome.result), expected: JSON.stringify(step.expect), falsified }],
+              falsified });
+          }
         }
-        for (const step of planned.steps) {
-          const done = report?.steps?.find((entry) => entry.id === step.id);
-          const observed = done?.observed?.find((entry) => entry.label === step.read);
-          const reason = failures[0] ?? done?.error ?? (observed ? null : "nothing read from the window");
-          const passed = reason === null && meets(step.expect, observed, pid);
-          record(results, log, { piece, file, step, passed, reason: reason ?? (passed ? null : `read ${JSON.stringify(observed.value)}`),
-            observed: observed ? [{ label: observed.label, value: observed.value, expected: typeof step.expect === "string" ? step.expect : String(pid) }] : [],
-            falsified: observed ? (meets(falsify(step.expect, pid), observed, pid) ? "passed" : "failed") : null });
-        }
-        for (const step of planned.calls) {
-          const outcome = await runCall(step, stub);
-          const passed = outcome.error === null && isDeepStrictEqual(outcome.result, step.expect);
-          record(results, log, { piece, file, step, passed,
-            reason: outcome.error ?? (passed ? null : "the result differs from the expected one"),
-            observed: outcome.error ? [] : [{ label: `tool ${step.call.tool}`, value: JSON.stringify(outcome.result), expected: JSON.stringify(step.expect) }],
-            falsified: outcome.error ? null : (isDeepStrictEqual(outcome.result, { falsified: step.expect }) ? "passed" : "failed") });
-        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
       }
-      rmSync(home, { recursive: true, force: true });
     }
   } finally {
     await stub?.close();
@@ -202,7 +211,7 @@ async function main(argv) {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => {
     console.error(`real-window runner: ${error.message}`);
     process.exitCode = 2;

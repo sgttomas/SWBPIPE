@@ -12,7 +12,7 @@ hook when the native side carries it into the product.
 ```sh
 node product/checks/real-window/check.mjs
 node product/checks/real-window/run.mjs [--steps DIR] [--app PATH] [--results FILE] [--without-stub]
-node product/checks/real-window/report.mjs --results FILE [--window product|purpose-built] [--clauses FILE]
+node product/checks/real-window/report.mjs --results FILE [--window product|purpose-built] [--coverage FILE]
 ```
 
 `check.mjs` is the reader declared in `swbpipe-checks.json`. The change
@@ -27,7 +27,7 @@ file in the real window, followed by these controls:
 - A window built without the hook must fail every launch.
 
 The last line is the result, for example
-`{"passed":72,"failed":0,"skipped":0}`. The check needs Rust, Node 24 and
+`{"passed":97,"failed":0,"skipped":0}`. The check needs Rust, Node 24 and
 a graphical macOS session. The window's first build fetches its locked
 crates. Set `REAL_WINDOW_TARGET` to reuse a Cargo target folder.
 
@@ -74,5 +74,47 @@ fail. Never change an expected value to make a step pass.
 
 `report.mjs` names every stable requirement of the product definition
 that still lacks evidence. For each it gives the IN items of
-`ScopeLedger.csv` not yet assigned and demonstrated. Results from the
-window built for the purpose never count toward the product report.
+`ScopeLedger.csv` not yet assigned and demonstrated. The registers are
+read by `registers.py`, the one reader allowed to read them.
+
+A step only names what it demonstrates. What would show an item is
+declared separately, in `coverage.json`. That file is reviewed with the
+behaviour it covers and is never written by a step file:
+
+```json
+{
+  "items": {
+    "SOW-069": {"observe": ["<label shown in the window>"]},
+    "SOW-106": {"parts": {"<clause>": ["<label>"], "<another clause>": ["<label>"]}}
+  }
+}
+```
+
+An item earns credit for a requirement only when all of these hold:
+
+- A passing step from a registered piece names both the item and the
+  requirement.
+- Every declared label is observed in that window, matches, and fails
+  when falsified.
+- For an item with parts, every part is shown by a step that names that
+  part.
+
+An item with no declaration, or with a declaration in any other form,
+earns nothing. Such items are listed under `coverageProblems`, as is a
+declaration of an item that no requirement links. The report rejects
+results from another revision. Results from the window built for the
+purpose never count toward the product report. The declarations start
+empty.
+
+Whether a declared label is the outcome that matters for its item is a
+judgement. It is made in the review of the piece that adds the step and
+its declaration, and again by the independent check of the final
+product.
+
+## Helpers kept for the performance runner
+
+`launch-env.mjs`, `launch-outcome.mjs` and `marks-check.mjs` keep every
+function the earlier performance runner uses, unchanged from the earlier
+version. The performance runner still sits in its old folder, and its
+imports of these three files no longer resolve there. When the
+performance runner moves, its imports point here.

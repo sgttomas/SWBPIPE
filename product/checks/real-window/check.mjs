@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
-import { launchFailures, newNonce } from "./launch-outcome.mjs";
-import { registers, report, requirements } from "./report.mjs";
+import { newNonce, windowLaunchFailures } from "./launch-outcome.mjs";
+import { ledger as ledgerRows, registers, report, requirements } from "./report.mjs";
 import { buildWindow, HERE, meets, ROOT, run } from "./run.mjs";
 
 const checked = [];
@@ -49,7 +49,7 @@ async function evidenceTrials(work, app, head) {
   const second = await launch(2, path.join(work, "evidence-2.json"));
   expect("two real launches give fresh evidence", !first.outcome.failures.length && !second.outcome.failures.length,
     [...first.outcome.failures, ...second.outcome.failures].join("; "));
-  const judge = (report, plan = second.plan) => launchFailures({ ending: "quit", status: 0, signal: null, timedOut: false, census: { resolved: true },
+  const judge = (report, plan = second.plan) => windowLaunchFailures({ ending: "quit", status: 0, signal: null, timedOut: false, census: { resolved: true },
     report, nonce: plan.nonce, head: plan.head, launch: plan.launch });
   expect("the real evidence passes as it stands", judge(second.outcome.report).length === 0);
   expect("a removed result fails", judge(null).some((reason) => reason.startsWith("LAUNCH-NO-REPORT")));
@@ -60,6 +60,12 @@ async function evidenceTrials(work, app, head) {
   const stale = await judgedLaunch({ app, home, tmpdir, driver: path.join(HERE, "driver.js"), plan: { ...second.plan, nonce: newNonce(), launch: 3 },
     reportPath: path.join(work, "evidence-2.json") });
   expect("a launch whose report path already holds evidence is refused", stale.pid === null && stale.failures.some((r) => r.startsWith("LAUNCH-REFUSED-STALE-REPORT")));
+}
+
+function claimEverything(results, rows) {
+  const witness = results.steps.find((step) => step.status === "passed" && step.falsified === "failed" && step.observed.length);
+  const steps = rows.map((row) => ({ ...witness, id: `claims-${row.item}`, requirements: row.requirements, items: [row.item] }));
+  return { ...results, steps };
 }
 
 const passedAll = (results) => results.steps.every((step) => step.status === "passed") && results.launches.every((entry) => !entry.failures.length);
@@ -92,7 +98,19 @@ async function main() {
     const prd = readFileSync(path.join(ROOT, "docs/PRD.md"), "utf8");
     const { ledger, deliverables } = registers();
     const product = report({ prd, ledger, deliverables, results, window: "product" });
-    expect("synthetic results earn nothing in the product report", product.unproved.length === requirements(prd).length);
+    expect("the product report names every requirement before any product-window step", product.unproved.length === requirements(prd).length);
+    const ids = new Set(requirements(prd).map((entry) => entry.id));
+    const rows = ledgerRows(ledger).filter((row) => row.requirements.some((id) => ids.has(id)));
+    const claimed = claimEverything(results, rows);
+    const coverage = Object.fromEntries(rows.map((row) => [row.item, { observe: [claimed.steps[0].observed[0].label] }]));
+    const proved = report({ prd, ledger, deliverables, results: claimed, window: "purpose-built", coverage });
+    const unearned = report({ prd, ledger, deliverables, results: claimed, window: "product", coverage });
+    const undeclared = report({ prd, ledger, deliverables, results: claimed, window: "purpose-built" });
+    expect("real-window evidence earns nothing for an item with no declared observation",
+      undeclared.unproved.length === requirements(prd).length);
+    expect("real-window evidence claiming every item proves them in its own window but earns nothing in the product report",
+      proved.unproved.every((entry) => entry.reason === "no assigned items") && unearned.unproved.length === requirements(prd).length,
+      `${proved.unproved.length} unproved in its own window`);
     console.log(`product report: ${product.unproved.length} requirements unproved, ${product.missingAssignments.length} missing assignments`);
 
     const control = await run({ app, head, invocation: newNonce(),
@@ -102,8 +120,10 @@ async function main() {
 
     const second = await run({ app, head, invocation: newNonce(),
       stepsDir: withSteps(work, { "DEL-99-99/second.json": { steps: [read("second-file", "Count", "0")] } }) });
+    const files = (found) => [...new Set(found.steps.map((step) => step.file))].sort();
     expect("a second step file in its own folder runs with no other file of the runner changed",
-      passedAll(second) && new Set(second.steps.map((step) => step.file)).size === 2 && second.steps.some((step) => step.file === "steps/DEL-99-99/second.json"));
+      passedAll(second) && JSON.stringify(files(second)) === JSON.stringify([...files(results), "steps/DEL-99-99/second.json"].sort()),
+      JSON.stringify(files(second)));
 
     const unserved = await run({ app, head, invocation: newNonce(), stepsDir: path.join(HERE, "steps"), withStub: false });
     const calls = unserved.steps.filter((step) => step.reason !== null && !step.observed.length);

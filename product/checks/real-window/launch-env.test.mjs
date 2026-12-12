@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { awaitNoProcesses, buildLaunchEnv, censusOf, createThrowawayHome, refusedLaunchEnv, RUNNER_KEYS } from "./launch-env.mjs";
+import { awaitNoProcesses, buildLaunchEnv, censusOf, createThrowawayHome, readRunMarker, refusedLaunchEnv, refusedPerfLaunchEnv, refusedPlanPaths,
+  refusedSmokeWindows, RUNNER_KEYS, smokeWindows, STRICT_CHOOSER_ENV } from "./launch-env.mjs";
 
-const runner = Object.fromEntries(RUNNER_KEYS.map((key) => [key, `/invented/${key}`]));
+const runner = Object.fromEntries(RUNNER_KEYS.filter((key) => key !== STRICT_CHOOSER_ENV).map((key) => [key, `/invented/${key}`]));
 
-test("the home is new and empty, with its temporary folder inside it", () => {
+test("the home is new, holding only its temporary and downloads folders", () => {
   const root = mkdtempSync(path.join(tmpdir(), "real-window-env-"));
   try {
     const { home, tmpdir: inside } = createThrowawayHome(root);
-    assert.ok(home.startsWith(path.join(root, "swbpipe-real-window-home-")) || path.basename(home).startsWith("swbpipe-real-window-home-"));
-    assert.deepEqual(readdirSync(home), ["tmp"]);
+    assert.match(path.basename(home), /^swbpipe-native-smoke-home-/);
+    assert.deepEqual(readdirSync(home).sort(), ["Downloads", "tmp"]);
     assert.equal(inside, path.join(home, "tmp"));
     assert.throws(() => createThrowawayHome(root, { mkdtemp: () => { const used = path.join(root, "used"); mkdirSync(path.join(used, "x"), { recursive: true }); return used; } }), /HOME-NOT-EMPTY/);
     assert.throws(() => createThrowawayHome(path.join(root, "absent")), /does not exist/);
@@ -24,6 +25,7 @@ test("the home is new and empty, with its temporary folder inside it", () => {
 test("the window gets nothing from the parent but the home and the runner's own variables", () => {
   const env = buildLaunchEnv({ parent: { PATH: "/bin", OPENAI_API_KEY: "inert", HOME: "/elsewhere" }, home: "/h", tmpdir: "/h/tmp", runner });
   assert.deepEqual(Object.keys(env).sort(), ["CFFIXED_USER_HOME", "HOME", "TMPDIR", ...RUNNER_KEYS].sort());
+  assert.equal(env[STRICT_CHOOSER_ENV], "1");
   assert.equal(env.HOME, "/h");
   assert.deepEqual(refusedLaunchEnv(env), []);
 });
@@ -54,4 +56,17 @@ test("the wait ends only on an empty census, never on one that could not be take
   assert.match(stuck.reason, /process 9 still ran/);
   const blind = await awaitNoProcesses("/app", { boundMs: 1000, census: () => ({ ok: false, reason: "lsof was not found" }) });
   assert.match(blind.reason, /could not be taken: lsof was not found/);
+});
+
+test("the helpers kept for the performance runner still judge as they did", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "real-window-perf-helpers-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(refusedSmokeWindows(smokeWindows([{ title: "w" }])), []);
+  assert.match(refusedSmokeWindows([{ title: "w" }]).join(), /WEBVIEW-STORE-REFUSED/);
+  assert.match(refusedSmokeWindows([]).join(), /declares no window/);
+  assert.deepEqual(refusedPlanPaths({ answer: path.join(root, "inside") }, root), []);
+  assert.match(refusedPlanPaths({ answer: "/elsewhere/file" }, root).join(), /\/elsewhere\/file/);
+  const env = buildLaunchEnv({ parent: {}, home: root, tmpdir: path.join(root, "tmp"), runner });
+  assert.match(refusedPerfLaunchEnv(env, { inject: null, readerDiagnostics: false }).join(), /PLAN/);
+  assert.equal(readRunMarker(path.join(root, "absent-marker")), null);
 });

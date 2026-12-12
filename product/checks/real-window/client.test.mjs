@@ -25,3 +25,10 @@ test("a call without the session's secret, to an unknown tool or to no stub at a
 test("the client calls only a loopback endpoint", async () => {
   await assert.rejects(callTool({ url: "http://example.invalid/", secret: "s", name: "echo", args: {} }), /not a loopback endpoint/);
 });
+
+test("concurrent calls each get their own answer", async (t) => {
+  const stub = await serveStub();
+  t.after(stub.close);
+  const answers = await Promise.all([1, 2, 3].map((n) => callTool({ url: stub.url, secret: stub.secret, name: "echo", args: { n } })));
+  assert.deepEqual(answers.map((a) => JSON.parse(a.content[0].text).n), [1, 2, 3]);
+});

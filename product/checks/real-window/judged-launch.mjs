@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { awaitNoProcesses, buildLaunchEnv, refusedLaunchEnv } from "./launch-env.mjs";
-import { launchFailures, readReport } from "./launch-outcome.mjs";
+import { readReport, windowLaunchFailures } from "./launch-outcome.mjs";
 import { marksCheck, marksRefuse } from "./marks-check.mjs";
 
 const STDERR_LIMIT = 64 * 1024;
@@ -11,7 +11,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * One judged launch of the private copy `app`: refused when another agent's marks are present, the report path
  * already exists or the environment is unsafe; otherwise started with the driver and plan, ended by the window
  * itself or, for a plan whose ending is "kill", by the runner's SIGKILL once this launch's report is on disk;
- * then counted until no process of the copy remains and judged by `launchFailures`.
+ * then counted until no process of the copy remains and judged by `windowLaunchFailures`.
  */
 export async function judgedLaunch({ app, home, tmpdir, driver, plan, reportPath, limitMs = 90000, censusMs = 15000,
   marks = marksCheck, start = spawn, census }) {
@@ -45,7 +45,7 @@ export async function judgedLaunch({ app, home, tmpdir, driver, plan, reportPath
   clearTimeout(timer);
   const counted = await awaitNoProcesses(app, { boundMs: censusMs, ...(census ? { census } : {}) });
   const { report, problem } = readReport(reportPath);
-  const failures = outcome.error ? [`LAUNCH-NOT-STARTED: ${outcome.error.message}`] : launchFailures({
+  const failures = outcome.error ? [`LAUNCH-NOT-STARTED: ${outcome.error.message}`] : windowLaunchFailures({
     ending: plan.ending, status: outcome.status, signal: outcome.signal, timedOut, census: counted,
     report, problem, nonce: plan.nonce, head: plan.head, launch: plan.launch,
   });

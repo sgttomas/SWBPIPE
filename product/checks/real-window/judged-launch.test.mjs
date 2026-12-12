@@ -50,7 +50,7 @@ test("the window is given only its home and the runner's variables", async (t) =
   let given;
   await launch(t, {}, (child, env) => { given = env; writeReport(env); child.emit("exit", 0, null); });
   assert.deepEqual(Object.keys(given).sort(), ["CFFIXED_USER_HOME", "HOME", "SWBPIPE_NATIVE_SMOKE_DRIVER", "SWBPIPE_NATIVE_SMOKE_PLAN",
-    "SWBPIPE_NATIVE_SMOKE_REPORT", "TMPDIR"]);
+    "SWBPIPE_NATIVE_SMOKE_REPORT", "SWBPIPE_NATIVE_SMOKE_STRICT_CHOOSER", "TMPDIR"]);
 });
 
 test("a launch is refused, and nothing started, when another agent's marks are present", async (t) => {
@@ -84,4 +84,11 @@ test("a process left after the launch fails it", async (t) => {
   const outcome = await launch(t, {}, (child, env) => { writeReport(env); child.emit("exit", 0, null); },
     { census: () => ({ ok: true, pids: [77] }) });
   assert.match(outcome.failures.join(), /LAUNCH-CENSUS-UNRESOLVED: process 77/);
+});
+
+test("a launch with an unsafe environment is refused and nothing started", async (t) => {
+  let started = false;
+  const outcome = await launch(t, {}, () => { started = true; }, { home: "relative-home", tmpdir: "relative-home/tmp" });
+  assert.match(outcome.failures.join(), /LAUNCH-ENV-REFUSED: HOME is not an absolute path/);
+  assert.equal(started, false);
 });

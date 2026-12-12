@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 import { deliverables, ledger, registers, report, requirements } from "./report.mjs";
 
 const window = "purpose-built";
-const empty = { window, unproved: [], missingAssignments: [] };
+const empty = { window, unproved: [], missingAssignments: [], coverageProblems: [] };
 const results = steps => ({
   schema: "swbpipe-real-window-results/v1", window, head: "a".repeat(40), invocation: "beef", steps,
 });
-const observation = (label, value) => ({ label, value, expected: value });
+const observation = (label, value) => ({ label, value, expected: value, falsified: "failed" });
 
 function step(req, item, piece = "DEL-01-04", observed = observation("Count", "1")) {
   return {
@@ -31,7 +31,8 @@ const fixture = {
 const witness = step("REQ-001", "SOW-001");
 const count = { id: "REQ-001", name: "Count." };
 const problem = reason => ({ ...count, missing: [{ item: "SOW-001", reason }] });
-const check = (steps, options = {}) => report({ ...fixture, window, results: results(steps), ...options });
+const counted = { "SOW-001": { observe: ["Count"] } };
+const check = (steps, options = {}) => report({ ...fixture, window, results: results(steps), coverage: counted, ...options });
 
 test("only section four declarations count, including wrapped statements and nested clauses", () => {
   const text = [
@@ -80,13 +81,13 @@ test("purpose-built results cannot close product gaps and vice versa", () => {
   assert.deepEqual(check([witness], { window: "product" }), { ...gap, window: "product" });
   const product = { ...results([witness]), window: "product" };
   assert.deepEqual(check([], { results: product }), gap);
-  assert.deepEqual(report({ ...fixture, results: product }), { ...empty, window: "product" });
+  assert.deepEqual(report({ ...fixture, results: product, coverage: counted }), { ...empty, window: "product" });
 });
 
 test("OUT items and absent links leave a requirement with no assigned items", () => {
   const expected = { ...empty, unproved: [{ ...count, reason: "no assigned items", missing: [] }] };
-  assert.deepEqual(check([witness], { ledger: header }), expected);
-  assert.deepEqual(check([witness], { ledger: header + "SOW-001,OUT,REQ-001," }), expected);
+  assert.deepEqual(check([witness], { ledger: header, coverage: {} }), expected);
+  assert.deepEqual(check([witness], { ledger: header + "SOW-001,OUT,REQ-001,", coverage: {} }), expected);
 });
 
 test("empty and partly unknown assignments stay visible despite witnesses", () => {
@@ -95,7 +96,7 @@ test("empty and partly unknown assignments stay visible despite witnesses", () =
   const unknown = { item: "SOW-002", reason: "unknown assignment" };
   assert.deepEqual(check([witness, step(count.id, "SOW-002")], { ledger: rows }), {
     window, unproved: [{ ...count, missing: [absent, unknown] }],
-    missingAssignments: [{ ...absent, unknown: [] }, { ...unknown, unknown: ["DEL-99-99"] }],
+    missingAssignments: [{ ...absent, unknown: [] }, { ...unknown, unknown: ["DEL-99-99"] }], coverageProblems: [],
   });
 });
 
@@ -118,7 +119,7 @@ test("a whole claim and parts under another requirement cannot replace a failed 
   const shared = {
     prd: fixture.prd + "- **REQ-002** Another.\n",
     ledger: header + "SOW-001,IN,REQ-001;REQ-002,DEL-01-04",
-    clauses: { "SOW-001": ["first", "second"] },
+    coverage: { "SOW-001": { parts: { first: ["Count"], second: ["Count"] } } },
   };
   const part = (id, part) => step(id, { item: "SOW-001", part });
   const steps = [witness, part(count.id, "first"), part("REQ-002", "first"), part("REQ-002", "second")];
@@ -134,7 +135,11 @@ test("a whole claim and parts under another requirement cannot replace a failed 
 
 const prd = readFileSync(new URL("../../../docs/PRD.md", import.meta.url), "utf8");
 const { ledger: scope, deliverables: registry } = registers();
-const real = { prd: requirements(prd), ledger: ledger(scope), deliverables: deliverables(registry) };
+const realRows = ledger(scope);
+const realIds = new Set(requirements(prd).map(req => req.id));
+const realCoverage = Object.fromEntries(realRows.filter(row => row.requirements.some(id => realIds.has(id)))
+  .map(row => [row.item, { observe: ["Count"] }]));
+const real = { prd: requirements(prd), ledger: realRows, deliverables: deliverables(registry), coverage: realCoverage };
 
 function enumerate() {
   const section = prd.slice(prd.indexOf("## 4. Requirements"), prd.indexOf("## 5."));
@@ -187,14 +192,20 @@ test("stress evidence needs both ends and the greatest stress and place on both 
   assert.deepEqual(check(others, real), gap({ reason: "no step" }));
   const parts = ["nominal", "reduced"].flatMap(section =>
     ["member end A", "member end B", "greatest stress and place"].map(label => section + " " + label));
-  const clauses = { [item]: parts };
+  const declared = { ...realCoverage, [item]: { parts: Object.fromEntries(parts.map(part => [part, [part]])) } };
+  const { [item]: _undeclared, ...undeclared } = realCoverage;
   const steps = parts.map(part => step(id, { item, part }, "DEL-03-08",
     observation(part, part.includes("place") ? "3 at 2" : "1")));
-  assert.deepEqual(check([...others, ...steps], { ...real, clauses }), empty);
-  assert.deepEqual(check([...links, ...steps], real), gap({ reason: "no declared clauses" }));
+  assert.deepEqual(check([...others, ...steps], { ...real, coverage: declared }), empty);
+  assert.deepEqual(check([...links, ...steps], { ...real, coverage: undeclared }), gap({ reason: "no declared observation" }));
+  const plain = links.filter(s => s.items.includes(item));
+  assert.deepEqual(check([...others, ...plain], { ...real, coverage: declared }), gap({ reason: "missing clauses", missingParts: parts }));
+  const oneShowsAll = step(id, { item, part: parts[0] }, "DEL-03-08", observation("Count", "1"));
+  assert.deepEqual(check([...others, ...parts.map(part => ({ ...oneShowsAll, items: [{ item, part }] }))], { ...real, coverage: declared }),
+    gap({ reason: "missing clauses", missingParts: parts }));
   for (const missingParts of [parts.slice(3), ...parts.map(part => [part])]) {
     const present = steps.filter(s => !missingParts.includes(s.items[0].part));
-    assert.deepEqual(check([...others, ...present], { ...real, clauses }),
+    assert.deepEqual(check([...others, ...present], { ...real, coverage: declared }),
       gap({ reason: "missing clauses", missingParts }));
   }
 });
@@ -204,16 +215,26 @@ test("combination entry cannot replace formation, and section and signed result 
   const others = links.filter(s => !["SOW-069", "SOW-070"].includes(s.items[0]));
   const section = step(id, "SOW-069", "DEL-04-01", observation("Position, section, factors", "2, reduced, 2 and 1"));
   const combined = step(id, "SOW-070", "DEL-03-08", observation("Signed sum at 2, reduced", "2 × -3 + 1 × 2 = -4"));
-  const gaps = (items, reason) => ({
-    ...empty, unproved: [{ id, name, missing: items.map(item => ({ item, reason })) }],
+  const gaps = (items, reason, more = {}) => ({
+    ...empty, unproved: [{ id, name, missing: items.map(item => ({ item, reason, ...more[item] })) }],
   });
-  assert.deepEqual(check(others, real), gaps(["SOW-069", "SOW-070"], "no step"));
-  assert.deepEqual(check([...others, section, combined], real), empty);
+  const formation = { ...realCoverage, "SOW-069": { observe: ["Position, section, factors"] }, "SOW-070": { observe: ["Signed sum at 2, reduced"] } };
+  const real18 = { ...real, coverage: formation };
+  assert.deepEqual(check(others, real18), gaps(["SOW-069", "SOW-070"], "no step"));
+  assert.deepEqual(check([...others, section, combined], real18), empty);
+  const entry = (item) => step(id, item, "DEL-04-01", observation("Combination entered", "yes"));
+  assert.deepEqual(check([...others, entry("SOW-069"), entry("SOW-070")], real18), gaps(["SOW-069", "SOW-070"], "missing observations",
+    { "SOW-069": { missingObservations: ["Position, section, factors"] }, "SOW-070": { missingObservations: ["Signed sum at 2, reduced"] } }));
+  assert.deepEqual(check([...others, entry("SOW-069"), combined], real18), gaps(["SOW-069"], "missing observations",
+    { "SOW-069": { missingObservations: ["Position, section, factors"] } }));
   for (const [bad, good] of [[section, combined], [combined, section]]) {
     const changed = { ...bad, observed: [{ ...bad.observed[0], value: "wrong" }] };
-    assert.deepEqual(check([...others, changed, good], real), gaps(bad.items, "observation mismatch"));
+    assert.deepEqual(check([...others, changed, good], real18), gaps(bad.items, "observation mismatch"));
   }
 });
+
+const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+const current = steps => ({ ...results(steps), head: HEAD });
 
 function cli(input, ...args) {
   const script = fileURLToPath(new URL("./report.mjs", import.meta.url));
@@ -221,13 +242,19 @@ function cli(input, ...args) {
 }
 
 test("CLI defaults to product and succeeds only for a complete report in the selected window", () => {
-  const input = JSON.stringify(results(links));
-  const product = cli(input, "--results", "-");
+  const input = JSON.stringify(current(links));
+  const folder = mkdtempSync(path.join(tmpdir(), "real-window-coverage-"));
+  const declared = path.join(folder, "coverage.json");
+  writeFileSync(declared, JSON.stringify({ items: realCoverage }));
+  const product = cli(input, "--results", "-", "--coverage", declared);
   assert.equal(product.status, 1, product.stderr);
   assert.deepEqual(JSON.parse(product.stdout), { ...empty, window: "product", unproved });
-  const synthetic = cli(input, "--results", "-", "--window", window);
+  const synthetic = cli(input, "--results", "-", "--window", window, "--coverage", declared);
   assert.equal(synthetic.status, 0, synthetic.stderr);
   assert.deepEqual(JSON.parse(synthetic.stdout), empty);
+  const undeclared = cli(input, "--results", "-", "--window", window);
+  assert.equal(undeclared.status, 1);
+  rmSync(folder, { recursive: true, force: true });
 });
 
 test("CLI rejects absent, malformed and structurally invalid results without disclosing input", () => {
@@ -235,7 +262,8 @@ test("CLI rejects absent, malformed and structurally invalid results without dis
   assert.equal(absent.status, 2);
   assert.equal(absent.stdout, "");
   assert.equal(absent.stderr, "Cannot read coverage report inputs.\n");
-  for (const input of ["{", "{}", JSON.stringify(results([{}])), JSON.stringify({ ...results([]), head: "bad" })]) {
+  for (const input of ["{", "{}", JSON.stringify(current([{}])), JSON.stringify({ ...current([]), head: "bad" }),
+    JSON.stringify(results(links))]) {
     const output = cli(input, "--results", "-");
     assert.equal(output.status, 2);
     assert.equal(output.stdout, "");
@@ -266,4 +294,47 @@ test("malformed register text is refused, not read as empty", () => {
   assert.throws(() => ledger("ScopeItemID,InOutStatus\nSOW-1,IN\n"), /Invalid CSV header/);
   assert.throws(() => ledger('ScopeItemID,InOutStatus,SourceRef,DeliverableIDs\nSOW-1,IN,"REQ-001\n'), /Invalid CSV/);
   assert.throws(() => deliverables("DeliverableID,Name\nDEL-01-01\n"), /Invalid CSV row/);
+});
+
+test("a plain claim of an item whose clauses are declared earns nothing until every clause is shown", () => {
+  const coverage = { "SOW-001": { parts: { "first end": ["Count"], "second end": ["Count"] } } };
+  assert.deepEqual(check([witness], { coverage }), { ...empty, unproved: [{ ...count, missing: [{ item: "SOW-001", reason: "missing clauses", missingParts: ["first end", "second end"] }] }] });
+  const both = [step("REQ-001", { item: "SOW-001", part: "first end" }), step("REQ-001", { item: "SOW-001", part: "second end" })];
+  assert.deepEqual(check([witness, ...both], { coverage }), empty);
+});
+
+test("a step with any observation other than the expected one earns nothing", () => {
+  const mixed = { ...witness, observed: [observation("Count", "1"), { label: "Other", value: "wrong", expected: "2" }] };
+  assert.deepEqual(check([mixed]), { ...empty, unproved: [problem("observation mismatch")] });
+});
+
+test("a step from a piece that is not registered earns nothing", () => {
+  assert.deepEqual(check([step("REQ-001", "SOW-001", "DEL-99-99")]), { ...empty, unproved: [problem("no step")] });
+});
+
+test("a step naming an item earns nothing unless it shows the observation declared for that item", () => {
+  const processOnly = step("REQ-001", "SOW-001", "DEL-01-04", observation("Process", "4242"));
+  assert.deepEqual(check([processOnly]), { ...empty, unproved: [{ ...count, missing: [{ item: "SOW-001", reason: "missing observations", missingObservations: ["Count"] }] }] });
+  assert.deepEqual(check([witness], { coverage: {} }), { ...empty, unproved: [problem("no declared observation")] });
+  assert.deepEqual(check([processOnly, witness]), empty);
+});
+
+test("each declared observation must itself have failed when falsified", () => {
+  const unfalsified = { ...witness, observed: [{ ...observation("Count", "1"), falsified: "passed" }] };
+  assert.deepEqual(check([unfalsified]), { ...empty, unproved: [{ ...count, missing: [{ item: "SOW-001", reason: "missing observations", missingObservations: ["Count"] }] }] });
+});
+
+test("an inconsistent or unlinked declaration earns nothing and is named", () => {
+  for (const entry of [{}, { observe: [] }, { observe: ["Count"], parts: { a: ["Count"] } }, { parts: {} }, { parts: { a: [] } }, { observe: [""] }, ["Count"]]) {
+    const outcome = check([witness], { coverage: { "SOW-001": entry } });
+    assert.deepEqual(outcome.unproved, [problem("inconsistent declaration")], JSON.stringify(entry));
+    assert.deepEqual(outcome.coverageProblems, [{ item: "SOW-001", reason: "inconsistent declaration" }]);
+  }
+  assert.deepEqual(check([witness], { coverage: { ...counted, "SOW-999": { observe: ["Count"] } } }).coverageProblems,
+    [{ item: "SOW-999", reason: "declared item not linked to a requirement" }]);
+});
+
+test("the coverage declarations start empty, so nothing is yet proved", () => {
+  const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  assert.deepEqual(declared, { items: {} });
 });
