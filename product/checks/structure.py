@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from . import changeset
-
 RECORD = "execution/PRODUCT_STRUCTURE.md"
 
 
@@ -71,6 +69,7 @@ def source(root: Path, revision: str | None = None) -> str:
     # Only this reader needs the record in the sparse product checkout.
     if revision is None and path.is_file():
         return path.read_text(encoding="utf-8")
+    from . import changeset
     return changeset.git(root, "show", f"{revision or 'HEAD'}:{RECORD}").decode("utf-8")
 
 
