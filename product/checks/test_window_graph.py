@@ -228,3 +228,59 @@ def test_nested_loader_follows_a_cycle_once(reached_helper):
         verify(stage)
     next_file.write_text("require('../helper.cjs'); require('@swbpipe/app');")
     verify(stage)
+
+
+@pytest.mark.parametrize("ext,helper,source", [
+    ("cjs", None, 'module.require'),
+    ("mjs", None, 'process.getBuiltinModule("node:module").createRequire(import.meta.url)'),
+    ("mjs", None, 'process.getBuiltinModule("module").createRequire(import.meta.url)'),
+    ("mjs", 'export * from "node:module";',
+     'import {createRequire} from "./loader.mjs"; createRequire(import.meta.url)'),
+    ("cjs", 'exports.make = require("node:module").createRequire;',
+     'const {make} = require("./loader.cjs"); make(__filename)'),
+    ("mjs", 'module.exports = require("node:module");',
+     'import mod from "./loader.cjs"; mod.createRequire(import.meta.url)'),
+])
+def test_builtin_loader_exports(window, ext, helper, source):
+    stage, graph = window
+    if helper:
+        suffix = "mjs" if helper.startswith("export ") else "cjs"
+        (stage / VIEW / f"loader.{suffix}").write_text(helper)
+    test = stage / VIEW / f"probe.test.{ext}"
+    for supplier, expected in [("tables", TABLES), ("app", "app")]:
+        test.write_text(f'{source}("@swbpipe/{supplier}");')
+        assert graph()["imports"][VIEW] == [expected]
+
+
+def test_shadowed_process_does_not_load_modules(window):
+    stage, graph = window
+    (stage / VIEW / "probe.test.mjs").write_text("""
+        const process = {getBuiltinModule: () => ({createRequire: () => () => null})};
+        process.getBuiltinModule("module").createRequire(import.meta.url)("@swbpipe/tables");
+    """)
+    assert graph()["imports"][VIEW] == []
+
+@pytest.mark.parametrize("ext,source", [
+    ("cjs", 'module.require("../tables/dist/index.js")'),
+    ("mjs", 'import {createRequire} from "node:module"; const req = createRequire(import.meta.url); '
+            'req.call(null, "@swbpipe/tables")'),
+    ("mjs", 'await import("node:module").then(m => m.createRequire(import.meta.url)("@swbpipe/tables"))'),
+    ("mjs", 'await import("node:module").then(({createRequire}) => '
+            'createRequire(import.meta.url)("@swbpipe/tables"))'),
+])
+def test_literal_loader_calls(window, ext, source):
+    stage, graph = window
+    test = stage / VIEW / f"literal.test.{ext}"
+    test.write_text(source)
+    assert graph()["imports"][VIEW] == [TABLES]
+    test.write_text(source.replace("../tables/", "../../app/").replace("@swbpipe/tables", "@swbpipe/app"))
+    assert graph()["imports"][VIEW] == ["app"]
+
+
+def test_shadowed_module_and_then_handler(window):
+    stage, graph = window
+    (stage / VIEW / "probe.test.cjs").write_text("""
+        function local(module) { module.require("@swbpipe/tables") }
+        Promise.resolve({}).then(({createRequire}) => createRequire(__filename)("@swbpipe/tables"));
+    """)
+    assert graph()["imports"][VIEW] == []

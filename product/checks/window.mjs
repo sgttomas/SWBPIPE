@@ -70,14 +70,23 @@ function unwrap(node) {
 }
 
 const nodeModule = Symbol("node:module");
+const nodeProcess = Symbol("node:process");
+const getBuiltin = Symbol("getBuiltinModule");
 const factory = Symbol("createRequire");
 const urls = Symbol("node:url");
 function builtin(name) {
+  if (name === "process" || name === "node:process") return nodeProcess;
   if (name === "node:module" || name === "module") return nodeModule;
   if (name === "node:url" || name === "url") return urls;
 }
 
 function member(base, name) {
+  if (base?.from && name === "call") return { from: base.from, offset: 1 };
+  if (base instanceof Map) return base.get(name);
+  if (base === nodeProcess) {
+    if (name === "getBuiltinModule") return getBuiltin;
+    if (name === "default") return nodeProcess;
+  }
   if (base === nodeModule) {
     if (name === "createRequire") return factory;
     if (name === "default" || name === "Module") return nodeModule;
@@ -101,7 +110,7 @@ function origin(value) {
 
 // Follow immutable bindings to Node's loader and its resolution base. A local
 // function or property named createRequire is not evidence of a module load.
-function staticValues(program) {
+function staticValues(program, resolve) {
   const checker = program.getTypeChecker();
   const cache = new Map();
   function value(node) {
@@ -114,6 +123,54 @@ function staticValues(program) {
     return cache.get(node);
   }
 
+  // Node's builtins have no declarations in the bare TypeScript project.
+  // Recover their re-exports from the same resolved helper files.
+  const modules = new Map();
+  function loaderExports(name, from, mode) {
+    if (typeof name !== "string") return;
+    const direct = builtin(name);
+    if (direct) return direct;
+    const path = resolve(name, from, mode).resolvedModule?.resolvedFileName;
+    const source = path && program.getSourceFile(path);
+    if (!source) return;
+    if (modules.has(source)) return modules.get(source);
+    const exports = new Map();
+    modules.set(source, exports);
+    for (const stmt of source.statements) {
+      if (ts.isExportDeclaration(stmt) && !stmt.exportClause && !stmt.isTypeOnly) {
+        const base = loaderExports(stmt.moduleSpecifier?.text, path, ts.ModuleKind.ESNext);
+        for (const key of ["createRequire", "Module", "getBuiltinModule"]) {
+          const item = member(base, key);
+          if (item) exports.set(key, item);
+        }
+      }
+      if (!ts.isExpressionStatement(stmt) || !ts.isBinaryExpression(stmt.expression) ||
+          stmt.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken) continue;
+      const { left, right } = stmt.expression;
+      if (!ts.isPropertyAccessExpression(left)) continue;
+      const base = left.expression;
+      if (ts.isIdentifier(base) && base.text === "module" && left.name.text === "exports") {
+        const item = value(right);
+        if (item) modules.set(source, item);
+      } else if ((ts.isIdentifier(base) && base.text === "exports") ||
+                 (ts.isPropertyAccessExpression(base) && ts.isIdentifier(base.expression) &&
+                  base.expression.text === "module" && base.name.text === "exports")) {
+        exports.set(left.name.text, value(right));
+      }
+    }
+    return modules.get(source);
+  }
+
+  function importedParameter(param) {
+    const handler = param.parent;
+    const call = handler.parent;
+    if (handler.parameters[0] !== param || !ts.isCallExpression(call) || call.arguments[0] !== handler ||
+        !ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "then") return;
+    const promise = unwrap(call.expression.expression);
+    if (ts.isCallExpression(promise) && promise.expression.kind === ts.SyntaxKind.ImportKeyword)
+      return value(promise);
+  }
+
   function binding(symbol) {
     // Follow one alias at a time so a re-export from node:module retains its
     // origin even without loading declarations for external packages.
@@ -122,8 +179,11 @@ function staticValues(program) {
       visited.add(symbol);
       const decl = symbol.declarations?.[0];
       if (!decl) return;
+      if (ts.isParameter(decl)) return importedParameter(decl);
       if (ts.isBindingElement(decl) && ts.isObjectBindingPattern(decl.parent)) {
         const variable = decl.parent.parent;
+        if (ts.isParameter(variable))
+          return member(importedParameter(variable), (decl.propertyName ?? decl.name).text);
         if (ts.isVariableDeclaration(variable) && (variable.parent.flags & ts.NodeFlags.Const))
           return member(value(variable.initializer), (decl.propertyName ?? decl.name).text);
       }
@@ -131,10 +191,11 @@ function staticValues(program) {
         return value(decl.initializer);
       if (!(symbol.flags & ts.SymbolFlags.Alias)) return;
       const clause = ts.findAncestor(decl, n => ts.isImportDeclaration(n) || ts.isExportDeclaration(n));
-      const mod = builtin(clause?.moduleSpecifier?.text);
-      if (mod) {
+      if (clause) {
+        const mod = loaderExports(clause.moduleSpecifier?.text, decl.getSourceFile().fileName, ts.ModuleKind.ESNext);
         const named = ts.isImportSpecifier(decl) || ts.isExportSpecifier(decl);
-        return member(mod, named ? (decl.propertyName ?? decl.name).text : "default");
+        const item = named ? member(mod, (decl.propertyName ?? decl.name).text) : mod;
+        if (item && (!(item instanceof Map) || item.size)) return item;
       }
       symbol = checker.getImmediateAliasedSymbol(symbol);
     }
@@ -147,8 +208,10 @@ function staticValues(program) {
     if (ts.isIdentifier(node)) {
       const symbol = checker.getSymbolAtLocation(node);
       const decl = symbol?.declarations?.[0];
-      if (!decl || decl.getSourceFile().isDeclarationFile ||
+      if (!decl || ts.isSourceFile(decl) || decl.getSourceFile().isDeclarationFile ||
           (ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Ambient)) {
+        if (node.text === "module") return new Map([["require", { from: source }]]);
+        if (node.text === "process") return nodeProcess;
         if (node.text === "require") return { from: source };
         if (node.text === "__filename") return runtime;
         if (node.text === "URL") return URL;
@@ -173,11 +236,13 @@ function staticValues(program) {
     if (ts.isAwaitExpression(node)) return value(node.expression);
     if (ts.isCallExpression(node)) {
       const callee = value(node.expression);
-      const arg = value(node.arguments[0]);
+      const arg = value(node.arguments[callee?.offset ?? 0]);
       if (callee === factory) return { from: origin(arg) ?? runtime };
       if (callee === pathToFileURL && typeof arg === "string") return pathToFileURL(arg);
       if (callee === fileURLToPath) return origin(arg);
-      if (callee?.from || node.expression.kind === ts.SyntaxKind.ImportKeyword) return builtin(arg);
+      if (callee === getBuiltin) return builtin(arg);
+      if (callee?.from) return loaderExports(arg, callee.from, ts.ModuleKind.CommonJS);
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) return loaderExports(arg, source, ts.ModuleKind.ESNext);
     }
   }
   return value;
@@ -223,29 +288,29 @@ for (const [root, config] of projects) {
   // TypeScript does not follow all loader calls. Feed reachable helpers back
   // to the compiler, including JS outside the tsconfig and Node test globs.
   const pending = new Set([...config.fileNames, ...tests]);
-  const seen = new Set();
-  while (pending.size) {
+  // A newly reached CommonJS helper can also supply the loader to its
+  // caller. Rebind the entry points until the reachable set stops growing.
+  let previous = 0;
+  while (pending.size > previous) {
+    previous = pending.size;
     const program = ts.createProgram([...pending], options, host);
-    pending.clear();
-    const value = staticValues(program);
+    const value = staticValues(program, resolve);
     function visit(node) {
       if (ts.isCallExpression(node) && node.arguments.length) {
         const dynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-        const from = dynamic ? node.getSourceFile().fileName : value(node.expression)?.from;
-        const name = from && value(node.arguments[0]);
+        const loader = dynamic ? { from: node.getSourceFile().fileName } : value(node.expression);
+        const from = loader?.from;
+        const name = from && value(node.arguments[loader.offset ?? 0]);
         if (typeof name === "string") {
           const mode = dynamic ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
           const resolved = resolve(name, from, mode).resolvedModule?.resolvedFileName;
-          if (resolved && owner(resolved) === root && ts.sys.fileExists(resolved) && !seen.has(resolved))
+          if (resolved && owner(resolved) === root && ts.sys.fileExists(resolved) && !program.getSourceFile(resolved))
             pending.add(resolved);
         }
       }
       ts.forEachChild(node, visit);
     }
     for (const source of program.getSourceFiles()) {
-      pending.delete(source.fileName);
-      if (seen.has(source.fileName)) continue;
-      seen.add(source.fileName);
       visit(source);
     }
   }

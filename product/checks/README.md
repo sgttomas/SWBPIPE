@@ -85,7 +85,10 @@ Cargo metadata includes build, test and feature dependencies. The window
 graph combines the projects and the TypeScript resolver's source edges.
 It includes test imports and statically resolvable relative and package
 imports, including immutable Node loader bindings and the helpers they
-reach. Its entry points are the project sources and Node test files.
+reach. This covers CommonJS and ES module re-exports of Node loaders,
+literal calls through `module.require` and `require.call`, and inline
+handlers of a literal dynamic import. Its entry points are the project
+sources and Node test files.
 Unreachable scripts, mutable aliases, runtime-computed names and custom
 loaders need separate examination.
 
@@ -104,6 +107,10 @@ joint unit and follows concrete generic instantiations in its consumers.
 It checks the source part a consumer actually calls in the joint unit,
 including functions taken as values. Library callbacks, implicit drops
 and trait implementations are attributed to the originating call site.
+The check examines conversions to function pointers and trait objects
+before they erase the concrete type. It conservatively checks the
+implementations exposed for dynamic dispatch, even if only one method
+will run. An inert function item without such a conversion adds no call.
 A local closure can dispatch a borrowed callback if all uses of the
 closure are direct calls with concrete targets. An erased public callback
 without that proof fails. A consumer-owned callback needs permission

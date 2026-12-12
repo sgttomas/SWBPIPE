@@ -293,8 +293,10 @@ fn invoke(f: impl FnOnce()){f()}
                            ("sample_units::cost", None)):
             self.kernel.write_text(body.replace("2, &mut charge", "2, &mut "+arg))
             self.check(error)
-        self.kernel.write_text(body.replace("2, &mut charge", "2, &mut record::cost")
-                               .replace("formation(2", "let invoke_again=formation; invoke_again(2"))
+        escaped = body.replace("formation(2", "let invoke_again=formation; invoke_again(2")
+        self.kernel.write_text(escaped.replace("2, &mut charge", "2, &mut record::cost"))
+        self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text(escaped)
         self.check("cannot resolve")
 
     def test_optional_callback_through_map(self):
@@ -332,6 +334,139 @@ pub fn replay<F:Fn(usize)->Option<u32>>(opt:Option<&F>){
         self.check("MOD-03 -> MOD-07")
         body.write_text("")
         self.check()
+
+    def test_product_hash_collections_and_derives(self):
+        # An unused derive calls the field's concrete Hash implementation
+        # with a generic hasher. Its receiver is still known.
+        for name in ("model", "units"):
+            with (self.root / name / "src/lib.rs").open("a") as file:
+                file.write("#[derive(Hash,Eq,PartialEq)] pub struct Key(pub usize);")
+        self.kernel.write_text("""
+use std::collections::{HashMap, HashSet};
+pub struct Local;
+#[derive(Hash)] pub struct Unused(pub usize);
+#[derive(Hash,Eq,PartialEq)] pub struct K(pub usize);
+pub fn reactions(x:&Local)->HashMap<&str,&Local>{
+    let mut m=HashMap::new(); m.insert("a",x); m
+}
+pub fn make()->HashMap<usize,Local>{HashMap::with_capacity(4)}
+pub fn run(){let mut s=HashSet::new(); s.insert(K(1));}
+""")
+        self.check()
+        for body in ("#[derive(Hash)] pub struct Derived(SUPPLIER::Key);",
+                     "pub fn use_key(x:SUPPLIER::Key){let mut s=std::collections::HashSet::new();s.insert(x);}"):
+            for supplier, error in (("record", "MOD-03 -> MOD-02"), ("sample_units", None)):
+                self.kernel.write_text(body.replace("SUPPLIER", supplier))
+                self.check(error)
+
+    def test_implicit_drop_in_uninstantiated_generic(self):
+        with (self.root / "model/src/lib.rs").open("a") as file:
+            file.write("pub struct Guard; impl Drop for Guard {fn drop(&mut self){}}")
+        body = "pub fn unused<T>(){let _g=record::Guard;}"
+        self.kernel.write_text(body)
+        self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text("")
+        self.loads.write_text("pub fn go(){}"+body)
+        self.check()
+
+    def test_erasure_by_supplier_and_standard_library(self):
+        for name in ("model", "units"):
+            with (self.root / name / "src/lib.rs").open("a") as file:
+                file.write("pub fn zero()->usize{apply(1)}")
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+pub fn call_erased<F:Fn(usize)->usize>(f:F)->usize{invoke_dyn(&f)}
+fn invoke_dyn(d:&dyn Fn(usize)->usize)->usize{d(1)}
+""")
+        for call in ("std::thread::spawn(SUPPLIER::zero)", "sample_units::call_erased(SUPPLIER::apply)"):
+            for supplier, error in (("record", "MOD-03 -> MOD-02"), ("sample_units", None)):
+                self.kernel.write_text("pub fn run(){let _="+call.replace("SUPPLIER", supplier)+";}")
+                self.check(error)
+        self.kernel.write_text("pub fn run(f:fn(usize)->usize){sample_units::call_erased(f);}")
+        self.check("cannot resolve")
+
+    def test_implicit_consumer_uses(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as file:
+            file.write('[dependencies]\njoint_alias={package="sample-joint", path="../joint"}\n'
+                       'sample-units={path="../units"}\n')
+        self.lock()
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("pub fn clone_it<T:Clone>(x:&T)->T{x.clone()}")
+        self.loads.write_text("""
+pub fn go(){}
+#[derive(Clone, Default)] pub struct Load;
+impl std::fmt::Display for Load {
+    fn fmt(&self, f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.write_str("load")}
+}
+""")
+        source = client / "src/lib.rs"
+        for expr in ("Option::<Load>::None.unwrap_or_default()", "v.clone()",
+                     'format!("{}", load)', "sample_units::clone_it(load)", "Load"):
+            # Add Drop last so its presence cannot mask another missing call.
+            if expr == "Load":
+                with self.loads.open("a") as file:
+                    file.write("impl Drop for Load {fn drop(&mut self){}}")
+            source.write_text("use joint_alias::loads::Load; pub fn run(load:&Load,v:&Vec<Load>){let _="
+                              + expr + ";}")
+            self.parts[client] = "MOD-04"
+            self.check("MOD-04 -> MOD-05")
+            self.parts[client] = "MOD-10"
+            self.check()
+
+    def test_pointer_and_trait_coercions(self):
+        for name in ("model", "units"):
+            with (self.root / name / "src/lib.rs").open("a") as stream:
+                if name == "units":
+                    stream.write("pub struct Item;")
+                stream.write("""
+pub fn work() {}
+pub fn make()->usize { apply(1) }
+impl std::fmt::Display for Item {
+    fn fmt(&self, f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.write_str("item")}
+}
+impl std::fmt::Debug for Item {
+    fn fmt(&self, f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.write_str("item")}
+}
+""")
+        with (self.root / "units/src/lib.rs").open("a") as stream:
+            stream.write("""
+pub fn relay_ptr(f:fn(usize)->usize)->usize { f(1) }
+pub fn relay_dyn(d:&dyn Fn(usize)->usize)->usize { d(1) }
+pub fn show(d:&dyn std::fmt::Display)->String { format!("{}",d) }
+pub fn relay_handoff<F:Fn(usize)->usize>(f:F)->usize { relay_dyn(&f) }
+""")
+        for call in (
+            "static O:std::sync::Once=std::sync::Once::new(); O.call_once(P::work);",
+            "let _=std::sync::OnceLock::new().get_or_init(P::make);",
+            "let x=std::sync::LazyLock::new(P::make);let _=*x;",
+            "sample_units::relay_ptr(P::apply);",
+            "let f:fn(usize)->usize=P::apply; sample_units::relay_ptr(f);",
+            "sample_units::relay_dyn(&P::apply);",
+            "let cb:&dyn Fn(usize)->usize=&P::apply; sample_units::relay_dyn(cb);",
+            "sample_units::relay_dyn(&P::apply as &dyn Fn(usize)->usize);",
+            "sample_units::show(&P::Item);",
+            "sample_units::relay_handoff(P::apply);",
+            '#[derive(Debug)] struct H(P::Item); let h=H(P::Item); let _=format!("{h:?}");',
+        ):
+            for provider, error in (("record", "MOD-03 -> MOD-02"), ("sample_units", None)):
+                with self.subTest(call=call, provider=provider):
+                    self.kernel.write_text("pub fn run(){"+call.replace("P::", provider+"::")+"}")
+                    self.check(error)
+
+        for body in ("pub fn run(f:fn(usize)->usize){sample_units::relay_ptr(f);}",
+                     "pub fn run(f:&dyn Fn(usize)->usize){sample_units::relay_dyn(f);}"):
+            self.kernel.write_text(body)
+            self.check("cannot resolve")
+        self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
+        for call in ("static O:std::sync::Once=std::sync::Once::new(); O.call_once(crate::loads::go);",
+                     "sample_units::relay_dyn(&crate::loads::answer);"):
+            body = "pub fn run(){"+call+"}"
+            self.kernel.write_text(body)
+            self.check()
+            self.other.write_text(body)
+            self.check("other.rs.*MOD-03 -> MOD-05")
+            self.other.write_text("")
 
     def test_unplaced_calls(self):
         for code in ("pub fn call(f:fn()){f()}",
