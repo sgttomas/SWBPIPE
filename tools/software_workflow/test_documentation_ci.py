@@ -266,7 +266,7 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     """Check actual job names independently of the implementation’s list of conditional jobs."""
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-                   "safety": {"result": expected}, "workspace": {"result": expected}, "readers": {"result": "success"}}
+                   "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"}}
         assert docs.require_results(results)
         for name in results:
             for state in ("success", "failure", "cancelled", "skipped", None):
@@ -285,7 +285,7 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 @pytest.mark.parametrize("mode, state", [("documentation", "skipped"), ("product", "success")])
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-               "safety": {"result": state}, "workspace": {"result": state}, "readers": {"result": "success"}}
+               "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"}}
     for extra in ("failure", "skipped", "cancelled", None, "success"):
         results["extra"] = {"result": extra}
         result = subprocess.run([sys.executable, docs.__file__, "aggregate"],
@@ -393,3 +393,42 @@ def test_the_real_guard_rejects_a_runnable_specification(tmp_path):
     git(tmp_path, "add", ".")
     with pytest.raises(subprocess.CalledProcessError):
         docs.boundary_check(tmp_path)
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group"])
+def test_document_input_runs_exactly_its_reader_and_holds_the_verdict(repo, event):
+    from product.checks import change, selection
+
+    root, _ = repo
+    product = root / "product"
+    reader = product / "reader.py"
+    reader.write_text(
+        'import json\nfrom pathlib import Path\n'
+        'status = Path("docs/note.md").read_text().strip()\n'
+        'if status != "absent": print(json.dumps({"passed": int(status == "ok"), '
+        '"failed": int(status == "failed"), "skipped": int(status == "skipped")}))\n'
+    )
+    declaration = {"checks": [
+        {"id": "read-note", "argv": [sys.executable, "product/reader.py"],
+         "inputs": ["product/reader.py", "docs/note.md"]},
+        {"id": "unrelated", "argv": ["absent-reader"], "inputs": ["docs/sub/deep.md"]},
+    ]}
+    (product / selection.DECLARATION).write_text(json.dumps(declaration))
+    base = commit(root)
+    for status in ("ok", "absent", "empty", "skipped", "failed"):
+        (root / "docs/note.md").write_text(status)
+        head = commit(root)
+        route = docs.plan(root, event, base, head)
+        assert route["mode"] == "documentation" and route["paths"] == ["docs/note.md"]
+        docs.verify(root, route)
+        fork, paths = selection.candidate(root, event, base, head)
+        checks, tracked = selection.inventory(root, fork, paths)
+        selected = selection.select({}, checks, tracked, paths, locations=set())
+        assert [c.id for c in selected.checks] == ["read-note"]
+        assert not selected.regressions and not selected.units
+        if status == "ok":
+            change.external(root, selected)
+        else:
+            reason = "expected terminal" if status == "absent" else "invalid or unsuccessful"
+            with pytest.raises(ValueError, match=reason):
+                change.external(root, selected)

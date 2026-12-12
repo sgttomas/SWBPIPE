@@ -1,15 +1,46 @@
 # Running checks on a change
 
-Use Python 3.13, Node 24 and Rust 1.97.1 from the repository root. On a
-committed branch the two commands used by the product and reader jobs are
+Use Python 3.13, Node 24 and Rust 1.97.1 from the repository root. Use
+a clean checkout, a local Python environment and complete Git history.
+Install the same check dependencies as the hosted jobs.
 
 ```sh
-python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
-python3 -m product.checks.change --external --event pull_request --base origin/main --head HEAD
+python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
+python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 ```
 
-Omit the event, base and head for the full run. The comparison uses the
-entire diff from the merge base. The workspace job builds everything and
+On a committed branch, run the following from the repository root on
+Apple silicon. The planner prints the selected route and changed paths.
+Use the same base and head for the plan and the checks. Local assurance
+includes mutation testing and takes the merge base explicitly.
+
+```sh
+(
+  set -eu
+  git fetch origin main
+  base=$(git merge-base origin/main HEAD)
+  plan=$(mktemp)
+  trap 'rm -f "$plan"' EXIT
+  python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base origin/main --head HEAD --output "$plan"
+  route=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["mode"])' < "$plan")
+  if [ "$route" = documentation ]; then
+    python3 tools/software_workflow/documentation_ci.py verify --plan "$plan"
+  fi
+  python3 -B -m product.checks.warrants
+  python3 -B -m product.checks.policy --event pull_request --base origin/main --head HEAD
+  python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
+  python3 tools/ci/repository_checks.py --route "$route" --event pull_request --base origin/main --head HEAD
+  python3 -B -m product.checks.assurance --event local --base "$base" --head HEAD
+  python3 -B -m product.checks.gate_trials --event pull_request --base origin/main --head HEAD
+  if [ "$route" = product ]; then
+    python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
+  fi
+  python3 -m product.checks.change --external --event pull_request --base origin/main --head HEAD
+)
+```
+
+Omit the event, base and head on the workspace and external reader
+commands to run their full suites. The workspace job builds everything and
 tests the affected units. A part's consumers include its indirect consumers.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
@@ -19,8 +50,79 @@ The reader job runs on both routes. It also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
 discovery and lock trials. A structure change or an unclassified location
-selects all suites. Scheduled runs
-and pushes to main always run all suites.
+selects all suites. Scheduled runs and pushes to main always run all suites.
+
+## Hosted checks and local drill
+
+The required `harness` checks the exact head. Both routes require the
+route decision, the safety job and the readers. Only the workspace job
+is skipped on the document route. A cancelled, failed or missing job
+cannot count as a pass. The safety job checks path ownership, reports
+each review trigger with its path and reason, checks step warrants and
+source hygiene, and runs the repository scans. Independent review
+remains mandatory even when the trigger list is empty.
+
+Safety and reader jobs fetch full history and file contents during
+checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
+so missing comparison inputs fail the check. For a local offline run,
+make the required Git objects available before starting analysis. The
+route classifier and isolated workspace keep their narrower checkouts.
+
+The changed-blob scan includes binary data and link targets. It rejects
+environment settings (`.env` and `.env.*` except the exact file
+`.env.example`), private key stores, escaping links and detected
+credential patterns regardless of extension. It also rejects executable
+or library signatures for ELF, Mach-O, PE and WebAssembly. Ordinary images
+and compressed data can pass. This scan checks raw bytes of changed
+candidate blobs. It does not expand archives or certify earlier commits.
+
+Give each workflow step, reusable job and composite action step a single
+line immediately above the dash or job-level `uses`, at the same indent.
+Cite the governing constraint, requirement, acceptance check, interface
+or fixed defect and describe what the command protects. For example,
+
+```yaml
+# Warrant: CON-04: Reject changed bindings that differ from generator output.
+- name: Compare generated files
+  run: python3 -m product.checks.change --external
+```
+
+The parser checks placement and form. Reviewers check the meaning against
+the command. A missing warrant fails the parser. A separate test removes
+each safety and reader step in turn and checks that its absence is caught.
+When adding a step, include an assertion for its required behavior in
+`require_protections` and run the removal test.
+
+```sh
+python3 -B -m pytest -q tools/software_workflow/test_hosted_ci_workflows.py::test_safety_and_assurance_environment
+```
+
+The change check uses the merge base for pull requests and
+merge groups. A push to main uses its complete before-to-after range.
+Dispatches and schedules compare to the first parent. Coverage includes
+changed lines and branches. Mutation runs locally before a pull request,
+on each push to main, on dispatch and on schedule. A failed run of main
+goes to the existing nightly reporter. The main-first check blocks other
+pull requests while its issue is open. Follow the standing disarm rule.
+
+Run the complete drill locally with
+
+```sh
+python3 -B -m product.checks.gate_trials
+```
+
+On a candidate, gate inputs include the checkers, workflow and tool
+configuration, the structure, the policy trial's scope and needs, and
+reader declarations. Full runs always exercise the drill. It compares
+passing and adverse changes through real checks, including each review
+trigger, a two-commit push and the loss of individual protections.
+Its separate fixture client enters a signed tip force, saves, reopens
+and reads the value back. The parent checks the exit, terminal result,
+the exact commit, a fresh invocation ID carried through the save and
+reopen, and the deterministic signed value. Replaying an observation
+from the same commit also fails. This tests the evidence
+contract only. Real window and solver behavior still require their own
+runners. Trial artifacts stay in disposable directories.
 
 ## External tests and generators
 

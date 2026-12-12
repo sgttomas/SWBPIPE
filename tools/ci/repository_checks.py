@@ -1,8 +1,8 @@
 """The safety scans of `harness`, and the repository regressions of the full suite, as lists that the hosted
 jobs and an agent's local run share (DEL-01-01).
 
-Safety scans. The `safety` job of `.github/workflows/governance-harness.yml` (the product route) and its
-`changes` job (the document route) call this script with the route, event, base and head they were given.
+The shared safety action calls this script on both routes and full runs. It also checks
+warrants, ownership, review triggers and source hygiene in separate steps.
 Before a push, from a clean checkout at the repository root:
 
     python3 tools/ci/repository_checks.py --route product --event pull_request --base origin/main --head HEAD
@@ -60,6 +60,7 @@ REGRESSION_TARGETS = (
     "tools/software_workflow/test_main_first.py",
     "tools/software_workflow/test_nightly_report.py",
     "tools/software_workflow/test_repository_checks.py",
+    "tools/software_workflow/test_run_record_leaks.py",
     "tools/software_workflow/test_software_workflow.py",
 )
 ROUTES = ("product", "documentation")

@@ -146,12 +146,12 @@ def document_checks(root: Path, paths: list[str], *, guard: bool) -> None:
 
 
 # Only these jobs are conditional. Every additional dependency must pass on both routes.
-PRODUCT_JOBS = ("safety", "workspace")
+PRODUCT_JOBS = ("workspace",)
 
 
 def require_results(results: dict) -> bool:
     """Require the route and every result in GitHub's complete needs object."""
-    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers")):
+    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers", "safety")):
         return False
     changes_job = results.get("changes")
     if not isinstance(changes_job, dict):

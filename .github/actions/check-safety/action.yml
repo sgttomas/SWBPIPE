@@ -1,0 +1,33 @@
+name: Check change safety
+description: Check ownership, review triggers, source hygiene and repository boundaries
+runs:
+  using: composite
+  steps:
+    # Warrant: CON-04: Use the Python version required by the check and reader APIs.
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    # Warrant: CON-04: Parse actual workflow and specification files with the pinned YAML and schema readers.
+    - name: Install specification parsers
+      shell: bash
+      run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+    # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
+    - name: Install source parsers
+      shell: bash
+      run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+    # Warrant: CON-04: Reject any hosted step without a specific reason for requiring it.
+    - name: Check step warrants
+      shell: bash
+      run: python3 -B -m product.checks.warrants
+    # Warrant: CON-04: Require one owner per tracked path and identify every applicable reason for review.
+    - name: Check ownership and report review triggers
+      shell: bash
+      run: python3 -B -m product.checks.policy --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-04: Reject unexplained suppressions, deferred work and invalid comments in changed source.
+    - name: Check changed source
+      shell: bash
+      run: python3 -B -m product.checks.hygiene --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-05: Reject drift of the accepted definition, invalid declarations, unsafe files and boundary violations.
+    - name: Safety scans
+      shell: bash
+      run: python3 tools/ci/repository_checks.py --route "$ROUTE" --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"

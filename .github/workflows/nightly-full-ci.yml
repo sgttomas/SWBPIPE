@@ -8,12 +8,33 @@ permissions:
   contents: read
 # No concurrency group: GitHub keeps one waiting run per group and cancels it when another arrives, which would lose
 # a verdict.
+env:
+  HEAD_SHA: ${{ github.sha }}
+  BASE_SHA: ''
 jobs:
+  safety:
+    name: Safety scans and Python syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      # Warrant: CON-04: Enforce ownership, hygiene, review reporting and safety on every change.
+      - uses: ./.github/actions/check-safety
+        env:
+          ROUTE: product
+          EVENT: ${{ github.event_name }}
+          GIT_NO_LAZY_FETCH: '1'
+
   workspace:
     name: Product workspace
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -27,6 +48,7 @@ jobs:
             !/*.md
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
+      # Warrant: CON-04: Apply the same locked workspace checks to all product builds.
       - uses: ./.github/actions/check-workspace
 
   repository-regressions:
@@ -35,46 +57,65 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          filter: blob:none
+      # Warrant: Defect: Reproduce the reference generators on their original Apple silicon platform.
       - name: Check reference generation platform
         shell: bash
         run: |
           echo "Runner $RUNNER_OS $RUNNER_ARCH"
           test "$RUNNER_OS" = macOS
           test "$RUNNER_ARCH" = ARM64
+      # Warrant: CON-04: Use the Python version required by the check and reader APIs.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
+      # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
       - uses: dtolnay/rust-toolchain@1.97.1
+      # Warrant: CON-04: Run regression and declaration checks with their required parsers.
       - name: Install check dependencies
         run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
       # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
       - name: Install source parsers
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+      # Warrant: CON-04: Require changed line and branch coverage and reject surviving mutations on full runs.
+      - name: Check changed code and tests
+        env:
+          EVENT: ${{ github.event_name }}
+          GIT_NO_LAZY_FETCH: '1'
+        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Expose a removed protection by comparing clean and adverse outcomes.
+      - name: Exercise the gate on controlled changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: python3 -B -m product.checks.gate_trials --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Run all repository tests and readers, including generator comparisons.
       - name: Repository regressions
         run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
 
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.
     name: Full run verdict
-    needs: [workspace, repository-regressions]
+    needs: [safety, workspace, repository-regressions]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Warrant: CON-04: Evaluate the full verdict with the aggregation code from this run.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
+      # Warrant: CON-04: Reject missing, cancelled or unsuccessful jobs in the full run.
       - name: Require every job of the full run to have passed
         env:
           RESULTS: ${{ toJSON(needs) }}

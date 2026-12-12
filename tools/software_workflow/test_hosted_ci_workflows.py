@@ -1,4 +1,5 @@
 """Hosted build, safety routes, job results and issue permissions (DEL-01-01)."""
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -17,9 +18,11 @@ HARNESS = "governance-harness"
 NIGHTLY = "nightly-full-ci"
 WATCH = "main-watch"
 WORKSPACE = "./.github/actions/check-workspace"
-PRODUCT_JOBS = {"safety", "workspace"}
+SAFETY = "./.github/actions/check-safety"
+PRODUCT_JOBS = {"workspace"}
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
+ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
 
 
 def load(path):
@@ -41,7 +44,7 @@ def test_only_the_live_workflows_and_action_remain():
     workflows = {path.name for path in (GITHUB / "workflows").glob("*.y*ml")}
     assert workflows == {f"{name}.yml" for name in (HARNESS, NIGHTLY, WATCH)}
     actions = {path for path in (GITHUB / "actions").rglob("action.y*ml")}
-    assert actions == {ROOT / WORKSPACE / "action.yml"}
+    assert actions == {ROOT / action / "action.yml" for action in (WORKSPACE, SAFETY)}
     for path in actions | {GITHUB / "workflows" / name for name in workflows}:
         contents = path.read_text()
         for retired in ("actions/cache", "restore-keys", "crate-check-v1-", "build_cache.py",
@@ -74,23 +77,54 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
                 assert "harness" not in job.get("name", name).lower()
 
 
-def test_permissions_leave_the_default_branch_watch_as_the_only_writer():
-    for name in (HARNESS, NIGHTLY, WATCH):
-        config = workflow(name)
-        assert config["name"] == name
-        assert config["permissions"] == {"contents": "read"}
-        for job_id, job in config["jobs"].items():
-            if (name, job_id) == (HARNESS, "changes"):
-                assert job["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "read"}
-            elif (name, job_id) == (WATCH, "reconcile"):
-                assert job["permissions"] == {"contents": "read", "actions": "read", "checks": "read",
+CHECK_NAMES = {
+    HARNESS: {
+        "changes": "Route and document checks",
+        "safety": "Safety scans and Python syntax",
+        "workspace": "Product workspace",
+        "readers": "External readers, generators and check regressions",
+        "harness": "harness",
+    },
+    NIGHTLY: {
+        "safety": "Safety scans and Python syntax",
+        "workspace": "Product workspace",
+        "repository-regressions": "Repository regressions",
+        "verdict": "Full run verdict",
+    },
+    WATCH: {"reconcile": "Report every run of main that did not pass"},
+}
+
+
+def require_authority(name, config):
+    assert config["name"] == name
+    assert config["permissions"] == {"contents": "read"}
+    assert {key: job["name"] for key, job in config["jobs"].items()} == CHECK_NAMES[name]
+    for job_id, job in config["jobs"].items():
+        if (name, job_id) == (HARNESS, "changes"):
+            assert job["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "read"}
+        elif (name, job_id) == (WATCH, "reconcile"):
+            assert job["permissions"] == {"contents": "read", "actions": "read", "checks": "read",
                                            "pull-requests": "read", "issues": "write"}
-            else:
-                assert "permissions" not in job
-            assert "continue-on-error" not in job
-            for step in job["steps"]:
-                assert "${{" not in step.get("run", "")
-                assert "continue-on-error" not in step
+        else:
+            assert "permissions" not in job
+        assert "continue-on-error" not in job
+        for step in job["steps"]:
+            assert "${{" not in step.get("run", "")
+            assert "continue-on-error" not in step
+
+
+@pytest.mark.parametrize("name", CHECK_NAMES)
+def test_permissions_leave_the_default_branch_watch_as_the_only_writer(name):
+    config = workflow(name)
+    require_authority(name, config)
+    for key, job in [(None, config), *config["jobs"].items()]:
+        for change in ({"name": job["name"] + " changed"},
+                       {"permissions": {**job.get("permissions", {}), "contents": "write"}}):
+            changed = deepcopy(config)
+            target = changed if key is None else changed["jobs"][key]
+            target.update(change)
+            with pytest.raises(AssertionError):
+                require_authority(name, changed)
 
 
 def test_main_watch_reconciles_only_from_the_default_branch_without_triggering_itself():
@@ -124,10 +158,7 @@ def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_reques
     [verify] = [step for step in changes["steps"] if "documentation_ci.py verify" in step.get("run", "")]
     assert verify["run"] == "python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json"
     assert verify["if"] == docs
-    for job, mode, condition in ((changes, "documentation", docs), (jobs["safety"], "product", None)):
-        [scan] = [step for step in job["steps"] if "repository_checks.py --route" in step.get("run", "")]
-        assert scan["run"] == f"python3 tools/ci/repository_checks.py --route {mode} {args}"
-        assert scan["env"] == EVENT and scan.get("if") == condition
+    assert jobs["safety"]["needs"] == "changes" and "if" not in jobs["safety"]
     assert changes["steps"][-1] == {
         "name": "A failing main comes first", "if": "github.event_name == 'pull_request'",
         "env": {"GH_TOKEN": "${{ github.token }}", "PULL_REQUEST": "${{ github.event.pull_request.number }}"},
@@ -202,7 +233,13 @@ def test_harness_requires_every_job_it_waits_on(mode):
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
     assert green(expected)
-    for name in ("changes", "readers", *PRODUCT_JOBS):
+    dropped = deepcopy(jobs)
+    dropped["harness"]["needs"].remove("safety")
+    with pytest.raises(AssertionError):
+        aggregate_command(dropped, "harness")
+    del dropped["safety"]
+    assert not green({key: value for key, value in expected.items() if key in dropped["harness"]["needs"]})
+    for name in ("changes", "readers", "safety", *PRODUCT_JOBS):
         assert not green({key: value for key, value in expected.items() if key != name})
         for result in ("failure", "cancelled", "skipped", "success"):
             if result != expected[name]["result"]:
@@ -214,10 +251,10 @@ def test_harness_requires_every_job_it_waits_on(mode):
     assert not green([]) and not green({})
 
 
-def test_nightly_runs_workspace_and_regressions_unconditionally_and_requires_both():
+def test_nightly_requires_all_jobs_unconditionally():
     jobs = workflow(NIGHTLY)["jobs"]
     assert set(jobs) - {"verdict"} == nightly_report.FULL_RUN_JOBS
-    for name in ("workspace", "repository-regressions"):
+    for name in ("safety", "workspace", "repository-regressions"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
@@ -239,3 +276,214 @@ def test_reference_generators_require_apple_silicon(workflow_name, job_name):
     job = workflow(workflow_name)["jobs"][job_name]
     assert job["runs-on"] == "macos-26"
     assert_apple_silicon(job["steps"][1])
+
+
+PARSERS = "python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt"
+CANDIDATE = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
+
+
+@pytest.mark.parametrize("name,reader,route", [
+    (HARNESS, "readers", "${{ needs.changes.outputs.mode }}"),
+    (NIGHTLY, "repository-regressions", "product"),
+])
+def test_safety_and_assurance_environment(name, reader, route):
+    config = workflow(name)
+    action = load(ROOT / SAFETY / "action.yml")["runs"]
+    require_protections(config, action, name, reader, route)
+    for job_name in ("safety", reader):
+        changed = deepcopy(config)
+        checkout(changed["jobs"][job_name])["filter"] = "blob:none"
+        with pytest.raises(AssertionError):
+            require_protections(changed, action, name, reader, route)
+    changed = deepcopy(config)
+    changed["jobs"]["safety"]["runs-on"] = "macos-26"
+    with pytest.raises(AssertionError):
+        require_protections(changed, action, name, reader, route)
+
+    def require_removal_detected(step, candidate, composite):
+        try:
+            require_protections(candidate, composite, name, reader, route)
+        except AssertionError:
+            return
+        label = step.get("name") or step.get("uses") or "unnamed run step"
+        pytest.fail(f"{name}: removing {label!r} passed. Check its required behavior in require_protections.")
+
+    for step in action["steps"]:
+        weakened = deepcopy(action)
+        weakened["steps"].remove(step)
+        require_removal_detected(step, config, weakened)
+    for job in ("safety", reader):
+        for step in config["jobs"][job]["steps"]:
+            weakened = deepcopy(config)
+            weakened["jobs"][job]["steps"].remove(step)
+            require_removal_detected(step, weakened, action)
+
+
+def require_protections(config, action, name, reader, route):
+    if name == NIGHTLY:
+        assert config["env"] == {"HEAD_SHA": "${{ github.sha }}", "BASE_SHA": ""}
+    jobs = config["jobs"]
+    safety = jobs["safety"]
+    assert safety["runs-on"] == "ubuntu-latest"
+    assert "if" not in safety
+    assert safety["steps"][1:] == [{"uses": SAFETY, "env": {**ANALYSIS, "ROUTE": route}}]
+    assert action["using"] == "composite" and action["steps"]
+    for job in (safety, jobs[reader]):
+        assert job["steps"][0].get("uses", "").startswith("actions/checkout@")
+        options = checkout(job)
+        assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
+        assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
+    setup, *commands = action["steps"]
+    assert setup == {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
+    assert all(step["shell"] == "bash" and set(step) == {"name", "shell", "run"} for step in commands)
+    assert [step["run"] for step in commands] == [
+        "python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0", PARSERS,
+        "python3 -B -m product.checks.warrants",
+        f"python3 -B -m product.checks.policy {CANDIDATE}",
+        f"python3 -B -m product.checks.hygiene {CANDIDATE}",
+        f'python3 tools/ci/repository_checks.py --route "$ROUTE" {CANDIDATE}',
+    ]
+    steps = jobs[reader]["steps"]
+    assert_toolchain(steps)
+    assert "Check reference generation platform" == steps[1].get("name")
+    assert steps[-5].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
+    assert steps[-4].get("run") == PARSERS
+    assert "product.checks.change --external" in steps[-1].get("run", "")
+    for step, command in zip(steps[-3:-1], ("assurance", "gate_trials"), strict=True):
+        expected_env = ANALYSIS if command == "assurance" else EVENT
+        assert step == {"name": step["name"], "env": expected_env, "run": f"python3 -B -m product.checks.{command} {CANDIDATE}"}
+
+
+@pytest.fixture(scope="module")
+def assurance_history(tmp_path_factory):
+    import shutil
+    from product.checks import test_assurance_trials as trial
+
+    root = tmp_path_factory.mktemp("assurance-events")
+    trial.seed(ROOT, root)
+    shutil.copytree(ROOT / "product/checks", root / "product/checks", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
+    base = trial.commit(root)
+    unit = root / "product/crates/units"
+    source = unit / "src/lib.rs"
+    source.write_text("pub fn charge(x: i32) -> i32 { x + 1 }\n")
+    tests = unit / "tests"
+    tests.mkdir(exist_ok=True)
+    (tests / "charge.rs").write_text("#[test] fn charge() { assert_eq!(swbpipe_units::charge(2), 3); }\n")
+    parent = trial.commit(root)
+    with source.open("a") as stream:
+        stream.write(trial.RUST)
+    (tests / "fee.rs").write_text("""
+#[test] fn fee() {
+    assert_eq!(swbpipe_units::fee(-1), 0);
+    assert_eq!(swbpipe_units::fee(0), 0);
+    assert_eq!(swbpipe_units::fee(1), 2);
+}
+""")
+    return root, base, parent, trial.commit(root)
+
+
+def test_assurance_history_carries_current_checks(assurance_history):
+    root, _, _, _ = assurance_history
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/checks"], cwd=ROOT)
+    for entry in tracked.split(b"\0")[:-1]:
+        path = os.fsdecode(entry)
+        assert (root / path).read_bytes() == (ROOT / path).read_bytes(), path
+
+
+def require_event_report(report, event, base, head, mode):
+    assert (report["event"], report["base"], report["head"]) == (event, base, head)
+    assert report.get("mode") == mode
+    assert report["files"] == 1 and report["branches"] == 2 and report["failures"] == 0
+    lines = report["coverage"]["product/crates/units/src/lib.rs"]["lines"]
+    assert (1 in lines) == (event not in {"schedule", "workflow_dispatch"})
+    if mode == "coverage":
+        assert report["mutants"] == report["killed"] == 0
+    else:
+        assert report["mutants"] == report["killed"] > 0
+
+
+@pytest.mark.parametrize("name,event,mode", [
+    (HARNESS, "pull_request", "coverage"),
+    (HARNESS, "merge_group", "coverage"),
+    (HARNESS, "push", "coverage+mutation"),
+    (HARNESS, "workflow_dispatch", "coverage+mutation"),
+    (NIGHTLY, "schedule", "coverage+mutation"),
+    (NIGHTLY, "workflow_dispatch", "coverage+mutation"),
+])
+def test_hosted_assurance_modes(assurance_history, name, event, mode):
+    root, base, parent, head = assurance_history
+    config = workflow(name)
+    assert event in config["on"]
+    reader = "readers" if name == HARNESS else "repository-regressions"
+    job = config["jobs"][reader]
+    assert "if" not in job and job.get("needs") == ("changes" if name == HARNESS else None)
+    [step] = [s for s in job["steps"] if "product.checks.assurance " in s.get("run", "")]
+    assert step == {"name": step["name"], "env": ANALYSIS, "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
+
+    fields = {"github.sha": head}
+    if event == "pull_request":
+        fields.update({"github.event.pull_request.head.sha": head, "github.event.pull_request.base.sha": base,
+                       "github.sha": parent})
+    elif event == "merge_group":
+        fields.update({"github.event.merge_group.head_sha": head, "github.event.merge_group.base_sha": base,
+                       "github.sha": parent})
+    elif event == "push":
+        assert config["on"][event] == {"branches": ["main"]}
+        fields["github.event.before"] = base
+
+    def resolve(expression):
+        choices = expression.removeprefix("${{ ").removesuffix(" }}").split(" || ")
+        return next((fields[key] for key in choices if fields.get(key)), "")
+
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME") if key in os.environ}
+    env.update(EVENT=event, GIT_NO_LAZY_FETCH=step["env"]["GIT_NO_LAZY_FETCH"],
+               HEAD_SHA=resolve(config["env"]["HEAD_SHA"]), BASE_SHA=resolve(config["env"]["BASE_SHA"]))
+    first_parent = event in {"schedule", "workflow_dispatch"}
+    assert env["HEAD_SHA"] == head and env["BASE_SHA"] == ("" if first_parent else base)
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    expected = (event, parent if first_parent else base, head, mode)
+    require_event_report(report, *expected)
+    for other in ("not-applicable", "coverage", "coverage+mutation"):
+        if other != mode:
+            with pytest.raises(AssertionError):
+                require_event_report({**report, "mode": other}, *expected)
+    del report["mode"]
+    with pytest.raises(AssertionError):
+        require_event_report(report, *expected)
+
+
+def test_analysis_needs_base_blobs_without_fetching(assurance_history, tmp_path):
+    origin, _, base, head = assurance_history
+    jobs = workflow(HARNESS)["jobs"]
+    safety = jobs["safety"]["steps"][-1]
+    action = load(ROOT / safety["uses"] / "action.yml")["runs"]["steps"]
+    commands = [step["run"] for step in action if "product.checks." in step.get("run", "")
+                and "--event" in step["run"]]
+    assert len(commands) == 2 and safety["env"]["GIT_NO_LAZY_FETCH"] == "1"
+    [assurance] = [step for step in jobs["readers"]["steps"] if "product.checks.assurance " in step.get("run", "")]
+    assert assurance["env"]["GIT_NO_LAZY_FETCH"] == "1"
+    commands.append(assurance["run"])
+    subprocess.run(["git", "config", "uploadpack.allowFilter", "true"], cwd=origin, check=True)
+    old = subprocess.check_output(["git", "rev-parse", f"{base}:product/crates/units/src/lib.rs"],
+                                  cwd=origin, text=True).strip()
+    for partial in (False, True):
+        repo = tmp_path / ("partial" if partial else "complete")
+        options = ["--filter=blob:none"] if partial else []
+        subprocess.run(["git", "clone", "-q", *options, origin.as_uri(), str(repo)], check=True)
+        missing = subprocess.check_output(["git", "rev-list", "--objects", "--missing=print", base],
+                                          cwd=repo, text=True).splitlines()
+        assert (f"?{old}" in missing) == partial
+        for command in commands:
+            env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", EVENT="pull_request",
+                       BASE_SHA=base, HEAD_SHA=head)
+            env.pop("PYTHONPATH", None)
+            result = subprocess.run(["bash", "-e", "-c", command], cwd=repo, env=env, text=True, capture_output=True)
+            if partial:
+                assert result.returncode != 0, command
+            else:
+                assert result.returncode == 0, result.stderr
+                report = json.loads(result.stdout)
+                assert (report["base"], report["head"]) == (base, head)

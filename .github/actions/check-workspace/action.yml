@@ -3,20 +3,25 @@ description: Build and test the product workspace on Apple silicon
 runs:
   using: composite
   steps:
+    # Warrant: CON-08: Hold the native workspace build and compiler probes to macOS on Apple silicon.
     - name: Check runner platform
       shell: bash
       run: |
         echo "Runner $RUNNER_OS $RUNNER_ARCH"
         test "$RUNNER_OS" = macOS
         test "$RUNNER_ARCH" = ARM64
+    # Warrant: CON-04: Use the Python version required by the check and reader APIs.
     - uses: actions/setup-python@v6
       with:
         python-version: '3.13'
+    # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
     - uses: actions/setup-node@v6
       with:
         node-version: '24'
         package-manager-cache: false
+    # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
     - uses: dtolnay/rust-toolchain@1.97.1
+    # Warrant: CON-04: Build every unit and enforce dependency order and selected test results.
     - name: Build and test workspace
       shell: bash
       env:
