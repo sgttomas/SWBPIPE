@@ -419,10 +419,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             && items.iter().all(|item| {
                 let from = types.expr_ty(item);
                 !from.has_non_region_param()
-                    && !from
-                        .walk()
-                        .filter_map(|a| a.as_type())
-                        .any(|t| t.is_trait() || t.is_fn_ptr())
+                    && !self.contains_erased_target(from)
                     && types
                         .expr_adjustments(item)
                         .iter()
@@ -430,13 +427,57 @@ impl<'tcx> Calls<'_, 'tcx> {
             })
     }
 
+    // A struct can hide a callback even without type arguments. Follow
+    // instantiated fields and stop at cycles. Expanding generic types
+    // that exceed the traversal bound cannot establish a concrete target.
+    fn contains_erased_target(&self, root: ty::Ty<'tcx>) -> bool {
+        let mut todo = vec![root];
+        let mut seen = HashSet::new();
+        while let Some(item) = todo.pop() {
+            if !seen.insert(item) {
+                continue;
+            }
+            if seen.len() > 1024 {
+                return true;
+            }
+            let mut walk = item.walk();
+            while let Some(arg) = walk.next() {
+                let Some(t) = arg.as_type() else { continue };
+                match *t.kind() {
+                    ty::FnPtr(..) | ty::Dynamic(..) => return true,
+                    ty::Closure(_, args) => {
+                        walk.skip_current_subtree();
+                        todo.push(args.as_closure().tupled_upvars_ty());
+                    }
+                    ty::Adt(def, args) if self.application(def.did()) => {
+                        for field in def.all_fields() {
+                            let Ok(field_ty) = self.tcx.try_normalize_erasing_regions(
+                                ty::TypingEnv::fully_monomorphized(),
+                                field.ty(self.tcx, args),
+                            ) else {
+                                return true;
+                            };
+                            todo.push(field_ty);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
     fn check_arguments(
         &mut self,
         def: DefId,
         args: ty::GenericArgsRef<'tcx>,
-        inputs: &'tcx [Expr<'tcx>],
+        inputs: impl Iterator<Item = &'tcx Expr<'tcx>>,
     ) {
-        if def.is_local() || args.types().next().is_some() || !self.enforced() {
+        if def.is_local() || !self.enforced() {
+            return;
+        }
+        let supplier = self.application(def);
+        if !supplier && args.types().next().is_some() {
             return;
         }
         let types = self.tcx.typeck(self.owner());
@@ -449,15 +490,23 @@ impl<'tcx> Calls<'_, 'tcx> {
                 {
                     self.unknown(input.span);
                 }
-            } else if self.application(def)
-                && !ty.peel_refs().is_trait()
-                && ty
-                    .walk()
-                    .filter_map(|a| a.as_type())
-                    .any(|t| t.is_trait() || t.is_fn_ptr())
-                && !self.concrete_array(input)
-            {
-                self.unknown(input.span);
+            } else if supplier && !self.concrete_array(input) {
+                let deref = types
+                    .expr_adjustments(input)
+                    .iter()
+                    .any(|a| matches!(a.kind, Adjust::Deref(DerefAdjustKind::Overloaded(_))));
+                // Why: A direct trait object can have an immutable initializer
+                // whose concrete conversion is also visited. A container or
+                // an overloaded dereference needs its own argument check.
+                let known = ty.peel_refs().is_trait()
+                    && self
+                        .before_coercion(input)
+                        .is_some_and(|t| !self.contains_erased_target(t));
+                if (deref && self.contains_erased_target(types.expr_ty_adjusted(input)))
+                    || (!known && self.contains_erased_target(ty))
+                {
+                    self.unknown(input.span);
+                }
             }
         }
     }
@@ -780,13 +829,17 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                         }
                     }
                 } else if let Some(def) = results.type_dependent_def_id(expr.hir_id) {
-                    if let ExprKind::MethodCall(_, _, inputs, _) = expr.kind {
-                        self.check_arguments(def, results.node_args(expr.hir_id), inputs);
+                    if let ExprKind::MethodCall(_, receiver, inputs, _) = expr.kind {
+                        self.check_arguments(
+                            def,
+                            results.node_args(expr.hir_id),
+                            std::iter::once(receiver).chain(inputs),
+                        );
                     }
                     self.call(expr.span, def, results.node_args(expr.hir_id));
                 } else if let ExprKind::Call(f, inputs) = expr.kind {
                     if let ty::FnDef(def, args) = *results.expr_ty_adjusted(f).kind() {
-                        self.check_arguments(def, args, inputs);
+                        self.check_arguments(def, args, inputs.iter());
                         self.call(expr.span, def, args)
                     } else {
                         self.unknown(expr.span)

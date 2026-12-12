@@ -331,6 +331,51 @@ impl Runner {pub fn run(&self,a:&[&F])->usize{slice(a)}}
                 self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={call};}}")
                 self.check("cannot resolve")
 
+    def test_forwarding_through_supplier_generic_and_receiver(self):
+        with (self.root / "units/src/lib.rs").open("a") as file:
+            file.write("""
+pub type F = dyn Fn(usize)->usize;
+pub fn slice(a:&[&F])->usize {a[0](1)}
+pub fn generic<T>(_:T, a:[&F;1])->usize {slice(&a)}
+pub fn relay<T>(_:T, a:&[&F])->usize {slice(a)}
+pub fn relay2(f:&&F)->usize {f(1)}
+pub trait Invoke { fn run(&self)->usize; }
+impl Invoke for [&F] { fn run(&self)->usize {slice(self)} }
+pub struct Wrap(pub Vec<&'static F>);
+impl std::ops::Deref for Wrap {
+    type Target=[&'static F];
+    fn deref(&self)->&Self::Target {&self.0}
+}
+pub struct G<'a>(pub &'a F);
+impl std::fmt::Debug for G<'_> {
+    fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {
+        write!(f,"{}", self.0(1))
+    }
+}
+pub fn show(x:&dyn std::fmt::Debug)->String { format!("{x:?}") }
+pub fn group(x:&[&dyn std::fmt::Debug])->String { show(x[0]) }
+#[derive(Debug)] pub struct Tree<T>(pub T,pub Vec<Tree<T>>);
+pub fn render<T:std::fmt::Debug>(v:&Tree<T>)->String { show(v) }
+""")
+        for arg, call in (
+            ("[&F;1]", "generic(1u8,f)"),
+            ("&[&F]", "relay(1u8,f)"),
+            ("&&F", "relay2(f)"),
+            ("&[&F]", "f.run()"),
+            ("Wrap", "slice(&f)"),
+            ("G<'_>", "show(&f)"),
+            ("G<'_>", "group(&[&f])"),
+            ("Tree<G<'_>>", "render(&f)"),
+        ):
+            with self.subTest(call=call):
+                self.kernel.write_text(f"use sample_units::*;pub fn run(f:{arg}){{let _={call};}}")
+                self.check("cannot resolve")
+        self.kernel.write_text("use sample_units::*;pub fn run(f:Tree<u32>){let _=render(&f);}")
+        self.check()
+        for provider, failure in (("sample_units", None), ("record", "MOD-03 -> MOD-02")):
+            self.kernel.write_text(f"pub fn run(){{sample_units::relay(1u8,&[&{provider}::apply]);}}")
+            self.check(failure)
+
     def test_indirect_call_origin(self):
         self.loads.write_text("pub fn go(){} pub fn answer(x:usize)->usize{x}")
         body = "pub fn run()->Option<usize>{Some(1usize).map(crate::loads::answer)}"
