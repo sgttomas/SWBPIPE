@@ -293,7 +293,6 @@ def test_merged_move_requires_a_proven_origin_on_every_parent(repo, monkeypatch,
         base = save(root)
     move(root)
     git(root, "add", "-A")
-    moved = node(root, other)
     if fork == "existing-destination":
         primary = node(root, base)
         write(root, NEW, b"different")
@@ -301,7 +300,7 @@ def test_merged_move_requires_a_proven_origin_on_every_parent(repo, monkeypatch,
         moved = node(root, other)
         head = node(root, moved, primary)
     else:
-        head = node(root, base, moved)
+        head = node(root, base, node(root, other))
     assert adjusted(root, base, head) == changeset.between(root, base, head)
 
 
@@ -327,3 +326,51 @@ def test_copy_then_delete_is_not_a_move(repo):
 
 def test_historical_reference():
     assert lineage.BASELINE == "a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1"
+
+
+def test_local_log_options_do_not_hide_merge_only_recreation(repo):
+    root, baseline = repo
+    git(root, "config", "log.diffMerges", "off")
+    left = node(root, baseline)
+    write(root, "side.txt", b"side")
+    git(root, "add", "-A")
+    right = node(root, baseline)
+    git(root, "rm", "-q", OLD)
+    removed = node(root, left, right)
+    write(root, OLD)
+    git(root, "add", "-A")
+    base = node(root, left, removed)
+    move(root)
+    git(root, "add", "-A")
+    head = node(root, base)
+    assert adjusted(root, base, head) == changeset.between(root, base, head)
+
+
+@pytest.mark.parametrize("setting,value", [("log.showRoot", "false"), ("log.diffMerges", "first-parent")])
+def test_root_and_boundary_parents_are_checked_despite_local_options(repo, setting, value):
+    root, first = repo
+    git(root, "config", setting, value)
+    orphan = node(root)
+    base = node(root, first, orphan)
+    move(root)
+    git(root, "add", "-A")
+    imported = node(root, orphan)
+    head = node(root, base, imported)
+    assert adjusted(root, base, head) == changeset.between(root, base, head)
+
+
+def test_disjoint_local_trees_keep_all_destination_lines(repo):
+    root, base = repo
+    move(root)
+    git(root, "add", "-A")
+    head = node(root)
+    raw = changeset.between(root, base, head)
+    assert raw[1].added == {1, 2, 3, 4}
+    assert adjusted(root, base, head) == raw
+
+
+def test_missing_parent_is_not_a_negative_ancestry_result(repo):
+    root, base = repo
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        lineage._ancestor(root, base, "1" * len(base))
+    assert failure.value.returncode != 1

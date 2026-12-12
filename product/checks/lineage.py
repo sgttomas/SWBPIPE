@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
+import subprocess
 
 from . import changeset
 from .changeset import Change
@@ -23,16 +24,27 @@ def _tree(root: Path, revision: str) -> dict[str, tuple[str, str]]:
     return files
 
 
+def _ancestor(root: Path, earlier: str, later: str) -> bool:
+    try:
+        changeset.git(root, "merge-base", "--is-ancestor", earlier, later)
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise
+        return False
+    return True
+
+
 def _history(root, base, head, sources, destinations):
     changeset.git(root, "merge-base", "--is-ancestor", BASELINE, base)
-    if changeset.git(root, "merge-base", "--all", base, head).decode().splitlines() != [base]:
+    if not _ancestor(root, base, head):
         return {}, {}
     frozen = _tree(root, BASELINE)
     before = _tree(root, base)
     eligible = {path: before[path] for path in sources if before[path] == frozen.get(path)}
     if not eligible:
         return {}, {}
-    changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "-m", "--no-renames",
+    changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "--root",
+                            "--diff-merges=separate", "--no-renames",
                             "--format=", "--name-only", "-z", f"{BASELINE}..{base}", "--", *sorted(eligible))
     for path in changed.decode().split("\0"):
         eligible.pop(path, None)
@@ -46,7 +58,7 @@ def _history(root, base, head, sources, destinations):
     if any(not prior for prior in parents.values()):
         return {}, {}
     for parent in boundary:
-        if changeset.git(root, "merge-base", "--all", BASELINE, parent).decode().splitlines() != [BASELINE]:
+        if not _ancestor(root, BASELINE, parent):
             return {}, {}
     snapshots = {}
     for rev in parents.keys() | boundary | {base}:
