@@ -369,3 +369,18 @@ def test_break_is_not_exhaustion(tmp_path, path, code):
     issues = check.coverage(sample)
     assert any(issue.site.endswith("iterator exhausted") for issue in issues)
     assert not any(issue.site.endswith("loop body") for issue in issues)
+
+
+@pytest.mark.parametrize("body, verdict", [
+    ("process.exit(1);", None),
+    ("import { test } from 'node:test'; test('example', () => { throw Error(); });", True),
+    ("import { test } from 'node:test'; test('example', () => {});", False),
+])
+def test_node_process_failure_is_not_a_detected_mutation(tmp_path, body, verdict):
+    (tmp_path / "example.test.mjs").write_text(body)
+    result = Commands().run(tmp_path, ["node", "--test", "--test-reporter=tap"])
+    if verdict is None:
+        with pytest.raises(ValueError, match="no valid test outcome"):
+            killed(result, "node")
+    else:
+        assert killed(result, "node") is verdict

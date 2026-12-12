@@ -393,6 +393,9 @@ class Source:
             decl = field("declaration")
             if (decl and decl.type in STATIC) or node.text.strip() in {b"export {};", b"export {}"}:
                 return
+            if decl and decl.type in FUNCTIONS:
+                self.visit(decl, site)
+                return
         if kind == "macro_definition" or (kind == "macro_invocation" and site is None and node.parent.type != "block"):
             raise ValueError(f"{self.path}:{line(node)}: unsupported unexpanded macro")
         if kind in {"decorator", "with_statement", "internal_module", "enum_declaration"}:

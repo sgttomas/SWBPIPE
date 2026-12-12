@@ -70,9 +70,12 @@ def count(result, kind):
 
 def killed(result, kind):
     if kind == "cargo":
-        if result.returncode == 101 and re.search(rb"(?m)^test result: FAILED\. \d+ passed; [1-9]\d* failed;",
-                                                  result.stdout):
-            return True
+        failure = re.search(rb"(?m)^test result: FAILED\. \d+ passed; ([1-9]\d*) failed; 0 ignored; "
+                            rb"0 measured; 0 filtered out;", result.stdout)
+        if result.returncode == 101 and failure:
+            failed = re.findall(rb"(?m)^test .+ \.\.\. FAILED$", result.stdout)
+            if len(failed) == int(failure[1]) and b"could not compile" not in result.stderr:
+                return True
         if not result.returncode and count(result, kind):
             return False
     else:
@@ -84,7 +87,9 @@ def killed(result, kind):
             if tests > 0 and tests == passed + failed:
                 if result.returncode == 0 and not failed:
                     return False
-                if result.returncode == 1 and failed and b"failureType: 'testCodeFailure'" in tap:
+                failures = re.findall(rb"(?m)^ +failureType: '([^']+)'", tap)
+                if (result.returncode == 1 and failed and failures.count(b"testCodeFailure") == failed
+                        and not re.search(rb"(?m)^ +(exitCode|signal):", tap)):
                     return True
     raise ValueError(f"{kind} mutation produced no valid test outcome (exit {result.returncode})")
 
