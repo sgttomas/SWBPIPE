@@ -3,6 +3,8 @@ name: The conversation panel
 code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-11-04/**
+  - product/crates/assistant-tools/**
+  - product/app/**
 needs:
   - from: DEL-10-06
     condition: >-
@@ -80,9 +82,8 @@ needs:
       harness and no provider: a change made through it is in the model as
       soon as its call returns, with no act of the person, recorded as the
       assistant's for the request it was made in (DEL-11-01: AC-003, AC-004,
-      AC-009). Every real-window step of this piece but VER-001 and VER-011
-      makes the assistant's changes through it (this piece's AC-002 to
-      AC-008, VER-002 to VER-008).
+      AC-009). Use the compiled shared startup (DEL-11-01 AC-015)
+      and real tool dispatch for AC-002 to AC-008 and AC-012 to AC-014.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real
@@ -93,12 +94,12 @@ needs:
       window through the hook the native side carries (DEL-10-01), and,
       through its one scripted client, the assistant's tool path (DEL-01-04:
       REQ-001, AC-001, REQ-002, AC-002, REQ-003, AC-003); its report takes a
-      requirement off only by a step that exercises it, observes its outcome,
-      has run and passed and is shown to fail when that outcome is made false
+      requirement off only when passing steps exercise all its IN items,
+      observe their outcomes and fail when those outcomes are falsified
       (REQ-006, AC-007). This piece's real-window steps, in its own folder
       `product/checks/real-window/steps/DEL-11-04/`, run through it, the
       assistant's changes made through the scripted client (this piece's
-      OUT-001; VER-001 to VER-005, VER-007, VER-008, VER-011).
+      OUT-001; VER-001 to VER-005, VER-007, VER-008 and VER-011 to VER-014).
   - from: DEL-10-01
     condition: >-
       The real-window runner's hook carried into the product: a file in
@@ -107,11 +108,12 @@ needs:
       hook's commands registered in a build with the test-only feature
       (DEL-10-01: REQ-017, AC-021). This piece's real-window steps run on the
       product's window through it (this piece's OUT-001; VER-001 to VER-005,
-      VER-007, VER-008, VER-011); DEL-10-06's check is the first real-window
+      VER-007, VER-008 and VER-011 to VER-014); DEL-10-06's check is the first real-window
       step run on the product's window (section 16; `Deliverables.csv`,
       DEL-01-04).
   - from: DEL-11-03
     gating: false
+    when: Repeating through actual harnesses after the scripted panel lands
     condition: >-
       A harness running in SWBPIPE: a request to the assistant on each of the
       three harnesses completing with a tool call through the Engine's tool
@@ -122,6 +124,7 @@ needs:
       is itself held by the external hold on the Chirality Engine (OI-07).
   - from: DEL-11-02
     gating: false
+    when: Exercising AC-011 with live harnesses
     condition: >-
       The connection to the provider (IF-26) and the offer check for each
       harness: a request refused by the offer check stops the session with
@@ -131,50 +134,6 @@ needs:
       starting; it stops AC-011, whose sessions end because the provider
       refuses the key, cannot be reached, or the offer check refuses a
       request (this piece's AC-011, VER-011).
-  - from: unknown
-    gating: false
-    condition: >-
-      The native side of Stop and of a session's ending when the session is
-      the scripted client's: refusing the assistant's calls after Stop,
-      dealing with a call in progress when Stop comes, and ending a session
-      with its reason when the scripted client ends it or its connection is
-      lost. Account row P-61 moves stop handling to the tools and names
-      DEL-11-03, which section 15 does not land in the tools; the accepted
-      decomposition gives these acts to no piece of work (this scope's
-      TBD-002; DEL-11-01's TBD-002 and DEL-11-03's TBD-001 state the same). It
-      does not stop this piece starting. It stops AC-005 and VER-005, and
-      AC-007 and VER-007, which are not examined or passed until it is
-      settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      Dividing the rest of account row P-62 between this piece and
-      DEL-11-03: which of the two carries the starting of a session in
-      `EmbeddedAgentPanel.tsx` (`start`, its start button and the
-      installation shown) and `CodexInstallation.tsx`, which serves the
-      installation of a harness; the row names both pieces and divides
-      nothing, and the accepted decomposition says neither (this scope's
-      TBD-003). The provider settings, with their key field, are not part of
-      it: Agent 0 settled that they are carried in this piece's move (this
-      scope's CLM-001; DEL-11-02's CLM-008). It does not stop this piece
-      starting, and the move of `EmbeddedAgentPanel.tsx` does not wait on
-      it; meanwhile the starting of a session moves with that file and is
-      not otherwise changed. It stops AC-010's part on the starting of a
-      session and `CodexInstallation.tsx`, which is not examined or passed
-      until it is settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      Putting on the one capability list (IF-29), or otherwise carrying from
-      the window to the native side, the person's two acts in the panel:
-      sending a request to the assistant, and Stop as the person's command.
-      Section 15 gives this piece only an addition to the window shell
-      through IF-28 and gives no piece these two (this scope's TBD-005;
-      DEL-11-03's TBD-003 states the same kind of act for choosing a
-      harness). It does not stop this piece starting. It stops AC-001 and
-      VER-001 (sending a request), AC-005 and VER-005 (Stop, which also waits
-      on TBD-002) and the Stop run of AC-007 and VER-007, which cannot be
-      examined and are not passed until it is settled.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: every record of every kind with an
@@ -205,8 +164,7 @@ needs:
     condition: >-
       The model entry forms of account row P-54 for units, `project-units/`
       and `display-units/` at `a47e75ffc9`, carried into the window by
-      DEL-10-08 (its TBD-003 names them among the seven folders that are its
-      own, and its AC-010 requires their files carried with their history),
+      DEL-10-08 (its AC-010 requires their files carried with their history),
       each change made through a surface it carries applied when the person
       commits it, and each surface showing values with their units
       (DEL-10-08: AC-001, AC-004, AC-010). AC-002 and VER-002 run on a model
@@ -226,3 +184,70 @@ needs:
       expected (this piece's REQ-002, AC-002, VER-002); the need above on
       DEL-05-01 covers labels and identities, and the one on DEL-03-01 the
       conversion.
+  - from: DEL-10-01
+    condition: >-
+      IF-29 host binding through MOD-21 and IF-22 authority over the native
+      session and request despite stale revisions (DEL-10-01 AC-022), with independent
+      open document revisions. Add window-only Send and Stop. Observe delayed
+      refusals through IF-22 for AC-005 and AC-013.
+  - from: DEL-11-02
+    gating: false
+    when: Checking first-run configuration as soon as the host commands land
+    condition: >-
+      Person-only IF-29 configuration and controlled relay through the compiled
+      host (DEL-11-02 AC-016) for AC-012 and AC-013, with real system keychain proof
+      separately at DEL-11-02 AC-001. The panel supplies the form. Neither the
+      panel trial nor the held per-harness limits gate provision of the
+      commands.
+  - from: DEL-10-08
+    condition: >-
+      Pending assistant status in editable tables, forms, inspector and
+      selection details for comparison with the panel in AC-003.
+  - from: DEL-05-03
+    condition: >-
+      IF-09 groups changes across documents by request, preserving unrelated
+      intervening work. DEL-05-03 AC-009 uses a stand-in. AC-014 here repeats with an
+      actual open pack.
+  - from: DEL-08-01
+    gating: false
+    when: As soon as open pack editing lands
+    condition: >-
+      IF-08 and IF-29 pack edits, confirmation, IF-09 change grouping,
+      evaluation and origin in an open draft for VER-003 and VER-014.
+  - from: DEL-06-02
+    gating: false
+    when: With recovery and the real pack, repeating for each later writer
+    condition: >-
+      All acknowledged unsaved work, including pack drafts, imports, exports,
+      recorded solves and request history recovered after a crash, even with a
+      clean model. Test mixed undo in AC-014.
+  - from: DEL-01-04
+    gating: false
+    when: With recovery
+    condition: >-
+      Kill and restart the product in a fresh process while continuing a window
+      step (AC-001), for VER-014.
+  - from: DEL-06-03
+    gating: false
+    when: When library application lands
+    condition: >-
+      Library application attributes the supplying file and version for
+      VER-003.
+  - from: DEL-04-03
+    gating: false
+    when: When proposals land
+    condition: >-
+      Applied proposals retain their origin for VER-003.
+  - from: DEL-09-04
+    gating: false
+    when: When import lands
+    condition: >-
+      Values from an invented personal PCF import retain their source for
+      VER-003.
+  - from: DEL-06-01
+    gating: false
+    when: With project recording and recovery, repeating as each writer lands
+    condition: >-
+      Recorded solve and export identities, imported results and exact draft or
+      saved rule sources retained on project reopening for the offline
+      comparison in VER-014.

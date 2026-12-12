@@ -124,11 +124,7 @@ needs:
       each carried value went (AC-010); VER-011 saves a typed model, starts
       the application afresh, opens a second model file and then the first,
       and reads the rows (AC-013). Those parts run once DEL-06-04's opening
-      and saving have landed. DEL-06-04 rests on this piece for the layout
-      table its AC-003 reads after reopening, and this piece rests on
-      DEL-06-04 for saving and opening, so the query reports the two as a
-      cycle; this piece is the one needed to start, and DEL-06-04 is needed
-      only for those parts.
+      and saving have landed. Neither check gates implementation.
   - from: DEL-03-01
     condition: >-
       IF-01, quantities with units and conversions, in the units part
@@ -141,17 +137,29 @@ needs:
       conversion and compared exactly with the length typed, rows typed in US
       customary and SI units being mixed in one model (this piece's REQ-001,
       AC-002, VER-001).
-  - from: unknown
-    gating: false
+  - from: DEL-05-03
+    when: Checking each caller at its move
     condition: >-
-      Multi-piece partial-clause aggregation of shared PRD requirements on
-      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
-      other requirement of `docs/PRD.md` §4 split across multiple UI
-      deliverables), so that one piece's steps alone cannot prematurely clear
-      a shared PRD requirement before complementary pieces' steps also pass
-      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-03/TBD-003,
-      DEL-10-04/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
-      The accepted decomposition assigns this extension to no piece of work.
-      It does not stop this piece starting, and none of AC-001 to AC-017
-      waits on it: AC-017 and VER-015 examine this piece's own step files
-      within what DEL-01-04/REQ-006 and AC-007 promise today.
+      IF-09 through IF-22 gives one native history change per committed edit
+      and undo and redo with identities, origin and assistant marks restored.
+      Exercise it in the real window alongside IF-08 direct application.
+  - from: DEL-06-04
+    gating: false
+    when: Checking the entered cantilever with PKG-10 in phase 2
+    condition: >-
+      Open the invented properties-only fixture in the real window.
+      Show material, section, corrosion allowance, pressure treatment and
+      signed up axis. No geometry, restraint, case or load is supplied.
+      None of these properties defaults into a new model (section 16).
+  - from: DEL-01-04
+    gating: false
+    when: Running the real-window steps
+    condition: >-
+      The runner combines demonstrated IN items across passing steps for
+      each PRD requirement. A step names its items, exercises the product
+      and observes their outcomes. Each step fails on a falsified outcome.
+      Other pieces' uncovered items remain visible (section 15).
+  - from: DEL-10-01
+    condition: >-
+      IF-22 selection keys pass both ways between the layout table
+      and its host, tested with a stand-in until DEL-10-04 (AC-012).

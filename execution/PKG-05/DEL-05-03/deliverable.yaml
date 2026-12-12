@@ -15,7 +15,8 @@ needs:
     condition: >-
       IF-08, the one list of operations, with each operation declared once on
       it and served from that declaration, and an operation added later
-      through it in files of its own (DEL-05-02: AC-001, AC-003). The history
+      through it in files of its own with a discoverable example
+      (DEL-05-02: AC-001, AC-003). The history
       tests take the operation kinds from the list itself, so that every kind
       on it, including kinds added later, is undone and redone (REQ-001,
       AC-001, VER-001).
@@ -42,7 +43,7 @@ needs:
       changes or confirms it, held with the value in the records (DEL-05-01:
       REQ-015, AC-019). The history tests compare the records after an undo
       with those before the change, and after a redo with those after it, in
-      full, origins and marks included, on a model whose records carry a
+      full, origin, authorship, confirmation and pending marks included, on a model whose records carry a
       kept attribute (REQ-002, AC-002, VER-001, VER-005).
   - from: DEL-10-01
     condition: >-
@@ -54,9 +55,17 @@ needs:
       and the undo of one request's changes together to it, for the window
       and for the assistant (OUT-003, REQ-008, AC-008, VER-008). DEL-10-01
       lands before this piece (CLM-001: phase 2's longest sequence, DL-49
-      (C)); DEL-10-01's two needs on this piece, for the change history and
-      for undo and redo on the list, do not stop it starting, so the query
-      reports a cycle between the two pieces.
+      (C)). Exercise dispatch through both layers at landing.
+  - from: DEL-10-01
+    condition: >-
+      IF-22 holds separate model and open pack revisions and validates
+      expected revisions, used for interleaved request undo (AC-009).
+  - from: DEL-05-02
+    condition: >-
+      Document-specific checks and atomic edits through IF-08, including
+      the stand-in document, deletion with kept attributes and per-value
+      edits and confirmations (AC-006, AC-013, AC-014, AC-017). Exercise
+      their restoration through IF-09 (AC-002, AC-009).
   - from: DEL-01-04
     condition: >-
       The scripted client of the real-window test runner, which, with no
@@ -75,10 +84,25 @@ needs:
       tool path, or the tool endpoint directly (DEL-11-01: AC-001, AC-003,
       AC-009). VER-008's scripted client reaches undo and redo on the list
       as the assistant by that path (AC-008; the matrix gives the route to
-      the client and the tool path). Decomposition section 19 places the
-      assistant's tools after this piece in phase 2's longest sequence ("undo
-      and redo (DEL-05-03); and … the assistant's tools (DEL-11-01), whose
-      check undoes a change"), and DEL-11-01 needs this piece, so the query
-      reports a cycle; the sources do not say how the scripted client
-      reaches the list when this piece lands. It does not stop this piece starting; it
-      stops VER-008 through the tool path until DEL-11-01 has landed.
+      the client and the tool path). Use direct calls to the tool endpoint only
+      under UB-03. Keep the Engine hold. Run this part when DEL-11-01 first
+      supplies the path, without delaying native history implementation.
+  - from: DEL-08-01
+    gating: false
+    when: Repeating VER-009 once actual open pack operations land.
+    condition: >-
+      IF-08 pack edits in IF-09 with separate revision, author, request,
+      origin, mark and confirmation for the mixed request.
+  - from: DEL-06-02
+    gating: false
+    when: Repeating VER-009 with recovery and actual pack edits available.
+    condition: >-
+      Recover both acknowledged documents, revisions and undo history
+      after process loss, including when only the draft is unsaved.
+  - from: DEL-11-04
+    gating: false
+    when: Stop, recovery and the real pack are available together.
+    condition: >-
+      Stop the mixed request by session and request identity. Observe
+      completed changes, recover after process loss and undo the whole
+      request through the conversation panel (VER-009).

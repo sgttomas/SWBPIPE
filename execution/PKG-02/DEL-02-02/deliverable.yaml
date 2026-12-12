@@ -10,12 +10,13 @@ needs:
       shared helper `tools/validation/pressure_elongation.py` and the 34
       model documents `annular_bend_elasticity` reads, as they are in this
       repository at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`
-      (`a47e75ffc9`), unchanged on `main` since. Every file of the carried
+      (`a47e75ffc9`), the baseline for byte and history checks. Every file of the carried
       set is moved from there with its history (this scope's REQ-001,
       AC-001, VER-001), every moved file is compared with its blob there
-      (AC-003, VER-002), every checksum file is read from that tree (AC-011,
-      VER-011), and the 34 documents are byte for byte as there (REQ-008,
-      AC-008).
+      (AC-003, VER-002), active and historical manifests are identified
+      from that tree (AC-011, VER-011), and frozen inputs, archived
+      manifests and the 34 documents match their source bytes (AC-008,
+      AC-011, AC-014).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       CON-02's classification, accepted with the decomposition (section 19,
@@ -29,7 +30,10 @@ needs:
       `w16_nonlinear_motion_preload`, `t4_u4a`, `w16_timoshenko_partial_wind`,
       `skew_restraints`, `friction_one_way_normal` and `rt_a3_nonlinear`, are
       what the named sets confirm or state a difference from (REQ-012,
-      AC-012, VER-012).
+      AC-012, VER-012). The four rows for t3_r1, rt_a3_constant_effort,
+      snubber_static and numerical_robustness distinguish frozen data,
+      unmarked snubbers, retired expectations and actual direct inputs
+      (AC-011, AC-014, AC-015).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The account's rows P-14b (the user-loads crate, moved unchanged as the
@@ -38,7 +42,7 @@ needs:
       moves first, and the shared helper
       `tools/validation/pressure_elongation.py`, which six generators import
       and which moves with them), P-65 (the benchmark crates, hand
-      calculations and calculation witness), P-66 (the 27-node reference
+      calculations and calculation witness, with DEL-03-01 binding and running the benchmarks), P-66 (the 27-node reference
       system, translated) and P-43c (the folders under `validation/caepipe_*`,
       removed by DEL-01-06 in phase 5, from which the 34 documents are the
       one carried input; the files under `validation/caepipe_correlation/authored/`
@@ -89,6 +93,7 @@ needs:
       a never-solved one (ontology). It does not stop this piece starting;
       it stops OUT-002 and AC-005 until the captured requests exist
       (CLM-003).
+    when: Generating the translated models for AC-005.
     gating: false
   - from: DEL-02-01
     condition: >-
@@ -99,4 +104,12 @@ needs:
       a model that differs (this scope's REQ-005, AC-005). It does not stop
       this piece starting; it stops OUT-002 and AC-005 until the translator
       exists (CLM-003).
+    when: Reproducing the models for AC-005.
+    gating: false
+  - from: DEL-02-01
+    condition: >-
+      The raw J7 inventory with refusals preserved before typed capture
+      (DEL-02-01 AC-019) identifies the 29 inputs to match to independent
+      expectations in the preserved t3_r1 source (AC-014).
+    when: Reconciling the frozen J7 population, before claiming AC-014.
     gating: false

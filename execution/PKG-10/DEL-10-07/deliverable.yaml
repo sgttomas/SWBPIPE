@@ -1,14 +1,15 @@
 id: DEL-10-07
 name: 'Speed and memory: early probe and regression'
-code_paths: []
+code_paths:
+  - product/checks/performance/**
 needs:
   - from: DEL-02-05
     condition: >-
       The committed 1,000-node rack in the rebuilt model format, with at
       least one bend, gap, friction support and rest that lifts off, one
       sustained and two operating cases and the three differences between
-      them, each case solved by case solving with gaps closing, rests lifting
-      off and friction supports sliding, each of its three cases solving
+      them, with at least one gap closing, one rest lifting off and one support
+      sliding across the three solved cases, each of its three cases solving
       through case solving at DEL-02-05's head, before DEL-03-03 lands, with
       no case carrying an operating condition in a use other than those
       DEL-03-13 restores, and the committed file byte for byte what its
@@ -22,14 +23,14 @@ needs:
     condition: >-
       Opening a model file in the rebuilt format in the real window, as a
       capability for the person, the opened file becoming the open model
-      (DEL-06-04: AC-001, AC-003, AC-008). The probe opens the committed rack
-      from its file in the real application window (this piece's REQ-001,
-      AC-001).
+      (DEL-06-04 AC-001, AC-003, AC-008, AC-011). The probe opens the rack
+      with unchanged inputs and no cached results in the real application
+      window (REQ-001 and AC-001).
   - from: DEL-10-01
     condition: >-
       IF-23, the solve process: started by the application, bound to one
-      revision, within a memory grant from the application's memory pool,
-      its memory counted toward PRD/REQ-033's memory limit, with the
+      revision, within a grant against host resources,
+      its memory included in the NI-08 workload, with the
       measurement of its physical footprint carried in MOD-18 (section 14;
       section 17; DEL-10-01: AC-007, AC-011). The probe counts the solve
       process among the processes SWBPIPE starts; the regression solves the
@@ -55,11 +56,11 @@ needs:
       the 3D view, each naming its solve and model state, the carried results
       table in the real window, and each kind of result declared once through
       IF-05, every number the reader serves belonging to a declared kind
-      (DEL-07-01: AC-005, AC-006, AC-007, AC-009, AC-013). The results the
-      probe asks for are every result the build gives for each of the three
-      cases, of every kind it declares, and its time runs until each can be
-      read in the tables and seen on the 3D model (this piece's REQ-001,
-      AC-002).
+      (DEL-07-01: AC-001, AC-005, AC-006, AC-007, AC-013). The results the
+      probe asks for include every applicable kind for each of the three
+      cases, checked against the rack inputs, declarations and actual results.
+      Its time runs until each can be read in the tables and seen on the
+      3D model (REQ-001, AC-002).
   - from: DEL-10-03
     condition: >-
       The 3D view in the real window colouring the model by a quantity the
@@ -78,7 +79,7 @@ needs:
       REQ-001, AC-001; REQ-005, AC-005). The probe is made in the real
       application window with it (this piece's REQ-001, CLM-003). Row P-56's
       performance runner, with which the probe's values are taken, is this
-      piece's (REQ-004); its place waits on the need below on `unknown`.
+      piece's (REQ-004) in `product/checks/performance/`.
   - from: DEL-01-02
     condition: >-
       The selection of the tests a change bears on, which runs, for each kind
@@ -95,11 +96,11 @@ needs:
       loads (MOD-05), stress recovery (MOD-06), case solving (MOD-07),
       combinations (MOD-08), hanger sizing (MOD-13), the project store
       (MOD-14), the solve process (MOD-18), the application core (MOD-19), the
-      3D view (MOD-23), and the result tables DEL-07-01 and DEL-07-02 add to
+      3D view (MOD-23), and the result tables DEL-07-01 and DEL-07-02 add to or change in
       the window shell (MOD-25) through IF-28; and so does a change to the
       committed rack or its generator, reference data the regression reads
-      (this piece's REQ-005, AC-009, VER-007). The part bearing on DEL-07-02's
-      tables waits on the need below on `unknown` that names them.
+      (this piece's REQ-005, AC-009, VER-007). DEL-07-02 repeats the synthetic
+      change check on its tables in phase 4 (§16).
   - from: DEL-01-05
     condition: >-
       The repository's scans, run in `harness` on every change, refusing a
@@ -116,19 +117,6 @@ needs:
       7; PRD/REQ-033). The probe is made on it, in the real application
       window, and its hardware as the operating system reports it is named
       in the probe record (this piece's REQ-001, AC-001, AC-005, VER-001).
-  - from: unknown
-    gating: false
-    condition: >-
-      Where row P-56's performance runner, and the other measurement tools
-      this piece commits, go in the repository. This piece carries the runner
-      and commits the tools, but the decomposition and
-      `execution/PRODUCT_STRUCTURE.md` name no place for them, and section 15
-      gives this piece "none (measurement)"; the accepted decomposition gives
-      the place to no piece of work (this scope's TBD-001). It does not stop
-      this piece starting. It stops the move of REQ-004 with AC-007 and
-      VER-005, and the commit of REQ-007 with AC-012 and VER-010, and through
-      them the probe (REQ-001 to REQ-003, AC-001 to AC-006), which is made
-      with that runner.
   - from: DEL-10-01
     condition: >-
       The application core (MOD-19) built at its location `product/app/`, with
@@ -155,17 +143,24 @@ needs:
       MOD-25, and VER-007 makes a synthetic change to each of its files, taken
       from the files of its panel in the tree at the commit checked, and finds
       the regression selected (this piece's REQ-005, AC-009, VER-007).
-  - from: unknown
+  - from: DEL-03-03
+    when: Once the generator gives each case its own condition in phase 4
     gating: false
     condition: >-
-      Making the result tables DEL-07-02 adds to the window shell (MOD-25) in
-      phase 4 select the regression, and running VER-007's synthetic change on
-      their files once they exist. This piece lands in phase 3, before them;
-      DEL-07-02's row of section 16 does not name the regression, and the
-      accepted decomposition gives neither act to any piece of work (this
-      scope's TBD-004). Where those tables lie within a location the
-      regression's selection is already declared over, only the run of the
-      check on them remains; otherwise extending the declaration to them also
-      remains. It does not stop this piece starting. It stops the part of
-      AC-009 and VER-007 that bears on DEL-07-02's tables, which cannot be
-      examined and is not passed meanwhile.
+      DEL-03-03 AC-017 supplies the regenerated rack with the three
+      cases still solving. The regression follows the current committed
+      inputs (AC-008 and VER-006) without delaying the earlier probe.
+  - from: DEL-06-01
+    when: When the project file replaces the model file in phase 4
+    gating: false
+    condition: >-
+      Open the generated rack with unchanged inputs and no cached solve
+      (§16, DEL-06-01 AC-017). Repeat AC-008 and VER-006 through that path.
+  - from: doc:execution/PRODUCT_STRUCTURE.md
+    when: On a probe miss or an inconclusive memory reading
+    gating: false
+    condition: >-
+      Section 13 identifies the responsible part's steward for diagnosis
+      and repair. Report the finding to the integrator and Agent 0, who
+      coordinates and reports the cause and plan to the owner (decomposition
+      §17, CLM-005 and AC-005). A new measurement must show any repair.

@@ -14,17 +14,17 @@ needs:
   - from: DEL-10-01
     condition: >-
       IF-22 as built giving what section 14 says it gives: a read-only view of
-      the model for each revision, and pages and arrays, the arrays of a
-      result solved at the current revision presented as current across IF-22
+      the model and geometry arrays for each revision, plus result pages
+      and arrays. IF-22 presents the arrays of a
+      result solved at the current revision as current
       (DEL-10-01: AC-004, AC-006, AC-019). The view's declared entry takes no
       model input other than of the type IF-22 declares for its read-only view
       of a revision or for its arrays, and no file of the view imports the
       window's own model state (this piece's REQ-007, AC-010, VER-011); and
       VER-009 reads the solved result a value shown by the view stands for
       from the result reader's array, carried through IF-22 as the view takes
-      it (this piece's AC-008, VER-009). No criterion of DEL-10-01 states in
-      so many words that IF-22 declares such a type; AC-019's reading of IF-22
-      against section 14 is the nearest.
+      it (this piece's AC-008, VER-009). IF-22 supplies selection keys and
+      solved-state views for AC-016. The shell supplies the keys to MOD-23.
   - from: DEL-07-01
     condition: >-
       IF-04, arrays for the 3D view: for each declared kind and each case and
@@ -114,13 +114,11 @@ needs:
     condition: >-
       The window shell (MOD-25), written again around the carried view and
       tables, arranging the 3D view in the real window (`Deliverables.csv`,
-      DEL-10-06; DEL-10-06: REQ-001, AC-001). Every executable check of this
-      scope is a step run in that window (this piece's CLM-004). It does not
-      stop this piece starting; those checks cannot pass until the shell has
-      landed. DEL-10-06 rests on this piece for the view its VER-001 reads,
-      and this piece rests on DEL-10-06 for the shell its checks run in, so
-      the query reports the two as a cycle; neither stops the other
-      starting.
+      DEL-10-06). It hosts the real-window checks after its first product
+      step, with stand-ins until shared selection lands. The shell
+      supplies menu behaviour as an input and exposes the named CSS
+      properties (DEL-10-06 REQ-004, AC-006, VER-006). Check both in
+      the view without a dependency on MOD-25 (AC-012, VER-013).
   - from: DEL-10-02
     gating: false
     condition: >-
@@ -128,7 +126,8 @@ needs:
       (DEL-10-02: AC-001, AC-011). A change of an offset in the layout table
       is drawn in the view, and a run drawn in the view appears there as
       rows, each with no further act (this piece's REQ-003, AC-003, VER-003).
-      It does not stop this piece starting; it stops AC-003.
+      In VER-009 the person enters the pipe and root anchor directly.
+    when: Checking mutual updates and the entered cantilever (AC-003 and AC-008)
   - from: DEL-10-10
     gating: false
     condition: >-
@@ -137,7 +136,8 @@ needs:
       was entered (DEL-10-10: AC-001, AC-004). The cantilever of VER-009 is
       entered, solved and shown in the real window with its load case and
       tip force entered there (this piece's AC-008, VER-009). It does not
-      stop this piece starting; it stops AC-008.
+      stop this piece starting. Include the explicit absence of pressure regions.
+    when: Running VER-009 after both entry controls land
   - from: DEL-10-09
     gating: false
     condition: >-
@@ -147,6 +147,8 @@ needs:
       checks need. It does not stop this piece starting; it stops the
       real-window checks VER-001 to VER-011.
   - from: DEL-11-01
+    gating: false
+    when: Using the scripted client for external edits or integrated steps under the Engine hold and UB-03 fallback
     condition: >-
       The assistant's tools at the tool endpoint (IF-25), served from the one
       capability list, which a scripted client calls with no harness and no
@@ -156,8 +158,7 @@ needs:
       changes to the open model through it (this piece's AC-009, AC-010,
       VER-010, VER-011). No check of this piece reads results or the model
       through the tools: VER-009 reads the solved result from the result
-      reader's array (DEL-07-01), and reading the model through the tools
-      waits on DEL-11-01's TBD-003.
+      reader's array (DEL-07-01).
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -166,20 +167,8 @@ needs:
       requirements it shows, in the product's window through the hook the
       native side carries (DEL-10-01), and, through its one scripted client,
       the assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
-      REQ-003, AC-003); and its report, which names every requirement of the
-      PRD with no step that exercises it, observes its outcome, has run and
-      passed in a real window and is shown to fail when that outcome is made
-      false (DEL-01-04: REQ-006, AC-007). This piece's step file, with the
-      models built for its checks and VER-009's hand calculation, is in that
-      folder (this piece's OUT-004); every executable check of this scope is a
-      step the runner runs (VER-001 to VER-011), VER-010 and VER-011 may make
-      their changes through the scripted client, and VER-016 runs this piece's
-      step files in the product's window through the runner (with made-false
-      controls) to verify that each step exercises and observes `SOW-019`,
-      `SOW-020` and `SOW-109` within DEL-01-04/REQ-006 and AC-007's current
-      whole-requirement contract (this piece's REQ-010, AC-015, VER-016).
-      Multi-piece partial-clause aggregation preventing premature clearance of
-      shared `PRD/REQ-006` or `PRD/REQ-041` waits on the `unknown` need below.
+      REQ-003, AC-003). Run VER-001 to VER-011 and VER-016 to VER-018
+      including the models, independent hand calculation and failing controls.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the product's
@@ -199,42 +188,51 @@ needs:
       This piece's search of the window's code runs with it, so that only
       the view's declared entry is reached from outside MOD-23 (this piece's
       REQ-007, AC-011, VER-012).
-  - from: unknown
+  - from: DEL-01-04
     gating: false
+    when: Running the real-window steps
     condition: >-
-      Giving one piece of work the code in the 3D view (MOD-23) that shows
-      the selection it is given, and saying which piece moves the three files
-      in P-48's location that test only P-52's two files. The accepted
-      decomposition gives these acts to no piece of work consistently (this
-      scope's TBD-001; DEL-10-04's TBD-002 states the same act). It does not
-      stop this piece starting. It stops REQ-008 and AC-013 for those three
-      files, which they neither require nor forbid meanwhile, and REQ-009 and
-      AC-014, under which this piece does not take the act until it is
-      settled.
-  - from: unknown
+      The runner combines demonstrated IN items across passing steps for
+      each PRD requirement. A step names its items, exercises the product
+      and observes their outcomes. Each step fails on a falsified outcome.
+      Other pieces' uncovered items remain visible (section 15).
+  - from: DEL-05-03
+    when: Checking each caller at its move
+    condition: >-
+      IF-09 through IF-22 gives one native history change per committed edit
+      and undo and redo with identities, origin and assistant marks restored.
+      Exercise it in the real window alongside IF-08 direct application.
+  - from: DEL-06-04
     gating: false
+    when: Checking the entered cantilever with PKG-10 in phase 2
     condition: >-
-      Saying which piece moves the view's callers of the window's queue to
-      direct application. Section 11 and row X-09 give "the window's callers"
-      to DEL-10-08, row P-48 gives the view to this piece, and section 15
-      does not land DEL-10-08 in MOD-23; the accepted decomposition disagrees
-      with itself (this scope's TBD-002; DEL-10-08's TBD-002 states the same).
-      It does not stop this piece starting. It stops whether REQ-001 and
-      AC-001 require a drawn element to enter directly; VER-001 does not
-      examine directness until it is settled.
-  - from: unknown
+      Open the invented properties-only fixture in the real window.
+      Show material, section, corrosion allowance, pressure treatment and
+      signed up axis. No geometry, restraint, case or load is supplied.
+      None of these properties defaults into a new model (section 16).
+  - from: DEL-07-01
+    condition: >-
+      IF-04 retains component meaning, operation, factors, governing sources
+      and solved-state identity through the arrays (VER-017 and VER-018).
+  - from: DEL-07-02
     gating: false
+    when: Repeating VER-018 on actual results as the tables land
     condition: >-
-      Multi-piece partial-clause aggregation of shared PRD requirements on
-      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
-      other requirement of `docs/PRD.md` §4 split across multiple UI
-      deliverables), so that one piece's steps alone cannot prematurely clear
-      a shared PRD requirement before complementary pieces' steps also pass
-      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
-      DEL-10-04/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
-      The accepted decomposition assigns this extension to no piece of work.
-      It does not stop this piece starting; AC-015 and VER-016 examine this
-      piece's own steps for `SOW-019`, `SOW-020` and `SOW-109` strictly
-      within what DEL-01-04/REQ-006 and AC-007 promise today, and preventing
-      premature whole-requirement clearance of shared `PRD/REQ-006` or
-      `PRD/REQ-041` waits on this open condition.
+      The displayed support results expose source, axes, sense and state for
+      comparison with 3D overlays. Use supplied examples in phase 2.
+      Repeat with actual solved rows and states, including a loaded
+      anchor, a locked reaction, a deliberately left-out support and
+      a solved zero (DEL-07-02 AC-005). Check availability independently
+      of what the renderer draws. No arithmetic convention is assumed.
+  - from: DEL-10-04
+    gating: false
+    when: Repeating VER-017 after the shared selection is wired
+    condition: >-
+      Use IF-22 keys from the actual layout and results tables through
+      the shell in place of the phase 2 stand-in.
+  - from: DEL-06-01
+    gating: false
+    when: Repeating VER-017 with stored solves
+    condition: >-
+      A saved earlier solve can be read in its own state even after
+      movement or deletion of a support in the current state.

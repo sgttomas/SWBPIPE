@@ -16,7 +16,8 @@ needs:
       that sentence's measure, its arithmetic cases differ by more than the
       error allowed, and a set states a criterion of its own only where the
       rule keeps one (this scope's CLM-006, CLM-007; REQ-002 to REQ-005,
-      REQ-011, REQ-016; AC-002 to AC-005, AC-011, AC-016; VER-005, VER-006).
+      REQ-011, REQ-016 to REQ-018, AC-002 to AC-005, AC-011, AC-016 to AC-018,
+      VER-005, VER-006, VER-011 to VER-014).
   - from: DEL-01-05
     condition: >-
       The repository scans, run on every change in `harness`, refusing a
@@ -37,3 +38,36 @@ needs:
       piece's own checks exist as tests from when it lands, and the selection
       is what runs them on each later change.
     gating: false
+  - from: doc:execution/_Decomposition/DECOMPOSITION.md#16
+    condition: >-
+      In phase 3 land the independent 1e80 comparison before DEL-03-02
+      step (b), then the span set before DEL-03-12 lifts that refusal.
+      Land each remaining subset before its consumer, including the
+      separate large-factor combination before DEL-04-01 (AC-015).
+  - from: doc:execution/PRODUCT_STRUCTURE.md#15
+    condition: >-
+      Supply both span models before DEL-03-12 removes the refusal.
+      Preserve the membrane control and count pressure once. Any actual
+      stress release requires its own independent evidence (AC-005,
+      AC-017 and AC-019).
+  - from: doc:execution/_Decomposition/DECOMPOSITION.md#14
+    condition: >-
+      IF-02 gives the signed up axis, bare-weight sources and conversion
+      basis and independent test inputs for AC-002, AC-003 and AC-016.
+      The reference generators require no product code.
+  - from: DEL-02-03
+    condition: >-
+      The acting snubber and inclined support models with independently
+      derived reactions, axes, locations and moment arms (REQ-006 (c)
+      and (h), AC-008) support the common combination and balance cases.
+      Derive the totals independently and retain the derivations.
+    when: Checking the common support rows for subjects (e) and (g).
+    gating: false
+  - from: external:owner
+    gating: false
+    when: Before crediting a comparison that depends on a deliberately left-out support.
+    condition: >-
+      The owner's decision on how a support deliberately left out of a case
+      enters arithmetic and qualifies for extrema (DL-52). Keep each
+      dependent comparison open until checked against that decision.
+      Identity and state and all unaffected checks remain required.

@@ -9,17 +9,16 @@ needs:
       IF-28, adding a panel to the window, where a new panel is added in files
       of its own and needs no change to the shell, with DEL-10-06's shell test
       that adds synthetic panels through it (section 14; DEL-10-06: REQ-002,
-      AC-002, AC-003). The forms for cases and loads are added through it,
-      and the check finds no file of the shell at the base commit modified or
-      deleted except one whose history reaches one of the five folders of
-      this piece's REQ-015, or reaches the DEL-10-08-carried file of one of
-      the two disputed controls CLM-001 names, every changed hunk of it a
-      change to that control; a shell file whose history reaches one of the
-      other four open folders of TBD-004's nine-folder set waits on that
-      division (the need below on `unknown` states it), while any modified or
-      deleted shell file reaching DEL-10-08's seven folders outside those two
-      controls' reviewed hunks fails by name, with DEL-10-06's shell test
-      passing unchanged (this piece's REQ-014, AC-013, VER-013).
+      AC-002, AC-003). Use IF-28 for new panels and run the shell test
+      unchanged (AC-013).
+  - from: DEL-10-08
+    condition: >-
+      All sixteen P-54 folders moved with history and direct, undoable
+      native edits. The new load form opens without magnitude or target,
+      and signed up and the chosen weight basis are visible (AC-004,
+      AC-009, AC-010, AC-016 of DEL-10-08). Adapt the five case and load
+      folders, per-case support controls, pressure elongation and component
+      weight and centre of gravity, then repeat the empty-form check.
   - from: DEL-10-01
     condition: >-
       The native side holding the open model, with each edit sent across
@@ -54,13 +53,9 @@ needs:
       fields and add none (this piece's CLM-003 gives the fields of the
       records to DEL-05-01), and VER-009 takes its population of defaulted
       fields from the definition (this piece's REQ-001 to REQ-012, AC-001 to
-      AC-011, VER-002, VER-009). This piece's AC-002 and VER-002 also define a
-      hydrostatic test case with its own pressure and the contents of the
-      condition it selects (PRD/REQ-012; this piece's REQ-003, from account
-      row P-09d); DEL-05-01's REQ-002 and AC-002 cover the condition each case
-      is solved with and a hydrostatic test case, while DEL-05-01's scope holds
-      no criterion for a hydrostatic test case's own test-pressure field, which
-      its author found the sources do not name as a field.
+      AC-011, VER-002, VER-009). Include the signed up axis, weight source
+      and conversion, independent test pressure and contents, relevant
+      temperature, explicit reuse and the other case for lifted rests.
   - from: DEL-05-01
     condition: >-
       Each entered value's origin, and the assistant's mark on a value the
@@ -87,8 +82,8 @@ needs:
       REQ-002 keeps; DEL-05-02: AC-002, AC-008). These forms offer them: two
       operating conditions each with its own temperature, pressure and
       contents, a load case taking each (this piece's AC-001, VER-001), and a
-      hydrostatic test case selecting the contents of a condition (AC-002,
-      VER-002).
+      hydrostatic test case with independent inputs or explicit reuse
+      (AC-002, VER-002).
   - from: DEL-05-03
     condition: >-
       IF-09, the change history, in which every operation kind is undone and
@@ -97,19 +92,12 @@ needs:
       for the window (DEL-05-03: REQ-008, AC-008). Each act committed from
       these forms is one step: one undo returns the model to its state before
       it and one redo restores it (this piece's REQ-013, AC-012, VER-012).
-  - from: unknown
-    gating: false
+  - from: DEL-04-03
     condition: >-
-      Serving SWBPIPE's proposals for the open model to the window, and putting
-      one in from there, through the one capability list (IF-29), with the
-      confirmation that what is put in as a proposal is one the proposal entry
-      gives for the model as it stands. The accepted decomposition gives this
-      act to no piece of work: reading the proposals changes nothing in the
-      model, so it is not an operation of the one list, and section 15 gives
-      DEL-04-03, which proposes, no landing in MOD-19 (this scope's TBD-003;
-      DEL-04-03's TBD-001 states the same act). It does not stop this piece
-      starting. It stops REQ-007's window part, AC-006 and VER-006, which
-      cannot be examined and are not passed meanwhile.
+      IF-29 serves IF-07 proposals for the model as it stands. Apply only
+      a chosen current proposal via IF-08 with origin and authorship.
+      Compare the full set, accept and ignore examples and refuse stale
+      application (AC-006, VER-006).
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -118,22 +106,12 @@ needs:
       requirements it shows, in the product's window through the hook the
       native side carries (DEL-10-01), and, through its one scripted client,
       the assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
-      REQ-003, AC-003); and its report of every requirement with no step that
-      shows it (DEL-01-04: REQ-006, AC-007). This piece's step files are run by
-      it, the model is read through IF-22's view or by the scripted client
-      (this piece's OUT-002, VER-001 to VER-012), and VER-017 reads the
-      runner's report with them run in the product's window, any requirement
-      they name still on it failing (this piece's AC-017, VER-017).
-  - from: unknown
-    gating: false
+      REQ-003, AC-003). Check credited IN items, outcomes and failing
+      controls across steps in VER-017.
+  - from: DEL-03-06
     condition: >-
-      Giving a piece of work the person's choice, in the window, that a load
-      case be solved with the rests that lifted off in another, solved, case
-      left out (PRD/REQ-017; SOW-067). The accepted decomposition gives this
-      choice in the window to no piece of work: SOW-067 is DEL-03-06's, which
-      lands in no part of the window (this scope's TBD-002). It does not stop
-      this piece starting. It stops REQ-011, AC-016 and VER-016, which cannot
-      be examined and are not passed meanwhile.
+      IF-08 sets and clears the source case for another case's lifted
+      rests. VER-016 checks the chosen identities in the native model.
   - from: DEL-03-03
     condition: >-
       The operations DEL-03-03 adds through IF-08, in files of its own, by
@@ -142,7 +120,9 @@ needs:
       out), the case's friction choice, and a friction support's change from
       it, each for the one support and case named, served in both layers of
       the capability list (DEL-03-03: REQ-009, AC-010). These forms offer
-      them, per case and per support (this piece's AC-007, VER-007).
+      them, per case and per support (this piece's AC-007, VER-007). Test independent
+      hydrostatic inputs and explicit reuse. Missing applicable choices
+      prevent the affected case while successful siblings remain available.
   - from: DEL-03-05
     condition: >-
       The operations DEL-03-05 adds through IF-08, in files of its own, by
@@ -173,7 +153,8 @@ needs:
       DEL-04-01 through IF-08 in files of its own, none supplying a factor
       not given (DEL-04-01: REQ-010, AC-012). These forms offer combinations
       of each of the three kinds with the operands and factors the person
-      gives, one taking another combination (this piece's AC-003, VER-003).
+      gives, one taking another combination (this piece's AC-003, VER-003). Keep finite engineering
+      factors on either side of 2^53 under the IF-02 number contract.
   - from: DEL-04-03
     condition: >-
       The operations of the one list by which the person and the assistant
@@ -183,30 +164,25 @@ needs:
       files of its own (DEL-04-03: REQ-001, AC-001). These forms offer them,
       with each of the five categories offered and a name of the person's own
       (this piece's AC-005, VER-005).
-  - from: unknown
-    gating: false
+  - from: DEL-04-02
     condition: >-
-      Dividing nine of account row P-54's sixteen folders (`load-cases/`,
-      `condition-sets/`, `pressure-authoring/`, `self-weight-authoring/`,
-      `wind-exposure/`, `support-configuration/`, `boundary-authoring/`,
-      `material-temperature/`, `bulk-change/`) and two disputed controls
-      between DEL-10-05 and DEL-10-08 (this scope's TBD-004; DEL-10-08/TBD-003
-      holds the same open condition): the switch for the pressure's
-      lengthening of the pipe (`model-settings/ModelSettingsSection.tsx`) and
-      the entry of a component's weight (`component-creation/componentIntent.ts`),
-      whose containing files sit in DEL-10-08's seven folders (`geometry-tools/`,
-      `bend-authoring/`, `component-creation/`, `project-units/`,
-      `display-units/`, `model-settings/`, `model-data/`). The accepted
-      decomposition gives the division to no piece of work. It does not stop
-      this piece starting. It stops the parts of AC-002 and VER-002 that enter
-      the pressure's lengthening of the pipe and a component's weight in the
-      real window, until whichever piece the division names has carried them
-      (if neither piece has carried them, AC-002 is not passed for them
-      meanwhile; if the division names this piece, nothing waits). It also
-      stops the part of AC-013 and VER-013 for a modified or deleted shell
-      file whose history reaches one of the four remaining open folders of the
-      nine-folder set (`support-configuration/`, `boundary-authoring/`,
-      `material-temperature/`, `bulk-change/`), which is reported by name as
-      waiting on TBD-004 and is not passed meanwhile (whereas edits to
-      DEL-10-08's seven folders outside reviewed hunks for the two disputed
-      controls fail by name).
+      IF-08 defines envelopes with named cases, combinations and other
+      envelopes and no factors for the controls of AC-004.
+  - from: DEL-09-04
+    gating: false
+    when: Repeating VER-002 with an actual PCF import
+    condition: >-
+      Imported weight evidence and established orientation where present
+      let the person verify source, units and direction in the load form.
+      Use supplied records until the importer is available.
+  - from: DEL-10-06
+    when: Exercising incomplete support choices before solving in VER-007
+    condition: >-
+      The real window can request a solve of the current revision and
+      observe the affected case and successful independent cases via IF-22.
+  - from: DEL-11-01
+    gating: false
+    when: Reading back through the scripted client
+    condition: >-
+      Read the same model through IF-25 under the Engine hold and UB-03.
+      IF-22 provides direct observations for window entry checks.

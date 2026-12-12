@@ -13,6 +13,16 @@ code_paths:
   - tools/software_workflow/nightly_report.py
   - tools/ci/repository_checks.py
   - tools/ci/crate_check.py
+  - .gitattributes
+  - software-workflow.json
+  - tools/software_workflow/test_hosted_ci.py
+  - tools/software_workflow/test_documentation_ci.py
+  - tools/software_workflow/test_nightly_report.py
+  - tools/software_workflow/test_repository_checks.py
+  - tools/software_workflow/test_crate_check.py
+  - tools/software_workflow/build_cache.py
+  - tools/software_workflow/wasm_cache.py
+  - tools/software_workflow/result_cache.py
 needs:
   - from: doc:execution/PRODUCT_STRUCTURE.md#13
     condition: >-

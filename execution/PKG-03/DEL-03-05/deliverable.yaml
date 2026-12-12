@@ -12,7 +12,8 @@ needs:
       The solver kernel (MOD-03) as DEL-03-04 (supports along any direction,
       friction in the plane) leaves it: its support laws changed so that
       every kind of support acts along a direction the person chooses and
-      friction acts as one resultant in the plane of the support, with every
+      friction retains one-dimensional action where physically confined and
+      otherwise acts as one resultant in the support plane, with every
       recorded case of the bound set passing the comparison with the earlier
       version's recorded results except the friction results it names as
       released (DEL-03-04: AC-001, AC-002, AC-006, AC-009). This piece is
@@ -216,13 +217,40 @@ needs:
       the earlier version's entry point (DEL-02-01: REQ-001, AC-001, AC-003).
       Every recorded case whose captured request holds a snubber is listed by
       name from them (AC-005, VER-005).
-  - from: unknown
+  - from: DEL-02-01
     gating: false
+    when: When comparing independent expectations at base and head.
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-002; CLM-010).
-      The accepted decomposition gives the act to no piece of work. It does
-      not stop this piece starting. A miss present and no larger at this
-      piece's base and head fails AC-006 unless it is on that list; what waits
-      is only where AC-006 and VER-006 find the list, and until it exists no
-      miss is on it.
+      The one comparison reads the owner's list with the reference data
+      (§15). It stops on every new or larger miss and on each unlisted
+      inherited miss. Report even a listed miss with both values as unmet.
+      Only the owner changes the list, initially empty.
+  - from: DEL-02-03
+    when: Before implementing the marked snubber solve.
+    condition: >-
+      Subject (i) gives the inclined nonlinear-model control. Subject (c)
+      gives independent signed reactions in model and support
+      axes with a distinguishing moment about the stated point, for AC-015.
+  - from: DEL-02-04
+    when: Before the corresponding mechanics and combination comparisons, under DEL-02-04/AC-015.
+    condition: >-
+      Subject (g) gives independently worked totals including an acting
+      snubber. Subject (e) supplies the corresponding combination values for
+      AC-015.
+  - from: DEL-04-01
+    when: At the first live marked solves.
+    condition: >-
+      IF-07 and the checks of three sums on supplied support loads allow
+      VER-015 to repeat the comparison with actual solved snubber reactions.
+  - from: DEL-03-07
+    condition: >-
+      Solved cases carry the applied force and moment basis and application
+      points through IF-06 for balance against the actual support loads,
+      including the second-step reaction (VER-015).
+  - from: DEL-10-09
+    when: When lifting the snubber refusal, before accepting the new resolution.
+    condition: >-
+      Fixed original browser captures and a replay against the current
+      condition preview (DEL-10-09 AC-004, VER-005). Compare affected
+      and unaffected cases through the native entry and the solve, with
+      each changed answer justified individually (AC-008 here).

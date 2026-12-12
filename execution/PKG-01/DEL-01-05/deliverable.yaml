@@ -2,6 +2,9 @@ id: DEL-01-05
 name: What must never enter the repository stays out
 code_paths:
   - product/checks/**
+  - tools/validation/validate_run_record_leaks.py
+  - tools/ci/repository_checks.py
+  - .github/workflows/governance-harness.yml
 needs:
   - from: DEL-01-01
     condition: >-

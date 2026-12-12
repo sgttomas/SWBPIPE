@@ -34,7 +34,7 @@ needs:
       without product code, which this piece reads when it writes subject
       (d), a case solved on another case's lifted rests. No value is carried
       from it (this scope's REQ-002). It does not stop this piece starting;
-      no criterion of this scope requires it to be read.
+      it is read for subject (d) only.
     when: When the expected values of subject (d) are written.
     gating: false
   - from: DEL-01-02
@@ -51,17 +51,15 @@ needs:
       from when it lands, and the selection is what runs them on each later
       change.
     gating: false
-  - from: unknown
-    gating: false
+  - from: doc:execution/_Decomposition/DECOMPOSITION.md#14
     condition: >-
-      How the model's vertical axis is determined — whether by adding a
-      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing
-      one vertical axis in the model's convention — which no source states and
-      which the accepted decomposition and the owner have not yet settled
-      (this scope's TBD-001; DEL-03-09/TBD-003, DEL-05-01/TBD-002 and
-      DEL-07-02/TBD-005 hold the same open condition). It does not stop this
-      piece starting. Waiting on it here: subject (h)'s second and third axes
-      of a directed support and its vertical-direction case (REQ-006 (h),
-      AC-008, VER-005), which are not passed meanwhile; subjects (a) to (g),
-      subject (h)'s first axis along the support's direction, and a support
-      with no direction of its own do not wait.
+      IF-02 gives a signed up axis of ±X, ±Y or ±Z. Subject (h) uses it to
+      derive the independent frame and test parallel, antiparallel and skew
+      loads (REQ-006, AC-008). No product implementation is an input.
+  - from: doc:execution/PRODUCT_STRUCTURE.md#15
+    condition: >-
+      Physical confinement is determined from model and reference before
+      inspecting differences. Each actual friction release needs an
+      independent expectation for that quantity and case (AC-015).
+    when: DEL-03-04 identifies an actual changed result.
+    gating: false

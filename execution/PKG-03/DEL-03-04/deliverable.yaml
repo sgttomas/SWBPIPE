@@ -5,16 +5,12 @@ code_paths:
   - product/crates/case-solving/**
 needs:
   - from: DEL-03-08
-    when: Before this piece's change to the solver kernel.
+    when: Before changing the solver kernel.
     condition: >-
-      The solver kernel (MOD-03) as DEL-03-08 (all the stress parts) leaves
-      it: the greatest stress along a bend moved out of the kernel into stress
-      recovery, and every recorded case of the bound set passing the
-      comparison with the earlier version's recorded results except the
-      axial stress part without pressure it names as released (DEL-03-08:
-      AC-009, AC-012). This piece is next in the solver kernel's order (... >
-      DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06) and changes
-      the support laws there (REQ-010, AC-009, CLM-002).
+      The kernel's bend recovery has moved to stress recovery. The
+      comparison holds every case and support state, including the retained
+      wall membrane value. There is no advance release of axial stress. This
+      is the MOD-03 predecessor (REQ-010).
   - from: DEL-04-01
     when: Before this piece's change to case solving.
     condition: >-
@@ -98,7 +94,7 @@ needs:
       AC-007, AC-009, AC-010, AC-011, AC-012, AC-013). This piece runs it at
       its base and its head through the kernel and case solving as it leaves
       them, releasing only values friction in the plane changes in friction
-      cases, and lists each recorded support state that differs (REQ-007,
+      cases. A recorded support state that differs fails (REQ-007,
       AC-006, VER-006).
   - from: DEL-02-01
     condition: >-
@@ -156,63 +152,45 @@ needs:
       `P_K2_parallel`), which DEL-03-13's CLM-008 holds, are refused with it
       (REQ-016, AC-014, VER-016). Every `negatives` entry DEL-03-13's CLM-008
       holds is met at the head, its input refused by its code; the
-      direction-range and force-scaled entries, not held there and their
-      lifting given to no piece, have their outcome reported; and the entries
+      direction-range and force-scaled controls must actually solve; and the entries
       not held whose refusals this piece lifts are listed with the clause that
       removes each (AC-015, VER-017).
   - from: DEL-03-13
     condition: >-
-      DEL-03-13's standing for each expectation of a refusal in
-      `skew_restraints`' `negatives` (its CLM-008: not held or held), applied
-      by its REQ-015, AC-013 and VER-013: at its head each held entry's input
-      is not solved and is refused by its code, or by a named earlier refusal
-      a later piece lifts, and each entry not held is listed for the owner
-      with the clause that removes it; its CLM-008 gives this piece the
-      lifting of the nonlinear-model, record, stops-per-node,
-      imposed-displacement and prescribed-motion refusals, and holds the
-      rotational, redundant-constraint and other refusals; the direction-range
-      and force-scaled refusals are not held there and their lifting is given
-      to no piece (DEL-03-13: CLM-008, TBD-003). This piece's CLM-008 takes
-      each entry's standing from it and gives none of its own, recording
-      Agent 0's decision on the force-scaled entry; REQ-003, AC-003 and
-      VER-003 lift the refusals that list gives this piece and account for
-      every other by the standing it cites; REQ-016, AC-014 and VER-016 hold
-      the redundant-constraint refusal on that standing; and AC-015 and
-      VER-017 read it for each entry.
-  - from: unknown
+      The inclined linear models are on the kept route and skew_restraints
+      refusals identified individually. Keep rotational and redundant
+      constraint refusals while solving the record, nonlinear-model, paired
+      stop, motion, scaling and ordinary formation cases in REQ-003 and
+      REQ-016.
+  - from: DEL-02-01
     gating: false
+    when: When comparing independent expectations at base and head.
     condition: >-
-      The list of misses the owner has let stand, kept in the repository with
-      the owner's decision beside each entry, and the piece that keeps it and
-      makes DEL-02-01's comparison read it (this scope's TBD-001). Agent 0's
-      decision recorded in REQ-006 lets a miss at the base and no more at the
-      head pass only when it is on that list; the accepted decomposition gives
-      the act to no piece of work. It does not stop this piece starting. What
-      waits: whether such a miss is on that list, in REQ-006, AC-005 and
-      VER-005; until the list exists no miss is on it, so such a miss stops
-      this piece.
-  - from: unknown
+      The one comparison reads the owner's list with the reference data
+      (§15). It stops on every new or larger miss and on each unlisted
+      inherited miss. Report even a listed miss with both values as unmet.
+      Only the owner changes the list, initially empty.
+  - from: DEL-02-03
     gating: false
+    when: Whenever a planar friction change requires independent evidence, before claiming agreement.
     condition: >-
-      Independent expected values, under friction acting in the plane of the
-      support, for each recorded result this piece releases and for each
-      carried expected value that friction acting in the plane changes. The
-      accepted decomposition gives these to no piece of work: DEL-02-03
-      writes new values on invented models for its subject (b) only (this
-      scope's TBD-002). What waits: REQ-008 with AC-007 and VER-009, and the
-      exception in REQ-006, AC-005 and VER-008; each released result or
-      listed value without such a value is not passed meanwhile. Where this
-      piece releases nothing and no carried value moves, nothing waits.
-  - from: unknown
-    gating: false
+      Independent values for any actual friction release, specific to case
+      and quantity (AC-015), for this piece's AC-007. Every changed support
+      state or uncovered value goes to the owner and stays unmet.
+  - from: DEL-02-03
+    when: Before implementing the corresponding mechanics.
     condition: >-
-      Independent expected values for an inclined anchor, guide, line stop,
-      linear spring, variable spring and constant-effort hanger, and for two
-      inclined stops at one node, an imposed displacement at an inclined
-      support and a prescribed translation at an inclined stop's node, each
-      in a model with a nonlinear support. The accepted decomposition gives
-      these to no piece of work: DEL-02-03's subject (a) covers gaps,
-      friction supports and rests only, and the carried inclined values
-      (`skew_restraints`) are for models whose supports are all linear (this
-      scope's TBD-003). What waits: AC-013 and VER-015, which cannot be
-      examined and are not passed meanwhile.
+      Independent inclined-plane sliding and confined controls plus the
+      inclined kinds, stops and motions in nonlinear models for AC-013, and
+      representable answers for both scaling controls in AC-015 (§16).
+  - from: DEL-02-04
+    when: Subject (e) precedes DEL-04-01. Repeat on live results here.
+    condition: >-
+      Independent combination results in model and support axes for the
+      inclined supports in AC-016.
+  - from: DEL-04-01
+    when: At the first live inclined solves.
+    condition: >-
+      IF-07 and the three checks of combination arithmetic from supplied
+      inclined support rows are available to repeat with actual solved cases
+      (VER-018).

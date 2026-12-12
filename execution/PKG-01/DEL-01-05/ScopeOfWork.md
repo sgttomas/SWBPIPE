@@ -24,8 +24,7 @@ repository scan for compliance wording.
 The piece of work is DEL-01-05 in PKG-01, "Proving changes, and the working
 environment", of the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md)
 (`Deliverables.csv`; sections 15 and 16). It is in phase 2, the thin path,
-and of size S. It serves OBJ-015: "No protected standards content and no
-private data are in the repository. Nothing that evaluates CAEPIPE is
+and of size S. It serves OBJ-015: "No protected standards content, no private data and no credentials are in the repository. Nothing that evaluates CAEPIPE is
 committed. No public text says how CAEPIPE performs or how closely the two
 programs agree" (section 4), whose check is "Repository scans on every
 change", carried by DEL-01-05 (section 16).
@@ -51,7 +50,7 @@ Words, as the decomposition uses them (section 3), with these of this piece's
 own:
 
 - A **change** is what a pull request proposes to merge: the files it adds or
-  changes, and the commit messages it adds.
+  changes, and the commit messages it adds. For credentials the population is every new commit, including intermediate versions absent at the head.
 - **Refused** means the check fails on the change, so the hosted check
   `harness` fails and the change does not merge (`AGENTS.md`, Standing Git
   grant: a pull request merges only when `harness` is green), and the
@@ -106,8 +105,7 @@ Not settled by the sources, and stated here as such:
 - How the checks tell one of the owner's private files from an invented file
   of the same layout, without the means of telling them apart itself
   disclosing the private file in the repository.
-- What a refusal may show of what it matched, in the hosted check's log,
-  which is public.
+- What a public log may show for other kinds of findings. A credential finding identifies the location and kind without revealing the match.
 - Where the population of shipped text is taken from, when this piece lands
   and as the product grows. P-39a names its kinds (examples, packs,
   templates) and no source of the files. Packaging the application is
@@ -137,7 +135,7 @@ Not settled by the sources, and stated here as such:
 - **REQ-008** — The protected-content linter is moved with its history from `core/reporting/protected_content_linter/` into `product/checks/` and changed only there, into a repository check on shipped text that examines every shipped text file. It is not a gate on the person's exports: no part of the product reaches it. Source: P-39a of `EarlierVersionAccount.csv`; P-38a ("its dependency on the wording linter goes, the linter being moved to shipped text by DEL-01-05"); PRD/CON-07 ("What is kept is moved into the new structure, keeping its history, and is changed only there"); PRD/CON-10; section 11 ("Adapted: moved with its history, then changed as the row says"); `execution/PRODUCT_STRUCTURE.md`, Locations.
 - **REQ-009** — The checks' own tests and fixtures are within what they guard: what they plant is invented, and nothing in them, read as public text, is protected standards content, a user's private data, an evaluation of CAEPIPE, or text saying how CAEPIPE performs or how closely the two agree; and no credential-shaped text in them is a real credential. Source: PRD/CON-05 and PRD/REQ-062, which bind every file of the repository, these included; SOW-139; SOW-199; SOW-200; SOW-241; `docs/PRD.md` §7 (invented files can be committed).
 - **REQ-010** — DEL-01-05 shall perform no act owned by another deliverable, and shall perform no act owned by another package: the acts named in CLM-003 belong to `DEL-01-01`, `DEL-01-02`, `DEL-01-03`, `DEL-01-06`, `DEL-02-02`, `DEL-08-02`, `DEL-07-03`, `DEL-09-04`, `DEL-09-01`, `DEL-09-02` and `DEL-09-03`; each is cited to its owner in CLM-003. Source: decomposition section 15, Allocation; `Deliverables.csv`; `EarlierVersionAccount.csv`.
-- **REQ-011** — A change that adds a credential is refused, credential-shaped text among it: a provider key's form, a private-key block, a token. Source: SOW-241 ("No credentials enter the repository"); PRD/CON-05; `AGENTS.md`, Boundaries ("No credentials in Git"); `Deliverables.csv`, DEL-01-05 ("and credentials run on every change"); section 16, DEL-01-05's row; DL-50 (ii).
+- **REQ-011** — A change that adds a credential is refused, credential-shaped text among it: a provider key's form, a private-key block, a token. Adopt and extend the credential scan DEL-01-01 keeps. Before publication locally and independently in the hosted check, inspect each commit introduced, its message and the content it introduces, including changes later reverted. Report location and kind without exposing the credential in output or diagnostics. Source: decomposition §16, DEL-01-05. Source: SOW-241 ("No credentials enter the repository"); PRD/CON-05; `AGENTS.md`, Boundaries ("No credentials in Git"); `Deliverables.csv`, DEL-01-05 ("and credentials run on every change"); section 16, DEL-01-05's row; DL-50 (ii).
 
 - **AC-001** — The hosted check `harness` runs the checks on a change that touches only documentation and on one that touches only a part of the product; each, carrying one planted item, fails `harness`, and each, without it, passes. Verified by VER-001.
 - **AC-002** — On a change made against the repository as it stands, with the material P-43c leaves in place, a change adding text of none of the six kinds passes; the same change with one planted item added is refused. Verified by VER-003.
@@ -149,7 +147,7 @@ Not settled by the sources, and stated here as such:
 - **AC-008** — The linter examines every shipped text file, the population taken from a source other than a list the check writes out; a shipped text file it does not examine fails the check by name. Where the population is taken from, and whether the user guide and the notes on the theory are in it, are undecided (ontology). No part of the product depends on the linter. Verified by VER-005 and VER-007.
 - **AC-009** — Run over the change that adds them, the checks pass on their own tests and fixtures, and the independent reviewer finds in those files nothing of the six kinds read as public text. Verified by VER-008.
 - **AC-010** — The work contains none of the acts CLM-003 gives to other pieces of work. Verified by VER-009.
-- **AC-011** — A change planting invented credential-shaped text of each of the three forms (a provider key's form, a private-key block, a token) is refused for each, naming the kind; the same change without it passes. Verified by VER-002.
+- **AC-011** — A change planting invented credential-shaped text of each of the three forms (a provider key's form, a private-key block, a token) is refused for each, naming the kind; the same change without it passes. Both checks refuse an intermediate addition deleted at the head and a message-only addition, including when the net file diff is empty. Neither prints the match. A clean history with the same final tree passes. Verified by VER-002.
 
 ## Production and Verification Method — Praxeology
 
@@ -160,6 +158,10 @@ Choices that define the product:
   16, OBJ-015). They are cheap enough to do so (section 16).
 - The linter is moved with its history, not written again (P-39a; PRD/CON-07).
   This piece carries nothing from the locations P-43c leaves.
+- The current scan in `tools/validation/validate_run_record_leaks.py`
+  (lines 47–51 and 89–90) reads changed paths and head blobs. A net diff
+  cannot meet AC-011. Check the introduced history before push and again
+  on the host. Missing history cannot establish a clean result.
 - Credentials are kept out by this piece's scan; turning on the host's own
   secret scanning is a repository setting and the owner's (DL-50 (ii);
   `AGENTS.md`, The owner's).
@@ -174,7 +176,7 @@ Choices that define the product:
   check at the reviewed head.
 
 - **VER-001** — Executable check, run on throwaway pull requests at the work's head (observes the hosted check `harness`'s result): one change touching only documentation and one touching only a part of the product, each with and without one planted item, and `harness` fails exactly on the two that carry it, each by this piece's refusal naming the planted item's kind, and passes on the other two.
-- **VER-002** — Executable check (observes the checks' verdict and the kind each refusal names, on synthetic changes with a base and a head in a scratch repository): one change per planted item of AC-003 to AC-006 and AC-011 is refused naming its kind, the same change with the item removed passes, and the invented files, file-format facts and statement on compliance those criteria allow pass.
+- **VER-002** — Executable check (observes the checks' verdict and the kind each refusal names, on synthetic changes with a base and a head in a scratch repository): one change per planted item of AC-003 to AC-006 and AC-011 is refused naming its kind, a clean control with no planted item in its history passes, and the invented files, file-format facts and statement on compliance those criteria allow pass. For AC-011 build disposable local histories with non-working synthetic matches, including one added and then deleted and one only in a commit message. Feed each to the pre-push and hosted entry points, exercising both routes without publishing planted content. Compare against clean histories with identical final trees. Require refusal at the introducing commit in both checks, redacted logs and diagnostics, and failure to report success when history is incomplete.
 - **VER-003** — Executable check (observes the checks' verdict on changes made against the repository at the work's head, the material P-43c leaves in place): a change adding text of none of the six kinds passes, and the same change with one planted item is refused.
 - **VER-004** — Executable check (observes the checks' verdict, run with the configuration the hosted check uses, on text naming CAEPIPE that the test assembles when it runs and that no file of the repository holds): text saying how closely CAEPIPE and SWBPIPE agree, and text saying how CAEPIPE performs, are each refused.
 - **VER-005** — Executable check (observes the set of files the linter examines against the population of shipped text, taken from outside the linter's own list, whose source is undecided, ontology): every shipped text file is examined, and a shipped text file left unexamined fails the check by name.
@@ -202,4 +204,4 @@ Choices that define the product:
 | OUT-002 | OBJ-015 | REQ-008 | AC-008 | VER-005, VER-007 | Taken from outside the linter's own list, the population makes a shipped text file that list leaves out fail by name. Where it comes from is undecided (ontology). From phase 2 what can be examined is that the linter runs on every change and refuses planted content in files of the kinds P-39a names (AC-003), and VER-007. That every shipped text file is examined can be examined only once the population has a source: when the application is packaged (DEL-12-01, phase 5), or sooner if the population is decided otherwise. Until then that part is not passed. VER-007 observes dependency, a proxy: a product part reaching the linter fails it. |
 | OUT-003 | OBJ-015 | REQ-009 | AC-009 | VER-008 | The checks running clean over their own files shows only that they do not recognise their fixtures; the reviewer's reading establishes that the fixtures, read as public text, hold none of the six kinds. |
 | OUT-003 | OBJ-015 | REQ-010, CLM-003, CLM-004 | AC-010 | VER-009 | The owners come from section 15, `Deliverables.csv` and `EarlierVersionAccount.csv`. The reviewer's reading establishes the boundary; no test does. |
-| OUT-001 | OBJ-015 | REQ-011 | AC-011 | VER-002 | One planted item of each of the three forms section 16 names fails checks that recognise only one form; the control without it fails checks that refuse whatever they are given. Invented credential-shaped text shows only that those forms are recognised, not every real credential; review remains the control. |
+| OUT-001 | OBJ-015 | REQ-011 | AC-011 | VER-002 | One planted item of each of the three forms section 16 names fails checks that recognise only one form; the clean-history control fails checks that refuse whatever they are given. An empty net diff cannot distinguish these histories. The two verdicts must. Invented credential-shaped text shows only that those forms are recognised, not every real credential; review remains the control. |

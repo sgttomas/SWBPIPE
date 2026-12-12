@@ -3,6 +3,10 @@ name: Envelopes
 code_paths:
   - product/crates/combinations/**
   - product/crates/results/**
+  - product/app/**
+  - product/runner/**
+  - product/crates/operations/**
+  - product/checks/real-window/steps/DEL-04-02/**
 needs:
   - from: DEL-04-01
     condition: >-
@@ -13,20 +17,15 @@ needs:
       formed inside case solving, case solving's build unit no longer
       depending on MOD-08 and departure D-3 removed (DEL-04-01: AC-001 to
       AC-005, AC-010, AC-019). This piece is next after DEL-04-01 in MOD-08's
-      order (section 15, "MOD-08 order: DEL-03-01 > DEL-04-01 > DEL-04-02 >
+      order (section 15, "MOD-08 order: DEL-03-01 > DEL-03-12 > DEL-04-01 > DEL-04-02 >
       DEL-04-03"); it changes the envelope arithmetic there, and its claim
-      that no part on a case's solve path depends on MOD-08 rests on D-3
+      that case solving stays independent of MOD-08 rests on D-3
       being gone (CLM-002, CLM-005; REQ-009, REQ-017; AC-009, AC-014; VER-007,
       VER-009).
   - from: DEL-04-01
     condition: >-
-      DEL-04-01's naming, in its pull request, of each certificate number type
-      of account row P-14c left in MOD-08 at its head, with what still uses it,
-      its forming using none of them (DEL-04-01: AC-024). This piece's
-      REQ-020, AC-019 and VER-012 require that none of the types DEL-04-01's
-      pull request names is defined or used in MOD-08 at this piece's head,
-      whichever of the two pieces took each out; whether the row means other
-      types waits on this scope's TBD-007.
+      P-14c fixed-load gates and unused types removed (DEL-04-01/AC-024). Keep
+      these out of the envelope arithmetic (AC-019).
   - from: DEL-04-01
     condition: >-
       IF-07, forming a combination through MOD-08's published entry: a
@@ -52,11 +51,9 @@ needs:
       REQ-014, AC-013, VER-008).
   - from: DEL-03-01
     condition: >-
-      IF-06, solving a case: model and case in; results, outcome and support
-      states out (DEL-03-01: REQ-009, AC-003). The envelope fixtures' cases are solved
-      through it and every case's results compared before and after forming;
-      forming every envelope makes no call into case solving (REQ-003,
-      REQ-007; AC-006, AC-007; VER-004).
+      IF-06 as moved on the exact route. Solve the available cases before
+      envelope formation. Compare the cases before and after and exclude calls
+      back into solving (AC-006, AC-007).
   - from: DEL-03-09
     condition: >-
       A case that does not solve withholds no other case: every other case
@@ -98,20 +95,8 @@ needs:
       own (REQ-008, AC-008, VER-007).
   - from: DEL-07-01
     condition: >-
-      IF-05's declaration of how each kind of result combines: each kind
-      declared once, stating how it combines, and a kind added in files of its
-      own changing no file of an existing kind (section 14, IF-05; DEL-07-01:
-      AC-007, AC-008). This piece's REQ-019, AC-018 and VER-011 declare a kind
-      for the test through IF-05 in the test's own files, which no file of
-      MOD-08 names, and require it enveloped as its declaration says, with no
-      change to the forming's code; VER-011 records whether forming the
-      envelope reads the test kind's declaration through IF-05, and fails a
-      forming that does not, with one way of combining in DEL-07-01's
-      vocabulary or several; where that vocabulary gives an envelope more than
-      one way to take a kind, a second test kind is declared the other way.
-      That envelopes read that statement
-      is IF-05's second promise, which DEL-07-01 does not examine (its AC-008,
-      TBD-005); here it waits on this scope's TBD-005.
+      IF-05 declarations specifying how each kind combines and discoverable
+      additions for envelope formation and its synthetic check (AC-018).
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of rows, arrays for the 3D view and a
@@ -121,18 +106,10 @@ needs:
       The envelope's rows are served in pages, arrays and a CSV stream, and
       existing kinds' pages compared byte for byte before and after (REQ-008,
       AC-008, VER-007).
-  - from: DEL-07-01
+  - from: DEL-03-12
     condition: >-
-      Departure D-2 removed: the result records (MOD-04) build with no
-      dependency on combinations (MOD-08), and the paths D-2's record names
-      gone and the record removed together (DEL-07-01: REQ-011, AC-012). With
-      it gone, the build-order check fails a dependency of MOD-04 on MOD-08
-      planted as a control, and this piece adds to MOD-04 without one
-      (CLM-001; REQ-008; AC-008, AC-009; VER-007). DEL-07-01's AC-012 cannot
-      be examined until its TBD-001, TBD-002 and TBD-006 are settled, and
-      DEL-07-01 carries the combination-certificate module, which uses the
-      combination arithmetic, until its TBD-006 is settled; until then no
-      criterion of DEL-07-01 that is passed makes D-2 gone.
+      D-2 closed, MOD-04 free of dependencies on MOD-08 and MOD-08 able to
+      read declarations in MOD-04. Preserve that direction under AC-008.
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding an envelope as a combination over
@@ -141,9 +118,7 @@ needs:
       categories"), each record round-tripping with every field and identity
       unchanged (DEL-05-01: REQ-002, AC-002, AC-003, AC-004). The envelope
       fixtures are models whose records name each envelope's operands, and
-      the forming reads them (REQ-001, REQ-004; AC-001, AC-003). Whether an
-      envelope's record still holds the earlier mode is DEL-05-01's and not
-      settled; the forming gives both values whatever the record holds.
+      the forming reads them (REQ-001, REQ-004; AC-001, AC-003). No envelope mode or factor is needed.
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a dependency between the product's
@@ -151,7 +126,7 @@ needs:
       departure that allowed it is deleted from the record (DEL-01-03:
       AC-001, AC-004, AC-007). It passes with this piece's additions to
       MOD-04, fails with a dependency of MOD-04 on MOD-08 planted as a
-      control, and shows no part on a case's solve path depending on MOD-08
+      control, and shows case solving independent of MOD-08
       (REQ-008, REQ-009; AC-008, AC-009; VER-007).
   - from: DEL-02-04
     condition: >-
@@ -173,6 +148,7 @@ needs:
       the product's own operands, and each load the set gives as of mixed
       source said so by the product's envelope (REQ-010, REQ-013; AC-010,
       AC-012, AC-014; VER-005).
+    when: Before implementing envelope arithmetic (DEL-02-04/AC-015).
   - from: DEL-02-04
     condition: >-
       Subject (e), the combinations of every quantity PRD/REQ-018 applies to,
@@ -225,6 +201,7 @@ needs:
       REQ-014, AC-017, AC-018). This piece runs through it subject (f)'s
       envelopes, `w16_exact_combinations` and every package of REQ-012
       (REQ-010 to REQ-013; AC-010 to AC-012; VER-005, VER-006).
+      Apply its inherited-miss list under REQ-012 (DEL-02-01/AC-020).
   - from: external:swbpipe-at-a47e75ffc9
     condition: >-
       NI-06, the earlier version's code in this repository at commit
@@ -233,72 +210,33 @@ needs:
       `core/loads/load_case_algebra/src/lib.rs`. The history of the file
       holding the forming at MOD-08's location is checked to reach a file
       under that folder there (AC-013, VER-008).
-  - from: unknown
+  - from: DEL-04-01
+    condition: >-
+      Post-solve IF-07 dispatch and readback for all three sums in MOD-19 and
+      P-19a (DEL-04-01/AC-018). Extend both for declared envelopes and reasons
+      (AC-016).
+  - from: DEL-05-02
+    condition: >-
+      IF-08 extension point, validated atomic operation application and
+      attribution for both actors (AC-015).
+  - from: DEL-05-03
+    condition: >-
+      IF-09 history and undo of the new operations (AC-015).
+  - from: DEL-01-04
+    condition: >-
+      Exercise dispatch and readback in the product window and fail a
+      falsified outcome (VER-014).
+  - from: DEL-07-02
     gating: false
     condition: >-
-      Forming, after a solve, every envelope the model asks for on the path
-      by which results reach the person, once forming has left case solving.
-      The accepted decomposition gives that call to no piece of work: no piece
-      of PKG-04 lands in the application core (MOD-19) (this scope's TBD-003;
-      DEL-04-01's TBD-003). It does not stop this piece starting. It stops
-      REQ-016 and AC-016 (VER-009), which cannot be examined and are not
-      passed until it is settled.
-  - from: unknown
+      Use the live handoff with automatic extrema, sources and omissions to
+      repeat VER-015.
+    when: After the support tables and relevant support kinds land.
+  - from: external:owner
     gating: false
+    when: Before crediting a comparison that depends on a deliberately left-out support.
     condition: >-
-      Operations of the one list by which the person and the assistant
-      create an envelope over named cases, combinations and envelopes with
-      nothing more to choose, change what it is taken over, and delete it.
-      The earlier engine's operation takes an envelope only with one of four
-      modes; DEL-05-02 carries the engine's kinds of change, DEL-04-01 adds
-      operations for the three other kinds, and the accepted decomposition
-      gives this change to no piece of work (this scope's TBD-004). It does
-      not stop this piece starting. It stops REQ-015 and AC-015 (VER-009),
-      which cannot be examined and are not passed until it is settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      Envelopes reading how to combine from each kind of result's declaration,
-      which IF-05, defined by DEL-07-01, says must hold ("combinations and
-      envelopes read how to combine from the declaration", section 14). Neither
-      this piece's row nor its check names it, and the accepted decomposition
-      gives the act to no piece (this scope's TBD-005; DEL-07-01's TBD-005,
-      DEL-04-01's TBD-004). It does not stop this piece starting. It stops
-      REQ-019, AC-018 and VER-011, which are not examined and not passed until
-      it is settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      Whether the certificate number types of account row P-14c are machinery
-      PRD/CON-03 excludes, so that their removal is one of the steps at which,
-      after DEL-03-02's measurement before any of that machinery is taken out,
-      PRD/CON-02's comparison of support states before and after is made and a
-      change brought to the owner. The sources do not say, and the accepted
-      decomposition gives the question to no piece of work (this scope's
-      TBD-006; DEL-04-01's TBD-006 records the same). It does not stop this
-      piece starting. It stops any such comparison where this piece takes the
-      types out; that the types are gone once named is AC-019's.
-  - from: unknown
-    gating: false
-    condition: >-
-      Which types account row P-14c means by "certificate number types" beyond
-      those DEL-04-01's pull request identifies from
-      `core/loads/load_case_algebra/` at `a47e75ffc9`: the row names both
-      DEL-04-01 and this piece and says the types go, and neither the row nor
-      the decomposition names the complete set (this scope's TBD-007;
-      `DEL-04-01/TBD-008` holds the same open condition). It is settled when
-      the decomposition, or the account, names them. It does not stop this
-      piece starting. It stops AC-019 (VER-012) only for any further type
-      beyond those DEL-04-01's pull request names, which for those is not
-      passed meanwhile; every type DEL-04-01's pull request names is examined
-      now.
-  - from: unknown
-    gating: false
-    condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-008, under
-      REQ-012). The accepted decomposition gives this act to no piece of
-      work. It does not stop this piece starting. What waits on it: the part
-      of AC-010 and AC-011 (VER-005 and VER-006) that lets an inherited miss on
-      that list stand; until it is placed, no miss is on it, and an inherited
-      miss stops the piece.
+      The owner's decision on how a support deliberately left out of a case
+      enters arithmetic and qualifies for extrema (DL-52). Keep each
+      dependent comparison open until checked against that decision.
+      Identity and state and all unaffected checks remain required.

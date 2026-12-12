@@ -5,6 +5,7 @@ code_paths:
   - product/crates/case-solving/**
   - product/**/generated/**
   - product/reference/translator/**
+  - product/runner/**
 needs:
   - from: DEL-03-01
     condition: >-
@@ -117,8 +118,8 @@ needs:
       The build-order check, which fails a dependency against the order of
       the product's parts and honours a recorded departure until its removal
       (DEL-01-03: AC-001, AC-004, AC-007), and which fails a departure record
-      removed while a path it names still exists and a live record whose
-      paths are gone, a path kept in the repository out of the build counting
+      removed while a path it names still exists and a live record with
+      any path gone, a path kept in the repository out of the build counting
       as present (DEL-01-03: REQ-009, AC-010). This piece removes D-1's
       paths and D-1's record in the same change and shows the check passing
       with model records (MOD-02) depending on units (MOD-01) alone (REQ-009,
@@ -134,24 +135,16 @@ needs:
       records for them, each naming its own path and live from this piece;
       the check passes with MOD-02's build naming neither library import nor
       the rules (REQ-017, AC-021, VER-021).
-  - from: unknown
-    gating: false
+  - from: DEL-02-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-001, under
-      CLM-007 and AC-017). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. Waiting on it:
-      AC-017's and VER-017's exception for a miss present and no larger at
-      base and head; until the list exists no miss is on it, so such a miss
-      fails.
-  - from: unknown
-    gating: false
+      The comparison reads the inherited-miss list kept with the reference
+      data under section 15. Only the owner adds or removes entries, with
+      the decision beside each. For AC-017 report inherited misses by name
+      with both values. Fail any new, larger or unlisted miss. A listed
+      miss remains unmet for the product and never waives CON-01.
+  - from: DEL-03-01
     condition: >-
-      How the model's vertical axis is determined — whether by adding a
-      vertical-axis field to model records (MOD-02, this piece) or by fixing
-      one vertical axis in the model's convention — which no source states and
-      which the accepted decomposition and the owner have not yet settled
-      (this scope's TBD-002; DEL-02-03/TBD-001, DEL-03-09/TBD-003 and
-      DEL-07-02/TBD-005 hold the same open condition). It does not stop this
-      piece starting. Waiting on it: whether MOD-02 holds a vertical-axis
-      field; AC-002 and VER-002 do not pre-decide or pass on one meanwhile.
+      Runnable pressure-free path with original readers, held solve and
+      standing under D-4 (section 11), plus P-24 as moved and the runner's
+      bindings. Exercise replay after dropping product options and compare
+      old bytes and hashes through the runner (AC-011, AC-022).

@@ -6,16 +6,16 @@ needs:
   - from: DEL-10-08
     condition: >-
       The application core (MOD-19) as DEL-10-08 leaves it, the piece
-      immediately before this one in section 15's order "MOD-19 order:
-      DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01": the window working from
+      immediately before this one in section 15's order for MOD-19’s own code
+      (DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01), the window working from
       the native side, with no model of its own, a model entered, solved and
       read in the real window, and DEL-10-08's change landing only in MOD-19,
-      MOD-24 and MOD-25 (DEL-10-08: AC-002, AC-003, AC-013). This piece's
-      change to MOD-19's packaging, signing and notarization lands after it
-      (this piece's CLM-003).
+      MOD-24 and MOD-25 (DEL-10-08: AC-002, AC-003, AC-013). This piece's change
+      to MOD-19's packaging, signing and notarization lands after it (this
+      piece's CLM-003).
   - from: DEL-10-01
     condition: >-
-      P-47's files, `tauri.conf.json` and the two icons it lists among them,
+      P-47's packaging files, `tauri.conf.json` and both icons it lists,
       moved with their history into the application core at `product/app/`,
       each reached by the history of a file in the new structure and moved,
       not written afresh (DEL-10-01: OUT-001, AC-017). This piece changes the
@@ -41,6 +41,20 @@ needs:
       disabled and verify no operative part of `native_smoke` is compiled into
       any packaged or signed executable (this piece's REQ-010, AC-011,
       VER-011).
+  - from: DEL-06-04
+    when: Preparing the installed cantilever check (VER-003).
+    gating: false
+    condition: >-
+      The §16 invented properties fixture (DEL-06-04: AC-003) with material, section, corrosion
+      allowance, pressure treatment and signed up axis, without geometry,
+      restraint, case or load. These inputs are used in the current format.
+  - from: DEL-06-01
+    when: Running VER-003 on NI-12.
+    gating: false
+    condition: >-
+      Opening the project through the window restores the same inputs
+      (IF-15, §16). Use the empty layout with the cantilever properties,
+      without a recorded solve, so this check requires the installed worker.
   - from: DEL-10-02
     condition: >-
       The layout table in the real window: a row typed and entered is in the
@@ -51,21 +65,21 @@ needs:
   - from: DEL-10-10
     condition: >-
       Entering a load case and a point load in the real window, with nothing
-      filled in for the person, the model the native side holds then holding
-      the case and its force (DEL-10-10: AC-001, AC-002). The thin path's
-      cantilever solved in VER-003 carries its load case and the force at its
-      free end (section 16, the thin end-to-end path, step 1); this piece's
-      CLM-003 names "the thin path's cantilever (§16)" among what its check
-      uses (AC-003, VER-003).
+      filled in for the person, the model the native side holds then holding the
+      case, explicit absence of pressure regions and tip force (§16). The thin
+      path's cantilever solved in VER-003 carries its load case and the force at
+      its free end (section 16, the thin end-to-end path, step 1, AC-003).
   - from: DEL-07-01
     condition: >-
       The carried results table in the real window, added through IF-28,
       each number it shows with its column's label and unit, served in pages
-      from results held once on the native side (DEL-07-01: AC-009, AC-013).
+      from results held once on the native side (DEL-07-01: AC-004, AC-013).
       VER-003 reads the cantilever's tip deflection and the anchor's force
       and moment in the results table of the owner's signed build (this
       piece's AC-003, VER-003).
   - from: DEL-11-02
+    when: Starting a contained harness from the owner’s signed bundle (VER-004).
+    gating: false
     condition: >-
       IF-27, the limits on a harness: SWBPIPE's sandbox profile for each
       harness, handed to the Chirality Engine's launch wrapper when that
@@ -80,6 +94,8 @@ needs:
       VER-004). The per-harness limits of DEL-11-02 are held until the Engine
       has them (section 19, OI-07).
   - from: DEL-11-03
+    when: Starting a contained harness from the owner’s signed bundle (VER-004).
+    gating: false
     condition: >-
       A harness installed through the Chirality Engine's installation, which
       the window offers for a chosen harness that is absent and performs only
@@ -105,17 +121,16 @@ needs:
       packaging configuration, and, for VER-001, a planted change to a part
       the application core depends on, directly or through others (this
       piece's REQ-007, REQ-010, AC-001, AC-008, AC-011, VER-001, VER-008,
-      VER-011).
+      VER-011). Select the unsigned resource check in VER-007 on a change
+      to the mapped notices file (§16, OBJ-013).
   - from: DEL-01-05
     condition: >-
       The repository scans run by `harness` on every change, credentials
-      their sixth kind: a change planting invented credential-shaped text of
-      each of the three forms (a provider key's form, a private-key block, a
-      token) refused for each, naming the kind, and the same change without
-      it passing (DEL-01-05: REQ-011, AC-001, AC-011). VER-005 observes
-      DEL-01-05's credential scan, run by the change check on this piece's
-      pull request, passing, beside the reviewer's reading of every file the
-      pull request adds or changes (this piece's REQ-004, AC-005, VER-005).
+      detected locally before push and on the host, including in intermediate
+      content and commit messages. Invented credential-shaped text of
+      each form (provider key, private-key block, token) is refused by kind.
+      The same change without it passes (§16). VER-005 requires both scans
+      to pass beside the reviewer's reading of all changed files (AC-005).
   - from: DEL-01-01
     condition: >-
       The hosted check `harness` building every build unit of the new
@@ -125,19 +140,38 @@ needs:
       observes the change check's build of every part completing on a host
       with no signing identity and no notarization profile (this piece's
       REQ-005, AC-006, VER-006).
+  - from: doc:README.md
+    gating: false
+    when: Identifying the notice linked from the design acknowledgement (CLM-002).
+    condition: >-
+      The T3 Code design reference, independent and unofficial status,
+      disclaimer of affiliation, endorsement and maintenance and working
+      docs/THIRD_PARTY_NOTICES.md#t3-code link survive the README update.
+      DEL-01-06 checks that preservation. Packaging uses the existing file
+      without waiting for retirement or deciding redistribution.
+  - from: doc:docs/THIRD_PARTY_NOTICES.md
+    when: While the resource mapping is in use (REQ-006, AC-007, VER-007).
+    condition: >-
+      The retained source includes the prior notices and full T3 Code MIT
+      notice. Resolve the mapping from product/app/ to this repository file
+      and compare bundled bytes to it for each build. Licence and release
+      content decisions remain with the owner (CLM-006).
   - from: external:signing-and-notarization-credentials
+    when: Examining the signed build at the reviewed head.
     gating: false
     condition: >-
       NI-10, the signing and notarization credentials, held by the owner and
-      never in Git (section 7), and the owner's acts of signing and notarizing
-      a build with them through this piece's configuration, the pull request
+      never in Git (section 7), and the owner's acts of signing and notarizing a
+      build with them through this piece's configuration, the pull request
       recording which build the owner signed (`docs/PRD.md` §9; this piece's
       CLM-006); no criterion rests on a commit recorded in the bundle. The
-      owner's signed build is what AC-002, AC-003, AC-004, VER-008's reviewer
-      reading and VER-011's reviewer check examine; this piece holds no
-      credential (REQ-004, AC-005). It does not stop this piece starting; it
-      stops AC-002 to AC-004 and the reviewer's parts of VER-008 and VER-011.
+      owner's signed build is what AC-002, AC-003, AC-004, VER-007's resource
+      check when used, VER-008's reviewer reading and VER-011's reviewer check
+      examine; this piece holds no credential (REQ-004, AC-005). It does not
+      stop this piece starting; it is needed for the signed portions of those
+      checks.
   - from: external:apple-notary-service-and-gatekeeper
+    when: The owner obtains notarization and both bundles undergo assessment.
     gating: false
     condition: >-
       Apple's notary service accepting the bundle, and Gatekeeper on macOS 15
@@ -148,15 +182,16 @@ needs:
       not cheaply tried because it needs the owner's credentials. AC-002 to
       AC-004 observe it (this piece's REQ-002, REQ-003, VER-002 to VER-004).
       It does not stop this piece starting; it stops AC-002 to AC-004.
-  - from: unknown
+  - from: external:clean-macos-15-apple-silicon
+    when: Checking both quarantined builds and running the installed application.
     gating: false
     condition: >-
-      A clean macOS 15 machine on Apple silicon: a fresh installation with no
-      developer tools, no Rosetta, nothing of SWBPIPE and no exception added
-      to Gatekeeper, on which the owner's signed build is examined. Section 7
-      names no such input and no one who holds it, and the least machine it
-      names (NI-08) is linked to the development host; the accepted
-      decomposition gives it to no piece of work and to no one (this scope's
-      TBD-001). It does not stop this piece starting. It stops REQ-002 and
-      REQ-003, AC-002, AC-003 and AC-004, and VER-002, VER-003 and VER-004,
-      which cannot be examined and are not passed meanwhile.
+      NI-12 (§7) is provided by the owner, who controls costs and signing.
+      A clean macOS 15 installation on Apple silicon with no developer
+      tools, Rosetta, prior SWBPIPE or Gatekeeper exception must run the
+      complete checks (AC-002 to AC-004, VER-002 to VER-004). A VM qualifies
+      only on these terms. Observe Gatekeeper acceptance and launch without
+      override for the signed notarized build and refusal for the unsigned
+      control, both quarantined and built at the same reviewed commit.
+      Observe the solve and contained harness on the signed build.
+      NI-12 does not replace NI-08 for performance.

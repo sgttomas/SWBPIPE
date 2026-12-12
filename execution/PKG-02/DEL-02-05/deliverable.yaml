@@ -25,8 +25,8 @@ needs:
     when: When the generator is moved.
   - from: DEL-05-01
     condition: >-
-      IF-02, the model's records, including every field the requirements
-      name, among them combination factors and kinds (section 15, MOD-02),
+      IF-02, the model’s records with all required fields including the signed
+      up axis, weight basis, combination factors and kinds,
       written to their stored form and read back unchanged (DEL-05-01:
       AC-002, AC-003). The rack is committed in that format and read through
       the product's own reading of the records, the one the translated
@@ -37,20 +37,30 @@ needs:
       AC-001 to AC-003, VER-001).
   - from: DEL-03-01
     condition: >-
-      IF-06, case solving: a model and a case in; results, one of three
-      outcomes, and the support states out (decomposition section 14, defined
-      by DEL-03-01: REQ-009). DEL-03-01 moves case solving unchanged, so that
-      a model gives at the solve entry the same result bytes as at
-      `a47e75ffc9`, a refusal included (DEL-03-01: REQ-002, AC-003), the
-      support state of each support that can change state among them. The
-      property check solves each of the rack's three cases through it and
-      reads, from the solve's output and not from the model, that each ends
-      solved or solved with a named warning and that among the reported
-      support states at least one gap is closed, one rest lifted off and one
-      friction support sliding (this scope's REQ-004, REQ-009, AC-004,
-      AC-011, VER-002, VER-003). DEL-03-01's scope holds no criterion that
-      names the support states IF-06 gives out by themselves; it holds them
-      only as part of the unchanged result bytes of AC-003.
+      The unchanged exact route of IF-06 supplies the results, warnings
+      and reported support states available at the move (DEL-03-01).
+      Solve all three cases and read each state from the fresh output for
+      REQ-004 and AC-004. No later stage of admission is required here.
+  - from: DEL-03-09
+    condition: >-
+      Repeat VER-002 against each case's own outcome and support states
+      when IF-06 supplies them. A failed case cannot pass AC-004.
+    when: Both the rack and independent case outcomes are available.
+    gating: false
+  - from: DEL-06-04
+    condition: >-
+      The ordinary model-file open path reads the committed rack unchanged
+      in a fresh session without stored results or a solve (DEL-06-04
+      AC-011). Compare the generated inputs before the property check
+      (AC-002 and VER-001).
+    when: Opening the generated rack for the first time in phase 3.
+  - from: DEL-06-01
+    condition: >-
+      The project store opens the same committed inputs without cached
+      results (DEL-06-01 AC-017). Repeat the identity check of VER-001
+      on the format change.
+    when: The project file replaces the model file.
+    gating: false
   - from: DEL-03-13
     condition: >-
       Operating conditions solved on the exact route in the uses the earlier
@@ -64,6 +74,7 @@ needs:
       AC-011, VER-002, VER-010). It does not stop this piece starting: the
       rack's cases may use these uses and need not, so the rack can be
       committed without them.
+    when: A case uses operating conditions restored by DEL-03-13.
     gating: false
   - from: DEL-01-02
     condition: >-

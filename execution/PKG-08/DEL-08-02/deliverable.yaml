@@ -2,6 +2,7 @@ id: DEL-08-02
 name: Rule packs as files
 code_paths:
   - product/crates/rules/**
+  - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-08-02/**
 needs:
@@ -35,6 +36,7 @@ needs:
       (REQ-003, AC-003, VER-003).
   - from: DEL-03-08
     gating: false
+    when: Testing each stress part when first available.
     condition: >-
       Every stress part of PRD/REQ-044 given at both ends of every member and
       where it is greatest along it, on the nominal and the reduced section,
@@ -60,8 +62,8 @@ needs:
       file acts declared for the person only (DEL-10-01: REQ-005, AC-008,
       AC-009). The run panels and the tool path reach evaluating rules and the
       rule pack capabilities through it (REQ-005, REQ-008, AC-005, AC-008,
-      AC-009); putting the rule pack's acts on the list waits on this scope's
-      TBD-001, as DEL-10-01's TBD-001 also states.
+      AC-009). This piece adds the two person-only file acts. Use IF-22
+      independent revisions and guard for AC-016.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel is added in files
@@ -84,7 +86,7 @@ needs:
       hold being prepared through the tools for the person to make (DEL-11-01:
       REQ-004, REQ-005, AC-006, AC-007); and the scripted client pointed at
       the real tool endpoint, through the Chirality Engine's tool path or
-      directly (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
+      directly only under UB-03 (DEL-11-01: REQ-007, AC-009; DEL-01-04: OUT-002). Through it
       the scripted client writes a rule pack that the person then saves as a
       file (REQ-008, AC-009, VER-011).
   - from: DEL-01-04
@@ -101,8 +103,9 @@ needs:
       name when the person opens it (AC-014, VER-016), and have the scripted
       client write a pack (AC-009, VER-011); each step file names the
       requirements it shows, PRD/REQ-050, PRD/REQ-052 and PRD/REQ-080 among
-      them (AC-015, VER-017). DEL-01-04's scope holds no criterion that lets a
-      step quit and start SWBPIPE again within one check, which VER-010 asks.
+      them (AC-015, VER-017). Continue the step in a fresh process after
+      quit (DEL-01-04/AC-001)
+      and falsify each shown outcome.
   - from: DEL-10-01
     condition: >-
       The hook through which DEL-01-04's runner drives the product's window,
@@ -114,20 +117,7 @@ needs:
       DEL-10-01). This piece's real-window steps run in the product's window
       through it (AC-005, AC-008, AC-009, AC-014, VER-005, VER-010, VER-011,
       VER-016).
-  - from: unknown
-    gating: false
-    condition: >-
-      Declaring on the one capability list (IF-29) the capabilities rule packs
-      need: opening and saving a rule pack file, for the person only, and
-      writing or changing a rule pack, for the person and the assistant. The
-      accepted decomposition gives this act to no piece of work: section 15
-      gives this piece no landing in MOD-19, and DEL-10-01's list names no act
-      on a rule pack file (this scope's TBD-001). It does not stop this piece
-      starting. It stops REQ-008, AC-008, AC-009 and AC-014 with their checks
-      VER-010, VER-011 and VER-016, and the real-window part of AC-005
-      (VER-005), which are not passed meanwhile.
   - from: DEL-08-01
-    gating: false
     condition: >-
       The rule language and its evaluation (IF-12), which DEL-08-01 defines:
       an expression evaluated on results and on the limits, tables and model
@@ -136,12 +126,10 @@ needs:
       each outcome within or exceeding as the rule's test gives, a value equal
       to the limit included, under the pack's name (DEL-08-01: AC-009,
       AC-016). This piece's criteria that evaluate a rule pack rest on it
-      (AC-002 to AC-005, AC-008 and AC-009). Section 15 gives no order between
-      the two pieces inside the rules part, and DEL-08-01's scope says three
-      things it carries reach for code this piece carries; that reach is
-      stated in both scopes and declared in neither as a need, so that no
-      order is invented in either direction. It does not stop this piece
-      starting.
+      (AC-002 to AC-005, AC-008 and AC-009). In MOD-12 the P-31c move and
+      working-pack implementation precede this change to IF-13. Both
+      layers read and edit the independently versioned draft through
+      IF-29 (DEL-08-01/AC-017 to DEL-08-01/AC-019).
   - from: DEL-06-01
     gating: false
     condition: >-
@@ -156,8 +144,13 @@ needs:
       SWBPIPE and starts it again with its own data folder empty, reopens the
       moved project, and each outcome must show the file and version that gave
       it (REQ-004, AC-008, VER-010). It does not stop this piece starting;
-      AC-008 waits on DEL-06-01's project file, as this scope states, and on
-      this scope's TBD-001. DEL-06-01's scope holds no criterion that waits on
-      this piece: that the file and version reach the store by the real route
-      is this piece's AC-008 (DEL-06-01's REQ-002 and CLM-003 say so).
-    when: Examining AC-008.
+      repeat the missing-source prompts and exact saved and draft
+      provenance checks of DEL-06-01/AC-024 with actual pack outcomes.
+    when: Running AC-008 as soon as the project file is available.
+  - from: DEL-06-02
+    gating: false
+    when: When both pack files and recovery are available.
+    condition: >-
+      Recover the acknowledged working pack even when the model is clean.
+      Exercise the common backup path through the real pack save, including
+      refusal on blocked backup (AC-016, VER-018).

@@ -3,6 +3,7 @@ name: Opening and saving a model file
 code_paths:
   - product/crates/project-store/**
   - product/app/**
+  - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-04/**
 needs:
   - from: DEL-05-01
@@ -23,6 +24,8 @@ needs:
       compares the reopened model with the one saved in every record, field
       and identity, origins and marks included (REQ-002, AC-001, AC-002,
       VER-001, VER-010).
+      Compare canonical stored and hashed bytes on DEL-05-01's common-domain
+      vectors and check integer tokens before conversion.
   - from: DEL-05-01
     condition: >-
       The records' validator in model records (MOD-02), the one validator of
@@ -70,7 +73,9 @@ needs:
       AC-002). This piece's step file saves a model to a folder and name
       chosen in the window, changes the open model, opens the file again and
       reads the layout table back, and the runner reads the requirements it
-      names, PRD/REQ-080 among them (REQ-009, AC-003, VER-002).
+      names, PRD/REQ-080 among them (REQ-009, AC-003, VER-002). Falsifying a shown outcome must fail the step.
+      Open and inspect the properties fixture at first availability. Run
+      the layout readback once DEL-10-02 is present.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the
@@ -82,6 +87,8 @@ needs:
       piece's step file runs in the product's window through it (AC-003,
       VER-002).
   - from: DEL-10-02
+    gating: false
+    when: Running the row check as soon as both file and layout panel are available.
     condition: >-
       The layout table, in which the person types a run row by row in the
       real window and each row enters the model the native side holds, a
@@ -98,125 +105,38 @@ needs:
       that MOD-14, the project store, does not depend on MOD-11, libraries,
       when the screening of library dispositions is taken out of the save
       (REQ-006, AC-007, VER-006).
-  - from: unknown
-    gating: false
+  - from: DEL-10-06
     condition: >-
-      Moving the window half of P-27, `apps/desktop/src/features/model-file/`,
-      into the new structure with its history. The account gives P-27 to
-      DEL-06-04 and DEL-06-01 together without saying which moves which
-      location, and section 15 places this piece in no part of the window;
-      the accepted decomposition gives this act to no piece of work (this
-      scope's TBD-001; DEL-06-01's scope states it as its TBD-003). It does
-      not stop this piece starting, nor AC-009, which is about the native
-      half. It stops the part of REQ-008 that concerns that location, and
-      DEL-01-06's criterion that each location of a carried part is reached
-      by history (DEL-01-06/AC-007).
-  - from: unknown
-    gating: false
-    condition: >-
-      A decision on whether the model file holds results before DEL-06-01
-      changes it to the project file, and so whether PRD/CON-01's comparison
-      travels through it. IF-15, which this piece defines, must hold
-      "Reopens to the same model and results", while section 16 asks of this
-      piece a model saved and reopened unchanged and section 15 names
-      DEL-06-01's project file as the one "which saves and reads results".
-      The accepted decomposition does not settle it (this scope's TBD-003);
-      the owner decides, through Agent 0. It does not stop this piece
-      starting. It stops AC-011 with VER-011 and VER-013, which cannot be
-      examined until it is settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      Saying which piece of work moves the atomic writer
-      (`atomic_report_package_save.rs`, in the account's row P-28b) into the
-      project store with its history, and when, so that the model file's
-      save writes through it in phase 2. This piece must carry the atomic
-      write, while the account gives P-28b to DEL-06-02, in phase 4, after
-      this piece and DEL-06-01 in MOD-14's order; the accepted decomposition
-      does not settle the act between the two pieces (this scope's TBD-002;
-      DEL-06-02's TBD-002); the owner decides, through Agent 0. It does not
-      stop this piece starting, and no criterion waits on it: REQ-003,
-      AC-004, AC-012, AC-013 and their checks hold whichever piece moves the
-      writer. What waits on it is which code provides REQ-003.
+      IF-28 adds the model-file panels in their own files without editing the
+      shell (AC-003, AC-009).
   - from: DEL-02-01
     gating: false
-    when: Only if TBD-003 settles that the model file holds results.
+    when: Checking numerical paths through reopened inputs.
     condition: >-
-      The earlier version's recorded results for the bound set (G1 to G3),
-      the translator that turns each captured request into a model in the
-      rebuilt format, and DEL-02-01's one comparison applying PRD/CON-01's
-      test to a later solve, which fails a recorded case that no longer
-      solves, a missing value, a changed support state or a value beyond its
-      allowance, and runs with no build of the earlier version present
-      (DEL-02-01: REQ-008; AC-007, AC-009, AC-010, AC-011, AC-013). Used only
-      if this scope's TBD-003 settles that the model file holds results:
-      every recorded case is then solved, saved to a model file, opened
-      again and held to that test (REQ-002, AC-011, VER-011). If TBD-003
-      settles that the model file holds none, AC-011 is removed and this need
-      with it. It does not stop this piece starting.
-  - from: DEL-02-01
-    gating: false
-    when: Only if TBD-003 settles that the model file holds results.
-    condition: >-
-      DEL-02-01's one comparison, which applies PRD/CON-02's rule as
-      `docs/PRD.md` states it, in full, to any solved result against its
-      expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
-      AC-017, AC-018). Used only if this scope's TBD-003 settles that the
-      model file holds results: each carried package and benchmark of the set
-      solvable at this piece's base commit, a translated model passing
-      through a model file saved and opened again, is then held to its
-      expected values through it (AC-011, VER-011). If TBD-003 settles that
-      the model file holds none, AC-011 is removed and this need with it. It
-      does not stop this piece starting.
+      Captured G1 to G3 requests, translations, held results and the one
+      comparison under PRD/CON-01 and PRD/CON-02, including the owner-only
+      inherited-miss list kept with the references (CLM-007, VER-011).
   - from: DEL-02-02
     gating: false
-    when: Only if TBD-003 settles that the model file holds results.
+    when: Checking numerical paths through reopened inputs.
     condition: >-
-      The carried reference packages and benchmark models in
-      `product/reference/`: each solved package's models those the
-      translator generates from its captured requests, and the inputs of the
-      never-solved packages and the direct-kernel benchmarks kept as their
-      own (DEL-02-02: AC-005, AC-006). Used only if this scope's TBD-003
-      settles that the model file holds results: each translated model is
-      then saved to a model file and opened again before it is solved, and
-      the packages that keep their own inputs run by their own entry points
-      (AC-011, VER-011). If TBD-003 settles that the model file holds none,
-      AC-011 is removed and this need with it. It does not stop this piece
-      starting.
+      Carried reference and benchmark inputs, including direct entries, and
+      independent expected values for VER-011.
   - from: DEL-03-01
     gating: false
-    when: Only if TBD-003 settles that the model file holds results.
+    when: Running VER-011 and VER-013.
     condition: >-
-      Running the carried reference packages and benchmarks against the moved
-      solver, each by its own accepted entry point (through the moved
-      command-line runner at `product/runner/` for runner-driven suites, and
-      through each package's own direct entry point where the runner does not
-      drive it) (DEL-03-01: AC-005, AC-008). Used only if this scope's TBD-003
-      settles that the model file holds results: each is then run by its own
-      accepted entry point (AC-011, VER-011). If TBD-003 settles that the
-      model file holds none, AC-011 is removed and this need with it. It does
-      not stop this piece starting.
+      Moved solver and runner and direct benchmark entries for comparisons
+      and the fresh solve on reopened inputs (AC-011).
   - from: DEL-07-01
     gating: false
-    when: Only if TBD-003 settles that the model file holds results.
+    when: Comparing applicable results in AC-011.
     condition: >-
-      IF-05, each kind of result declared once in the result records
-      (MOD-04), with its unit, sign meaning, axes, place, section and how it
-      combines (DEL-07-01: AC-007). Used only if this scope's TBD-003 settles
-      that the model file holds results: the exact comparison of every
-      result before the save with the same result after reopening takes each
-      case's results from the result kinds declared there (AC-011, VER-013).
-      If TBD-003 settles that the model file holds none, AC-011 is removed
-      and this need with it. It does not stop this piece starting.
-  - from: unknown
+      IF-05 result declarations enumerate the fresh solves for exact
+      comparison (VER-013).
+  - from: DEL-02-05
     gating: false
-    when: Only if TBD-003 settles that the model file holds results.
+    when: On first availability in phase 3, after the phase 2 file round trip.
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      CLM-007 and AC-011). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. Waiting on it (only
-      if TBD-003 settles that the model file holds results): AC-011's and
-      VER-011's exception for an inherited expected-value miss present and no
-      larger at base and head; until the list exists no miss is on it, so such
-      a miss fails.
+      The committed 1,000-node rack in rebuilt form, with generated inputs to
+      compare after opening and no cached results (AC-011).

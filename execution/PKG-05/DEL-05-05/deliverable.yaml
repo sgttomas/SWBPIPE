@@ -6,6 +6,7 @@ code_paths:
   - product/crates/operations/**
   - product/app/**
   - product/window/shell/**
+  - product/window/tables/**
   - product/checks/real-window/steps/DEL-05-05/**
 needs:
   - from: DEL-03-14
@@ -31,7 +32,9 @@ needs:
       The admission check complete: run alone, it gives exactly the refusals
       a solve gives, each by code and by the case and item it names, for
       every refusing place of the stage list and both of two refused cases
-      in a model; and it refuses a model with a component not yet classified
+      in a model. Include independent refusals at two stages of a case, compare
+      again after each repair, and exclude unknowable consequences (AC-023).
+      It refuses a model with a component not yet classified
       or a support neither defined nor removed, one refusal each, naming it,
       a model otherwise solvable solving once each is classified, defined or
       removed (DEL-03-14: REQ-001, REQ-002; AC-001, AC-003, AC-004, AC-005,
@@ -40,13 +43,18 @@ needs:
       VER-002, VER-009).
   - from: DEL-03-07
     condition: >-
-      The weights the loads part (MOD-05) gives, completed with lining and
-      coating: the weight loads DEL-03-07 generates, the lining's and the
-      coating's among them, agreeing with their reference set, and the
-      self-weight plan giving the same weights (DEL-03-07: AC-002). This
-      piece's REQ-008 rests the totals of weight and centre of gravity on
-      them: MOD-10 depends on MOD-05, and DEL-03-07 comes before this piece
-      in case solving's order (section 15).
+      IF-31 in MOD-05 supplies the same resolved weights, locations and
+      sources used for load generation, with each contribution counted
+      once in stated axes and units (DEL-03-07, section 15). Use signed up,
+      explicit bare-weight choice and conversion, insulation, lining,
+      coating and the respective contents in empty, operating and test
+      totals and centres of gravity (AC-011, AC-012, AC-024).
+  - from: DEL-05-01
+    condition: >-
+      IF-02 preserves missing and chosen signed up, source orientation,
+      competing bare weights, the selected source and conversion basis,
+      and independent or explicitly reused test contents (AC-023).
+      Read these in setup and in checking totals and prompts (VER-013).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding every field the requirements of
@@ -59,7 +67,8 @@ needs:
     condition: >-
       The fields of IF-02, the model's records, for an imported layout: a
       component not yet classified, a support not yet defined, and a value
-      marked as from the file (DEL-05-01: REQ-002, AC-002; DL-48). The checks
+      marked as from the file, with known kind, recorded nominal sizes
+      and outside diameters where present (DEL-05-01: REQ-002, AC-002; DL-48). The checks
       of REQ-014 and REQ-015 read them from test records, with no importer
       (AC-017, AC-019, VER-009).
   - from: DEL-05-01
@@ -89,7 +98,7 @@ needs:
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
       added in files of its own is declared once, served and applied with no
-      change to those already on the list, and each change records its
+      change to provider files, with its own example. Each change records its
       author, its request and the origin of its values (DEL-05-02: AC-001,
       AC-003, AC-005). Marking a finding as intended is added to it this way
       (REQ-006, AC-009, AC-014, VER-003, VER-007).
@@ -109,34 +118,24 @@ needs:
       request a solve without first visiting it (REQ-007, AC-010, VER-005).
   - from: DEL-10-02
     condition: >-
-      The layout table, where the person enters the layout's values, each
-      row entered in the real window (DEL-10-02: AC-001). This piece's REQ-001
-      and REQ-005 name it as a place where a missing value is reported in
-      place and whose field the value's item opens (AC-002, AC-008). That
-      report is given to no piece (this scope's TBD-004), and DEL-10-02's
-      scope holds the same open condition (DEL-10-02/TBD-001), so no
-      criterion of DEL-10-02 yet makes the report in place true.
+      The layout table with real-window row entry. Use its entry cells
+      after their native move for field reports and navigation (VER-005).
+  - from: DEL-10-08
+    condition: >-
+      Native layout table and forms bound to the open revision, including
+      visible up and weight controls. This piece adds the per-field IF-10
+      reports to the table and forms (AC-002, AC-008, AC-024).
+    when: Before changing the layout table or forms (section 15).
   - from: DEL-10-05
     condition: >-
-      The forms for cases and loads in the window, where the person enters
-      their values (DEL-10-05: AC-001, AC-002). This piece's REQ-001 and
-      REQ-005 name them as a place where a missing value is reported in place
-      and whose field the value's item opens (AC-002, AC-008). That report is
-      given to no piece (this scope's TBD-004), and DEL-10-05's scope holds
-      the same open condition (DEL-10-05/TBD-001), so no criterion of
-      DEL-10-05 yet makes the report in place true.
-  - from: unknown
-    gating: false
+      The adapted case and load forms with explicit condition, test
+      inputs and support choices. This piece adds missing-value reports
+      and navigation to the affected fields (AC-002, AC-008).
+    when: Before changing the forms after DEL-10-08 (section 15).
+  - from: DEL-05-03
     condition: >-
-      A missing value reported by name in the place where it is entered, the
-      layout table and the forms, and its field opened there from its item.
-      The accepted decomposition gives this act to no piece of work: SOW-015
-      is this piece's, which lands in neither the tables (MOD-24) nor the
-      forms, and the scopes of DEL-10-02 and DEL-10-05 hold the same open
-      condition (this scope's TBD-004; DEL-10-02/TBD-001; DEL-10-05/TBD-001).
-      It does not stop this piece starting. It stops AC-002, AC-008 for a
-      missing value's field, and those parts of VER-005, which are not passed
-      meanwhile.
+      IF-09 exercises the example with each IF-08 addition, used to
+      check undo and redo of the intended mark (VER-003).
   - from: DEL-10-04
     condition: >-
       The selection shared by every view: what is selected in one view is
@@ -170,11 +169,11 @@ needs:
       The real-window test runner (DEL-01-04), which drives a real
       application window step by step and runs this piece's step files from
       `product/checks/real-window/steps/DEL-05-05/`, each naming the
-      requirements it shows, in the product's window through the hook the
+      requirements and IN items it demonstrates, in the product's window through the hook the
       native side carries (DEL-10-01), and, through its one scripted client,
       the assistant's tool path (DEL-01-04: REQ-001, REQ-002, REQ-003; AC-001,
       AC-002, AC-003). This piece's step file runs in it (AC-002, AC-008,
-      AC-010, AC-012, AC-013; VER-005).
+      AC-010, AC-012, AC-013, AC-023, AC-024, VER-005, VER-012 and VER-013).
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the
@@ -249,7 +248,8 @@ needs:
       the criterion PRD/CON-02 gives them, as DEL-02-04's set applies it
       (DEL-02-04: AC-011). AC-011 compares MOD-10's totals with them in each
       of the three forms, and AC-012 the totals shown in the setup step
-      (VER-004, VER-005).
+      (VER-004, VER-005, VER-013). Use the independently reviewed
+      totals subset of DEL-02-04 (AC-015).
   - from: DEL-01-03
     condition: >-
       The build-order check, which fails a dependency against the order of
@@ -257,14 +257,22 @@ needs:
       `execution/PRODUCT_STRUCTURE.md` (DEL-01-03: AC-001, AC-007). This piece
       shows model audit (MOD-10) as its own build unit depending only on
       units (MOD-01), model records (MOD-02), loads (MOD-05) and case solving
-      (MOD-07) (AC-014, VER-007).
-  - from: unknown
-    gating: false
+      (MOD-07) and checks D-10 closes with its remaining paths
+      in the same change (AC-014, VER-007).
+  - from: DEL-02-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-005, under
-      CLM-006 and AC-015). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. Waiting on it:
-      AC-015's and VER-006's exception for a miss present and no larger at
-      base and head; until the list exists no miss is on it, so such a miss
-      fails.
+      The comparison reads the inherited-miss list with the reference
+      data. Only the owner adds or removes entries, each with the decision.
+      Report each inherited miss by name with both values and stop for
+      any new, larger or unlisted miss (CLM-006, AC-015).
+  - from: DEL-03-01
+    condition: >-
+      D-10 names the non-refusing checks misplaced in case solving.
+      Trace those paths through the intervening changes and close the
+      record with the remaining paths on moving them here (AC-014).
+  - from: DEL-05-02
+    condition: >-
+      Explicit changes of up and bare-weight source keep geometry fixed
+      and identify affected loads, with units and conversion basis
+      (AC-018). Use them to clear missing choices and compare corrected
+      totals (AC-024, VER-013).

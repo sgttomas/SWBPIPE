@@ -17,14 +17,10 @@ needs:
       whose supports are all linear is admitted (REQ-003).
   - from: DEL-03-11
     condition: >-
-      Case solving (MOD-07) as DEL-03-11 leaves it: one solve route, the
-      pressure-free route and departure D-4 taken out, the helpers the exact
-      route shares with it kept, and every exact-route model of the evidence
-      giving identical result bytes before and after (DEL-03-11: AC-001,
-      AC-002, AC-008). DEL-03-11 is immediately before this piece in MOD-07's
-      order (DEL-03-11 > DEL-03-13, section 15). This piece admits the four
-      kinds on that one route, and its ontology takes the requests of the four
-      kinds to be refused at its base commit, with no other route remaining.
+      One product route and the shared helpers, with D-4 still executable
+      for tests, including original requests, held solve and standing
+      (DEL-03-11/AC-001, AC-002, AC-008). Preserve both populations and
+      the live departure through DEL-03-02’s measurement.
   - from: DEL-03-11
     condition: >-
       DEL-03-11's naming of every request that declares no pressure treatment
@@ -168,16 +164,12 @@ needs:
       VER-002 hold after the change. It does not stop this piece starting; the
       sets on `main` at the base are those AC-004 holds.
   - from: DEL-10-09
-    gating: false
-    when: Where DEL-10-09's comparison of the condition preview exists at this piece's base commit.
+    when: When exercising the changed resolution and preview.
     condition: >-
-      DEL-10-09's comparison of the native condition preview with the answers
-      captured from the earlier version's browser copy, on every captured
-      evidence model (DEL-10-09: AC-004). This piece writes again the
-      resolution behind the condition preview (P-09c); where that comparison
-      exists it is a test this change bears on, and VER-008's reviewer reads
-      each captured answer it names as changed (this scope's "Not settled by
-      the sources"). It does not stop this piece starting.
+      DEL-10-09’s original browser inputs and answers and native comparison
+      (DEL-10-09/AC-004). Keep them intact and compare every change with
+      current resolution, including unchanged and newly admitted controls
+      (AC-002, VER-003).
   - from: doc:execution/_Decomposition/ReferenceClassification.csv
     condition: >-
       The classification's `CON01` column, which gives per package the
@@ -195,13 +187,10 @@ needs:
       on a requirement here", by which CLM-008 sorts the carried expectations
       of a refusal. AC-002 to AC-005 judge agreement by it; this scope copies
       none of its numbers.
-  - from: unknown
-    gating: false
+  - from: DEL-02-01
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      AC-004). The accepted decomposition gives this act to no piece of work.
-      It does not stop this piece starting. What waits on it: the exception
-      in AC-004 and VER-002 for a miss present and no larger at the base
-      commit and after the change; until the list exists no miss is on it, so
-      such a miss fails.
+      The comparison reads the list in product/reference/ with the owner's
+      decision beside each entry (DEL-02-01/AC-020). Only the owner changes
+      it. A new or larger miss always stops the change. An inherited miss
+      no larger than at the base stays reported and unmet and stops the
+      change unless listed. No entry is presumed.

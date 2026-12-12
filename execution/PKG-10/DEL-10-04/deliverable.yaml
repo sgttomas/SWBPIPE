@@ -2,6 +2,7 @@ id: DEL-10-04
 name: One selection, and the model by kind
 code_paths:
   - product/window/shell/**
+  - product/window/tables/**
   - product/checks/real-window/steps/DEL-10-04/**
 needs:
   - from: DEL-10-06
@@ -32,14 +33,14 @@ needs:
       another view, for an entry of the table by kind and for a number chosen
       in a table of results, with each target first outside the view's
       framing (this piece's REQ-001, REQ-005, REQ-006, AC-001, AC-005,
-      AC-006, VER-001, VER-006, VER-007). The view's showing what it is given
-      waits on the open condition below.
+      AC-006, VER-001, VER-006, VER-007). DEL-10-03/AC-016 supplies the
+      IF-22 binding in both directions and visible selection.
   - from: DEL-07-01
     condition: >-
       IF-05, each kind of result declared once with its place, among its
-      other properties (DEL-07-01: AC-007). Choosing a number in a table of
-      results shows the node, member or support that number's kind declares
-      it belongs to (this piece's REQ-006, AC-006).
+      other properties, and IF-04's row place, solve and state including
+      historical results. Exercise a synthetic result and table via IF-05 and
+      IF-28 and distinguish coincident items by key (AC-006).
   - from: DEL-07-01
     condition: >-
       The carried results table in the real window, added through IF-28,
@@ -60,11 +61,8 @@ needs:
   - from: DEL-05-01
     condition: >-
       Each entered value's origin held with the value in the model's records
-      and saved with the model (DEL-05-01: REQ-015, AC-019). A change made in
-      the table that lists the model by kind is checked to change nothing in
-      the model but the value entered, in the field changed, the origin held
-      with that value, which the operations record, set aside (this piece's
-      REQ-004, AC-004, VER-005).
+      and saved with the model, distinct from author and pending mark.
+      Verify origin and pending state through edits and undo (VER-005).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, applied directly to the open model
@@ -81,7 +79,8 @@ needs:
       revision (DEL-10-01: AC-004). The checks read the model from that view
       before and after each change made in the table by kind, field by
       field and byte for byte (this piece's AC-004, AC-008, VER-005,
-      VER-009).
+      VER-009). Use IF-22 keys and details in both directions, receive older
+      solved geometry in its own state and commit at the expected revision.
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint a scripted client calls, offering the
@@ -92,17 +91,8 @@ needs:
       the value SWBPIPE holds (DEL-11-01: AC-001, AC-003, AC-008, AC-009). The
       scripted client reads each kept attribute through the tool path, with
       the record it belongs to, exactly as the record holds it (this piece's
-      REQ-007, AC-007, VER-008). DEL-11-01's AC-008 says that, for values of
-      the model read as such, it waits on that scope's TBD-003 (putting
-      reading the model on the capability list, which the accepted
-      decomposition gives to no piece of work; DEL-10-01's TBD-003 states the
-      same act) and is not passed meanwhile, so until it is settled no
-      criterion of DEL-11-01 makes this read of the model through the tools
-      true, and the scripted client's half of AC-007 and VER-008 waits on it.
-      DEL-11-01's REQ-006 and AC-008 give a value read through the tools as
-      the person reads it or as SWBPIPE holds it; a kept attribute is shown to
-      the person exactly as the record holds it (this piece's AC-007), so
-      either is the attribute as the record holds it.
+      REQ-007, AC-007, VER-008). Check refusal and allowed edits through
+      the same endpoint, observing the Engine hold and UB-03 (VER-009).
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -134,44 +124,34 @@ needs:
       The build-order check on the product's TypeScript build, which fails an
       import from one part of the window into another that its "Depends on"
       entry does not name, reads the record of departures itself, and runs
-      in `harness` (DEL-01-03: AC-002, AC-007, AC-008). With P-52's files in
+      in `harness` (DEL-01-03: AC-002, AC-007, AC-008). With P-52's state files in
       MOD-25, the check passes with no import from MOD-23 or MOD-24 into
       MOD-25 and no departure added for one (this piece's REQ-002, AC-002,
       VER-003).
-  - from: unknown
-    gating: false
+  - from: DEL-05-03
+    when: Checking each caller at its move
     condition: >-
-      Giving a piece of work the act of showing that choosing a number in a
-      table of results added after this piece lands (the table of a support
-      across every case and combination, the stress parts) shows its node,
-      member or support on the 3D model. The accepted decomposition gives
-      SOW-110 to this piece alone, in phase 3, and the act for later tables
-      to no piece of work (this scope's TBD-001). It does not stop this
-      piece starting. It stops REQ-006, AC-006 and VER-007 for those tables,
-      which are not passed for them meanwhile.
-  - from: unknown
+      IF-09 through IF-22 gives one native history change per committed edit
+      and undo and redo with identities, origin and assistant marks restored.
+      Exercise it in the real window alongside IF-08 direct application.
+  - from: DEL-01-04
     gating: false
+    when: Running the real-window steps
     condition: >-
-      Giving a piece of work the act of making the 3D view (MOD-23) show the
-      selection it is given. Row P-52 gives the viewport binding to this
-      piece, while section 15 lands this piece in MOD-25 alone and lets only
-      DEL-10-03 land in MOD-23 (this scope's TBD-002; DEL-10-03's TBD-001
-      states the same). It does not stop this piece starting. It stops the
-      3D view's showing what it is given: in REQ-001, AC-001 and VER-001; in
-      REQ-005, AC-005 and VER-006 (the 3D view's half); and in REQ-006,
-      AC-006 and VER-007. That showing cannot be examined and is not passed
-      meanwhile; what the shell gives the view, read at its boundary, stands.
-  - from: unknown
+      The runner combines demonstrated IN items across passing steps for
+      each PRD requirement. A step names its items, exercises the product
+      and observes their outcomes. Each step fails on a falsified outcome.
+      Other pieces' uncovered items remain visible (section 15).
+  - from: DEL-05-04
     gating: false
+    when: Extending VER-009 to bulk changes as they become available
     condition: >-
-      Multi-piece partial-clause aggregation of shared PRD requirements on
-      DEL-01-04's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and any
-      other requirement of `docs/PRD.md` §4 split across multiple UI
-      deliverables), so that one piece's steps alone cannot prematurely clear
-      a shared PRD requirement before complementary pieces' steps also pass
-      (this scope's TBD-003; DEL-01-04/TBD-001, DEL-10-02/TBD-003,
-      DEL-10-03/TBD-003 and DEL-12-05/TBD-007 hold the same open condition).
-      The accepted decomposition assigns this extension to no piece of work.
-      It does not stop this piece starting, and none of AC-001 to AC-011
-      waits on it: AC-011 and VER-013 examine this piece's own step files
-      within what DEL-01-04/REQ-006 and AC-007 promise today.
+      Split, copy and repeat through the same operations for both actors.
+      Observe preservation on both split segments and absence on copies
+      and repetitions, independently of the PCF importer.
+  - from: DEL-06-01
+    gating: false
+    when: Repeating VER-007 with recorded solves
+    condition: >-
+      Reopen solve A with its state and navigate its support after editing B.
+      Use supplied state and rows for the phase 3 check.

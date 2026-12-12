@@ -33,6 +33,8 @@ needs:
       runs on macOS in the change check on such a runner (this scope's
       CLM-002; REQ-004, AC-004, VER-004).
   - from: external:chirality-engine
+    gating: false
+    when: DEL-11-01 tries the real route under UB-03. The stub needs no Engine.
     condition: >-
       NI-09, the Chirality Engine at a pinned revision: its tool path, a
       session-bound loopback endpoint with a bearer secret, at the revision
@@ -49,12 +51,8 @@ needs:
       whether a scripted client can call SWBPIPE's tools through the Engine's
       tool path with no harness and no provider, and records the attempt and
       what prevented it if it cannot (DEL-11-01: REQ-007, AC-009; UB-03).
-      Which route this piece's one scripted client takes, and by which the
-      stub tool of this piece's own check is reached, wait on them (this
-      scope's REQ-003; CLM-004). It does not stop this piece starting: AC-003
-      is shown on a stub tool, by either route. DEL-11-01 needs this piece's
-      scripted client to examine its own criteria, so the query reports the
-      two as a cycle.
+      The stub and test-only assistant entry need neither the pin nor the
+      endpoint. DEL-11-01 uses this client to test the real route (REQ-003).
     when: >-
       Settling the route the scripted client takes to SWBPIPE's tools (this
       scope's REQ-003).
@@ -72,16 +70,9 @@ needs:
       If UB-03 proves false: the scripted client cannot call SWBPIPE's tools
       through the Engine's tool path with no harness and no provider.
     gating: false
-  - from: unknown
-    gating: false
-    condition: >-
-      Multi-piece partial-clause aggregation of shared PRD requirements on the
-      real-window runner's coverage report (`PRD/REQ-006`, `PRD/REQ-041`, and
-      any other requirement of `docs/PRD.md` §4 split across multiple UI
-      deliverables), so that one piece's steps alone cannot prematurely clear a
-      shared PRD requirement before complementary pieces' steps also pass (this
-      scope's TBD-001; DEL-10-02/TBD-003, DEL-10-03/TBD-003, DEL-10-04/TBD-003
-      and DEL-12-05/TBD-007 hold the same open condition). The accepted
-      decomposition assigns this extension to no piece of work. It does not
-      stop this piece starting, and none of AC-001 to AC-008 waits on it:
-      AC-007 examines the single-requirement report rule REQ-006 states.
+  - from: doc:docs/PRD.md
+    condition: Section 4 supplies the complete independent requirement population for REQ-006 and AC-007.
+  - from: doc:execution/_Decomposition/ScopeLedger.csv
+    condition: All IN items for each stable requirement, including shared and native items, supply the expected coverage for AC-007.
+  - from: doc:execution/_Decomposition/Deliverables.csv
+    condition: Registered IDs and allocations identify the pieces accountable for each ledger item. AC-007 exposes missing assignments even if a step claims coverage.

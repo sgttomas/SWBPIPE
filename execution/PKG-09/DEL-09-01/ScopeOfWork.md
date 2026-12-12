@@ -19,7 +19,9 @@ model as an MBF of CAEPIPE 15.10 carrying everything the format can hold,
 chooses the file's options at export with their effect stated, has entered
 factors written or listed, is told that cases are chosen in CAEPIPE, sees
 what was not carried by name, and the export is recorded against the model
-state" (`Deliverables.csv`, DEL-09-01).
+state" (`Deliverables.csv`, DEL-09-01). The project keeps each export's
+mapping of items, ends, axes and units. Check the writer against the frozen
+calls and justify each changed output by a requirement and a round trip.
 
 The piece is DEL-09-01 in PKG-09, "Exchange with CAEPIPE, and PCF import", of
 the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md). It is in
@@ -72,7 +74,8 @@ own:
   CAEPIPE, with the cases to choose there (PRD/REQ-060; `docs/PRD.md` §7).
 - A **model state** is the model as it was at a moment, among them "when an
   export was made from it"; "Not only a saved one" (section 3). An **export
-  record** is the record of an export against the state it was made from
+  record** identifies one export, its state and the losses and correspondence between
+  model and file, including each applicable item, end, axis and unit
   (PRD/REQ-064), held in the project file (PRD/REQ-080; DEL-06-01).
 - **Entered factors** are the flexibility and stress intensification factors
   the person entered, or the assistant entered at the person's request
@@ -103,8 +106,8 @@ Outputs:
   `product/window/shell/`, through IF-28), adapted from P-42: the options
   chosen at export with their effect stated, the not-carried list, and the
   atomic write, backup and read-back. Serves SOW-126 to SOW-129.
-- **OUT-003** — The record of each export against the model state, in MOD-14,
-  project store, at `product/crates/project-store/`. Serves SOW-136.
+- **OUT-003** — The record of each export and its mapping against the model
+  state, in MOD-14, project store, at `product/crates/project-store/`. Serves SOW-136.
 - **OUT-004** — The evidence of exchange: round-trip tests on invented models
   and on the invented MBF files of P-44, with new invented MBF files this
   piece writes where P-44's do not cover what its check needs, and an
@@ -126,7 +129,7 @@ Claims:
   MOD-14 `product/crates/project-store/`, MOD-19 `product/app/`, MOD-25
   `product/window/shell/`; a part's tests live with the part
   (`execution/PRODUCT_STRUCTURE.md`, Locations). This piece defines no
-  published entry and removes no departure from the order (D-1 to D-9). It
+  published entry and removes no departure from the order (D-1 to D-11). It
   writes IF-16, MOD-15's stored format: "CAEPIPE 15.10 model batch file,
   written and read"; what must hold, "Follows CAEPIPE 15.10; what cannot be
   carried is listed by name"; defined by the "CAEPIPE 15.10 format
@@ -169,7 +172,7 @@ Claims:
     validation/caepipe_correlation/authored/ and cases/, stay with the
     comparison harness (P-43c). Its round-trip tests take their invented MBF
     files from P-44's fixtures (fixtures/caepipe_mbf/), and DEL-09-01 writes
-    new invented files where those do not cover what its check needs." The
+    new invented files where those do not cover what its check needs." Each piece replays its own calls (P-41a). The
     crate describes itself as "byte-faithful Rust ports" of
     the Python importer and SI writer (`src/lib.rs:1-3`), and the writer's own
     preflight is the crate's importer (`src/lib.rs:17-20`), so the crate moves
@@ -200,8 +203,7 @@ Claims:
     tools/fixtures/caepipe_mbf_writer_vectors.py) stay in Git: the scripts
     import the Python twin, which is left (P-41b), so they are left with it."
     Adapted is "moved with its history, then
-    changed as the row says" (section 11), and the row leaves only the
-    external-run schema, so this piece moves the other three locations:
+    changed as the row says" (section 11), and this piece moves the following files:
     `schemas/caepipe_mbf_export.schema.json`, the 17 files of
     `fixtures/caepipe_mbf/` (among them the invented MBF files
     `invented/import/units_english.mbf` and `invented/import/units_si.mbf`, and
@@ -210,16 +212,9 @@ Claims:
     `fixtures/caepipe_external/invented/print_to_file_results.csv` and its
     provenance record
     `fixtures/caepipe_external/invented/print_to_file_results.provenance.json`.
-    Those two are not carried: that provenance cites private notes (as
-    DEL-09-03/CLM-002 records; neither file is opened for this scope), and
-    Agent 0 decided: "It is not carried unless the owner says so. The piece
-    that needs such a fixture writes a new invented one from the vendor's
-    public documentation and observed format behaviour, which is the reason
-    the account already gives for writing the reader of printed results again
-    (P-43a)." Agent 0 settled this as a matter of detail under `AGENTS.md`,
-    "The owner's" (HELP_HUMAN "may settle a matter of precision or detail …
-    recording the resolution and its reason in the governing scope"); it goes
-    to the owner by its path. The row says nothing more of what changes in the
+    Leave that pair untouched (P-44). A fixture needed in its place is
+    invented afresh from permissible public facts. The account prescribes
+    no further adaptation of the
     export schema and in `fixtures/caepipe_external/`. The external-run schema
     is removed with what is left (DEL-01-06).
   - P-43c, the comparison harness and records, left and removed by DEL-01-06
@@ -237,7 +232,7 @@ Claims:
   them, and showing which state they are compared with are `DEL-09-03`'s. The
   project file, and what it holds, the export records among them, are
   `DEL-06-01`'s; opening and saving the model file before it are
-  `DEL-06-04`'s; keeping a backup when the project file is written over is
+  `DEL-06-04`'s; guarding and recovering acknowledged work and backing up any overwritten file are
   `DEL-06-02`'s. The model's records, their identities
   and the factor fields are `DEL-05-01`'s; the operations are `DEL-05-02`'s;
   listing a missing value in the setup step is `DEL-05-05`'s. The capability
@@ -255,23 +250,15 @@ Claims:
   running the carried packages is `DEL-03-01`'s; the reference packages and expected values are `DEL-02-02`'s,
   `DEL-02-03`'s and `DEL-02-04`'s. Sources: section 15, Allocation; section
   16; `Deliverables.csv`; `EarlierVersionAccount.csv`.
-- **CLM-005** — The comparison with the earlier version's recorded results.
-  Section 15 says every piece of work that changes one of the parts it lists
-  carries PRD/CON-01's comparison (DEL-02-01) "on the recorded cases it can
-  affect, run through the path it changes, together with the carried and new
-  expected values", and lists "the project file, which saves and reads results
-  (MOD-14; DEL-06-01)". This piece changes MOD-14: the path it changes is a
-  project holding recorded solves to which export records are added, saved
-  and read again. Section 16's row for this piece names no such comparison;
-  this scope follows section 15, as DEL-06-02's does (DEL-06-02/CLM-004). The
-  export writes a model file, not results, so no recorded result reaches the
-  person through it. This piece changes nothing a requirement asks to be
-  computed differently, so it releases no recorded result.
-- **CLM-006** — Agreement with expected values is decided: the owner
-  accepted it as the rule PRD/CON-02 states, and kept PRD/CON-01's test
-  unchanged (section 19, "Tolerances"; DL-50). Reserved to the owner: opening the exported file in CAEPIPE 15.10
-  with the owner's licence (section 7, NI-03); changes to `docs/PRD.md` and to
-  the decomposition; accepting a risk (`AGENTS.md`, "The owner's").
+- **CLM-005** — Apply section 15's numerical checks through the path this
+  piece changes in MOD-14. Save and reopen projects with export records
+  alongside recorded solves. Compare those results with DEL-02-01's
+  recordings and with independent expectations. Combinations use independent
+  expectations. The MBF carries model data. No recorded result is released.
+- **CLM-006** — Reserved to the owner are opening the exported file and
+  running the cases in CAEPIPE 15.10 with the owner's licence (section 7,
+  NI-03), changes to `docs/PRD.md` and the decomposition, and accepting a
+  risk (`AGENTS.md`, "The owner's").
 - **CLM-007** — The CAEPIPE boundary. CAEPIPE 15.10, run by the owner, is
   private, and any comparison stays private (section 7, NI-03; `docs/PRD.md`
   §7). Anything that evaluates CAEPIPE "stays in the user's private exchange
@@ -280,35 +267,12 @@ Claims:
   text "says nothing about how CAEPIPE performs or how closely the two agree.
   It states file-format facts only" (PRD/REQ-062). Nothing under
   `validation/caepipe_*` is opened for this piece beyond file names.
-- **CLM-008** — A miss a piece did not cause, as Agent 0 settled it: "A piece is
-  stopped by an expected value that agreed at its base and misses at its head,
-  and by a miss at its base that is larger at its head. A miss present and no
-  larger at both is reported by name with both values and stays unmet for the
-  product; it stops the piece unless it is on a list of misses the owner has let
-  stand for the time being, kept in the repository with the owner's decision
-  beside each entry. Nothing goes on that list except by the owner's decision,
-  which CON-02 already brings about: the measurement reports each miss to the
-  owner with its cause. A miss on the list that grows fails." Its reason:
-  "letting a known miss stand is accepting a risk, which is the owner's; and
-  without such a list CON-04's check could pass no change while any inherited
-  miss exists." Authority: `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a
-  matter of precision or detail that cannot otherwise be resolved, by a
-  practical resolution within normative engineering practice, recording the
-  resolution and its reason in the governing scope"). It concerns `PRD/CON-02`'s
-  expected values only; the comparison with the earlier version's recorded
-  results under `PRD/CON-01` stays blocking (AC-018). Which piece keeps the list
-  is TBD-001.
-
-Not allocated by the decomposition:
-
-- **TBD-001** — The list of misses the owner has let stand, and the piece that
-  keeps it and makes DEL-02-01's comparison read it. Agent 0 decided how a miss
-  a piece did not cause is treated (CLM-008); the accepted decomposition places
-  the list with no piece. It is settled when the decomposition, and section 15
-  of `execution/PRODUCT_STRUCTURE.md`, give it to a piece; a pull request then
-  reconciles this scope and removes this entry. The owner decides, through Agent
-  0. Waiting on it: AC-019's and VER-020's exception for a miss on that list;
-  until the list exists no miss is on it.
+- **CLM-008** — DEL-02-01 keeps the list of inherited misses with the
+  reference data and applies it in the one comparison (section 15). Only
+  the owner adds or removes entries, with each decision beside its entry,
+  because letting a miss stand accepts a risk. An empty list excuses none.
+  AC-019 applies this exception only to independent expected values.
+  PRD/CON-01 stays binding (AC-018).
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -354,30 +318,37 @@ Requirements:
   PRD/REQ-060; SOW-129; PRD/REQ-002; OBJ-011.
 - **REQ-007** — SWBPIPE records each export against the state of the model
   it was made from, whether or not that state was saved, and the record stays
-  in the project file with the state it names. Source: PRD/REQ-064;
+  in the project file with the state it names. Distinguish repeated exports
+  of that state. Keep each file's correspondence to the exact model items
+  and ends, case information where present, and the transformations of
+  axes and units in force at export. Preserve the signed model up direction
+  and any established source convention separately from the file convention.
+  Ask when up is needed and missing. For loads combined in a file record,
+  retain each contributor's identity, value, direction and association even if they cancel. List by name any
+  distinction the MBF cannot carry and keep these losses with the mapping.
+  Never infer identity from a label or infer which cases were analysed from the list of cases to choose.
+  Source: sections 15 and 16, IF-02 and IF-15, PRD/REQ-064;
   PRD/REQ-035; PRD/REQ-080; SOW-136; section 3 ("model state").
 - **REQ-008** — Exporting is an act on a file and stays with the person. The
-  export is declared once on the capability list (IF-29) as a file act for the
-  person only; the assistant can prepare what the file will hold and is
-  refused the act itself. The person exports in the real window through a
+  export and its preparation are each declared once on IF-29 in their own
+  files. Only the person can make the file. The assistant may prepare its
+  contents and is refused the act itself. The person exports in the real window through a
   dialog added through IF-28 with no change to the shell, and this piece adds
   its own step file to the real-window runner, in its own folder
   `product/checks/real-window/steps/DEL-09-01/`, which names the requirements
-  it shows: PRD/REQ-060, PRD/REQ-064 and PRD/REQ-076. Whether this piece must
-  also show its step failing when the outcome is made false is not stated by
-  the sources. Source: PRD/REQ-076; PRD/REQ-070;
-  section 4 (the activity objectives and the acts on files); section 14, IF-28
-  and IF-29; section 15 ("each capability adds its own step file");
-  `Deliverables.csv`, DEL-01-04 ("Each later capability adds its own step
-  file, which names the requirements it shows");
+  it shows: PRD/REQ-060, PRD/REQ-064 and PRD/REQ-076. Name the IN
+  items each step shows, observe their outcomes and demonstrate failure
+  when each outcome is falsified, including what the native side supplies.
+  Source: PRD/REQ-076, PRD/REQ-070, sections 4, 14 and 15, DEL-01-04 and
   `docs/PRD.md` §7 ("in the real application window").
 - **REQ-009** — The export writes each file it writes atomically, keeps a
   backup of each file it writes over, and reads what it wrote back before it
-  reports the export done; a failed write of any of its files, or a read-back
+  reports the export done; a blocked backup, failed write of any of its files, or a read-back
   that differs, leaves every file it would have replaced as it was. Each
   backup remains after the export completes, kept on the person's machine in
   SWBPIPE's own folder and never sent anywhere; how many are kept and for how
-  long are not settled (DEL-06-02 lists them as undecided). Source: the
+  long are not settled. Guard and recover the acknowledged export record
+  with its mapping even with no unsaved model change (section 15). Source: the
   account, P-42 ("atomic write, backup and read-back kept"); PRD/REQ-081;
   decomposition section 12 ("crash-recovery data and backups: in SWBPIPE's
   own folder on the machine, and never sent anywhere"); DEL-06-02/REQ-005 and
@@ -399,14 +370,9 @@ Requirements:
   documentation independently of the writer. Every value comes back from the
   round trip, those the file's text holds exactly and the others alike. For
   values the file's text cannot hold exactly in fields for which CAEPIPE
-  15.10's documentation states decimal places, Agent 0 (HELP_HUMAN) settled and
-  amended the round-trip criterion into three parts as a matter of precision,
-  under `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a matter of precision
-  or detail that cannot otherwise be resolved, by a practical resolution within
-  normative engineering practice, recording the resolution and its reason in the
-  governing scope"): expected `(item, field, unit)` keys are enumerated from the
-  source model first in both parts so that dropping an optional non-exact source
-  field during export or re-import fails; (1) each written raw MBF text field
+  15.10's documentation states decimal places, apply this three-part check. Enumerate
+  expected `(item, field, unit)` keys from the source model first. A dropped
+  optional non-exact source field during export or re-import fails. (1) Each written raw MBF text field
   equals the independently rounded value — from the source model value, or
   subtracted relative offset for offset fields, converted to the field's unit
   and rounded to the CAEPIPE 15.10 documented places — accepting either rounding
@@ -453,16 +419,17 @@ Requirements:
   `schemas/caepipe_mbf_export.schema.json`, `fixtures/caepipe_mbf/` and
   `fixtures/caepipe_external/` but for
   `fixtures/caepipe_external/invented/print_to_file_results.csv` and
-  `print_to_file_results.provenance.json` beside it, which are not carried
-  unless the owner says so (CLM-003), and, with DEL-09-02, P-42. The parity vectors
+  `print_to_file_results.provenance.json` beside it, which stay
+  untouched (CLM-003), and, with DEL-09-02, P-42. The parity vectors
   in `fixtures/caepipe_mbf/` carry as frozen data, unchanged, and the crate's
   parity tests that replay them carry with them; the vectors' two generator
   scripts are not carried. The Python-parity layer goes: nothing in MOD-15
   reads or runs the Python twin (`core/handoff/caepipe_mbf/`) or either
-  generator script. Where the change P-41a requires (coverage broadened, the
-  rest written and listed) alters an output a vector records, the sources do
-  not say what its replay must show; a vector is not changed to make a replay
-  pass (`AGENTS.md`, Verification). A file of the crate that serves only the pressure-free
+  generator script. Replay every frozen export call. For each
+  changed output identify the call, the requirement that changes it and the
+  round-trip test demonstrating the change. Every other output must match
+  exactly. DEL-09-02 checks the import calls (P-41a, section 16).
+  A file of the crate that serves only the pressure-free
   route, which is not kept, need not be carried (PRD/CON-01). Source:
   PRD/CON-07; PRD/CON-10; section 11; the account,
   P-41a, P-42 and P-44; section 13 ("One implementation").
@@ -474,7 +441,7 @@ Requirements:
   results, records for the bound set (the groups G1 to G3 of decomposition
   section 11), by PRD/CON-01's test as `docs/PRD.md` states it. Combinations
   are not part of that test. No recorded result is released. Source:
-  PRD/CON-01; section 15 ("CON-01 travels with consequence"; "What CON-01
+  PRD/CON-01; section 15 ("Numerical changes", "What CON-01
   releases"); section 19 ("Tolerances"); DL-50.
 - **REQ-016** — The comparison with independent expected values stands beside
   PRD/CON-01's test and is not replaced by it. Every carried and new reference
@@ -519,20 +486,20 @@ Acceptance criteria:
 - **AC-005** — For a model with at least two load cases whose loads the file carries, the not-carried list says that the format holds no choice of which load cases to analyse and that the choice is made in CAEPIPE, and names, for each of those load cases, the case for the person to choose there, by the model's name for that load case or by the name the format documentation gives the case CAEPIPE offers for it. Verified by VER-006.
 - **AC-006** — Every option the format documentation says the file carries, the piping code among them, is shown at export as the person's choice, with whether the documentation gives it an effect on the mechanics or on the cases CAEPIPE offers, cited, and with what to confirm in CAEPIPE; any default is shown as a default; for every value of each option whose values the documentation lists, and two values of any other option, the file written carries the choice made as the documentation writes it; and exported with every option left as offered, each option the file carries, or leaves out, is what the dialog showed, as the person's choice or as a default. Verified by VER-007 and VER-008.
 - **AC-007** — An invented model with entered flexibility and stress intensification factors on every kind of item whose records hold them, each factor of a record different from the record's others, exported under each option choice the coverage list names, as the documentation gives them, as changing whether the file can hold a factor, has each entered factor in the file at its item with its value where the coverage list says the format and options chosen can hold it, and named in the not-carried list otherwise; exported with every factor removed, the file holds no flexibility or stress intensification factor. Verified by VER-009.
-- **AC-008** — Two exports made from two different states of one model, the second after a change not yet saved and followed by a further change before the project is saved, each leave a record naming the state the file was written from; after the project is saved and reopened both records are there with those states, the second not naming the state saved. Verified by VER-010.
-- **AC-009** — The export is on the capability list once, declared as a file act for the person only; the scripted client, acting as the assistant, is refused the export with no file written and no export record made, and obtains what the file would hold and what would be listed. Verified by VER-011.
-- **AC-010** — In the real window, the person exports an invented model through the dialog added through IF-28, chooses the options, and sees each option with its label and its stated effect and the not-carried list, each matching the expected entries for that model; the file is written; and the shell is unchanged by the addition. Verified by VER-012.
-- **AC-011** — An export written over existing files leaves, for each file it replaced, a backup holding that file byte for byte after the export completes, in SWBPIPE's own folder on the machine and not in the folder the export writes to; a write that fails part way in any file the export writes, the last included, and a read-back of any of them that differs, each leave every existing file byte for byte as it was. Verified by VER-013.
+- **AC-008** — Two exports made from two different states of one model, the second after a change not yet saved and followed by a further change before the project is saved, each leave a record naming the state the file was written from; after the project is saved and reopened both records are there with those states, the second not naming the state saved. A further export from the same state with different options has a distinct record. Each record retains the losses by name and its mapping reproduces that file's item and end identities and applicable axis and unit transformations, including after a project move. Even with a clean model, closing warns of an unsaved export record and a crash after acknowledgement recovers it and its mapping. Verified by VER-010.
+- **AC-009** — The export is on the capability list once, declared as a file act for the person only; the scripted client, acting as the assistant, is refused the export with no file written and no export record made, and obtains what the file would hold and what would be listed. Preparation and writing each have one declaration in their own files and require no edits to existing IF-29 files. Verified by VER-011.
+- **AC-010** — In the real window, the person exports an invented model through the dialog added through IF-28, chooses the options, and sees each option with its label and its stated effect and the not-carried list, each matching the expected entries for that model; the file is written; and the shell is unchanged by the addition. The steps name the IN items exercised, including the export record and assistant refusal, and fail on each falsified outcome. Verified by VER-012.
+- **AC-011** — An export written over existing files leaves, for each file it replaced, a backup holding that file byte for byte after the export completes, in SWBPIPE's own folder on the machine and not in the folder the export writes to; a write that fails part way in any file the export writes, the last included, and a read-back of any of them that differs, each leave every existing file byte for byte as it was. Blocking a backup leaves all destinations byte-identical. No failed export creates a successful export record. Verified by VER-013.
 - **AC-012** — Every statement the export shows about CAEPIPE is a file-format fact cited to the format documentation or stated as observed format behaviour, and none says how CAEPIPE performs or how closely the two programs agree. Verified by VER-014.
-- **AC-013** — Each invented model is exported and its file read back, and each invented MBF file of P-44, with any new invented MBF file this piece writes, each saying it is invented, is read and exported again, no file under `validation/caepipe_*` being read; with values the file's text holds exactly, every item the file carries comes back with the identity it had in the model, where those identities are not the ones a fresh numbering would give, and every value comes back on that item, with its unit, equal as a quantity to the model's value. Verified by VER-015.
+- **AC-013** — Each invented model is exported and its file read back, and each invented MBF file of P-44, with any new invented MBF file this piece writes, each saying it is invented, is read and exported again, no file under `validation/caepipe_*` being read; with values the file's text holds exactly, every item the file carries comes back with the identity it had in the model, where those identities are not the ones a fresh numbering would give, and every value comes back on that item, with its unit, equal as a quantity to the model's value. Two loads at one node on one axis, +10 and +20 N, then +10 and −10 N, retain their distinct identities and contributions through exchange. Their physical sums are +30 N and zero respectively, without counting any contribution twice. The list identifies any information lost in the MBF itself. Verified by VER-015.
 - **AC-014** — An invented model is committed, with its export, for the owner to open in CAEPIPE 15.10 and run the cases the export listed for choosing, and the owner gives their word on it; nothing of what the owner observes enters Git or a pull request, and whether and in what words the owner's word is recorded is the owner's. Verified by HUMAN_REVIEW.
 - **AC-015** — Each file at P-41a's location at `a47e75ffc9` other than its lockfile, which is regenerated (section 15), is reached by the history of a file in the new structure: the writer's files (`src/writer/mod.rs`, `src/writer/read.rs`, `src/writer/render.rs`, `src/sidecar.rs`, `src/export_settings.rs`) and the parity tests with their support (`tests/parity.rs`, `tests/writer_parity.rs`, `tests/common/mod.rs`) without exception, and any other file of `src/` or `tests/` unless the pull request names it as part of the Python-parity layer that goes or as serving only the pressure-free route, which is not kept; so is `schemas/caepipe_mbf_export.schema.json`, each file of `fixtures/caepipe_mbf/`, the parity vectors among them, each file of `fixtures/caepipe_external/` but `invented/print_to_file_results.csv` and `invented/print_to_file_results.provenance.json`, which are not carried (CLM-003), and each location of P-42 this piece moves; neither generator script of the vectors is in the new structure, and MOD-15 reads and runs nothing of the Python twin or of either script. Verified by VER-016.
-- **AC-018** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project holding export records made from their states, saved, and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results; no recorded result is released. Verified by VER-019 and VER-021.
-- **AC-019** — Every carried and new reference package and benchmark model in the set fixed at the base commit meets its independent expected values after passing through the same path, held to PRD/CON-02's rule through DEL-02-01's comparison, with what that rule keeps held to its reference's own criterion: a value met at the base commit and missed after fails, and so does a miss that is larger after; a miss present and no larger at both is reported by name with both values, stays unmet for the product, and fails unless it is on the list of misses the owner has let stand (CLM-008; TBD-001), where a listed miss that grows fails; one that solved at base and does not after fails. Verified by VER-020.
+- **AC-018** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project holding export records made from their states, saved, and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results; every support state and every value still bound after any prior individual release named with its case and requirement remain held. This piece releases none. Verified by VER-019 and VER-021.
+- **AC-019** — Every carried and new reference package and benchmark model in the set fixed at the base commit meets its independent expected values after passing through the same path, held to PRD/CON-02's rule through DEL-02-01's comparison, with what that rule keeps held to its reference's own criterion: a value met at the base commit and missed after fails, and so does a miss that is larger after; a miss present and no larger at both is reported by name with both values, stays unmet for the product, and fails unless it is on the list of misses the owner has let stand (CLM-008), where a listed miss that grows fails; one that solved at base and does not after fails. Verified by VER-020.
 - **AC-020** — The pull request's diff performs no act CLM-004 gives to another piece of work. Verified by VER-022.
 - **AC-021** — An invented model lacking, among its items, a value for each field the coverage list says the file must hold is exported: the file holds no value the model does not hold, and each lacking value is named to the person by item and field. Verified by VER-023.
-- **AC-022** — Each invented model holding values the file's text cannot hold exactly, in fields for which CAEPIPE 15.10's documentation states decimal places (fields for which the documentation gives no places are explicitly carved out), is exported and its file read back, with expected `(item, field, unit)` keys enumerated from the source model first so no optional non-exact source field can be dropped: (1) each written raw MBF text field equals the independently rounded value (from the source model value, or subtracted relative offset for offset fields, converted to the field's unit and rounded to the documented places, accepting either rounding neighbour when `|pre_rounded - half| <= 64 * 2^-52 * scale`, all in the field's unit and computed independently from the source model: `scale = max(|x1|, |x2|)` in the field's unit for subtracted relative-offset fields and `|v|` in the field's unit for non-offset fields); and (2) each re-imported model's stored `binary64` value equals the independently decoded sequence of those encoded MBF fields (summing encoded relative offsets as the format defines, then converting to the model's stored unit), compared directly without rounding back to display places — exact where no unit conversion or multi-offset summation applies, and absolute error at most `64 * 2^-52 * scale` where unit conversion or offset summation applies, with every `encoded_offset` converted to the model's stored unit before taking absolute values and summing (`scale = max(|v_decoded|, sum(|encoded_offsets_in_stored_unit|))` for summed coordinates, `|v_decoded|` otherwise) (REQ-011, as Agent 0 amended it). Verified by VER-024.
-- **AC-023** — Each vector file under `fixtures/caepipe_mbf/invented/parity/` is the same Git object it was at `a47e75ffc9`, and the carried parity tests replay the vectors from it; each replayed call whose output the change P-41a requires does not alter gives the vector's output; for a call whose output that change alters, the sources do not say what the replay must show, and that part is not passed until they do. Verified by VER-025.
+- **AC-022** — Each invented model holding values the file's text cannot hold exactly, in fields for which CAEPIPE 15.10's documentation states decimal places (fields for which the documentation gives no places are explicitly carved out), is exported and its file read back, with expected `(item, field, unit)` keys enumerated from the source model first so no optional non-exact source field can be dropped: (1) each written raw MBF text field equals the independently rounded value (from the source model value, or subtracted relative offset for offset fields, converted to the field's unit and rounded to the documented places, accepting either rounding neighbour when `|pre_rounded - half| <= 64 * 2^-52 * scale`, all in the field's unit and computed independently from the source model: `scale = max(|x1|, |x2|)` in the field's unit for subtracted relative-offset fields and `|v|` in the field's unit for non-offset fields); and (2) each re-imported model's stored `binary64` value equals the independently decoded sequence of those encoded MBF fields (summing encoded relative offsets as the format defines, then converting to the model's stored unit), compared directly without rounding back to display places — exact where no unit conversion or multi-offset summation applies, and absolute error at most `64 * 2^-52 * scale` where unit conversion or offset summation applies, with every `encoded_offset` converted to the model's stored unit before taking absolute values and summing (`scale = max(|v_decoded|, sum(|encoded_offsets_in_stored_unit|))` for summed coordinates, `|v_decoded|` otherwise) (REQ-011). Verified by VER-024.
+- **AC-023** — Each vector file under `fixtures/caepipe_mbf/invented/parity/` is the same Git object as at `a47e75ffc9`. Every frozen export call runs. Each unchanged output matches exactly. Each difference is accounted for by call, governing requirement and passing round-trip test of the changed behaviour. Verified by VER-025.
 
 ## Production and Verification Method — Praxeology
 
@@ -545,13 +512,13 @@ Choices that define the product:
   model's records' definition, so that what the export writes, what it lists
   and what it must not list are each examined against sources that the export
   does not produce.
-- The export record is written through the project store, into the project
-  file DEL-06-01 defines.
+- The application passes the mapping to MOD-14 for IF-15 persistence.
+  MOD-14 has no dependency on MOD-15.
 - This piece bears on persistence (the export record in MOD-14) and on a
   destructive operation (writing over a file) (`AGENTS.md`, Verification). The
-  author adds VER-010 and VER-013 as the targeted regression checks; the
-  reviewer runs VER-019 and VER-013, the decisive comparisons, at the reviewed
-  head (VER-021). The round trip is cheap and runs on every change that bears
+  author adds VER-010 and VER-013 as targeted regression checks. The reviewer
+  runs VER-010, VER-011, VER-013, VER-015, VER-019, VER-020, VER-024 and
+  VER-025 at the reviewed head. The round trip is cheap and runs on every change that bears
   on it; the owner's opening is not cheap (section 16).
 - Where a round trip reads back a record kind before DEL-09-02 broadens the
   reader, the reading may be MOD-15's reader or a reading in the test of the
@@ -568,20 +535,20 @@ Choices that define the product:
 - **VER-007** — Executable check (observes the export's shown options and the written file): for each option the coverage list's format side names, every value the documentation lists for it, or two values where it lists none, is chosen and the option record in each written file is compared with the value the documentation gives for that choice; then the model is exported with every option left as the dialog offers it, and an option the file carries or leaves out other than as the dialog showed it, or shown neither as the person's choice nor as a default, fails.
 - **VER-008** — Judgment by the independent reviewer (reads the CAEPIPE 15.10 format documentation directly and the options the export shows): every option the documentation says the file carries is shown, each statement of an effect on the mechanics or on the cases CAEPIPE offers agrees with the documentation it cites, and what to confirm in CAEPIPE is named.
 - **VER-009** — Executable check (observes the written file and the not-carried list for an invented model with entered factors on every kind of item whose records hold them, each factor of a record different from the record's others, under each option choice the coverage list names for a factor field, and the same model with every factor removed): each entered factor is found in the file at its item with its value or in the list by name as the coverage list says; a factor listed where the list says it can be held fails; any factor in the file of the model with none entered fails.
-- **VER-010** — Executable check (observes the export records in the project store against the models the files were written from, before a save and after save and reopen): two exports from two states, the second after an unsaved change and followed by a further change before the save, each record's state compared with the model its file was written from; a record naming the last saved state, the state saved afterwards, or the state at reopening, fails.
-- **VER-011** — Executable check (observes the capability list's declarations and the calls of DEL-01-04's scripted client, pointed at the real tool endpoint by DEL-11-01, through the tool path): the export is read from the list itself and must be declared once, for the person only; the scripted client's call to export, as the assistant, must be refused with no file in the folder and no export record, and its call for what the file would hold must return the records and the list the person's export of that model writes.
-- **VER-012** — Executable check (observes, in the product's window, driven by DEL-01-04's runner through the hook DEL-10-01 carries, with this piece's step file in `product/checks/real-window/steps/DEL-09-01/`, which must name PRD/REQ-060, PRD/REQ-064 and PRD/REQ-076, each option shown with its label and stated effect and each entry of the not-carried list against the expected entries for the invented model, and the written file; and a diff of the shell's files before and after the addition, which must be empty).
-- **VER-013** — Executable check (observes the bytes of every file the export writes, and of every backup, against the files replaced): an export over files of bytes SWBPIPE did not write, after which a backup of each must still be present in SWBPIPE's own folder and identical to the file it replaced, and the folder the export writes to must hold no file but those the export writes; a write made to fail part way in each file the export writes in turn, the last included, and a read-back of each made to differ, after each of which every destination must equal the file it would have replaced byte for byte.
+- **VER-010** — Executable check (observes the export records in the project store against the models the files were written from, before a save and after save and reopen): two exports from two states, the second after an unsaved change and followed by a further change before the save, each record's state compared with the model its file was written from; a record naming the last saved state, the state saved afterwards, or the state at reopening, fails. Repeat from one state with different options and check distinct records against the actual exported files, named losses and independently expected mappings after moving the project. Use repeated labels, unequal ends, asymmetric vectors, SI and customary units and each signed up axis. Check the direction and inverse of each transformation and a missing required direction. With a saved model and a new export, verify the close warning and kill after acknowledgement. Recover the exact record, mapping and state, without re-exporting. Include both load pairs of AC-013 when checking the mapping and recorded losses.
+- **VER-011** — Executable check (observes the capability list's declarations and the calls of DEL-01-04's scripted client, pointed at the real tool endpoint by DEL-11-01, through the tool path): the export is read from the list itself and must be declared once, for the person only; the scripted client's call to export, as the assistant, must be refused with no file in the folder and no export record, and its call for what the file would hold must return the records and the list the person's export of that model writes. Check the preparation declaration and the diff for changes to existing IF-29 provider files, including imports and registries.
+- **VER-012** — Executable check (observes, in the product's window, driven by DEL-01-04's runner through the hook DEL-10-01 carries, with this piece's step file in `product/checks/real-window/steps/DEL-09-01/`, which must name PRD/REQ-060, PRD/REQ-064 and PRD/REQ-076, each option shown with its label and stated effect and each entry of the not-carried list against the expected entries for the invented model, and the written file; and a diff of the shell's files before and after the addition, which must be empty). Read the export identity and state and the scripted refusal. Name the demonstrated IN items and falsify each observed outcome in turn, including a wrong state. Require the corresponding step to fail.
+- **VER-013** — Executable check (observes the bytes of every file the export writes, and of every backup, against the files replaced): an export over files of bytes SWBPIPE did not write, after which a backup of each must still be present in SWBPIPE's own folder and identical to the file it replaced, and the folder the export writes to must hold no file but those the export writes; a write made to fail part way in each file the export writes in turn, the last included, and a read-back of each made to differ, after each of which every destination must equal the file it would have replaced byte for byte. Block each backup in turn and verify all destinations remain byte-identical. Check the store for a spurious success record after each failure.
 - **VER-014** — Judgment by the independent reviewer (reads every text the export can show about CAEPIPE, taken from the code's own strings, and the format documentation): each is a file-format fact cited to the documentation or stated as observed format behaviour, and none says how CAEPIPE performs or how closely the two programs agree; and Executable check (observes DEL-01-05's scans run on the change): they refuse nothing.
-- **VER-015** — Executable check (observes each item and value read back from each exported invented model, whose identities are not those a fresh numbering would give and whose value-bearing fields of a record each hold a different value, against the model it was written from, item by item by identity, with unit; each P-44 invented MBF file, and each new invented MBF file this piece writes, read and exported again, against its own records; and the paths the round-trip tests read): with values the file's text holds exactly, an item with another identity, or a value missing, on another item, in another unit or unequal, fails; a new MBF file that does not say it is invented fails; a round-trip test that reads a path under `validation/caepipe_*` fails.
+- **VER-015** — Executable check (observes each item and value read back from each exported invented model, whose identities are not those a fresh numbering would give and whose value-bearing fields of a record each hold a different value, against the model it was written from, item by item by identity, with unit; each P-44 invented MBF file, and each new invented MBF file this piece writes, read and exported again, against its own records; and the paths the round-trip tests read): with values the file's text holds exactly, an item with another identity, or a value missing, on another item, in another unit or unequal, fails; a new MBF file that does not say it is invented fails; a round-trip test that reads a path under `validation/caepipe_*` fails. For both load pairs check the written representation against the format, totals against the entered loads, each identity and contribution in the export mapping and the round trip, and any loss against the list. A zero total must not erase either association.
 - **VER-016** — Executable check (observes `git log --follow` from the files in `product/crates/caepipe-exchange/`, `product/app/` and `product/window/shell/`, and wherever the moved schema and fixtures land, a search of the new structure for either generator script, and a search of MOD-15 for any path, import or call of `core/handoff/caepipe_mbf/` or of either script): for each file at P-41a's location at `a47e75ffc9` but `Cargo.lock`, read from `git ls-tree` under the location `EarlierVersionAccount.csv` gives, for `schemas/caepipe_mbf_export.schema.json`, each file of `fixtures/caepipe_mbf/` and each file of `fixtures/caepipe_external/` but `invented/print_to_file_results.csv` and `invented/print_to_file_results.provenance.json`, and for each location of P-42 this piece moves, the check fails, naming it, if no file's history reaches it, except a file of P-41a's `src/` or `tests/` outside the writer's five and the three parity test files that the pull request names as part of the Python-parity layer or as serving only the pressure-free route; a generator script in the new structure, or any reach into the Python twin or a script, fails; and Judgment by the independent reviewer (reads each file so named and judges whether it serves only byte parity with the Python twin or only the pressure-free route).
 - **VER-019** — Comparison with a named reference (DEL-02-01's recorded results of the earlier version at `a47e75ffc9`, for the bound set G1 to G3): every recorded case solved in the product, recorded in a project holding export records made from the states solved, saved, and read from the reopened file, held to PRD/CON-01's four clauses as `docs/PRD.md` states them; run by the author and again by the reviewer at the reviewed head.
-- **VER-020** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, through DEL-02-01's one comparison under PRD/CON-02's rule, with what that rule keeps held to its reference's own criterion): each model of the set fixed at the base commit is solved by its own accepted entry point (through DEL-03-01's moved command-line runner for runner-driven suites and each package's own direct entry point where the runner does not drive it), recorded in a project holding export records, saved, read from the reopened file and compared at base and head under CLM-008's rule (a value met at base and missed after, a miss larger after, a model that no longer solves, or any inherited miss not on the owner's list of TBD-001 fails; a miss present and no larger at both is reported by name with both values).
-- **VER-021** — Executable check, run by the independent reviewer at the reviewed head (observes VER-019's comparison and VER-013's byte comparisons, rerun by the reviewer): the reviewer runs the decisive comparisons and reports any difference.
+- **VER-020** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, through DEL-02-01's one comparison under PRD/CON-02's rule, with what that rule keeps held to its reference's own criterion): each model of the set fixed at the base commit is solved by its own accepted entry point (through DEL-03-01's moved command-line runner for runner-driven suites and each package's own direct entry point where the runner does not drive it), recorded in a project holding export records, saved, read from the reopened file and compared at base and head under CLM-008's rule (a value met at base and missed after, a miss larger after, a model that no longer solves, or any inherited miss not on the owner's list in CLM-008 fails; a miss present and no larger at both is reported by name with both values).
+- **VER-021** — Executable check, run by the independent reviewer at the reviewed head (observes VER-010's persistence checks, VER-013's byte comparisons and VER-019's and VER-020's numerical comparisons, rerun by the reviewer): the reviewer runs the decisive comparisons and reports any difference.
 - **VER-022** — Judgment by the independent reviewer (reads the pull request's diff against CLM-004 and names any act that belongs to another piece of work).
 - **VER-023** — Executable check (observes the written file, if any, and what the export names to the person, for an invented model lacking, among its items, a value for each field the coverage list says the file must hold, and a control of the same model with those values entered): each lacking value must be named by item and field, and a value in the file at a lacking place fails; the control must write each value at its place.
 - **VER-024** — Comparison with a named reference (the CAEPIPE 15.10 format documentation, NI-04, covering fields for which the documentation states decimal places and explicitly carving out fields for which it states none): first enumerate every expected `(item, field, unit)` key from the source model (failing if any source non-exact field is omitted from either the written MBF output or the re-imported model); (1) independently of the writer, compute the expected rounded text value of each expected raw MBF field from the source model value (or subtracted relative offset for offset fields) converted to the field's unit and rounded to the documented places, accepting either rounding neighbour when `|pre_rounded - half| <= 64 * 2^-52 * scale` with pre-rounded value, exact half and `scale` all in the field's unit (`scale = max(|x1|, |x2|)` in the field's unit for subtracted relative-offset fields, `scale = |v|` in the field's unit for non-offset fields), and compare each written raw MBF text field against it; (2) independently decode the sequence of those encoded MBF fields (summing encoded relative offsets as the format defines, then converting to the model's stored unit) and compare each expected re-imported model's stored `binary64` value directly against that independently decoded value without rounding back to display places — exact equality where no unit conversion or multi-offset summation applies, and absolute error at most `64 * 2^-52 * scale` where unit conversion or offset summation applies, converting every `encoded_offset` to the model's stored unit before taking absolute values and summing (`scale = max(|v_decoded|, sum(|encoded_offsets_in_stored_unit|))` for summed coordinates, `|v_decoded|` otherwise); any missing source key, raw field or re-imported stored value outside these rules fails.
-- **VER-025** — Executable check (observes the Git object id of each vector file under `fixtures/caepipe_mbf/invented/parity/`, against `git ls-tree` at `a47e75ffc9`, and the carried parity tests' replay at the reviewed head, run before and after this piece's change) and Judgment by the independent reviewer (reads each replayed call that gives the vector's output before the change and not after, and says whether the change P-41a requires alters that output): a vector file of another object fails; a call that differs where the reviewer finds that change does not alter its output fails; a call the change alters is reported and not passed until the sources say what it must show.
+- **VER-025** — Comparison with a named reference (P-44 frozen vectors at `a47e75ffc9`): check every vector's Git object, enumerate the calls from `writer_vectors.json` and replay before and after adaptation. Check every recorded output including MBF text, status, associated mapping, digests and errors as applicable. Fail a skipped call or unexplained difference. Judgment by the independent reviewer at the reviewed head: rerun the replay and verify each changed call against its named requirement and round-trip test, checking both what is carried and what is listed. Reject a test that does not demonstrate the change.
 
 ## Governing Values and Decisions — Axiology
 
@@ -607,17 +574,17 @@ Choices that define the product:
 | OUT-002 | OBJ-003 | REQ-004 | AC-005 | VER-006 | Two load cases tell a generic sentence from one that names the cases, and each entry is compared by name, so entries that number the cases without naming them fail. Whether the entry names the model's own case or the case CAEPIPE offers for it is not settled; either passes. |
 | OUT-002 | OBJ-003, OBJ-011 | REQ-005, CLM-003 | AC-006 | VER-007, VER-008 | Every listed value of each option fails a mapping wrong for a value a two-choice test would not choose; the export with options left as offered fails a dialog that shows nothing for an option and writes or omits it unseen. The reviewer reads the documentation itself, so an option missing from the export, or an effect stated that the documentation does not give, fails. |
 | OUT-001 | OBJ-003, OBJ-011 | REQ-006 | AC-007 | VER-009 | Factors on every kind of item and each option choice the coverage list names fail a writer that holds only some; distinct factors in a record fail one that writes in-plane for out-of-plane; the model with no factors fails a writer that supplies one. Which choices change holding is the coverage list's, read against the documentation by VER-003, so a writer that lists factors the format could hold, with a list that says no option matters, fails there. |
-| OUT-003 | OBJ-003 | REQ-007 | AC-008 | VER-010 | The second export follows an unsaved change, so a record keyed to the last saved state fails; a further change before the save fails a record held pending and attached to the state next saved; checking after reopening fails a record that names whatever state is current. DEL-06-01's file holds the records. |
+| OUT-003 | OBJ-003 | REQ-007, REQ-009 | AC-008 | VER-010 | Three exports expose confusion between the last saved, exported and current states and collisions between exports of one state. Independent file mappings expose swapped ends, signs, units or a double rotation. Reopening and crash recovery must retain the same associations. |
 | OUT-002 | OBJ-003 | REQ-008 | AC-009 | VER-011 | The capability is read from the list, not from the check's own list; the refusal is shown by the absence of a file and of a record, and the preparation by the content returned against the person's export. |
-| OUT-002 | OBJ-003, OBJ-011 | REQ-005, REQ-008 | AC-010 | VER-012 | What is shown, with its label, is compared with the expected entries; that a dialog appears is not enough. The empty diff of the shell shows the panel was added through IF-28. |
-| OUT-002 | OBJ-003 | REQ-009 | AC-011 | VER-013 | Destinations of bytes SWBPIPE did not write fail a backup limited to its own files; backups are checked after the export completes, so one removed on success fails, and where they are, so a backup written beside the exported file in the destination folder fails. A failure made in each file in turn fails an export that restores only the last file and leaves a file beside it belonging to another model. |
+| OUT-002 | OBJ-003, OBJ-011 | REQ-005, REQ-007, REQ-008 | AC-010 | VER-012 | What is shown, with its label, is compared with the expected entries; that a dialog appears is not enough. The empty diff of the shell shows the panel was added through IF-28. Falsifying each observed outcome tests the step itself. |
+| OUT-002 | OBJ-003 | REQ-009 | AC-011 | VER-013 | Destinations of bytes SWBPIPE did not write fail a backup limited to its own files; backups are checked after the export completes, so one removed on success fails, and where they are, so a backup written beside the exported file in the destination folder fails. A failure made in each file in turn fails an export that restores only the last file and leaves a file beside it belonging to another model. A blocked backup must prevent replacement and no failure may record success. |
 | OUT-002 | OBJ-003, OBJ-011 | REQ-010, CLM-007 | AC-012 | VER-014 | The texts are taken from the code's strings, so text the window does not happen to show is read too. No test can tell a file-format fact from a statement about CAEPIPE's performance; the reviewer's reading establishes it, and DEL-01-05's scans catch what they hold. |
-| OUT-004 | OBJ-003, OBJ-004 | REQ-011 | AC-013 | VER-015 | Identities unlike a fresh numbering's fail an export that loses them and a reading that renumbers; items are matched by identity, so a value on the wrong item fails; the P-44 files, and any new invented files, run the trip from the file's side, and a round trip that reads the files left under `validation/caepipe_*`, or a new file that does not say it is invented, fails. DEL-09-02's import relies on what this export carries (DEL-09-02/AC-005). A shared mistake of writer and reader is caught by AC-001, not here. |
+| OUT-004 | OBJ-003, OBJ-004 | REQ-007, REQ-011 | AC-013 | VER-015 | Identities unlike a fresh numbering's fail an export that loses them and a reading that renumbers; items are matched by identity, so a value on the wrong item fails; the P-44 files, and any new invented files, run the trip from the file's side, and a round trip that reads the files left under `validation/caepipe_*`, or a new file that does not say it is invented, fails. DEL-09-02's import relies on what this export carries (DEL-09-02/AC-005). The sum and cancellation cases expose lost load identities or double counting. AC-001 independently checks the writer. |
 | OUT-004 | OBJ-003 | REQ-012, CLM-006, CLM-007 | AC-014 | HUMAN_REVIEW: Judgment by the owner, who opens the exported file of the committed invented model in CAEPIPE 15.10 and runs the cases the export listed, privately | Only the owner can run CAEPIPE here. The observation stays out of Git and pull requests; whether, and in what words, the owner's word is recorded is the owner's, not a check's. |
 | OUT-001 | OBJ-003 | REQ-013, CLM-003 | AC-015 | VER-016 | Each file of `src/` and `tests/` is checked, so moving `Cargo.toml` and `lib.rs` while writing the writer afresh fails, naming each writer file, and so does dropping the crate's tests unnamed; the parity tests cannot be named as the layer that goes, since the account carries them with the vectors; a file dropped as the Python-parity layer or the pressure-free route must be named and is read by the reviewer. All three carried locations of P-44 are checked, the vectors among them, so carrying `fixtures/caepipe_mbf/` alone, or without its vectors, fails; carrying a generator script, or calling one, fails. The locations come from the account and `git ls-tree`, not from what was moved. P-42 as a whole is checked once DEL-09-02 has also landed, by DEL-01-06's check. |
 | OUT-003 | OBJ-003 | REQ-015, CLM-005, CLM-006 | AC-018 | VER-019, VER-021 | A recorded case that no longer solves, loses a value, ends in another support state, or differs beyond PRD/CON-01's test after a save with export records fails. Requests outside the bound set are held to their expected values by AC-019. |
-| OUT-003 | OBJ-003 | REQ-016, CLM-005, CLM-008, TBD-001 | AC-019 | VER-020 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". A solved result is held to PRD/CON-02's rule through DEL-02-01's one comparison, so a check that holds it to a tolerance its reference states instead fails; what the rule keeps keeps its reference's own criterion. An inherited miss present and no larger at base and head is reported by name with both values and fails unless on the owner's list (CLM-008, TBD-001). No number is set here. |
+| OUT-003 | OBJ-003 | REQ-016, CLM-005, CLM-008 | AC-019 | VER-020 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". A solved result is held to PRD/CON-02's rule through DEL-02-01's one comparison, so a check that holds it to a tolerance its reference states instead fails; what the rule keeps keeps its reference's own criterion. An inherited miss present and no larger at base and head is reported by name with both values and fails unless on the owner's list (CLM-008). No number is set here. |
 | OUT-002 | OBJ-003 | REQ-017, CLM-004 | AC-020 | VER-022 | The owners come from section 15, `Deliverables.csv` and the account. The reviewer's reading establishes the boundary; no test does. |
 | OUT-001 | OBJ-003, OBJ-011 | REQ-018 | AC-021 | VER-023 | A model lacking each value the file must hold fails a writer that fills one with a typical value or zero and lists nothing; the control shows the values are written when entered. Which fields the file must hold is the coverage list's, read against the documentation by VER-003. Whether the rest is written or the file is not is not settled; either passes. |
-| OUT-004 | OBJ-003, OBJ-004 | REQ-011 | AC-022 | VER-024 | The values are those AC-013 and AC-001 leave out, in fields for which the documentation gives places (fields with no documented places are carved out). Enumerating expected `(item, field, unit)` keys from the source model first catches a writer or reader that silently drops an optional non-exact field. Checking raw written MBF fields against independently rounded values with a field-unit `scale` (`max(|x1|, |x2|)` for subtracted relative-offset fields, `|v|` for non-offset fields) catches truncation, dropped places and wrong units without failing a correct writer whose consecutive rounded relative offsets sum differently from a single rounded endpoint or whose offset subtraction order differs near an exact half; accepting either neighbour within `64 * 2^-52 * scale` of an exact half lets both half-up and half-to-even pass. Checking re-imported stored `binary64` values directly against the independently decoded sequence with every `encoded_offset` converted to the model's stored unit before summing (`exact` without conversion/summation; within `64 * 2^-52 * scale` with unit conversion or offset summation, never rounded back to display places) passes valid IEEE 754 conversions (such as inches to metres) and multi-segment offset sums while failing corruption beyond the admitted `binary64` band (`64 * 2^-52 * scale`), dropped offsets or wrong conversion factors (REQ-011, as Agent 0 amended it). |
-| OUT-001 | OBJ-003 | REQ-013 | AC-023 | VER-025 | The object ids fail a vector edited or regenerated on the way; the replay before and after the change fails a writer or reader that alters an output the required change does not touch. A replay the required change does alter is reported and not passed: the sources do not say what it must show, and the vector is not changed to make it pass. |
+| OUT-004 | OBJ-003, OBJ-004 | REQ-011 | AC-022 | VER-024 | The values are those AC-013 and AC-001 leave out, in fields for which the documentation gives places (fields with no documented places are carved out). Enumerating expected `(item, field, unit)` keys from the source model first catches a writer or reader that silently drops an optional non-exact field. Checking raw written MBF fields against independently rounded values with a field-unit `scale` (`max(abs(x1), abs(x2))` for subtracted relative-offset fields, `abs(v)` for non-offset fields) catches truncation, dropped places and wrong units without failing a correct writer whose consecutive rounded relative offsets sum differently from a single rounded endpoint or whose offset subtraction order differs near an exact half; accepting either neighbour within `64 * 2^-52 * scale` of an exact half lets both half-up and half-to-even pass. Checking re-imported stored `binary64` values directly against the independently decoded sequence with every `encoded_offset` converted to the model's stored unit before summing (`exact` without conversion/summation; within `64 * 2^-52 * scale` with unit conversion or offset summation, never rounded back to display places) passes valid IEEE 754 conversions (such as inches to metres) and multi-segment offset sums while failing corruption beyond the admitted `binary64` band (`64 * 2^-52 * scale`), dropped offsets or wrong conversion factors (REQ-011). |
+| OUT-001 | OBJ-003 | REQ-013 | AC-023 | VER-025 | Enumerate each writer call from the unchanged vector files. Exact replay detects drift. A changed call needs its own requirement and round-trip witness. Import replay belongs to DEL-09-02. |

@@ -24,7 +24,8 @@ needs:
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, holding the change that creates a
-      load case and the one that puts a load in a case, a force or a moment
+      load case, the explicit declaration of no pressure regions
+      (DEL-05-02/AC-018) and the change that puts a force or moment
       at a node among the loads, applied directly to the open model held
       natively, the model then holding what the operation asked for
       (DEL-05-02: AC-002, AC-004, AC-008, AC-011). The entry makes its
@@ -33,7 +34,8 @@ needs:
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records: the definition of a load case record and a
-      point-load record, a load case being any set of loads with no field
+      point-load record, including the explicit declaration of no pressure
+      regions (DEL-05-01/AC-018). A case is any set of loads with no field
       fixing it to a kind; every quantity with its unit; and a default held
       as a default, distinguishable from an entered value, where the
       definition gives a field one (DEL-05-01: AC-002, AC-006, AC-008,
@@ -102,3 +104,31 @@ needs:
       in the unit typed, or, where it is held in another unit, the number
       IF-01's conversions give for the typed quantity in that unit; VER-002
       compares by those conversions (this piece's REQ-003, AC-001, VER-002).
+  - from: DEL-05-03
+    when: Checking each caller at its move
+    condition: >-
+      IF-09 through IF-22 gives one native history change per committed edit
+      and undo and redo with identities, origin and assistant marks restored.
+      Exercise it in the real window alongside IF-08 direct application.
+  - from: DEL-06-04
+    gating: false
+    when: Checking the entered cantilever with PKG-10 in phase 2
+    condition: >-
+      Open the invented properties-only fixture in the real window.
+      Show material, section, corrosion allowance, pressure treatment and
+      signed up axis. No geometry, restraint, case or load is supplied.
+      None of these properties defaults into a new model (section 16).
+  - from: DEL-01-04
+    gating: false
+    when: Running the real-window steps
+    condition: >-
+      The runner combines demonstrated IN items across passing steps for
+      each PRD requirement. A step names its items, exercises the product
+      and observes their outcomes. Each step fails on a falsified outcome.
+      Other pieces' uncovered items remain visible (section 15).
+  - from: DEL-10-02
+    gating: false
+    when: Exercising the cantilever part of VER-002 with both entries present
+    condition: >-
+      The typed run and root anchor (DEL-10-02/AC-011) supply the free
+      node for the explicitly entered force.

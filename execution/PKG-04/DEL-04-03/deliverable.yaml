@@ -4,6 +4,7 @@ code_paths:
   - product/crates/combinations/**
   - product/crates/operations/**
   - product/checks/real-window/steps/DEL-04-03/**
+  - product/app/**
 needs:
   - from: DEL-04-02
     condition: >-
@@ -16,15 +17,14 @@ needs:
       none met at its base missed, no miss at the base larger at its head, and
       one missed at both and no larger reported by name as unmet (DEL-04-02:
       AC-001 to AC-007, AC-011). This piece
-      is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 >
+      is last in MOD-08's order (section 15, "MOD-08 order: DEL-03-01 > DEL-03-12 >
       DEL-04-01 > DEL-04-02 > DEL-04-03"), after DEL-04-02's change; it adds
       the proposals there and leaves every combination and envelope formed as
       at its base commit (CLM-002; REQ-011, REQ-012; AC-011, AC-013; VER-012,
       VER-014).
   - from: DEL-04-01
     condition: >-
-      IF-07, MOD-08's published entry, "Form a combination or envelope;
-      propose cases", defined by DEL-04-01, which makes true the forming of
+      IF-07, MOD-08's published entry, defined by DEL-04-01, which makes true the forming of
       combinations and leaves the proposals and "only one and minus one
       proposed" to this piece (DEL-04-01: CLM-001; AC-001 to AC-008). The
       proposal entry is added as the part of IF-07 that gives "propose
@@ -34,13 +34,8 @@ needs:
       AC-004, AC-011; VER-003, VER-005, VER-012).
   - from: DEL-03-01
     condition: >-
-      IF-06, solving a case (results, outcome and support states out), and
-      the admission check run alone, called through IF-06 from outside case
-      solving (DEL-03-01: REQ-009, REQ-012, AC-003, AC-014). On the category fixture every
-      solve's results, outcomes, support states and refusals, and the
-      admission check run alone, are compared byte for byte with every case
-      and combination given each offered category in turn and then a name of
-      the person's own (REQ-003, AC-003, VER-003).
+      The exact route and partial admission in IF-06. Compare admitted results
+      and refusals before and after relabelling (AC-003).
   - from: DEL-05-01
     condition: >-
       IF-02, the model's records, holding a category on every load case and
@@ -88,18 +83,11 @@ needs:
       AC-008; VER-001, VER-009).
   - from: DEL-05-02
     condition: >-
-      Each change recording its author, the request it was made for, and for
-      each value it enters the origin it actually has: "proposed" only where a
-      proposal SWBPIPE offered was put in, "entered" only for the person's own
-      value, and no origin a caller claims that the change did not have
-      (DEL-05-02: REQ-005, AC-005). A proposal put in records that it came
-      from a proposal, its author and its request, and the same case made by
-      the person's ordinary operation records "entered" (REQ-008, AC-008,
-      VER-009). The assistant's mark is held apart from the origin, and the
-      origin and the mark are written with the value into the model's records;
-      which origin the assistant's put-in records, "proposed" or "entered by
-      the assistant", is DEL-05-02's open point (its REQ-005), and VER-009
-      passes either while the record says it came from a proposal.
+      Attribute the request, author and value origin separately. For either
+      actor putting in an actual proposal, preserve proposed origin. Pending
+      marks on assistant entries clear only on personal change or
+      confirmation. An ordinary equal entry keeps its own origin (AC-008,
+      AC-009).
   - from: DEL-05-03
     condition: >-
       IF-09, undo of every operation kind on the one list, a kind added later
@@ -154,6 +142,7 @@ needs:
       VER-013 compare every expected value of subjects (e) and (f) and of the
       packages DEL-04-01's CLM-004 lists through it, at the base commit and at
       the head.
+      Apply the inherited-miss list in DEL-02-01/AC-020.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application
@@ -190,26 +179,19 @@ needs:
       native side after each step hold exactly the cases and combinations the
       file held, each with its identity, its content and its origin, nothing
       more, and no change to a case or combination recorded (AC-010, VER-011).
-  - from: unknown
+  - from: DEL-10-01
+    condition: >-
+      IF-29 additions for both layers, current model and revision checks
+      through IF-22. Bind proposal reads and revalidate before applying the
+      IF-08 operation (AC-009).
+  - from: DEL-11-01
+    condition: >-
+      Scripted tool calls from the same capability list to read and apply
+      proposals and test false origin and stale attempts (AC-009).
+    when: For tool-path verification.
+  - from: DEL-10-05
     gating: false
     condition: >-
-      Serving SWBPIPE's proposals for the open model to the window and to the
-      assistant, and putting one in from there, through the one capability
-      list (IF-29) of the application core (MOD-19), with the confirmation
-      that what is put in as a proposal is one the proposal entry gives for
-      the model as it stands. The accepted decomposition gives this to no
-      piece of work: section 15 gives this piece no landing in MOD-19, and
-      only MOD-19 may depend on both MOD-08 and MOD-09 (this scope's TBD-001).
-      It does not stop this piece starting. It stops REQ-009 and AC-009
-      (VER-010), which cannot be examined and are not passed until it is
-      settled.
-  - from: unknown
-    gating: false
-    condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      CLM-004). The accepted decomposition gives this act to no piece of
-      work. It does not stop this piece starting. What waits on it: the part
-      of AC-012 that lets an inherited miss stand; until the list exists no
-      miss is on it, so such a miss stops the piece and AC-012 is not passed
-      while one stands.
+      Window forms to repeat proposal checks including acceptance or ignoring
+      the proposal.
+    when: When the forms land.

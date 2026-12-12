@@ -7,13 +7,9 @@ code_paths:
 needs:
   - from: DEL-07-01
     condition: >-
-      The result records and reader (MOD-04) as DEL-07-01 leaves them: one
-      holding per solve, one reader, every kind of result declared once, and
-      the entries IF-04, IF-05 and IF-19 with the reader checks that show what
-      each must hold (DEL-07-01: AC-001 to AC-009). This piece is next in
-      MOD-04's order (DEL-03-01 > DEL-07-01 > DEL-07-02); its change there
-      keeps what the three entries must hold, and DEL-07-01's reader checks
-      run unchanged at its head (REQ-006, AC-011, VER-011).
+      MOD-04 single holding, IF-04, IF-05, IF-19 and reader checks. Extend the
+      carried P-37a table in MOD-25 and preserve the reader guarantees
+      (AC-011, AC-013).
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of rows of every kind of result for each
@@ -49,20 +45,9 @@ needs:
       the shell's files (REQ-006, AC-011, VER-011).
   - from: DEL-03-09
     condition: >-
-      Member forces and moments at both ends of every member, and support
-      loads, produced when a case is solved in the member's and the support's
-      own axes as well as the model's, each number naming its set of axes,
-      with the three directions of a support's own axes as the solve gives
-      them, added as kinds of result through IF-05 (DEL-03-09: REQ-005,
-      REQ-006, AC-007, AC-009, noting that DEL-03-09/AC-007 holds a directed
-      support's second and third axes and vertical-direction case waiting on
-      DEL-03-09/TBD-003). Forces, moments and support loads are read in either
-      set of axes, the axes named where read, and every table that gives loads
-      in a support's own axes states the three directions of those axes, on a
-      model with a member inclined to every model axis and a support whose own
-      axes differ from the model's; for a directed support, the second and
-      third axes, the vertical-direction case and stating its full three-axis
-      triad wait on this scope's TBD-005 (REQ-002, REQ-003, AC-007, VER-007).
+      Both model and local member and support axes with the signed up
+      direction and support triad through IF-06. Use skew, parallel and
+      antiparallel fixtures (AC-007, VER-007).
   - from: DEL-03-09
     condition: >-
       Every result saying, for each solved case, the state in which each
@@ -74,29 +59,18 @@ needs:
   - from: DEL-04-02
     gating: false
     condition: >-
-      Envelopes formed by MOD-08 through IF-07: the greatest and least of each
-      quantity over named cases and combinations, at each place and in each
-      set of axes, each saying which operand gave it, and saying when the
-      components of one load come from different cases or combinations
-      (DEL-04-02: REQ-001, REQ-002, REQ-005, AC-001, AC-002, AC-005). The
-      support table's greatest and least, with what gave each and the
-      statement of mixed sources, are those of that envelope (REQ-002, AC-003,
-      AC-004, VER-004). The sources set no order between this piece and
-      DEL-04-02 (CLM-004), so this does not stop the piece starting; it stops
-      AC-004, and the greatest and least of AC-003, until the envelope exists
-      at the head.
+      IF-07 automatic support extrema, omissions and sources independently of
+      strict named envelope dispatch and refusal (DEL-04-02/AC-016,
+      DEL-04-02/AC-020). Compare both with the actual handoff (AC-003,
+      AC-004).
+    when: Run on live outcomes once envelope dispatch and summaries land.
   - from: DEL-04-01
     gating: false
     condition: >-
-      IF-07, forming a combination, in which every combined number says what
-      it combined, with what factors and how, by the rules of PRD/REQ-018
-      (DEL-04-01: REQ-001, REQ-008, AC-008). Each table is read for a
-      combination of each kind, and each number from a combination traces to
-      what it combined, with what factors and how (REQ-004, AC-001, AC-009,
-      VER-001, VER-009). The sources set no order between this piece and
-      DEL-04-01 (CLM-004), so this does not stop the piece starting; it stops
-      those parts of AC-001 and AC-009 until IF-07 exists at the head, and
-      they also wait on TBD-003.
+      Post-solve IF-07 sums with source, kind, axes and factors, including
+      unsigned components and reasons for refusal (DEL-04-01/AC-018). Show in
+      tables, CSV and view (AC-009, AC-017).
+    when: When arithmetic dispatch lands.
   - from: DEL-03-08
     gating: false
     condition: >-
@@ -109,6 +83,7 @@ needs:
       AC-008); a stress part not yet declared is reported and not passed
       (VER-008). The sources set no order between this piece and DEL-03-08
       (CLM-004), so this does not stop the piece starting.
+    when: Exercise actual stress parts when available.
   - from: DEL-03-03
     gating: false
     condition: >-
@@ -120,6 +95,7 @@ needs:
       The sources set no order between the two pieces (CLM-004); it does not
       stop this piece starting, and until that piece has landed the state is
       reported as not yet examinable, not passed.
+    when: Exercise actual spring states when available.
   - from: DEL-03-06
     gating: false
     condition: >-
@@ -131,6 +107,7 @@ needs:
       VER-005). The sources set no order between the two pieces; it does not
       stop this piece starting, and until that piece has landed the state is
       reported as not yet examinable, not passed.
+    when: Exercise actual lifted-rest dependencies when available.
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for every recorded case of the
@@ -179,6 +156,7 @@ needs:
       the sum of the support loads, and the sum of the loads applied where its
       reference states no criterion (AC-010, VER-010), and every reference on
       its list (REQ-007, AC-015, VER-015).
+      Apply the inherited-miss list of DEL-02-01/AC-020.
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models, moved into
@@ -202,17 +180,9 @@ needs:
       run by its own accepted entry point (REQ-007, AC-015, VER-015).
   - from: DEL-02-03
     condition: >-
-      Subject (h), independent expected values for support loads in the
-      support's own axes, in a package whose supports' own axes are not the
-      model's, each value naming its model, case, place, quantity, unit, axes
-      and sign meaning, and each a solved result held by PRD/CON-02's rule
-      (DEL-02-03: REQ-001, AC-001, AC-006, AC-010, noting that DEL-02-03/AC-008
-      holds a directed support's second and third axes and vertical-direction
-      witness waiting on DEL-02-03/TBD-001). The support loads read in
-      the support's own axes are compared with them by that rule through
-      DEL-02-01's comparison (REQ-003, AC-007, VER-007). DEL-03-09 runs them
-      first against the rebuilt solver (DEL-03-09: AC-008; this scope's
-      REQ-003); this piece runs them again.
+      Subject (h), independent support loads in local axes across signed up
+      and directed supports (DEL-02-03/AC-008). Repeat DEL-03-09 comparisons
+      through the tables (AC-007, VER-007).
   - from: DEL-02-03
     condition: >-
       The new reference packages for how supports behave, each with its
@@ -245,7 +215,7 @@ needs:
       AC-006, AC-007). The support table's values for combinations, and a
       greatest or least a combination gives, are compared with them by
       PRD/CON-02's rule, the largest taken within each combination (REQ-002,
-      AC-003, VER-003); those parts also wait on TBD-003.
+      AC-003, VER-003).
   - from: DEL-02-04
     condition: >-
       The new reference sets for loads, stresses, combinations, envelopes and
@@ -284,51 +254,65 @@ needs:
       part of the window into another that its entry does not name (DEL-01-03:
       AC-001, AC-002). It passes with this piece's change to MOD-04 and its
       panels in MOD-25 (REQ-006, AC-011, VER-011).
-  - from: unknown
+  - from: DEL-03-12
+    condition: >-
+      MOD-04 after verifier removal and D-2 closure with identity retained for
+      post-solve reading. Extend support tables in this reader (CLM-004).
+  - from: DEL-10-07
+    condition: >-
+      Rack regression selection under DEL-10-07/VER-007. Exercise each phase 4
+      result table including the changed carried table with a synthetic change
+      (AC-011).
+  - from: DEL-03-09
+    condition: >-
+      Actual applied loads with points, couples, axes and reference point
+      through IF-06 and IF-04, tied to case, state and solve (DEL-03-09/AC-018) for independent
+      totals (AC-010).
+  - from: DEL-03-07
     gating: false
     condition: >-
-      Saying which piece of work carries the rest of P-37a with its history
-      (the results table `ResultsPanel`, `NativeResultsPanel`, `resultSort`
-      and `resultsNavigator`; `HangerSizingPanel`; `WeightSummaryPanel`; and
-      `features/result-export/`), and whether this piece changes the carried
-      results table. The account gives all of P-37a to this piece, while
-      section 15 has DEL-07-01 add the carried results table and other pieces
-      own what the other files show, so the accepted decomposition settles the
-      act for no one piece (this scope's TBD-001). It does not stop this piece
-      starting. It stops AC-013 for these files, and where REQ-001's sorting,
-      filtering and searching of the carried results table lands.
-  - from: unknown
+      Generated contributions and sources from IF-31 (DEL-03-07/AC-016)
+      through IF-06 for the
+      recorded applied sum (VER-010).
+    when: When generated contributions land.
+  - from: DEL-03-05
     gating: false
     condition: >-
-      Forming, from a solve, every combination the model asks for, on the path
-      by which results reach the person, once forming has left case solving.
-      The accepted decomposition gives this act to no piece of work (this
-      scope's TBD-003; DEL-04-01's TBD-003 holds the same act). It does not
-      stop this piece starting. It stops the parts of AC-001, AC-003, AC-004
-      and AC-009, and of VER-001, VER-003, VER-004 and VER-009, that read a
-      combination or an envelope in the tables after a solve; they are not
-      passed meanwhile. What reads a case does not wait.
-  - from: unknown
+      Single reaction and state of an acting snubber for live balance,
+      combination, handoff and CSV checks (AC-004, AC-010).
+    when: When the marked snubber path and combinations land.
+  - from: DEL-02-03
+    condition: >-
+      Independent acting snubber loads of subject (c) for reaction and balance
+      (VER-010).
+  - from: DEL-10-03
+    condition: >-
+      Live 3D geometry, selection and signed, unsigned and mixed-source
+      display (DEL-10-03/AC-016, DEL-10-03/AC-017). Repeat on real results
+      (AC-017).
+  - from: DEL-10-04
+    condition: >-
+      Shared selection from table to solved place, item and end
+      (DEL-10-04/AC-006). Exercise each table against edited geometry
+      (AC-017).
+  - from: DEL-09-03
     gating: false
     condition: >-
-      The list of misses the owner has let stand, and the piece that keeps it
-      and makes DEL-02-01's comparison read it (this scope's TBD-004, under
-      CLM-005 and AC-015). The accepted decomposition gives this act to no
-      piece of work. It does not stop this piece starting. What waits on it:
-      the exception in AC-015 and VER-015 for a miss present and no larger at
-      the base commit and after the change; until the list exists no miss is
-      on it, so such a miss fails.
-  - from: unknown
+      Persisted invented comparison bindings, unresolved matches and losses
+      for VER-009.
+    when: When imported comparisons land.
+  - from: DEL-03-04
     gating: false
     condition: >-
-      How the model's vertical axis is determined — whether by adding a
-      vertical-axis field to model records (MOD-02, DEL-05-01) or by fixing
-      one vertical axis in the model's convention — which no source states and
-      which the accepted decomposition and the owner have not yet settled
-      (this scope's TBD-005; DEL-02-03/TBD-001, DEL-03-09/TBD-003 and
-      DEL-05-01/TBD-002 hold the same open condition). It does not stop this
-      piece starting. Waiting on it here: showing a directed support's second
-      and third axes, its vertical-direction case and its full three-axis
-      triad (REQ-003, AC-007, VER-007), which are not passed meanwhile; member
-      axes, a support with no direction of its own, and a directed support's
-      first axis along its direction do not wait.
+      Live inclined-support reactions in both frames for the three sums
+      (DEL-03-04/VER-018). Repeat the summary and 3D checks in VER-004 and
+      VER-017.
+    when: When inclined supports and combinations land.
+  - from: external:owner
+    gating: false
+    when: Before crediting a comparison that depends on a deliberately left-out support.
+    condition: >-
+      The owner's decision on how a support deliberately left out of a case
+      enters arithmetic and qualifies for extrema (DL-52). Keep each
+      dependent comparison open until checked against that decision.
+      Identity and state and all unaffected checks remain required.
