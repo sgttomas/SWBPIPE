@@ -62,19 +62,27 @@ def export(root, revision, directory):
     return directory / "product"
 
 
-def count(result, kind):
+def count(result, kind, phase="clean"):
+    if kind == "cargo" and b"could not compile" in result.stderr:
+        raise ValueError(f"Rust {phase} build failed (exit {result.returncode})")
     if result.returncode:
-        raise ValueError(f"{kind} baseline or instrumented test failed ({result.returncode})")
+        raise ValueError(f"{kind} {phase} test failed (exit {result.returncode})")
     return verdict._result(kind, verdict._lines(io.BytesIO(result.stdout)), verdict._lines(io.BytesIO(result.stderr)))
 
 
 def killed(result, kind):
+    if result is None or result.stdout is None:
+        raise ValueError(f"{kind}: missing mutation report")
+    if kind == "cargo" and b"could not compile" in result.stderr:
+        raise ValueError(f"Rust mutant build failed (exit {result.returncode})")
+    if not result.stdout.strip():
+        raise ValueError(f"{kind}: empty mutation report")
     if kind == "cargo":
         failure = re.search(rb"(?m)^test result: FAILED\. \d+ passed; ([1-9]\d*) failed; 0 ignored; "
                             rb"0 measured; 0 filtered out;", result.stdout)
         if result.returncode == 101 and failure:
             failed = re.findall(rb"(?m)^test .+ \.\.\. FAILED$", result.stdout)
-            if len(failed) == int(failure[1]) and b"could not compile" not in result.stderr:
+            if len(failed) == int(failure[1]):
                 return True
         if not result.returncode and count(result, kind):
             return False
@@ -139,7 +147,9 @@ class Suite:
         counts = []
         if not self.native:
             extra = ["--noCheck"] if mode == "instrumented" else []
-            self.commands.require(self.product, [*self.tsc, "--build", *extra, *self.units])
+            build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
+            if build.returncode:
+                raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
         for cwd, test in self.tests:
             argv = test
             if not self.native:
@@ -150,7 +160,7 @@ class Suite:
                 if killed(result, self.kind):
                     return True
             else:
-                passed = count(result, self.kind)
+                passed = count(result, self.kind, mode)
                 if not passed:
                     raise ValueError(f"{self.kind}: no tests passed for {cwd.name}")
                 counts.append(passed)

@@ -244,10 +244,23 @@ def test_reject_absent_observations_for_an_entire_changed_file(tmp_path):
                 check.coverage(program)
 
 
-def test_empty_mutation_result_does_not_establish_detection(tmp_path):
-    program = source(tmp_path, "lib.rs", "pub fn plus(x: i32) -> i32 { x + 1 }")
-
-    (tmp_path / "lib.rs").write_bytes(program.data)
+@pytest.mark.parametrize("kind", ["node", "cargo"])
+@pytest.mark.parametrize("failure, expected", [
+    ("missing", "missing mutation report"),
+    ("empty", "empty mutation report"),
+    ("no-verdict", "missing mutation verdict"),
+    ("no-sites", "no applicable mutation evidence"),
+])
+def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, failure, expected):
+    if kind == "cargo":
+        program = source(tmp_path, "lib.rs", "pub fn plus(x: i32) -> i32 { x + 1 }")
+    else:
+        program = source(tmp_path, "index.ts", "export function plus(x:number) { return x + 1; }")
+    assert len(program.mutants) == 2
+    if failure == "no-sites":
+        program.mutants.clear()
+    file = tmp_path / program.path
+    file.write_bytes(program.data)
 
     class Silent:
         product = tmp_path / "product"
@@ -258,10 +271,16 @@ def test_empty_mutation_result_does_not_establish_detection(tmp_path):
                     (program.folder / str(p.key)).write_text(program.marker(p.key))
             if mode != "mutant":
                 return [1]
+            if failure == "no-verdict":
+                return None
+            report = None if failure == "missing" else subprocess.CompletedProcess([], 0, b"", b"")
+            return killed(report, kind)
 
-    with pytest.raises(ValueError, match="missing mutation verdict"):
-        check.evaluate(Silent(), [program], True, [])
-    assert (tmp_path / "lib.rs").read_bytes() == program.data
+    results = []
+    with pytest.raises(ValueError, match=expected):
+        check.evaluate(Silent(), [program], True, results)
+    assert not results
+    assert file.read_bytes() == program.data
 
 
 @pytest.mark.parametrize("language", ["rust", "typescript"])

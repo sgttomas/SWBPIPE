@@ -101,6 +101,9 @@ The second command exports only the workspace skeleton at
 `17a512f77c61319cc9ba611a4dcde509c9678da4` and reads its location record
 through the product structure reader. Keep that commit available. It runs
 real Cargo and Node controls in temporary Git history, including an omitted
-equality assertion and an exercised but unchecked result. The six counts
+equality assertion and an exercised but unchecked result. For both languages
+it separately requires rejection of a failed clean test, a zero-test run,
+an invalid string-subtraction mutant and a missing or empty mutation
+report. Each must fail for the expected reason. The six counts
 are the independently detected line, branch and mutation failures in the
 two languages. Nothing planted for these trials ships in a product unit.

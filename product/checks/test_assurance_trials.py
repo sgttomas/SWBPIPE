@@ -8,6 +8,8 @@ import tarfile
 import tempfile
 
 from product.checks import assurance, structure
+from product.checks.assurance_run import Commands, Suite, export, killed
+from product.checks.assurance_source import Source
 
 
 SEED = "17a512f77c61319cc9ba611a4dcde509c9678da4"
@@ -105,11 +107,62 @@ def rejection(findings, kind):
     return len(findings)
 
 
+def expect_failure(reason, action, *args):
+    try:
+        action(*args)
+    except ValueError as error:
+        if reason not in str(error):
+            raise ValueError(f"expected {reason}, received {error}") from error
+    else:
+        raise ValueError(f"accepted {reason}")
+
+
+def invalid_evidence(trial, base, rust):
+    if rust:
+        unit, impl, test = "crates/units", "src/lib.rs", "tests/append.rs"
+        code = 'pub fn append(a:String, b:&str)->String { a + b }'
+        assertion = '#[test] fn check(){ assert_eq!(swbpipe_units::append("a".into(), "b"), "ab"); }'
+        language = "Rust"
+    else:
+        unit, impl, test = "window/tables", "index.ts", "append.test.ts"
+        code = 'export function append(a:string, b:string):string { return a + b; }'
+        assertion = ('import {test} from "node:test"; import {strictEqual} from "node:assert"; '
+                     'import {append} from "./index.js"; test("concat",()=>strictEqual(append("a","b"),"ab"));')
+        language = "TypeScript"
+    with tempfile.TemporaryDirectory(prefix="assurance-invalid-") as tmp:
+        directory = Path(tmp).resolve()
+        product = export(trial, base, directory)
+        module = product / unit
+        file = module / impl
+        file.write_text(code)
+        parts, _ = structure.parse(structure.source(trial, base))
+        suite = Suite(product, Commands(), rust, {unit}, {p.path for p in parts.values() if p.planned})
+        expect_failure("no tests passed", suite.run, "clean")
+        path = module / test
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(assertion.replace('"ab"', '"wrong"'))
+        expect_failure(f"{suite.kind} clean test failed", suite.run, "clean")
+        path.write_text(assertion)
+        source = Source(file.relative_to(directory).as_posix(), file.read_bytes(), frozenset({1}),
+                        directory / "hits", head=base)
+        mutant, = source.mutants
+        if mutant.replacement != b"-":
+            raise ValueError("expected the string addition mutation")
+        results = []
+        expect_failure(f"{language} mutant build failed", assurance.evaluate, suite, [source], True, results)
+        if results or file.read_bytes() != source.data:
+            raise ValueError("unbuildable mutation was recorded or the input was changed")
+        expect_failure("missing mutation report", killed, None, suite.kind)
+        expect_failure("empty mutation report", killed, subprocess.CompletedProcess([], 0, b"", b""), suite.kind)
+
+
 def drill(root: Path) -> dict[str, int]:
     counts = {}
     with tempfile.TemporaryDirectory(prefix="assurance-trial-") as tmp:
         trial = Path(tmp)
         base = seed(root, trial)
+        for rust in (True, False):
+            invalid_evidence(trial, base, rust)
         strong = fixture(trial, "clean")
         check_sites(assurance.run(trial, "push", base, strong))
         weak = fixture(trial, "boundary")
