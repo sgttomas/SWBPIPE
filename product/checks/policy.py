@@ -20,6 +20,7 @@ MAP = "product/checks/outside.json"
 @dataclass(frozen=True)
 class Inventory:
     owners: dict[str, str]
+    roots: dict[str, str]
     high: set[str]
     publishers: set[str]
     departures: set[str]
@@ -74,6 +75,17 @@ def _read(root: Path, rev: str, path: str) -> bytes:
     return changeset.git(root, "cat-file", "blob", f"{rev}:{path}")
 
 
+def _owner(path: str, roots: dict[str, str]) -> str | None:
+    if path in roots:
+        return roots[path]
+    parent, _, _ = path.rpartition("/")
+    while parent:
+        if owner := roots.get(parent + "/"):
+            return owner
+        parent, _, _ = parent.rpartition("/")
+    return None
+
+
 def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inventory:
     raw = changeset.git(root, "ls-tree", "-rz", "--full-tree", rev)
     paths = set()
@@ -99,9 +111,7 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
     roots = {**locations, **modules}
     owners = {}
     for path in paths:
-        components = path.split("/")
-        options = ["/".join(components[:n]) + "/" for n in range(1, len(components))]
-        owner = next((roots[p] for p in [path, *reversed(options)] if p in roots), None)
+        owner = _owner(path, roots)
         if not owner:
             raise ValueError(f"unclassified path {path!r}")
         owners[path] = owner
@@ -119,29 +129,38 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
             owners.update(assigned)
     checks = tuple(check for p in paths if p.startswith("product/") and p.endswith("/" + selection.DECLARATION)
                    for check in selection.parse(p, _read(root, rev, p).decode("utf-8")))
-    return Inventory(owners, high, publishers, sensitive, checks)
+    return Inventory(owners, roots, high, publishers, sensitive, checks)
 
 
 _DEPENDENCY = {"Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "pnpm-lock.yaml",
                "yarn.lock", ".gitmodules", "rust-toolchain.toml"}
 _CHECK = re.compile(r"(^|[/_.-])(tests?|specs?|fixtures?|goldens?|snapshots?|expected|checks?|"
-                    r"benchmarks?|generated|mocks?|assertions?|examples?|lint|coverage)([/_.-]|$)", re.I)
-_INLINE = re.compile(rb"\b(?:test|tests|cfg_attr|assert\w*|expect|describe|it|suite|proptest|quickcheck)\b")
+                    r"bench(?:es|marks?)?|generated|mocks?|assertions?|examples?|lint|coverage|"
+                    r"testdata|data|baselines?|helpers?|oracles?|samples?|observations?|e2e|smoke)([/_.-]|$)", re.I)
+_INLINE = re.compile(rb"\b(?:test\w*|cfg_attr|assert\w*|expect|describe|it|suite|proptest|quickcheck)\b", re.I)
 _CONFIG = re.compile(r"eslint|clippy|rustfmt|tsconfig|prettier|ruff|pytest|vitest|jest|pyproject|"
-                     r"mypy|editorconfig|pre-commit|nycrc|codecov|mutants|^build\.rs$", re.I)
+                     r"mypy|editorconfig|pre-commit|nycrc|codecov|mutants|vite\.config|playwright\.config|"
+                     r"biome\.json|c8rc|pyright|flake8|pylint|coveragerc|setup\.cfg|tox\.ini|conftest\.py|"
+                     r"deno\.json|^build\.rs$|^deny\.toml$|^config\.toml$", re.I)
 
 
-def _check_input(path, change, snapshot):
-    name = PurePosixPath(path).name
-    return (path.startswith(("product/checks/", "product/reference/", "product/runner/", "tools/",
-                             "tests/", "validation/", "fixtures/", "examples/", "schemas/", "provenance/",
+def _check_input(path, change, checks):
+    file = PurePosixPath(path)
+    name, suffix = file.name, file.suffix.lower()
+    return (path.startswith(("api/", "apps/", "core/", "product/checks/", "product/reference/",
+                             "product/runner/", "tools/", "tests/", "validation/", "fixtures/",
+                             "examples/", "schemas/", "provenance/",
                              ".github/", "_harness/", "workflows/"))
+            or path == "docs/PRD.sha256"
+            or (path.startswith("product/") and suffix in {
+                ".csv", ".toml", ".json", ".jsonl", ".jsonc", ".yaml", ".yml", ".snap", ".txt", ".dat",
+            })
             or name in _DEPENDENCY | {"software-workflow.json", ".gitignore", ".gitattributes",
                                      "requirements-dev.txt", selection.DECLARATION}
-            or any(path in c.argv or c.matches(path) for c in snapshot.checks)
+            or any(path in c.argv or c.matches(path) for c in checks)
             or _CHECK.search(path) or _CONFIG.search(name)
             or any(_INLINE.search(blob) for blob in (change.old, change.new)
-                   if blob and name.endswith((".rs", ".ts", ".tsx", ".js", ".mjs", ".py"))))
+                   if blob and suffix in hygiene.SOURCE_SUFFIXES))
 
 
 def _factual(change):
@@ -165,22 +184,24 @@ def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) 
     current = inventory(root, head)
     previous = inventory(root, base, initial_map=_read(root, head, MAP))
     reasons = set()
+    checks = previous.checks + current.checks
+    high = previous.high | current.high
+    publishers = previous.publishers | current.publishers
+    departures = previous.departures | current.departures
     for change in changes:
-        for path, snapshot in ((change.old_path, previous), (change.path, current)):
-            if path is None:
-                continue
-            owner = snapshot.owners[path]
+        for path in {change.old_path, change.path} - {None}:
+            owners = {tree.owners.get(path) or _owner(path, tree.roots) for tree in (previous, current)}
             name = PurePosixPath(path).name
-            if _check_input(path, change, snapshot):
+            if _check_input(path, change, checks):
                 reasons.add((1, path, "check, evidence or configuration"))
-            if (path in {structure.RECORD, MAP} or path in snapshot.departures or name in _DEPENDENCY
+            if (path in {structure.RECORD, MAP} or path in departures or name in _DEPENDENCY
                     or "engine" in name.lower() or name.endswith((".lock", ".lockb"))):
                 reasons.add((2, path, "structure, departure or dependency record"))
-            if owner in snapshot.publishers:
+            for owner in owners & publishers:
                 reasons.add((2, path, f"{owner} publishes an interface"))
             if name == "ScopeOfWork.md":
                 reasons.add((3, path, "scope, acceptance or verification"))
-            if owner in snapshot.high:
+            for owner in owners & high:
                 reasons.add((4, path, f"{owner} high consequence"))
             if path.startswith("execution/") and name == "deliverable.yaml":
                 if not _factual(change):

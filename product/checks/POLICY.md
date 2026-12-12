@@ -83,7 +83,17 @@ file once even when several deliverables use it.
 | 4 | The path belongs to a high-consequence module. |
 | 5 | Governing prose, a workflow or a deliverable definition changed. |
 
-The router checks old and new ownership and reports overlapping reasons.
+Every changed path is checked against both revisions. An added file can
+match an old reader declaration or a part whose consequence flag changed.
+A deleted file can match a new declaration. Where a path did not exist,
+the router uses the applicable root from that revision. The tracked file
+count still includes only the files present at the head.
+
+The earlier source trees are evidence for the rebuild, so their changes
+receive class 1 review. The same applies to test helpers, benchmark and
+fixture directories, and common data and configuration formats inside
+product modules. Inline tests are checked in every source language
+recognized by the hygiene check, including when a file is removed.
 Reconciling only `needs` or `code_paths` in an existing deliverable declaration
 does not trigger 3 or 5. Check directories, inline test markers, dependency
 files and documentation are included conservatively. Reviewers judge the

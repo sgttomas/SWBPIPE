@@ -3,6 +3,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -140,29 +141,44 @@ def test_no_shadow_root_duplicate_or_escape(repo, path):
         route(root, base)
 
 
-def test_live_separate_and_joint_units(repo):
+@pytest.mark.parametrize("host", [KERNEL, "product/crates/loads"])
+def test_live_separate_and_joint_units(repo, host):
     root, base = repo
     plan = "product/crates/weight-plan"
     weight = plan + "/src/lib.rs"
-    loads = KERNEL + "/src/loads.rs"
-    owners = KERNEL + "/owners.json"
+    source = host + "/src/lib.rs"
+    loads = host + "/src/loads.rs"
+    owners = host + "/owners.json"
+    put(root, source, "")
     put(root, weight, "")
     put(root, loads, "")
-    put(root, owners, json.dumps({SOURCE: "MOD-03", loads: "MOD-05"}))
+    put(root, owners, json.dumps({source: "MOD-03", loads: "MOD-05"}))
     record = structure.source(root)
+    closed = record
     for name, data in [("D-5", {"unit": plan, "paths": [weight]}),
-                       ("D-8", {"unit": KERNEL, "paths": [SOURCE], "owners": owners})]:
+                       ("D-8", {"unit": host, "paths": [source], "owners": owners})]:
         line = next(s for s in record.splitlines() if s.startswith(f"| {name} |"))
         record = record.replace(line, line.replace("| planned |", f"| {json.dumps(data)} |"))
+        closed = closed.replace(line, line.replace("| planned |", "| closed |"))
     put(root, structure.RECORD, record)
     triggers = route(root, base)
     assert {2, 4} <= triggers[weight] and {2, 4} <= triggers[owners]
     inventory = policy.inventory(root, "HEAD")
     assert inventory.owners[weight] == inventory.owners[loads] == "MOD-05"
-    assert inventory.owners[SOURCE] == "MOD-03"
-    put(root, KERNEL + "/src/missing.rs", "")
+    assert inventory.owners[source] == "MOD-03"
+    live = changeset.commit(root, "HEAD")
+    missing = host + "/src/missing.rs"
+    put(root, missing, "")
     with pytest.raises(ValueError, match="ownership"):
-        route(root, base)
+        route(root, live)
+    for name in (missing, owners, loads, source, weight):
+        (root / name).unlink()
+    put(root, structure.RECORD, closed)
+    retired = route(root, live)
+    assert {2, 4} <= retired[weight] and {2, 4} <= retired[source]
+    put(root, weight, "")
+    with pytest.raises(ValueError, match="unclassified path"):
+        route(root, live)
 
 
 def test_move_and_demote_cannot_erase_old_obligations(repo):
@@ -224,3 +240,223 @@ def test_report_is_deterministic_and_never_approves(repo):
     (root / policy.MAP).unlink()
     with pytest.raises(subprocess.CalledProcessError):
         route(root, new)
+
+
+def flip_flag(record, name, previous, current):
+    row = next(r for r in record.splitlines() if r.startswith(f"| {name} |") and f" | {previous} |" in r)
+    return record.replace(row, row.replace(f" | {previous} |", f" | {current} |"))
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_demoting_module_cannot_hide_added_or_moved_in_source(repo, move):
+    root, _ = repo
+    old = "product/window/tables/plain.rs"
+    put(root, old, "fn data() {}")
+    base = commit(root)
+    put(root, structure.RECORD, flip_flag(structure.source(root), "MOD-03", "yes", "no"))
+    dest = KERNEL + "/src/plain.rs"
+    if move:
+        (root / old).rename(root / dest)
+    else:
+        put(root, dest, "fn added() {}")
+    reasons = route(root, base)
+    assert reasons[dest] == {2, 4}
+    assert old not in reasons
+
+
+def test_promotion_applies_to_a_removed_file(repo):
+    root, base = repo
+    put(root, structure.RECORD, flip_flag(structure.source(root), "MOD-24", "no", "yes"))
+    (root / TABLE).unlink()
+    assert route(root, base)[TABLE] == {4}
+
+
+def test_removed_interface_still_covers_an_added_file(repo):
+    root, base = repo
+    record = structure.source(root)
+    row = next(r for r in record.splitlines() if r.startswith("| IF-11 |"))
+    put(root, structure.RECORD, record.replace(row, ""))
+    added = "product/crates/libraries/src/added.rs"
+    put(root, added, "pub fn added() {}")
+    assert route(root, base)[added] == {2}
+
+
+@pytest.mark.parametrize("add_declaration", [False, True])
+def test_declaration_and_input_on_opposite_sides(repo, add_declaration):
+    root, _ = repo
+    decl = "product/window/tables/swbpipe-checks.json"
+    data = "product/window/tables/data/b.txt"
+    check = json.dumps({"checks": [{"id": "sample", "argv": ["probe"], "inputs": ["product/window/tables/data/**"]}]})
+    put(root, data if add_declaration else decl, "input" if add_declaration else check)
+    base = commit(root)
+    (root / (data if add_declaration else decl)).unlink()
+    put(root, decl if add_declaration else data, check if add_declaration else "input")
+    triggers = route(root, base)
+    assert triggers[decl] == triggers[data] == {1}
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_changes_to_inline_tests_in_ordinary_source_files(repo, delete):
+    root, _ = repo
+    cases = {f"logic.{suffix}": "import test from 'node:test'; test('sample', () => {});"
+             for suffix in ("mts", "cts", "cjs", "jsx", "ts", "tsx", "js", "mjs")}
+    cases.update({"logic.py": "def test_rows():\n    if not rows(): raise ValueError()",
+                  "logic.pyi": "def test_values() -> None: ...",
+                  "other.py": "from unittest import TestCase\nclass Rows(TestCase): pass",
+                  "logic.rs": "#[test]\nfn values() {}"})
+    paths = {"product/window/tables/" + name: text for name, text in cases.items()}
+    for path, data in paths.items():
+        put(root, path, data)
+    base = commit(root)
+    for path in paths:
+        if delete:
+            (root / path).unlink()
+        else:
+            put(root, path, "")
+    assert route(root, base) == {path: {1} for path in paths}
+
+
+def test_review_includes_lint_and_build_configuration(repo):
+    root, base = repo
+    names = ("vite.config.ts", "playwright.config.ts", "biome.json", ".c8rc.json", "pyrightconfig.json",
+             ".flake8", ".pylintrc", ".coveragerc", "setup.cfg", "tox.ini", "conftest.py", "deno.json")
+    paths = ["product/window/tables/" + name for name in names] + ["docs/PRD.sha256"]
+    for path in paths:
+        put(root, path, "")
+    reasons = route(root, base)
+    assert all(1 in reasons[p] for p in paths)
+
+
+def test_command_reports_only_complete_comparisons(repo, monkeypatch):
+    root, _ = repo
+    for path in (ROOT / "product/checks").glob("*.py"):
+        if not path.name.startswith("test_"):
+            put(root, "product/checks/" + path.name, path.read_text())
+    base = commit(root)
+    put(root, TABLE, "export const value = 2;")
+    head = commit(root)
+
+    def run(event, previous, candidate, code):
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", "product.checks.policy", "--event", event,
+             "--base", previous, "--head", candidate],
+            cwd=root, capture_output=True, text=True)
+        assert result.returncode == code, result.stderr
+        data = json.loads(result.stdout)
+        if code:
+            assert set(data) == {"error"}
+        return data
+
+    clean = run("pull_request", base, head, 0)
+    assert clean["head"] == head and clean["base"] == base
+    assert clean["review_required"] is True and clean["triggers"] == []
+    assert run("merge_group", base, head, 0) == clean
+    run("unknown", base, head, 2)
+    run("push", "0" * 40, head, 2)
+    run("local", base, base, 2)
+    put(root, SOURCE, "pub fn kernel() {}")
+    put(root, SCOPE, "Updated verification")
+    put(root, "AGENTS.md", "Changed authority")
+    fixture = "product/window/tables/testdata/case.json"
+    put(root, fixture, "[]")
+    changed = commit(root)
+    monkeypatch.setenv("PYTHONHASHSEED", "19")
+    report = run("pull_request", head, changed, 0)
+    monkeypatch.setenv("PYTHONHASHSEED", "63")
+    assert run("pull_request", head, changed, 0) == report
+    assert report["review_required"] and sum(report["owners"].values()) == report["tracked"]
+
+    def verify(items):
+        assert all(item["reason"].strip() for item in items)
+        assert [(item["trigger"], item["path"]) for item in items] == [
+            (1, fixture), (2, SOURCE), (3, SCOPE), (4, SOURCE), (5, "AGENTS.md"), (5, SCOPE),
+        ]
+
+    triggers = report["triggers"]
+    verify(triggers)
+    for i in range(len(triggers)):
+        with pytest.raises(AssertionError):
+            verify(triggers[:i] + triggers[i + 1:])
+    put(root, TABLE, "broken\0source")
+    run("pull_request", changed, commit(root), 2)
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_earlier_evidence_and_product_test_support_are_reviewed(repo, delete):
+    root, _ = repo
+    earlier = {
+        "apps/desktop/native-smoke/perf-plan.json",
+        "apps/desktop/e2e/ui-foundation/point-hit-oracle.mjs",
+        "apps/desktop/e2e/ui-foundation/samples/ui-foundation-1000.point-oracle-v3.json",
+        "core/solver/performance_harness/observations/k6/SHA256SUMS",
+        "core/solver/performance_harness/observations/k6/counts.jsonl",
+    }
+    tables = {"product/window/tables/" + name for name in (
+        "testdata/rows.json", "data/values.csv", "baselines/table.txt", "helpers.ts", "benches/sort.ts",
+    )}
+    kernel = {KERNEL + "/" + name for name in (
+        "testdata/case.json", "benches/solve.rs", "deny.toml", ".cargo/config.toml",
+    )}
+    put(root, "product/window/tables/rows.spec.ts", "import { checkValue } from './helpers';")
+    for path in earlier | tables | kernel:
+        put(root, path, "export function checkValue() {}" if path.endswith(".ts") else "")
+    base = commit(root)
+    for path in earlier | tables | kernel:
+        if delete:
+            (root / path).unlink()
+        else:
+            put(root, path, "\n")
+    reasons = route(root, base)
+    assert {p for p, kinds in reasons.items() if 1 in kinds} == earlier | tables | kernel
+    assert all({1, 2, 4} <= reasons[path] for path in kernel)
+
+
+def test_first_inventory_and_governing_inputs(repo):
+    root, _ = repo
+    original = (root / policy.MAP).read_bytes()
+    (root / policy.MAP).unlink()
+    base = commit(root)
+    (root / policy.MAP).write_bytes(original)
+    paths = ("execution/record.csv", "docs/governance.txt", "LICENSE", "software-workflow.json")
+    for path in paths:
+        put(root, path, "")
+    (root / NEEDS).chmod(0o755)
+    triggers = route(root, base)
+    assert triggers[policy.MAP] == {1, 2}
+    assert all(5 in triggers[path] for path in (*paths, NEEDS))
+
+
+@pytest.mark.parametrize("malformed", ["flag", "interface", "overlap", "duplicate"])
+def test_invalid_authority_cannot_remove_an_owner(repo, malformed):
+    root, base = repo
+    record = structure.source(root)
+    if malformed == "flag":
+        text = flip_flag(record, "MOD-03", "yes", "unknown")
+    elif malformed == "interface":
+        text = record.replace("| IF-11 | MOD-11 |", "| IF-11 | MOD-99 |")
+    elif malformed == "overlap":
+        text = record.replace("`product/window/tables/`", "`product/checks/tables/`")
+    else:
+        line = next(r for r in record.splitlines() if r.startswith("| `product/checks/`"))
+        text = record.replace(line, line + "\n" + line)
+    assert text != record
+    put(root, structure.RECORD, text)
+    with pytest.raises(ValueError):
+        route(root, base)
+
+
+def test_coverage_directives_have_specific_review_reasons(repo):
+    root, base = repo
+    cases = {
+        "product/crates/units/src/convert.rs": "#[coverage(off)]\nfn compute() {}",
+        "product/crates/units/src/cases.rs": "#[cfg_attr(test, coverage(off))]\nfn compute() {}",
+        "product/window/tables/display.ts": "/* node:coverage disable */\nexport const n = 1;",
+        "product/window/tables/panel.js": "/* node:coverage ignore next */\nconst n = 1;",
+    }
+    for path, data in cases.items():
+        put(root, path, data)
+    put(root, TABLE, 'export const word = "/* node:coverage disable */";')
+    head = commit(root)
+    rows = policy.evaluate(root, base, head, changeset.between(root, base, head))["triggers"]
+    assert {r["path"] for r in rows if r["trigger"] == 1 and r["reason"] == "suppression at line 1"} == set(cases)
+    assert not any(r["path"] == TABLE for r in rows)
