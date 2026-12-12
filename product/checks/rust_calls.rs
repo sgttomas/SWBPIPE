@@ -13,7 +13,7 @@ use rustc_hir::{
     intravisit::{self, Visitor},
 };
 use rustc_middle::{
-    mir::TerminatorKind,
+    mir::{Rvalue, StatementKind, TerminatorKind},
     ty::{
         self, TyCtxt, TypeVisitableExt,
         adjustment::{Adjust, DerefAdjustKind},
@@ -86,6 +86,48 @@ fn source(tcx: TyCtxt<'_>, span: Span) -> (String, String) {
     )
 }
 
+// A closure bound by a plain let can have a closed set of call sites.
+// Only accept direct uses. Passing the closure on, storing it, or failing
+// to see a concrete argument at even one use leaves dispatch unresolved.
+fn binding(expr: &Expr<'_>) -> Option<rustc_hir::HirId> {
+    if let ExprKind::Path(rustc_hir::QPath::Resolved(_, path)) = expr.kind
+        && let rustc_hir::def::Res::Local(id) = path.res
+    {
+        return Some(id);
+    }
+    None
+}
+
+struct Uses<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    local: rustc_hir::HirId,
+    index: usize,
+    args: Vec<Option<ty::Ty<'tcx>>>,
+}
+impl<'tcx> Visitor<'tcx> for Uses<'tcx> {
+    fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
+        if binding(expr) == Some(self.local) {
+            let arg = if let Some((_, rustc_hir::Node::Expr(parent))) =
+                self.tcx.hir_parent_iter(expr.hir_id).next()
+                && let ExprKind::Call(f, args) = parent.kind
+                && f.hir_id == expr.hir_id
+                && let Some(arg) = args.get(self.index)
+            {
+                Some(
+                    self.tcx
+                        .typeck(expr.hir_id.owner.def_id)
+                        .expr_ty(arg)
+                        .peel_refs(),
+                )
+            } else {
+                None
+            };
+            self.args.push(arg);
+        }
+        intravisit::walk_expr(self, expr);
+    }
+}
+
 struct Probe {
     unit: PathBuf,
     joint: bool,
@@ -128,23 +170,32 @@ impl rustc_driver::Callbacks for Probe {
             if placed.contains(&root) {
                 continue;
             }
-            queue.push(ty::Instance::new_raw(
-                root.to_def_id(),
-                ty::GenericArgs::identity_for_item(tcx, root),
+            queue.push((
+                ty::Instance::new_raw(
+                    root.to_def_id(),
+                    ty::GenericArgs::identity_for_item(tcx, root),
+                ),
+                None,
             ));
-            while let Some(instance) = queue.pop() {
-                if !seen.insert(instance) {
+            while let Some((instance, origin)) = queue.pop() {
+                if !seen.insert((instance, origin)) {
                     continue;
                 }
                 assert!(seen.len() <= 100_000, "unbounded concrete instance graph");
                 let mut calls = Calls {
                     tcx,
                     instance,
+                    origin,
                     report: &mut report,
                     queue: &mut queue,
                     probe: self,
                 };
-                if let Some(owner) = instance.def_id().as_local() {
+                if origin.is_some() {
+                    calls.external();
+                } else if let Some(owner) = instance.def_id().as_local() {
+                    if self.joint && !instance.args.has_non_region_param() {
+                        calls.implicit();
+                    }
                     placed.insert(owner);
                     calls.visit_body(tcx.hir_body_owned_by(owner));
                 } else {
@@ -163,16 +214,58 @@ struct Calls<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     instance: ty::Instance<'tcx>,
     report: &'a mut Report,
-    queue: &'a mut Vec<ty::Instance<'tcx>>,
+    queue: &'a mut Vec<(ty::Instance<'tcx>, Option<Span>)>,
+    origin: Option<Span>,
     probe: &'a Probe,
 }
 impl<'tcx> Calls<'_, 'tcx> {
+    fn local_targets(&self, f: &Expr<'tcx>) -> Option<Vec<ty::Ty<'tcx>>> {
+        use rustc_hir::{BindingMode, Node, PatKind};
+        let tcx = self.tcx;
+        let Node::Expr(expr) = tcx.hir_node_by_def_id(self.owner()) else {
+            return None;
+        };
+        let ExprKind::Closure(closure) = expr.kind else {
+            return None;
+        };
+        let id = binding(f)?;
+        let index = tcx.hir_body(closure.body).params.iter().position(|param|
+            matches!(param.pat.kind, PatKind::Binding(BindingMode::NONE, key, _, None) if key == id))?;
+        let (_, Node::LetStmt(stmt)) = tcx.hir_parent_iter(expr.hir_id).next()? else {
+            return None;
+        };
+        let PatKind::Binding(BindingMode::NONE, local, _, None) = stmt.pat.kind else {
+            return None;
+        };
+        if stmt.init?.hir_id != expr.hir_id {
+            return None;
+        }
+        let mut uses = Uses {
+            tcx,
+            local,
+            index,
+            args: Vec::new(),
+        };
+        for owner in tcx.hir_body_owners() {
+            if owner != expr.hir_id.owner.def_id
+                && tcx.typeck_root_def_id(owner.to_def_id())
+                    != tcx.typeck_root_def_id(self.instance.def_id())
+            {
+                continue;
+            }
+            uses.visit_body(tcx.hir_body_owned_by(owner));
+        }
+        if uses.args.is_empty() {
+            return None;
+        }
+        uses.args.into_iter().collect()
+    }
     fn enforced(&self) -> bool {
-        self.joint_def(self.instance.def_id())
+        self.origin.is_some() || self.joint_def(self.instance.def_id())
     }
     fn unknown(&mut self, span: Span) {
         if self.enforced() {
-            let (file, pos) = source(self.tcx, span);
+            let (file, pos) = source(self.tcx, self.origin.unwrap_or(span));
             self.report.add(&["unknown", &file, &pos]);
         }
     }
@@ -180,25 +273,87 @@ impl<'tcx> Calls<'_, 'tcx> {
         self.instance.def_id().expect_local()
     }
     fn specialize(&self, args: ty::GenericArgsRef<'tcx>) -> Option<ty::GenericArgsRef<'tcx>> {
-        self.tcx
-            .try_instantiate_and_normalize_erasing_regions(
-                self.instance.args,
+        self.instance
+            .try_instantiate_mir_and_normalize_erasing_regions(
+                self.tcx,
                 ty::TypingEnv::fully_monomorphized(),
                 ty::EarlyBinder::bind(args),
             )
             .ok()
     }
 
+    // Only chase library machinery specialized for a product type or
+    // callable. Storing a type does not, by itself, call any of its methods.
+    fn carries(&self, ty: ty::Ty<'tcx>) -> bool {
+        ty.walk()
+            .filter_map(|a| a.as_type())
+            .any(|t| match *t.kind() {
+                ty::FnPtr(..) | ty::Dynamic(..) => true,
+                ty::Adt(d, _) => self.application(d.did()),
+                ty::FnDef(id, _) | ty::Closure(id, _) => self.application(id),
+                _ => false,
+            })
+    }
+    fn application(&self, id: DefId) -> bool {
+        id.is_local()
+            || !self
+                .tcx
+                .used_crate_source(id.krate)
+                .paths()
+                .any(|p| p.starts_with(env::var_os("CALL_SYSROOT").unwrap()))
+    }
+
+    fn implicit(&mut self) {
+        let tcx = self.tcx;
+        let body = tcx.instance_mir(self.instance.def);
+        for block in body.basic_blocks.iter() {
+            let term = block.terminator();
+            if let TerminatorKind::Drop { place, .. } = &term.kind {
+                let span = self.origin.unwrap_or(term.source_info.span);
+                let Ok(ty) = self
+                    .instance
+                    .try_instantiate_mir_and_normalize_erasing_regions(
+                        tcx,
+                        ty::TypingEnv::fully_monomorphized(),
+                        ty::EarlyBinder::bind(place.ty(body, tcx).ty),
+                    )
+                else {
+                    self.unknown(span);
+                    continue;
+                };
+                if self.carries(ty) {
+                    let drop = ty::Instance::resolve_drop_glue(tcx, ty);
+                    if !matches!(drop.def, ty::InstanceKind::DropGlue(_, None)) {
+                        self.queue.push((drop, Some(span)));
+                    }
+                }
+            }
+            if self.origin.is_some() {
+                for stmt in &block.statements {
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && let Rvalue::Cast(_, operand, _) = &assign.1
+                        && let ty::FnDef(id, args) = *operand.ty(body, tcx).kind()
+                    {
+                        self.call(stmt.source_info.span, id, args);
+                    }
+                }
+            }
+        }
+    }
+
     // HIR is local to a crate. Cargo build also preserves generic MIR in
-    // dependency metadata. Follow generic forwarding through consumer
-    // targets, applying the call permissions only in the joint unit.
+    // dependency metadata. Follow generic forwarding through consumers
+    // and library code. Attribute library callbacks to their original site.
     fn external(&mut self) {
         let tcx = self.tcx;
         let def = self.instance.def_id();
-        if !tcx.is_mir_available(def) {
+        if matches!(self.instance.def, ty::InstanceKind::Item(_)) && !tcx.is_mir_available(def) {
             return self.unknown(tcx.def_span(def));
         }
-        let body = tcx.optimized_mir(def);
+        if self.enforced() {
+            self.implicit();
+        }
+        let body = tcx.instance_mir(self.instance.def);
         let (owner, at) = source(tcx, tcx.def_span(def));
         let mut sites = vec![];
         for block in body.basic_blocks.iter() {
@@ -210,6 +365,8 @@ impl<'tcx> Calls<'_, 'tcx> {
                     sites.push(format!("{file}:{pos}"));
                     if let ty::FnDef(d, a) = *func.ty(body, tcx).kind() {
                         self.call(span, d, a)
+                    } else if let Some(target) = self.constant_function(func, span) {
+                        self.call(span, target.def_id(), target.args)
                     } else {
                         self.unknown(span)
                     }
@@ -218,12 +375,39 @@ impl<'tcx> Calls<'_, 'tcx> {
                 _ => {}
             }
         }
-        if !self.enforced() {
+        if !self.enforced() || self.origin.is_some() {
             return;
         }
         let mut row = vec!["instance", &owner, &at];
         row.extend(sites.iter().map(String::as_str));
         self.report.add(&row);
+    }
+    // A library specialization (e.g. Vec's in-place collect) can select
+    // its implementation via a const function pointer. Ask rustc which
+    // function it selected for these concrete type arguments.
+    fn constant_function(
+        &self,
+        func: &rustc_middle::mir::Operand<'tcx>,
+        span: Span,
+    ) -> Option<ty::Instance<'tcx>> {
+        use rustc_middle::mir::interpret::{GlobalAlloc, Scalar};
+        let env = ty::TypingEnv::fully_monomorphized();
+        let c = self
+            .instance
+            .try_instantiate_mir_and_normalize_erasing_regions(
+                self.tcx,
+                env,
+                ty::EarlyBinder::bind(func.constant()?.const_),
+            )
+            .ok()?;
+        let Scalar::Ptr(ptr, _) = c.eval(self.tcx, env, span).ok()?.try_to_scalar()? else {
+            return None;
+        };
+        let GlobalAlloc::Function { instance } = self.tcx.global_alloc(ptr.provenance.alloc_id())
+        else {
+            return None;
+        };
+        matches!(instance.def, ty::InstanceKind::Item(_)).then_some(instance)
     }
     fn joint_def(&self, id: DefId) -> bool {
         if id.is_local() {
@@ -239,10 +423,15 @@ impl<'tcx> Calls<'_, 'tcx> {
     }
     fn call(&mut self, span: Span, def: DefId, args: ty::GenericArgsRef<'tcx>) {
         let tcx = self.tcx;
+        let span = self.origin.unwrap_or(span);
         let (file, pos) = source(tcx, span);
         // A concrete instantiation from a different target must still
         // account for every type-dependent source call in its body.
-        if self.probe.joint && self.instance.def_id().is_local() && args.has_non_region_param() {
+        if self.origin.is_none()
+            && self.probe.joint
+            && self.instance.def_id().is_local()
+            && args.has_non_region_param()
+        {
             let (owner, at) = source(tcx, tcx.def_span(self.owner()));
             self.report.add(&["generic", &owner, &at, &file, &pos]);
         }
@@ -284,6 +473,12 @@ impl<'tcx> Calls<'_, 'tcx> {
         let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, def, args) else {
             return self.unknown(span);
         };
+        if let ty::InstanceKind::DropGlue(_, ty) = instance.def {
+            if ty.is_some_and(|t| self.carries(t)) && self.enforced() {
+                self.queue.push((instance, Some(span)));
+            }
+            return;
+        }
         let (ty::InstanceKind::Item(target) | ty::InstanceKind::Intrinsic(target)) = instance.def
         else {
             return self.unknown(span);
@@ -293,25 +488,39 @@ impl<'tcx> Calls<'_, 'tcx> {
         }
         if let Some(local) = target.as_local() {
             if tcx.hir_maybe_body_owned_by(local).is_some() {
-                self.queue.push(instance)
+                self.queue.push((instance, None))
             }
+        } else if self.enforced()
+            && !self.joint_def(target)
+            && matches!(instance.def, ty::InstanceKind::Item(_))
+            && !matches!(tcx.def_kind(target), rustc_hir::def::DefKind::Ctor(..))
+            && instance.args.types().any(|t| self.carries(t))
+        {
+            self.queue.push((instance, Some(span)));
         } else if instance.args.types().next().is_some() && self.selected_def(target) {
-            self.queue.push(instance);
+            self.queue.push((instance, None));
         }
-        if !self.enforced() {
-            if self.joint_def(target) {
-                self.report.add(&["witness", &file, &pos]);
-            }
+        // A consumer may call one of the two parts and not the other.
+        // For a generic body instantiated by yet another crate, report
+        // the artifact that owns that body, not the final build target.
+        let (kind, provider) = if self.enforced() {
+            ("call", target)
+        } else if self.joint_def(target) {
+            ("incoming", self.instance.def_id())
+        } else {
             return;
-        }
-        let artifact = if target.is_local() {
+        };
+        let artifact = if provider.is_local() {
             String::new()
         } else {
-            let src = tcx.used_crate_source(target.krate);
-            let Some(path) = src.rmeta.as_ref().or_else(|| src.paths().next()) else {
-                return self.unknown(span);
-            };
-            let path = path.canonicalize().unwrap();
+            let src = tcx.used_crate_source(provider.krate);
+            let path = src
+                .rmeta
+                .as_ref()
+                .or_else(|| src.paths().next())
+                .expect("missing compiler artifact")
+                .canonicalize()
+                .unwrap();
             // Synthetic test main has no source file.
             if file.is_empty()
                 && tcx.sess.opts.test
@@ -324,7 +533,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             path.into_os_string().into_string().unwrap()
         };
         let (dest, _) = source(tcx, tcx.def_span(target));
-        self.report.add(&["call", &file, &pos, &artifact, &dest]);
+        self.report.add(&[kind, &file, &pos, &artifact, &dest]);
     }
 }
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
@@ -348,7 +557,17 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
             | ExprKind::Binary(..)
             | ExprKind::AssignOp(..)
             | ExprKind::Index(..) => {
-                if let Some(def) = results.type_dependent_def_id(expr.hir_id) {
+                if let ExprKind::Call(f, _) = expr.kind
+                    && matches!(results.expr_ty(f).peel_refs().kind(), ty::Dynamic(..))
+                    && let Some(targets) = self.local_targets(f)
+                {
+                    for target in targets {
+                        match *target.kind() {
+                            ty::FnDef(id, a) | ty::Closure(id, a) => self.call(expr.span, id, a),
+                            _ => self.unknown(expr.span),
+                        }
+                    }
+                } else if let Some(def) = results.type_dependent_def_id(expr.hir_id) {
                     self.call(expr.span, def, results.node_args(expr.hir_id));
                 } else if let ExprKind::Call(f, _) = expr.kind {
                     if let ty::FnDef(def, args) = *results.expr_ty_adjusted(f).kind() {
@@ -360,13 +579,13 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                     self.unknown(expr.span)
                 }
             }
-            // Reifying the public generic as a function value can hide
-            // its destination at the eventual indirect call site.
+            // A joint function imported as a value is still a dependency
+            // of the consumer. Also follow concrete generic forwarders.
             ExprKind::Path(..) if !self.probe.joint => {
                 if let ty::FnDef(def, args) = *results.expr_ty(expr).kind()
-                    && args.types().next().is_some()
                     && !def.is_local()
-                    && self.selected_def(def)
+                    && (self.joint_def(def)
+                        || (args.types().next().is_some() && self.selected_def(def)))
                 {
                     self.call(expr.span, def, args)
                 }
@@ -376,7 +595,7 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                     && let ty::Closure(id, a) = *results.expr_ty(expr).kind()
                 {
                     if let Some(args) = self.specialize(a) {
-                        self.queue.push(ty::Instance::new_raw(id, args))
+                        self.queue.push((ty::Instance::new_raw(id, args), None))
                     } else {
                         self.unknown(expr.span)
                     }

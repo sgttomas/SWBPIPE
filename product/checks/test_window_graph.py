@@ -114,23 +114,24 @@ def test_resolution_uses_project_options_and_ignores_non_imports(window):
     assert graph()["imports"][VIEW] == [TABLES]
 
 
-def test_combined_graph_checks_declared_and_undeclared_imports(window):
-    stage, _ = window
+def verify(stage):
     parts, outside = structure.read(Path(__file__).resolve().parents[2])
     native = {part.path: {parts[d].path for d in part.dependencies}
               for part in parts.values() if not part.path.startswith("window/")}
 
-    def verify():
-        graph = workspace.combined(native, workspace.window_graph(stage))
-        order.graph_check(parts, outside, graph, [])
+    graph = workspace.combined(native, workspace.window_graph(stage))
+    order.graph_check(parts, outside, graph, [])
 
-    verify()
+
+def test_combined_graph_checks_declared_and_undeclared_imports(window):
+    stage, _ = window
+    verify(stage)
     (stage / SHELL / "use.ts").write_text('import "@swbpipe/view3d";')
-    verify()
+    verify(stage)
     probe = stage / VIEW / "use.ts"
     probe.write_text('import "../tables/index.js";')
     with pytest.raises(ValueError, match="MOD-23.*tables"):
-        verify()
+        verify(stage)
     probe.write_text('import "@swbpipe/tables";')
     manifest = stage / VIEW / "package.json"
     package = json.loads(manifest.read_bytes())
@@ -141,4 +142,89 @@ def test_combined_graph_checks_declared_and_undeclared_imports(window):
     settings["references"].append({"path": "../tables"})
     config.write_text(json.dumps(settings))
     with pytest.raises(ValueError, match="MOD-23.*tables"):
-        verify()
+        verify(stage)
+
+
+@pytest.mark.parametrize("source", [
+    "import {createRequire} from 'node:module'; createRequire(import.meta.url)('@swbpipe/tables')",
+    "import mod from 'node:module'; const req = mod.createRequire(import.meta.url); req('@swbpipe/tables')",
+    "import * as mod from 'node:module'; const req = mod.createRequire(import.meta.url); req('@swbpipe/tables')",
+    "import {createRequire as make} from 'module'; const alias = make; "
+    "const load = alias(import.meta.url); const second = load; second('@swbpipe/tables')",
+])
+def test_node_loader_is_a_dependency(window, source):
+    stage, graph = window
+    test = stage / VIEW / "sneak.test.mjs"
+    test.write_text(source)
+    with pytest.raises(ValueError, match="MOD-23.*tables"):
+        verify(stage)
+    test.write_text(source.replace("@swbpipe/tables", "@swbpipe/app"))
+    assert graph()["imports"][VIEW] == ["app"]
+    verify(stage)
+
+
+def test_loader_reexport_keeps_its_origin(window):
+    stage, _ = window
+    (stage / VIEW / "loader.mjs").write_text("export {createRequire as make} from 'node:module'")
+    (stage / VIEW / "sneak.test.mjs").write_text("""
+        import {make} from './loader.mjs';
+        make(import.meta.url)('@swbpipe/tables');
+    """)
+    with pytest.raises(ValueError, match="MOD-23.*tables"):
+        verify(stage)
+    test = stage / VIEW / "sneak.test.mjs"
+    test.write_text(test.read_text().replace("@swbpipe/tables", "@swbpipe/app"))
+    verify(stage)
+
+
+def test_shadowed_loader_does_not_reach_a_helper(window):
+    stage, _ = window
+    view = stage / VIEW
+    probe = view / "sneak.test.mjs"
+    helper = view / "helper.cjs"
+    helper.write_text("module.exports = require('@swbpipe/tables')")
+    probe.write_text("""
+        const mod = {createRequire() { return () => null; }};
+        mod.createRequire(import.meta.url)('@swbpipe/tables');
+        function stub(require) { require('./helper.cjs'); }
+    """)
+    verify(stage)
+
+
+@pytest.fixture
+def reached_helper(window):
+    stage, _ = window
+    view = stage / VIEW
+    (view / "sneak.test.mjs").write_text("""
+        import {createRequire} from 'node:module';
+        const req = createRequire(import.meta.url);
+        req('./helper.cjs');
+    """)
+    return stage, view / "helper.cjs"
+
+
+def test_loader_follows_local_helper(reached_helper):
+    stage, helper = reached_helper
+    helper.write_text("module.exports = require('@swbpipe/tables')")
+    with pytest.raises(ValueError, match="MOD-23.*tables"):
+        verify(stage)
+    helper.write_text("module.exports = require('@swbpipe/app')")
+    verify(stage)
+
+
+def test_nested_loader_follows_a_cycle_once(reached_helper):
+    stage, helper = reached_helper
+    # A nested loader resolves relative to its own base. Follow cycles once.
+    nested = helper.parent / "nested"
+    nested.mkdir()
+    helper.write_text("""
+        const {createRequire: make} = require('node:module');
+        const base = new URL('./nested/base.cjs', require('node:url').pathToFileURL(__filename));
+        make(base)('./next.cjs');
+    """)
+    next_file = nested / "next.cjs"
+    next_file.write_text("require('../helper.cjs'); require('@swbpipe/tables');")
+    with pytest.raises(ValueError, match="MOD-23.*tables"):
+        verify(stage)
+    next_file.write_text("require('../helper.cjs'); require('@swbpipe/app');")
+    verify(stage)

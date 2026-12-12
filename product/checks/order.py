@@ -157,6 +157,10 @@ def check_joint(root, row, parts, rows):
     for path in row.paths:
         if owners.get((root / path).resolve()) != row.caller:
             raise ValueError(f"Source path outside {row.caller}: {path}")
-    calls.check(root / "product", unit,
-                {(root / "product" / part.path).resolve(): name for name, part in parts.items()},
-                owners, permissions(parts, rows), {(root / p).resolve() for p in row.paths})
+    providers = {(root / "product" / part.path).resolve(): name for name, part in parts.items()}
+    for other in rows:
+        if other.operation == "separate":
+            providers[(root / other.unit).resolve()] = other.caller
+    calls.check(root / "product", unit, providers, owners, permissions(parts, rows),
+                {(root / p).resolve() for p in row.paths},
+                (row.caller, row.target))

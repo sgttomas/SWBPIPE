@@ -64,7 +64,7 @@ def _workspace(product, unit, parts, env):
     return [packages[k] for k in sorted(selected)], _providers(parts, packages.values())
 
 
-def _check_build(product, unit, parts, owns, dependencies, paths, env, options, targets):
+def _check_build(product, unit, parts, owns, dependencies, paths, restricted, env, options, targets):
     with tempfile.TemporaryDirectory() as directory:
         reports = Path(directory).resolve()
         env = dict(env, CALL_REPORTS=str(reports), CARGO_TARGET_DIR=str(reports / "target"))
@@ -74,10 +74,10 @@ def _check_build(product, unit, parts, owns, dependencies, paths, env, options, 
             args.extend(("-p", package["name"]))
         messages = _run(args, product, env).splitlines()
         return _audit(messages, reports, product, unit, parts, owns, dependencies, paths,
-                      Path(env["CALL_SYSROOT"]), targets)
+                      restricted, Path(env["CALL_SYSROOT"]), targets)
 
 
-def _audit(messages, reports, product, unit, parts, owns, dependencies, paths, sysroot, targets):
+def _audit(messages, reports, product, unit, parts, owns, dependencies, paths, restricted, sysroot, targets):
     selected = {p["id"] for p in targets}
     artifacts = {}
     expected = Counter()
@@ -142,12 +142,10 @@ def _audit(messages, reports, product, unit, parts, owns, dependencies, paths, s
             elif kind == "needs":
                 file, pos = fields
                 needs.add((file, pos))
-            elif kind == "witness":
-                file, pos = fields
-                resolved.add((file, pos))
-            elif kind == "call":
+            elif kind in ("call", "incoming"):
                 file, pos, artifact, dest = fields
-                caller = owner(file)
+                if kind == "call":
+                    caller = owner(file)
                 resolved.add((file, pos))
                 if not artifact:
                     root = sources[source]
@@ -158,10 +156,16 @@ def _audit(messages, reports, product, unit, parts, owns, dependencies, paths, s
                     # .rmeta while rustc names the corresponding hashed .rlib.
                     path = Path(artifact)
                     root = artifacts.get(path) or artifacts[path.with_suffix(".rmeta")]
-                target = owner(dest) if root == unit else parts[root]
-                if target is None:
-                    continue
-                if (caller, target) == ("MOD-03", "MOD-05"):
+                if kind == "incoming":
+                    caller = parts.get(root)
+                    if caller is None:  # Non-product test driver
+                        continue
+                    target = owner(dest)
+                else:
+                    target = owner(dest) if root == unit else parts[root]
+                    if target is None:
+                        continue
+                if (caller, target) == restricted:
                     allowed = (product / file).resolve() in paths
                 else:
                     allowed = caller == target or target in dependencies[caller]
@@ -182,10 +186,10 @@ def _audit(messages, reports, product, unit, parts, owns, dependencies, paths, s
 
 
 def check(product: Path, unit: Path, parts: dict[Path, str], owns: dict[Path, str],
-          dependencies: dict[str, set[str]], paths: set[Path]):
+          dependencies: dict[str, set[str]], paths: set[Path], restricted: tuple[str, str]):
     """Only for the live joint unit or a planted D-8 fixture."""
     files = set(unit.rglob("*.rs"))
-    if files != owns.keys() or set(owns.values()) != {"MOD-03", "MOD-05"}:
+    if files != owns.keys() or set(owns.values()) != set(restricted):
         raise ValueError(f"D-8 incomplete source assignments: {files ^ owns.keys()}")
     env = os.environ.copy()
     for name in ("RUSTC_BOOTSTRAP", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
@@ -207,7 +211,7 @@ def check(product: Path, unit: Path, parts: dict[Path, str], owns: dict[Path, st
             modes, conditions = set(), set()
             for flags in options:
                 compiled, found = _check_build(product, unit, parts, owns, dependencies,
-                                               paths, env, flags, targets)
+                                               paths, restricted, env, flags, targets)
                 modes.update(compiled)
                 conditions.update(found)
             if any("test" in c for c in conditions) and {t for t, _ in modes} != {True, False}:

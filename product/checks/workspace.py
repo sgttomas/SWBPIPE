@@ -68,8 +68,19 @@ def install_window(stage: Path) -> None:
         raise ValueError("stale package-lock.json: regenerate with npm install --package-lock-only")
 
 
+def window_engine(links, lock):
+    for link in links:
+        package = lock[link]
+        if package.get("link"):
+            package = lock[package["resolved"]]
+        if order.is_engine(package.get("name", link.rsplit("/", 1)[-1]), package.get("resolved")):
+            return True
+    return False
+
+
 def window_graph(product: Path) -> dict[str, set[str]]:
     packages = query(product, npm(), "query", ".workspace")
+    lock = json.loads((product / "package-lock.json").read_bytes())["packages"]
     roots = {package["name"]: package["location"] for package in packages}
     resolved = query(product, "node", "checks/window.mjs", *roots.values())
     projects = {name: set(edges) for name, edges in resolved["references"].items()}
@@ -79,7 +90,7 @@ def window_graph(product: Path) -> dict[str, set[str]]:
         if links != set(projects[path]):
             raise ValueError(f"{path}: npm workspace links {links} differ from TypeScript references {projects[path]}")
         projects[path].update(resolved["imports"][path])
-        if any(order.is_engine(target.split("/")[-1], None) for target in package["to"]):
+        if window_engine(package["to"], lock):
             projects[path].add(order.ENGINE)
     return projects
 
@@ -98,14 +109,9 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
             raise ValueError(f"{name}: missing or duplicate build unit at {path}")
         expected = {parts[dep].path for dep in permissions[name] if dep != order.ENGINE}
         actual = native.get(path, set()) | window.get(path, set())
-        # During D-8 an incoming edge can only address the combined root.
-        # The planned unit opposite it still has its own original manifest.
-        for row in active:
-            if row.operation == "joint" and name not in (row.caller, row.target):
-                pair = {parts[dep].path for dep in (row.caller, row.target)}
-                if expected & pair:
-                    expected.difference_update(pair)
-                    expected.add(row.unit.removeprefix("product/"))
+        # A planned consumer retains the exact seeded edges even when one
+        # of its suppliers moves into the other root under D-8. Only built
+        # consumers call into the joint crate, checked at the target file.
         if part.planned and actual != expected:
             raise ValueError(f"{name} at {path}: expected {sorted(expected)}, found {sorted(actual)}")
         if part.planned and (audit or any(row.operation == "joint" and name in (row.caller, row.target)
