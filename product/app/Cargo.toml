@@ -21,3 +21,5 @@ swbpipe-caepipe-exchange = { path = "../crates/caepipe-exchange" }
 swbpipe-pcf-import = { path = "../crates/pcf-import" }
 swbpipe-report = { path = "../crates/report" }
 swbpipe-solve-process = { path = "../crates/solve-process" }
+
+# Synthetic parser control. classification: public
