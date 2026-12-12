@@ -872,10 +872,16 @@ fn reproduction_claim(clause: &str) -> bool {
             continue;
         }
         let before = &words[index.saturating_sub(6)..index];
+        let shared_subject = matches!(words.first(), Some(&("no" | "nothing" | "none")))
+            && before.ends_with(&["and"]);
+        let new_predicate = matches!(*word, "reproduces" | "transcribes") && !shared_subject;
         if before
             .iter()
             .rev()
-            .take_while(|w| !matches!(**w, "but" | "however" | "yet" | "instead"))
+            .take_while(|w| {
+                !(matches!(**w, "but" | "however" | "yet" | "instead")
+                    || (new_predicate && **w == "and"))
+            })
             .any(|word| {
                 matches!(
                     *word,
@@ -1528,6 +1534,29 @@ mod tests {
                 repository_findings(&phrase.to_uppercase()),
                 [(1, "compliance")]
             );
+        }
+    }
+
+    #[test]
+    fn coordination_limits_the_scope_of_negation() {
+        let source = concat!("a published ", "code");
+        for start in [
+            "This file contains no comments, and reproduces",
+            "It has no appendix and it transcribes",
+            "The pack has no notes, and the example reproduces",
+        ] {
+            let text = format!("{start} {source}.");
+            assert_eq!(repository_findings(&text), [(1, "protected-standards")]);
+        }
+        for start in [
+            "It does not ship, reproduce or interpret",
+            "It does not ship, copy and reproduce",
+            "No rule pack reproduces or transcribes",
+            "No rule pack reproduces and transcribes",
+            "It has no comments and does not reproduce",
+        ] {
+            let text = format!("{start} {source}.");
+            assert!(repository_findings(&text).is_empty());
         }
     }
 
