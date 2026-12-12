@@ -233,7 +233,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-17 | MOD-15 | stored format | CAEPIPE's printed results file, read | Facts from public documentation and observed format behaviour only. Bind comparisons to the exact solve and case, export and transformation where applicable. Ask on ambiguity and identify the choice | CAEPIPE 15.10 format documentation (NI-04) | in step | accepted |
 | IF-18 | MOD-16 | stored format | PCF file, read | Reads what REQ-066 names: the geometry, ends' nominal sizes as labels, supports and ends, four values marked as from the file, every other attribute kept unchanged; what is not brought in is listed by name; no nominal size becomes a dimension and nothing is put in place of a missing value | DEL-09-04 | in step | accepted |
 | IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
-| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views and selection details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
+| IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views, selection keys and details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
 | IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
 | IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | accepted |
 | IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The pinned Engine revision (TBD, OI-07) | in step | exists |
@@ -273,7 +273,7 @@ code land in none.
 | DEL-02-04 | none (reference data) |
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
-| DEL-03-02 | MOD-02 removes (test readers); MOD-03 removes; MOD-07 removes (D-4 first, after measurement) |
+| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement) |
 | DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
@@ -351,12 +351,12 @@ same code. Treatments:
   - a bend's flexibility factor in each plane (DL-42);
   - findings marked as intended;
   - source notes and labels;
-  - each entered value's origin (entered, from a library file and version,
-    or proposed; a value the assistant takes from a library or a proposal
-    keeps that origin), and the mark on a value the assistant
-    entered, held with the value and saved with the model (on confirmation
-    the mark goes, and the origin is kept, with the confirmation recorded
-    beside it);
+  - each value's origin (entered by the person or assistant, carried from
+    the row above, imported, proposed, or taken from a library file and
+    version). Record authorship separately. A value the assistant takes
+    from a library or proposal keeps that origin. Store the pending mark
+    with the value. Only the person changing or confirming it clears the
+    mark. Confirmation keeps the origin and is recorded beside it;
   - attributes kept from an imported file, held as kept and unchangeable
     (only import supplies them. DEL-05-02 preserves them and their source
     in place and on both parts of a split. A new, copied or repeated part
@@ -401,12 +401,21 @@ same code. Treatments:
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
 - **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
-  The engineering table, order: DEL-10-04 > DEL-10-08.
+  The engineering table, order: DEL-10-04 > DEL-10-08. DEL-10-04 supplies
+  direct edits by kind through IF-22. DEL-10-08 completes the remaining
+  native adapters and keeps those edits working.
 - **MOD-25 Window shell:** one order for each group of files that several
   pieces of work change, so that panels that share no file wait on no other.
   The shell, order: DEL-10-06 > DEL-10-04 > DEL-10-08. The carried results
   table, order: DEL-07-01 > DEL-07-02. The model file's panels, order: DEL-06-04 > DEL-06-01.
-  The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. The conversation panel, order: DEL-11-04 > DEL-11-03.
+  The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. DEL-10-08 removes
+  the load prefill at the move. DEL-10-05 retests the changed forms.
+  The conversation panel, order: DEL-11-04 > DEL-11-03.
+
+In phase 2 DEL-10-01 publishes the selection keys in IF-22. The shell
+passes them to the view and tables and receives selections back. Test
+with stand-ins until DEL-10-04 wires the shared selection. Neither the
+view nor the tables import the shell's selection state.
 
 **Work in the open session.** DEL-10-01 holds separate revisions in IF-22.
 DEL-05-03 groups edits across documents in IF-09. DEL-08-01 adds pack
@@ -531,7 +540,10 @@ many pieces of work touch them:
   takes from it; until then it is empty.
 - **The command-line runner:** a piece of work that removes or changes what
   the runner binds or tests changes the runner's bindings and tests in the
-  same pull request.
+  same pull request. DEL-03-02 puts its test driver in `product/runner/`.
+  Test-only switches at the certifying sites in case solving and the kernel
+  disable every such contribution, including on replay and at direct
+  entries. Show that none supplies a value. Remove each switch with its site.
 - **The real-window runner:** DEL-01-04 reads `ScopeLedger.csv` and
   `Deliverables.csv`. For every PRD requirement each IN item needs a
   passing step that names it, exercises it in the product's window,
