@@ -48,7 +48,7 @@ jobs:
       - name: Install check dependencies
         run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
       - name: Repository regressions
-        run: python3 tools/ci/repository_checks.py --regressions
+        run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
 
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.

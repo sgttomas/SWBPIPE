@@ -5,8 +5,9 @@ code_paths:
 needs:
   - from: DEL-01-01
     condition: >-
-      `harness`, the change check, building and testing every build unit of
-      the new structure in a job whose runner reports macOS on Apple silicon,
+      `harness`, the change check, building every unit on the product route
+      and running the tests of the units selected by DEL-01-02 in a job
+      whose runner reports macOS on Apple silicon,
       its result the result of every job it waits on, so that a failing job
       it waits on makes it fail (DEL-01-01: REQ-006, AC-006, AC-007). The
       runner runs on macOS in the change check, and a pull request carrying a

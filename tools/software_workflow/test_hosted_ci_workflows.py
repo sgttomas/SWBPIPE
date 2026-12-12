@@ -68,7 +68,7 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
         for name, job in config["jobs"].items():
             options = checkout(job)
             assert options["ref"] == ref
-            if name in ("changes", "safety", "repository-regressions"):
+            if name in ("changes", "safety", "readers", "repository-regressions"):
                 assert options["fetch-depth"] == "0" and "sparse-checkout" not in options
             if name != "harness":
                 assert "harness" not in job.get("name", name).lower()
@@ -164,7 +164,9 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
         assert (result.returncode == 0) == ((system, arch) == ("macOS", "ARM64"))
     assert build["shell"] == "bash" and "working-directory" not in build
     assert build["env"]["NODE_OPTIONS"] == "--max-old-space-size=8192"
-    assert build["run"] == "python3 tools/ci/crate_check.py --run"
+    assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
+                            '--base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"')
+    assert checkout(workflow(HARNESS)["jobs"]["workspace"])["fetch-depth"] == "0"
 
 
 def aggregate_command(jobs, name):
@@ -195,7 +197,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
     assert green(expected)
-    for name in ("changes", *PRODUCT_JOBS):
+    for name in ("changes", "readers", *PRODUCT_JOBS):
         assert not green({key: value for key, value in expected.items() if key != name})
         for result in ("failure", "cancelled", "skipped", "success"):
             if result != expected[name]["result"]:
@@ -215,5 +217,13 @@ def test_nightly_runs_workspace_and_regressions_unconditionally_and_requires_bot
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
     assert all("if" not in step for step in steps)
-    assert steps[-1]["run"] == "python3 tools/ci/repository_checks.py --regressions"
+    assert steps[-1]["run"] == 'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"'
     assert aggregate_command(jobs, "verdict") == "python3 tools/software_workflow/nightly_report.py verdict"
+
+def test_readers_run_on_both_routes_at_the_candidate_head():
+    job = workflow(HARNESS)["jobs"]["readers"]
+    assert "if" not in job and job["needs"] == "changes"
+    assert_toolchain(job["steps"])
+    assert all("if" not in step for step in job["steps"])
+    assert job["steps"][-1]["run"] == (
+        'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"')

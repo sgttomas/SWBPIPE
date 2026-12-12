@@ -90,6 +90,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
           # Keep build inputs separate from document-only changes (documentation_ci.BUILD_SPARSE_CHECKOUT).
           sparse-checkout: |
             /*
@@ -100,9 +102,34 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/check-workspace
 
+  readers:
+    name: External readers, generators and check regressions
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # Explicit readers can need a document even if no product test applies.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - name: Install check dependencies
+        run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
+      - name: Run every selected reader and compare generated files
+        run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+
   harness:
     name: harness
-    needs: [changes, safety, workspace]
+    needs: [changes, safety, workspace, readers]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

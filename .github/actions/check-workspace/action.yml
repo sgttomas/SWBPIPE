@@ -21,4 +21,4 @@ runs:
       shell: bash
       env:
         NODE_OPTIONS: --max-old-space-size=8192
-      run: python3 tools/ci/crate_check.py --run
+      run: python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" --base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"

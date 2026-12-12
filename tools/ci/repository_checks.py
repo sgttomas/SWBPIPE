@@ -31,7 +31,7 @@ with no merge base, fails the run. A push gives the commit before it, which must
 gives none: its scans cover `HEAD^1..HEAD`, and the run says so. No range is narrowed silently.
 
 Repository regressions (`--regressions`): the tests of the shared tools, the routing and the CI itself
-(`REGRESSION_TARGETS`). The nightly workflow of `main` runs them
+(`REGRESSION_TARGETS`). The readers job runs them on changes to the checks and nightly runs them
 (`.github/workflows/nightly-full-ci.yml`).
 """
 from __future__ import annotations
@@ -48,8 +48,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/software_workflow"))
 from documentation_ci import CANDIDATE_EVENTS, declarative  # noqa: E402  (the declared reader of the specification tree)
 DELIVERABLE_CHECK = "deliverable-check.json"
-# Directory discovery here would collect tests of retired workflows and product selectors.
+# Discover new check tests together. Select maintained tools explicitly to exclude retired product suites.
 REGRESSION_TARGETS = (
+    "product/checks",
     "tools/deliverables/test_cli.py",
     "tools/validation/test_execution_boundary.py",
     "tools/software_workflow/test_crate_check.py",
