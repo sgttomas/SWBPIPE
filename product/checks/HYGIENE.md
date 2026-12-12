@@ -51,9 +51,11 @@ The review policy still examines the raw change.
 The command recognizes executable examples in public `///` documentation
 when Rust 1.97.1 lists the exact file, item and opening line. It reads the
 committed crate in isolation and invokes the installed `rustdoc` only to
-list tests. It does not run Cargo, build scripts or the examples. Cargo
-tests still establish whether a positive example works and whether a
-`compile_fail` example fails for the intended reason.
+list tests. It does not run Cargo, build scripts or the examples.
+A passing `compile_fail` test only establishes that compilation failed.
+To verify the reason, run its positive twin with Cargo, then temporarily
+compile the negative example as an ordinary test in a disposable copy
+and check the compiler diagnostic against the intended error.
 
 The check accepts closed triple-backtick blocks with no label, `rust`,
 `compile_fail` or `rust,compile_fail`. It requires a reachable, unconditional
