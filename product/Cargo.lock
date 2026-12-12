@@ -189,6 +189,7 @@ dependencies = [
 name = "swbpipe-solver-kernel"
 version = "0.0.0"
 dependencies = [
+ "swbpipe-model-records",
  "swbpipe-units",
 ]
 
