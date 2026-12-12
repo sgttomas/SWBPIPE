@@ -40,7 +40,11 @@ tests. Rust module declarations determine whether a separate file requires
 a test build. A shared file reachable in a normal build stays in scope.
 For example, `cfg(all(test, not(miri)))` requires a test build, while
 `cfg(any(test, unix))` can also describe shipped code. Pure type declarations, comments and compile-time
-constant definitions do not execute. Unrecognised product source, a parse
+constant definitions do not execute. A static named export such as
+`export {add} from "./add.js"` establishes a binding. It has no local
+initializer to exercise. The workspace still resolves the module and runs
+affected tests. Runtime imports, default expressions and executable
+statements in the same file remain in scope. Unrecognised product source, a parse
 failure, an unmeasurable changed construct or an unavailable tool fails the
 check. The check reports `not-applicable` and zero counts for a diff with
 no applicable sites.
@@ -51,10 +55,19 @@ function entries, statements and conditional expressions before running
 tests. Several sites on one line can need separate observations. Decisions
 include implicit alternatives, short-circuit operations, iteration and
 exhaustion, match and switch cases, conditional expressions and propagation
-through Rust `?`. For Boolean short circuits, require the outcomes of the
-right operand when it runs, as well as the left decision. A TypeScript
-catch must be accompanied by a non-throwing execution of the try body. An optional chain must reach a link for that link's
-outcome to count. For a default parameter, the checker compares executions of
+through Rust `?`. Each `?` observes its completed `Option` or `Result`
+operand and retains the original propagation and error conversion. An inner
+early return therefore leaves the outer operator unobserved.
+
+A short circuit must both enter and bypass the right operand. A Boolean
+right operand with two possible outcomes must also produce each. The
+locked TypeScript checker distinguishes these from a fallback value or
+a void call. An enclosing condition has its own truth decision. A catch
+must be accompanied by a non-throwing execution of the try body. An
+optional chain records a receiver or method only when reached. An absent
+earlier link leaves later decisions unobserved. A method call retains its
+receiver and evaluates the getter and arguments once in the original
+order. For a default parameter, the checker compares executions of
 the initializer and the function body to distinguish a supplied value.
 
 The Rust planner parses expression arguments of known macros such as
@@ -63,8 +76,11 @@ the original macro invocation when running code. Unexpanded macros without
 a supported argument grammar fail explicitly. The probe build removes
 `const` on a changed Rust function so that a runtime invocation can record
 hits. A call that requires that function in a compile-time context can
-prevent instrumentation. The check then fails. Compile-time constants, type
-lengths and tuple field ordinals are outside the runtime literal population.
+prevent instrumentation. The check then fails with a const-context
+diagnostic. The check leaves the evaluated constant alone. Compile-time
+constants, type lengths, array repeat counts and tuple field ordinals are
+outside the runtime literal population. In `[0.0; 3]` the initializer
+`0.0` receives a trial and the count stays fixed.
 
 The check resolves affected units and their consumers through Cargo and
 the npm and TypeScript graphs. It runs the unmodified tests first, then
@@ -95,14 +111,39 @@ It tests each occurrence individually, starting from the original bytes.
   becomes subtraction. A union comparison can use a different member.
   Null checks and short-circuit conditions retain the narrowing needed by
   the guarded access. Increment and decrement use a larger step in the
-  original direction to avoid reversing loop progress. A constructor's
-  required scalar property assignment keeps the assignment and replaces
-  the value. A module's frozen object can be tested by removing the freeze
-  instead of throwing during module load.
+  original direction to avoid reversing loop progress. For simple counter
+  updates such as `while (i < n) { i += 1; }`, the operator and literal
+  trials double and triple the step respectively. A constructor's required
+  scalar or array property keeps the assignment with a different value.
+  Module initializers can lose an object freeze, gain a member in an
+  empty typed set or map, or return a different scalar from a call.
+  An optional receiver can be treated as missing. For a record with a
+  Boolean tag, a replacement can construct the other member of the union
+  with its required fields.
+- A strict TypeScript equality or inequality can narrow a two-member union
+  by a required property with distinct string tags. The same rule covers
+  `typeof` on a simple identifier whose type is exactly `string | number`.
+  It makes no inference about `typeof` on objects or null. When the compiler
+  confirms a narrowed use of the same variable, an unchanged type predicate
+  around the comparison must first compile and pass the same tests.
+  Separate trials invert the operator and substitute the other literal,
+  each at its own source position. In these disposable mutants the
+  predicate deliberately misclassifies the runtime value while preserving
+  the original static narrowing. TypeScript trusts the declared predicate.
+  Compilation therefore gives no assurance of type soundness for the
+  mutant. Each trial reads the tag once. The original source and coverage
+  build use no such predicate.
 - A neighbouring function's replacement cannot displace a changed function's
   own trial. Where ordinary sites are absent, the check uses a constant
-  of the declared or inferred return type when supported. It records
-  interruption trials separately. A panic or throw establishes execution
+  of the declared or inferred return type when supported. If a proposed
+  replacement already matches the expression, it looks for a different
+  value such as `Some(Default::default())` for a primitive option returning
+  `None`. For Rust vectors of scalar values or strings the trial appends
+  a default element. For results with one of these success types it
+  substitutes a successful default value. The check records interruption
+  trials separately when a value replacement
+  is unavailable. Rust closure interruptions retain the original expression
+  for type inference. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after

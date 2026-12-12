@@ -78,6 +78,19 @@ def coverage(source):
 def evaluate(suite, sources, mutation, results):
     clean = suite.run("clean")
     issues = []
+    if mutation:
+        for source in sources:
+            file = suite.product.parent / source.path
+            for control in source.controls:
+                try:
+                    if file.read_bytes() != source.data:
+                        raise ValueError(f"{source.path}: source drift during baseline")
+                    original = control.apply(source.data)
+                    file.write_bytes(original)
+                    if suite.run("control") != clean or file.read_bytes() != original:
+                        raise ValueError(f"{source.path}:{control.line} changed narrowing control")
+                finally:
+                    file.write_bytes(source.data)
     originals = {}
     try:
         for source in sources:
@@ -104,9 +117,9 @@ def evaluate(suite, sources, mutation, results):
                 raise ValueError(f"{source.path}: no applicable mutation evidence")
             for mutant in source.mutants:
                 site = f"{source.path}:{mutant.line}:{mutant.column}"
-                changed = mutant.apply(source.data)
-                file.write_bytes(changed)
                 try:
+                    changed = mutant.apply(source.data)
+                    file.write_bytes(changed)
                     detected = suite.run("mutant")
                     if file.read_bytes() != changed:
                         raise ValueError("source drift under mutation")
@@ -163,11 +176,6 @@ def assess(root, event, base, head, *, changes=None):
                 groups[source.rust].append((unit, source))
                 summary["files"] += 1
                 summary["lines"] += len(source.lines)
-                summary["branches"] += sum(p.kind == "branch" for p in source.probes)
-                summary["coverage"][source.path] = {
-                    "lines": sorted(source.lines),
-                    "branches": [f"{p.line} {p.label}" for p in source.probes if p.kind == "branch"],
-                }
         if not summary["files"]:
             return dict(summary, mode="not-applicable"), []
         product = export(root, head, folder)
@@ -181,9 +189,14 @@ def assess(root, event, base, head, *, changes=None):
                 if (folder / source.path).read_bytes() != source.data:
                     raise ValueError(f"{source.path}: wrong candidate bytes")
             suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned)
-            if mutation and not native:
+            if not native:
                 suite.types(entries)
             for _, source in entries:
+                summary["branches"] += sum(p.kind == "branch" for p in source.probes)
+                summary["coverage"][source.path] = {
+                    "lines": sorted(source.lines),
+                    "branches": [f"{p.line} {p.label}" for p in source.probes if p.kind == "branch"],
+                }
                 if mutation:
                     for mutant in source.mutants:
                         summary["interruptions" if mutant.interruption else "mutants"] += 1
