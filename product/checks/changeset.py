@@ -20,7 +20,7 @@ class Change:
 
 
 def git(root: Path, *args: str, data: bytes | None = None) -> bytes:
-    env = os.environ.copy()
+    env = dict(os.environ, GIT_GRAFT_FILE=os.devnull)
     for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_DIFF_OPTS",
                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE"):
         env.pop(name, None)
@@ -32,7 +32,10 @@ def git(root: Path, *args: str, data: bytes | None = None) -> bytes:
 def commit(root: Path, revision: str) -> str:
     if not revision or not revision.strip("0"):
         raise ValueError("expected a nonzero commit revision")
-    return git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode("ascii").strip()
+    oid = git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode("ascii").strip()
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid):
+        raise ValueError("expected a single commit object ID")
+    return oid
 
 
 def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:

@@ -244,3 +244,49 @@ def test_checkout_and_blob_names_are_unambiguous(repo, tmp_path_factory, monkeyp
     monkeypatch.setenv("GIT_DIR", str(unrelated / ".git"))
     row, = changeset.diff(root, "push", base, head)
     assert row.new == b"edited" and row.added == {1}
+
+
+@pytest.mark.parametrize("via_env", [False, True])
+def test_local_grafts_cannot_remove_paths_from_a_comparison(repo, monkeypatch, via_env):
+    root, base = repo
+    (root / "source").write_bytes(b"upstream")
+    common = save(root)
+    (root / "upstream").touch()
+    upstream = save(root)
+    git(root, "checkout", "-qb", "topic", common)
+    (root / "topic").touch()
+    topic = save(root)
+    git(root, "checkout", "-qb", "candidate", base)
+    (root / "candidate").touch()
+    save(root)
+    git(root, "merge", "-qm", "join", "topic")
+    (root / "source").write_bytes(b"one\ntwo\nthree\nfour\nfive\n")
+    head = save(root)
+    graft = root / ".git/info/grafts"
+    if via_env:
+        graft = root / "alternate"
+        monkeypatch.setenv("GIT_GRAFT_FILE", str(graft))
+    graft.parent.mkdir(exist_ok=True)
+    graft.write_text(topic + "\n")
+    for event in ("pull_request", "merge_group"):
+        assert changeset.revisions(root, event, upstream, head) == (common, head)
+        assert {c.path for c in changeset.diff(root, event, upstream, head)} == {"candidate", "source", "topic"}
+
+
+def test_negation_cannot_reverse_a_comparison(repo):
+    root, base = repo
+    (root / "added").touch()
+    head = save(root)
+    for negated in ("^HEAD", "^" + base, "^" + head):
+        with pytest.raises(ValueError):
+            changeset.commit(root, negated)
+        with pytest.raises(ValueError):
+            changeset.between(root, base, negated)
+        with pytest.raises(ValueError):
+            changeset.revisions(root, "push", negated, head)
+
+
+def test_missing_blob_names_the_problem(repo):
+    root, _ = repo
+    with pytest.raises(ValueError, match="missing Git blob"):
+        changeset._blobs(root, {"1" * len(git(root, "rev-parse", "HEAD"))})
