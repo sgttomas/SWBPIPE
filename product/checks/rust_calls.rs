@@ -406,6 +406,62 @@ impl<'tcx> Calls<'_, 'tcx> {
         }
     }
 
+    fn concrete_array(&self, expr: &'tcx Expr<'tcx>) -> bool {
+        let ExprKind::AddrOf(_, _, array) = expr.kind else {
+            return false;
+        };
+        let ExprKind::Array(items) = array.kind else {
+            return false;
+        };
+        let types = self.tcx.typeck(self.owner());
+        // Why: The visitor must see a fresh conversion for every element before the slice is passed on.
+        !items.is_empty()
+            && items.iter().all(|item| {
+                let from = types.expr_ty(item);
+                !from.has_non_region_param()
+                    && !from
+                        .walk()
+                        .filter_map(|a| a.as_type())
+                        .any(|t| t.is_trait() || t.is_fn_ptr())
+                    && types
+                        .expr_adjustments(item)
+                        .iter()
+                        .any(|adj| matches!(adj.kind, Adjust::Pointer(PointerCoercion::Unsize)))
+            })
+    }
+
+    fn check_arguments(
+        &mut self,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        inputs: &'tcx [Expr<'tcx>],
+    ) {
+        if def.is_local() || args.types().next().is_some() || !self.enforced() {
+            return;
+        }
+        let types = self.tcx.typeck(self.owner());
+        for input in inputs {
+            let ty = types.expr_ty(input);
+            if ty.is_fn_ptr() {
+                if !self
+                    .before_coercion(input)
+                    .is_some_and(|t| matches!(t.kind(), ty::FnDef(..) | ty::Closure(..)))
+                {
+                    self.unknown(input.span);
+                }
+            } else if self.application(def)
+                && !ty.peel_refs().is_trait()
+                && ty
+                    .walk()
+                    .filter_map(|a| a.as_type())
+                    .any(|t| t.is_trait() || t.is_fn_ptr())
+                && !self.concrete_array(input)
+            {
+                self.unknown(input.span);
+            }
+        }
+    }
+
     // Account for a callback at the last point before the concrete
     // target is erased behind a trait object in a generic adapter.
     fn erased(&mut self, span: Span, from: ty::Ty<'tcx>, to: ty::Ty<'tcx>) {
@@ -427,10 +483,6 @@ impl<'tcx> Calls<'_, 'tcx> {
         else {
             return self.unknown(span);
         };
-        // Why: Unsizing an array preserves its element type and introduces no new dispatch.
-        if matches!((target.kind(), object.kind()), (ty::Array(a, _), ty::Slice(b)) if a == b) {
-            return;
-        }
         if let ty::FnDef(id, a) | ty::Closure(id, a) = *target.kind() {
             return self.call(span, id, a);
         }
@@ -600,24 +652,25 @@ impl<'tcx> Calls<'_, 'tcx> {
         let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, def, args) else {
             return self.unknown(span);
         };
-        if let ty::InstanceKind::CloneShim(..) = instance.def {
-            self.queue.push((instance, Some((span, self.caller()))));
-            return;
-        }
         if let ty::InstanceKind::DropGlue(_, ty) = instance.def {
             if ty.is_some_and(|t| self.carries(t)) {
                 self.queue.push((instance, Some((span, self.caller()))));
             }
             return;
         }
-        let (ty::InstanceKind::Item(target) | ty::InstanceKind::Intrinsic(target)) = instance.def
+        let (ty::InstanceKind::Item(target)
+        | ty::InstanceKind::Intrinsic(target)
+        | ty::InstanceKind::CloneShim(target, _)) = instance.def
         else {
             return self.unknown(span);
         };
         if tcx.is_foreign_item(target) {
             return self.unknown(span);
         }
-        if instance.args.has_non_region_param() {
+        if let ty::InstanceKind::CloneShim(..) = instance.def {
+            // Why: A copy-only clone has no nested calls, so record the shim itself as a witness too.
+            self.queue.push((instance, Some((span, self.caller()))));
+        } else if instance.args.has_non_region_param() {
             // A derived call on a concrete product field has a known
             // implementation. A library wrapper around a product field
             // still needs its concrete instantiation to check forwarding.
@@ -694,7 +747,11 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                         } else {
                             ty
                         };
-                        self.erased(expr.span, from, adj.target);
+                        if !matches!((from.peel_refs().kind(), adj.target.peel_refs().kind()),
+                            (ty::Array(a, _), ty::Slice(b)) if a == b && self.concrete_array(expr))
+                        {
+                            self.erased(expr.span, from, adj.target);
+                        }
                     }
                     (PointerCoercion::ReifyFnPointer(_), ty::FnDef(id, args))
                     | (PointerCoercion::ClosureFnPointer(_), ty::Closure(id, args)) => {
@@ -723,20 +780,13 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                         }
                     }
                 } else if let Some(def) = results.type_dependent_def_id(expr.hir_id) {
+                    if let ExprKind::MethodCall(_, _, inputs, _) = expr.kind {
+                        self.check_arguments(def, results.node_args(expr.hir_id), inputs);
+                    }
                     self.call(expr.span, def, results.node_args(expr.hir_id));
                 } else if let ExprKind::Call(f, inputs) = expr.kind {
                     if let ty::FnDef(def, args) = *results.expr_ty_adjusted(f).kind() {
-                        if self.enforced() && !def.is_local() && args.types().next().is_none() {
-                            for input in inputs {
-                                if results.expr_ty(input).is_fn_ptr()
-                                    && !self.before_coercion(input).is_some_and(|t| {
-                                        matches!(t.kind(), ty::FnDef(..) | ty::Closure(..))
-                                    })
-                                {
-                                    self.unknown(input.span);
-                                }
-                            }
-                        }
+                        self.check_arguments(def, args, inputs);
                         self.call(expr.span, def, args)
                     } else {
                         self.unknown(expr.span)
