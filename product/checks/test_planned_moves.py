@@ -248,3 +248,121 @@ def test_preserved_history_and_source_attribution_are_separate(index, entry, man
     else:
         row, = [r for r in rows if r.path == entry[1]]
         assert row.old_path == entry[0] and not row.added
+
+
+@pytest.mark.parametrize("where", ["base", "synced", "candidate", "after-move"])
+def test_merging_a_branch_that_predates_the_workspace(index, where):
+    earlier = "06938fa0e047a3a439d1801e872ff923d795b163"
+    git(index, "read-tree", earlier)
+    put(index, "note", b"earlier branch")
+    older = save(index, earlier)
+    git(index, "read-tree", SEED)
+    put(index, "note", b"earlier branch")
+    base = SEED
+    if where == "base":
+        base = parent = save(index, SEED, older)
+    elif where == "synced":
+        sync = save(index, older, SEED)
+        base = parent = save(index, SEED, sync)
+    elif where == "candidate":
+        parent = save(index, older, SEED)
+    else:
+        git(index, "read-tree", SEED)
+        parent = SEED
+    drop(index, RUST[1])
+    cleared = save(index, parent)
+    transfer(index, *RUST)
+    tip = save(index, cleared)
+    if where == "after-move":
+        put(index, "note", b"earlier branch")
+        tip = save(index, tip, older)
+    _, rows = compare(index, base, tip)
+    assert lineage.report(rows)["moves"] == [
+        {"source": RUST[0], "destination": RUST[1], "changed_lines": 0}
+    ]
+
+
+@pytest.mark.parametrize("action", ["created", "changed", "removed"])
+def test_other_parent_cannot_restore_or_introduce_a_placeholder(index, action):
+    if action == "created":
+        parent = "06938fa0e047a3a439d1801e872ff923d795b163"
+        git(index, "read-tree", parent)
+        put(index, RUST[1], b"")
+    else:
+        parent = SEED
+        if action == "changed":
+            put(index, RUST[1], b"other content")
+        else:
+            drop(index, RUST[1])
+    other = save(index, parent)
+    git(index, "read-tree", SEED)
+    base = save(index, SEED, other)
+    drop(index, RUST[1])
+    cleared = save(index, base)
+    transfer(index, *RUST)
+    raw, rows = compare(index, base, save(index, cleared))
+    assert rows == raw
+
+
+def test_an_older_parent_does_not_disqualify_any_of_the_original_entries(index):
+    earlier = "06938fa0e047a3a439d1801e872ff923d795b163"
+    git(index, "read-tree", earlier)
+    put(index, "note", b"older branch")
+    old = save(index, earlier)
+    git(index, "read-tree", SEED)
+    put(index, "note", b"older branch")
+    base = save(index, SEED, old)
+    tree = lineage._tree(index, base)
+    entries = lineage._planned_seeds(index, base, tree)
+    assert sum(p.endswith("/src/lib.rs") for p in entries) == 21
+    assert sum(p.endswith("/index.ts") for p in entries) == 4
+    assert len(entries) == 25
+
+
+def test_planned_roots_cannot_exchange_identical_placeholders(index):
+    record = structure.source(index, SEED)
+    left, right = "`product/window/tables/`", "`product/window/view3d/`"
+    swapped = record.replace(left, "TEMP_ROOT").replace(right, left).replace("TEMP_ROOT", right)
+    assert swapped != record
+    put(index, structure.RECORD, swapped.encode())
+    base = save(index, SEED)
+    drop(index, WINDOW[1])
+    cleared = save(index, base)
+    transfer(index, *WINDOW)
+    raw, rows = compare(index, base, save(index, cleared))
+    assert raw == rows
+
+
+def test_temporary_content_after_removal_breaks_the_proof(index):
+    drop(index, WINDOW[1])
+    cleared = save(index, SEED)
+    put(index, WINDOW[1], b"other implementation")
+    unrelated = save(index, cleared)
+    drop(index, WINDOW[1])
+    empty = save(index, unrelated)
+    transfer(index, *WINDOW)
+    raw, rows = compare(index, SEED, save(index, empty))
+    assert raw == rows
+
+
+def test_separate_retirement_on_a_merged_branch_remains_valid(index):
+    drop(index, WINDOW[1])
+    removed = save(index, SEED)
+    git(index, "read-tree", SEED)
+    put(index, "note", b"parallel")
+    previous = save(index, SEED)
+    drop(index, WINDOW[1])
+    joined = save(index, previous, removed)
+    transfer(index, *WINDOW)
+    _, rows = compare(index, previous, save(index, joined))
+    assert lineage.report(rows)["count"] == 1
+
+
+def test_earlier_workspace_alone_is_not_the_seed(index):
+    previous = "8dfb066308b52875ea1beab038072ecf29ce507f"
+    git(index, "read-tree", previous)
+    drop(index, RUST[1])
+    cleared = save(index, previous)
+    transfer(index, *RUST)
+    raw, rows = compare(index, previous, save(index, cleared))
+    assert raw == rows

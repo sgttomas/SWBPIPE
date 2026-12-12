@@ -36,14 +36,22 @@ def _ancestor(root: Path, earlier: str, later: str) -> bool:
     return True
 
 
-def _exclude_changed(root, start, base, entries):
+def _exclude_changed(root, start, base, entries, *, placeholders=False):
     if not entries or start == base:
         return
-    changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "--root",
-                            "--diff-merges=separate", "--no-renames",
-                            "--format=", "--name-only", "-z", f"{start}..{base}", "--", *sorted(entries))
-    for path in changed.decode().split("\0"):
-        entries.pop(path, None)
+    scans = [("--diff-merges=separate",)]
+    if placeholders:
+        # Why: An older parent can lack a seed inherited unchanged from another parent.
+        scans = [("--diff-merges=separate", "--diff-filter=a"),
+                 ("--diff-merges=combined", "--diff-filter=A")]
+    for options in scans:
+        changed = changeset.git(root, "--literal-pathspecs", "log", "--full-history", "--root",
+                                *options, "--no-renames", "--format=", "--name-only", "-z",
+                                f"{start}..{base}", "--", *sorted(entries))
+        for path in changed.decode().split("\0"):
+            entries.pop(path, None)
+        if not entries:
+            break
 
 
 def _planned_seeds(root, base, before):
@@ -63,7 +71,7 @@ def _planned_seeds(root, base, before):
             path = f"product/{part.path}/{filename}"
             if original.get(path) == before.get(path) == entry:
                 entries[path] = entry
-    _exclude_changed(root, _SEED, base, entries)
+    _exclude_changed(root, _SEED, base, entries, placeholders=True)
     return entries
 
 
@@ -136,11 +144,22 @@ def _history(root, base, head, sources, destinations):
         seed = seeds.get(destination)
         if seed and (destination not in removals or not _ancestor(root, _SEED, removals[destination])):
             return False
-        if any(snapshots[p].get(source) != entry or snapshots[p].get(destination) != seed for p in boundary):
-            return False
+        inherited = set()
+        for parent in boundary:
+            snapshot = snapshots[parent]
+            if snapshot.get(source) != entry:
+                return False
+            if destination in snapshot:
+                if snapshot[destination] != seed:
+                    return False
+                inherited.add(parent)
+            elif seed and _ancestor(root, _SEED, parent):
+                return False
         cleared, moved = set(), set()
         for rev in reversed(parents):
             tree = snapshots[rev]
+            if inherited.intersection(parents[rev]):
+                inherited.add(rev)
             if rev == removals.get(destination) or cleared.intersection(parents[rev]):
                 cleared.add(rev)
             if rev == move or moved.intersection(parents[rev]):
@@ -149,8 +168,10 @@ def _history(root, base, head, sources, destinations):
                 moved.add(rev)
                 if source in tree or destination not in tree or tree[destination][0] != entry[0]:
                     return False
-            elif tree.get(source) != entry or tree.get(destination) != (None if rev in cleared else seed):
-                return False
+            else:
+                expected = seed if rev in inherited and rev not in cleared else None
+                if tree.get(source) != entry or tree.get(destination) != expected:
+                    return False
         return head in moved
 
     matches = {dest: src for (src, dest), events in moves.items()
