@@ -93,15 +93,21 @@ Claims:
 - **CLM-003** — What neighbouring pieces own, which a builder might take for this piece's: the hosted check `harness` itself, pointing it at the new structure, the workspace and the build are `DEL-01-01`'s; selecting which tests a change bears on, and checking generated files against their generators, are `DEL-01-02`'s; the order between the product's parts is `DEL-01-03`'s; removing the material that compares SWBPIPE with CAEPIPE (P-43c of `EarlierVersionAccount.csv`, "Comparison harness and records", at `core/handoff/caepipe_external/` (harness.py, benchmark.py, correlation.py, run.py, guest/), `tools/caepipe_correlation/` and `validation/caepipe_*`, disposition left, which "goes in phase 5 (DEL-01-06)"), removing the linter's old location once nothing new depends on it, and every other removal of the earlier version are `DEL-01-06`'s; moving the 34 model documents under `validation/caepipe_benchmark/models/` that a carried package's generator reads is `DEL-02-02`'s, the only files carried out of the folders P-43c leaves; the files under `validation/caepipe_correlation/authored/` and `cases/`, from which the MBF parity vectors were generated, go with P-43c's material in phase 5 (`DEL-01-06`; P-43c, P-44, DL-50); the invented example rule pack and the search that shows no pack shipped reproduces a published code (SOW-124) are `DEL-08-02`'s; the report's statement that it is not a statement of code compliance, and the report's composition (P-38a), the removal of its dependency on the linter included ("its dependency on the wording linter goes", P-38a), are `DEL-07-03`'s; keeping the existing scan step for conflict markers with credentials and escaping links working in `harness` is `DEL-01-01`'s (`DEL-01-01/REQ-008`); the PCF reader's cited format facts and its source review are `DEL-09-04`'s; CAEPIPE export, import and results side by side, with their invented files, are `DEL-09-01`'s, `DEL-09-02`'s and `DEL-09-03`'s (section 16).
 - **CLM-004** — This piece carries no comparison under PRD/CON-01 (the kept solver's results against its recorded results): it lands in no part section 15 names among the parts that comparison travels with, and section 16 gives it none. It uses no reference package and computes no number.
 
+**How moves count.** REQ-002 concerns additions, so moving the same
+bytes without changing the file mode or publishing them in a new
+capacity does not by itself add the text again. Moving earlier source
+into compiled product code requires matching the original path and bytes
+at the frozen revision and the base. A copy, an edit or new publication
+is checked, including promotion into examples, packs, templates, the
+guide or theory text. Every introduced commit and message is examined
+independently of the final diff. Path, credential and any supplied
+private fingerprint checks still apply to moves.
+
 Not settled by the sources, and stated here as such:
 
 - Whether the checks read public text outside the repository: a pull
   request's title, description and comments. PRD/REQ-062 covers SWBPIPE's
   public text; section 16 names "repository scans".
-- Whether a file moved within the repository, unchanged, is examined as
-  added. DEL-02-02 moves files out of the folders P-43c leaves, and
-  whether any of that material evaluates CAEPIPE the decomposition does
-  not judge (section 6, F-08).
 - How the checks tell one of the owner's private files from an invented file
   of the same layout, without the means of telling them apart itself
   disclosing the private file in the repository.
@@ -195,7 +201,7 @@ Choices that define the product:
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
 | OUT-001 | OBJ-015 | REQ-001, CLM-002 | AC-001 | VER-001 | The hosted check's own result is observed, on a change outside the product and one inside it, so checks that run only when some paths change, or that run without failing `harness`, fail. Pull request text outside the repository is not examined (undecided, ontology). |
-| OUT-001 | OBJ-015 | REQ-002, CLM-003 | AC-002 | VER-003 | The base is the repository as it stands, with P-43c's material in it, which no fixture can stand in for: checks that refuse what is already there fail the clean change, and checks that let the planted item through fail the other. Whether a moved file counts as added is undecided (ontology) and not examined. |
+| OUT-001 | OBJ-015 | REQ-002, CLM-003 | AC-002 | VER-003 | The base is the repository as it stands, with P-43c's material in it, which no fixture can stand in for: checks that refuse what is already there fail the clean change, and checks that let the planted item through fail the other. Pair an unchanged move with a copy, an edit and promotion to published text. Verify that the independent history checks still catch a planted credential on a move. |
 | OUT-001 | OBJ-015 | REQ-003 | AC-003 | VER-002 | Planting in a shipped file and in one that is not shipped fails checks that look only at shipped text; the control without the item fails checks that refuse whatever they are given. Invented content shows only that its forms are recognised; that real protected content is recognised is not established by any check, and review remains the control. |
 | OUT-001 | OBJ-015 | REQ-004 | AC-004 | VER-002 | One stand-in for each named private input, beside an invented file of the same layout, fails checks that refuse by layout and checks that recognise only one kind. How the checks tell the owner's file from an invented one is undecided (ontology); the test sets up its stand-ins through whatever means the checks use. |
 | OUT-001 | OBJ-015 | REQ-005, REQ-006 | AC-005 | VER-002, VER-004 | Four planted items of distinct kinds, in a file and in a commit message, with file-format facts as the control, fail checks that catch only one form or refuse every mention of CAEPIPE. Fixtures may stand in a name for CAEPIPE (REQ-009); VER-004 then shows the hosted check's own configuration refuses the real name, so checks tested only on a stand-in name fail. Pull request text is not examined (undecided, ontology). |
