@@ -299,17 +299,24 @@ def test_safety_and_assurance_environment(name, reader, route):
     changed["jobs"]["safety"]["runs-on"] = "macos-26"
     with pytest.raises(AssertionError):
         require_protections(changed, action, name, reader, route)
+
+    def require_removal_detected(step, candidate, composite):
+        try:
+            require_protections(candidate, composite, name, reader, route)
+        except AssertionError:
+            return
+        label = step.get("name") or step.get("uses") or "unnamed run step"
+        pytest.fail(f"{name}: removing {label!r} passed. Check its required behavior in require_protections.")
+
     for step in action["steps"]:
         weakened = deepcopy(action)
         weakened["steps"].remove(step)
-        with pytest.raises(AssertionError):
-            require_protections(config, weakened, name, reader, route)
+        require_removal_detected(step, config, weakened)
     for job in ("safety", reader):
         for step in config["jobs"][job]["steps"]:
             weakened = deepcopy(config)
             weakened["jobs"][job]["steps"].remove(step)
-            with pytest.raises(AssertionError):
-                require_protections(weakened, action, name, reader, route)
+            require_removal_detected(step, weakened, action)
 
 
 def require_protections(config, action, name, reader, route):

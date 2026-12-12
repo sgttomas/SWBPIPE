@@ -9,30 +9,38 @@ python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
 python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 ```
 
-For a committed branch, fetch the base and check the candidate. The
-local assurance command includes mutation testing, so give it the merge
-base explicitly. Each command must succeed.
+On a committed branch, run the following from the repository root on
+Apple silicon. The planner prints the selected route and changed paths.
+Use the same base and head for the plan and the checks. Local assurance
+includes mutation testing and takes the merge base explicitly.
 
 ```sh
-git fetch origin main
-base=$(git merge-base origin/main HEAD)
-python3 -B -m product.checks.warrants
-python3 -B -m product.checks.policy --event pull_request --base origin/main --head HEAD
-python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
-python3 tools/ci/repository_checks.py --route product --event pull_request --base origin/main --head HEAD
-python3 -B -m product.checks.assurance --event local --base "$base" --head HEAD
-python3 -B -m product.checks.gate_trials --event pull_request --base origin/main --head HEAD
+(
+  set -eu
+  git fetch origin main
+  base=$(git merge-base origin/main HEAD)
+  plan=$(mktemp)
+  trap 'rm -f "$plan"' EXIT
+  python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base origin/main --head HEAD --output "$plan"
+  route=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["mode"])' < "$plan")
+  if [ "$route" = documentation ]; then
+    python3 tools/software_workflow/documentation_ci.py verify --plan "$plan"
+  fi
+  python3 -B -m product.checks.warrants
+  python3 -B -m product.checks.policy --event pull_request --base origin/main --head HEAD
+  python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
+  python3 tools/ci/repository_checks.py --route "$route" --event pull_request --base origin/main --head HEAD
+  python3 -B -m product.checks.assurance --event local --base "$base" --head HEAD
+  python3 -B -m product.checks.gate_trials --event pull_request --base origin/main --head HEAD
+  if [ "$route" = product ]; then
+    python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
+  fi
+  python3 -m product.checks.change --external --event pull_request --base origin/main --head HEAD
+)
 ```
 
-Run the workspace and selected external checks on Apple silicon.
-
-```sh
-python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
-python3 -m product.checks.change --external --event pull_request --base origin/main --head HEAD
-```
-
-Omit the event, base and head for the full run. The comparison uses the
-entire diff from the merge base. The workspace job builds everything and
+Omit the event, base and head on the workspace and external reader
+commands to run their full suites. The workspace job builds everything and
 tests the affected units. A part's consumers include its indirect consumers.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
@@ -80,7 +88,16 @@ or fixed defect and describe what the command protects. For example,
 ```
 
 The parser checks placement and form. Reviewers check the meaning against
-the command. The change check uses the merge base for pull requests and
+the command. A missing warrant fails the parser. A separate test removes
+each safety and reader step in turn and checks that its absence is caught.
+When adding a step, include an assertion for its required behavior in
+`require_protections` and run the removal test.
+
+```sh
+python3 -B -m pytest -q tools/software_workflow/test_hosted_ci_workflows.py::test_safety_and_assurance_environment
+```
+
+The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
 Dispatches and schedules compare to the first parent. Coverage includes
 changed lines and branches. Mutation runs locally before a pull request,
