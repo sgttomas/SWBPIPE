@@ -68,6 +68,7 @@ class Corpus:
     def verify(self):
         if self.folder.is_symlink() or not self.folder.is_dir():
             raise ValueError("missing or linked hash corpus")
+        directories = {parent for name in self.digests for parent in name.parents}
         seen = set()
         pending = [self.folder]
         while pending:
@@ -76,6 +77,8 @@ class Corpus:
                 if path.is_symlink():
                     raise ValueError(f"linked hash input {relative}")
                 if path.is_dir():
+                    if relative not in directories:
+                        raise ValueError(f"unexpected hash input directory {relative}")
                     pending.append(path)
                 elif (not path.is_file() or relative not in self.digests
                       or sha256(path.read_bytes()).digest() != self.digests[relative]):
@@ -100,7 +103,10 @@ def prepare(root, head, units, scratch):
     test = unit + "/tests/hash_corpus.rs"
     if test not in current or current[test][0] not in {"100644", "100755"}:
         raise ValueError(f"missing result hash test {test}")
-    manifest = changeset.git(root, "show", f"{head}:{unit}/Cargo.toml")
+    manifest_path = unit + "/Cargo.toml"
+    if manifest_path not in current or current[manifest_path][0] not in {"100644", "100755"}:
+        raise ValueError(f"missing or non-regular result manifest {manifest_path}")
+    manifest = changeset.git(root, "cat-file", "blob", current[manifest_path][1])
     package = tomllib.loads(manifest.decode())["package"]["name"]
     plan = _plan(lineage._tree(root, lineage.BASELINE), current, _locations(record, parts))
     folder = scratch.resolve() / "hash-corpus"
@@ -127,5 +133,11 @@ def bind(env, command, corpus):
     env[VARIABLE] = str(corpus.folder)
     try:
         yield
-    finally:
+    except Exception as failure:
+        try:
+            corpus.verify()
+        except (OSError, ValueError) as drift:
+            raise ValueError(f"{failure}\n{drift}") from failure
+        raise
+    else:
         corpus.verify()

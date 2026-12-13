@@ -200,6 +200,8 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
         job = workflow(name)["jobs"]["workspace"]
         assert job["runs-on"] == "macos-26"
         options = checkout(job)
+        assert options["fetch-depth"] == "0"
+        assert options["filter"] == "blob:none"
         assert options["sparse-checkout-cone-mode"] == "false"
         assert options["sparse-checkout"].split() == list(documentation_ci.BUILD_SPARSE_CHECKOUT)
         assert job["steps"][1:] == [{"uses": WORKSPACE}]
@@ -218,8 +220,6 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     assert build["env"] == {"NODE_OPTIONS": "--max-old-space-size=8192"}
     assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
                             '--base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"')
-    assert checkout(workflow(HARNESS)["jobs"]["workspace"])["fetch-depth"] == "0"
-    assert checkout(workflow(NIGHTLY)["jobs"]["workspace"])["fetch-depth"] == "2"
 
 
 def aggregate_command(jobs, name):
