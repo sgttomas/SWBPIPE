@@ -62,7 +62,10 @@ def rust_test(node):
 def module_path(item, directory):
     """Return the literal path, None for ordinary lookup or False when lookup is uncertain."""
     result = None
-    for wrapper in attributes(item):
+    wrappers = list(attributes(item))
+    if body := item.child_by_field_name("body"):
+        wrappers.extend(child for child in body.named_children if child.type == "inner_attribute_item")
+    for wrapper in wrappers:
         attr = next((n for n in wrapper.named_children if n.type == "attribute"), None)
         if not attr:
             return False
@@ -80,16 +83,47 @@ def module_path(item, directory):
     return result
 
 
+def module_macro(node):
+    path = node.child_by_field_name("macro")
+    name = (path.child_by_field_name("name") or path).text.removeprefix(b"r#")
+    if name == b"include":
+        return True
+    item = node.parent if node.parent.type == "expression_statement" else node
+    parent = item.parent
+    if parent.type != "source_file" and not (parent.type == "declaration_list" and parent.parent.type == "mod_item"):
+        return False
+    # Why: Local macro bodies and invocation tokens are examined separately for module declarations.
+    if path.type == "identifier":
+        previous = item.prev_named_sibling
+        while previous:
+            if previous.type == "macro_definition" and previous.child_by_field_name("name").text == name:
+                return False
+            previous = previous.prev_named_sibling
+        if name == b"thread_local":
+            tokens = next(n for n in node.named_children if n.type == "token_tree")
+            return not any(child.type == "static" for child in tokens.children)
+    return True
+
+
 def indirect_modules(tree):
     nodes = [tree.root_node]
     while nodes:
         node = nodes.pop()
+        if node.type in {"mod_item", "function_item", "macro_invocation", "expression_statement"} and rust_test(node):
+            continue
+        if (node.type == "inner_attribute_item" and node.parent.type == "source_file"
+                and re.search(rb"\bpath\b", node.text)):
+            return True
         if node.type == "mod_item" and node.parent.type not in {"source_file", "declaration_list"}:
             return True
-        if node.type == "macro_invocation":
-            name = node.child_by_field_name("macro").text.split(b"::")[-1]
-            if name.removeprefix(b"r#") == b"include":
-                return True
+        if node.type == "use_declaration" and re.search(rb"\b(?:include|thread_local)\b", node.text):
+            return True
+        if node.type == "token_tree" and any(
+                c.type == "mod" or c.type == "identifier" and c.text.removeprefix(b"r#") == b"include"
+                for c in node.children):
+            return True
+        if node.type == "macro_invocation" and module_macro(node):
+            return True
         nodes.extend(node.named_children)
     return False
 
@@ -101,21 +135,25 @@ def test_modules(root, head, unit):
     for entry in tree.split(b"\0"):
         if entry:
             header, name = entry.decode().split("\t", 1)
+            if header.split()[0] not in {"100644", "100755"}:
+                return set()
             if name.endswith((".rs", "/Cargo.toml")):
-                if header.split()[0] not in {"100644", "100755"}:
-                    return set()
                 files[PurePosixPath(name)] = header.split()[2]
     blobs = changeset._blobs(root, set(files.values()))
     manifest = tomllib.loads(blobs[files[directory / "Cargo.toml"]].decode())
     targets = {directory / "src/lib.rs", directory / "src/main.rs", directory / "build.rs"}
     build = manifest.get("package", {}).get("build")
+    declared = [entry["path"] for entry in [manifest.get("lib", {}), *manifest.get("bin", [])]
+                if "path" in entry]
     if isinstance(build, str):
-        targets.add(directory / build)
-    targets.update(directory / entry["path"] for entry in [manifest.get("lib", {}), *manifest.get("bin", [])]
-                   if "path" in entry)
+        declared.append(build)
+    for path in declared:
+        target = PurePosixPath(posixpath.normpath(directory / path))
+        if target not in files:
+            return set()
+        targets.add(target)
     targets.update(path for path in files if path.parent == directory / "src/bin" or
                    path.parent.parent == directory / "src/bin" and path.name == "main.rs")
-    targets = {PurePosixPath(posixpath.normpath(file)) for file in targets}
     pending = [(file, file.parent, False) for file in targets if file in files]
     seen = set()
     while pending:
@@ -145,9 +183,13 @@ def test_modules(root, head, unit):
                 if explicit is not None:
                     if explicit in files:
                         pending.append((explicit, explicit.parent, test))
+                    elif not test:
+                        return set()
                 else:
-                    for other in (module_dir / f"{name}.rs", module_dir / name / "mod.rs"):
-                        if other in files:
-                            pending.append((other, module_dir / name, test))
+                    children = [p for p in (module_dir / f"{name}.rs", module_dir / name / "mod.rs")
+                                if p in files]
+                    if not test and len(children) != 1:
+                        return set()
+                    pending.extend((other, module_dir / name, test) for other in children)
     shipped = {file for file, _, test in seen if not test}
     return {str(file) for file, _, test in seen if test and file not in shipped}

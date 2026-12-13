@@ -42,9 +42,17 @@ For example, `cfg(all(test, not(miri)))` requires a test build, while
 `cfg(any(test, unix))` can also describe shipped code.
 For a file loaded with `#[path]`, Rust looks for child modules beside
 that file. An ordinary `mod name;` looks under the module's directory.
-The check follows both routes when both exist. Conditional path choices,
-unresolved path syntax, local modules in functions and source inclusions
-prevent the check from excluding separate test modules in that unit.
+The check follows both routes when both exist. It reads outer path
+attributes and inner path attributes on inline modules. It keeps
+separate modules in scope when a normal route cannot be established,
+including paths outside the unit, missing or ambiguous module files,
+unsupported path syntax, non-regular tree entries, source inclusions,
+modules inside functions and module declarations in macro tokens.
+The reader treats an unknown macro in module position as a possible
+source of modules. It inspects local macro definitions and their input
+tokens, and recognizes ordinary thread-local static declarations. It
+does not expand macros. An indirect declaration confined to a test
+function or test module does not affect the normal build.
 
 Git ignore rules, hexadecimal test vectors and test checksum lists do
 not supply executable product lines. The latter two are recognized as
