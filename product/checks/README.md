@@ -32,7 +32,6 @@ includes mutation testing and takes the merge base explicitly.
   python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
   python3 tools/ci/repository_checks.py --route "$route" --event pull_request --base origin/main --head HEAD
   python3 -B -m product.checks.assurance --event local --base "$base" --head HEAD
-  python3 -B -m product.checks.gate_trials --event pull_request --base origin/main --head HEAD
   if [ "$route" = product ]; then
     python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
   fi
@@ -177,7 +176,13 @@ on each push to main, on dispatch and on schedule. A failed run of main
 goes to the existing nightly reporter. The main-first check blocks other
 pull requests while its issue is open. Follow the standing disarm rule.
 
-Run the complete drill locally with
+The external reader command also runs the selected gate trials. When the
+whole regression suite is selected, pytest checks that it collected every
+gate target. One successful run covers both. A narrower workspace audit or
+document change still runs the separate trial suite when gate inputs change.
+Both paths run the Rust and TypeScript coverage and mutation controls.
+
+To exercise just the complete drill locally, run
 
 ```sh
 python3 -B -m product.checks.gate_trials

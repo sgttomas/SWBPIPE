@@ -598,3 +598,61 @@ def test_invalid_ownership_blocks_even_a_passing_change(candidate, monkeypatch, 
     monkeypatch.setattr(policy, "inventory", stale)
     with pytest.raises(AssertionError, match="accepted change"):
         require_rejection(evaluate, reason)
+
+
+def test_full_collection_must_cover_every_trial_selector(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(gate_trials, "TRIALS", ("checks/a.py", "checks/b.py::test_site"))
+    items = [SimpleNamespace(nodeid=n) for n in ("checks/a.py::test_one", "checks/b.py::test_site[value]",
+                                                "checks/b.py::test_site_other", "other/a.py::test_one")]
+    gate_trials.pytest_collection_finish(SimpleNamespace(items=items))
+    for missing in items[:2]:
+        with pytest.raises(pytest.UsageError, match="missing gate trials"):
+            gate_trials.pytest_collection_finish(SimpleNamespace(items=[i for i in items if i != missing]))
+
+
+@pytest.mark.parametrize("path, expected", [
+    (None, ["regressions", "controls"]),
+    ("product/checks/selection.py", ["regressions", "controls"]),
+    ("docs/PRD.md", ["trials", "controls"]),
+    ("product/app/package.json", ["trials", "controls", "workspace"]),
+    ("product/app/index.ts", ["workspace"]),
+    ("docs/note.md", []),
+])
+def test_external_command_runs_each_required_suite_once(path, expected, monkeypatch):
+    from product.checks import change, test_assurance_trials
+
+    calls = []
+    paths = {path} if path else None
+    event = "pull_request" if path else "push"
+    monkeypatch.setattr(sys, "argv", ["change", "--external", "--event", event, "--base", "HEAD^"])
+    monkeypatch.setattr(selection, "candidate", lambda *args: ("HEAD^", paths))
+    monkeypatch.setattr(selection, "inventory", lambda *args: ([], paths or set()))
+    monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
+    monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
+    monkeypatch.setattr(change.workspace, "native_graph", lambda *args: {"app": set()})
+    monkeypatch.setattr(change.workspace, "window_graph", lambda *args: {})
+
+    def observe(argv, root, kind):
+        assert kind == "pytest"
+        if "--regressions" in argv:
+            calls.append("regressions")
+        elif set(gate_trials.TRIALS) <= set(argv):
+            calls.append("trials")
+        else:
+            assert argv[-1].startswith("tools/software_workflow/test_crate_check.py")
+            calls.append("workspace")
+
+    def control(root):
+        calls.append("controls")
+        return dict.fromkeys(gate_trials.ASSURANCE, 1)
+
+    monkeypatch.setattr(change.verdict, "run", observe)
+    monkeypatch.setattr(test_assurance_trials, "drill", control)
+    change.main()
+    assert calls == expected
+    if "controls" in expected:
+        monkeypatch.setattr(test_assurance_trials, "drill", lambda root: {})
+        with pytest.raises(ValueError, match="missing coverage"):
+            change.main()

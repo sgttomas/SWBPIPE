@@ -80,13 +80,29 @@ def require_assurance(counts):
             raise ValueError(f"no passing trial for {name}")
 
 
-def drill(root: Path) -> None:
+def pytest_collection_finish(session):
+    import pytest
+
+    collected = set()
+    for item in session.items:
+        name = item.nodeid.partition("[")[0]
+        collected.update((name, name.partition("::")[0]))
+    missing = set(TRIALS) - collected
+    if missing:
+        raise pytest.UsageError(f"missing gate trials: {sorted(missing)}")
+
+
+def controls(root: Path) -> None:
     from . import test_assurance_trials
 
-    verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", *TRIALS], root, "pytest")
     counts = test_assurance_trials.drill(root)
     require_assurance(counts)
     print("Coverage and mutation controls:", counts)
+
+
+def drill(root: Path) -> None:
+    verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", *TRIALS], root, "pytest")
+    controls(root)
 
 
 def main() -> int:

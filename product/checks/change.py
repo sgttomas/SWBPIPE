@@ -8,7 +8,7 @@ import sys
 import tempfile
 import venv
 
-from . import generation, selection, structure, verdict, workspace
+from . import gate_trials, generation, selection, structure, verdict, workspace
 
 
 def arguments(parser: argparse.ArgumentParser):
@@ -35,11 +35,15 @@ def interpreter(root: Path, requirements: str, directory: Path) -> str:
     return str(python)
 
 
-def external(root: Path, selected: selection.Plan) -> None:
+def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
+    if selected.regressions and not selected.workspace_target:
+        verdict.run([sys.executable, "tools/ci/repository_checks.py", "--regressions"], root, "pytest")
+        if trials:
+            gate_trials.controls(root)
+    elif trials:
+        gate_trials.drill(root)
     if selected.workspace_target:
         verdict.run([sys.executable, "-m", "pytest", "-q", selected.workspace_target], root, "pytest")
-    elif selected.regressions:
-        verdict.run([sys.executable, "tools/ci/repository_checks.py", "--regressions"], root, "pytest")
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
         for check in selected.checks:
@@ -71,7 +75,11 @@ def main():
         native = workspace.native_graph(product)
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window)
-    external(root, selected)
+    event = None if args.event == "local" and not args.base else args.event
+    head, required = gate_trials.plan(root, event, args.base, args.head)
+    external(root, selected, trials=required)
+    if required:
+        print(f"Gate trials passed at {head}")
 
 
 if __name__ == "__main__":
