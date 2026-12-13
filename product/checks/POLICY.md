@@ -7,28 +7,31 @@ report approves a change or authorizes a merge.
 ## When the exception applies
 
 1. In the `safety` job, `product.checks.policy` reports an
-   `ordinary_candidate` with no triggers. The
-   whole change adds or edits regular, non-executable TypeScript source
+   `ordinary_candidate` with no triggers.
+   The whole change adds or edits regular, non-executable TypeScript source
    (`.ts` or `.tsx`) under `src/` in **one** window module. On both sides it
    must be built, low consequence and publish no interface. Under the
    current structure only the 3D view and tables can qualify once built.
-   A new standalone `.test.ts` alongside the implementation may accompany
-   it. Existing checks, declared check inputs, fixtures, generated files,
+   New standalone `.test.ts` or `.test.tsx` files alongside the
+   implementation may accompany it, including names with several dots.
+   TSX needs a built part that already compiles it. A failed build blocks
+   the change. Existing checks, declared check inputs, fixtures, generated files,
    entry points, configuration, moves, deletions and mode changes stay
    under review. So do skips and suppressions, even with a reason.
 2. In the hosted [`readers` job](../../.github/workflows/governance-harness.yml),
    find `product.checks.assurance` in **Check changed code and tests**.
    It must report the **same** module, implementation paths and new tests in
-   `ordinary_review_gate` for the same base and head. Every changed
-   implementation file must have coverage
-   probes and an ordinary mutation. The affected suites must pass, cover
+   `ordinary_review_gate` for the same base and head. Each changed
+   implementation file needs coverage probes and an ordinary mutation. The affected suites must pass, cover
    the changed executable lines and branches, and detect every mutation.
    The static report keeps `review_required: true` because it runs no
    product tests. A missing or null result, disagreement or stale evidence
    requires independent review. A failed check blocks the change.
 3. Agent 0 confirms the comparison still covers the pull request, the
    author recorded actual use at its head and the change stays within the
-   part's existing responsibility. Check for effects on callers through
+   part's existing responsibility. Examine deleted behaviour in particular. Coverage and mutation
+   exercise the new lines and cannot show what a removed guard protected.
+   Check for effects on callers through
    re-exports, selection keys and window hooks. Any changed contract,
    consequential operation, required reviewer judgment or doubt goes to
    independent review. Record the basis for using the exception on the
@@ -135,6 +138,9 @@ receive class 1 review. The same applies to test helpers, benchmark and
 fixture directories, and common data and configuration formats inside
 product modules. Inline tests are checked in every source language
 recognized by the hygiene check, including when a file is removed.
+For TypeScript the parser distinguishes test calls and imports from ordinary
+text, domain values, display identifiers and literal regular expressions.
+An ambiguous call such as `object.test()` still goes to review.
 Reconciling only `needs` or `code_paths` in an existing deliverable declaration
 does not trigger 3 or 5. Check directories, inline test markers, dependency
 files and documentation are included conservatively. Reviewers judge the

@@ -19,19 +19,19 @@ needs:
     condition: >-
       IF-24, the one revision of the Chirality Engine SWBPIPE pins, as a full
       commit named in the pull request, first set by DEL-11-01 (DEL-11-01:
-      AC-010). Each harness's profile is handed to the Engine's launch wrapper
-      at that revision, and the providers on each harness's list are read
+      AC-010). Each profile reaches the Engine’s verified launcher through
+      the wrapper supplied by MOD-22 at that revision. Read each provider list
       against its supplier's documentation for the harness version that
       revision installs (this piece's CLM-001, "It relies on IF-24"; REQ-007,
       AC-002, AC-005, AC-007, VER-002, VER-004, VER-007). Section 15 also has
       DEL-11-03 recheck the pin and gives no order between it and this piece.
   - from: external:chirality-engine
     condition: >-
-      NI-09, the Chirality Engine's launch wrapper at the pinned revision, its
-      means of launching a harness, through which the sandbox profile SWBPIPE
-      sets for each harness is applied, and at whose call what MOD-22, the
-      assistant host, hands a harness is captured (account row P-60; this
-      piece's REQ-007, AC-002, AC-007, VER-002, VER-007).
+      NI-09, verified launch at the Engine pin with the wrapper and profile
+      supplied by MOD-22. Capture what the host hands over at that call.
+      Check which Codex containment and relay settings still fall to the host
+      and verify every setting (account row P-60, DL-61, REQ-007, AC-002,
+      AC-007, VER-002 and VER-007).
   - from: external:chirality-engine
     when: Exercising per-harness limits on the chosen Engine revision
     gating: false

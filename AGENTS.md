@@ -131,6 +131,11 @@ transfer here.
 Use `product/checks/POLICY.md` for the ordinary code exception. Agent 0
 checks the hosted policy and assurance results for the exact comparison,
 the actual scope of the change and the author's trial before using it.
+The exception takes effect only after the owner accepts the implemented
+gate and consequence flags and the permanent adverse trials pass. Until
+then review every pull request. For the standing Git grant, review is
+complete when all required examinations are complete. The exception
+removes only the separate diff examination of a qualifying change.
 An empty trigger list alone never suffices. Keep independent examination
 at deliverable activation and completion. Missing or uncertain evidence
 requires review. A failed check always blocks merge.

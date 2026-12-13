@@ -402,7 +402,7 @@ owner can see it.
 | F-03 | Settled | PRD 3 A, step 4 | Reading the largest values first. | **The owner, 2026-12-09:** "Sorting is enough." There is no summary of largest values. SOW-003 is met by sorting any table of results, largest first, under REQ-040 (DL-12). No item is added. |
 | F-04 | Placed | CON-01; CON-03 | CON-01's recorded results are not in the repository. | DEL-02-01 records them first, ahead of any change to the solver. See also OI-04 (section 19). |
 | F-05 | Placed | PRD 7; SOW-099 | The 1,000-node rack is not committed. | DEL-02-05 commits it in the rebuilt format, with its property check. |
-| F-06 | Placed | REQ-073; REQ-074; REQ-078; CON-06 | What nobody has shown for the three harnesses. | Listed in section 18 (UB-01 to UB-10); supplier availability settled separately (OI-07). |
+| F-06 | Placed | REQ-073; REQ-074; REQ-078; CON-06 | What nobody has shown for the three harnesses. | Listed in section 18 (UB-01 to UB-10); supplier availability settled separately (DL-59). |
 | F-07 | Owner (OQ-6) | REQ-066; OQ-6 | The PRD's own open question on PCF import. | Settled: REQ-066, as rewritten by pull request 737; DEL-09-04 follows it (DL-48). |
 | F-08 | Owner | CON-05; CON-07 | At `a47e75ffc9` the repository holds material that, by its own descriptions, compares SWBPIPE with CAEPIPE or prepares that comparison: `validation/caepipe_benchmark/`, `validation/caepipe_correlation/`, `validation/caepipe_sitting_pack/`, `validation/caepipe_sitting_pack_identity.txt`, `tools/caepipe_correlation/`, and the `benchmark`, `correlation` and `harness` modules of `core/handoff/caepipe_external/`. Whether any of it evaluates CAEPIPE in CON-05's sense is not judged here, and none of it is an item. | Decided by the owner on 2026-12-10, "Leave to phase 5 (Recommended)": it is removed with the earlier version in phase 5 (DEL-01-06, P-43c), after the piece of work that takes inputs from it has moved them (DEL-02-02, the 34 model documents `annular_bend_elasticity`'s generator reads; the files the MBF parity vectors were generated from are left, DL-50). |
 
@@ -421,7 +421,7 @@ piece of work that uses each.
 | NI-06 | The reference packages, benchmark models, and the earlier version's code that gives the recorded results | This repository at `a47e75ffc9` | DEL-02-01; DEL-02-02 | Classified in `ReferenceClassification.csv`. |
 | NI-07 | Unreviewed reference results for gap, friction and lift-off supports | The unmerged local branch `claude/confirmation-references` on the shared development host | none | Not used: its one new package is a portal frame, not the inclined friction the PRD needs; whether its revisions of three carried packages matter is not assumed. |
 | NI-08 | The least machine (MacBook Air, Apple M3, 16 GB) | Linked to the development host | DEL-10-07; DEL-12-05 | Available. |
-| NI-09 | The Chirality Engine at a pinned revision | The Engine project | DEL-11-01; DEL-11-03 | Choose one commit at DEL-11-01. Recheck all three contained sessions at DEL-11-03 (OI-07). |
+| NI-09 | The Chirality Engine at a pinned revision | The Engine project | DEL-11-01; DEL-11-03 | Choose one commit at DEL-11-01. Recheck all three contained sessions at DEL-11-03 (DL-59). |
 | NI-10 | Signing and notarization credentials | The owner | DEL-12-01 | The owner's. Never in Git. |
 | NI-11 | A real system for the owner's fitness trial | The owner | DEL-12-04 | The owner's. Private. |
 | NI-12 | Clean macOS 15 on Apple silicon | The owner | DEL-12-01 | A clean virtual machine on Apple silicon qualifies if the full launch and Gatekeeper checks run there. Provision, signing and costs are the owner's. Performance still needs NI-08. |
@@ -2169,8 +2169,9 @@ The phase 1 client proves only that the check detects a broken path or
 wrong evidence. DEL-01-04 brings the same examination to the real-window
 runner in phase 2. The product path still requires its own demonstration.
 Independent review remains the default. Under the owner’s direction (DL-60)
-use the ordinary code exception in `product/checks/POLICY.md` only after
-the permanent adverse trials pass. DEL-01-10 identifies the part and paths.
+use the exception in `product/checks/POLICY.md` only after the permanent
+adverse trials pass and the owner explicitly accepts the implemented gate
+and the consequence flags. Implementation alone grants no exception. DEL-01-10 identifies the part and paths.
 DEL-01-09 must confirm coverage and mutation on the same comparison.
 Keep the independent examination of the checks before reliance and of
 the exercised product at completion, recording each on its pull request.
@@ -2273,6 +2274,7 @@ the exercised product at completion, recording each on its pull request.
 | DL-58 | Reconcile the PRD accepted in pull request 790 and use Library 3.11.0 for current work. | Owner directed bounded reconciliation | Keep the accepted checkpoints and all first-release commitments. The later questions confer no development mandate. |
 | DL-59 | Lift only OI-07’s supplier-availability hold. Choose one Engine pin at DEL-11-01 and qualify it at DEL-11-03, changing it if needed. | Owner lifted the hold on 2026-12-13 | Engine v0.5.0 supplies all three contained adapters. A second pin change serves no purpose if the first pin qualifies. All SWBPIPE checks and phase order stand. |
 | DL-60 | Reduce independent review only for ordinary code changes within one built part under the standing verification rules. | Owner directed implementation of reduced review for ordinary changes | Combine the existing five triggers and accepted consequence flags with positive evidence from the affected tests. Preserve independent examination at activation and completion, the Git grant, protections and required checks. |
+| DL-61 | Keep P-60 adapted. SWBPIPE may supply only the Codex containment and relay settings left to the host by the selected Engine. Trace and verify each. | Owner authorized this limited P-60 amendment on 2026-12-13 | The contained interface at v0.5.0 expects host settings. Standard-session settings do not establish containment. The Engine retains verified launch and the session. P-61 stays in the earlier version. |
 
 ## 22. Files of this decomposition
 

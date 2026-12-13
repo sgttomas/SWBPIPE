@@ -18,7 +18,8 @@ git fetch origin refs/heads/main:refs/remotes/origin/main
 ```
 
 Only if the fetch succeeds, use the fetched `origin/main` as the project
-basis. Compare `HEAD` with it using `git rev-list --left-right --count HEAD...origin/main`
+basis. Record the fetched commit with `git rev-parse origin/main`.
+Compare `HEAD` with it using `git rev-list --left-right --count HEAD...origin/main`
 and `git diff --stat HEAD origin/main -- init-prompt.md AGENTS.md README.md docs/PRD.md docs/PRD.sha256 execution/_Decomposition/DECOMPOSITION.md execution/PRODUCT_STRUCTURE.md`.
 If off main and a local main exists, also compare
 `git rev-list --left-right --count main...origin/main`. On fetch failure

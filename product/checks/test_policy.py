@@ -511,7 +511,7 @@ def test_removed_outside_location_uses_its_own_revision(repo):
     assert route(root, base)["manuals/guide.md"] == {5}
 
 
-def test_ordinary_requires_one_established_module_and_no_other_change(repo):
+def test_ordinary_requires_one_established_module_and_no_other_change(repo, monkeypatch):
     root, planned = repo
     prefix = "product/window/tables/src/"
     source = prefix + "format.ts"
@@ -520,7 +520,9 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo):
     shell = "product/window/shell/src/label.ts"
     spec = "product/window/tables/swbpipe-checks.json"
     existing = prefix + "position.test.ts"
-    code = "export function f(x: number) { return x + 1; }\n"
+    code = ('// Why: Clamp the label so it remains visible at the minimum scale.\n'
+            'export function f(x: number) { return x + 1; }\n'
+            'export function hydro(kind: string) { return kind === "test" || /^hydro/.test(kind); }\n')
     check = 'import { test } from "node:test";\ntest("f", () => {});\n'
 
     def classify(base, head):
@@ -543,6 +545,30 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo):
     assert classify(base, head)["ordinary_candidate"] == {
         "module": "MOD-24", "implementation": [source], "new_tests": []}
     assert classify(planned, head)["ordinary_candidate"] is None
+
+    def require_review(before, after):
+        report = classify(before, after)
+        assert report["ordinary_candidate"] is None
+        return report
+
+    for snippet in ['it("label", () => {});', 'test("label", () => {});',
+                    'import {test as verify} from "node:test";', 'require("node:assert");',
+                    'runner.test("label", f);', 'runner["test"]("label", f);', 'expect(f(0)).toBe(0);']:
+        put(root, source, code + snippet)
+        with_test = commit(root)
+        report = require_review(base, with_test)
+        assert any(t["trigger"] == 1 and t["path"] == source for t in report["triggers"])
+        require_review(with_test, head)
+        with monkeypatch.context() as altered:
+            altered.setattr(policy, "_inline", lambda *args: False)
+            with pytest.raises(AssertionError):
+                require_review(base, with_test)
+    put(root, source, code.replace("+", "-"))
+    panel = prefix + "case.label.tsx"
+    put(root, panel, 'export const Label = (testId: string) => <div data-testid={testId}>test</div>;')
+    view = commit(root)
+    assert classify(head, view)["ordinary_candidate"]["implementation"] == [panel]
+    (root / panel).unlink()
     for path, text in [
         (TABLE, code), (prefix + "index.ts", code), (prefix + "types.d.ts", "export type T = string;"),
         (prefix + "generated/a.ts", code), (prefix + "fixture.ts", code), (prefix + "helper.ts", code),
@@ -554,8 +580,12 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo):
     ]:
         put(root, path, text)
         changed = commit(root)
-        report = classify(base, changed)
-        assert report["ordinary_candidate"] is None, path
+        report = require_review(base, changed)
+        if not report["triggers"]:
+            with monkeypatch.context() as altered:
+                altered.setattr(policy, "_ordinary", lambda *args: dict(module="MOD-24", implementation=[source], new_tests=[]))
+                with pytest.raises(AssertionError):
+                    require_review(base, changed)
         if path.endswith(".test.ts"):
             assert any(t["trigger"] == 1 and t["path"] == path for t in report["triggers"])
         if path == other:

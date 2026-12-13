@@ -146,6 +146,39 @@ _CONFIG = re.compile(r"eslint|clippy|rustfmt|tsconfig|prettier|ruff|pytest|vites
                      r"deno\.json|^build\.rs$|^deny\.toml$|^config\.toml$", re.I)
 
 
+def _inline(file, data):
+    if not _INLINE.search(data):
+        return False
+    if file.suffix not in {".ts", ".tsx"}:
+        return True
+    root = hygiene.parse_source(str(file), data).root_node
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.named_children)
+        if node.type in {"import_statement", "export_statement"}:
+            source = node.child_by_field_name("source")
+            if source and _INLINE.search(source.text):
+                return True
+        if node.type == "call_expression":
+            fn = node.child_by_field_name("function")
+            if fn and fn.text in {b"import", b"require"} and _INLINE.search(node.text):
+                return True
+        if node.type == "subscript_expression" and _INLINE.search(node.text):
+            return True
+        if not node.type.endswith("identifier") and node.type != "shorthand_property_identifier_pattern":
+            continue
+        if node.text in {b"data-testid", b"testId", b"testIdPrefix"}:
+            continue
+        if node.text == b"test" and node.parent.type == "member_expression":
+            receiver = node.parent.child_by_field_name("object")
+            if receiver and receiver.type == "regex":
+                continue
+        if _INLINE.fullmatch(node.text):
+            return True
+    return False
+
+
 def _check_input(path, change, checks, *, new_test=False):
     file = PurePosixPath(path)
     name, suffix = file.name, file.suffix.lower()
@@ -162,12 +195,12 @@ def _check_input(path, change, checks, *, new_test=False):
             or any(path in c.argv or c.matches(path) for c in checks)
             or _CONFIG.search(name)
             or (not new_test and (_CHECK.search(path) or any(
-                _INLINE.search(blob) for blob in (change.old, change.new)
+                _inline(file, blob) for blob in (change.old, change.new)
                 if blob and suffix in hygiene.SOURCE_SUFFIXES))))
 
 
 _WINDOW_SOURCE = re.compile(
-    r"(product/window/[^/]+)/src/((?:[\w-]+/)*[\w-]+)(\.ts|\.tsx|\.test\.ts)", re.ASCII)
+    r"(product/window/[^/]+)/src/((?:[\w-]+/)*[\w-]+(?:\.[\w-]+)*?)((?:\.test)?\.tsx?)", re.ASCII)
 
 
 def _ordinary(changes, previous, current):
@@ -182,15 +215,16 @@ def _ordinary(changes, previous, current):
         module = module or current.built.get(root)
         if (not module or any(tree.built.get(root) != module or module in tree.high or module in tree.publishers
                               for tree in (previous, current))
-                or _CHECK.search(stem) or re.search(r"(^|/)(index|config|dist|node_modules)($|/)", stem, re.I)):
+                or _CHECK.search(stem) or stem.endswith(".d")
+                or re.search(r"(^|[/.])(index|config|dist|node_modules)($|[/.])", stem, re.I)):
             return None
         if change.old_path is None:
             if change.old_mode != "000000" or change.old is not None:
                 return None
         elif (change.old_path != change.path or change.old_mode != change.mode
-              or change.old is None or suffix == ".test.ts"):
+              or change.old is None or suffix.startswith(".test.")):
             return None
-        (tests if suffix == ".test.ts" else implementation).append(change.path)
+        (tests if suffix.startswith(".test.") else implementation).append(change.path)
     if implementation:
         return dict(module=module, implementation=sorted(implementation), new_tests=sorted(tests))
     return None

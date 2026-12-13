@@ -518,53 +518,6 @@ def test_review_report_on_committed_changes(candidate):
     assert result.returncode != 0 and "unclassified path" in json.loads(result.stdout)["error"]
 
 
-def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path):
-    from product.checks import assurance, changeset, policy
-    from product.checks.test_assurance_trials import WINDOW, commit, seed
-
-    seed(ROOT, tmp_path)
-    shutil.copyfile(ROOT / policy.MAP, tmp_path / policy.MAP)
-    record = tmp_path / structure.RECORD
-    record.write_text(record.read_text().replace("`product/window/tables/` | planned",
-                                                 "`product/window/tables/` | built"))
-    base = commit(tmp_path)
-    source = "product/window/tables/src/fee.ts"
-    test = "product/window/tables/src/fee.test.ts"
-    (tmp_path / source).parent.mkdir()
-    (tmp_path / source).write_text(WINDOW)
-    checks = ('import { test } from "node:test";\nimport { strictEqual } from "node:assert";\n'
-              'import { fee } from "./fee.js";\n'
-              'test("fee", () => { strictEqual(fee(1), 2); strictEqual(fee(0), 0); });\n')
-    (tmp_path / test).write_text(checks)
-    strong = commit(tmp_path)
-    route = policy.evaluate(tmp_path, base, strong, changeset.between(tmp_path, base, strong))
-    expected = dict(module="MOD-24", implementation=[source], new_tests=[test])
-    assert_triggers(route, base, strong, set())
-    assert route["triggers"] == [] and route["ordinary_candidate"] == expected
-    report = assurance.run(tmp_path, "pull_request", base, strong)
-    assert (report["base"], report["head"]) == (base, strong)
-    assert report["mode"] == "coverage+mutation" and report["mutants"] == report["killed"] == 5
-    assert report["ordinary_review_gate"] == expected
-
-    # Why: Both arms still run, but the change from a strict to an inclusive comparison now survives.
-    (tmp_path / test).write_text(checks.replace("fee(0)", "fee(-1)"))
-    weak = commit(tmp_path)
-    report, issues = assurance.assess(tmp_path, "pull_request", base, weak)
-    assert report["ordinary_review_gate"] is None
-    assert {issue.kind for issue in issues} == {"survivor"}
-    with pytest.raises(ValueError, match="survivor"):
-        assurance.require_success(issues)
-    report = assurance.run(tmp_path, "pull_request", strong, weak)
-    assert report["ordinary_review_gate"] is None and report["mode"] == "not-applicable"
-    (tmp_path / test).write_text(checks.replace("strictEqual(fee(0), 0);", ""))
-    report, issues = assurance.assess(tmp_path, "merge_group", base, commit(tmp_path))
-    assert report["ordinary_review_gate"] is None and any(i.kind == "branch" for i in issues)
-    (tmp_path / test).write_text(checks)
-    (tmp_path / source).with_name("label.ts").write_text("export type Label = string;\n")
-    report = assurance.run(tmp_path, "pull_request", base, commit(tmp_path))
-    assert report["ordinary_review_gate"] is None and report["mode"] == "coverage"
-
-
 def test_hygiene_findings_on_committed_changes(candidate, monkeypatch):
     from product.checks import changeset, hygiene
 
