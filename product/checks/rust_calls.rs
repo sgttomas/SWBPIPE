@@ -444,8 +444,7 @@ impl<'tcx> Calls<'_, 'tcx> {
                 ty::Adt(d, _) => relevant(d.did()),
                 ty::FnDef(id, _) => relevant(id),
                 ty::Closure(id, a) => {
-                    // Skip the synthetic signature FnPtr. A closure can drop
-                    // its parent's T even when it captures only a raw pointer.
+                    // Why: A closure capturing only a raw pointer can still drop its parent's T.
                     walk.skip_current_subtree();
                     relevant(id)
                         || self.carries(a.as_closure().tupled_upvars_ty())
@@ -966,8 +965,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             && self.tcx.crate_name(origin.krate).as_str() == "std")
             .then_some(key)
     }
-    // Why: A generic body compiled downstream has MIR but no local HIR.
-    // Accept only a direct promotion of a borrow of the original key.
+    // Why: Only the promoted borrow identifies the key in a downstream body without local HIR.
     fn promoted_key(
         &self,
         block: &rustc_middle::mir::BasicBlockData<'tcx>,
