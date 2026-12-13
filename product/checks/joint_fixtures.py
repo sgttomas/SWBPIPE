@@ -977,6 +977,54 @@ pub fn forward<F:Fn(usize)->usize>(f:&F){joint_alias::kernel::relay(f)}
         self.kernel.write_text("pub fn use_alias(){record::apply(1);}")
         self.check("MOD-03 -> MOD-20")
 
+    def test_embedded_data_has_no_source_calls(self):
+        (self.root / "model/src/table.rs").write_text('#[cfg(future)] fn sample() { record::apply(0); }')
+        (self.root / "fixture.bin").write_bytes(b"\xff\x00")
+        (self.root / "values.json").write_text('{"value": 42}')
+        self.kernel.write_text("""
+pub const TEXT: &str = include_str!("../../model/src/table.rs");
+pub const DATA: &[u8] = include_bytes!("../../fixture.bin");
+pub const MODEL: &str = include_str!("../../values.json");
+""")
+        self.check()
+        self.kernel.write_text(self.kernel.read_text() + "pub fn actual() { record::apply(0); }")
+        self.check("MOD-03 -> MOD-02")
+
+    def test_embedded_rust_in_an_integration_test(self):
+        tests = self.unit / "tests"
+        tests.mkdir()
+        reader = tests / "reader.rs"
+        self.owns[reader] = "MOD-03"
+        table = self.root / "model/src/table.rs"
+        table.write_text("pub fn example() {}")
+        reader.write_text('const TEXT: &str = include_str!("../../model/src/table.rs");')
+        self.check()
+        reader.write_text(reader.read_text() + '\n#[path="../../model/src/./table.rs"] mod live;')
+        self.check("unassigned source")
+
+    def test_embedding_does_not_authorize_source(self):
+        (self.root / "input.txt").write_text("pub fn unused() {}")
+        for embed in ('const _: &str = include_str!("../../input.txt");',
+                      'const _: &[u8] = include_bytes!("../../input.txt");'):
+            for code in ('include!("../../input.txt");', '#[path="../../input.txt"] mod extra;'):
+                for forms in ((embed, code), (code, embed)):
+                    with self.subTest(forms=forms):
+                        self.kernel.write_text("\n".join(forms))
+                        self.check("unassigned source")
+
+    def test_embedding_does_not_satisfy_source_coverage(self):
+        extra = self.unit / "src/idle.rs"
+        self.owns[extra] = "MOD-03"
+        extra.write_text("pub fn f() {}")
+        self.kernel.write_text('const _: &str = include_str!("idle.rs");')
+        self.check("source not analyzed")
+        self.kernel.write_text(self.kernel.read_text() + '\n#[path="idle.rs"] mod idle;')
+        self.check()
+        extra.write_text("#[cfg(future)] pub fn hidden() {}")
+        self.check("unsupported conditional")
+        extra.write_text("pub fn f() { record::apply(1); }")
+        self.check("MOD-03 -> MOD-02")
+
     def test_cfg_coverage(self):
         with (self.unit / "Cargo.toml").open("a") as file:
             file.write('[features]\nexact-operation-count=[]\n')

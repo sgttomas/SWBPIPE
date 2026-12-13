@@ -22,8 +22,14 @@ use rustc_middle::{
 use rustc_span::{
     Span,
     def_id::{DefId, LocalDefId},
+    source_map::{FileLoader, RealFileLoader},
 };
-use std::{collections::HashSet, env, fs, path::PathBuf};
+use std::{
+    collections::HashSet,
+    env, fs, io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 
 #[derive(Default)]
 struct Report(String);
@@ -128,12 +134,48 @@ impl<'tcx> Visitor<'tcx> for Uses<'tcx> {
     }
 }
 
+#[derive(Clone, Default)]
+struct Reads {
+    parsed: Arc<Mutex<HashSet<PathBuf>>>,
+    embedded: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+impl FileLoader for Reads {
+    fn file_exists(&self, path: &Path) -> bool {
+        RealFileLoader.file_exists(path)
+    }
+
+    fn read_file(&self, path: &Path) -> io::Result<String> {
+        let text = RealFileLoader.read_file(path)?;
+        self.parsed.lock().unwrap().insert(path.canonicalize()?);
+        Ok(text)
+    }
+
+    fn read_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
+        let bytes = RealFileLoader.read_binary_file(path)?;
+        self.embedded.lock().unwrap().insert(path.canonicalize()?);
+        Ok(bytes)
+    }
+
+    fn current_directory(&self) -> io::Result<PathBuf> {
+        RealFileLoader.current_directory()
+    }
+}
+
 struct Probe {
+    reads: Reads,
     unit: PathBuf,
     joint: bool,
     roots: Vec<PathBuf>,
 }
 impl rustc_driver::Callbacks for Probe {
+    fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+        if self.joint {
+            assert!(config.file_loader.is_none());
+            config.file_loader = Some(Box::new(self.reads.clone()));
+        }
+    }
+
     fn after_analysis<'tcx>(
         &mut self,
         _: &rustc_interface::interface::Compiler,
@@ -148,14 +190,15 @@ impl rustc_driver::Callbacks for Probe {
         if self.joint {
             for file in tcx.sess.source_map().files().iter() {
                 if !file.is_imported() && file.is_real_file() {
-                    report.source(
-                        file.name
-                            .clone()
-                            .into_local_path()
-                            .unwrap()
-                            .to_str()
-                            .unwrap(),
-                    );
+                    let path = file.name.clone().into_local_path().unwrap();
+                    let canonical = path.canonicalize().unwrap();
+                    // Why: rustc puts embedded data in its source map too. A file also parsed as code still needs an owner.
+                    if self.reads.embedded.lock().unwrap().contains(&canonical)
+                        && !self.reads.parsed.lock().unwrap().contains(&canonical)
+                    {
+                        continue;
+                    }
+                    report.source(path.to_str().unwrap());
                 }
             }
         }
@@ -991,6 +1034,7 @@ fn main() {
         rustc_driver::run_compiler(
             &args,
             &mut Probe {
+                reads: Reads::default(),
                 roots: env::split_paths(&env::var_os("CALL_TARGETS").unwrap()).collect(),
                 joint: root == unit,
                 unit,
