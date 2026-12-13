@@ -187,7 +187,7 @@ def assess(root, event, base, head, *, changes=None):
                 summary["lines"] += len(source.lines)
         if not summary["files"]:
             return dict(summary, mode="not-applicable"), []
-        product = export(root, head, folder)
+        product = export(root, head, folder, native_inputs=bool(groups[True]))
         commands = Commands()
         issues = []
         suites = []

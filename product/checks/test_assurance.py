@@ -1008,3 +1008,114 @@ pub fn value() -> serde_json::Value { json!([format!("{}", 42)]) }
     else:
         src.write_text(src.read_text().replace("serde_json::json", "supplier::publish as json"))
     assert not assurance_rust.test_modules(tmp_path, trials.commit(tmp_path), "crates/units")
+
+
+def test_assurance_native_inputs_are_committed_and_isolated(tmp_path):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    lib = unit / "src/lib.rs"
+    lib.write_text("pub fn value() -> i32 { 41 }")
+    inputs = {
+        "fixtures/example.json": b"42",
+        "schemas/example.yaml": b"type: integer",
+        "validation/references/case/SHA256SUMS": b"reference",
+        "validation/evidence/comparison/input.json": b"measured",
+        "apps/desktop/src/lib.rs": b"pub fn live() {}",
+        "tools/guard.rs": b"fn inspection() {}",
+    }
+    for name, data in inputs.items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    (unit / "tests").mkdir(exist_ok=True)
+    (unit / "tests/external.rs").write_text(r"""
+#[test]
+fn check_inputs() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |file| std::fs::read_to_string(root.join(file)).unwrap();
+    assert_eq!(swbpipe_units::value().to_string(), include_str!("../../../../fixtures/example.json"));
+    assert_eq!(include_bytes!("../../../../schemas/example.yaml"), b"type: integer");
+    assert_eq!(read("validation/references/case/SHA256SUMS"), "reference");
+    assert_eq!(read("validation/evidence/comparison/input.json"), "measured");
+    assert_eq!(read("apps/desktop/src/lib.rs"), "pub fn live() {}");
+    assert_eq!(read("tools/guard.rs"), "fn inspection() {}");
+    assert!(!root.join("fixtures/untracked.json").exists());
+    assert!(!root.join("apps/desktop/Cargo.toml").exists());
+}
+""")
+    (tmp_path / "apps/desktop/Cargo.toml").write_text("unrelated")
+    base = trials.commit(tmp_path)
+    lib.write_text("pub fn value() -> i32 { 42 }")
+    head = trials.commit(tmp_path)
+    for name in inputs:
+        (tmp_path / name).write_bytes(b"checkout bytes")
+    (tmp_path / "fixtures/untracked.json").write_text("extra")
+    report = check.run(tmp_path, "local", base, head)
+    assert report["files"] == report["lines"] == report["mutants"] == report["killed"] == 1
+    assert all((tmp_path / name).read_bytes() == b"checkout bytes" for name in inputs)
+
+
+@pytest.mark.parametrize("name", ["fixtures", "fixtures/ref.json", "schemas/link", "validation", "validation/references/input",
+                                  "validation/evidence/fixture.json", "apps/desktop/lib.rs"])
+def test_native_input_link_cannot_reach_checkout(tmp_path, name):
+    from product.checks import test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], repo)
+    link = repo / name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(repo / "product/Cargo.toml")
+    head = trials.commit(repo)
+    with pytest.raises(ValueError, match="non-regular workspace entry"):
+        export(repo, head, tmp_path / "build", native_inputs=True)
+    assert not (tmp_path / "build" / name).exists()
+    export(repo, head, tmp_path / "product-only")
+    assert not (tmp_path / "product-only" / name).exists()
+
+
+def test_native_export_batches_exact_blobs_and_keeps_product_only_exports_narrow(tmp_path, monkeypatch):
+    from product.checks import changeset, test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], repo)
+    files = {f"fixtures/data/{i}.json": bytes([i, 0, 255]) for i in range(130)}
+    files["validation/references/check.sh"] = b"exit 1\n"
+    for name, data in files.items():
+        file = repo / name
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_bytes(data)
+    (repo / "validation/references/check.sh").chmod(0o755)
+    (repo / "fixtures-copy").mkdir()
+    (repo / "fixtures-copy/unrelated.json").write_text("unrelated")
+    head = trials.commit(repo)
+
+    def oid(name):
+        return subprocess.check_output(["git", "rev-parse", f"{head}:{name}"], cwd=repo, text=True).strip()
+
+    subprocess.run(["git", "replace", oid("fixtures/data/0.json"), oid("fixtures/data/1.json")],
+                   cwd=repo, check=True)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing"))
+    original = changeset._blobs
+    sizes = []
+
+    def observe(root, ids):
+        sizes.append(len(ids))
+        return original(root, ids)
+
+    monkeypatch.setattr(changeset, "_blobs", observe)
+    stage = tmp_path / "build"
+    export(repo, head, stage, native_inputs=True)
+    assert len(sizes) >= 3 and max(sizes) <= 64
+    assert all((stage / name).read_bytes() == data for name, data in files.items())
+    assert (stage / "validation/references/check.sh").stat().st_mode & 0o111
+    assert not (stage / "fixtures-copy").exists()
+    with pytest.raises(ValueError, match="unexpected export path"):
+        export(repo, head, tmp_path / "subset", ["fixtures"])
+    with pytest.raises(ValueError, match="full product"):
+        export(repo, head, tmp_path / "subset", ["product/crates"], native_inputs=True)
