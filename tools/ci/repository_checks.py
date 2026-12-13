@@ -213,7 +213,8 @@ def run(root: Path, route: str, event: str, base: str, python: str = sys.executa
 
 def regressions(root: Path, python: str = sys.executable, runner=subprocess.run) -> int:
     """The repository regressions in one pytest run."""
-    return runner([python, "-m", "pytest", "-q", *REGRESSION_TARGETS], cwd=root).returncode
+    return runner([python, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                   "-p", "product.checks.gate_trials", *REGRESSION_TARGETS], cwd=root).returncode
 
 
 def main(argv: list[str] | None = None) -> int:
