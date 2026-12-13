@@ -8,7 +8,6 @@ metadata:
 # SWBPIPE: product requirements
 
 **Standing.** The PRD on `main` is the basis the owner has accepted.
-Pull request 790 records the proposal for continuing development.
 
 **How to read this document.** Sections 1 and 2 describe the enduring
 purpose of SWBPIPE and who is responsible for the work. Sections 3 to 9
@@ -20,24 +19,27 @@ stand. Changing one requires the owner's decision on a revision of this PRD.
 
 **Basis of the rebuild.** The owner accepted the original PRD for the
 rebuild on 2026-12-04. The owner and Agent 0 wrote it together.
-Pull request 717 quotes the owner's direction and acceptance. Pull request 719 records the
-revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
-direction of 2026-12-05. Pull request 723 records the addition of REQ-078
-and the revision of section 8 that followed the owner's direction of
-2026-12-06. Pull request 733 records the revision that followed the owner's
-direction of 2026-12-06 to 2026-12-09: the work of section 3 set out as the
-engineer does it, the requirements that work asks for, the answers the owner
-gave at the first checkpoint of the decomposition, the import of a layout
-from plant design software, CON-10 on what is carried over, and two open
-questions in section 8. Pull request 735 records the revision that wrote in
-what the owner decided at the first two checkpoints of the decomposition, on
-2026-12-09: REQ-014, REQ-016, two sentences of REQ-040, REQ-080 with OQ-5,
-one sentence of CON-01, and step 4 of section 3. Pull request 737 records
-the revision of REQ-066, one sentence of section 7 and section 8 that
-followed what the owner decided on 2026-12-09 and 2026-12-10 about the
-import of a layout. Pull request 740 records the revision of CON-02 and one
-sentence of CON-03 that followed what the owner decided on 2026-12-10 about
-agreement with expected values.
+Pull request 717 quotes the owner's direction and acceptance. Pull request
+719 records the revision of REQ-033, CON-01 and sections 7 and 8 that
+followed the owner's direction of 2026-12-05. Pull request 723 records the
+addition of REQ-078 and the revision of section 8 that followed the
+owner's direction of 2026-12-06. Pull request 733 records the revision
+that followed the owner's direction of 2026-12-06 to 2026-12-09: the work
+of section 3 set out as the engineer does it, the requirements that work
+asks for, the answers the owner gave at the first checkpoint of the
+decomposition, the import of a layout from plant design software, CON-10
+on what is carried over, and two open questions in section 8. Pull request
+735 records the revision that wrote in what the owner decided at the first
+two checkpoints of the decomposition, on 2026-12-09: REQ-014, REQ-016, two
+sentences of REQ-040, REQ-080 with OQ-5, one sentence of CON-01, and step
+4 of section 3. Pull request 737 records the revision of REQ-066, one
+sentence of section 7 and section 8 that followed what the owner decided
+on 2026-12-09 and 2026-12-10 about the import of a layout. Pull request
+740 records the revision of CON-02 and one sentence of CON-03 that
+followed what the owner decided on 2026-12-10 about agreement with
+expected values. Pull request 790 records the proposal for SWBPIPE's
+enduring purpose and continuing development following the owner's
+direction of 2026-12-13.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -70,7 +72,7 @@ job separately. In the original case neither restraint carries any
 load. Can the jobs overlap?
 
 Consider a simple model of the whole line, a straight horizontal pipe.
-Two linear springs, one at each end, resist movement along its axis.
+Two axial springs, one at each end, resist movement along the pipe.
 The other supports allow it to slide freely in that direction. Each
 study counted on the spring the other crew would remove. With both
 removed, the pipe can move bodily along its axis. Even with no axial
@@ -888,9 +890,9 @@ licence, are the owner's.
 
 ## 10. Product intentions
 
-These intentions guide what to investigate and what to develop next.
-The first release takes up some of them. A new capability needs
-its own decision about what to undertake and how to show that it works.
+These are SWBPIPE's intentions. The first release takes up some of them.
+The owner decides which new capabilities to pursue and what would show
+that they serve the work.
 
 ### INT-01 · Understand how the system behaves
 
@@ -925,6 +927,11 @@ an experiment without making it a precedent. An engineer might keep a
 comparison for one job. Offering it to colleagues as a method they can
 rely on raises further questions about its limits and who will maintain it.
 
+Suppose the assistant helps make a view that calculates a new quantity.
+Can the engineer tell which values came from the solve and how the view
+derived the rest? Making or keeping the view gives it no new authority.
+SWBPIPE decides what can run inside it and what that work can reach.
+
 ### INT-04 · Keep the grounds of judgment accessible
 
 Help another engineer establish what was examined and what the answer
@@ -946,21 +953,25 @@ names for the same support, or the same name for two different supports.
 Give them a way to question the correspondence itself. Let the answer
 reach the place where somebody can act on it.
 
-A person might work out a new comparison in Chirality App or explore a
-change of sequence in EPC Project, an application for estimating and
-scheduling capital projects. SWBPIPE answers for the meaning of its model,
-operations and results. Chirality Engine supplies access to agent harnesses
-and a way for agents to use application tools. A question for future work
-is how far Engine can also help people and agents point to the same work
-and examine the effects of an action across applications.
+An engineer might export a table and give it to a planner. The two
+could sketch a comparison in Chirality App, a general-purpose scratchpad,
+or try a different sequence in a project planning application. The
+engineer chooses what to share and delivers it personally. SWBPIPE
+remains a single-user desktop application. It requires neither program.
 
-An engineer can start by exporting a table and handing it to the planner.
-The engineer chooses what to share and sends it personally.
-Pointing to a result grants no access to a project and no authority to
-change it. Each application enforces its own limits. SWBPIPE remains
-a single-user desktop application. The first release requires no
-connection to the App or EPC Project. Its assistant, file handling and
-use of Engine remain as REQ-070 to REQ-078, REQ-080 and CON-06 specify.
+Chirality Engine supplies access to agent harnesses and a way for agents
+to use application tools. Engine is exploring how people and agents
+could point to work and examine the effects of an action across programs
+in its standard sessions. SWBPIPE uses a contained session. That
+exploration gives the assistant no access to another application and
+changes none of REQ-070 to REQ-078, REQ-080 or CON-06.
+
+Explore any live connection outside that session. How would each
+application establish who is asking, which work they mean and who may
+receive the answer? A change of focus cannot choose a different
+recipient. A reference grants no access. Could a refusal itself reveal
+that a private model exists? Could material reach another application's
+model provider without the engineer knowing?
 
 ### INT-06 · Let experience change SWBPIPE
 
@@ -969,7 +980,9 @@ the people who can change it. If two different support conditions look
 the same, the missing distinction might be in the view, the calculation,
 the way the model was defined or the question the software set out to
 answer. The practitioner can invent an example that exposes the
-distinction and decide whether to send it. SWBPIPE collects no telemetry.
+distinction and decide whether to send it. Keep private data, protected
+standards content and evaluations of CAEPIPE out of the example (CON-05).
+SWBPIPE collects no telemetry.
 
 Follow the example back through the implementation, the scope of work,
 the decisions behind it and the purpose it serves. Try the proposed
@@ -982,12 +995,13 @@ different way of working or a reconsideration of the undertaking itself.
 **What has the engineer become better able to understand, undertake or
 reconsider through using SWBPIPE?**
 
-Section 7 sets out how the first release is judged. The owner can try
-the following inquiries with practitioners to learn where to take the
-product. Use invented material. Give people the question before showing
-them a proposed solution. Where useful, compare with their ordinary way
-of working, allowing the same information, assistance and authority in
-each. The limits on publication in REQ-062 and CON-05 still apply.
+Section 7 sets out how the first release is judged. The owner can try the
+following inquiries with practitioners to learn where to take the product.
+Ordinary use requires no participation or report. Use invented material.
+Give people the question before showing them a proposed solution. Where
+useful, compare with their ordinary way of working, allowing the same
+information, assistance and authority in each. The limits on publication
+in REQ-062 and CON-05 still apply.
 
 ### EXP-01 · What would distinguish two explanations?
 
@@ -1012,11 +1026,13 @@ establish when each support is back in service?
 
 Repeat with independent axial restraint, then with the time of
 reinstatement unknown. Could the engineer still establish the movement
-at a particular point without knowing whether the first spring was
-restored? What would remain open? Change the plan while a reply is
-on its way. Can the recipient tell which arrangement the reply concerns,
-challenge a mistaken match and find out whether a correction reached
-the person relying on the earlier answer?
+at a particular point without knowing whether the first axial spring was
+restored? What would remain open?
+
+Have the planner change the sequence while the engineer's reply is on
+its way. Can they tell which arrangement the reply concerns and challenge
+a mistaken match? Ask the person relying on the answer to show which
+study they used in the revised plan. Did the correction reach that work?
 
 ### EXP-03 · Can a colleague improve the instrument?
 
@@ -1037,14 +1053,16 @@ behaviour from the old one, then examine the change in their own work?
 Ask the assistant to make a change. Interrupt the exchange just before
 the change takes effect, then in a separate trial just after it takes
 effect but before the answer arrives. The engineer may see the same
-cancellation message both times. Can the engineer establish what happened
-from the open work, avoid repeating a completed change and undo it
-without losing an independent edit?
+cancellation message both times. Can they establish what happened from
+the open work, avoid repeating a completed change and undo it without
+losing an independent edit? Start a fresh request. Can a delayed call
+from the stopped request still affect the work?
 
-Ask the assistant to explain which supports exceed a rule's limit.
-Then change the rule alone. Before asking the assistant to change a
-support, can the engineer tell whether the reason for doing so still
-holds? Try an unrelated edit as well. What could usefully proceed?
+In a separate trial, ask the assistant to explain which support loads
+exceed a rule's limit. Then change the rule alone. Before asking the
+assistant to change a support in a new request, can the engineer tell
+whether the reason for doing so still holds? Try an unrelated edit as
+well. What could usefully proceed?
 
 ### What was gained, and by whom?
 
