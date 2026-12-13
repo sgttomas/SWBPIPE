@@ -1,4 +1,4 @@
-"""Run the selected external readers in a full checkout, including on the document route."""
+"""Run selected gate trials, regressions and external readers on both routes."""
 from __future__ import annotations
 
 import argparse
@@ -17,9 +17,9 @@ def arguments(parser: argparse.ArgumentParser):
     parser.add_argument("--head", default="HEAD")
 
 
-def plan(root: Path, args, native, window) -> selection.Plan:
+def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     graph = workspace.combined(native, window)
-    base, paths = selection.candidate(root, args.event, args.base, args.head)
+    base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
     _, locations = structure.read(root)
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
@@ -67,6 +67,8 @@ def main():
     parser.add_argument("--external", action="store_true", required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
+    event = None if args.event == "local" and not args.base else args.event
+    head, candidate = gate_trials.comparison(root, event, args.base, args.head)
     product = root / "product"
     with tempfile.TemporaryDirectory() as scratch:
         stage = Path(scratch) / "product"
@@ -74,9 +76,9 @@ def main():
         workspace.install_window(stage)
         native = workspace.native_graph(product)
         window = workspace.window_graph(stage)
-        selected = plan(root, args, native, window)
-    event = None if args.event == "local" and not args.base else args.event
-    head, required = gate_trials.plan(root, event, args.base, args.head)
+        selected = plan(root, args, native, window, candidate=candidate)
+    _, paths = candidate
+    required = gate_trials.selected(paths) or bool(selected.fallback)
     external(root, selected, trials=required)
     if required:
         print(f"Gate trials passed at {head}")

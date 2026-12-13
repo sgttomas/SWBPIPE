@@ -61,14 +61,18 @@ def selected(paths: set[str] | None) -> bool:
     return False
 
 
-def plan(root, event, base, head):
+def comparison(root, event, base, head):
     from . import changeset
 
     if event is None and not base:
-        selection.candidate(root, "local", "", head)
-        return changeset.commit(root, head), True
-    base, head = changeset.revisions(root, event or "local", base, head)
-    _, paths = selection.candidate(root, event, base, head)
+        head = changeset.commit(root, head)
+    else:
+        base, head = changeset.revisions(root, "local" if event is None else event, base, head)
+    return head, selection.candidate(root, event, base, head)
+
+
+def plan(root, event, base, head):
+    head, (_, paths) = comparison(root, event, base, head)
     return head, selected(paths)
 
 
@@ -101,7 +105,8 @@ def controls(root: Path) -> None:
 
 
 def drill(root: Path) -> None:
-    verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", *TRIALS], root, "pytest")
+    verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                 "-p", "product.checks.gate_trials", *TRIALS], root, "pytest")
     controls(root)
 
 
