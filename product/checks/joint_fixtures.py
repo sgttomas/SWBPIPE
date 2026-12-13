@@ -475,6 +475,13 @@ pub fn generic<T: Into<usize>>(x: T, v: usize) { let _ = BODY; }
 """.replace("BODY", body))
                 self.check()
 
+    def test_thread_local_empty_option(self):
+        self.kernel.write_text("""
+type Key = &'static std::thread::LocalKey<std::cell::Cell<usize>>;
+pub fn empty() -> Option<Key> { None }
+""")
+        self.check()
+
     def test_thread_local_indirect_producers(self):
         client = self.joint_client()
         self.loads.write_text("""
@@ -506,9 +513,9 @@ struct Hidden(bool);
 impl Iterator for Hidden {
     type Item = &'static Key;
     fn next(&mut self) -> Option<Self::Item> {
-        if self.0 { return None; }
+        let first = !self.0;
         self.0 = true;
-        Some(&LAZY)
+        first.then_some(&LAZY)
     }
 }
 pub fn hidden() -> impl Iterator<Item = &'static Key> { Hidden(false) }

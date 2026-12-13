@@ -1156,6 +1156,16 @@ impl<'tcx> Calls<'_, 'tcx> {
         {
             return;
         }
+        // Why: An empty variant such as None has no value carrying the accessor.
+        if producer.is_none()
+            && let ExprKind::Path(path) = expr.kind
+            && matches!(
+                self.tcx.typeck(self.owner()).qpath_res(&path, expr.hir_id),
+                rustc_hir::def::Res::Def(rustc_hir::def::DefKind::Ctor(..), _)
+            )
+        {
+            return;
+        }
         // Why: Passing or returning a key exposes its accessor without a direct method call.
         if let Some(key) = self.key_definition(expr)
             && let Some((id, args)) = self.key_target(key)
