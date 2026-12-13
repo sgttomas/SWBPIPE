@@ -163,7 +163,6 @@ impl FileLoader for Reads {
     }
 }
 
-// Match the path rustc 1.97.1 uses to load an imported source snippet.
 fn snippet_path(tcx: TyCtxt<'_>, name: &FileName) -> Option<PathBuf> {
     let FileName::Real(name) = name else {
         return None;
