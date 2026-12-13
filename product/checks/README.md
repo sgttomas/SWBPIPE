@@ -290,6 +290,34 @@ A local closure can dispatch a borrowed callback if all uses of the
 closure are direct calls with concrete targets. An erased public callback
 without that proof fails. A consumer-owned callback needs permission
 from the part that invokes it, even when passed through a generic.
+
+For a Rust thread-local key, the check follows the accessor generated
+by `thread_local!` as well as the code that initializes or uses the value.
+It identifies the standard library's `LocalKey` methods through rustc,
+follows the receiver across those methods and resolves the stored function
+pointer from the key constant. The recorded caller still needs permission
+to reach the accessor's source. Naming a key also uses its accessor
+for the ownership check, even if the caller only passes or returns a
+reference. This includes joint code and consumers importing joint
+keys. A thread-exit destructor is checked even when the standard
+library closure keeps the stored type only in its generic arguments.
+This includes a consumer's local wrapper around a joint value that
+has a destructor.
+
+For a generic function compiled in another crate, the checker can
+recover a direct borrow of the key constant from the compiler's
+intermediate representation. The receiver must have a single assignment
+to that borrow, even when evaluating another argument crosses several
+basic blocks. An unplaced receiver in the joint unit fails.
+
+The checker uses the resolved trait implementation when examining
+a returned key. It checks associated types on opaque results, such as
+an iterator's item type. Within the joint unit a library conversion
+or downcast that recovers a key from an erased input is unplaced.
+The check can reject a key passed through an alias,
+pointer, container, helper or returned value when it cannot identify
+the accessor.
+
 Cargo builds in fresh target directories. The check reconciles compiler
 reports with the targets and assigned source files. Rust also records
 files embedded as data by `include_str!` and `include_bytes!` in its
