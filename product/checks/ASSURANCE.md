@@ -48,11 +48,20 @@ separate modules in scope when a normal route cannot be established,
 including paths outside the unit, missing or ambiguous module files,
 unsupported path syntax, non-regular tree entries, source inclusions,
 modules inside functions and module declarations in macro tokens.
-The reader treats an unknown macro in module position as a possible
-source of modules. It inspects local macro definitions and their input
-tokens, and recognizes ordinary thread-local static declarations. It
-does not expand macros. An indirect declaration confined to a test
-function or test module does not affect the normal build.
+The reader checks macro calls in functions as well as at module level.
+It inspects local definitions, nested tokens, attributes and derives
+without expanding macros or running candidate code. Only a function
+can be omitted on the strength of `#[test]` alone. On a macro call
+that attribute can leave the expansion in the normal build.
+
+The reader recognizes a limited set of standard macros and derives.
+For Serde derives and JSON macros it also checks the direct dependency
+and the workspace lockfile for a crates.io source. A conditional local
+definition, a potentially shadowing import, an unknown expansion or
+an unsupported attribute can keep all separate modules in the unit
+in scope. This can include genuine test code. Declarations confined
+to test functions and modules gated by `cfg(test)` do not contribute
+normal routes.
 
 Git ignore rules, hexadecimal test vectors and test checksum lists do
 not supply executable product lines. The latter two are recognized as

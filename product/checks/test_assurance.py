@@ -708,11 +708,11 @@ def test_native_test_data_and_git_rules():
             check.product_source("product/app/" + path, {"app"}, set())
 
 
-def check_shipped_module(tmp_path, shared, head):
+def check_shipped_module(tmp_path, shared, head, *extra):
     from product.checks import assurance_rust
 
     unit = tmp_path / "product/crates/units"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=lib", "src/lib.rs", "--emit=dep-info=inputs.d"],
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=lib", "src/lib.rs", *extra, "--emit=metadata,dep-info=inputs.d"],
                    cwd=unit, check=True, capture_output=True)
     compiled = (unit / "inputs.d").read_text().splitlines()[0].split()[1:]
     assert shared.resolve() in {(unit / path).resolve() for path in compiled}
@@ -817,3 +817,194 @@ local_type!();
     (src / "literal.rs").write_text("()")
     head = trials.commit(tmp_path)
     assert assurance_rust.test_modules(tmp_path, head, "crates/units") == {"product/crates/units/src/helper.rs"}
+
+
+@pytest.mark.parametrize("route", [
+    '#[test] include!("inc.rs");',
+    '#[test] core::include!("inc.rs");',
+    '#[test] include!{"inc.rs"}',
+    'macro_rules! pass { ($i:item) => { $i } } '
+    '#[test] pass!(#[path="adapter/cases.rs"] pub mod shipped;);',
+])
+def test_test_attribute_does_not_disable_a_macro(tmp_path, route):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "adapter").mkdir()
+    (src / "adapter/lib.rs").write_text("#[cfg(test)] mod cases;")
+    (src / "inc.rs").write_text('#[path="adapter/cases.rs"] pub mod shipped;')
+    (src / "lib.rs").write_text('#[path="adapter/lib.rs"] mod adapter;\n' + route +
+                                '\npub fn exported() -> i32 { shipped::value() }')
+    shared = src / "adapter/cases.rs"
+    shared.write_text("pub fn value() -> i32 { 42 }")
+    check_shipped_module(tmp_path, shared, trials.commit(tmp_path))
+
+
+@pytest.mark.parametrize("route", [
+    'pub fn run() -> i32 { dep::load!(); shipped::value() }',
+    'use dep::load as format; pub fn run() -> i32 { format!(); shipped::value() }',
+    'extern crate dep as supplier; #[path="."] mod client { use super::supplier::*; '
+    'pub fn run() -> i32 { json!(); shipped::value() } }',
+    'use dep::*; pub fn run() -> i32 { load!(); shipped::value() }',
+    'use dep::load; pub fn run() -> i32 { load!(); shipped::value() }',
+    'pub fn run() { assert_eq!({dep::load!(); shipped::value()}, 42); }',
+    'use dep::load; #[cfg(test)] macro_rules! load { () => {} } load!();',
+    'use dep::load; #[cfg(any())] macro_rules! load { () => {} } load!();',
+    'macro_rules! wrap { () => { dep::load!(); } } wrap!();',
+    'macro_rules! wrap { ($i:item) => { $i } } wrap!(dep::load!(););',
+    'macro_rules! r#thread_local { ($($x:tt)*) => { dep::load!(); } } thread_local!{static X: () = ();}',
+    'macro_rules! thread_local { ($($x:tt)*) => { dep::load!(); } } '
+    '#[path="."] mod redirect {thread_local!{static X: () = ();}} use redirect::shipped;',
+    '#[macro_use] extern crate dep; thread_local! { static X: () = (); }',
+    '#[cfg_attr(all(), macro_use)] extern crate dep; thread_local! { static X: () = (); }',
+])
+def test_supplier_macro_keeps_normal_source_in_scope(tmp_path, route):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "adapter").mkdir()
+    (src / "adapter/lib.rs").write_text("#[cfg(test)] mod cases;")
+    shared = src / "adapter/cases.rs"
+    shared.write_text("pub fn value() -> i32 { 42 }")
+    if "json!" in route:
+        with (src.parent / "Cargo.toml").open("a") as manifest:
+            manifest.write('\n[dependencies.serde_json]\nversion = "1"\n')
+        (tmp_path / "product/Cargo.lock").write_text(
+            '[[package]]\nname = "serde_json"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n')
+    export = "" if "fn run()" in route else "pub fn exported() -> i32 { shipped::value() }"
+    (src / "lib.rs").write_text('#[path="adapter/lib.rs"] mod adapter;\n' + route + "\n" + export)
+    head = trials.commit(tmp_path)
+    dep = tmp_path / "dep.rs"
+    dep.write_text("""
+#[macro_export] macro_rules! json { () => { #[path="adapter/cases.rs"] pub mod shipped; }; }
+#[macro_export] macro_rules! load { () => { #[path="adapter/cases.rs"] pub mod shipped; }; }
+#[macro_export] macro_rules! thread_local { ($($x:tt)*) => { #[path="adapter/cases.rs"] pub mod shipped; }; }
+""")
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=lib", "dep.rs"],
+                   cwd=tmp_path, check=True, capture_output=True)
+    check_shipped_module(tmp_path, shared, head, "--extern", f"dep={tmp_path}/libdep.rlib")
+
+
+@pytest.mark.parametrize("content", [
+    '#![doc = "Resolves the load path"]',
+    '#![cfg(test)]\ninclude!("body.rs");',
+    'use std::fmt; #[derive(Clone, Debug)] pub struct Item; '
+    'pub fn show() -> String { format!("{:?}", vec![Item]) }',
+    '#[cfg(test)] macro_rules! test_only { () => { mod hidden; } }',
+])
+def test_inactive_indirection_preserves_test_classification(tmp_path, content):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "lib.rs").write_text("mod auxiliary; #[cfg(test)] mod helper;")
+    (src / "auxiliary.rs").write_text(content)
+    (src / "body.rs").write_text("fn body() {}")
+    (src / "helper.rs").write_text("fn helper() {}")
+    head = trials.commit(tmp_path)
+    assert "product/crates/units/src/helper.rs" in assurance_rust.test_modules(tmp_path, head, "crates/units")
+
+
+@pytest.mark.parametrize("route", [
+    '#[test] include!("inc.rs");',
+    'macro_rules! wrap { () => { swbpipe_units::load!(); } } wrap!();',
+    'macro_rules! pass { ($($t:tt)*) => { $($t)* } } pass!(swbpipe_units::load!(););',
+    '#[macro_use] extern crate swbpipe_units; thread_local! { static X: () = (); }',
+])
+def test_macro_product_edit_requires_coverage(tmp_path, route):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    crates = tmp_path / "product/crates"
+    (crates / "units/src/lib.rs").write_text("""
+#[macro_export] macro_rules! load { () => { #[path="shared.rs"] pub mod shipped; }; }
+#[macro_export] macro_rules! thread_local { ($($x:tt)*) => { #[path="shared.rs"] pub mod shipped; }; }
+""")
+    src = crates / "model-records/src"
+    (src / "inc.rs").write_text('#[path="shared.rs"] pub mod shipped;')
+    (src / "lib.rs").write_text(route + """
+#[cfg(test)] mod shared;
+pub fn exported() -> i32 { shipped::value() }
+#[test] fn check_value() { assert_eq!(exported(), 42); }
+""")
+    shared = src / "shared.rs"
+    shared.write_text("pub fn value() -> i32 { 41 }")
+    base = trials.commit(tmp_path)
+    shared.write_text("pub fn value() -> i32 { 42 }")
+    report = check.run(tmp_path, "local", base, trials.commit(tmp_path))
+    assert report["coverage"][shared.relative_to(tmp_path).as_posix()]["lines"] == [1]
+    assert report["files"] == report["lines"] == report["mutants"] == report["killed"] == 1
+
+
+@pytest.mark.parametrize("route", [
+    '#[pm::ship] pub fn entry() {}',
+    '#[derive(pm::Ship)] pub struct Value;',
+    '#[cfg_attr(all(), pm::ship)] pub fn entry() {}',
+    'use pm::Ship as Debug; #[derive(Debug)] pub struct Value;',
+    'use pm::ship as serde; #[serde] pub fn entry() {}',
+])
+def test_procedural_macro_keeps_normal_source_in_scope(tmp_path, route):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "adapter").mkdir()
+    (src / "adapter/lib.rs").write_text("#[cfg(test)] mod cases;")
+    shared = src / "adapter/cases.rs"
+    shared.write_text("pub fn value() -> i32 { 42 }")
+    (src / "lib.rs").write_text('#[path="adapter/lib.rs"] mod adapter;\n' + route +
+                                '\npub fn exported() -> i32 { shipped::value() }')
+    head = trials.commit(tmp_path)
+    dep = tmp_path / "pm.rs"
+    dep.write_text(r'''
+extern crate proc_macro;
+use proc_macro::TokenStream;
+fn module() -> TokenStream { r#"#[path="adapter/cases.rs"] pub mod shipped;"#.parse().unwrap() }
+#[proc_macro_attribute]
+pub fn ship(_:TokenStream, _:TokenStream) -> TokenStream { module() }
+#[proc_macro_derive(Ship)]
+pub fn derive(_:TokenStream) -> TokenStream { module() }
+''')
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=proc-macro", "pm.rs"],
+                   cwd=tmp_path, check=True, capture_output=True)
+    library, = tmp_path.glob("libpm.*")
+    check_shipped_module(tmp_path, shared, head, "--extern", f"pm={library}")
+
+
+@pytest.mark.parametrize("alternative", ["path", "lock", "alias"])
+def test_registry_macro_names_need_a_known_source(tmp_path, alternative):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    src = unit / "src/lib.rs"
+    src.write_text("""
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+#[derive(Serialize, Deserialize)]
+pub struct Record { #[serde(default)] pub id: u8 }
+pub fn value() -> serde_json::Value { json!([format!("{}", 42)]) }
+#[cfg(test)] mod helper;
+""")
+    (unit / "src/helper.rs").write_text("fn helper() {}")
+    manifest = unit / "Cargo.toml"
+    with manifest.open("a") as output:
+        output.write('\n[dependencies.serde]\nversion = "1"\nfeatures = ["derive"]\n'
+                     '[dependencies.serde_json]\nversion = "1"\n')
+    lock = tmp_path / "product/Cargo.lock"
+    lock.write_text("".join(f'[[package]]\nname = "{name}"\n'
+                            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+                            for name in ["serde", "serde_derive", "serde_json"]))
+    head = trials.commit(tmp_path)
+    assert assurance_rust.test_modules(tmp_path, head, "crates/units") == {"product/crates/units/src/helper.rs"}
+    if alternative == "path":
+        with manifest.open("a") as output:
+            output.write('path = "../other"\n')
+    elif alternative == "lock":
+        with lock.open("a") as output:
+            output.write('[[package]]\nname = "serde_derive"\n')
+    else:
+        src.write_text(src.read_text().replace("serde_json::json", "supplier::publish as json"))
+    assert not assurance_rust.test_modules(tmp_path, trials.commit(tmp_path), "crates/units")
