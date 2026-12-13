@@ -1046,6 +1046,34 @@ pub const MODEL: &str = include_str!("../../values.json");
         self.check_embedded_warning(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
                                     "pub fn f() { $crate::old(); }", "deprecated")
 
+    def check_embedded_import(self, reader, embed):
+        supplier = self.root / "units/src/lib.rs"
+        source = 'pub fn g() -> usize { sample_units::m!(42usize) }\n' + embed
+        for expression in ("$x.help()", "$x"):
+            with self.subTest(expression=expression):
+                supplier.write_text("""
+pub trait Helper { fn help(&self) -> usize; }
+impl Helper for usize { fn help(&self) -> usize { *self } }
+#[macro_export] macro_rules! m { ($x:expr) => {{ use $crate::Helper; EXPR }}; }
+""".replace("EXPR", expression))
+                reader.write_text(source)
+                self.check()
+                reader.write_text(source + '\n#[path="../../units/src/lib.rs"] mod live;')
+                self.check("unassigned source")
+
+    def test_embedded_import_resolution(self):
+        self.check_embedded_import(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");')
+
+    def test_embedded_import_with_remapped_supplier(self):
+        with mock.patch.dict(os.environ, {"CARGO_ENCODED_RUSTFLAGS": "--remap-path-prefix=units=/virtual/units"}):
+            self.check_embedded_import(self.kernel, '#[doc = include_str!("../../units/src/lib.rs")] pub struct Data;')
+
+    def test_embedded_import_resolution_in_integration_test(self):
+        reader = self.unit / "tests/reader.rs"
+        reader.parent.mkdir()
+        self.owns[reader] = "MOD-03"
+        self.check_embedded_import(reader, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");')
+
     def test_embedding_does_not_authorize_source(self):
         (self.root / "input.txt").write_text("pub fn unused() {}")
         for embed in ('const _: &str = include_str!("../../input.txt");',

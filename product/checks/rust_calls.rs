@@ -20,14 +20,14 @@ use rustc_middle::{
     },
 };
 use rustc_span::{
-    Span,
+    FileName, RemapPathScopeComponents, Span,
     def_id::{DefId, LocalDefId},
     source_map::{FileLoader, RealFileLoader},
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     env, fs, io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -136,7 +136,7 @@ impl<'tcx> Visitor<'tcx> for Uses<'tcx> {
 
 #[derive(Clone, Default)]
 struct Reads {
-    parsed: Arc<Mutex<HashSet<PathBuf>>>,
+    text: Arc<Mutex<HashMap<PathBuf, usize>>>,
     embedded: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
@@ -147,7 +147,8 @@ impl FileLoader for Reads {
 
     fn read_file(&self, path: &Path) -> io::Result<String> {
         let text = RealFileLoader.read_file(path)?;
-        self.parsed.lock().unwrap().insert(path.canonicalize()?);
+        let mut reads = self.text.lock().unwrap();
+        *reads.entry(path.to_owned()).or_default() += 1;
         Ok(text)
     }
 
@@ -159,6 +160,36 @@ impl FileLoader for Reads {
 
     fn current_directory(&self) -> io::Result<PathBuf> {
         RealFileLoader.current_directory()
+    }
+}
+
+// Match the path rustc 1.97.1 uses to load an imported source snippet.
+fn snippet_path(tcx: TyCtxt<'_>, name: &FileName) -> Option<PathBuf> {
+    let FileName::Real(name) = name else {
+        return None;
+    };
+    if let Some(path) = name.local_path() {
+        return Some(path.to_owned());
+    }
+    // Why: Rustc reverses a remap only when a single nontrivial prefix matches the diagnostic path.
+    let shown = name.path(RemapPathScopeComponents::DIAGNOSTICS);
+    let mut matches = tcx
+        .sess
+        .opts
+        .remap_path_prefix
+        .iter()
+        .filter_map(|(from, to)| {
+            if !to
+                .components()
+                .any(|part| matches!(part, Component::Normal(_)))
+            {
+                return None;
+            }
+            Some(from.join(shown.strip_prefix(to).ok()?))
+        });
+    match (matches.next(), matches.next()) {
+        (Some(path), None) => Some(path),
+        _ => Some(shown.to_owned()),
     }
 }
 
@@ -180,13 +211,26 @@ impl rustc_driver::Callbacks for Probe {
     fn after_expansion<'tcx>(
         &mut self,
         _: &rustc_interface::interface::Compiler,
-        _: TyCtxt<'tcx>,
+        tcx: TyCtxt<'tcx>,
     ) -> rustc_driver::Compilation {
         if self.joint {
-            // Why: Analysis diagnostics can reread imported macro definitions through the same loader as parsed code.
-            let embedded = self.reads.embedded.lock().unwrap();
-            let parsed = self.reads.parsed.lock().unwrap();
-            self.embedded_only = embedded.difference(&parsed).cloned().collect();
+            // Why: Resolving unused imports can load a macro snippet even without emitting a diagnostic.
+            let mut text = self.reads.text.lock().unwrap();
+            for file in tcx.sess.source_map().files().iter() {
+                if file.is_imported()
+                    && file.external_src.read().get_source().is_some()
+                    && let Some(path) = snippet_path(tcx, &file.name)
+                    && let Some(count) = text.get_mut(&path)
+                {
+                    *count = count.checked_sub(1).unwrap();
+                }
+            }
+            self.embedded_only = self.reads.embedded.lock().unwrap().clone();
+            for (path, count) in text.iter() {
+                if *count > 0 {
+                    self.embedded_only.remove(&path.canonicalize().unwrap());
+                }
+            }
         }
         rustc_driver::Compilation::Continue
     }
