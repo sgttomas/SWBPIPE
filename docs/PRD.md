@@ -10,12 +10,15 @@ metadata:
 **Standing.** The PRD on `main` is the basis the owner has accepted.
 
 **How to read this document.** Sections 1 and 2 describe the enduring
-purpose of SWBPIPE and who is responsible for the work. Sections 3 to 9
-define the first release and the conditions on the rebuild. The examples
-in sections 1 and 2, the [product intentions](#10-product-intentions)
-and the [inquiries](#11-how-we-learn-from-use) add no first-release
-requirements or acceptance tests. All existing commitments and safeguards
-stand. Changing one requires the owner's decision on a revision of this PRD.
+purpose of SWBPIPE, the engineer's responsibility and
+[where SWBPIPE's work ends](#swbpipe-and-other-applications).
+Sections 3 to 9 define the first release and the conditions on the
+rebuild. The [product intentions](#10-product-intentions) and
+[inquiries](#11-how-we-learn-from-use) guide further development within
+those boundaries. The examples and the direction for further development
+add no first-release requirements or acceptance tests. All existing
+commitments and safeguards stand. Changing one requires the owner's
+decision on a revision of this PRD.
 
 **Basis of the rebuild.** The owner accepted the original PRD for the
 rebuild on 2026-12-04. The owner and Agent 0 wrote it together.
@@ -85,11 +88,11 @@ missing from both studies. The useful outcome might be a different work
 sequence, a change to the piping or a better way to recognise what
 several studies have taken for granted.
 
-For instance, the engineer might draw up a table of the restraints each
-study relied on and try it on the next job. A colleague might find a
-case where the table misses a restraint that only acts after a gap
-closes. Between them they have begun to engineer the means of examining
-the line.
+For instance, the engineer might use a spreadsheet to list the restraints
+each study relied on and try the table on the next job. A colleague
+might find a case where the table misses a restraint that only acts
+after a gap closes. Between them they have begun to engineer the means
+of examining the line.
 
 ### What sets SWBPIPE apart
 
@@ -136,6 +139,51 @@ For example, the author of a rule pack can explain what they mean by a
 support load and which cases they intended the rule to cover. The
 engineer using the pack judges whether it applies and remains responsible
 for the result.
+
+### SWBPIPE and other applications
+
+SWBPIPE develops what is particular to piping engineering. It makes
+its capabilities available through defined interfaces and draws on
+other software for capabilities of more general use. An engineer can
+work directly in SWBPIPE with the assistant closed.
+
+**What SWBPIPE owns.** SWBPIPE defines the meaning of its model records,
+which operations are valid and how it calculates and reports a result.
+It answers for the integrity, history and recovery of the work it holds.
+It enforces the limits on what the person and the assistant may each
+read and change, and accounts for what took effect.
+
+**What an interface offers.** Take a support load. Which support, case,
+model state and solve does it belong to? What are the units and axes?
+Which body does the force act on? SWBPIPE supplies the means to answer
+those questions. An exported table can be the whole interface between
+two applications. Where SWBPIPE offers an operation, it defines the
+inputs, the conditions for acting and how to establish the outcome.
+
+Before committing SWBPIPE to a new exchange, specify what it supplies,
+what it needs from the other program, who may act and what happens if
+either side cannot do its part. Each project makes its own commitments.
+Another product's plans create no dependency here.
+
+**What comes from elsewhere.** Chirality Engine supplies the assistant's
+harnesses, their installation and launch, and the means by which the
+assistant calls SWBPIPE's tools. SWBPIPE supplies those tools, sets the
+limits on what a harness can reach, keeps the key in the operating
+system's keychain and carries the connection to the chosen provider
+(section 4.8 and CON-06).
+
+An engineer might develop a comparison in Chirality App, a general-purpose
+scratchpad, and a planner might try a different sequence in a scheduling
+application. SWBPIPE requires neither. General facilities for developing
+software, composing interactions, directing teams of agents, coordinating
+work across applications and managing projects belong outside SWBPIPE.
+
+**When something is missing.** Seek a general capability first in the
+program best placed to supply it. SWBPIPE's developers can contribute
+to that program. A missing capability elsewhere does not oblige SWBPIPE
+to build or maintain it. If the gap prevents SWBPIPE from meeting a
+requirement, that requirement still stands. Bring the conflict to the
+owner with the evidence and the available choices.
 
 ## 3. What a person does with it
 
@@ -890,9 +938,12 @@ licence, are the owner's.
 
 ## 10. Product intentions
 
-These are SWBPIPE's intentions. The first release takes up some of them.
-The owner decides which new capabilities to pursue and what would show
-that they serve the work.
+Understanding the system, developing the arrangement and keeping the
+grounds of judgment accessible are central to SWBPIPE (INT-01, INT-02
+and INT-04). INT-03 describes SWBPIPE's contribution to instruments
+engineers may develop here or elsewhere. INT-05 concerns what others
+can learn through its interfaces. The owner decides which capabilities
+to pursue within the boundaries in section 2.
 
 ### INT-01 · Understand how the system behaves
 
@@ -911,84 +962,66 @@ follow those consequences, try another arrangement and reconsider the
 original aim with the people it affects. They may decide to leave the
 line where it is.
 
-### INT-03 · Develop the means of engineering
+### INT-03 · Make piping calculations useful in new instruments
 
-An engineer trying to understand load redistribution might start by
-sorting a table, sketch a different view and ask the assistant to help
-relate the movement at one point to the reactions at several others.
-Let them make and exercise such an instrument, inspect how it works,
-vary it and try a rival. A useful instrument might be a calculation,
-a way of seeing a result or a method of examination.
+An engineer investigating how loads redistribute might want to relate
+the movement at one point to the reactions at several others. They
+could try a rule pack in SWBPIPE or plot exported readings in a
+workbook. Make it practical for an engineer who has never developed
+software to try a new reading of the results and question it.
 
-Make this practical for an engineer who has never developed software.
-Let them work directly with the piping, with the assistant closed, and
-involve an assistant or a colleague when they choose. They can discard
-an experiment without making it a precedent. An engineer might keep a
-comparison for one job. Offering it to colleagues as a method they can
-rely on raises further questions about its limits and who will maintain it.
+SWBPIPE can supply an instrument itself where the work is particular
+to piping. Evaluating the engineer's own rules is one example. A new
+way to show how load passes from the pipe into its supports might be
+another.
 
-Suppose the assistant helps make a view that calculates a new quantity.
-Can the engineer tell which values came from the solve and how the view
-derived the rest? Making or keeping the view gives it no new authority.
-SWBPIPE decides what can run inside it and what that work can reach.
+For a plot made elsewhere, SWBPIPE supplies the readings and their
+basis. The author of the plot answers for how they combined those
+readings. Can the engineer tell which quantities came from the solve
+and which the author derived?
+
+Making or keeping an instrument gives it no authority over the model.
+SWBPIPE controls what can run inside it and applies its own checks to
+every operation it offers.
 
 ### INT-04 · Keep the grounds of judgment accessible
 
-Help another engineer establish what was examined and what the answer
-rests on, even after the original conversation is gone. Which version of
-the line was solved? Which data and assumptions entered that solve?
-Which rule was applied afterwards? What was observed, what was inferred
-and what remains unknown?
+Help another engineer establish from the work SWBPIPE holds what was
+examined and what the answer rests on, even after the original
+conversation is gone. Which version of the line was solved? Which data
+and assumptions entered that solve? Which rule was applied afterwards?
+What still needs to be established about the installation?
 
 A change to a limit can alter an evaluation while leaving the mechanics
 intact. A new observation can call the model into question while leaving
 the earlier calculation a faithful account of what was examined. Help
 the engineer identify which conclusions warrant another look.
 
-### INT-05 · Take part in the wider undertaking
+### INT-05 · Identify the piping work another decision relies on
 
-Let a question travel between the people planning the work, those
-examining the piping and those who know the plant. They may use different
-names for the same support, or the same name for two different supports.
-Give them a way to question the correspondence itself. Let the answer
-reach the place where somebody can act on it.
+The planner and the piping engineer may use different names for the
+same support, or the same name for two different supports. Make the
+support, its location and the condition examined clear in what the
+engineer takes from SWBPIPE. The two people can then challenge the
+match. The planner establishes which activity relies on that support.
+The people responsible for the plant establish when it is in service.
 
-An engineer might export a table and give it to a planner. The two
-could sketch a comparison in Chirality App, a general-purpose scratchpad,
-or try a different sequence in a project planning application. The
-engineer chooses what to share and delivers it personally. SWBPIPE
-remains a single-user desktop application. It requires neither program.
+SWBPIPE remains a single-user desktop application. The engineer chooses
+what to export and whether to send it to the planner. A reference to a
+result grants no access to the project.
 
-Chirality Engine supplies access to agent harnesses and a way for agents
-to use application tools. Engine is exploring how people and agents
-could point to work and examine the effects of an action across programs
-in its standard sessions. SWBPIPE uses a contained session. That
-exploration gives the assistant no access to another application and
-changes none of REQ-070 to REQ-078, REQ-080 or CON-06.
+Chirality Engine is exploring ways for people and agents to point to
+work and examine the effects of an action across programs in its
+standard sessions. SWBPIPE's assistant runs in a contained session,
+limited to the work the person has open in SWBPIPE. Its authority
+remains as REQ-070 to REQ-078, REQ-080 and CON-06 specify.
 
-Explore any live connection outside that session. How would each
-application establish who is asking, which work they mean and who may
-receive the answer? A change of focus cannot choose a different
-recipient. A reference grants no access. Could a refusal itself reveal
-that a private model exists? Could material reach another application's
-model provider without the engineer knowing?
-
-### INT-06 · Let experience change SWBPIPE
-
-Give practitioners a way to bring a shortcoming in the software back to
-the people who can change it. If two different support conditions look
-the same, the missing distinction might be in the view, the calculation,
-the way the model was defined or the question the software set out to
-answer. The practitioner can invent an example that exposes the
-distinction and decide whether to send it. Keep private data, protected
-standards content and evaluations of CAEPIPE out of the example (CON-05).
-SWBPIPE collects no telemetry.
-
-Follow the example back through the implementation, the scope of work,
-the decisions behind it and the purpose it serves. Try the proposed
-change on the original difficulty and on a case where the earlier method
-served well. A discovery may justify a correction to the software, a
-different way of working or a reconsideration of the undertaking itself.
+If a live exchange warrants a trial, keep it outside that session.
+Establish which work the person means, who is asking and who may receive
+the answer. A change of focus cannot choose another recipient. Even a
+refusal could reveal a private model's existence. Could the inquiry be
+conducted without disclosing that fact or sending material to another
+program's model provider?
 
 ## 11. How we learn from use
 
@@ -1003,7 +1036,29 @@ useful, compare with their ordinary way of working, allowing the same
 information, assistance and authority in each. The limits on publication
 in REQ-062 and CON-05 still apply.
 
-### EXP-01 · What would distinguish two explanations?
+### Where a discovery belongs
+
+An experiment can begin in SWBPIPE without becoming a permanent part of
+it. Consider the table in section 1. If SWBPIPE cannot distinguish a
+restraint left out of a case from one carrying zero load, the correction
+belongs here. If the spreadsheet lost that distinction, fix the table.
+If several applications lose track of which result a person indicated,
+an interaction first tried in SWBPIPE might be worth developing with
+the Engine team for use in several programs. The engineer may also
+keep an experiment for one job or simply discard it.
+
+Where the difficulty lies in SWBPIPE, the practitioner can invent an
+example and choose to give it to the developers. Keep private data,
+protected standards content and evaluations of CAEPIPE out of the
+example (CON-05). SWBPIPE collects no telemetry.
+
+Trace the difficulty back through the implementation, the scope of work,
+the decisions behind it and the purpose it serves. Try a correction on
+the original difficulty and on a case where the earlier method served
+well. The people who first try an idea may be the ones best placed to
+show its value. Decide separately who will maintain it and where.
+
+### EXP-01 · What can the piping model establish?
 
 Take a straight cantilever under a transverse tip load. In one model
 an axial spring acts at the tip. In another the tip is rigidly restrained
@@ -1021,8 +1076,9 @@ and a case that never solved? What evidence is missing?
 
 Give a planner and a piping engineer the two jobs in section 1 and
 their separate studies. Ask what they would recommend for the morning's
-work. Can they discover the common dependence and identify who can
-establish when each support is back in service?
+work. Start with a table the engineer supplies. Can they discover the
+common dependence and identify who can establish when each support is
+back in service?
 
 Repeat with independent axial restraint, then with the time of
 reinstatement unknown. Could the engineer still establish the movement
@@ -1034,14 +1090,19 @@ its way. Can they tell which arrangement the reply concerns and challenge
 a mistaken match? Ask the person relying on the answer to show which
 study they used in the revised plan. Did the correction reach that work?
 
+Did the table identify the piping condition well enough? What, if
+anything, was lost between applications? What could only the people
+responsible for planning or carrying out the work settle?
+
 ### EXP-03 · Can a colleague improve the instrument?
 
 Invite an engineer to devise a way to find support loads worth examining.
-Give a colleague the result and whatever the engineer chose to keep,
-without the conversation. Offer a case in which the force component
-with the greatest magnitude is negative. Does the method look for a
-positive component or a magnitude? Which body does the force act on?
-Which question matters to the support designer?
+Let them choose the instrument. Give a colleague the result and whatever
+the engineer chose to keep, without the conversation. Offer a case in
+which the force component with the greatest magnitude is negative.
+Does the method look for a positive component or a magnitude? Which
+body does the force act on? Which question matters to the support
+designer?
 
 Can the colleague discover the method's limits, change it and show where
 the change helps and where it misleads? If the problem lies in SWBPIPE,
@@ -1050,13 +1111,15 @@ behaviour from the old one, then examine the change in their own work?
 
 ### EXP-04 · What took effect?
 
-Ask the assistant to make a change. Interrupt the exchange just before
-the change takes effect, then in a separate trial just after it takes
-effect but before the answer arrives. The engineer may see the same
-cancellation message both times. Can they establish what happened from
-the open work, avoid repeating a completed change and undo it without
-losing an independent edit? Start a fresh request. Can a delayed call
-from the stopped request still affect the work?
+Examine the interface between SWBPIPE and Engine. Ask the assistant to
+make a change. Interrupt the exchange just before the change takes
+effect, then in a separate trial just after it takes effect but before
+the answer arrives. The engineer may see the same cancellation message
+both times. Compare the message Engine delivered with the changes
+SWBPIPE recorded. Can the engineer establish what happened, avoid
+repeating a completed change and undo it without losing an independent
+edit? Start a fresh request. Can a delayed call from the stopped
+request still affect the work?
 
 In a separate trial, ask the assistant to explain which support loads
 exceed a rule's limit. Then change the rule alone. Before asking the
