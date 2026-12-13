@@ -977,6 +977,149 @@ pub fn forward<F:Fn(usize)->usize>(f:&F){joint_alias::kernel::relay(f)}
         self.kernel.write_text("pub fn use_alias(){record::apply(1);}")
         self.check("MOD-03 -> MOD-20")
 
+    def test_embedded_data_has_no_source_calls(self):
+        (self.root / "model/src/table.rs").write_text('#[cfg(future)] fn sample() { record::apply(0); }')
+        (self.root / "fixture.bin").write_bytes(b"\xff\x00")
+        (self.root / "values.json").write_text('{"value": 42}')
+        self.kernel.write_text("""
+pub const TEXT: &str = include_str!("../../model/src/table.rs");
+pub const DATA: &[u8] = include_bytes!("../../fixture.bin");
+pub const MODEL: &str = include_str!("../../values.json");
+""")
+        self.check()
+        self.kernel.write_text(self.kernel.read_text() + "pub fn actual() { record::apply(0); }")
+        self.check("MOD-03 -> MOD-02")
+
+    def test_embedded_rust_in_an_integration_test(self):
+        tests = self.unit / "tests"
+        tests.mkdir()
+        reader = tests / "reader.rs"
+        self.owns[reader] = "MOD-03"
+        table = self.root / "model/src/table.rs"
+        table.write_text("pub fn example() {}")
+        reader.write_text('const TEXT: &str = include_str!("../../model/src/table.rs");')
+        self.check()
+        reader.write_text(reader.read_text() + '\n#[path="../../model/src/./table.rs"] mod live;')
+        self.check("unassigned source")
+
+    def check_embedded_warning(self, reader, embed, body, lint):
+        supplier = self.root / "units/src/lib.rs"
+        supplier.write_text('#[deprecated] pub fn old() {}\n'
+                            '#[macro_export] macro_rules! m { () => { ' + body + ' }; }')
+        reader.write_text('sample_units::m!();\n' + embed)
+        snippets = []
+        run = calls._run
+
+        def capture(args, cwd, env):
+            output = run(args, cwd, env)
+            if "CALL_REPORTS" in env:
+                for row in map(json.loads, output.splitlines()):
+                    if row["reason"] != "compiler-message":
+                        continue
+                    message = row["message"]
+                    if (message.get("code") or {}).get("code") == lint:
+                        for span in message["spans"]:
+                            if expansion := span.get("expansion"):
+                                site = expansion["def_site_span"]
+                                if (self.root / site["file_name"]).resolve() == supplier:
+                                    snippets.extend(line["text"] for line in site["text"])
+            return output
+
+        with mock.patch.object(calls, "_run", capture):
+            self.check()
+        self.assertTrue(any(body in line for line in snippets), snippets)
+        reader.write_text(reader.read_text() + '\n#[path="../../units/src/lib.rs"] mod live;')
+        self.check("unassigned source")
+
+    def test_embedded_text_with_warning(self):
+        self.check_embedded_warning(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+                                    "pub fn f() { return; let _ = 1; }", "unreachable_code")
+
+    def test_embedded_bytes_with_warning_in_integration_test(self):
+        reader = self.unit / "tests/reader.rs"
+        reader.parent.mkdir()
+        self.owns[reader] = "MOD-03"
+        self.check_embedded_warning(reader, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");',
+                                    "pub fn f() { return; let _ = 1; }", "unreachable_code")
+
+    def test_embedded_text_with_deprecation_warning(self):
+        self.check_embedded_warning(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+                                    "pub fn f() { $crate::old(); }", "deprecated")
+
+    def check_embedded_import(self, reader, embed):
+        supplier = self.root / "units/src/lib.rs"
+        source = 'pub fn g() -> usize { sample_units::m!(42usize) }\n' + embed
+        for expression in ("$x.help()", "$x"):
+            with self.subTest(expression=expression):
+                supplier.write_text("""
+pub trait Helper { fn help(&self) -> usize; }
+impl Helper for usize { fn help(&self) -> usize { *self } }
+#[macro_export] macro_rules! m { ($x:expr) => {{ use $crate::Helper; EXPR }}; }
+""".replace("EXPR", expression))
+                reader.write_text(source)
+                self.check()
+                reader.write_text(source + '\n#[path="../../units/src/lib.rs"] mod live;')
+                self.check("unassigned source")
+
+    def test_embedded_import_resolution(self):
+        self.check_embedded_import(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");')
+
+    def test_embedded_import_with_remapped_supplier(self):
+        with mock.patch.dict(os.environ, {"CARGO_ENCODED_RUSTFLAGS": "--remap-path-prefix=units=/virtual/units"}):
+            self.check_embedded_import(self.kernel, '#[doc = include_str!("../../units/src/lib.rs")] pub struct Data;')
+
+    def test_embedded_import_resolution_in_integration_test(self):
+        reader = self.unit / "tests/reader.rs"
+        reader.parent.mkdir()
+        self.owns[reader] = "MOD-03"
+        self.check_embedded_import(reader, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");')
+
+    def test_embedded_formatting_macros(self):
+        supplier = self.root / "units/src/lib.rs"
+        test = self.unit / "tests/reader.rs"
+        test.parent.mkdir()
+        self.owns[test] = "MOD-03"
+        test.write_text("")
+        for reader, embed, body in (
+            (self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+             'pub fn f() -> String { format!("x{}", 1) }'),
+            (self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+             'pub fn f() { println!("x"); }'),
+            (test, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");',
+             'pub fn f(x: bool) { assert!(x, "bad"); }'),
+        ):
+            with self.subTest(body=body):
+                supplier.write_text('#[macro_export] macro_rules! m { () => { ' + body + ' }; }')
+                source = 'sample_units::m!();\n' + embed
+                reader.write_text(source)
+                self.check()
+                reader.write_text(source + '\n#[path="../../units/src/lib.rs"] mod live;')
+                self.check("unassigned source")
+            reader.write_text("")
+
+    def test_embedding_does_not_authorize_source(self):
+        (self.root / "input.txt").write_text("pub fn unused() {}")
+        for embed in ('const _: &str = include_str!("../../input.txt");',
+                      'const _: &[u8] = include_bytes!("../../input.txt");'):
+            for code in ('include!("../../input.txt");', '#[path="../../input.txt"] mod extra;'):
+                for forms in ((embed, code), (code, embed)):
+                    with self.subTest(forms=forms):
+                        self.kernel.write_text("\n".join(forms))
+                        self.check("unassigned source")
+
+    def test_embedding_does_not_satisfy_source_coverage(self):
+        extra = self.unit / "src/idle.rs"
+        self.owns[extra] = "MOD-03"
+        extra.write_text("pub fn f() {}")
+        self.kernel.write_text('const _: &str = include_str!("idle.rs");')
+        self.check("source not analyzed")
+        self.kernel.write_text(self.kernel.read_text() + '\n#[path="idle.rs"] mod idle;')
+        self.check()
+        extra.write_text("#[cfg(future)] pub fn hidden() {}")
+        self.check("unsupported conditional")
+        extra.write_text("pub fn f() { record::apply(1); }")
+        self.check("MOD-03 -> MOD-02")
+
     def test_cfg_coverage(self):
         with (self.unit / "Cargo.toml").open("a") as file:
             file.write('[features]\nexact-operation-count=[]\n')
