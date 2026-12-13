@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from typing import BinaryIO
 
+from . import hash_corpus
+
 
 def pytest_sessionfinish(session, exitstatus):
     """Loaded only for repository regressions. JUnit omits deselections."""
@@ -143,7 +145,7 @@ def _tail(stream: BinaryIO) -> str:
     return stream.read().decode("utf-8", errors="replace").strip()
 
 
-def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False) -> None:
+def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus=None) -> None:
     """Only planned, empty build units can report a successful zero count."""
     env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never")
     env.pop("FORCE_COLOR", None)
@@ -162,7 +164,7 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False) -> Non
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
 
     # Drain both streams independently without keeping whole build logs in memory.
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+    with hash_corpus.bind(env, command, corpus), tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         try:
             result = subprocess.run(command, cwd=cwd, env=env, stdout=out, stderr=err)
             if result.returncode:

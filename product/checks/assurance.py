@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from . import assurance_rust, changeset, departures, lineage, order, structure
+from . import assurance_rust, changeset, departures, hash_corpus, lineage, order, structure
 from .assurance_run import Commands, Suite, export
 from .assurance_source import Source
 
@@ -161,7 +161,7 @@ def assess(root, event, base, head, *, changes=None):
                    files=0, lines=0, branches=0, mutants=0, killed=0, interruptions=0, interrupted=0,
                    coverage={}, results=[], lineage=lineage.report(changes))
     with TemporaryDirectory(prefix="assurance-") as scratch:
-        folder = Path(scratch).resolve()
+        folder = Path(scratch).resolve() / "candidate"
         groups = {True: [], False: []}
         test_modules = {}
         for change in changes:
@@ -198,7 +198,9 @@ def assess(root, event, base, head, *, changes=None):
                 if (folder / source.path).read_bytes() != source.data:
                     raise ValueError(f"{source.path}: wrong candidate bytes")
             suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned)
-            if not native:
+            if native:
+                commands.corpus = hash_corpus.prepare(root, head, suite.units, folder.parent)
+            else:
                 suite.types(entries)
             for _, source in entries:
                 summary["branches"] += sum(p.kind == "branch" for p in source.probes)

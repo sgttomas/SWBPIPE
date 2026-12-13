@@ -12,12 +12,13 @@ import subprocess
 import time
 import tomllib
 
-from . import changeset, selection, verdict, workspace
+from . import changeset, hash_corpus, selection, verdict, workspace
 
 
 class Commands:
     def __init__(self, budget=1200):
         self.deadline = time.monotonic() + budget
+        self.corpus = None
 
     def run(self, cwd, argv, *, limit=180):
         budget = self.deadline - time.monotonic()
@@ -28,8 +29,9 @@ class Commands:
         for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "RUSTC_WRAPPER",
                     "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "NODE_OPTIONS"):
             env.pop(key, None)
-        with subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              env=env, start_new_session=True) as process:
+        with (hash_corpus.bind(env, argv, self.corpus),
+              subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               env=env, start_new_session=True) as process):
             try:
                 out, err = process.communicate(timeout=remaining)
             except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:

@@ -17,7 +17,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, order, structure, verdict, workspace  # noqa: E402
+from product.checks import change, hash_corpus, order, structure, verdict, workspace  # noqa: E402 - Direct script execution needs the repository root on sys.path first.
 
 
 def builds(window: list[str]) -> list[list[str]]:
@@ -74,10 +74,11 @@ def main() -> int:
             cargo = command[0] == "cargo"
             print("==", *command, flush=True)
             subprocess.run(command + (target if cargo else []), cwd=product if cargo else stage, check=True)
+        corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))
         for path, kind, command in tests(product, native, window, selected.units):
             cargo = kind == "cargo"
             verdict.run(command + (target if cargo else []), product if cargo else stage, kind,
-                        empty_ok=path in planned)
+                        empty_ok=path in planned, corpus=corpus)
     return 0
 
 

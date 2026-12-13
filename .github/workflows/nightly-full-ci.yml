@@ -34,12 +34,12 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      # Warrant: CON-04: Fetch the candidate and its first parent to enforce departure retirement.
+      # Warrant: CON-04: Fetch history for departure retirement and the retained hash corpus.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          # Compare each departure with the first parent, including in a sparse checkout.
-          fetch-depth: 2
+          fetch-depth: 0
+          filter: blob:none
           # Keep build inputs separate from document-only changes (documentation_ci.BUILD_SPARSE_CHECKOUT).
           sparse-checkout: |
             /*
