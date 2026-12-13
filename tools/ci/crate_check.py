@@ -17,7 +17,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, hash_corpus, order, structure, verdict, workspace  # noqa: E402
+from product.checks import change, hash_corpus, order, structure, verdict, workspace  # noqa: E402 - Direct script execution needs the repository root on sys.path first.
 
 
 def builds(window: list[str]) -> list[list[str]]:
