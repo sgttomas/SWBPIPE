@@ -8,6 +8,7 @@ code_paths:
   - .github/actions/check-safety/action.yml
   - product/checks/warrants.py
   - product/checks/test_warrants.py
+  - product/checks/change.py
   - product/checks/gate_trials.py
   - product/checks/test_gate_trials.py
   - product/checks/thin_trial.py

@@ -95,13 +95,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           GIT_NO_LAZY_FETCH: '1'
         run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
-      # Warrant: CON-04: Expose a removed protection by comparing clean and adverse outcomes.
-      - name: Exercise the gate on controlled changes
-        env:
-          EVENT: ${{ github.event_name }}
-        run: python3 -B -m product.checks.gate_trials --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
-      # Warrant: CON-04: Run all repository tests and readers, including generator comparisons.
-      - name: Repository regressions
+      # Warrant: CON-04: Run the selected gate trials, regressions and readers and compare generated files.
+      - name: Exercise the gate and verify selected readers and generated files
         run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
 
   verdict:

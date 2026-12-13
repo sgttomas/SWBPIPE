@@ -397,12 +397,13 @@ def require_protections(config, action, name, reader, route):
     if name == NIGHTLY:
         assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
     assert "Check reference generation platform" == steps[1].get("name")
-    assert steps[-5].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
-    assert steps[-4].get("run") == PARSERS
-    assert "product.checks.change --external" in steps[-1].get("run", "")
-    for step, command in zip(steps[-3:-1], ("assurance", "gate_trials"), strict=True):
-        expected_env = ANALYSIS if command == "assurance" else EVENT
-        assert step == {"name": step["name"], "env": expected_env, "run": f"python3 -B -m product.checks.{command} {CANDIDATE}"}
+    assert steps[-4].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
+    assert steps[-3].get("run") == PARSERS
+    assert steps[-2] == {"name": steps[-2]["name"], "env": ANALYSIS,
+                         "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
+    revisions = '--head "$GITHUB_SHA"' if name == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
+    assert steps[-1] == {"name": steps[-1]["name"],
+                         "run": f'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" {revisions}'}
 
 
 @pytest.fixture(scope="module")

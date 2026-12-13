@@ -204,8 +204,9 @@ def test_the_regressions_are_one_pytest_run_of_every_target(repo):
     recorder = Recorder(repo)
     assert checks.regressions(repo, PY, recorder) == 0
     [(argv, output)] = commands(recorder)
-    assert output is None and argv[:4] == [PY, '-m', 'pytest', '-q']
-    targets = set(argv[4:])
+    prefix = [PY, '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-p', 'product.checks.gate_trials']
+    assert output is None and argv[:len(prefix)] == prefix
+    targets = set(argv[len(prefix):])
     assert targets == {
         'product/checks', 'tools/deliverables/test_cli.py', 'tools/validation/test_execution_boundary.py',
         *(f'tools/software_workflow/test_{name}.py' for name in (
