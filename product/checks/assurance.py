@@ -149,7 +149,7 @@ def require_success(issues):
 
 
 def assess(root, event, base, head, *, changes=None):
-    base, head = changeset.revisions(root, event, base, head)
+    base, head, target = policy.comparison(root, event, base, head)
     raw = None
     if changes is None:
         raw = changeset.between(root, base, head)
@@ -159,7 +159,7 @@ def assess(root, event, base, head, *, changes=None):
     units = order.roots(parts, [r for r in departures.parse(record).values() if r.state == "live"])
     planned = {p.path for p in parts.values() if p.planned}
     mutation = event not in ("pull_request", "merge_group")
-    summary = dict(head=head, base=base, event=event, mode="coverage+mutation" if mutation else "coverage",
+    summary = dict(head=head, base=base, target=target, event=event, mode="coverage+mutation" if mutation else "coverage",
                    files=0, lines=0, branches=0, mutants=0, killed=0, interruptions=0, interrupted=0,
                    coverage={}, results=[], lineage=lineage.report(changes), ordinary_review_gate=None)
     with TemporaryDirectory(prefix="assurance-") as scratch:
@@ -208,7 +208,7 @@ def assess(root, event, base, head, *, changes=None):
                 # Why: Type refinement can add or remove mutation sites.
                 if (not mutation and raw and not groups[True]
                         and all(unit not in planned for unit, _ in entries)):
-                    route = policy.evaluate(root, base, head, raw)["ordinary_candidate"]
+                    route = policy.evaluate(root, base, head, raw, target=target)["ordinary_candidate"]
                     measured = sorted(s.path for _, s in entries
                                       if s.probes and any(not m.interruption for m in s.mutants))
                     if route and measured == route["implementation"]:

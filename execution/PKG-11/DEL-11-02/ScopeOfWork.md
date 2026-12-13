@@ -28,8 +28,8 @@ The piece of work is DEL-11-02 in PKG-11, "The assistant", of the
 capability, of size M. Its description in `Deliverables.csv` reads "The person's key stays in the keychain
 and is added by SWBPIPE's connection to the provider, with a route for each
 provider protocol; nothing leaves the machine but to that provider; each
-harness runs inside a sandbox profile SWBPIPE sets, through the Engine's
-launch wrapper, shown first on a stand-in process. Only the person can configure
+harness runs inside a sandbox profile SWBPIPE sets, through the host wrapper
+on the Engine’s verified launch path, shown first on a stand-in process. Only the person can configure
 the provider and key through IF-29."
 
 | Scope item | What this piece contributes | Objective | PRD |
@@ -77,8 +77,8 @@ Words, as the decomposition uses them (section 3), with this piece's own:
   offers the model, made before the request is sent to the provider (account
   row P-59; `http_relay/offer.rs:1` at `a47e75ffc9`).
 - A **sandbox profile** is the set of limits the operating system enforces on
-  a harness's process (IF-27). **The Engine's launch wrapper** means the
-  wrapper supplied by SWBPIPE through the Engine's verified launch facility
+  a harness's process (IF-27). The **host wrapper** is supplied by
+  SWBPIPE through the Engine’s verified launch facility
   (account row P-60). At the v0.5.0 candidate, SWBPIPE provides the wrapper
   in `SpawnSpec`, including the profile for that session, and the Engine's
   `Anchor::spawn` launches the process. Check this division at the actual pin.
@@ -99,7 +99,7 @@ Words, as the decomposition uses them (section 3), with this piece's own:
   `loopback.rs:68-70`, `relay_policy.rs:185-194` and `:233-235` at
   `a47e75ffc9`).
 - **What MOD-22 hands a harness** is the environment, arguments and files
-  MOD-22 gives the Engine's launch wrapper for that harness's launch, the
+  MOD-22 supplies through the host wrapper for that harness's launch, the
   profile among them.
 - The **session's private directory** is a directory made for one harness
   session that holds nothing of the person's and lies outside every directory
@@ -107,7 +107,7 @@ Words, as the decomposition uses them (section 3), with this piece's own:
 
 Outputs:
 
-- **OUT-001** — MOD-22, the assistant host: the keeping of the key in the keychain and the provider settings, with a provider list for each harness; the relay with a route for each provider protocol and an offer check for each harness (IF-26); the sandbox profile for each harness, applied through the Engine's launch wrapper (IF-27); account rows P-59 and P-60, moved with their history and adapted. Planned code location: `product/crates/assistant-host/` (`execution/PRODUCT_STRUCTURE.md` §13, Locations). Serves SOW-149, SOW-150, SOW-151, SOW-152, SOW-161 and SOW-165. Add the window-only configuration capabilities through IF-29 in `product/app/` (MOD-19). DEL-11-04 supplies the form.
+- **OUT-001** — MOD-22, the assistant host: the keeping of the key in the keychain and the provider settings, with a provider list for each harness; the relay with a route for each provider protocol and an offer check for each harness (IF-26); the sandbox profile for each harness, applied through the host wrapper on the Engine’s verified launch path (IF-27); account rows P-59 and P-60, moved with their history and adapted. Planned code location: `product/crates/assistant-host/` (`execution/PRODUCT_STRUCTURE.md` §13, Locations). Serves SOW-149, SOW-150, SOW-151, SOW-152, SOW-161 and SOW-165. Add the window-only configuration capabilities through IF-29 in `product/app/` (MOD-19). DEL-11-04 supplies the form.
 - **OUT-002** — The tests of this piece: the containment checks on the stand-in process, the key checks, the relay's checks against stand-in providers, the connection check over a session, and the history check of P-59 and P-60. They are its targeted regression check. Planned location: with the part ("A part's tests live with the part", `execution/PRODUCT_STRUCTURE.md` §13, Locations). Serves SOW-150, SOW-151, SOW-152 and SOW-165. Cover SOW-149 and SOW-150 in `product/checks/real-window/steps/DEL-11-02/` with DEL-11-04's form. The OS keychain check is separate.
 
 Claims:
@@ -144,9 +144,9 @@ Not settled by the sources, and stated here as such:
   UB-03), is network access. IF-27 says "no network but the provider";
   section 16 says "no network but the relay". AC-008 fails a connection to any
   other loopback port and neither requires nor forbids the tool endpoint.
-- Whether the stand-in process is started through the Engine's launch wrapper
+- Whether the stand-in process is started through the host wrapper on the Engine’s verified launch path
   or with the profile alone. The description says the profile is applied
-  "through the Engine's launch wrapper, shown first on a stand-in process".
+  "through the host wrapper on the Engine’s verified launch path, shown first on a stand-in process".
   AC-002 and AC-007 pass either, provided the stand-in runs with what MOD-22
   hands that harness, captured at the call to the wrapper, and the profile it
   runs under is, byte for byte, the one handed to the wrapper, both made for
@@ -205,9 +205,10 @@ Choices that define the product:
   given only the relay's local address and the relay's secret, which is not
   the key (account row P-59 and section 11, carried as `loopback.rs:68-70`,
   `relay_policy.rs:185-194` and `macos.rs:95` have it at `a47e75ffc9`).
-- Each harness is limited by a profile the operating system enforces, set by
-  SWBPIPE and applied through the Engine's launch wrapper, not by checks of
-  SWBPIPE's own on what the harness asks (account row P-60; PRD/CON-06).
+- The operating system enforces SWBPIPE’s profile for each harness. The
+  host supplies it through the wrapper on the Engine’s verified launch
+  path (account row P-60 and PRD/CON-06). Checks of individual requests
+  cannot replace that enforcement.
 - Containment is shown first on a stand-in process, so this piece's checks do
   not wait on the harnesses (section 16, coupled core). Whether each harness
   stays inside its limits is DEL-11-03's check.
@@ -227,7 +228,7 @@ Choices that define the product:
 Verification:
 
 - **VER-001** — Executable check (observes the keychain item, every file SWBPIPE's processes write during the run as the operating system records it and not as SWBPIPE reports it, the project file, and the requests a stand-in provider receives): run the compiled host with the actual macOS keychain backend in an isolated test account and disposable system keychain. Check the resolved backend and observe item operations independently. Starting empty, the person saves an invented key for a stand-in provider through IF-29. Read the keychain externally and require the matching item; a project is saved with the provider in use, unsaved work is held until what SWBPIPE keeps for crash recovery is written, and the stand-in provider answers one request with a refusal of the key, one with a server error and one with a reply cut off mid-way; every file SWBPIPE's processes write during the run, as the operating system records it, and the operating system's log of those processes, are searched for the key and its base64 and hex forms; SWBPIPE is started again and a request sent through the relay must reach the stand-in provider with the key; the keychain item is removed, SWBPIPE started again, and a request must reach it without the key; the search is shown to find the key planted in one test file; and Judgment by the independent reviewer (reads every file and log line MOD-22 writes, and the code that writes them, for any form from which the key can be recovered). Remove only the test item, clean up the fixture and report no key material. A fake backend or a smoke build excluding the OS backend (`keychain_native.rs` lines 6–26) cannot establish custody. Show the check rejects that substitution. First check the item and relay independently, then include project and recovery writes as those surfaces land.
-- **VER-002** — Executable check (observes what a stand-in process, started with exactly what MOD-22 hands that harness as captured at the call to the Engine's launch wrapper, with the harness's program replaced by the stand-in, reports of its environment, arguments, every file it can list and read, every file it can read at the paths the test gives it of the files SWBPIPE writes, and every reply the relay gives it, its refusals of malformed requests included, searched by the test outside the sandbox, which alone knows the key; and the requests the stand-in provider receives): for each harness's profile and each protocol route, the stand-in sends requests through the relay to a stand-in provider that returns the request's headers and body in its reply, and tries to read the key's item through the operating system's keychain service; the check fails if the key is found in anything the stand-in reports, or if the stand-in provider did not receive it with every request.
+- **VER-002** — Executable check (observes what a stand-in process, started with exactly what MOD-22 hands that harness as captured at the call to the Engine’s verified launcher, with the harness's program replaced by the stand-in, reports of its environment, arguments, every file it can list and read, every file it can read at the paths the test gives it of the files SWBPIPE writes, and every reply the relay gives it, its refusals of malformed requests included, searched by the test outside the sandbox, which alone knows the key; and the requests the stand-in provider receives): for each harness's profile and each protocol route, the stand-in sends requests through the relay to a stand-in provider that returns the request's headers and body in its reply, and tries to read the key's item through the operating system's keychain service; the check fails if the key is found in anything the stand-in reports, or if the stand-in provider did not receive it with every request.
 - **VER-003** — Executable check (observes what each of two stand-in providers receives, each written from the protocol's public documentation and accepting the key only where that documentation puts it): with provider A chosen, for each protocol of the usable pairs VER-004 confirms, a request is sent with the target, host and path the protocol uses and must reach A with the key as that protocol carries it; requests naming B as an absolute target, as the host, by `CONNECT`, in a `Forwarded` and in an `X-Forwarded-Host` header, and through a path leaving A's base, a request in another route's protocol, and a reply from A redirecting to B, must leave B and every other listener the test runs with nothing; an invented key is saved for each of A and B, and B is then chosen in A's place: a request must reach B with B's key, and nothing must reach A; A is then chosen again: a request must reach A, carrying A's key where the keychain, read outside SWBPIPE, still holds one for A and no key where it does not, and nothing must reach B; neither ever receives the other's key; it fails naming a protocol of a usable pair that has no route.
 - **VER-004** — Comparison with a named reference (each harness supplier's documentation of the providers that harness supports and of which it accepts at a loopback address, for the harness version the pinned Engine revision installs, UB-09), made by the independent reviewer, and Executable check (observes whether a session starts and what a stand-in provider receives): the reviewer names any supported provider missing from a list and any listed provider the documentation does not support, either failing it, and checks, for each pair of a harness and a provider on its list, the pull request's statement of whether the pair can be used through the relay against that documentation (UB-09), failing a pair stated unusable for want of a route for its protocol, since the relay has a route for each provider protocol, and reading the reason in words each unusable pair is held with; each usable provider on each list is configured through MOD-22's provider settings and read back, and for each unusable pair, with the stand-in in place of that harness's program, choosing that provider must be refused, no session start, and the stand-in provider receive nothing; then, with the stand-in in place of each harness's program, for each of the three harnesses in turn a provider not on its list is configured (one in a usable `(harness, provider)` pair for another harness where such a usable pair exists, otherwise one on no list), a positive-control session with a harness for which `(harness, provider)` is a usable pair must reach the stand-in provider where such a usable pair exists (never selecting an unusable pair as the positive control), the harness in turn is chosen, and the check fails, naming it, if a session starts or the stand-in provider receives anything.
 - **VER-005** — Executable check (observes every connection to an address off the machine made during the run by any process, recorded outside the application by the operating system, each kept with the process that made it and the process on whose behalf the operating system records it was made, nothing taken away) and Judgment by the independent reviewer (reads MOD-22's dependencies for a networking, analytics or reporting library and its uses of the operating system's networking services, background transfers among them, and each use found, and anything MOD-22 records of the person's use): over a run that saves provider settings and an invented key, starts the relay, runs the stand-in under a profile sending requests of each protocol to stand-in providers, and stops, the check fails for any connection to an address off the machine made by, or on behalf of, a process of SWBPIPE, a process it starts or the stand-in, and lists every other connection off the machine with its attribution, and each connection on the machine with its peer, for the reviewer, who names any it cannot account for; it is shown to fail on a test build of MOD-22 that opens one connection off the machine, and on one that hands one transfer, to an address reserved for documentation, to the system's background transfer service.

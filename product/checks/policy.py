@@ -201,6 +201,8 @@ def _check_input(path, change, checks, *, new_test=False):
 
 _WINDOW_SOURCE = re.compile(
     r"(product/window/[^/]+)/src/((?:[\w-]+/)*[\w-]+(?:\.[\w-]+)*?)((?:\.test)?\.tsx?)", re.ASCII)
+_SOURCE_INSPECTION = re.compile(
+    rb"\b(?:toString|toLocaleString|Function|eval|readFile\w*|createReadStream|fs|import\s*\.\s*meta)\b")
 
 
 def _ordinary(changes, previous, current):
@@ -208,7 +210,7 @@ def _ordinary(changes, previous, current):
     implementation, tests = [], []
     for change in changes:
         match = _WINDOW_SOURCE.fullmatch(change.path or "")
-        if (not match or change.mode != "100644" or not change.new or not change.added
+        if (not match or change.mode != "100644" or not change.new or not change.added or change.shortened_hunk
                 or b"\0" in change.new or b"\0" in (change.old or b"")):
             return None
         root, stem, suffix = match.groups()
@@ -224,7 +226,12 @@ def _ordinary(changes, previous, current):
         elif (change.old_path != change.path or change.old_mode != change.mode
               or change.old is None or suffix.startswith(".test.")):
             return None
-        (tests if suffix.startswith(".test.") else implementation).append(change.path)
+        if suffix.startswith(".test."):
+            if _SOURCE_INSPECTION.search(change.new):
+                return None
+            tests.append(change.path)
+        else:
+            implementation.append(change.path)
     if implementation:
         return dict(module=module, implementation=sorted(implementation), new_tests=sorted(tests))
     return None
@@ -247,7 +254,13 @@ def _factual(change):
     return bool(before.get("id") and before.get("name")) and before == after
 
 
-def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) -> dict:
+def comparison(root, event, base, head):
+    target = changeset.commit(root, base) if base and event in ("pull_request", "merge_group") else None
+    common, current = changeset.revisions(root, event, target or base, head)
+    return common, current, target
+
+
+def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change], *, target=None) -> dict:
     current = inventory(root, head)
     previous = inventory(root, base, initial_map=_read(root, head, MAP))
     reasons = set()
@@ -255,7 +268,7 @@ def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) 
     high = previous.high | current.high
     publishers = previous.publishers | current.publishers
     departures = previous.departures | current.departures
-    candidate = _ordinary(changes, previous, current)
+    candidate = _ordinary(changes, previous, current) if target == base else None
     new_tests = set(candidate["new_tests"]) if candidate else set()
     for change in changes:
         for path in {change.old_path, change.path} - {None}:
@@ -281,7 +294,7 @@ def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) 
     report = hygiene.inspect_changes(changes)
     for finding in report.review:
         reasons.add((1, finding.path, f"{finding.rule} at line {finding.line}"))
-    return {"base": base, "head": head, "tracked": len(current.owners),
+    return {"base": base, "head": head, "target": target, "tracked": len(current.owners),
             "owners": dict(Counter(current.owners.values())), "review_required": True,
             "ordinary_candidate": candidate if not reasons and not report.findings else None,
             "triggers": [{"trigger": n, "path": p, "reason": r} for n, p, r in sorted(reasons)]}
@@ -295,8 +308,8 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     try:
-        base, head = changeset.revisions(root, args.event, args.base, args.head)
-        report = evaluate(root, base, head, changeset.between(root, base, head))
+        base, head, target = comparison(root, args.event, args.base, args.head)
+        report = evaluate(root, base, head, changeset.between(root, base, head), target=target)
     except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError, yaml.YAMLError) as error:
         print(json.dumps({"error": str(error) if isinstance(error, ValueError) else type(error).__name__}))
         return 2

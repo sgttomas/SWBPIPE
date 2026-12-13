@@ -526,6 +526,7 @@ def test_hosted_assurance_modes(assurance_history, name, event, mode):
 
 def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monkeypatch):
     import shutil
+    import sys
     from product.checks import assurance, changeset, policy, structure
     from product.checks.test_assurance_trials import WINDOW, commit, seed
 
@@ -540,6 +541,11 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monk
     record.write_text(record.read_text().replace("`product/window/tables/` | planned",
                                                  "`product/window/tables/` | built"))
     base = commit(tmp_path)
+    row = next(line for line in record.read_text().splitlines() if line.startswith("| IF-28 |"))
+    record.write_text(record.read_text().replace(row, row + "\n" + row.replace("IF-28 | MOD-25", "IF-99 | MOD-24")))
+    advanced = commit(tmp_path)
+    assert "MOD-24" in policy.inventory(tmp_path, advanced).publishers
+    changeset.git(tmp_path, "switch", "--quiet", "--detach", base)
     source = "product/window/tables/src/fee.tsx"
     test = "product/window/tables/src/fee.boundary.test.tsx"
     (tmp_path / source).parent.mkdir()
@@ -549,7 +555,7 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monk
               'test("fee", () => { strictEqual(fee(1), 2); strictEqual(fee(0), 0); });\n')
     (tmp_path / test).write_text(checks)
     strong = commit(tmp_path)
-    route = policy.evaluate(tmp_path, base, strong, changeset.between(tmp_path, base, strong))
+    route = policy.evaluate(tmp_path, base, strong, changeset.between(tmp_path, base, strong), target=base)
     expected = dict(module="MOD-24", implementation=[source], new_tests=[test])
     assert route["review_required"] and (route["base"], route["head"]) == (base, strong)
     assert route["triggers"] == [] and route["ordinary_candidate"] == expected
@@ -559,6 +565,16 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monk
     assert (report["base"], report["head"]) == (base, strong)
     assert report["mode"] == "coverage+mutation" and report["mutants"] == report["killed"] == 5
     assert report["ordinary_review_gate"] == expected
+    assert route["target"] == report["target"] == base
+
+    stale = run_assurance_step(HARNESS, "pull_request", tmp_path, advanced, base, strong)
+    assert stale.returncode == 0, stale.stderr
+    stale_report = json.loads(stale.stdout)
+    assert (stale_report["target"], stale_report["base"], stale_report["head"]) == (advanced, base, strong)
+    assert stale_report["ordinary_review_gate"] is None and stale_report["mode"] == "coverage"
+    static = subprocess.check_output([sys.executable, "-B", "-m", "product.checks.policy",
+                                      "--event", "pull_request", "--head", strong, "--base", advanced], cwd=tmp_path)
+    assert json.loads(static)["ordinary_candidate"] is None
 
     # Why: Both arms still run, but the change from a strict to an inclusive comparison now survives.
     (tmp_path / test).write_text(checks.replace("fee(0)", "fee(-1)"))
@@ -602,7 +618,7 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monk
         assert report["ordinary_review_gate"] is None and report["mode"] == "coverage"
 
     require_review()
-    monkeypatch.setattr(policy, "evaluate", lambda *args: route)
+    monkeypatch.setattr(policy, "evaluate", lambda *args, **kwargs: route)
     with pytest.raises(AssertionError):
         require_review()
 

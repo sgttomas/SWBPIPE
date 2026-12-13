@@ -526,7 +526,7 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo, monk
     check = 'import { test } from "node:test";\ntest("f", () => {});\n'
 
     def classify(base, head):
-        return policy.evaluate(root, base, head, changeset.between(root, base, head))
+        return policy.evaluate(root, base, head, changeset.between(root, base, head), target=base)
 
     put(root, source, code)
     assert classify(planned, commit(root))["ordinary_candidate"] is None
@@ -544,6 +544,7 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo, monk
     head = commit(root)
     assert classify(base, head)["ordinary_candidate"] == {
         "module": "MOD-24", "implementation": [source], "new_tests": []}
+    assert policy.evaluate(root, base, head, changeset.between(root, base, head))["ordinary_candidate"] is None
     assert classify(planned, head)["ordinary_candidate"] is None
 
     def require_review(before, after):
@@ -569,11 +570,29 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo, monk
     view = commit(root)
     assert classify(head, view)["ordinary_candidate"]["implementation"] == [panel]
     (root / panel).unlink()
+    guarded = ("export function fee(x: number) {\n"
+               "    if (x < 0) throw new RangeError('negative');\n"
+               "    return x + 1;\n}\n")
+    put(root, source, guarded)
+    before = commit(root)
+    put(root, source, guarded.replace("    if (x < 0) throw new RangeError('negative');\n", "")
+        .replace("x + 1", "x + 2") + "export const label = 'row';\n")
+    after = commit(root)
+    require_review(before, after)
+    with monkeypatch.context() as altered:
+        original = changeset._line_changes
+        altered.setattr(changeset, "_line_changes", lambda *args: (original(*args)[0], False))
+        with pytest.raises(AssertionError):
+            require_review(before, after)
+    put(root, source, code.replace("+", "-"))
     for path, text in [
         (TABLE, code), (prefix + "index.ts", code), (prefix + "types.d.ts", "export type T = string;"),
         (prefix + "generated/a.ts", code), (prefix + "fixture.ts", code), (prefix + "helper.ts", code),
         (prefix + "config.ts", code), (prefix + "theme.css", "div {}"), (prefix + "notes", "text"),
         (prefix + "selected.test.ts", check), (companion, check.replace("test(", "test.skip(")),
+        (companion, check + "const text = f.toString();"),
+        (companion, check + 'import { readFileSync } from "node:fs";'),
+        (companion, check + "const here = import.meta.url;"),
         (companion, "// eslint-disable-next-line no-console -- Records the input.\n" + check),
         (existing, check + check.splitlines(keepends=True)[1]), (other, code), (shell, code),
         (NEEDS, DECLARATION.replace("needs: []", "needs: [{from: DEL-01-01, condition: Build}]")),

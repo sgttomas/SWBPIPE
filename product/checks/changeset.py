@@ -17,6 +17,7 @@ class Change:
     added: frozenset[int]
     old_mode: str = "000000"
     mode: str = "000000"
+    shortened_hunk: bool = False
 
 
 def git(root: Path, *args: str, data: bytes | None = None) -> bytes:
@@ -85,21 +86,22 @@ def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:
     return blobs
 
 
-_HUNK = re.compile(rb"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@", re.MULTILINE)
+_HUNK = re.compile(rb"^@@ -[0-9]+(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@", re.MULTILINE)
 
 
-def _added(root: Path, before: str, after: str, new: bytes | None) -> frozenset[int]:
+def _line_changes(root: Path, before: str, after: str, new: bytes | None) -> tuple[frozenset[int], bool]:
     if not new or before == after or b"\0" in new:
-        return frozenset()
+        return frozenset(), False
     if not before.strip("0"):
-        return frozenset(range(1, new.count(b"\n") + 1 + int(not new.endswith(b"\n"))))
+        return frozenset(range(1, new.count(b"\n") + 1 + int(not new.endswith(b"\n")))), False
     patch = git(root, "diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color",
                 "--no-indent-heuristic", "--unified=0", "--inter-hunk-context=0", "--diff-algorithm=myers", before, after, "--")
     hunks = _HUNK.findall(patch)
     if not hunks:
         raise ValueError("missing line diff for changed text")
-    return frozenset(n for start, count in hunks
-                     for n in range(int(start), int(start) + int(count or b"1")))
+    added = frozenset(n for _, start, count in hunks
+                      for n in range(int(start), int(start) + int(count or b"1")))
+    return added, any(int(old or b"1") > int(count or b"1") for old, _, count in hunks)
 
 
 def between(root: Path, base: str, head: str) -> list[Change]:
@@ -125,8 +127,9 @@ def between(root: Path, base: str, head: str) -> list[Change]:
     for path, old_mode, mode, before, after in sorted(entries):
         old, new = blobs.get(before), blobs.get(after)
         source = before if old_mode[:2] == mode[:2] and old and b"\0" not in old else "0"
+        added, shortened = _line_changes(root, source, after, new)
         changes.append(Change(path if before in blobs else None, path if after in blobs else None,
-                              old, new, _added(root, source, after, new), old_mode, mode))
+                              old, new, added, old_mode, mode, shortened))
     return changes
 
 

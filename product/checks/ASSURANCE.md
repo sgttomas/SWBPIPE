@@ -140,7 +140,9 @@ from the denominator.
 ## Evidence for independent review
 
 For the [ordinary code exception](POLICY.md) assurance uses the policy
-classifier on the full committed change. After TypeScript analysis each
+classifier on the full committed change. The candidate head must contain
+the supplied target commit. A newer target requires fresh evidence.
+After TypeScript analysis each
 implementation file must have coverage probes and at least one ordinary
 mutation. Without these sites the usual coverage run still applies and
 `ordinary_review_gate` stays null. Otherwise the job runs all applicable

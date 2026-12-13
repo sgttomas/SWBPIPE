@@ -17,25 +17,32 @@ report approves a change or authorizes a merge.
    TSX needs a built part that already compiles it. A failed build blocks
    the change. Existing checks, declared check inputs, fixtures, generated files,
    entry points, configuration, moves, deletions and mode changes stay
-   under review. So do skips and suppressions, even with a reason.
+   under review. So do skips and suppressions, even with a reason. A diff
+   hunk that removes more lines than it adds cannot qualify. The classifier
+   also routes signs of source inspection in a new test, including
+   `toString`, file reads and `import.meta`, to review.
 2. In the hosted [`readers` job](../../.github/workflows/governance-harness.yml),
    find `product.checks.assurance` in **Check changed code and tests**.
    It must report the **same** module, implementation paths and new tests in
-   `ordinary_review_gate` for the same base and head. Each changed
-   implementation file needs coverage probes and an ordinary mutation. The affected suites must pass, cover
+   `ordinary_review_gate` for the same base and head. In both reports
+   `target` must equal `base` and still be the target branch tip at integration.
+   Each changed implementation file needs coverage probes and an ordinary
+   mutation. The affected suites must pass, cover
    the changed executable lines and branches, and detect every mutation.
    The static report keeps `review_required: true` because it runs no
    product tests. A missing or null result, disagreement or stale evidence
    requires independent review. A failed check blocks the change.
-3. Agent 0 confirms the comparison still covers the pull request, the
-   author recorded actual use at its head and the change stays within the
-   part's existing responsibility. Examine deleted behaviour in particular. Coverage and mutation
-   exercise the new lines and cannot show what a removed guard protected.
-   Check for effects on callers through
-   re-exports, selection keys and window hooks. Any changed contract,
-   consequential operation, required reviewer judgment or doubt goes to
-   independent review. Record the basis for using the exception on the
-   pull request.
+3. Agent 0 checks the author's trial at the head and reads the changed
+   lines and the tests that cover them. Confirm that the tests check
+   observable results. Matching source text can detect a mutation without
+   checking the result. Check what each removed line protected, even in a
+   replacement of equal length. Loss of behaviour or a check, effects on
+   callers through re-exports, selection keys or window hooks, and any
+   required reviewer judgment or doubt require independent examination.
+   Changes to numerical meaning, persistence, permissions, export controls
+   or destructive operations always require it. Record the basis for using
+   the exception on the pull request. No agent approves its own work.
+   A pull request written by Agent 0 goes to independent review.
 
 Keep independent examination at both ends of a deliverable, even when
 these checks pass. Before other work relies on its checks, an independent
@@ -67,7 +74,9 @@ history and correct missing or ambiguous ownership before relying on it.
 Run the hygiene command separately for source violations.
 
 For a pull request or merge group the comparison starts at the unique merge
-base. For a push use the revision before the entire push. A local comparison
+base. If the head lacks the supplied target commit, both reports withhold
+the exception. Checks still cover the whole branch from its merge base.
+For a push use the revision before the entire push. A local comparison
 also needs an explicit base. A schedule or dispatch without a base uses the
 head's first parent. The reader uses committed objects. Staged, unstaged and
 untracked edits do not enter the comparison. Review routing sees a move at
