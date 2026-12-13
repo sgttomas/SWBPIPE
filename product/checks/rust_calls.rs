@@ -1101,6 +1101,24 @@ impl<'tcx> Calls<'_, 'tcx> {
         }
         self.declared_key(key.def)
     }
+    // Why: A library can produce a key from an erased value without naming its accessor.
+    fn key_input(&self, expr: &'tcx Expr<'tcx>) -> bool {
+        let types = self.tcx.typeck(self.owner());
+        let key = self.tcx.get_diagnostic_item(rustc_span::sym::LocalKey);
+        let has_key = |input: &'tcx Expr<'tcx>| {
+            let mut types = types.expr_ty(input).walk().filter_map(|arg| arg.as_type());
+            types.any(|t| matches!(t.kind(), ty::Adt(adt, _) if Some(adt.did()) == key))
+        };
+        match expr.kind {
+            ExprKind::MethodCall(_, receiver, inputs, _) => {
+                has_key(receiver) || inputs.iter().any(|input| self.concrete_key_argument(input))
+            }
+            ExprKind::Call(_, [first, rest @ ..]) => {
+                has_key(first) || rest.iter().any(|input| self.concrete_key_argument(input))
+            }
+            _ => false,
+        }
+    }
     fn check_key_value(
         &mut self,
         expr: &'tcx Expr<'tcx>,
@@ -1150,11 +1168,24 @@ impl<'tcx> Calls<'_, 'tcx> {
                 return;
             }
         }
-        if let Some(def) = producer
-            && (!self.application(def)
-                || matches!(self.tcx.def_kind(def), rustc_hir::def::DefKind::Ctor(..)))
-        {
-            return;
+        if let Some(def) = producer {
+            if matches!(self.tcx.def_kind(def), rustc_hir::def::DefKind::Ctor(..)) {
+                return;
+            }
+            if !self.application(def) {
+                let owner = self.instance.def_id();
+                if self.key_input(expr)
+                    || (matches!(
+                        self.tcx.def_kind(owner),
+                        rustc_hir::def::DefKind::Const { .. }
+                    ) && self
+                        .declared_key(owner)
+                        .and_then(|key| self.key_target(key))
+                        .is_some())
+                {
+                    return;
+                }
+            }
         }
         // Why: An empty variant such as None has no value carrying the accessor.
         if producer.is_none()

@@ -482,6 +482,38 @@ pub fn empty() -> Option<Key> { None }
 """)
         self.check()
 
+    def test_thread_local_erased_key_origins(self):
+        (self.root / "model/src/lib.rs").write_text("""
+fn apply(value: usize) -> usize { value }
+thread_local! { pub static MODEL_KEY: std::cell::Cell<usize> = std::cell::Cell::new(apply(1)); }
+""")
+        prefix = "use std::{any::Any, cell::Cell, thread::LocalKey}; type Key = LocalKey<Cell<usize>>; "
+        keys = "thread_local! { pub static COUNT: std::cell::Cell<usize> = std::cell::Cell::new(1); } "
+        for reader, caller, name, source in (
+            (self.kernel, self.loads, "kernel", "&record::MODEL_KEY"),
+            (self.other, self.kernel, "other", "&crate::loads::COUNT"),
+        ):
+            for signature, body, arg in (
+                ("<T: Into<&'static Key>>(k: T)", "Some(k.into()).map(LocalKey::get)", source),
+                ("(a: &dyn Any)", "a.downcast_ref::<&'static Key>().copied().map(LocalKey::get)", "&" + source),
+                ("(p: *const Key)", "Some(unsafe { &*p }).map(LocalKey::get)", source),
+                ("(p: *const Key)", "unsafe { p.as_ref() }.map(LocalKey::get)", source),
+            ):
+                with self.subTest(reader=reader, body=body):
+                    self.loads.write_text(keys + "pub fn go() {}")
+                    reader.write_text(prefix + f"pub fn read{signature} -> Option<usize> {{ {body} }}")
+                    caller.write_text(f"pub fn go() {{ crate::{name}::read({arg}); }}")
+                    self.check("cannot resolve.*" + reader.name)
+                    reader.write_text("")
+                    caller.write_text("")
+
+        self.loads.write_text(keys + "pub fn go() {}")
+        self.kernel.write_text(prefix + "pub fn key_ptr() -> *const Key { &crate::loads::COUNT }")
+        client = self.joint_client()
+        (client / "src/lib.rs").write_text(
+            "pub fn run() -> usize { unsafe { (*joint_alias::kernel::key_ptr()).get() } }")
+        self.check("cannot resolve.*client/src/lib.rs")
+
     def test_thread_local_indirect_producers(self):
         client = self.joint_client()
         self.loads.write_text("""

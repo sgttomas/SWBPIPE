@@ -312,7 +312,9 @@ basic blocks. An unplaced receiver in the joint unit fails.
 
 The checker uses the resolved trait implementation when examining
 a returned key. It checks associated types on opaque results, such as
-an iterator's item type. It can reject a key passed through an alias,
+an iterator's item type. Within the joint unit a library conversion
+or downcast that recovers a key from an erased input is unplaced.
+The check can reject a key passed through an alias,
 pointer, container, helper or returned value when it cannot identify
 the accessor.
 
