@@ -15,6 +15,17 @@ blob IDs. This includes the tests and unchanged dependencies. Git replacement
 objects and local repository overrides cannot substitute different files. It does not change product files, refresh snapshots,
 or write reports into the checkout.
 
+When Rust tests run, the same export also stages the committed
+`fixtures/`, `schemas/`, `validation/references/` and
+`validation/evidence/` trees and Rust source files elsewhere in the
+repository. This preserves the relative paths used by compile-time
+includes, runtime file reads and repository-wide source inspections.
+A native export rejects symbolic links and submodules anywhere in the
+committed tree before filtering paths. Either could hide a directory
+of Rust sources from the inspection. Staging test inputs does not add build units,
+select more tests or change which lines require coverage. Window-only
+assurance still stages just `product/`.
+
 | Event | Effective comparison | Checks |
 | --- | --- | --- |
 | `pull_request`, `merge_group` | Unique merge base of the supplied base and head to head | Line and branch coverage |
