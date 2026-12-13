@@ -318,6 +318,13 @@ struct Origin {
     key: Option<DefId>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Target {
+    Erased,
+    Key,
+    Joint,
+}
+
 struct Calls<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     instance: ty::Instance<'tcx>,
@@ -441,7 +448,14 @@ impl<'tcx> Calls<'_, 'tcx> {
             };
             if match *t.kind() {
                 ty::FnPtr(..) | ty::Dynamic(..) => self.enforced(),
-                ty::Adt(d, _) => relevant(d.did()),
+                ty::Adt(d, _) => {
+                    relevant(d.did())
+                        || (d.did().is_local()
+                            && !t.has_non_region_param()
+                            && !t.has_escaping_bound_vars()
+                            && t.needs_drop(self.tcx, ty::TypingEnv::fully_monomorphized())
+                            && self.contains_target(t, Target::Joint))
+                }
                 ty::FnDef(id, _) => relevant(id),
                 ty::Closure(id, a) => {
                     // Why: A closure capturing only a raw pointer can still drop its parent's T.
@@ -575,10 +589,10 @@ impl<'tcx> Calls<'_, 'tcx> {
 
     // Why: A non-generic struct can hide a callback in one of its fields.
     fn contains_erased_target(&self, root: ty::Ty<'tcx>) -> bool {
-        self.contains_target(root, false)
+        self.contains_target(root, Target::Erased)
     }
 
-    fn contains_target(&self, root: ty::Ty<'tcx>, keys_only: bool) -> bool {
+    fn contains_target(&self, root: ty::Ty<'tcx>, target: Target) -> bool {
         let mut pending_types = vec![root];
         let mut seen = HashSet::new();
         let mut inspected = 0;
@@ -600,16 +614,44 @@ impl<'tcx> Calls<'_, 'tcx> {
                 }
                 match *t.kind() {
                     ty::Adt(def, _) if def.is_phantom_data() => walk.skip_current_subtree(),
+                    ty::Adt(def, _) if target == Target::Joint && self.joint_def(def.did()) => {
+                        return true;
+                    }
                     ty::Adt(def, _)
-                        if (!keys_only
+                        if (target == Target::Erased
                             && Some(def.did()) == self.tcx.lang_items().format_arguments())
-                            || self
-                                .tcx
-                                .is_diagnostic_item(rustc_span::sym::LocalKey, def.did()) =>
+                            || (target != Target::Joint
+                                && self
+                                    .tcx
+                                    .is_diagnostic_item(rustc_span::sym::LocalKey, def.did())) =>
                     {
                         return true;
                     }
-                    ty::Alias(..) | ty::FnPtr(..) | ty::Dynamic(..) if !keys_only => return true,
+                    ty::Alias(..) | ty::FnPtr(..) | ty::Dynamic(..) if target == Target::Erased => {
+                        return true;
+                    }
+                    ty::Alias(a)
+                        if target == Target::Key && matches!(a.kind, ty::Opaque { .. }) =>
+                    {
+                        // Why: An opaque iterator can expose keys through Item without storing any.
+                        for bound in self
+                            .tcx
+                            .explicit_item_bounds(a.kind.def_id())
+                            .iter_instantiated_copied(self.tcx, a.args)
+                        {
+                            let (clause, _) = bound.skip_norm_wip();
+                            if let ty::ClauseKind::Projection(projection) = self
+                                .tcx
+                                .instantiate_bound_regions_with_erased(clause.kind())
+                                && let Some(value) = projection.term.as_type()
+                            {
+                                pending_types.push(value);
+                            }
+                        }
+                        if let Some(hidden) = self.argument_type(t) {
+                            pending_types.push(hidden);
+                        }
+                    }
                     ty::Closure(_, args) => {
                         walk.skip_current_subtree();
                         pending_types.push(args.as_closure().tupled_upvars_ty());
@@ -813,12 +855,12 @@ impl<'tcx> Calls<'_, 'tcx> {
                         });
                         let key = key.or_else(|| {
                             if self.local_key_method(d) && self.application(def) {
-                                self.promoted_key(block, &args.first()?.node)
+                                self.promoted_key(body, &args.first()?.node)
                             } else {
                                 None
                             }
                         });
-                        self.dispatch(span, d, a, direct, key);
+                        self.dispatch(span, d, a, direct, key, None);
                     } else if let Some(target) = self.constant_function(func, span) {
                         self.call(span, target.def_id(), target.args)
                     } else if let Some(key) = self.origin.and_then(|o| o.key)
@@ -968,12 +1010,47 @@ impl<'tcx> Calls<'_, 'tcx> {
     // Why: Only the promoted borrow identifies the key in a downstream body without local HIR.
     fn promoted_key(
         &self,
-        block: &rustc_middle::mir::BasicBlockData<'tcx>,
+        body: &rustc_middle::mir::Body<'tcx>,
         receiver: &rustc_middle::mir::Operand<'tcx>,
     ) -> Option<DefId> {
-        use rustc_middle::mir::{Const, RETURN_PLACE};
+        use rustc_middle::mir::{
+            Const, Local, Location, RETURN_PLACE,
+            visit::{NonMutatingUseContext, PlaceContext, Visitor},
+        };
+        struct Writes {
+            local: Local,
+            stores: Vec<Location>,
+        }
+        impl<'tcx> Visitor<'tcx> for Writes {
+            fn visit_local(&mut self, local: Local, context: PlaceContext, loc: Location) {
+                if local == self.local
+                    && (context.is_mutating_use()
+                        || matches!(
+                            context,
+                            PlaceContext::NonMutatingUse(NonMutatingUseContext::RawBorrow)
+                        ))
+                {
+                    self.stores.push(loc);
+                }
+            }
+        }
+        // Why: Evaluating later arguments can cross blocks after rustc loads the receiver.
         let local = receiver.place()?.as_local()?;
-        let StatementKind::Assign(load) = &block.statements.last()?.kind else {
+        if local.as_usize() <= body.arg_count {
+            return None;
+        }
+        let mut writes = Writes {
+            local,
+            stores: vec![],
+        };
+        writes.visit_body(body);
+        let [site] = writes.stores[..] else {
+            return None;
+        };
+        let stmt = body.basic_blocks[site.block]
+            .statements
+            .get(site.statement_index)?;
+        let StatementKind::Assign(load) = &stmt.kind else {
             return None;
         };
         if load.0.as_local()? != local {
@@ -1032,31 +1109,44 @@ impl<'tcx> Calls<'_, 'tcx> {
     ) {
         if !matches!(
             value.peel_refs().kind(),
-            ty::Adt(..) | ty::Tuple(..) | ty::Array(..) | ty::Slice(..)
+            ty::Adt(..)
+                | ty::Tuple(..)
+                | ty::Array(..)
+                | ty::Slice(..)
+                | ty::FnPtr(..)
+                | ty::RawPtr(..)
+                | ty::Alias(..)
+                | ty::Dynamic(..)
         ) {
             return;
         }
         if !self.probe.joint {
             let types = self.tcx.typeck(self.owner());
             // Why: A consumer can import a key inside a joint static or returned struct.
-            let imported = match expr.kind {
+            let imported = producer.or_else(|| match expr.kind {
                 ExprKind::Path(path) => types.qpath_res(&path, expr.hir_id).opt_def_id(),
                 ExprKind::Field(base, _) => types
                     .expr_ty_adjusted(base)
                     .peel_refs()
                     .ty_adt_def()
                     .map(|adt| adt.did()),
-                _ => producer,
-            };
+                _ => None,
+            });
             if !imported.is_some_and(|def| !def.is_local() && self.joint_def(def))
-                || !self.contains_target(value, true)
+                || !self.contains_target(value, Target::Key)
             {
                 return;
             }
         } else {
             let key = self.tcx.get_diagnostic_item(rustc_span::sym::LocalKey);
             let mut types = value.walk().filter_map(|arg| arg.as_type());
-            if !types.any(|t| matches!(t.kind(), ty::Adt(adt, _) if Some(adt.did()) == key)) {
+            if !types.any(|t| match t.kind() {
+                ty::Adt(adt, _) => Some(adt.did()) == key,
+                ty::Alias(a) if matches!(a.kind, ty::Opaque { .. }) => {
+                    self.contains_target(t, Target::Key)
+                }
+                _ => false,
+            }) {
                 return;
             }
         }
@@ -1088,7 +1178,7 @@ impl<'tcx> Calls<'_, 'tcx> {
             .is_ok_and(|p| self.probe.roots.iter().any(|root| p.starts_with(root)))
     }
     fn call(&mut self, span: Span, def: DefId, args: ty::GenericArgsRef<'tcx>) {
-        self.dispatch(span, def, args, false, None)
+        self.dispatch(span, def, args, false, None, None)
     }
 
     fn dispatch(
@@ -1098,6 +1188,7 @@ impl<'tcx> Calls<'_, 'tcx> {
         args: ty::GenericArgsRef<'tcx>,
         inspected: bool,
         key: Option<DefId>,
+        result: Option<(&'tcx Expr<'tcx>, ty::Ty<'tcx>)>,
     ) {
         let tcx = self.tcx;
         let span = self.origin.map(|o| o.site).unwrap_or(span);
@@ -1122,6 +1213,9 @@ impl<'tcx> Calls<'_, 'tcx> {
             (ty::TypingEnv::fully_monomorphized(), args)
         };
         if args.has_non_region_param() && !(symbolic && self.derived_field(def, args)) {
+            if let Some((expr, value)) = result {
+                self.check_key_value(expr, value, Some(def));
+            }
             // An uninstantiated site still needs a concrete witness, e.g.
             // in the test build or an integration target.
             if self.enforced() || self.joint_def(def) {
@@ -1164,6 +1258,18 @@ impl<'tcx> Calls<'_, 'tcx> {
         else {
             return self.unknown(span);
         };
+        if let Some((expr, value)) = result {
+            // Why: A library blanket impl can forward through the product's conversion trait.
+            let producer = if tcx.trait_of_assoc(def).is_some()
+                && let ty::Adt(adt, _) = args.type_at(0).peel_refs().kind()
+                && !self.application(target)
+            {
+                adt.did()
+            } else {
+                target
+            };
+            self.check_key_value(expr, value, Some(producer));
+        }
         if tcx.is_foreign_item(target) {
             return self.unknown(span);
         }
@@ -1269,10 +1375,13 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
         let mut ty = results.expr_ty(expr);
         for adj in results.expr_adjustments(expr) {
             if let Adjust::Deref(DerefAdjustKind::Overloaded(deref)) = adj.kind {
-                self.call(
+                self.dispatch(
                     expr.span,
                     deref.method_call(self.tcx),
                     self.tcx.mk_args(&[ty.into()]),
+                    false,
+                    None,
+                    Some((expr, adj.target)),
                 );
             }
             if let Adjust::Pointer(coercion) = adj.kind {
@@ -1327,8 +1436,14 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                         ExprKind::MethodCall(_, receiver, ..) => self.local_key(def, receiver),
                         _ => None,
                     };
-                    self.check_key_value(expr, results.expr_ty(expr), Some(def));
-                    self.dispatch(expr.span, def, args, inspected, key);
+                    self.dispatch(
+                        expr.span,
+                        def,
+                        args,
+                        inspected,
+                        key,
+                        Some((expr, results.expr_ty(expr))),
+                    );
                 } else if let ExprKind::Call(f, inputs) = expr.kind {
                     if let ty::FnDef(def, args) = *results.expr_ty_adjusted(f).kind() {
                         let inspected = self.check_arguments(def, args, inputs.iter());
@@ -1338,8 +1453,14 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
                             };
                             self.local_key(def, path)
                         });
-                        self.check_key_value(expr, results.expr_ty(expr), Some(def));
-                        self.dispatch(expr.span, def, args, inspected, key)
+                        self.dispatch(
+                            expr.span,
+                            def,
+                            args,
+                            inspected,
+                            key,
+                            Some((expr, results.expr_ty(expr))),
+                        )
                     } else {
                         self.unknown(expr.span)
                     }

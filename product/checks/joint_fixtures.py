@@ -185,6 +185,13 @@ pub use loads::go as indirect;
         self.owns[orphan] = "MOD-05"
         self.check("source not analyzed")
 
+    def joint_client(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        return client
+
     def test_thread_local_access_depends_on_key_and_callback(self):
         self.loads.write_text("""
 use std::cell::Cell;
@@ -344,10 +351,7 @@ thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Ce
                 self.other.write_text(prefix + body)
                 self.check("cannot resolve.*other.rs")
         self.other.write_text("")
-        client = self.root / "client"
-        with (client / "Cargo.toml").open("a") as manifest:
-            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
-        self.lock()
+        client = self.joint_client()
         for body in ("joint_alias::kernel::key().get();", "Some(joint_alias::kernel::key()).map(LocalKey::get);"):
             with self.subTest(body=body):
                 (client / "src/lib.rs").write_text(prefix + "pub fn read() {" + body + "}")
@@ -373,10 +377,7 @@ impl Drop for Guard { fn drop(&mut self) {} }
 """
         (self.root / "model/src/lib.rs").write_text(guard)
         self.loads.write_text("pub fn go() {}" + guard)
-        client = self.root / "client"
-        with (client / "Cargo.toml").open("a") as manifest:
-            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
-        self.lock()
+        client = self.joint_client()
         for caller, kind, error in (
             (self.kernel, "crate::loads::Guard", None),
             (self.kernel, "record::Guard", "MOD-03 -> MOD-02"),
@@ -390,11 +391,34 @@ impl Drop for Guard { fn drop(&mut self) {} }
                     self.check(error)
                 caller.write_text("")
 
+    def test_thread_local_consumer_wrapped_destructor(self):
+        self.loads.write_text("""
+pub fn go() {}
+pub struct Guard;
+impl Drop for Guard { fn drop(&mut self) {} }
+""")
+        client = self.joint_client()
+        for body in ("thread_local! { static K: Wrap = const { Wrap(Guard) }; } pub fn f() { K.with(|_| {}); }",
+                     "thread_local! { static K: Wrap = Wrap(Guard); } pub fn f() { K.with(|_| {}); }",
+                     "pub fn f() { let _x = Wrap(Guard); }"):
+            with self.subTest(body=body):
+                (client / "src/lib.rs").write_text("use joint_alias::loads::Guard; struct Wrap(Guard);" + body)
+                self.parts[client] = "MOD-04"
+                self.check("client/src/lib.rs.*MOD-04 -> MOD-05")
+                self.parts[client] = "MOD-10"
+                self.check()
+
+    def test_consumer_callback_with_bound_lifetime(self):
+        client = self.joint_client()
+        (client / "src/lib.rs").write_text("""
+#[derive(Clone, Copy)]
+pub enum Wrapped<'a> { One(&'a str), Two(&'a str) }
+pub fn pass(f: for<'a> fn(Wrapped<'a>)) { let _ = std::iter::once(f).count(); }
+""")
+        self.check()
+
     def test_thread_local_generic_across_crates(self):
-        client = self.root / "client"
-        with (client / "Cargo.toml").open("a") as manifest:
-            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
-        self.lock()
+        client = self.joint_client()
         self.loads.write_text("""
 pub fn go() {}
 thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -430,11 +454,94 @@ pub fn generic<T>(x: T) -> (T, usize) { (x, OWN.get()) }
         self.paths.add(test)
         self.check("cannot resolve.*other.rs")
 
+    def test_thread_local_generic_arguments(self):
+        client = self.joint_client()
+        test = self.unit / "tests/integ.rs"
+        test.parent.mkdir()
+        self.owns[test] = "MOD-03"
+        (client / "src/lib.rs").write_text("pub fn run() { joint_alias::kernel::generic(2usize, 3); }")
+        test.write_text("#[test] fn check() { sample_joint::kernel::generic(2usize, 3); }")
+        for body in ("OWN.set(v ^ 1)", "OWN.set(v + 1)", "OWN.replace(v.wrapping_add(1))",
+                     "OWN.set(sample_units::apply(v))", "OWN.set(x.into())", "ITEMS.set(vec![1])",
+                     "OWN.with(|c| c.get() + v)", "ITEMS.with_borrow_mut(|b| b.push(v))"):
+            with self.subTest(body=body):
+                self.kernel.write_text("""
+use std::cell::{Cell, RefCell};
+thread_local! {
+    static OWN: Cell<usize> = const { Cell::new(0) };
+    static ITEMS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+pub fn generic<T: Into<usize>>(x: T, v: usize) { let _ = BODY; }
+""".replace("BODY", body))
+                self.check()
+
+    def test_thread_local_indirect_producers(self):
+        client = self.joint_client()
+        self.loads.write_text("""
+use std::{cell::Cell, thread::LocalKey, ops::Deref};
+pub fn go() {}
+thread_local! { pub static LAZY: Cell<usize> = Cell::new(record::apply(99)); }
+pub const PTR: *const LocalKey<Cell<usize>> = &LAZY;
+pub static DYN: &'static (dyn Deref<Target = &'static LocalKey<Cell<usize>>> + Sync) = &&&LAZY;
+""")
+        self.kernel.write_text("""
+use crate::loads::LAZY;
+use std::{cell::Cell, thread::LocalKey, ops::{Deref, Index}};
+type Key = LocalKey<Cell<usize>>;
+pub struct Holder(pub &'static Key);
+impl Default for Holder { fn default() -> Self { Self(&LAZY) } }
+pub struct Token;
+impl Deref for Token { type Target = Key; fn deref(&self) -> &Key { &LAZY } }
+impl From<Token> for &'static Key { fn from(_: Token) -> Self { &LAZY } }
+impl AsRef<Key> for Token { fn as_ref(&self) -> &Key { &LAZY } }
+impl Index<usize> for Token { type Output = Key; fn index(&self, _: usize) -> &Key { &LAZY } }
+impl IntoIterator for Token {
+    type Item = &'static Key;
+    type IntoIter = std::iter::Once<Self::Item>;
+    fn into_iter(self) -> Self::IntoIter { std::iter::once(&LAZY) }
+}
+pub fn opaque_ref() -> impl Deref<Target = &'static Key> { &&LAZY }
+pub fn opaque_iter() -> impl Iterator<Item = &'static Key> { std::iter::once(&LAZY) }
+struct Hidden(bool);
+impl Iterator for Hidden {
+    type Item = &'static Key;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.0 { return None; }
+        self.0 = true;
+        Some(&LAZY)
+    }
+}
+pub fn hidden() -> impl Iterator<Item = &'static Key> { Hidden(false) }
+pub fn factory() -> fn() -> &'static Key { || &LAZY }
+""")
+        prefix = "use std::thread::LocalKey; use SOURCE::{kernel::*, loads}; pub fn run() -> usize { "
+        for target, source, error, bodies in (
+            (client / "src/lib.rs", "joint_alias", "client/src/lib.rs", (
+                "(**loads::DYN).get()", "let Holder(k) = Default::default(); k.get()",
+                "Token.get()", "Token.with(|c| c.get())", "<&'static LocalKey<_>>::from(Token).get()",
+                "Token.as_ref().get()", "Token[0].get()", "(*opaque_ref()).get()",
+                "unsafe { (*loads::PTR).get() }",
+            )),
+            (self.other, "crate", "other.rs", (
+                "Some(&*Token).map(LocalKey::get).unwrap()",
+                "Some(<&'static LocalKey<_>>::from(Token)).map(LocalKey::get).unwrap()",
+                "Some(Token.as_ref()).map(LocalKey::get).unwrap()",
+                "Some(&Token[0]).map(LocalKey::get).unwrap()",
+                "Some(*opaque_ref()).map(LocalKey::get).unwrap()",
+                "Some(unsafe { &*loads::PTR }).map(LocalKey::get).unwrap()",
+            )),
+        ):
+            for body in (*bodies, "Token.into_iter().map(LocalKey::get).sum()",
+                         "opaque_iter().map(LocalKey::get).sum()", "hidden().map(LocalKey::get).sum()",
+                         "Some(factory()()).map(LocalKey::get).unwrap()",
+                         "Some(Into::<&'static LocalKey<_>>::into(Token)).map(LocalKey::get).unwrap()"):
+                with self.subTest(target=target, body=body):
+                    target.write_text(prefix.replace("SOURCE", source) + body + " }")
+                    self.check("cannot resolve.*" + error)
+            target.write_text("")
+
     def test_thread_local_imported_aliases(self):
-        client = self.root / "client"
-        with (client / "Cargo.toml").open("a") as manifest:
-            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
-        self.lock()
+        client = self.joint_client()
         decl = """
 pub fn go() {}
 use std::{cell::Cell, thread::LocalKey};
@@ -466,10 +573,7 @@ pub fn get() -> Holder { Holder(&crate::loads::COUNT) }
                 self.check("cannot resolve.*client/src/lib.rs")
 
     def test_thread_local_consumer_permissions(self):
-        client = self.root / "client"
-        with (client / "Cargo.toml").open("a") as manifest:
-            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
-        self.lock()
+        client = self.joint_client()
         self.loads.write_text("""
 pub fn go() {}
 thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
