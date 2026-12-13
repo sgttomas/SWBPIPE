@@ -1119,3 +1119,100 @@ def test_native_export_batches_exact_blobs_and_keeps_product_only_exports_narrow
         export(repo, head, tmp_path / "subset", ["fixtures"])
     with pytest.raises(ValueError, match="full product"):
         export(repo, head, tmp_path / "subset", ["product/crates"], native_inputs=True)
+
+
+def test_native_walk_cannot_lose_an_aliased_source(tmp_path):
+    from product.checks import test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    lib = unit / "src/lib.rs"
+    lib.write_text("pub fn value() -> i32 { 41 }")
+    (unit / "tests").mkdir(exist_ok=True)
+    (unit / "tests/walk.rs").write_text(r"""
+#[test]
+fn inspect_callers() {
+    assert_eq!(swbpipe_units::value(), 42);
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut dirs = vec![root];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if path.is_dir() {
+                if !matches!(name, "target" | "node_modules" | "tests" | "execution" |
+                                   "fixtures" | ".git" | ".venv" | "dist") {
+                    dirs.push(path);
+                }
+            } else if name.ends_with(".rs") {
+                assert!(!std::fs::read_to_string(&path).unwrap().contains("forbidden_call()"),
+                        "unapproved caller {}", path.display());
+            }
+        }
+    }
+}
+""")
+    hidden = tmp_path / "fixtures/hidden"
+    hidden.mkdir(parents=True)
+    (hidden / "caller.rs").write_text("fn check() { forbidden_call() }")
+    (tmp_path / "apps").mkdir()
+    alias = tmp_path / "apps/alias"
+    alias.symlink_to("../fixtures/hidden", target_is_directory=True)
+    base = trials.commit(tmp_path)
+    lib.write_text("pub fn value() -> i32 { 42 }")
+    head = trials.commit(tmp_path)
+    live = subprocess.run(["cargo", "test", "--locked", "-p", "swbpipe-units", "--test", "walk"],
+                          cwd=tmp_path / "product", capture_output=True)
+    assert live.returncode == 101 and b"unapproved caller" in live.stdout and b"apps/alias/caller.rs" in live.stdout
+    alias.unlink()
+    with pytest.raises(ValueError, match="non-regular workspace entry apps/alias"):
+        check.run(tmp_path, "local", base, head)
+
+
+@pytest.mark.parametrize("name, mode", [
+    ("apps/desktop", "120000"), ("core/sub", "160000"), ("apps/sub", "160000"),
+    ("product", "120000"), ("product", "160000"), ("product", "100644"),
+])
+def test_native_walk_rejects_opaque_entries_before_filtering(tmp_path, name, mode):
+    from product.checks import test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "anchor").write_text("destination")
+    initial = trials.commit(repo)
+    if mode == "160000":
+        subprocess.run(["git", "update-index", "--add", "--cacheinfo", mode, initial, name],
+                       cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", "submodule"], cwd=repo, check=True)
+        head = "HEAD"
+    else:
+        target = repo / name
+        target.parent.mkdir(exist_ok=True)
+        if mode == "120000":
+            target.symlink_to("destination", target_is_directory=True)
+        else:
+            target.write_text("regular file")
+        head = trials.commit(repo)
+    stage = tmp_path / "stage"
+    with pytest.raises(ValueError, match=f"(non-regular workspace entry|unexpected export path) {name}"):
+        export(repo, head, stage, native_inputs=True)
+    assert not stage.exists()
+
+
+def test_native_walk_ignores_unrelated_regular_file_at_data_parent(tmp_path):
+    from product.checks import test_assurance_trials as trials
+    from product.checks.assurance_run import export
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    trials.seed(Path(__file__).resolve().parents[2], repo)
+    (repo / "validation").write_text("unrelated")
+    head = trials.commit(repo)
+    for dest, paths in [("tuple", ("product",)), ("list", ["product"])]:
+        stage = tmp_path / dest
+        export(repo, head, stage, paths, native_inputs=True)
+        assert (stage / "product/Cargo.toml").is_file()
+        assert not (stage / "validation").exists()

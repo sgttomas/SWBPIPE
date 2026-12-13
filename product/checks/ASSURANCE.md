@@ -20,7 +20,9 @@ When Rust tests run, the same export also stages the committed
 `validation/evidence/` trees and Rust source files elsewhere in the
 repository. This preserves the relative paths used by compile-time
 includes, runtime file reads and repository-wide source inspections.
-These files supply test inputs. Staging them does not add build units,
+A native export rejects symbolic links and submodules anywhere in the
+committed tree before filtering paths. Either could hide a directory
+of Rust sources from the inspection. Staging test inputs does not add build units,
 select more tests or change which lines require coverage. Window-only
 assurance still stages just `product/`.
 

@@ -52,21 +52,18 @@ class Commands:
         return result.stdout
 
 
-NATIVE_DATA = ("fixtures", "schemas", "validation/references", "validation/evidence")
+NATIVE_DATA = ("fixtures/", "schemas/", "validation/references/", "validation/evidence/")
 
 
 def native_input(name):
     # Why: Retained tests inspect Rust callers across the repository as well as reading data.
-    return name.endswith(".rs") or any(
-        name == root or name.startswith(root + "/") or root.startswith(name + "/")
-        for root in NATIVE_DATA
-    )
+    return name.endswith(".rs") or name.startswith(NATIVE_DATA)
 
 
 def export(root, revision, directory, paths=("product",), *, native_inputs=False):
     """Stage committed inputs at repository-relative paths for the selected tests."""
     if native_inputs:
-        if paths != ("product",):
+        if tuple(paths) != ("product",):
             raise ValueError("native inputs require the full product")
         paths = ()
     entries = []
@@ -76,13 +73,14 @@ def export(root, revision, directory, paths=("product",), *, native_inputs=False
             continue
         header, name = entry.decode("utf-8").split("\t", 1)
         mode, kind, oid = header.split()
+        # Why: A directory link or gitlink can conceal Rust callers even when its own name has no suffix.
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise ValueError(f"non-regular workspace entry {name}")
         if not name.startswith("product/"):
-            if not native_inputs:
+            if not native_inputs or name == "product":
                 raise ValueError(f"unexpected export path {name}")
             if not native_input(name):
                 continue
-        if kind != "blob" or mode not in {"100644", "100755"}:
-            raise ValueError(f"non-regular workspace entry {name}")
         file = directory / name
         if ".." in file.parts or not file.is_relative_to(directory):
             raise ValueError("unexpected export path")
