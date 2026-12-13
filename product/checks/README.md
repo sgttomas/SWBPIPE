@@ -47,6 +47,19 @@ The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
 
+When the results unit is built and selected, the workspace and assurance
+commands supply its retained hash test with the JSON and JSONL files
+walked at `a47e75ffc9`. The original tree determines names and order.
+Each file must have one location in the checked commit, with the original
+bytes and mode. The check looks at its original path, its corresponding
+reference path and the mapped paths in the moved crates and runner.
+It stops on a missing, ambiguous or changed input.
+
+The runners set `T4_S6_HASH_CORPUS_ROOT` for the results package's test
+command and check the temporary files before and after it. They discard
+any inherited value. Running Cargo directly with no override walks the
+current directories and can exercise a different set of files.
+
 The reader job runs on both routes. It also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
