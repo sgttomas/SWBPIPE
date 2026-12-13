@@ -1074,6 +1074,29 @@ impl Helper for usize { fn help(&self) -> usize { *self } }
         self.owns[reader] = "MOD-03"
         self.check_embedded_import(reader, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");')
 
+    def test_embedded_formatting_macros(self):
+        supplier = self.root / "units/src/lib.rs"
+        test = self.unit / "tests/reader.rs"
+        test.parent.mkdir()
+        self.owns[test] = "MOD-03"
+        test.write_text("")
+        for reader, embed, body in (
+            (self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+             'pub fn f() -> String { format!("x{}", 1) }'),
+            (self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+             'pub fn f() { println!("x"); }'),
+            (test, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");',
+             'pub fn f(x: bool) { assert!(x, "bad"); }'),
+        ):
+            with self.subTest(body=body):
+                supplier.write_text('#[macro_export] macro_rules! m { () => { ' + body + ' }; }')
+                source = 'sample_units::m!();\n' + embed
+                reader.write_text(source)
+                self.check()
+                reader.write_text(source + '\n#[path="../../units/src/lib.rs"] mod live;')
+                self.check("unassigned source")
+            reader.write_text("")
+
     def test_embedding_does_not_authorize_source(self):
         (self.root / "input.txt").write_text("pub fn unused() {}")
         for embed in ('const _: &str = include_str!("../../input.txt");',
