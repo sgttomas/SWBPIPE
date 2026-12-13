@@ -164,6 +164,7 @@ impl FileLoader for Reads {
 
 struct Probe {
     reads: Reads,
+    embedded_only: HashSet<PathBuf>,
     unit: PathBuf,
     joint: bool,
     roots: Vec<PathBuf>,
@@ -174,6 +175,20 @@ impl rustc_driver::Callbacks for Probe {
             assert!(config.file_loader.is_none());
             config.file_loader = Some(Box::new(self.reads.clone()));
         }
+    }
+
+    fn after_expansion<'tcx>(
+        &mut self,
+        _: &rustc_interface::interface::Compiler,
+        _: TyCtxt<'tcx>,
+    ) -> rustc_driver::Compilation {
+        if self.joint {
+            // Why: Analysis diagnostics can reread imported macro definitions through the same loader as parsed code.
+            let embedded = self.reads.embedded.lock().unwrap();
+            let parsed = self.reads.parsed.lock().unwrap();
+            self.embedded_only = embedded.difference(&parsed).cloned().collect();
+        }
+        rustc_driver::Compilation::Continue
     }
 
     fn after_analysis<'tcx>(
@@ -191,11 +206,7 @@ impl rustc_driver::Callbacks for Probe {
             for file in tcx.sess.source_map().files().iter() {
                 if !file.is_imported() && file.is_real_file() {
                     let path = file.name.clone().into_local_path().unwrap();
-                    let canonical = path.canonicalize().unwrap();
-                    // Why: rustc puts embedded data in its source map too. A file also parsed as code still needs an owner.
-                    if self.reads.embedded.lock().unwrap().contains(&canonical)
-                        && !self.reads.parsed.lock().unwrap().contains(&canonical)
-                    {
+                    if self.embedded_only.contains(&path.canonicalize().unwrap()) {
                         continue;
                     }
                     report.source(path.to_str().unwrap());
@@ -1035,6 +1046,7 @@ fn main() {
             &args,
             &mut Probe {
                 reads: Reads::default(),
+                embedded_only: HashSet::new(),
                 roots: env::split_paths(&env::var_os("CALL_TARGETS").unwrap()).collect(),
                 joint: root == unit,
                 unit,

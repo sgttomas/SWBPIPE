@@ -1002,6 +1002,50 @@ pub const MODEL: &str = include_str!("../../values.json");
         reader.write_text(reader.read_text() + '\n#[path="../../model/src/./table.rs"] mod live;')
         self.check("unassigned source")
 
+    def check_embedded_warning(self, reader, embed, body, lint):
+        supplier = self.root / "units/src/lib.rs"
+        supplier.write_text('#[deprecated] pub fn old() {}\n'
+                            '#[macro_export] macro_rules! m { () => { ' + body + ' }; }')
+        reader.write_text('sample_units::m!();\n' + embed)
+        snippets = []
+        run = calls._run
+
+        def capture(args, cwd, env):
+            output = run(args, cwd, env)
+            if "CALL_REPORTS" in env:
+                for row in map(json.loads, output.splitlines()):
+                    if row["reason"] != "compiler-message":
+                        continue
+                    message = row["message"]
+                    if (message.get("code") or {}).get("code") == lint:
+                        for span in message["spans"]:
+                            if expansion := span.get("expansion"):
+                                site = expansion["def_site_span"]
+                                if (self.root / site["file_name"]).resolve() == supplier:
+                                    snippets.extend(line["text"] for line in site["text"])
+            return output
+
+        with mock.patch.object(calls, "_run", capture):
+            self.check()
+        self.assertTrue(any(body in line for line in snippets), snippets)
+        reader.write_text(reader.read_text() + '\n#[path="../../units/src/lib.rs"] mod live;')
+        self.check("unassigned source")
+
+    def test_embedded_text_with_warning(self):
+        self.check_embedded_warning(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+                                    "pub fn f() { return; let _ = 1; }", "unreachable_code")
+
+    def test_embedded_bytes_with_warning_in_integration_test(self):
+        reader = self.unit / "tests/reader.rs"
+        reader.parent.mkdir()
+        self.owns[reader] = "MOD-03"
+        self.check_embedded_warning(reader, 'const _: &[u8] = include_bytes!("../../units/src/lib.rs");',
+                                    "pub fn f() { return; let _ = 1; }", "unreachable_code")
+
+    def test_embedded_text_with_deprecation_warning(self):
+        self.check_embedded_warning(self.kernel, 'const _: &str = include_str!("../../units/src/lib.rs");',
+                                    "pub fn f() { $crate::old(); }", "deprecated")
+
     def test_embedding_does_not_authorize_source(self):
         (self.root / "input.txt").write_text("pub fn unused() {}")
         for embed in ('const _: &str = include_str!("../../input.txt");',

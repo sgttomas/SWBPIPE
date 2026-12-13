@@ -293,7 +293,9 @@ from the part that invokes it, even when passed through a generic.
 Cargo builds in fresh target directories. The check reconciles compiler
 reports with the targets and assigned source files. Rust also records
 files embedded as data by `include_str!` and `include_bytes!` in its
-source map. The wrapper tracks how rustc reads each file. A data read
+source map. The wrapper records which files were read solely as data
+when macro expansion finishes. Analysis can then reread an imported
+macro's definition to show a warning without changing that record. A data read
 alone cannot satisfy a source assignment. If the same file is parsed
 as code, it still needs an owner and its calls are checked. An unplaced
 call, missing compiler report or unsupported conditional fails the check. The
