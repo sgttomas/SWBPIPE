@@ -171,7 +171,6 @@ _WINDOW_SOURCE = re.compile(
 
 
 def _ordinary(changes, previous, current):
-    """Require a whole diff inside one built window part, even when no trigger fires."""
     module = None
     implementation, tests = [], []
     for change in changes:

@@ -205,8 +205,7 @@ def assess(root, event, base, head, *, changes=None):
                 commands.corpus = hash_corpus.prepare(root, head, suite.units, folder.parent)
             else:
                 suite.types(entries)
-                # Type refinement determines the final mutation sites. Only committed
-                # PRs can supply evidence for the exception, never injected changes.
+                # Why: Type refinement can add or remove mutation sites.
                 if (not mutation and raw and not groups[True]
                         and all(unit not in planned for unit, _ in entries)):
                     route = policy.evaluate(root, base, head, raw)["ordinary_candidate"]

@@ -546,7 +546,7 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path):
     assert report["mode"] == "coverage+mutation" and report["mutants"] == report["killed"] == 5
     assert report["ordinary_review_gate"] == expected
 
-    # Cover both arms while leaving the boundary mutation alive.
+    # Why: Both arms still run, but the change from a strict to an inclusive comparison now survives.
     (tmp_path / test).write_text(checks.replace("fee(0)", "fee(-1)"))
     weak = commit(tmp_path)
     report, issues = assurance.assess(tmp_path, "pull_request", base, weak)
@@ -554,7 +554,6 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path):
     assert {issue.kind for issue in issues} == {"survivor"}
     with pytest.raises(ValueError, match="survivor"):
         assurance.require_success(issues)
-    # The same test is an existing check when compared from the intervening commit.
     report = assurance.run(tmp_path, "pull_request", strong, weak)
     assert report["ordinary_review_gate"] is None and report["mode"] == "not-applicable"
     (tmp_path / test).write_text(checks.replace("strictEqual(fee(0), 0);", ""))

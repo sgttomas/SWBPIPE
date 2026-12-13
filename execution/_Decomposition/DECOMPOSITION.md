@@ -1790,7 +1790,7 @@ proposal was accepted at `56415a202a`, with these answers:
 | OI-04 | CON-01 for carried models that declared no pressure treatment | "Expected values only": they are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them (DL-35). This differs from the recommendation, which was to record them on the exact route. Asked again with the counts and R-1 known, the owner answered "Expected values only stands". CON-01 now says it (pull request 735). |
 | OI-05 | The technology | Accepted as proposed. |
 | OI-06 | The parts of the product, their treatments, the departures D-1 to D-7, and the cost of case solving's long order | Accepted as proposed. |
-| OI-07 | Availability of the Engine’s three contained adapters | The owner lifted the supplier-availability hold only on 2026-12-13 (DL-59). |
+| OI-07 | The external hold on the Chirality Engine | Accepted as stated. The owner subsequently lifted the supplier-availability hold only on 2026-12-13 (DL-59). |
 | OI-08 | Seventeen pieces of work of size L, kept whole | Accepted as stated. |
 | OI-09 | DEL-09-04 waits on OQ-6 | Accepted. |
 | OI-10 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1 under its present name | "Yes, accept that (Recommended)" (DL-36). |
