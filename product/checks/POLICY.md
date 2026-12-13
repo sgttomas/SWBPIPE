@@ -6,7 +6,8 @@ report approves a change or authorizes a merge.
 
 ## When the exception applies
 
-1. The safety job reports an `ordinary_candidate` with no triggers. The
+1. In the `safety` job, `product.checks.policy` reports an
+   `ordinary_candidate` with no triggers. The
    whole change adds or edits regular, non-executable TypeScript source
    (`.ts` or `.tsx`) under `src/` in **one** window module. On both sides it
    must be built, low consequence and publish no interface. Under the
@@ -15,9 +16,11 @@ report approves a change or authorizes a merge.
    it. Existing checks, declared check inputs, fixtures, generated files,
    entry points, configuration, moves, deletions and mode changes stay
    under review. So do skips and suppressions, even with a reason.
-2. In the hosted workspace job, assurance reports the **same** module,
-   implementation paths and new tests in `ordinary_review_gate` for the
-   same base and head. Every changed implementation file must have coverage
+2. In the hosted [`readers` job](../../.github/workflows/governance-harness.yml),
+   find `product.checks.assurance` in **Check changed code and tests**.
+   It must report the **same** module, implementation paths and new tests in
+   `ordinary_review_gate` for the same base and head. Every changed
+   implementation file must have coverage
    probes and an ordinary mutation. The affected suites must pass, cover
    the changed executable lines and branches, and detect every mutation.
    The static report keeps `review_required: true` because it runs no

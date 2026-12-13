@@ -299,6 +299,15 @@ PARSERS = "python3 -m pip install --require-hashes -r product/checks/hygiene-req
 CANDIDATE = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
 
 
+def test_review_instructions_locate_the_hosted_assurance_step():
+    jobs = workflow(HARNESS)["jobs"]
+    job, step = next((name, step) for name, job in jobs.items() for step in job["steps"]
+                     if "product.checks.assurance " in step.get("run", ""))
+    instructions = (ROOT / "product/checks/POLICY.md").read_text()
+    assert f"[`{job}` job](../../.github/workflows/{HARNESS}.yml)" in instructions
+    assert f"**{step['name']}**" in instructions
+
+
 @pytest.mark.parametrize("name,reader,route", [
     (HARNESS, "readers", "${{ needs.changes.outputs.mode }}"),
     (NIGHTLY, "repository-regressions", "product"),

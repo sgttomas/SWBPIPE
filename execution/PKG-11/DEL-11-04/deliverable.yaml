@@ -196,7 +196,7 @@ needs:
       Person-only IF-29 configuration and controlled relay through the compiled
       host (DEL-11-02 AC-016) for AC-012 and AC-013, with real system keychain proof
       separately at DEL-11-02 AC-001. The panel supplies the form. Neither the
-      panel trial nor the held per-harness limits gate provision of the
+      panel trial nor the per-harness trials gate provision of the
       commands.
   - from: DEL-10-08
     condition: >-

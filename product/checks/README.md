@@ -173,7 +173,7 @@ The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
 Dispatches and schedules compare to the first parent. Coverage includes
 changed lines and branches. Mutation runs locally before a pull request,
-on each push to main, on dispatch and on schedule. The hosted workspace
+on each push to main, on dispatch and on schedule. The hosted `readers` job
 also runs mutation for ordinary candidates with applicable sites in every
 changed implementation file. A failed run of main
 goes to the existing nightly reporter. The main-first check blocks other
