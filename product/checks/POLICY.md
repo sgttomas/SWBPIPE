@@ -18,9 +18,13 @@ report approves a change or authorizes a merge.
    the change. Existing checks, declared check inputs, fixtures, generated files,
    entry points, configuration, moves, deletions and mode changes stay
    under review. So do skips and suppressions, even with a reason. A diff
-   hunk that removes more lines than it adds cannot qualify. The classifier
-   also routes signs of source inspection in a new test, including
-   `toString`, file reads and `import.meta`, to review.
+   hunk that removes more lines than it adds cannot qualify.
+   A companion test must call its locally imported functions directly.
+   Passing a function as a value, converting it to text or inspecting its
+   source requires review. The check accepts static local imports and
+   Node’s test and assertion modules. It also routes file reads,
+   `toString` and `import.meta` to review. The integrator still checks what
+   the assertions establish.
 2. In the hosted [`readers` job](../../.github/workflows/governance-harness.yml),
    find `product.checks.assurance` in **Check changed code and tests**.
    It must report the **same** module, implementation paths and new tests in

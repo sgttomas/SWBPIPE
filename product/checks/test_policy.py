@@ -552,6 +552,22 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo, monk
         assert report["ordinary_candidate"] is None
         return report
 
+    imports = ('import { test } from "node:test";\nimport { strictEqual } from "node:assert";\n'
+               'import { f as fee } from "./format.js";\n')
+    put(root, companion, imports + 'test("value", () => { strictEqual(String(fee(0)), "-1"); });\n')
+    assert classify(base, commit(root))["ordinary_candidate"]["new_tests"] == [companion]
+    for expr in ("String(fee)", "`${fee}`", 'fee + ""', "fee.toString()", "({ fee }).fee"):
+        put(root, companion, imports + 'test("value", () => { fee(1); fee(0); '
+            + f'const text = {expr}; strictEqual(String(text).includes("x - 1"), true); }});\n')
+        inspecting = commit(root)
+        report = require_review(base, inspecting)
+        assert any(t["trigger"] == 1 and t["path"] == companion for t in report["triggers"])
+        with monkeypatch.context() as altered:
+            altered.setattr(policy, "_direct_test", lambda *args: True)
+            with pytest.raises(AssertionError):
+                require_review(base, inspecting)
+    (root / companion).unlink()
+
     for snippet in ['it("label", () => {});', 'test("label", () => {});',
                     'import {test as verify} from "node:test";', 'require("node:assert");',
                     'runner.test("label", f);', 'runner["test"]("label", f);', 'expect(f(0)).toBe(0);']:

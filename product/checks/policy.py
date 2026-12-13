@@ -205,6 +205,46 @@ _SOURCE_INSPECTION = re.compile(
     rb"\b(?:toString|toLocaleString|Function|eval|readFile\w*|createReadStream|fs|import\s*\.\s*meta)\b")
 
 
+def _direct_test(path, data):
+    if _SOURCE_INSPECTION.search(data):
+        return False
+    root = hygiene.parse_source(path, data).root_node
+    bindings = set()
+    for statement in root.named_children:
+        if statement.type != "import_statement":
+            continue
+        source = statement.child_by_field_name("source")
+        if not source:
+            return False
+        module = source.text[1:-1]
+        if module in {b"node:test", b"node:assert", b"node:assert/strict"}:
+            continue
+        if not module.startswith((b"./", b"../")):
+            return False
+        for node in hygiene._walk(statement):
+            if node.type == "namespace_import":
+                return False
+            if node.type == "import_specifier":
+                binding = node.child_by_field_name("alias") or node.child_by_field_name("name")
+                bindings.add(binding.text)
+            elif node.type == "identifier" and node.parent.type == "import_clause":
+                bindings.add(node.text)
+
+    # Why: Converting a function to text can detect a mutation without observing its result.
+    called = set()
+    for statement in root.named_children:
+        if statement.type == "import_statement":
+            continue
+        for node in hygiene._walk(statement):
+            if node.type == "import" or (node.type == "identifier" and node.text == b"require"):
+                return False
+            if node.type in {"identifier", "shorthand_property_identifier"} and node.text in bindings:
+                if node.parent.type != "call_expression" or node.parent.child_by_field_name("function") != node:
+                    return False
+                called.add(node.text)
+    return bool(called) and called == bindings
+
+
 def _ordinary(changes, previous, current):
     module = None
     implementation, tests = [], []
@@ -227,7 +267,7 @@ def _ordinary(changes, previous, current):
               or change.old is None or suffix.startswith(".test.")):
             return None
         if suffix.startswith(".test."):
-            if _SOURCE_INSPECTION.search(change.new):
+            if not _direct_test(change.path, change.new):
                 return None
             tests.append(change.path)
         else:
