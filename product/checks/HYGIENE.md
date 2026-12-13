@@ -6,7 +6,7 @@ Install them once in the environment that runs the checks.
 ```sh
 python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
-python3 -B -m pytest -q product/checks/test_hygiene.py
+python3 -B -m pytest -q product/checks/test_hygiene*.py
 ```
 
 The tests also need the repository's pytest and PyYAML dependencies.
@@ -45,6 +45,30 @@ relative to their verified source. The report includes the baseline,
 move count, paths and changed-line counts even for a move with no edits.
 Removing a reason from a multiline Rust suppression changes the directive.
 The review policy still examines the raw change.
+
+## Rust documentation tests
+
+The command classifies examples statically from the committed workspace,
+library manifest, module declarations and Rust syntax. Neither source
+hygiene nor review policy invokes Cargo, rustdoc, a build script or
+candidate code. Cargo's independent build and test checks still apply.
+A passing `compile_fail` test only establishes that compilation failed.
+To verify the reason, run its positive twin with Cargo, then temporarily
+compile the negative example as an ordinary test in a disposable copy
+and check the compiler diagnostic against the intended error.
+
+The check accepts closed triple-backtick blocks with no label, `rust`,
+`compile_fail` or `rust,compile_fail`. It requires a reachable, unconditional
+public item with contiguous outer line documentation in a workspace
+library that supports doctests. This includes public methods on a
+public type declared in the same module.
+Changing the manifest or module wiring rechecks prior examples. A valid
+dependency alone does not disable a test. Build scripts and ambiguous
+module paths prevent the checker from establishing eligibility. Hidden,
+ignored, non-running, malformed and unproven examples retain the
+commented-code check. Markers, workflow narration, comments, test skips
+and suppressions are checked independently. The review report collects
+these directives without invoking rustdoc.
 
 ## Diagnostics
 

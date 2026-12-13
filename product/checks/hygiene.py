@@ -9,10 +9,11 @@ from difflib import SequenceMatcher
 from functools import cache
 from io import StringIO
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
+import tomllib
 import tokenize
 import warnings
 
@@ -208,7 +209,8 @@ def _is_code(language: str, text: str) -> bool:
 
 
 class _File:
-    def __init__(self, path: str, language: str, added: frozenset[int]):
+    def __init__(self, path: str, language: str, added: frozenset[int], examples=()):
+        self.examples = examples
         self.path = path
         self.language = language
         self.check_file = (path.startswith(("product/checks/", "tools/ci/", "tools/software_workflow/",
@@ -225,7 +227,7 @@ class _File:
         self.review.add(Finding(self.path, line, rule))
 
     def comment(self, first: int, raw: str, *, doc: bool = False, block: bool = False,
-                header: bool = False) -> None:
+                header: bool = False, example: bool = False) -> None:
         shebang = header and first == 1 and raw.startswith("!")
         lines = [s.strip() for s in raw.split("\n")]
         if block:
@@ -261,7 +263,7 @@ class _File:
             body = warrant[1] if warrant else text
             if explanation:
                 body = explanation[2]
-            if _has_code(self.language, body):
+            if not example and _has_code(self.language, body):
                 self.flag(number, "dead-code")
             if documented or (warrant and _reason(body)):
                 continue
@@ -338,6 +340,12 @@ class _File:
     def native(self, source: str, old: bytes | None) -> None:
         tree = parse_source(self.path, source.encode())
         rust = self.language == "rust"
+        if rust:
+            previous_examples = None
+            for block in _examples(tree.root_node):
+                if previous_examples is None and old is not None and "#" in "".join(block.body):
+                    previous_examples = _previous_directives(old, source)
+                self.example_controls(block, previous_examples)
         previous = None
         options = {} if rust else _js_options(tree.root_node)
         first_code = next((n.start_byte for n in tree.root_node.named_children
@@ -354,7 +362,9 @@ class _File:
                         public = _rust_documented(node)
                         if public and not block and not doc.text.strip() and _paragraph_break(node):
                             continue
-                        self.comment(line, _text(doc).removesuffix("\n"), doc=public, block=block)
+                        example = (public and not block and node.child_by_field_name("outer") is not None
+                                   and Finding(self.path, line, "dead-code") in self.examples)
+                        self.comment(line, _text(doc).removesuffix("\n"), doc=public, block=block, example=example)
                         continue
                 public = raw.startswith("/**") and not rust and _js_documented(node.next_named_sibling)
                 body = raw[2:-2] if block else raw[2:].removesuffix("\n")
@@ -384,6 +394,28 @@ class _File:
                     if row in self.added:
                         self.refer(row, "skip")
 
+    def example_controls(self, block, previous) -> None:
+        if block.opening in self.added and re.search(r"\b(?:ignore|no_run)\b", block.mode):
+            self.refer(block.opening, "skip")
+        if not any(symbol in line for line in block.body for symbol in ("#", "//", "/*")):
+            return
+        changed = frozenset(i for i, physical in enumerate(block.rows, 1) if physical in self.added)
+        snippet = _File(self.path, "rust", changed)
+        for node in _walk(_example_tree(block)):
+            line = node.start_point.row + 1
+            if _attribute(node):
+                edited = changed.intersection(range(line, node.end_point.row + 2))
+                if edited or (previous is not None and (block.rows[line - 1], node.text) not in previous):
+                    snippet.attribute(node, min(edited, default=line), node.parent)
+            if node.type in {"line_comment", "block_comment"}:
+                is_block = node.type == "block_comment"
+                body = _text(node)[2:-2] if is_block else _text(node)[2:].removesuffix("\n")
+                snippet.comment(line, body, block=is_block)
+        for finding in snippet.findings:
+            self.flag(block.rows[finding.line - 1], finding.rule)
+        for finding in snippet.review:
+            self.refer(block.rows[finding.line - 1], finding.rule)
+
     def attribute(self, node, line: int, owner) -> None:
         for item, name, args in _rust_attributes(node):
             if name == "ignore":
@@ -398,6 +430,337 @@ class _File:
                 self.refer(location, "suppression")
                 if name not in {"allow", "expect"} or not args or args.type != "token_tree" or not _rust_reason(args):
                     self.flag(location, "suppression")
+
+
+@dataclass(frozen=True)
+class _Example:
+    opening: int
+    mode: str
+    body: tuple[str, ...]
+    rows: tuple[int, ...]
+    closed: bool
+    target: object
+
+
+def _documentation(root):
+    for node in _walk(root):
+        if node.type in {"line_comment", "block_comment"}:
+            doc = node.child_by_field_name("doc")
+            if doc is None:
+                continue
+            outer = node.type == "line_comment" and bool(node.child_by_field_name("outer"))
+            for row, raw in enumerate(_text(doc).removesuffix("\n").split("\n"), doc.start_point.row + 1):
+                if node.type == "block_comment":
+                    raw = raw.lstrip().removeprefix("*")
+                yield node, row, raw, outer
+        elif _attribute(node):
+            for _, name, value in _rust_attributes(node):
+                if name != "doc" or not value or value.type not in {"string_literal", "raw_string_literal"}:
+                    continue
+                text = _text(value).split('"', 1)[1].rsplit('"', 1)[0]
+                for row, physical in enumerate(text.split("\n"), value.start_point.row + 1):
+                    if value.type == "string_literal":
+                        physical = physical.replace("\\\\", " ").replace("\\n", "\n").replace('\\"', '"')
+                    for line in physical.split("\n"):
+                        yield node, row, line, False
+
+
+def _doc_groups(root):
+    group = []
+    previous = None
+    was_inner = False
+    for node, line, text, outer in _documentation(root):
+        owner = node.parent if node.type == "attribute" else node
+        inner = owner.type == "inner_attribute_item" or owner.child_by_field_name("inner") is not None
+        if group and (inner != was_inner or line > group[-1][1] + 1
+                      or (owner != previous and owner.prev_named_sibling != previous)):
+            yield group
+            group = []
+        group.append((node, line, text, outer))
+        previous, was_inner = owner, inner
+    if group:
+        yield group
+
+
+def _examples(root) -> Iterator[_Example]:
+    for group in _doc_groups(root):
+        indent = min((len(text) - len(text.lstrip(" ")) for _, _, text, _ in group if text.strip()), default=0)
+        opened = None
+        for node, line, raw, outer in group:
+            text = raw[indent:]
+            fence = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", text)
+            if opened is None:
+                if fence and not (fence[1].startswith("`") and "`" in fence[2]):
+                    opened, delimiter, mode, body, rows = line, fence[1], fence[2].strip(), [], []
+                    live = outer and text.startswith("```") and delimiter == "```"
+                continue
+            live = live and outer
+            if fence and fence[1].startswith(delimiter) and not fence[2].strip(" \t"):
+                target = node.next_named_sibling
+                while target and target.type in {"line_comment", "attribute_item"}:
+                    target = target.next_named_sibling
+                yield _Example(opened, mode, tuple(body), tuple(rows), live and text.startswith(delimiter), target)
+                opened = None
+            else:
+                body.append(text)
+                rows.append(line)
+        if opened is not None:
+            yield _Example(opened, mode, tuple(body), tuple(rows), False, None)
+
+
+def _example_tree(block):
+    body = "\n".join(re.sub(r"^(\s*)#(?: |(?=#))", r"\1", line) for line in block.body)
+    return _parser("rust").parse(body.encode()).root_node
+
+
+def _previous_directives(old: bytes, source: str) -> set:
+    original = old.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n")
+    rows = _matching_rows(original, source)
+    root = _parser("rust").parse(original).root_node
+    return {(rows.get(block.rows[n.start_point.row] - 1, -1) + 1, n.text)
+            for block in _examples(root) if any("#" in line for line in block.body)
+            for n in _walk(_example_tree(block)) if _attribute(n)}
+
+
+def _attributes(item):
+    previous = item.prev_named_sibling
+    while previous and previous.type in {"attribute_item", "line_comment", "block_comment"}:
+        if previous.type == "attribute_item":
+            for attr in previous.named_children:
+                if attr.type == "attribute":
+                    path = attr.named_children[0]
+                    name = path.child_by_field_name("name") or path
+                    yield _text(previous), _text(name).removeprefix("r#")
+        previous = previous.prev_named_sibling
+
+
+def _unconditional(item) -> bool:
+    body = item.child_by_field_name("body")
+    if body and any(n.type == "inner_attribute_item" and re.search(r"\b(?:cfg|cfg_attr|doc)\b", _text(n))
+                    for n in body.named_children):
+        return False
+    return not any(name in {"test", "bench"} or re.search(r"\b(?:cfg|cfg_attr|doc)\b", attr)
+                   for attr, name in _attributes(item))
+
+
+def _api_name(target):
+    if not target or not _unconditional(target) or not _public(target):
+        return None
+    name = target.child_by_field_name("name")
+    if name is None:
+        return None
+    if target.parent.type == "source_file":
+        return _text(name)
+    owner = target.parent.parent
+    if owner.type != "impl_item" or owner.parent.type != "source_file" or not _unconditional(owner):
+        return None
+    receiver = owner.child_by_field_name("type")
+    if receiver and receiver.type == "type_identifier":
+        for item in owner.parent.named_children:
+            if (item.type in {"struct_item", "enum_item", "union_item"} and _public(item)
+                    and _unconditional(item) and item.child_by_field_name("name").text == receiver.text):
+                return f"{_text(receiver)}::{_text(name)}"
+    return None
+
+
+def _public(item):
+    return any(c.type == "visibility_modifier" and c.text == b"pub" for c in item.named_children)
+
+
+def _line_docs(target) -> bool:
+    previous = target.prev_named_sibling
+    row = None
+    while previous and previous.type in {"line_comment", "block_comment", "attribute_item"}:
+        doc = previous.child_by_field_name("doc")
+        if doc is not None:
+            if previous.child_by_field_name("inner"):
+                break
+            if previous.type != "line_comment" or previous.child_by_field_name("outer") is None:
+                return False
+            if row is not None and previous.start_point.row + 1 != row:
+                return False
+            text = _text(doc).removeprefix(" ")
+            if text.lstrip().startswith(("<", ">", "~~~")) or "<!--" in text:
+                return False
+            row = previous.start_point.row
+        previous = previous.prev_named_sibling
+    return row is not None
+
+
+def _reachable(files, entry: str):
+    remaining = [(PurePosixPath(entry), PurePosixPath(entry).parent)]
+    visited = set()
+    while remaining:
+        path, directory = remaining.pop()
+        if path in visited or str(path) not in files:
+            continue
+        visited.add(path)
+        try:
+            tree = parse_source(str(path), files[str(path)]).root_node
+        except (ImportError, ValueError, RecursionError) as exc:
+            raise _SourceError(str(path)) from exc
+        if any(n.type == "inner_attribute_item" and re.search(r"\b(?:cfg|cfg_attr)\b|\bdoc\s*\(", _text(n))
+               for n in tree.named_children):
+            continue
+        yield str(path), tree
+        for node in tree.named_children:
+            if (node.type != "mod_item" or not _public(node) or not _unconditional(node)
+                    or node.child_by_field_name("body")):
+                continue
+            name = _text(node.child_by_field_name("name"))
+            override = [a for a, _ in _attributes(node) if re.search(r"\bpath\b", a)]
+            if override:
+                match = re.fullmatch(r'#\[path\s*=\s*"([\w./-]+)"\]', override[0])
+                if match and len(override) == 1:
+                    child = path.parent / match[1]
+                    remaining.append((child, child.parent))
+            else:
+                children = [p for p in (directory / (name + ".rs"), directory / name / "mod.rs")
+                            if str(p) in files]
+                if len(children) == 1:
+                    remaining.append((children[0], directory / name))
+
+
+def _manifest(data):
+    manifest = tomllib.loads(data.decode("utf-8-sig"))
+    for key in ("package", "workspace", "lib", "features", "dependencies", "target",
+                "dev_dependencies", "build_dependencies", "dev-dependencies", "build-dependencies"):
+        if key in manifest and not isinstance(manifest[key], dict):
+            raise ValueError("invalid Cargo table")
+    workspace = manifest.get("workspace", {})
+    if not isinstance(workspace.get("package", {}), dict):
+        raise ValueError("invalid workspace package")
+    for field in ("members", "exclude"):
+        paths = workspace.get(field, [])
+        if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+            raise ValueError("invalid workspace paths")
+    package = manifest.get("package", {})
+    library = manifest.get("lib", {})
+    for table, key in ((package, "name"), (library, "name"), (library, "path")):
+        if key in table and not isinstance(table[key], str):
+            raise ValueError("invalid Cargo field")
+    return manifest
+
+
+def _active_examples(files, workspace):
+    manifest = _manifest(files["Cargo.toml"])
+    package = manifest.get("package", {}).copy()
+    library = manifest.get("lib", {})
+    for key in ("edition", "version"):
+        if package.get(key) == {"workspace": True}:
+            package[key] = workspace.get("package", {}).get(key)
+    edition = package.get("edition", "2015")
+    if edition not in ("2015", "2018", "2021", "2024"):
+        raise ValueError("invalid Cargo edition")
+    for section in [manifest, *manifest.get("target", {}).values()]:
+        if not isinstance(section, dict):
+            raise ValueError("invalid Cargo target")
+        for key in ("dependencies", "build-dependencies", "dev-dependencies", "dev_dependencies", "build_dependencies"):
+            table = section.get(key, {})
+            if not isinstance(table, dict) or any(not isinstance(v, (str, dict)) for v in table.values()):
+                raise ValueError("invalid Cargo dependencies")
+            if edition == "2024" and "_" in key and key in section:
+                raise ValueError("invalid dependency table for Cargo edition")
+    if edition == "2024" and {"proc_macro", "crate_type"}.intersection(library):
+        raise ValueError("invalid library key for Cargo edition")
+    kinds = library.get("crate-type", library.get("crate_type", ["lib"]))
+    build = package.get("build", "build.rs" in files)
+    if not isinstance(build, (bool, str)) or build == "":
+        raise ValueError("invalid Cargo build script")
+    if (not package or library.get("doctest", True) is not True or library.get("proc-macro")
+            or library.get("proc_macro")
+            or not isinstance(kinds, list) or not {"lib", "rlib"}.intersection(kinds)
+            or ("lib" not in manifest and not package.get("autolib", True))
+            or build):
+        return
+    entry = library.get("path", "src/lib.rs")
+    name = library.get("name", package["name"].replace("-", "_"))
+    if (entry not in files or entry.startswith("-") or not re.fullmatch(r"\w+", name)
+            or not isinstance(package.get("version"), str)):
+        return
+    for path, tree in _reachable(files, entry):
+        for block in _examples(tree):
+            if not block.closed or block.mode not in {"", "rust", "compile_fail", "rust,compile_fail"}:
+                continue
+            item = _api_name(block.target)
+            if not item or not block.body or not _line_docs(block.target):
+                continue
+            snippet = _parser("rust").parse("\n".join(block.body).encode()).root_node
+            if snippet.has_error or any(n.type in {"attribute_item", "inner_attribute_item",
+                                                   "line_comment", "block_comment"} for n in _walk(snippet)):
+                continue
+            for line, text in zip(block.rows, block.body, strict=True):
+                if _has_code("rust", text.strip()):
+                    yield path, line
+
+
+def _doc_inputs(root, revision, crates):
+    raw = changeset.git(root, "ls-tree", "-rz", "--full-tree", revision, "--", "product/")
+    paths = {}
+    for record in raw.split(b"\0")[:-1]:
+        info, path = record.decode().split("\t", 1)
+        mode, _, oid = info.split()
+        if mode not in {"100644", "100755"}:
+            continue
+        if path == "product/Cargo.toml" or (path.startswith(("product/crates/", "product/app/"))
+                                           and path.endswith((".rs", "/Cargo.toml"))
+                                           and (not crates or _crate(path) in crates)):
+            paths[path] = oid
+    if "product/Cargo.toml" not in paths:
+        return {}, set()
+    data = changeset._blobs(root, set(paths.values()))
+    workspace = _manifest(data[paths["product/Cargo.toml"]]).get("workspace", {})
+    sources = {p: data[oid] for p, oid in paths.items() if p.endswith(".rs")}
+    active = set()
+    for crate in {_crate(p) for p, raw in sources.items() if b"///" in raw and b"```" in raw}:
+        member = PurePosixPath(crate).relative_to("product")
+        if (not any(member.full_match(pattern) for pattern in workspace.get("members", ()))
+                or any(member.is_relative_to(directory) for directory in workspace.get("exclude", ()))):
+            continue
+        files = {p[len(crate) + 1:]: data[oid] for p, oid in paths.items() if p.startswith(crate + "/")}
+        if "Cargo.toml" not in files:
+            continue
+        try:
+            for path, line in _active_examples(files, workspace):
+                active.add(Finding(f"{crate}/{path}", line, "dead-code"))
+        except _SourceError as exc:
+            raise _SourceError(f"{crate}/{exc.path}") from exc
+    return sources, active
+
+
+def _crate(path):
+    parts = path.split("/")
+    return "/".join(parts[:3] if path.startswith("product/crates/") else parts[:2])
+
+
+def _committed_report(root, base, head, changes):
+    paths = {p for c in changes for p in (c.path, c.old_path) if p}
+    crates = {_crate(p) for p in paths if p.startswith(("product/crates/", "product/app/"))
+              and (p.endswith(".rs") or p.endswith("/Cargo.toml"))}
+    if "product/Cargo.toml" in paths:
+        crates.clear()
+    elif not crates:
+        return inspect_changes(changes)
+    before, previous = _doc_inputs(root, base, crates)
+    after, active = _doc_inputs(root, head, crates)
+    report = _inspect(changes, active)
+    lost = set()
+    for path in {f.path for f in previous} & after.keys():
+        old = before[path].split(b"\n")
+        new = after[path].split(b"\n")
+        if old == new:
+            lost.update(f for f in previous if f.path == path and f not in active)
+            continue
+        for a, b, count in SequenceMatcher(None, old, new, autojunk=False).get_matching_blocks():
+            for item in previous:
+                if item.path == path and a < item.line <= a + count:
+                    prior = Finding(path, b + item.line - a, "dead-code")
+                    if prior not in active:
+                        lost.add(prior)
+    failures = set(report.findings) | lost
+    changed = {c.path for c in changes if c.added or (c.old and c.old != c.new)}
+    rechecked = {f.path for f in lost} - changed
+    return Report(report.checked + len(rechecked), tuple(sorted(failures)), report.review)
 
 
 def _python_string(text: str) -> str:
@@ -522,16 +885,27 @@ def _rust_attributes(node, *, conditional: bool = False) -> Iterator:
         args = part[-1] if len(part) > 1 else None
         if name == "cfg_attr" and args and args.type == "token_tree":
             yield from _rust_attributes(args, conditional=True)
+        elif name == "doc" and args and args.type == "token_tree":
+            for _, key, group in _rust_attributes(args):
+                if key == "test" and group and group.type == "token_tree":
+                    for _, inner, value in _rust_attributes(group):
+                        if inner == "attr" and value and value.type == "token_tree":
+                            yield from _rust_attributes(value)
         else:
             yield part[0], name, args
 
 
-def _unchanged_attributes(old: bytes, source: str) -> set:
-    original = old.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n")
+def _matching_rows(original: bytes, source: str) -> dict[int, int]:
     before, after = original.split(b"\n"), source.encode().split(b"\n")
     rows = {}
     for a, b, count in SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks():
         rows.update(zip(range(a, a + count), range(b, b + count)))
+    return rows
+
+
+def _unchanged_attributes(old: bytes, source: str) -> set:
+    original = old.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n")
+    rows = _matching_rows(original, source)
     try:
         tree = parse_source("before.rs", original)
     except ValueError:
@@ -572,7 +946,7 @@ def _rust_documented(node) -> bool:
     if target.type == "enum_variant" or (target.parent.parent and target.parent.parent.type == "trait_item"):
         target = target.parent.parent
     while target:
-        if not any(c.type == "visibility_modifier" and c.text == b"pub" for c in target.named_children):
+        if not _public(target):
             return False
         target = target.parent
         while target and target.type not in {"mod_item", "struct_item", "union_item"}:
@@ -606,12 +980,36 @@ def _rust_reason(args) -> bool:
 
 
 def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
+    return _inspect(changes, ())
+
+
+def _doctest_skips(change) -> Iterator[int]:
+    if _manifest(change.new).get("lib", {}).get("doctest") is not False:
+        return
+    for match in re.finditer(rb"=[ \t]*(false)\b", change.new):
+        line = change.new.count(b"\n", 0, match.start(1)) + 1
+        if line not in change.added:
+            continue
+        trial = change.new[:match.start(1)] + b"true" + change.new[match.end(1):]
+        try:
+            parsed = tomllib.loads(trial.decode("utf-8-sig"))
+        except tomllib.TOMLDecodeError:
+            # Why: A quoted key can collide in this probe even though the original parsed correctly.
+            continue
+        if parsed["lib"]["doctest"] is True:
+            yield line
+
+
+def _inspect(changes, active) -> Report:
     findings: set[Finding] = set()
     review: set[Finding] = set()
     checked = 0
     for change in changes:
         if not change.path or change.mode == "120000":
             continue
+        if Path(change.path).name == "Cargo.toml" and change.new and b"false" in change.new:
+            for line in _doctest_skips(change):
+                review.add(Finding(change.path, line, "skip"))
         language = _LANGUAGES.get(Path(change.path).suffix.lower())
         if not language:
             continue
@@ -619,7 +1017,7 @@ def inspect_changes(changes: Iterable[changeset.Change]) -> Report:
             raise _SourceError(change.path)
         if not change.added and not (language == "rust" and change.old and change.new != change.old):
             continue
-        file = _File(change.path, language, change.added)
+        file = _File(change.path, language, change.added, active)
         try:
             source = change.new.decode("utf-8-sig").replace("\r\n", "\n")
             if language == "python":
@@ -646,8 +1044,8 @@ def main() -> int:
         base, head = changeset.revisions(root, args.event, args.base, args.head)
         raw = changeset.between(root, base, head)
         changes = lineage.for_source_checks(root, base, head, raw)
-        result = inspect_changes(changes)
-    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        result = _committed_report(root, base, head, changes)
+    except (ValueError, OSError, KeyError, TypeError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
         failure = {"error": "hygiene unavailable", "kind": type(exc).__name__}
         if isinstance(exc, _SourceError):
             failure["path"] = exc.path
