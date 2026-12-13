@@ -1,5 +1,6 @@
 """Resolve Rust module declarations that require a test build."""
 from pathlib import PurePosixPath
+import posixpath
 import re
 import tomllib
 
@@ -58,6 +59,41 @@ def rust_test(node):
     return any(test_attribute(item) for item in attributes(node))
 
 
+def module_path(item, directory):
+    """Return the literal path, None for ordinary lookup or False when lookup is uncertain."""
+    result = None
+    for wrapper in attributes(item):
+        attr = next((n for n in wrapper.named_children if n.type == "attribute"), None)
+        if not attr:
+            return False
+        key = attr.named_children[0].text.removeprefix(b"r#")
+        if key == b"cfg_attr" and re.search(rb"\bpath\b", attr.text):
+            return False
+        if key != b"path":
+            continue
+        value = attr.child_by_field_name("value")
+        if (result or not value or value.type not in {"string_literal", "raw_string_literal"}
+                or len(value.named_children) != 1 or value.named_children[0].type != "string_content"):
+            return False
+        relative = value.named_children[0].text.decode()
+        result = PurePosixPath(posixpath.normpath(directory / relative))
+    return result
+
+
+def indirect_modules(tree):
+    nodes = [tree.root_node]
+    while nodes:
+        node = nodes.pop()
+        if node.type == "mod_item" and node.parent.type not in {"source_file", "declaration_list"}:
+            return True
+        if node.type == "macro_invocation":
+            name = node.child_by_field_name("macro").text.split(b"::")[-1]
+            if name.removeprefix(b"r#") == b"include":
+                return True
+        nodes.extend(node.named_children)
+    return False
+
+
 def test_modules(root, head, unit):
     directory = PurePosixPath("product") / unit
     tree = changeset.git(root, "ls-tree", "-rz", head, "--", str(directory))
@@ -66,38 +102,52 @@ def test_modules(root, head, unit):
         if entry:
             header, name = entry.decode().split("\t", 1)
             if name.endswith((".rs", "/Cargo.toml")):
+                if header.split()[0] not in {"100644", "100755"}:
+                    return set()
                 files[PurePosixPath(name)] = header.split()[2]
     blobs = changeset._blobs(root, set(files.values()))
     manifest = tomllib.loads(blobs[files[directory / "Cargo.toml"]].decode())
     targets = {directory / "src/lib.rs", directory / "src/main.rs", directory / "build.rs"}
+    build = manifest.get("package", {}).get("build")
+    if isinstance(build, str):
+        targets.add(directory / build)
     targets.update(directory / entry["path"] for entry in [manifest.get("lib", {}), *manifest.get("bin", [])]
                    if "path" in entry)
     targets.update(path for path in files if path.parent == directory / "src/bin" or
                    path.parent.parent == directory / "src/bin" and path.name == "main.rs")
-    pending = [(file, False) for file in targets if file in files]
+    targets = {PurePosixPath(posixpath.normpath(file)) for file in targets}
+    pending = [(file, file.parent, False) for file in targets if file in files]
     seen = set()
     while pending:
-        file, testing = pending.pop()
-        if (file, testing) in seen:
+        file, module_dir, testing = pending.pop()
+        if (file, module_dir, testing) in seen:
             continue
-        seen.add((file, testing))
+        seen.add((file, module_dir, testing))
         tree = parse_source(str(file), blobs[files[file]])
-        base = file.parent if file in targets or file.name == "mod.rs" else file.with_suffix("")
-        scopes = [(tree.root_node, base, testing or rust_test(tree.root_node))]
+        if not testing and indirect_modules(tree):
+            return set()
+        scopes = [(tree.root_node, file.parent, module_dir, testing or rust_test(tree.root_node))]
         while scopes:
-            parent, base, test_only = scopes.pop()
+            parent, path_dir, module_dir, test_only = scopes.pop()
             for item in parent.named_children:
                 if item.type != "mod_item":
                     continue
                 name = item.child_by_field_name("name").text.decode().removeprefix("r#")
                 test = test_only or rust_test(item)
+                explicit = module_path(item, path_dir)
+                if explicit is False:
+                    return set()
                 if block := item.child_by_field_name("body"):
-                    scopes.append((block, base / name, test))
+                    child = explicit or module_dir / name
+                    scopes.append((block, child, child, test))
                     continue
-                candidates = [base / f"{name}.rs", base / name / "mod.rs"]
-                for attr in attributes(item):
-                    match = re.fullmatch(rb'#\[\s*path\s*=\s*"([^"]+)"\s*\]', attr.text)
-                    if match:
-                        candidates = [file.parent / match[1].decode()]
-                pending.extend((other, test) for other in candidates if other in files)
-    return {str(file) for file, test in seen if test and (file, False) not in seen}
+                # Why: An explicit path roots child modules beside that file, independent of its stem.
+                if explicit is not None:
+                    if explicit in files:
+                        pending.append((explicit, explicit.parent, test))
+                else:
+                    for other in (module_dir / f"{name}.rs", module_dir / name / "mod.rs"):
+                        if other in files:
+                            pending.append((other, module_dir / name, test))
+    shipped = {file for file, _, test in seen if not test}
+    return {str(file) for file, _, test in seen if test and file not in shipped}

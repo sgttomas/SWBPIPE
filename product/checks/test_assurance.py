@@ -590,3 +590,119 @@ def test_rust_module_test_reachability(tmp_path):
     assert "product/crates/units/src/tests.rs" not in assurance_rust.test_modules(tmp_path, changed, "crates/units")
     assert not source(tmp_path, "module.rs", "#[cfg(all(test,not(miri)))] mod t {fn helper(){ f(); }}").probes
     assert source(tmp_path, "module.rs", "#[cfg(any(test,unix))] mod t {fn helper(){ f(); }}").probes
+
+
+def test_explicit_module_directory_is_respected(tmp_path):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "adapter/lib").mkdir(parents=True)
+    (src / "lib.rs").write_text('#[path="adapter/lib.rs"] mod adapter;')
+    (src / "adapter/lib.rs").write_text("#[cfg(test)] mod cases;")
+    (src / "adapter/cases.rs").write_text("fn helper(n: i32) -> i32 { n + 1 }")
+    (src / "adapter/lib/cases.rs").write_text("fn alternative() {}")
+    head = trials.commit(tmp_path)
+    expected = "product/crates/units/src/adapter/cases.rs"
+    assert assurance_rust.test_modules(tmp_path, head, "crates/units") == {expected}
+    (src / "adapter/cases.rs").write_text("fn helper(n: i32) -> i32 { n + 2 }")
+    edits = trials.commit(tmp_path)
+    assert check.run(tmp_path, "local", head, edits)["mode"] == "not-applicable"
+    (src / "lib.rs").write_text('#[path="adapter/lib.rs"] mod adapter; mod adapter_copy;')
+    (src / "adapter_copy.rs").write_text('#[path="adapter/cases.rs"] mod shared;')
+    changed = trials.commit(tmp_path)
+    assert not assurance_rust.test_modules(tmp_path, changed, "crates/units")
+    (src / "adapter_copy.rs").write_text('#[path="adapter/lib/../cases.rs"] mod shared;')
+    changed = trials.commit(tmp_path)
+    assert not assurance_rust.test_modules(tmp_path, changed, "crates/units")
+
+
+def test_module_paths_match_compiler_inputs(tmp_path):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/crates/units"
+    files = {
+        "lib.rs": 'mod both; #[path = "both.rs"] mod alias; mod outer;',
+        "both.rs": '#[cfg(test)] mod cases;',
+        "cases.rs": "fn test_helper() {}",
+        "both/cases.rs": "fn other_helper() {}",
+        "outer.rs": """
+#[cfg(test)] #[path="shared.rs"] mod test_path;
+#[path=r#"shared.rs"#] mod normal_path;
+#[path="group"] mod selected { #[cfg(test)] mod nested; }
+mod inner { #[cfg(test)] #[path="other.rs"] mod r#type; }
+""",
+        "shared.rs": "fn shared() {}",
+        "group/nested.rs": "fn nested() {}",
+        "outer/inner/other.rs": "fn local() {}",
+    }
+    for name, body in files.items():
+        path = unit / "src" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+    head = trials.commit(tmp_path)
+
+    def compiled(flag):
+        subprocess.run(["rustc", "--edition=2021", flag, "src/lib.rs", "--emit=dep-info=inputs.d"],
+                       cwd=unit, check=True, capture_output=True)
+        return set((unit / "inputs.d").read_text().splitlines()[0].split()[1:])
+
+    normal = compiled("--crate-type=lib")
+    tests = compiled("--test") - normal
+    assert tests == {"src/cases.rs", "src/both/cases.rs", "src/group/nested.rs", "src/outer/inner/other.rs"}
+    assert "src/shared.rs" in normal
+    (unit / "src/lib.rs").write_text("")
+    assert assurance_rust.test_modules(tmp_path, head, "crates/units") == {
+        f"product/crates/units/{name}" for name in tests
+    }
+
+
+@pytest.mark.parametrize("other", [
+    '#[cfg_attr(unix, path="helper.rs")] mod other;',
+    r'#[path="hel\x70er.rs"] mod other;',
+    'include!("helper.rs");',
+    'fn caller() { #[path="helper.rs"] mod local; }',
+])
+def test_uncertain_module_origin_does_not_remove_coverage(tmp_path, other):
+    from product.checks import assurance_rust, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    src = tmp_path / "product/crates/units/src"
+    (src / "lib.rs").write_text("#[cfg(test)] mod helper;\n" + other)
+    (src / "helper.rs").write_text("fn value() -> usize { 1 }")
+    assert not assurance_rust.test_modules(tmp_path, trials.commit(tmp_path), "crates/units")
+
+
+def test_verified_unchanged_python_tool(tmp_path, monkeypatch):
+    from product.checks import lineage, test_assurance_trials as trials
+
+    trials.seed(Path(__file__).resolve().parents[2], tmp_path)
+    old = tmp_path / "core/generator.py"
+    old.parent.mkdir()
+    old.write_text("print(123)\n")
+    base = trials.commit(tmp_path)
+    monkeypatch.setattr(lineage, "BASELINE", base)
+    new = tmp_path / "product/crates/units/generator.py"
+    old.rename(new)
+    head = trials.commit(tmp_path)
+    report = check.run(tmp_path, "local", base, head)
+    assert report["mode"] == "not-applicable"
+    assert report["lineage"]["moves"] == [
+        {"source": "core/generator.py", "destination": "product/crates/units/generator.py", "changed_lines": 0}
+    ]
+    new.write_text("print(321)\n")
+    with pytest.raises(ValueError, match="unrecognized"):
+        check.run(tmp_path, "local", base, trials.commit(tmp_path))
+    new.write_text("print(123)\n")
+    old.write_text("print(123)\n")
+    with pytest.raises(ValueError, match="unrecognized"):
+        check.run(tmp_path, "local", base, trials.commit(tmp_path))
+
+
+def test_native_test_data_and_git_rules():
+    for path in (".gitignore", "support/.gitignore", "tests/sample.hex", "tests/vectors/SHA256SUMS"):
+        assert check.product_source("product/app/" + path, {"app"}, set()) is None
+    for path in ("src/example.hex", "src/SHA256SUMS", "tests/tool.py", "tests/blob.unknown"):
+        with pytest.raises(ValueError, match="unrecognized"):
+            check.product_source("product/app/" + path, {"app"}, set())

@@ -39,7 +39,22 @@ and modules requiring a test build, and the window's Node test paths are
 tests. Rust module declarations determine whether a separate file requires
 a test build. A shared file reachable in a normal build stays in scope.
 For example, `cfg(all(test, not(miri)))` requires a test build, while
-`cfg(any(test, unix))` can also describe shipped code. Pure type declarations, comments and compile-time
+`cfg(any(test, unix))` can also describe shipped code.
+For a file loaded with `#[path]`, Rust looks for child modules beside
+that file. An ordinary `mod name;` looks under the module's directory.
+The check follows both routes when both exist. Conditional path choices,
+unresolved path syntax, local modules in functions and source inclusions
+prevent the check from excluding separate test modules in that unit.
+
+Git ignore rules, hexadecimal test vectors and test checksum lists do
+not supply executable product lines. The latter two are recognized as
+`.hex` and `SHA256SUMS` only under the unit's `tests/` directory.
+For a Python tool within a product part, require the shared history
+check to prove an unchanged move. Copies, additions and edits fail as
+unrecognized product source. The source hygiene and policy checks
+still apply to moved tools.
+
+Pure type declarations, comments and compile-time
 constant definitions do not execute. A static named export such as
 `export {add} from "./add.js"` establishes a binding. It has no local
 initializer to exercise. The workspace still resolves the module and runs
