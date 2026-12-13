@@ -290,6 +290,16 @@ A local closure can dispatch a borrowed callback if all uses of the
 closure are direct calls with concrete targets. An erased public callback
 without that proof fails. A consumer-owned callback needs permission
 from the part that invokes it, even when passed through a generic.
+
+For a Rust thread-local key, the check follows the accessor generated
+by `thread_local!` as well as the code that initializes or uses the value.
+It identifies the standard library's `LocalKey` methods through rustc,
+follows the receiver across those methods and resolves the stored function
+pointer from the key constant. The recorded caller still needs permission
+to reach the accessor's source. A consumer importing a joint unit's key
+also imports that accessor. Inside the joint unit a call through an
+unproven receiver, including a key passed as a parameter, fails.
+
 Cargo builds in fresh target directories. The check reconciles compiler
 reports with the targets and assigned source files. Rust also records
 files embedded as data by `include_str!` and `include_bytes!` in its

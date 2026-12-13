@@ -185,6 +185,82 @@ pub use loads::go as indirect;
         self.owns[orphan] = "MOD-05"
         self.check("source not analyzed")
 
+    def test_thread_local_access_depends_on_key_and_callback(self):
+        self.loads.write_text("""
+use std::cell::Cell;
+pub fn go(){}
+thread_local!{
+    pub static COUNT: Cell<usize> = const { Cell::new(0) };
+    pub static HEIGHT: Cell<usize> = Cell::new(1);
+}
+""")
+        for body in ("crate::loads::COUNT.with(|c| c.set(2));",
+                     "let _ = crate::loads::HEIGHT.try_with(std::cell::Cell::get);"):
+            with self.subTest(body=body):
+                self.kernel.write_text(f"pub fn run(){{{body}}}")
+                self.check()
+                self.other.write_text(f"pub fn run(){{{body}}}")
+                self.check("other.rs.*MOD-03 -> MOD-05")
+                self.other.write_text("")
+        self.kernel.write_text("pub fn run(){crate::loads::COUNT.with(|x| record::apply(x.get()));}")
+        self.check("MOD-03 -> MOD-02")
+        self.kernel.write_text("thread_local!{static VALUE:usize=record::apply(1);} pub fn run(){VALUE.with(|x|*x);}")
+        self.check("MOD-03 -> MOD-02")
+
+    def test_thread_local_unknown_receiver(self):
+        for call in ("with(|c| c.set(1))", "try_with(std::cell::Cell::get)",
+                     "with(std::cell::Cell::get)"):
+            with self.subTest(call=call):
+                self.kernel.write_text("pub fn access(k:&'static std::thread::LocalKey<std::cell::Cell<usize>>)"
+                                       f"{{let _=k.{call};}}")
+                self.check("cannot resolve")
+
+    def test_thread_local_methods_and_aliases(self):
+        self.loads.write_text("""
+use std::cell::{Cell, RefCell};
+pub fn go() {}
+thread_local! {
+    pub static COUNT: Cell<usize> = const { Cell::new(0) };
+    pub static ITEMS: RefCell<Vec<usize>> = RefCell::new(vec![]);
+}
+""")
+        for body in (
+            "let _ = COUNT.get();",
+            "COUNT.set(0);",
+            "let _ = COUNT.take();",
+            "let _ = COUNT.replace(42);",
+            "ITEMS.with_borrow_mut(|v| v.push(1));",
+            "let _ = ITEMS.with_borrow(Vec::len);",
+            "let _ = (&COUNT).with(std::cell::Cell::get);",
+            "let _ = std::thread::LocalKey::try_with(&COUNT, std::cell::Cell::get);",
+            "let access = std::thread::LocalKey::with; access(&COUNT, std::cell::Cell::get);",
+        ):
+            with self.subTest(body=body):
+                code = "use crate::loads::{COUNT, ITEMS}; pub fn run() {" + body + "}"
+                self.kernel.write_text(code)
+                self.other.write_text("")
+                self.check()
+                self.other.write_text(code)
+                self.check("other.rs.*MOD-03 -> MOD-05")
+
+    def test_thread_local_consumer_permissions(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        self.loads.write_text("""
+pub fn go() {}
+thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+""")
+        for body in ("COUNT.with(|v| v.get());", "let _ = COUNT.try_with(std::cell::Cell::get);",
+                     "COUNT.set(1);", "let key = &COUNT; let _ = key.get();"):
+            with self.subTest(body=body):
+                (client / "src/lib.rs").write_text("use joint_alias::loads::COUNT; pub fn run() {" + body + "}")
+                self.parts[client] = "MOD-04"
+                self.check("MOD-04 -> MOD-05")
+                self.parts[client] = "MOD-10"
+                self.check()
+
     def test_resolution(self):
         for expr in ("use record::apply as hidden; hidden(1)",
                      "let f=record::apply; f(1)",
