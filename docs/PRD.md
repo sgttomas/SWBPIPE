@@ -1,17 +1,25 @@
 ---
 name: swbpipe-prd
-description: State what SWBPIPE is for, what it must do and what it must not, as the basis for rebuilding it.
+description: State what SWBPIPE is for, what the first release must deliver and how experience in practice can direct its further development.
 metadata:
   kind: instruction
   surface: requirements
 ---
 # SWBPIPE: product requirements
 
-**Standing:** accepted by the owner on 2026-12-04 as the basis for the
-rebuild. It was written by the owner and Agent 0 together. Pull request 717
-quotes the owner's direction and acceptance. Pull request 719 records the
-revision of REQ-033, CON-01 and sections 7 and 8 that followed the owner's
-direction of 2026-12-05. Pull request 723 records the addition of REQ-078
+**How to read this document.** Sections 1 and 2 describe the purpose of
+SWBPIPE and the people responsible for the work. Sections 3 to 9 define
+the first release and the conditions on the rebuild. The
+[product intentions](#10-product-intentions) and
+[inquiries](#11-how-we-learn-from-use) guide continuing development.
+They add no first-release requirements or acceptance tests and change
+none of the limits in sections 2, 5 and 6.
+
+**Basis of the rebuild.** The owner and Agent 0 wrote the original PRD
+for the rebuild together. The owner accepted it on 2026-12-04. Pull
+request 717 quotes the owner's direction and acceptance. Pull request 719
+records the revision of REQ-033, CON-01 and sections 7 and 8 that followed
+the owner's direction of 2026-12-05. Pull request 723 records the addition of REQ-078
 and the revision of section 8 that followed the owner's direction of
 2026-12-06. Pull request 733 records the revision that followed the owner's
 direction of 2026-12-06 to 2026-12-09: the work of section 3 set out as the
@@ -39,6 +47,44 @@ It is not an edit of that one, and nothing in that one binds the rebuild
 unless it is written here.
 
 ## 1. Purpose
+
+SWBPIPE exists to extend what piping engineers can understand, design,
+examine and responsibly undertake.
+
+An engineer may start with a line to design, a movement in the plant
+that nobody has explained, or a question about a calculation made years
+ago. In the course of the work they can develop their understanding of
+the system, change the piping itself and improve the instruments they
+use to examine it. A new way of seeing a result can suggest an arrangement
+they had never considered. Trying that arrangement can expose a question
+their calculations cannot yet answer.
+
+### What is holding the line in place?
+
+Two crews plan to work on the same line. Each needs a different spring
+out of service. The engineer has solved a case for each job separately.
+In the original case both springs carry zero axial load. Can the jobs
+overlap?
+
+Suppose the two springs provide the only axial restraint on a straight
+run. Each study counted on the spring the other crew would remove.
+With both out, the run can move bodily along its axis. Even with no
+axial load, the static calculation cannot determine its axial position.
+An independent axial restraint elsewhere could change that answer.
+
+The engineer now has reasons to look at the support details, ask when
+the first crew will actually restore its spring, and examine a condition
+missing from both studies. The useful outcome might be a different work
+sequence, a change to the piping or a better way to recognise what
+several studies have taken for granted.
+
+For instance, the engineer might draw up a table of the restraints each
+study relied on and try it on the next job. A colleague might find a
+case where the table misses a restraint that only acts after a gap
+closes. Between them they have begun to engineer the means of examining
+the line.
+
+### The first release
 
 SWBPIPE is a desktop application in which a piping engineer models a piping
 system, solves it for stresses, displacements and support loads, and gets
@@ -72,9 +118,22 @@ certify, approve or establish compliance with any code, and it never says that
 it does. The engineer is equally responsible for what they do with anything
 the assistant produced.
 
+The engineer judges whether the model represents the circumstances that
+matter. A second calculation can reproduce a result while sharing the
+same mistaken assumption. A drawing, a field observation or a question
+from the person who will use the result can give the engineer reason to
+reopen the analysis.
+
+An engineer can also be the author of an instrument another person uses.
+For example, a colleague using a rule pack needs to know what its author
+meant by a support load, which cases the rule covers and when to question
+it. The author can explain the rule. The engineer using it decides
+whether it serves the work at hand.
+
 ## 3. What a person does with it
 
-These five activities are the product. Each must work from start to finish.
+These five activities and the report that follows them are the work of
+the first release. Each must work from start to finish.
 
 **A. Model and solve a system.** This is most of the work, and it goes round
 more than once:
@@ -822,3 +881,165 @@ The first release is for the owner's own use, as a signed and notarized
 macOS application with a user guide and notes on the theory it implements. Releases to other
 engineers follow. Signing, notarizing and publishing any release, and its
 licence, are the owner's.
+
+## 10. Product intentions
+
+These intentions guide what to investigate and what to develop next.
+The first release takes up some of them. A new capability needs
+its own decision about what to undertake and how to show that it works.
+
+### INT-01 · Understand how the system behaves
+
+Let an engineer follow a surprise as far as the question takes them.
+From a movement at a nozzle they might trace the forces along the line,
+find which restraints have come into contact and ask which change in
+temperature or support behaviour would distinguish two explanations.
+Sometimes the next useful step is to find out how the line was installed.
+
+### INT-02 · Develop the physical arrangement
+
+Give the engineer room to discover alternatives while working. Moving a
+support may improve access, increase movement at an equipment connection
+and change what the supporting structure has to carry. Let the engineer
+follow those consequences, try another arrangement and reconsider the
+original aim with the people it affects. They may decide to leave the
+line where it is.
+
+### INT-03 · Develop the means of engineering
+
+An engineer trying to understand load redistribution might start by
+sorting a table, sketch a different view and ask the assistant to help
+relate the movement at one point to the reactions at several others.
+Let them make and exercise such an instrument, inspect how it works,
+vary it and try a rival. A useful instrument might be a calculation,
+a way of seeing a result or a method of examination.
+
+Make this practical for an engineer who has never developed software.
+Let them work directly with the piping, with the assistant closed, and
+involve an assistant or a colleague when they choose. They can discard
+an experiment without making it a precedent. Keeping a useful experiment
+and taking responsibility for others' use of it are separate decisions.
+
+### INT-04 · Keep the grounds of judgment accessible
+
+Help another engineer establish what was examined and what the answer
+rests on, even after the original conversation is gone. Which version of
+the line was solved? Which data and assumptions entered that solve?
+Which rule was applied afterwards? What was observed, what was inferred
+and what remains unknown?
+
+A change to a limit can alter an evaluation while leaving the mechanics
+intact. A new observation can call the model into question while leaving
+the earlier calculation a faithful account of what was examined. Help
+the engineer identify which conclusions warrant another look.
+
+### INT-05 · Take part in the wider undertaking
+
+Let a question travel between the people planning the work, those
+examining the piping and those who know the plant. They may use different
+names for the same support, or the same name for two different supports.
+Give them a way to question the correspondence itself. Let the answer
+reach the place where somebody can act on it.
+
+Within Chirality, a person might work out a new comparison in Chirality
+App or explore a change of sequence in EPC Project. SWBPIPE
+answers for the meaning of its model, operations and results. Chirality
+Engine supplies access to agent harnesses and a way for agents to use
+application tools. A question for future work is how far Engine can also
+help people and agents point to the same work and examine the effects of
+an action across applications.
+
+Start with what people choose to share. Pointing to a result grants
+no access to a project and no authority to change it. Each application
+decides what it can expose and enforces its own limits. The first
+release requires no connection to the App or EPC Project. Its assistant,
+file handling and use of Engine remain as REQ-070 to REQ-078, REQ-080
+and CON-06 specify.
+
+### INT-06 · Let experience change SWBPIPE
+
+Give practitioners a way to bring a shortcoming in the software back to
+the people who can change it. If two different support conditions look
+the same, the missing distinction might be in the view, the calculation,
+the way the model was defined or the question the software set out to
+answer.
+
+Follow the example back through the implementation, the scope of work,
+the decisions behind it and the purpose it serves. Try the proposed
+change on the original difficulty and on a case where the earlier method
+served well. A discovery may justify a correction to the software, a
+different way of working or a reconsideration of the undertaking itself.
+
+## 11. How we learn from use
+
+**What has the engineer become better able to understand, undertake or
+reconsider through using SWBPIPE?**
+
+Section 7 sets out how the first release is judged. The following
+inquiries are ways to learn where to take the product. Use invented
+material. Give practitioners the question before showing them a proposed
+solution. Where useful, compare with their ordinary way of working,
+allowing the same information, assistance and authority in each.
+
+### EXP-01 · What would distinguish two explanations?
+
+Take a straight cantilever under a transverse tip load. In one model
+an axial spring acts at the tip. In another the tip is rigidly restrained
+along the pipe. Give the engineer the identical displacement and reaction
+readings the two models can produce. Ask what they can establish and what
+they would examine next. Offer the inputs and the means to try another
+case. Can they find a load that distinguishes the two models? What
+would establish which model represents the installation?
+
+Now give them a table with no row for that support. Can they tell a
+missing reading from a zero, a support deliberately left out of a case
+and a case that never solved? What evidence is missing?
+
+### EXP-02 · What does each job count on?
+
+Give a planner and a piping engineer the two jobs in section 1 and
+their separate studies. Ask what they would recommend for the morning's
+work. Can they discover the common dependence and identify who can
+establish when each support is back in service?
+
+Repeat with independent axial restraint, then with the time of
+reinstatement unknown. Could the engineer still establish the movement
+at a particular point without knowing whether the first spring was
+restored? What would remain open? Change the plan while a reply is
+on its way. Can the recipient tell which arrangement the reply concerns,
+challenge a mistaken match and find out whether a correction reached
+the person relying on the earlier answer?
+
+### EXP-03 · Can a colleague improve the instrument?
+
+Invite an engineer to devise a way to find support loads worth examining.
+Give a colleague the result and whatever the engineer chose to keep,
+without the conversation. Offer a case in which the force component
+with the greatest magnitude is negative. Does the method look for a
+positive component or a magnitude? Which body does the force act on?
+Which question matters to the support designer?
+
+Can the colleague discover the method's limits, change it and show where
+the change helps and where it misleads? If the problem lies in SWBPIPE,
+can they give its developers an example that distinguishes the proposed
+behaviour from the old one, then examine the change in their own work?
+
+### EXP-04 · What took effect?
+
+Ask the assistant to make a change. Interrupt the exchange just before
+the change takes effect, then in a separate trial just after it takes
+effect but before the answer arrives. The caller may hear the same
+cancellation message both times. Can the engineer establish what happened
+from the open work, avoid repeating a completed change and undo it
+without losing an independent edit?
+
+If a proposed change depends on a rule, vary the rule alone before the
+change is made. Can the engineer tell whether the reason for the change
+still holds? Try an unrelated edit as well. What could usefully proceed?
+
+### What was gained, and by whom?
+
+In each inquiry, look for what became harder too. Who now has to supply
+information, notice an exception or maintain the instrument? Can someone
+else recognise when the improved method itself needs changing? If the
+ordinary way serves as well, keep it.
