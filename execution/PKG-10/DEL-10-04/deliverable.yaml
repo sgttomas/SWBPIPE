@@ -92,7 +92,7 @@ needs:
       scripted client reads each kept attribute through the tool path, with
       the record it belongs to, exactly as the record holds it (this piece's
       REQ-007, AC-007, VER-008). Check refusal and allowed edits through
-      the same endpoint, observing the Engine hold and UB-03 (VER-009).
+      the same endpoint, observing UB-03 (VER-009).
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application

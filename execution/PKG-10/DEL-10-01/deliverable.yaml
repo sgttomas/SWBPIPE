@@ -221,7 +221,7 @@ needs:
       without the bridge, through the Engine or the UB-03 fallback.
   - from: DEL-11-02
     gating: false
-    when: When host configuration lands, retaining OI-07 for harness-dependent work.
+    when: When host configuration lands.
     condition: >-
       The host supplies provider and key setup for the person only through
       IF-29. Exercise actual compiled startup through MOD-21 and distinguish
@@ -234,7 +234,7 @@ needs:
       VER-022 and VER-023 with real requests and interleaved changes.
   - from: DEL-11-03
     gating: false
-    when: When the live harnesses land subject to OI-07.
+    when: When the live harnesses land.
     condition: >-
       Real session startup through MOD-22 and MOD-21 lets VER-022 exercise
       the same host bindings and revocation under each harness.

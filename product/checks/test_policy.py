@@ -509,3 +509,70 @@ def test_removed_outside_location_uses_its_own_revision(repo):
     put(root, policy.MAP, original)
     (root / "manuals/guide.md").unlink()
     assert route(root, base)["manuals/guide.md"] == {5}
+
+
+def test_ordinary_requires_one_established_module_and_no_other_change(repo):
+    root, planned = repo
+    prefix = "product/window/tables/src/"
+    source = prefix + "format.ts"
+    companion = prefix + "format.test.ts"
+    other = "product/window/view3d/src/scale.ts"
+    shell = "product/window/shell/src/label.ts"
+    spec = "product/window/tables/swbpipe-checks.json"
+    existing = prefix + "position.test.ts"
+    code = "export function f(x: number) { return x + 1; }\n"
+    check = 'import { test } from "node:test";\ntest("f", () => {});\n'
+
+    def classify(base, head):
+        return policy.evaluate(root, base, head, changeset.between(root, base, head))
+
+    put(root, source, code)
+    assert classify(planned, commit(root))["ordinary_candidate"] is None
+    record = structure.source(root)
+    for directory in ("tables", "view3d", "shell"):
+        record = record.replace(f"`product/window/{directory}/` | planned",
+                                f"`product/window/{directory}/` | built")
+    put(root, structure.RECORD, record)
+    put(root, existing, check)
+    put(root, spec, json.dumps({"checks": [{"id": "values", "argv": ["probe"],
+                                           "inputs": [prefix + "selected.test.ts"]}]}))
+    base = commit(root)
+    assert classify(base, base)["ordinary_candidate"] is None
+    put(root, source, code.replace("+", "-"))
+    head = commit(root)
+    assert classify(base, head)["ordinary_candidate"] == {
+        "module": "MOD-24", "implementation": [source], "new_tests": []}
+    assert classify(planned, head)["ordinary_candidate"] is None
+    for path, text in [
+        (TABLE, code), (prefix + "index.ts", code), (prefix + "types.d.ts", "export type T = string;"),
+        (prefix + "generated/a.ts", code), (prefix + "fixture.ts", code), (prefix + "helper.ts", code),
+        (prefix + "config.ts", code), (prefix + "theme.css", "div {}"), (prefix + "notes", "text"),
+        (prefix + "selected.test.ts", check), (companion, check.replace("test(", "test.skip(")),
+        (companion, "// eslint-disable-next-line no-console -- Records the input.\n" + check),
+        (existing, check + check.splitlines(keepends=True)[1]), (other, code), (shell, code),
+        (NEEDS, DECLARATION.replace("needs: []", "needs: [{from: DEL-01-01, condition: Build}]")),
+    ]:
+        put(root, path, text)
+        changed = commit(root)
+        report = classify(base, changed)
+        assert report["ordinary_candidate"] is None, path
+        if path.endswith(".test.ts"):
+            assert any(t["trigger"] == 1 and t["path"] == path for t in report["triggers"])
+        if path == other:
+            assert classify(head, changed)["ordinary_candidate"]["module"] == "MOD-23"
+        if path == shell:
+            assert classify(head, changed)["ordinary_candidate"] is None
+        if path in {existing, NEEDS, TABLE}:
+            put(root, path, changeset.git(root, "show", f"{head}:{path}").decode())
+        else:
+            (root / path).unlink()
+    put(root, companion, check)
+    assert classify(head, commit(root))["ordinary_candidate"] is None
+    (root / companion).unlink()
+    (root / source).chmod(0o755)
+    assert classify(base, commit(root))["ordinary_candidate"] is None
+    (root / source).rename(root / other)
+    assert classify(base, commit(root))["ordinary_candidate"] is None
+    (root / other).unlink()
+    (root / source).symlink_to("elsewhere.ts")
+    assert classify(base, commit(root))["ordinary_candidate"] is None

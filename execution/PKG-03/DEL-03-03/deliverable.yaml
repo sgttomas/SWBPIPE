@@ -127,9 +127,6 @@ needs:
       The scripted client checks missing choices and reads what each case of a
       model with two operating conditions and permuted support behaviour is
       solved with (AC-005, AC-014). Use only the UB-03 fallback if needed.
-      Decomposition section 19 (OI-07)
-      holds parts of the assistant's work on the Chirality Engine; the tools
-      and the scripted client are not held.
   - from: DEL-01-04
     condition: >-
       The one scripted client of the real-window test runner, at

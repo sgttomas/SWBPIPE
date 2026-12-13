@@ -12,7 +12,8 @@ needs:
     condition: >-
       Use the shared reader and line comparison (OUT-001, OUT-003, AC-001, AC-006)
       and their effective base, paths, adjusted changed line numbers and move
-      report. No completed policy report is needed.
+      report. For the ordinary code exception use the completed classification
+      of the raw change (OUT-002, AC-005) on those same revisions.
   - from: DEL-01-08
     condition: >-
       Install the same hash-pinned parser inputs (AC-005) before coverage,

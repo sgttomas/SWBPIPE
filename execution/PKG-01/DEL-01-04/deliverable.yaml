@@ -48,9 +48,8 @@ needs:
       session-bound loopback endpoint with a bearer secret, at the revision
       SWBPIPE pins (IF-24, the Engine's embedding and tool path). The scripted
       client calls SWBPIPE's tools through it, as a harness would, with no
-      harness and no provider (this scope's REQ-003). Whether it can is
-      untried (UB-03, decomposition section 18). The external hold on the
-      Engine (OI-07) holds the harnesses, not the scripted client.
+      harness and no provider (this scope's REQ-003). Show it at the selected
+      pin against the real endpoint (UB-03, decomposition section 18).
   - from: DEL-11-01
     condition: >-
       The one revision of the Chirality Engine SWBPIPE pins, chosen when

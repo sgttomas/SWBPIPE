@@ -117,6 +117,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
         "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
+        "test_ordinary_requires_one_established_module_and_no_other_change",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
         "test_run_record_leaks.py", "test_resolved_reverse_edge_even_if_renamed_or_test_only",
         "test_combined_graph_checks_declared_and_undeclared_imports",
@@ -478,6 +479,7 @@ def test_review_report_on_committed_changes(candidate):
     clean = json.loads(result.stdout)
     assert_triggers(clean, base, head, set())
     assert clean["triggers"] == []
+    assert clean["ordinary_candidate"] is None
 
     scope = "execution/PKG-01/DEL-01-02/ScopeOfWork.md"
     kernel = "product/crates/solver-kernel/src/lib.rs"
@@ -500,6 +502,7 @@ def test_review_report_on_committed_changes(candidate):
         report = json.loads(result.stdout)
         required = [(number, path, reason) for number, reason in expected]
         assert_triggers(report, base, head, required)
+        assert report["ordinary_candidate"] is None
         for number, reason in expected:
             remaining = [entry for entry in report["triggers"]
                          if not (entry["trigger"] == number and reason in entry["reason"])]
@@ -513,6 +516,54 @@ def test_review_report_on_committed_changes(candidate):
     base, head = commit_candidate(candidate, {"product/unknown/site.rs": b"pub fn value() {}\n"})
     result = command(candidate, "policy", base, head)
     assert result.returncode != 0 and "unclassified path" in json.loads(result.stdout)["error"]
+
+
+def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path):
+    from product.checks import assurance, changeset, policy
+    from product.checks.test_assurance_trials import WINDOW, commit, seed
+
+    seed(ROOT, tmp_path)
+    shutil.copyfile(ROOT / policy.MAP, tmp_path / policy.MAP)
+    record = tmp_path / structure.RECORD
+    record.write_text(record.read_text().replace("`product/window/tables/` | planned",
+                                                 "`product/window/tables/` | built"))
+    base = commit(tmp_path)
+    source = "product/window/tables/src/fee.ts"
+    test = "product/window/tables/src/fee.test.ts"
+    (tmp_path / source).parent.mkdir()
+    (tmp_path / source).write_text(WINDOW)
+    checks = ('import { test } from "node:test";\nimport { strictEqual } from "node:assert";\n'
+              'import { fee } from "./fee.js";\n'
+              'test("fee", () => { strictEqual(fee(1), 2); strictEqual(fee(0), 0); });\n')
+    (tmp_path / test).write_text(checks)
+    strong = commit(tmp_path)
+    route = policy.evaluate(tmp_path, base, strong, changeset.between(tmp_path, base, strong))
+    expected = dict(module="MOD-24", implementation=[source], new_tests=[test])
+    assert_triggers(route, base, strong, set())
+    assert route["triggers"] == [] and route["ordinary_candidate"] == expected
+    report = assurance.run(tmp_path, "pull_request", base, strong)
+    assert (report["base"], report["head"]) == (base, strong)
+    assert report["mode"] == "coverage+mutation" and report["mutants"] == report["killed"] == 5
+    assert report["ordinary_review_gate"] == expected
+
+    # Cover both arms while leaving the boundary mutation alive.
+    (tmp_path / test).write_text(checks.replace("fee(0)", "fee(-1)"))
+    weak = commit(tmp_path)
+    report, issues = assurance.assess(tmp_path, "pull_request", base, weak)
+    assert report["ordinary_review_gate"] is None
+    assert {issue.kind for issue in issues} == {"survivor"}
+    with pytest.raises(ValueError, match="survivor"):
+        assurance.require_success(issues)
+    # The same test is an existing check when compared from the intervening commit.
+    report = assurance.run(tmp_path, "pull_request", strong, weak)
+    assert report["ordinary_review_gate"] is None and report["mode"] == "not-applicable"
+    (tmp_path / test).write_text(checks.replace("strictEqual(fee(0), 0);", ""))
+    report, issues = assurance.assess(tmp_path, "merge_group", base, commit(tmp_path))
+    assert report["ordinary_review_gate"] is None and any(i.kind == "branch" for i in issues)
+    (tmp_path / test).write_text(checks)
+    (tmp_path / source).with_name("label.ts").write_text("export type Label = string;\n")
+    report = assurance.run(tmp_path, "pull_request", base, commit(tmp_path))
+    assert report["ordinary_review_gate"] is None and report["mode"] == "coverage"
 
 
 def test_hygiene_findings_on_committed_changes(candidate, monkeypatch):

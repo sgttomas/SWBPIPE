@@ -106,10 +106,8 @@ needs:
       installation and launched by the Engine in its contained session under
       SWBPIPE's profile (DEL-11-03: AC-002, AC-003, AC-005). The measurement
       is made at a commit at which every piece of work of phases 1 to 4,
-      DEL-11-03 among them, has landed (this piece's AC-001, VER-004), and
-      DEL-11-03, with the per-harness limits of DEL-11-02, is held until the
-      Engine has them (section 19, OI-07), so this piece waits on that hold
-      (CLM-003). The memory's verdict rests on the run on the workload
+      DEL-11-03 among them, has landed (this piece's AC-001, VER-004,
+      CLM-003). The memory's verdict rests on the run on the workload
       `docs/PRD.md` §7 states, with no harness required; a further run with a
       harness running may be made and, where made, is reported apart with
       its own values, and the verdict does not rest on it (AC-003, VER-003).

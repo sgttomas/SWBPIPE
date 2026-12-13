@@ -146,7 +146,7 @@ Claims:
   window's part of tool calls to DEL-11-01: "Dispatch moves to the native side;
   the window only shows the change." Row X-09, the queue screens, is left by
   DEL-10-08.
-- **CLM-002** — In phase 4, after DEL-11-01, extend MOD-21 for call admission, Stop and session endings (P-61). Add window-only commands to MOD-19 through IF-29 and the conversation panel to MOD-25 through IF-28. DEL-11-03 changes session start in that panel afterwards (MOD-21 and MOD-25 orders, sections 14 and 15). Run with DEL-01-04's scripted client through IF-25 before the live harness trials. OI-07 still holds DEL-11-03 and the per-harness limits of DEL-11-02.
+- **CLM-002** — In phase 4, after DEL-11-01, extend MOD-21 for call admission, Stop and session endings (P-61). Add window-only commands to MOD-19 through IF-29 and the conversation panel to MOD-25 through IF-28. DEL-11-03 changes session start in that panel afterwards (MOD-21 and MOD-25 orders, sections 14 and 15). Run with DEL-01-04's scripted client through IF-25 before the live harness trials.
 - **CLM-003** — DEL-01-06 checks P-62 move history. DEL-11-03 builds on the scripted panel and repeats the checks through each harness. The live conversation and endings of AC-001 and AC-011 run at that integration and stay unmet until demonstrated. They do not gate the scripted panel.
 - **CLM-004** — MOD-19 and MOD-21 are high consequence. This work changes permissions, with targeted regression checks VER-005, VER-007, VER-012 and VER-013 and the persistence comparison VER-014 when available. The independent reviewer repeats the decisive checks at the reviewed head. The panel computes no results. It invokes IF-09 for undo and relies on DEL-06-02 for recovery. UB-08 remains a live-harness question for DEL-11-03.
 
@@ -185,7 +185,7 @@ Claims:
     (SOW-155).
   - `DEL-01-06`: removing the earlier version's code at P-62's location once
     nothing new depends on it, and the history check over every carried part.
-- **CLM-006** — Credentials, thresholds, lifting OI-07 and changes to the PRD or decomposition remain the owner's. Use invented data and keys for these checks.
+- **CLM-006** — Credentials, thresholds, hold decisions and changes to the PRD or decomposition remain the owner's. Use invented data and keys for these checks.
 
 ## Completion and Reliance Basis — Epistemology
 

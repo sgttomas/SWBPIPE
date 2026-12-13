@@ -118,7 +118,7 @@ needs:
       AC-006, AC-009). The scripted client sizes, reads the schedule,
       places and undoes a selection and prepares CSV. Its attempt to save
       a table is refused (AC-006, VER-006). Use only the §18 UB-03 fallback
-      if needed. The Engine hold remains in force.
+      if needed.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), which drives a real application

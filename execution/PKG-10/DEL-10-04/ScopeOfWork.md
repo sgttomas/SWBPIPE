@@ -92,7 +92,7 @@ Where it lands, when it may start, and what it rests on:
   - `DEL-05-05`: the setup step, whose items take the person to what they concern.
   - `DEL-09-04`: importing a layout from a PCF file, with its kept attributes.
   - `DEL-10-01`: the native side, its read-only view of the model for each revision (IF-22), and the one capability list (IF-29), and carrying the real-window runner's hook into the product (`Deliverables.csv`, DEL-10-01).
-  - `DEL-11-01`: the assistant's tools for model reads and edits over IF-25 from the IF-29 capabilities supplied by DEL-10-01. The Engine hold and UB-03 fallback apply.
+  - `DEL-11-01`: the assistant's tools for model reads and edits over IF-25 from the IF-29 capabilities supplied by DEL-10-01. The UB-03 fallback applies.
   - `DEL-01-04`: the real-window runner, its report of the requirements no step shows, and the one scripted client.
   - `DEL-01-03`: the build-order check.
   - `DEL-01-06`: the history check of every carried part when the earlier version is retired, and removing what is left of it.

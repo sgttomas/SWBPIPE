@@ -120,8 +120,7 @@ needs:
       path, in the Engine's contained session (DEL-11-03: AC-003, AC-007).
       It does not stop this piece starting; it stops AC-001 and AC-011, which
       "cannot be examined until a harness runs in SWBPIPE (DEL-11-03)" and are
-      not passed meanwhile (this piece's CLM-002; VER-001, VER-011). DEL-11-03
-      is itself held by the external hold on the Chirality Engine (OI-07).
+      not passed meanwhile (this piece's CLM-002, VER-001, VER-011).
   - from: DEL-11-02
     gating: false
     when: Exercising AC-011 with live harnesses

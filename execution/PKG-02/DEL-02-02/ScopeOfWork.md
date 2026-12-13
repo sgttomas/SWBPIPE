@@ -114,7 +114,7 @@ Words, as the decomposition uses them (section 3), with this piece's own:
   (section 3; section 15, "Shared things outside the product"). It also
   translates every representable refusal. Only DEL-02-01's nonfinite
   refusal controls have a typed replay artifact and no model
-  (DEL-02-01/AC-003, AC-009, AC-019).
+  (DEL-02-01/AC-003, DEL-02-01/AC-009, DEL-02-01/AC-019).
 - **The rule** is PRD/CON-02's rule by which a solved result agrees with its
   expected value. "For solved results it is the criterion in place of any
   tolerance a reference states, and of any criterion that rests on machinery

@@ -1,9 +1,47 @@
 # Which changes require independent review?
 
-Every pull request requires independent review. The policy report explains
-which obligations the diff touches. It cannot approve a change or authorize
-a merge. A successful command means that classification succeeded, including
-when it found reasons for review.
+Independent review is the default. Only an ordinary code change that meets
+all the conditions below may omit the separate review of its diff. No
+report approves a change or authorizes a merge.
+
+## When the exception applies
+
+1. The safety job reports an `ordinary_candidate` with no triggers. The
+   whole change adds or edits regular, non-executable TypeScript source
+   (`.ts` or `.tsx`) under `src/` in **one** window module. On both sides it
+   must be built, low consequence and publish no interface. Under the
+   current structure only the 3D view and tables can qualify once built.
+   A new standalone `.test.ts` alongside the implementation may accompany
+   it. Existing checks, declared check inputs, fixtures, generated files,
+   entry points, configuration, moves, deletions and mode changes stay
+   under review. So do skips and suppressions, even with a reason.
+2. In the hosted workspace job, assurance reports the **same** module,
+   implementation paths and new tests in `ordinary_review_gate` for the
+   same base and head. Every changed implementation file must have coverage
+   probes and an ordinary mutation. The affected suites must pass, cover
+   the changed executable lines and branches, and detect every mutation.
+   The static report keeps `review_required: true` because it runs no
+   product tests. A missing or null result, disagreement or stale evidence
+   requires independent review. A failed check blocks the change.
+3. Agent 0 confirms the comparison still covers the pull request, the
+   author recorded actual use at its head and the change stays within the
+   part's existing responsibility. Check for effects on callers through
+   re-exports, selection keys and window hooks. Any changed contract,
+   consequential operation, required reviewer judgment or doubt goes to
+   independent review. Record the basis for using the exception on the
+   pull request.
+
+Keep independent examination at both ends of a deliverable, even when
+these checks pass. Before other work relies on its checks, an independent
+reader asks whether they could pass with a criterion unmet and whether
+they test what the owner intended. At completion a reader compares the
+exercised product with the scope and declared needs. Record each verdict
+on the activating or closing pull request using the standing review rules.
+
+Use this exception only under the owner-approved gate and consequence
+flags after the permanent adverse trials pass. Changes to the gate itself
+require review. All standing merge conditions still apply, including
+`harness` on the exact head, main health, holds and serialization.
 
 ## Run the report
 
@@ -77,7 +115,7 @@ file once even when several deliverables use it.
 
 | Number | Reason |
 | --- | --- |
-| 1 | A check, fixture, expected value, declared input or configuration changed, or source analysis found a new suppression or skip. This includes justified suppressions. |
+| 1 | An existing check, fixture, expected value, declared input or configuration changed, or source analysis found a new suppression or skip. This includes justified suppressions. Test paths trigger review except for the new companion tests described above. |
 | 2 | The structure, a published interface, dependency record or a departure changed. Changes anywhere in a publishing module are included while its interface has no narrower file mapping. |
 | 3 | A scope changed, including its acceptance or verification text. The check includes the whole scope file. |
 | 4 | The path belongs to a high-consequence module. |

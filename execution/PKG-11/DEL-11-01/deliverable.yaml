@@ -80,17 +80,16 @@ needs:
       NI-09, the Chirality Engine, another project: a revision of it, as a
       full commit, newer than `9f2e3906628793b84bc79c06a1f4ad7e28ea328c`, the
       earlier version's pin, to be pinned (IF-24, the Engine's embedding and
-      tool path at a pinned revision). The revision is chosen when this piece
-      starts, and this piece is not held by the external hold on the Engine
-      (decomposition section 19, OI-07) (this piece's REQ-008, AC-010,
-      VER-010).
+      tool path at a pinned revision). Choose when this piece starts.
+      Section 19, DL-59 identifies a candidate for this piece's REQ-008,
+      AC-010 and VER-010.
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine's tool path at the pinned revision, a
       session-bound loopback endpoint with a bearer secret, through which
       DEL-01-04's scripted client, pointed there by this piece, calls
       SWBPIPE's tools as a harness would, with no harness and no provider.
-      Whether it can be used so is untried (UB-03,
+      The complete path remains to be shown (UB-03,
       decomposition section 18); if it cannot, the scripted client calls the
       tool endpoint (IF-25) directly, the pull request records the attempt
       and what prevented it, and the Engine's path is first shown at
