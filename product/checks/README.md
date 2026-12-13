@@ -296,9 +296,18 @@ by `thread_local!` as well as the code that initializes or uses the value.
 It identifies the standard library's `LocalKey` methods through rustc,
 follows the receiver across those methods and resolves the stored function
 pointer from the key constant. The recorded caller still needs permission
-to reach the accessor's source. A consumer importing a joint unit's key
-also imports that accessor. Inside the joint unit a call through an
-unproven receiver, including a key passed as a parameter, fails.
+to reach the accessor's source. Naming a key also uses its accessor
+for the ownership check, even if the caller only passes or returns a
+reference. This includes joint code and consumers importing joint
+keys. A thread-exit destructor is checked even when the standard
+library closure keeps the stored type only in its generic arguments.
+
+For a generic function compiled in another crate, the checker can
+recover a direct borrow of the key constant from the compiler's
+intermediate representation. It does not infer which key an opaque
+parameter denotes. An unplaced receiver in the joint unit fails.
+The check can also reject a key passed through an alias, container,
+helper or returned value when it cannot identify the accessor.
 
 Cargo builds in fresh target directories. The check reconciles compiler
 reports with the targets and assigned source files. Rust also records

@@ -209,11 +209,23 @@ thread_local!{
 
     def test_thread_local_unknown_receiver(self):
         for call in ("with(|c| c.set(1))", "try_with(std::cell::Cell::get)",
-                     "with(std::cell::Cell::get)"):
+                     "with(std::cell::Cell::get)", "get()", "set(1)", "take()", "replace(1)"):
             with self.subTest(call=call):
                 self.kernel.write_text("pub fn access(k:&'static std::thread::LocalKey<std::cell::Cell<usize>>)"
                                        f"{{let _=k.{call};}}")
                 self.check("cannot resolve")
+
+    def test_thread_local_refcell(self):
+        prefix = "use std::{cell::RefCell, thread::LocalKey}; "
+        for body in ("set(vec![1])", "take()", "replace(vec![2])"):
+            with self.subTest(body=body):
+                self.kernel.write_text(prefix + "pub fn opaque(k:&'static LocalKey<RefCell<Vec<usize>>>)"
+                                       f"{{let _=k.{body};}}")
+                self.check("cannot resolve")
+                for init in ("RefCell::new(vec![])", "const { RefCell::new(Vec::new()) }"):
+                    self.kernel.write_text(prefix + "thread_local!{static K:RefCell<Vec<usize>>="
+                                           + init + ";}" + f"pub fn run(){{let _=K.{body};}}")
+                    self.check()
 
     def test_thread_local_methods_and_aliases(self):
         self.loads.write_text("""
@@ -242,6 +254,216 @@ thread_local! {
                 self.check()
                 self.other.write_text(code)
                 self.check("other.rs.*MOD-03 -> MOD-05")
+
+    def test_thread_local_references_cross_part_boundaries(self):
+        self.loads.write_text("""
+pub fn go() {}
+thread_local! {
+    pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static ITEMS: std::cell::RefCell<Vec<usize>> = std::cell::RefCell::new(Vec::new());
+    pub static LAZY: std::cell::Cell<usize> = std::cell::Cell::new(record::apply(1));
+}
+""")
+        (self.root / "units/src/lib.rs").write_text("""
+pub fn apply_fn<K, F: Fn(K) -> usize>(key: K, read: F) -> usize { read(key) }
+type Key = std::thread::LocalKey<std::cell::Cell<usize>>;
+pub fn read(key: &'static Key) -> usize { key.get() }
+pub trait ReadKey { fn read(&'static self) -> usize; }
+impl ReadKey for Key { fn read(&'static self) -> usize { self.get() } }
+pub struct KeyHolder(pub &'static Key);
+impl std::fmt::Debug for KeyHolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { self.0.get().fmt(f) }
+}
+pub fn show(k: &KeyHolder) -> String { format!("{k:?}") }
+pub fn run_dyn(k: &'static Key, f: &dyn Fn(&'static Key) -> usize) -> usize { f(k) }
+""")
+        for body in (
+            "pub fn run() -> Option<usize> { Some(&COUNT).map(LocalKey::get) }",
+            "pub fn run() -> Option<usize> { Some(&LAZY).map(LocalKey::get) }",
+            "pub fn run() -> usize { [&COUNT].into_iter().map(LocalKey::get).sum() }",
+            "pub fn run() -> [usize; 1] { [&COUNT].map(LocalKey::get) }",
+            "pub fn run() -> Result<usize, ()> { Ok(&COUNT).map(LocalKey::get) }",
+            "pub fn run() { Some(&crate::loads::ITEMS).map(LocalKey::<std::cell::RefCell<Vec<usize>>>::take); }",
+            "pub fn run() -> usize { use sample_units::ReadKey; COUNT.read() }",
+            "pub fn run() -> String { sample_units::show(&sample_units::KeyHolder(&COUNT)) }",
+            "pub fn run() -> usize { sample_units::run_dyn(&COUNT, &LocalKey::get) }",
+            "pub fn run() -> usize { sample_units::apply_fn(&COUNT, LocalKey::get) }",
+            "pub fn run() -> usize { sample_units::read(&COUNT) }",
+            "pub fn run() -> &'static LocalKey<std::cell::Cell<usize>> { &COUNT }",
+        ):
+            with self.subTest(body=body):
+                source = "use crate::loads::{COUNT, LAZY}; use std::thread::LocalKey; " + body
+                self.other.write_text(source)
+                self.check("other.rs.*MOD-03 -> MOD-05")
+                self.other.write_text("")
+                self.kernel.write_text(source)
+                self.check()
+                self.kernel.write_text("")
+
+    def test_thread_local_opaque_supplier_wrapper(self):
+        (self.root / "units/src/lib.rs").write_text("""
+pub struct Holder(pub &'static std::thread::LocalKey<std::cell::Cell<usize>>);
+pub fn read(h: Holder) -> usize { h.0.get() }
+""")
+        self.loads.write_text("""
+pub fn go() {}
+thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+""")
+        self.kernel.write_text("pub fn key() -> sample_units::Holder { sample_units::Holder(&crate::loads::COUNT) }")
+        for body in ("pub fn run(h: sample_units::Holder) { sample_units::read(h); }",
+                     "pub fn run() { sample_units::read(crate::kernel::key()); }"):
+            with self.subTest(body=body):
+                self.other.write_text(body)
+                self.check("cannot resolve.*other.rs")
+
+    def test_thread_local_unplaced_method_value(self):
+        for call in ("Some(key).map(LocalKey::get);",
+                     "let read = LocalKey::get; Some(key).map(read);",
+                     "sample_units::apply_fn(key, LocalKey::get);"):
+            with self.subTest(call=call):
+                (self.root / "units/src/lib.rs").write_text(
+                    "pub fn apply_fn<K,F:Fn(K)->usize>(k:K,f:F)->usize{f(k)}")
+                self.kernel.write_text("use std::thread::LocalKey; "
+                                       "pub fn read(key:&'static LocalKey<std::cell::Cell<usize>>){"
+                                       + call + "}")
+                self.check("cannot resolve")
+
+    def test_thread_local_unplaced_container_and_result(self):
+        self.loads.write_text("""
+pub fn go() {}
+thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+""")
+        prefix = "use std::{cell::Cell, thread::LocalKey}; type K = &'static LocalKey<Cell<usize>>; "
+        self.kernel.write_text(prefix + "pub fn key() -> K { &crate::loads::COUNT }")
+        for body in (
+            "pub fn read(keys: Option<K>) { keys.map(LocalKey::get); }",
+            "pub fn read(keys: (K,)) { Some(keys.0).map(LocalKey::get); }",
+            "pub fn read() { Some(crate::kernel::key()).map(LocalKey::get); }",
+        ):
+            with self.subTest(body=body):
+                self.other.write_text(prefix + body)
+                self.check("cannot resolve.*other.rs")
+        self.other.write_text("")
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        for body in ("joint_alias::kernel::key().get();", "Some(joint_alias::kernel::key()).map(LocalKey::get);"):
+            with self.subTest(body=body):
+                (client / "src/lib.rs").write_text(prefix + "pub fn read() {" + body + "}")
+                self.check("cannot resolve.*client/src/lib.rs")
+
+    def test_thread_local_supplier_keys(self):
+        for supplier in ("units", "model"):
+            (self.root / supplier / "src/lib.rs").write_text(
+                "thread_local! { pub static VALUE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }")
+        with (self.root / "units/src/lib.rs").open("a") as units:
+            units.write("pub fn read(k:&'static std::thread::LocalKey<std::cell::Cell<u32>>) -> u32 { k.get() }")
+        for function in ("VALUE.get()", "sample_units::read(&VALUE)", "VALUE.with(std::cell::Cell::get)",
+                         "Some(&VALUE).map(std::thread::LocalKey::get)"):
+            for supplier, error in (("sample_units", None), ("record", "MOD-03 -> MOD-02")):
+                with self.subTest(supplier=supplier, function=function):
+                    self.kernel.write_text(f"use {supplier}::VALUE; pub fn run() {{ let _ = {function}; }}")
+                    self.check(error)
+
+    def test_thread_local_destructors(self):
+        guard = """
+pub struct Guard;
+impl Drop for Guard { fn drop(&mut self) {} }
+"""
+        (self.root / "model/src/lib.rs").write_text(guard)
+        self.loads.write_text("pub fn go() {}" + guard)
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        for caller, kind, error in (
+            (self.kernel, "crate::loads::Guard", None),
+            (self.kernel, "record::Guard", "MOD-03 -> MOD-02"),
+            (self.other, "crate::loads::Guard", "MOD-03 -> MOD-05"),
+            (client / "src/lib.rs", "joint_alias::loads::Guard", "MOD-04 -> MOD-05"),
+        ):
+            for init in (f"const {{ {kind} }}", kind):
+                with self.subTest(caller=caller, init=init):
+                    caller.write_text(f"thread_local! {{ static G: {kind} = {init}; }} "
+                                      "pub fn enter() { G.with(|_| {}); }")
+                    self.check(error)
+                caller.write_text("")
+
+    def test_thread_local_generic_across_crates(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        self.loads.write_text("""
+pub fn go() {}
+thread_local! { pub static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+""")
+        test = self.unit / "tests/integ.rs"
+        test.parent.mkdir()
+        self.owns[test] = "MOD-03"
+        test.write_text("")
+        for body in ("OWN.get()", "OWN.set(1)", "OWN.replace(2)", "OWN.take()", "OWN.with(|c| c.get())",
+                     "crate::loads::COUNT.with(|c| c.get())"):
+            with self.subTest(body=body):
+                self.kernel.write_text("""
+thread_local! { static OWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+pub fn generic<T>(x: T) -> T { let _ = BODY; x }
+""".replace("BODY", body))
+                (client / "src/lib.rs").write_text("pub fn run() { joint_alias::kernel::generic(42usize); }")
+                test.write_text("#[test] fn check() { sample_joint::kernel::generic(2usize); }")
+                self.check()
+
+        self.kernel.write_text("""
+thread_local! { static OWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+pub fn generic<T>(x: T) -> (T, usize) { (x, OWN.get()) }
+""")
+        self.check()
+        self.kernel.write_text("")
+        (client / "src/lib.rs").write_text("")
+        self.other.write_text("pub fn generic<T>(x:T) -> T { crate::loads::COUNT.get(); x }")
+        test.write_text("#[test] fn check() { sample_joint::other::generic(2usize); }")
+        self.check("other.rs.*MOD-03 -> MOD-05")
+        self.other.write_text("pub fn generic<T>(x:T, k:&'static std::thread::LocalKey<std::cell::Cell<usize>>)"
+                              " -> T { k.get(); x }")
+        test.write_text("#[test] fn check() { sample_joint::other::generic(2usize, &sample_joint::loads::COUNT); }")
+        self.paths.add(test)
+        self.check("cannot resolve.*other.rs")
+
+    def test_thread_local_imported_aliases(self):
+        client = self.root / "client"
+        with (client / "Cargo.toml").open("a") as manifest:
+            manifest.write('[dependencies]\njoint_alias={package="sample-joint",path="../joint"}\n')
+        self.lock()
+        decl = """
+pub fn go() {}
+use std::{cell::Cell, thread::LocalKey};
+thread_local! { pub static COUNT: Cell<usize> = Cell::new(0); }
+"""
+        for alias in ("pub const ALIAS: LocalKey<Cell<usize>> = COUNT;",
+                      "pub const ALIAS: &LocalKey<Cell<usize>> = &COUNT;",
+                      "pub static ALIAS: &LocalKey<Cell<usize>> = &COUNT;"):
+            with self.subTest(alias=alias):
+                self.loads.write_text(decl + alias)
+                (client / "src/lib.rs").write_text("pub fn run() { joint_alias::loads::ALIAS.get(); }")
+                self.check("MOD-04 -> MOD-05|cannot resolve")
+                self.loads.write_text(decl)
+                self.kernel.write_text("use std::{cell::Cell, thread::LocalKey}; use crate::loads::COUNT;" + alias)
+                (client / "src/lib.rs").write_text("pub fn run() { joint_alias::kernel::ALIAS.get(); }")
+                self.check("cannot resolve.*client/src/lib.rs")
+                self.kernel.write_text("")
+
+        self.kernel.write_text("""
+pub struct Holder(pub &'static std::thread::LocalKey<std::cell::Cell<usize>>);
+pub static ALIAS: Holder = Holder(&crate::loads::COUNT);
+pub fn get() -> Holder { Holder(&crate::loads::COUNT) }
+""")
+        for expr in ("get().0.get()", "ALIAS.0.get()", "Some(get().0).map(std::thread::LocalKey::get)",
+                     "{ let Holder(k) = get(); k.get() }"):
+            with self.subTest(expr=expr):
+                (client / "src/lib.rs").write_text("pub fn run() { use joint_alias::kernel::*; let _ = "
+                                                   + expr + "; }")
+                self.check("cannot resolve.*client/src/lib.rs")
 
     def test_thread_local_consumer_permissions(self):
         client = self.root / "client"
