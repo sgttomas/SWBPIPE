@@ -20,7 +20,7 @@ class Issue:
     site: str
 
 
-def product_source(path, units, outside):
+def product_source(path, units, outside, *, unchanged_move=False):
     if not path or not path.startswith("product/"):
         return None
     member = PurePosixPath(path.removeprefix("product/"))
@@ -36,6 +36,12 @@ def product_source(path, units, outside):
     unit, = owners
     relative = member.relative_to(unit)
     if member.suffix in {".md", ".json", ".toml", ".lock", ".txt", ".png", ".svg", ".css"}:
+        return None
+    if member.name == ".gitignore":
+        return None
+    if relative.parts[0] == "tests" and (member.name == "SHA256SUMS" or member.suffix == ".hex"):
+        return None
+    if member.suffix == ".py" and unchanged_move:
         return None
     if member.suffix == ".rs":
         if relative.parts[0] == "tests":
@@ -159,7 +165,10 @@ def assess(root, event, base, head, *, changes=None):
         groups = {True: [], False: []}
         test_modules = {}
         for change in changes:
-            unit = product_source(change.path, units, outside)
+            # Why: Only the lineage reader pairs two different paths in this change list.
+            moved = bool(change.old_path and change.old_path != change.path and change.old == change.new
+                         and change.mode == change.old_mode and not change.added)
+            unit = product_source(change.path, units, outside, unchanged_move=moved)
             if not unit:
                 continue
             if change.mode not in {"100644", "100755"} or change.new is None or b"\0" in change.new:
