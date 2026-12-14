@@ -13,7 +13,7 @@
 //! protected 1e-9 criterion |observed - expected| <= 1e-9 max(|expected|, scale).
 use super::kd5_tests::{bits, MemberData, ModelData, SectionData, MODES};
 use super::*;
-use crate::{
+use crate::open_pipe_stress_nonlinear_integration::{
     solve_active_set_frame_with_mode_and_springs, ConvergenceControl, ConvergencePolicyStatus,
     NonlinearFrameSolveInput,
 };
@@ -1784,3 +1784,5 @@ fn k2b_rv11d_spring_action_at_scale_is_refused_never_a_wrong_normal() {
         }
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

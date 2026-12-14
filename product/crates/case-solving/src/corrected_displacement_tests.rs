@@ -166,10 +166,10 @@ fn nodal_bits(source: &Value) -> Vec<(String, u64)> {
 #[test]
 fn preview_physics_2_publishes_the_corrected_displacement_only_with_the_bound() {
     let demo: Value = serde_json::json!({
-        "model": serde_json::from_str::<Value>(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
+        "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
     });
-    let milestone: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json")).unwrap();
+    let milestone: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json")).unwrap();
     for mode in MODES {
         let corrected = solve(&demo, mode, false);
         assert_eq!(corrected["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
@@ -279,7 +279,7 @@ fn published_mm_rows_convert_the_si_corrected_displacement() {
 fn a_correction_that_cannot_be_formed_withdraws_the_bound_for_the_whole_case() {
     use open_pipe_stress_frame_kernel::structural::DisplacementFailureKind::{Certify, Represent};
     let demo: Value = serde_json::json!({
-        "model": serde_json::from_str::<Value>(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
+        "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
     });
     let cases = ["load:L-100", "load:L-200"];
@@ -297,7 +297,7 @@ fn a_correction_that_cannot_be_formed_withdraws_the_bound_for_the_whole_case() {
     let bases = |source: &Value| {
         source["numerical_quality"]["cases"].as_array().unwrap().iter().map(|c| c["basis_ref"].clone()).collect::<Vec<_>>()
     };
-    let node = serde_json::from_str::<Value>(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap()["nodes"][1]["id"]
+    let node = serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap()["nodes"][1]["id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -404,7 +404,7 @@ fn a_linear_correction_that_cannot_be_formed_withdraws_the_bound() {
 fn a_withdrawn_bound_is_no_route_around_a_non_finite_refusal() {
     use open_pipe_stress_frame_kernel::structural::DisplacementFailureKind::Represent;
     let demo: Value = serde_json::json!({
-        "model": serde_json::from_str::<Value>(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
+        "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
     });
     for mode in MODES {
@@ -434,7 +434,7 @@ fn a_withdrawn_bound_is_no_route_around_a_non_finite_refusal() {
 fn a_blocked_document_keeps_its_evaluations_for_inspection_only() {
     use crate::result_export::{reader_verdict, semantic_contract};
     let demo: Value = serde_json::json!({
-        "model": serde_json::from_str::<Value>(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
+        "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
     });
     for mode in MODES {
@@ -482,7 +482,7 @@ fn a_blocked_document_keeps_its_evaluations_for_inspection_only() {
 /// assessed; the aggregate is the most severe case.
 #[test]
 fn a_blocked_document_carries_no_passing_verdict_and_keeps_its_failures() {
-    let model: PreviewModel = serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+    let model: PreviewModel = serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
     let integrity = |case: &str, code: &str, severity: &str| {
         diag(&integrity_diagnostic_id(case), code, severity, format!("original evaluation of {case}"), vec![case.to_string()])
     };

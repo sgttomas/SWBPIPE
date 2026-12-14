@@ -990,3 +990,5 @@ fn derived_rows(index: &RowIndex<'_>, source: &Value, id: &str, basis: &str, ope
         NESTED_WITHHELD,
     )
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

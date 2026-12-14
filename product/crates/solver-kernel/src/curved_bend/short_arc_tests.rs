@@ -374,3 +374,5 @@ const ARCS: &[ShortArc] = &[
         ],
     },
 ];
+
+use crate::{open_pipe_stress_frame_kernel};

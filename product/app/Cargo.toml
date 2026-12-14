@@ -5,12 +5,12 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-swbpipe-units = { path = "../crates/units" }
-swbpipe-model-records = { path = "../crates/model-records" }
-swbpipe-results = { path = "../crates/results" }
-swbpipe-loads = { path = "../crates/loads" }
-swbpipe-case-solving = { path = "../crates/case-solving" }
-swbpipe-combinations = { path = "../crates/combinations" }
+swbpipe-units = { package = "open_pipe_stress_units", path = "../crates/units" }
+swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../crates/model-records" }
+swbpipe-results = { package = "open_pipe_stress_result_export", path = "../crates/results" }
+swbpipe-loads = { package = "open_pipe_stress_primitive_loads", path = "../crates/loads" }
+swbpipe-case-solving = { package = "open_pipe_stress_product_physics", path = "../crates/case-solving" }
+swbpipe-combinations = { package = "open_pipe_stress_load_case_algebra", path = "../crates/combinations" }
 swbpipe-operations = { path = "../crates/operations" }
 swbpipe-model-audit = { path = "../crates/model-audit" }
 swbpipe-libraries = { path = "../crates/libraries" }

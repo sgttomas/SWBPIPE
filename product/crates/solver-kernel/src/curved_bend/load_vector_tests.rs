@@ -7,7 +7,7 @@ use super::*;
 use open_pipe_stress_frame_kernel::FrameNode;
 
 const REFERENCES: &str =
-    include_str!("../../../../validation/references/t4_i9/arc_load_references.txt");
+    include_str!("../../../../reference/validation/references/t4_i9/arc_load_references.txt");
 
 fn hex(token: &str) -> f64 {
     f64::from_bits(u64::from_str_radix(token, 16).expect(token))
@@ -187,3 +187,5 @@ fn gram_path_is_kept_above_the_switch() {
         bend.tip_deflection_by_gram(&geometry, w)
     );
 }
+
+use crate::{open_pipe_stress_frame_kernel};

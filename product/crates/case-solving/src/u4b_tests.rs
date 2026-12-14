@@ -12,8 +12,8 @@ use super::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const CASES: &str = include_str!("../../../validation/references/t4_u4b/cases.json");
-const ORACLE: &str = include_str!("../../../validation/references/t4_u4b/oracle.json");
+const CASES: &str = include_str!("../../../reference/validation/references/t4_u4b/cases.json");
+const ORACLE: &str = include_str!("../../../reference/validation/references/t4_u4b/oracle.json");
 const PROVENANCE: &str = "invented T4-U4b arc stress reference input; not library, component or code-rule data";
 const STATIONS: [&str; 5] = ["end_i", "quarter_1", "midspan", "quarter_3", "end_j"];
 
@@ -482,12 +482,12 @@ fn u4b_corpus_envelopes_are_current() {
         materials: Vec::new(),
     };
     let exact = serde_json::to_string_pretty(&run_linear_static_preview_with_mode(exact, PreviewSolverMode::SparseInteractive)).unwrap() + "\n";
-    assert!(exact == include_str!("../../../fixtures/results/pressure_u4b_arc_sparse.json"),
+    assert!(exact == include_str!("../../../../fixtures/results/pressure_u4b_arc_sparse.json"),
         "fixtures/results/pressure_u4b_arc_sparse.json: regenerate with `cargo run --example exact_pressure_connected -- sparse --model tests/fixtures/u4b_l90_p_model.json`");
     let model: Value = serde_json::from_str(include_str!("../tests/fixtures/u4b_z_preview_rev_model.json")).unwrap();
     let preview = run_linear_static_preview_value_with_mode(json!({"model": model, "materials": []}), PreviewSolverMode::SparseInteractive).unwrap();
     let preview = serde_json::to_string_pretty(&preview).unwrap() + "\n";
-    assert!(preview == include_str!("../../../fixtures/results/preview_physics_u4b_arc_sparse.json"),
+    assert!(preview == include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json"),
         "fixtures/results/preview_physics_u4b_arc_sparse.json: regenerate with `cargo run --example preview_physics_capture -- sparse --model tests/fixtures/u4b_z_preview_rev_model.json`");
 }
 
@@ -601,7 +601,7 @@ fn dense_maximum(probe: &u4b_rows::probe::ArcProbe, pressure_area_product: Optio
 #[test]
 fn u4b_arc_maximum_binds_its_station_rows() {
     let mut documents: Vec<(String, Value)> = requests();
-    let u4a: Value = serde_json::from_str(include_str!("../../../validation/references/t4_u4a/requests.json")).unwrap();
+    let u4a: Value = serde_json::from_str(include_str!("../../../reference/validation/references/t4_u4a/requests.json")).unwrap();
     for (id, request) in u4a["cases"].as_object().unwrap() {
         documents.push((id.clone(), crate::b7b_admission_tests::reauthor_current_request(request.clone())));
     }
@@ -676,7 +676,7 @@ fn expected_tau(out: &MechanicsEnvelope, row: &ResultItem, e: f64, g: f64, od: f
 /// reader's bit-exact recompute from the evidence ν).
 #[test]
 fn u4b_poisson_controls_by_route() {
-    let raw: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_dec092_temperature_g_request.json")).unwrap();
+    let raw: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json")).unwrap();
     let mut request = raw.clone();
     request["model"]["schema_version"] = json!(MODEL_SCHEMA_VERSION);
     // A transverse tip force beside the fixture's torsion, so V is nonzero.

@@ -43,7 +43,7 @@ fn identity(document: &Value, solver_mode: &str, expected: &Value, label: &str) 
 #[test]
 fn straight_and_load_reference_state_are_bit_identical_when_included() {
     let corpus = read("fixtures/results/pressure_v3_straight_reader_corpus.json");
-    let mut x0 = read("core/product_physics/tests/fixtures/exact_pressure_connected_request.json");
+    let mut x0 = read("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json");
     let case = x0["model"]["load_cases"].as_array_mut().unwrap().iter_mut().find(|c| c["id"] == "case:closed-pressure").unwrap();
     case["pressure_regions"][0]["pressure"] = json!({"value": -2000, "unit": "kPa"});
     let y0 = read("fixtures/product_preview/pressure/load_reference/pressure.request.json");

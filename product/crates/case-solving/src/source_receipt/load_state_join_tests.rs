@@ -42,7 +42,7 @@ const DOF_COUNT: usize = 12;
 
 fn witness() -> Value {
     let request: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
     ))
     .unwrap();
     let model = &request["model"];
@@ -91,7 +91,7 @@ fn witness() -> Value {
 
 fn mixed_witness() -> Value {
     serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json"
     ))
     .unwrap()
 }

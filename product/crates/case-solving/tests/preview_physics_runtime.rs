@@ -991,7 +991,7 @@ fn arc_model(k: f64, yref_bc: [f64; 3], sif_value: Option<f64>) -> Value {
 
 #[test]
 fn b1_arc_signed_rows_frames_and_arc_maximum() {
-    let u4a: Value = serde_json::from_str(include_str!("../../../validation/references/t4_u4a/oracle.json")).unwrap();
+    let u4a: Value = serde_json::from_str(include_str!("../../../reference/validation/references/t4_u4a/oracle.json")).unwrap();
     let r = r2();
     let b1 = &r["REF-B1-SIGNED"];
     let (fs, ms) = (num(&b1["zero_scale"]["force_N"]), num(&b1["zero_scale"]["moment_Nm"]));
@@ -1200,7 +1200,7 @@ fn blocked_envelope_carries_empty_preview_evidence() {
 }
 
 fn invented_demo_without_pressure() -> Value {
-    let mut model: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_preview_model.json")).unwrap();
+    let mut model: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_preview_model.json")).unwrap();
     // The demo's legacy nonzero pressure is refused on this route; drop it.
     for c in model["load_cases"].as_array_mut().unwrap() {
         c["primitive_loads"].as_array_mut().unwrap().retain(|l| l["category"] != "pressure" && l["dimension"] != "pressure");
@@ -1354,3 +1354,5 @@ fn invented_demo_model_renders_completely() {
         assert!(combination_rows(&v, "combination:C-OPER-ALT").is_empty());
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

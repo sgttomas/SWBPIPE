@@ -824,7 +824,7 @@ mod independent_loaded_arc {
     #[test]
     fn loaded_arc_ends_and_all_stations_enclose_independent_reference() {
         const TEXT: &str =
-            include_str!("../../../../../validation/references/t4_i9/arc_load_references.txt");
+            include_str!("../../../../reference/validation/references/t4_i9/arc_load_references.txt");
         let lines: Vec<_> = TEXT.lines().collect();
         let at = lines
             .iter()
@@ -1417,3 +1417,5 @@ fn displacement_publication_rounds_the_exact_sum_once() {
     let row = certify_displacement(0, &[-1.0], &negative).unwrap();
     assert_eq!(row.published.to_bits(), (-(1.0 + 2.0_f64.powi(-52))).to_bits());
 }
+
+use crate::{open_pipe_stress_correct_norm};

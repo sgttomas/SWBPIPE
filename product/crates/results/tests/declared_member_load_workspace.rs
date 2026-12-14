@@ -122,7 +122,7 @@ fn member_encoding_bounds_refuse_before_allocating_the_encoding() {
 pub fn declared_vector_count()->usize {
     let mut source=Value::Null;
     let mut count=0;
-    for line in include_str!("../../../solver/frame_kernel/tests/retained_k4/declared.txt").lines() {
+    for line in include_str!("../../solver-kernel/tests/retained_k4/declared.txt").lines() {
         let row:Vec<_>=line.split_whitespace().collect();
         if row.is_empty(){continue;}
         match row[0] {

@@ -20,7 +20,7 @@ mod common_w15c;
 use common_w15c::*;
 use sha2::{Digest, Sha256};
 
-const SUMS: &str = include_str!("../../../validation/references/w15c_eccentric_reducer/SHA256SUMS");
+const SUMS: &str = include_str!("../../../reference/validation/references/w15c_eccentric_reducer/SHA256SUMS");
 
 #[test]
 fn references_are_the_frozen_bytes() {

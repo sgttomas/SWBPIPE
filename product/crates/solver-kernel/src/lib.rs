@@ -2904,3 +2904,27 @@ mod tests {
     }
 }
 pub mod restraint_basis;
+
+pub use crate as open_pipe_stress_frame_kernel;
+#[path = "straight_pipe/lib.rs"]
+pub mod open_pipe_stress_straight_pipe;
+#[path = "curved_bend/lib.rs"]
+pub mod open_pipe_stress_curved_bend;
+#[path = "sparse_direct/lib.rs"]
+pub mod open_pipe_stress_sparse_direct;
+#[path = "linear_supports/lib.rs"]
+pub mod open_pipe_stress_linear_supports;
+#[path = "nonlinear_supports/lib.rs"]
+pub mod open_pipe_stress_nonlinear_supports;
+#[path = "nonlinear_integration/lib.rs"]
+pub mod open_pipe_stress_nonlinear_integration;
+#[path = "diagnostics/lib.rs"]
+pub mod open_pipe_stress_solver_diagnostics;
+#[path = "correct_norm/lib.rs"]
+pub mod open_pipe_stress_correct_norm;
+use open_pipe_stress_nonlinear_integration::{
+    confirmation, exact_gap_closing_position, ground_offset, product_equilibrium,
+    product_selected_state_is_qualified, LinearSolveMode, NonlinearFrameSolveInput,
+    NonlinearIntegrationError,
+};
+use open_pipe_stress_nonlinear_supports::{ActiveSetIteration, ActiveSetIterationInput};

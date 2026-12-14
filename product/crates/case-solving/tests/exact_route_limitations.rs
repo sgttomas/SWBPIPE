@@ -32,7 +32,7 @@ mod t4_u5b;
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
 
-const FIXTURE: &str = include_str!("../../../fixtures/reports/exact_route_limitations.json");
+const FIXTURE: &str = include_str!("../../../../fixtures/reports/exact_route_limitations.json");
 const WRITE_ENV: &str = "OPENPIPESTRESS_WRITE_EXACT_ROUTE_LIMITATIONS";
 const GENERATOR: &str =
     "core/product_physics/tests/exact_route_limitations.rs::exact_route_limitations_fixture_is_current";
@@ -58,48 +58,48 @@ const ELONGATION_STATEMENTS: [&str; 3] = [ELONGATION_NOT_INCLUDED, ELONGATION_IN
 const STRAIGHT_REQUEST: &str = include_str!("fixtures/exact_pressure_connected_request.json");
 /// Straight `pressure-2`, with the load/reference-state group.
 const LOAD_STATE_REQUEST: &str =
-    include_str!("../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
 /// The T4-I7 L line (a realized bend): 0.3.0 without and 0.4.0 with the group.
-const I7_DOCUMENTS: &str = include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
+const I7_DOCUMENTS: &str = include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
 /// The T4-I12 connector system documents (0.3.0 without and 0.4.0 with the group).
-const U3_REFERENCES: &str = include_str!("../../../validation/references/t4_i12/u3_reference_cases.json");
+const U3_REFERENCES: &str = include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 /// The retained-source controls the producer selects (`pressure-source-1`).
 const SOURCE_REQUEST: &str =
-    include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
 const LOAD_STATE_SOURCE_REQUEST: &str =
-    include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json");
 const MIXED_SOURCE_REQUEST: &str =
-    include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
 const LOAD_STATE_MIXED_SOURCE_REQUEST: &str =
-    include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json");
 /// DEL-05-01 REQ-014: the four-span model with a held hydrostatic test case,
 /// taken through its journey, and its load and reference-state twin (written by
 /// the applier's journey test).
-const HYDROSTATIC_TEST_MODELS: &str = include_str!("../../../fixtures/hydrostatic_test/four_span_reader_models.json");
+const HYDROSTATIC_TEST_MODELS: &str = include_str!("../../../../fixtures/hydrostatic_test/four_span_reader_models.json");
 /// A pressure-free (`preview-physics-2`) model.
 const PRESSURE_FREE_MODEL: &str = include_str!("fixtures/preview_physics_invented_model.json");
 
 /// The committed exact corpora, each with its published limitation
 /// lists found wherever an object carries a producer and a formulation basis.
 const EXACT_CORPORA: [(&str, &str); 15] = [
-    ("pressure_v3_straight_reader_corpus", include_str!("../../../fixtures/results/pressure_v3_straight_reader_corpus.json")),
-    ("pressure_v3_arc_reader_corpus", include_str!("../../../fixtures/results/pressure_v3_arc_reader_corpus.json")),
-    ("pressure_v3_connector_reader_corpus", include_str!("../../../fixtures/results/pressure_v3_connector_reader_corpus.json")),
-    ("pressure_v3_joint_reader_control", include_str!("../../../fixtures/results/pressure_v3_joint_reader_control.json")),
-    ("pressure_source_load_state_eigen_motion_dense", include_str!("../../../fixtures/results/pressure_source_load_state_eigen_motion_dense.document.json")),
-    ("pressure_source_load_state_eigen_motion_sparse", include_str!("../../../fixtures/results/pressure_source_load_state_eigen_motion_sparse.document.json")),
-    ("pressure_source_load_state_fields_dense", include_str!("../../../fixtures/results/pressure_source_load_state_fields_dense.document.json")),
-    ("pressure_source_load_state_fields_sparse", include_str!("../../../fixtures/results/pressure_source_load_state_fields_sparse.document.json")),
-    ("pressure_source_load_state_mixed_dense", include_str!("../../../fixtures/results/pressure_source_load_state_mixed_dense.document.json")),
-    ("pressure_source_load_state_mixed_sparse", include_str!("../../../fixtures/results/pressure_source_load_state_mixed_sparse.document.json")),
-    ("pressure_source_load_state_n05_dense", include_str!("../../../fixtures/results/pressure_source_load_state_n05_dense.document.json")),
-    ("pressure_source_load_state_n05_sparse", include_str!("../../../fixtures/results/pressure_source_load_state_n05_sparse.document.json")),
-    ("pressure_source_load_state_n06_dense", include_str!("../../../fixtures/results/pressure_source_load_state_n06_dense.document.json")),
-    ("pressure_source_load_state_n06_sparse", include_str!("../../../fixtures/results/pressure_source_load_state_n06_sparse.document.json")),
-    ("physics_source_n05_sparse_raw", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json")),
+    ("pressure_v3_straight_reader_corpus", include_str!("../../../../fixtures/results/pressure_v3_straight_reader_corpus.json")),
+    ("pressure_v3_arc_reader_corpus", include_str!("../../../../fixtures/results/pressure_v3_arc_reader_corpus.json")),
+    ("pressure_v3_connector_reader_corpus", include_str!("../../../../fixtures/results/pressure_v3_connector_reader_corpus.json")),
+    ("pressure_v3_joint_reader_control", include_str!("../../../../fixtures/results/pressure_v3_joint_reader_control.json")),
+    ("pressure_source_load_state_eigen_motion_dense", include_str!("../../../../fixtures/results/pressure_source_load_state_eigen_motion_dense.document.json")),
+    ("pressure_source_load_state_eigen_motion_sparse", include_str!("../../../../fixtures/results/pressure_source_load_state_eigen_motion_sparse.document.json")),
+    ("pressure_source_load_state_fields_dense", include_str!("../../../../fixtures/results/pressure_source_load_state_fields_dense.document.json")),
+    ("pressure_source_load_state_fields_sparse", include_str!("../../../../fixtures/results/pressure_source_load_state_fields_sparse.document.json")),
+    ("pressure_source_load_state_mixed_dense", include_str!("../../../../fixtures/results/pressure_source_load_state_mixed_dense.document.json")),
+    ("pressure_source_load_state_mixed_sparse", include_str!("../../../../fixtures/results/pressure_source_load_state_mixed_sparse.document.json")),
+    ("pressure_source_load_state_n05_dense", include_str!("../../../../fixtures/results/pressure_source_load_state_n05_dense.document.json")),
+    ("pressure_source_load_state_n05_sparse", include_str!("../../../../fixtures/results/pressure_source_load_state_n05_sparse.document.json")),
+    ("pressure_source_load_state_n06_dense", include_str!("../../../../fixtures/results/pressure_source_load_state_n06_dense.document.json")),
+    ("pressure_source_load_state_n06_sparse", include_str!("../../../../fixtures/results/pressure_source_load_state_n06_sparse.document.json")),
+    ("physics_source_n05_sparse_raw", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json")),
 ];
 /// A preview-physics-2 envelope: the recovery statements end its list too.
-const PREVIEW_ENVELOPE: &str = include_str!("../../../fixtures/results/preview_physics_connected_sparse.json");
+const PREVIEW_ENVELOPE: &str = include_str!("../../../../fixtures/results/preview_physics_connected_sparse.json");
 
 #[derive(Serialize)]
 struct CoverageFixture {
@@ -726,18 +726,18 @@ const WITNESS_INPUTS_ENV: &str = "OPENPIPESTRESS_WRITE_EXACT_REPORT_WITNESS_INPU
 const WITNESS_INPUTS: [(&str, &str, &str); 3] = [
     (
         "pressure_2_connector",
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector.request.json"),
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector.request.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json"),
     ),
     (
         "pressure_2_realized_bend",
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend.request.json"),
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend.request.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json"),
     ),
     (
         "pressure_2_connector_combinations",
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations.request.json"),
-        include_str!("../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations.request.json"),
+        include_str!("../../../../fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json"),
     ),
 ];
 

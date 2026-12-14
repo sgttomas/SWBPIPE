@@ -13,8 +13,8 @@
 use super::*;
 use std::collections::HashMap;
 
-const ORACLE: &str = include_str!("../../../../../validation/references/t4_u4b/oracle.json");
-const CASES: &str = include_str!("../../../../../validation/references/t4_u4b/cases.json");
+const ORACLE: &str = include_str!("../../../../reference/validation/references/t4_u4b/oracle.json");
+const CASES: &str = include_str!("../../../../reference/validation/references/t4_u4b/cases.json");
 const TRIG: &str = include_str!("../../tests/arc_maximum/trig.txt");
 const TWO_PEAKS: &str = include_str!("../../tests/arc_maximum/two_peaks.txt");
 const DIRECTED: &str = include_str!("../../tests/arc_maximum/directed.txt");

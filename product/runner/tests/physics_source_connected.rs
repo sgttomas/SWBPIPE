@@ -48,7 +48,7 @@ fn request(model: &Value) -> RunnerRequest {
 #[test]
 fn actual_composite_invocations_preserve_canonical_evidence_and_maximum_methods() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../fixtures/product_preview/pressure_source/physics_source");
+        .join("../../fixtures/product_preview/pressure_source/physics_source");
     for name in ["n05", "n06", "mixed", "fields"] {
         for mode in [
             PreviewSolverMode::SparseInteractive,
@@ -187,7 +187,7 @@ fn actual_composite_invocations_preserve_canonical_evidence_and_maximum_methods(
                 let short = if mode == PreviewSolverMode::SparseInteractive { "sparse" } else { "dense" };
                 let text = serde_json::to_string(document).unwrap() + "\n";
                 let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-                    "../../../fixtures/results/pressure_source_plain_n05_{short}.document.json"
+                    "../../fixtures/results/pressure_source_plain_n05_{short}.document.json"
                 ));
                 if std::env::var("HEADLESS_PLAIN_TWIN_WRITE_FIXTURES").as_deref() == Ok("1") {
                     std::fs::write(&path, &text).unwrap();

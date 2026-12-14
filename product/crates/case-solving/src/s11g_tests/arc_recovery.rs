@@ -24,7 +24,7 @@ const SHORT: &str = "Short-bend rule";
 /// former boundary's cases).
 const FORMER_SHORT_LIMIT: f64 = 1.6e-2;
 const CANDIDATES: &str =
-    include_str!("../../../../validation/references/t4_o13/o13_candidates.json");
+    include_str!("../../../../reference/validation/references/t4_o13/o13_candidates.json");
 const FLOOR: f64 = 1.0 / 17_179_869_184.0; // 2^-34
 
 fn scales(force: f64, moment: f64) -> ActionScales {

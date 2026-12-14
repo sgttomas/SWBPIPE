@@ -323,7 +323,7 @@ fn w15_preview_poisson_ratio_uses_the_unscaled_pair() {
 #[test]
 fn w15_load_state_eigenload_reads_the_section_modulus() {
     let mut request: Value =
-        serde_json::from_str(include_str!("../../../fixtures/product_preview/pressure/load_reference/pressure.request.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../fixtures/product_preview/pressure/load_reference/pressure.request.json")).unwrap();
     let s = 15.0;
     let model = &mut request["model"];
     model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:tip", "position": {"x": 3, "y": 0, "z": 0}, "provenance": PROVENANCE}));

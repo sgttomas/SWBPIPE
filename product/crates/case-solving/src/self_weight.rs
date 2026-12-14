@@ -2008,7 +2008,7 @@ mod tests {
     #[test]
     fn genuine_v1_requires_method_refresh_and_retains_verbatim_history() {
         let mut model: PreviewModel = serde_json::from_str(include_str!(
-            "../../loads/self_weight_wasm/tests/fixtures/applied_self_weight_v1.json"
+            "../../self-weight-plan/tests/fixtures/applied_self_weight_v1.json"
         ))
         .unwrap();
         let original = model.load_cases[0].primitive_loads[0]

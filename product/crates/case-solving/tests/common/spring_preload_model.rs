@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 use serde_json::{json, Value};
 
-pub const REFERENCE: &str = include_str!("../../../../validation/references/hanger_sizing/preload.json");
+pub const REFERENCE: &str = include_str!("../../../../reference/validation/references/hanger_sizing/preload.json");
 pub const PROV: &str = "invented_spring_preload_reference";
 pub const MATERIAL: &str = "material:preload";
 pub const STATE_CONTRACT: &str = "openpipestress.load_reference_state/1.0.0";

@@ -28,10 +28,10 @@ use open_pipe_stress_product_physics::{
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const V5: &str = include_str!("../../../validation/references/rt_a4_combinations/v5/v5_cantilever.json");
-const V5_SUMS: &str = include_str!("../../../validation/references/rt_a4_combinations/v5/SHA256SUMS");
+const V5: &str = include_str!("../../../reference/validation/references/rt_a4_combinations/v5/v5_cantilever.json");
+const V5_SUMS: &str = include_str!("../../../reference/validation/references/rt_a4_combinations/v5/SHA256SUMS");
 const CONNECTOR: &str = include_str!("fixtures/silent_zero/stress_free_connector_empty.request.json");
-const LOAD_STATE_CONNECTED: &str = include_str!("../../../fixtures/product_preview/pressure/load_reference/connected.request.json");
+const LOAD_STATE_CONNECTED: &str = include_str!("../../../../fixtures/product_preview/pressure/load_reference/connected.request.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "rt-a4 invented benchmark input; not library, component, material-catalog or code data";
 const ABS_SIGN: &str = "unsigned value: the absolute sum of |factor × source result| over explicit user terms; not an equilibrium state";

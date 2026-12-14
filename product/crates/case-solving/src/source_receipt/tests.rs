@@ -2,7 +2,7 @@ use super::*;
 use open_pipe_stress_primitive_loads::LoadApplication;
 
 fn raw() -> Value {
-    json!({"model":serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap()})
+    json!({"model":serde_json::from_str::<Value>(include_str!("../../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap()})
 }
 struct Fixture {
     model: PreviewModel,
@@ -204,7 +204,7 @@ fn receipt_domain_hashes_are_acyclic_and_distinct() {
 fn receipt_hash_borrowed_wrapper_text_and_hash_are_the_former_objects() {
     let former = |domain: &str, payload: &Value| json!({"domain": domain, "payload": payload});
     let envelope: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/physics_source/n05-dense_scrutiny.raw.json"
+        "../../../../../fixtures/product_preview/pressure_source/physics_source/n05-dense_scrutiny.raw.json"
     ))
     .unwrap();
     assert_eq!(
@@ -246,7 +246,7 @@ fn receipt_hash_borrowed_wrapper_text_and_hash_are_the_former_objects() {
 // Append to source_receipt/tests.rs after parent's bounded public run.
 fn exact_raw() -> Value {
     serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
     ))
     .unwrap()
 }
@@ -383,7 +383,7 @@ fn composite_recipe_reserves_before_failures_and_geometry_changes() {
 #[ignore = "bounded resource measurement with private 16M test budget; not public qualification"]
 fn composite_fields_work_measurement() {
     let raw: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json"
     ))
     .unwrap();
     for mode in [

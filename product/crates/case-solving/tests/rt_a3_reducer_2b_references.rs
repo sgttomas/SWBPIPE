@@ -35,7 +35,7 @@ use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const REFERENCES: &str = include_str!("../../../validation/references/rt_a3_reducer_2b/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/rt_a3_reducer_2b/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const CASE: &str = "case:pressure";
 const REDUCER: &str = "component:reducer";

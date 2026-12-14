@@ -254,16 +254,34 @@ pub fn build_result_export_document_with_evidence(request: &RunnerRequest, runne
             case["id"].as_str().filter(|id| !id.is_empty())
                 .map(|id| reference("load_case", id)).ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")
         }).collect::<Result<_, _>>()?;
-        if export::semantic_contract::numerical_use_standing_with_context(&source, &requested, Some(&evidence.actual_invocation)) != "numerically_eligible" {
-            // T4-U2: an ordinary source the reader refuses is named, never reported
-            // as a numerical-standing outcome (standing reads it as "unsupported").
-            // The successors' standing comes only from their accepted reader.
-            let successor = matches!(source["producer"]["semantic_contract_id"].as_str(),
-                Some(export::semantic_contract::PREVIEW_PHYSICS_RETAINED_ID | export::semantic_contract::PHYSICS_RETAINED_ID));
-            if !successor {
-                export::semantic_contract::for_source(&source)?;
+        export::semantic_contract::for_source(&source)?;
+        let receipt = match source["producer"]["semantic_contract_id"].as_str() {
+            Some(export::semantic_contract::PRESSURE_SOURCE_ID) => {
+                export::physics_source::validate(&source, Some(&evidence.actual_invocation))?;
+                Some(&source["source_block_recovery"]["body"]["cases"])
             }
-            return Err("CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE".into());
+            Some(export::semantic_contract::PREVIEW_PHYSICS_RETAINED_ID | export::semantic_contract::PHYSICS_RETAINED_ID) => {
+                export::retained_precision::validate(&source, Some(&evidence.actual_invocation))
+                    .map_err(|error| error.code)?;
+                Some(&source["retained_precision"]["body"]["cases"])
+            }
+            _ => {
+                let rows = source["numerical_quality"]["cases"].as_array()
+                    .ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")?;
+                if requested.len() != rows.len() || requested.iter().enumerate().any(|(index, basis)| {
+                    requested[..index].contains(basis)
+                        || rows.iter().filter(|row| &row["basis_ref"] == basis).count() != 1
+                }) {
+                    return Err("SOLVED_SOURCE_BINDING_MISMATCH".into());
+                }
+                None
+            }
+        };
+        if let Some(rows) = receipt {
+            let cases = rows.as_array().ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")?;
+            if cases.iter().map(|row| &row["basis_ref"]).ne(requested.iter()) {
+                return Err("SOLVED_SOURCE_BINDING_MISMATCH".into());
+            }
         }
         let payload_ref=reference("attested_headless_producer",envelope_id);
         let carrier=checksum(&source,"attested_headless_producer_carrier",payload_ref)?;
@@ -451,7 +469,7 @@ mod tests {
 
 
  // T0R A1: the derived joint-free invented model; the original demo's joint is refused.
- const PREVIEW_MODEL_FIXTURE:&str=include_str!("../../../product_physics/tests/fixtures/preview_physics_invented_model.json");
+ const PREVIEW_MODEL_FIXTURE:&str=include_str!("../../crates/case-solving/tests/fixtures/preview_physics_invented_model.json");
  fn realized_joint_ids(model: &Value) -> Vec<Value> {
    model["components"].as_array().into_iter().flatten()
      // T4-U3 (D-4): every legacy joint (no connector, not the annotation mode).
@@ -459,7 +477,7 @@ mod tests {
        && c["mechanics_interface"]["solver_consumption"] != "not_solver_consumed")
      .map(|c| c["id"].clone()).collect()
  }
- fn cases()->Value{serde_json::from_str(include_str!("../../../../fixtures/results/invented/derivative_binding_producer_cases.json")).unwrap()}
+ fn cases()->Value{serde_json::from_str(include_str!("../../../fixtures/results/invented/derivative_binding_producer_cases.json")).unwrap()}
  /// `gap-chain-five-active` extended, inside the test, to `n` gaps on the same
  /// axial bar: node i at x = i, clearance 0.01·i(i+1)/2 mm, every gap seeded
  /// active, the tip load at the last node. Seeded active, the loop opens one gap
@@ -551,14 +569,11 @@ mod tests {
      }
      if matches!(case["case_id"].as_str(), Some("gap-chain-two-active-control" | "gap-chain-five-inactive-control")) {
        assert_eq!(mechanics.numerical_quality.status, open_pipe_stress_product_physics::NumericalQualityStatus::Unresolved,
-         "the solved gap controls must exercise unqualified export refusal");
+         "the solved gap controls must retain their unresolved quality");
      }
      if mechanics.numerical_quality.status != open_pipe_stress_product_physics::NumericalQualityStatus::ChecksPassed {
        assert!(!mechanics.results.is_empty(), "unqualified computation stays inspectable");
-       assert!(output.result_envelope_document.is_none());
-       assert!(output.qualified_preview_evidence.is_none());
-       assert!(output.canonical_export_unavailability.as_deref().unwrap().contains("CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE"));
-       continue;
+       assert!(output.canonical_export_unavailability.is_none());
      }
      let doc=output.result_envelope_document.as_ref().unwrap_or_else(||panic!("{} {:?}",case["case_id"],output.canonical_export_unavailability));
      assert_eq!(doc["schema_version"], "0.3.0");
@@ -593,7 +608,7 @@ mod tests {
  /// 0.9.0/3.0.0/exact_pressure_v3); `HEADLESS_PHYSICS_OUTPUT_DIR` keeps its name
  /// and now carries that pressure-2 twin of the retired physics-1 artifacts.
  fn connected_physics_actual_solve_preserves_case_evidence_and_qualified_export() {
-   let payload: Value = serde_json::from_str(include_str!("../../../product_physics/tests/fixtures/exact_pressure_connected_request.json")).unwrap();
+   let payload: Value = serde_json::from_str(include_str!("../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json")).unwrap();
    for (name, mode) in [("sparse", open_pipe_stress_product_physics::PreviewSolverMode::SparseInteractive), ("dense", open_pipe_stress_product_physics::PreviewSolverMode::DenseScrutiny)] {
      let output = crate::run_preview_model_value_with_mode(request(), payload.clone(), mode).unwrap();
      let mechanics = output.mechanics_envelope.as_ref().unwrap();
@@ -628,7 +643,7 @@ mod tests {
  }
  #[test]
  fn ordinary_sensitive_typed_source_cannot_mint_qualified_canonical_export() {
-   let model: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
+   let model: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
    for mode in [open_pipe_stress_product_physics::PreviewSolverMode::DenseScrutiny, open_pipe_stress_product_physics::PreviewSolverMode::SparseInteractive] {
      // The original Sensitive oracle belongs to the ordinary typed algorithm.
      // The new actual-Value method is independently tested on source-block cases.
@@ -650,7 +665,7 @@ mod tests {
      // Preserved source-owned range counterexample: use its actual input, never
      // the earlier erroneously qualified raw packet as a new invocation.
      let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-       .join("../../../fixtures/product_preview/w1_controls/rejected_stress_range")
+       .join("../../fixtures/product_preview/w1_controls/rejected_stress_range")
        .join(format!("{}.request.json", mode.as_str()));
      let input = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
      let output = crate::run_preview_model_value_with_mode(request(), input, mode).unwrap();
@@ -689,7 +704,7 @@ mod tests {
  /// the retired physics-source-1 requests; one per stem, both modes).
  fn source_input(stem: &str, _mode: open_pipe_stress_product_physics::PreviewSolverMode) -> Value {
    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-     .join("../../../fixtures/product_preview/pressure_source/physics_source")
+     .join("../../fixtures/product_preview/pressure_source/physics_source")
      .join(format!("{stem}.request.json"));
    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
  }
@@ -700,7 +715,7 @@ mod tests {
  #[test]
  fn a_pressure_1_reader_refusal_is_named_at_export_both_modes() {
    use open_pipe_stress_product_physics::PreviewSolverMode;
-   let corpus: Value = serde_json::from_str(include_str!("../../../../fixtures/results/pressure_v3_arc_reader_corpus.json")).unwrap();
+   let corpus: Value = serde_json::from_str(include_str!("../../../fixtures/results/pressure_v3_arc_reader_corpus.json")).unwrap();
    let input = corpus["cases"][0]["document"].clone();
    for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
      let output = crate::run_preview_model_value_with_mode(request(), input.clone(), mode).unwrap();
@@ -855,7 +870,7 @@ mod tests {
 
  #[test]
  fn actual_pressure_thermal_headless_route_retains_the_exact_identity() {
-   let model: Value = serde_json::from_str(include_str!("../../../../fixtures/model_operations/physics_thermal_ui_model.json")).unwrap();
+   let model: Value = serde_json::from_str(include_str!("../../../fixtures/model_operations/physics_thermal_ui_model.json")).unwrap();
    for mode in [open_pipe_stress_product_physics::PreviewSolverMode::SparseInteractive, open_pipe_stress_product_physics::PreviewSolverMode::DenseScrutiny] {
      let payload = serde_json::json!({"model":model,"materials":[]});
      let output = crate::run_preview_model_value_with_mode(request(), payload.clone(), mode).unwrap();

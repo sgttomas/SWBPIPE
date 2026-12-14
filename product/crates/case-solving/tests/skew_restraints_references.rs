@@ -13,7 +13,7 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
-const REFERENCES: &str = include_str!("../../../validation/references/skew_restraints/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "skew_restraints invented benchmark input; not library, component, material-catalog or code data";
 const CASE: &str = "case:skew";
@@ -461,7 +461,7 @@ fn the_reader_fixture_is_the_product_output() {
         std::fs::write(path, &text).unwrap();
         return;
     }
-    assert_eq!(text, include_str!("../../../fixtures/results/skew_along_direction_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE");
+    assert_eq!(text, include_str!("../../../../fixtures/results/skew_along_direction_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE");
 }
 
 /// R-1 desktop (Agent 0's correction 2): the committed combinations fixture
@@ -517,7 +517,7 @@ fn the_combinations_reader_fixture_is_the_product_output() {
         std::fs::write(path, &text).unwrap();
         return;
     }
-    assert_eq!(text, include_str!("../../../fixtures/results/skew_along_direction_combinations_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE");
+    assert_eq!(text, include_str!("../../../../fixtures/results/skew_along_direction_combinations_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE");
 }
 
 /// Astra B4 (RT-A3's re-check criteria): a skewed stop d = (1.5, 1, 0) at B under the

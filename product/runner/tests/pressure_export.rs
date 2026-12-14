@@ -21,14 +21,14 @@ use open_pipe_stress_product_physics::PreviewSolverMode;
 use open_pipe_stress_result_export::{derivative, semantic_contract as s};
 use serde_json::Value;
 
-#[path = "../../../product_physics/tests/common/current_model.rs"]
+#[path = "../../crates/case-solving/tests/common/current_model.rs"]
 mod current_model;
 
 const ARC_CORPUS: &str =
-    include_str!("../../../../fixtures/results/pressure_v3_arc_reader_corpus.json");
-const I12: &str = include_str!("../../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../../fixtures/results/pressure_v3_arc_reader_corpus.json");
+const I12: &str = include_str!("../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const AUTHORED: &str =
-    include_str!("../../../../fixtures/model_operations/pressure_v3_l_line_authoring.json");
+    include_str!("../../../fixtures/model_operations/pressure_v3_l_line_authoring.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
@@ -142,11 +142,11 @@ fn pressure_1_documents_export_in_both_modes() {
 /// for byte, and rewritten only with `HEADLESS_PLAIN_TWIN_WRITE_FIXTURES=1`.
 #[test]
 fn exact_pressure_connected_plain_document_twins_in_both_modes() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let read = |relative: &str| -> Value {
         serde_json::from_slice(&std::fs::read(root.join(relative)).unwrap()).unwrap()
     };
-    let payload = read("core/product_physics/tests/fixtures/exact_pressure_connected_request.json");
+    let payload = read("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json");
     for (short, mode) in [("sparse", PreviewSolverMode::SparseInteractive), ("dense", PreviewSolverMode::DenseScrutiny)] {
         let output = run_preview_model_value_with_mode(request(&payload["model"]), payload.clone(), mode).unwrap();
         let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();

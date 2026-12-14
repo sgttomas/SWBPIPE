@@ -410,8 +410,8 @@ fn review_linear_supports_sharing_a_dof_pins() {
 /// and the hanger's published force the oracle's 430 N. Both modes.
 #[test]
 fn a_preloaded_hanger_beside_a_one_way_support_matches_the_frozen_preload_oracle_through_the_gate() {
-    const REQUEST: &str = include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_request.json");
-    const ORACLE: &str = include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_oracle.json");
+    const REQUEST: &str = include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_preload_request.json");
+    const ORACLE: &str = include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_preload_oracle.json");
     let oracle: Value = serde_json::from_str(ORACLE).unwrap();
     let state = &oracle["cases"]["load:PRESSED-PRELOAD"]["strict_states"][0];
     assert_eq!(state["states"]["support:NL-U"], "active");

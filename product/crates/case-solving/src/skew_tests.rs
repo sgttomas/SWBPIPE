@@ -145,7 +145,7 @@ fn a_skew_only_mechanism_is_refused_by_the_ground_screen() {
 
 // ------------------------------------------------------------------ Astra N5
 
-const REFERENCES: &str = include_str!("../../../validation/references/skew_restraints/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
 
 /// The decimal integer `text` (no sign) as base-2^32 limbs, least significant first.
 fn limbs(text: &str) -> Vec<u64> {

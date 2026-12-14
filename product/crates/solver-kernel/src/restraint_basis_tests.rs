@@ -11,7 +11,7 @@ use crate::load_ledger::LoadLedger;
 use crate::structural::{SparsePattern, SparseStiffness, StiffnessContribution};
 
 const REFERENCES: &str =
-    include_str!("../../../../validation/references/skew_restraints/references.json");
+    include_str!("../../../reference/validation/references/skew_restraints/references.json");
 
 
 /// M-1: the adopted §2.2 strings, test-local; the product's one source is PP

@@ -66,8 +66,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FIXTURE: &str = include_str!("../../../fixtures/reference_system/reference_system.json");
-const WEIGHT_REFERENCES: &str = include_str!("../../../validation/references/reference_system_arrangement/references.json");
+const FIXTURE: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
+const WEIGHT_REFERENCES: &str = include_str!("../../../reference/validation/references/reference_system_arrangement/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 /// The cases whose states, standings and equilibrium this test states (module comment).
 const CASES: [&str; 3] = ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM"];

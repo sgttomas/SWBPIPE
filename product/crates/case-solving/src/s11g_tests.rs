@@ -1715,12 +1715,12 @@ fn t13_committed_fallback_uz_is_byte_identical() {
     // B7b: the result_export fixture's request is read through the shared
     // re-authoring (a no-op once that fixture is itself 0.9.0).
     let request: Value = crate::b7b_admission_tests::reauthor_current_request(serde_json::from_str(include_str!(
-        "../../reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json"
+        "../../results/tests/fixtures/load_reference_fallback_uz.request.json"
     ))
     .unwrap());
     for (mode, committed) in [
-        (PreviewSolverMode::SparseInteractive, include_str!("../../reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json")),
-        (PreviewSolverMode::DenseScrutiny, include_str!("../../reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json")),
+        (PreviewSolverMode::SparseInteractive, include_str!("../../results/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json")),
+        (PreviewSolverMode::DenseScrutiny, include_str!("../../results/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json")),
     ] {
         let envelope = run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap();
         // The role: an ordinary pressure-2 publication whose source
@@ -1794,7 +1794,7 @@ fn n05_tip_noise(case_id: &str) -> Value {
 
 fn n05_request(cases: Vec<Value>) -> Value {
     let mut model: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
+        "../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
     ))
     .unwrap();
     model["load_cases"] = json!(cases);
@@ -2887,7 +2887,7 @@ fn t20_characterization_rb_prime_residual_c1() {
 #[test]
 fn exact_pressure_operand_rows_carry_their_bound() {
     let request: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/pressure/load_reference/pressure.request.json"
+        "../../../../fixtures/product_preview/pressure/load_reference/pressure.request.json"
     ))
     .unwrap();
     let Prepared {
@@ -3055,7 +3055,7 @@ fn curved_thermal_records_name_the_pushed_products() {
 #[test]
 fn e1_ordinary_err_guard_fired_case_keeps_mains_attempt() {
     let mut request: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/w1_controls/ui/n06-sparse_interactive.request.json"
+        "../../../../fixtures/product_preview/w1_controls/ui/n06-sparse_interactive.request.json"
     ))
     .unwrap();
     let w = 1e8_f64;

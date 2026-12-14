@@ -9,7 +9,7 @@
 //! (through `sin`, `cos` and `atan2`) is asserted by outcome only.
 use super::kd5_tests::{bits, MemberData, ModelData, SectionData, MODES};
 use super::*;
-use crate::{
+use crate::open_pipe_stress_nonlinear_integration::{
     solve_active_set_frame_with_mode_and_springs, ConvergenceControl, ConvergencePolicyStatus,
     NonlinearFrameSolveInput, NonlinearIntegrationError,
 };
@@ -926,7 +926,7 @@ fn k5_w4_entry_is_named_only_in_the_four_selected_bodies() {
     // The loop and the product never name W4.
     let lib = strip_cfg_test(&lex(include_str!("../lib.rs")));
     let product =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../product_physics/src");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../case-solving/src");
     let mut sources = vec![("NI lib.rs".to_string(), lib)];
     let mut stack = vec![product];
     while let Some(dir) = stack.pop() {
@@ -1497,7 +1497,7 @@ fn k5_nonlinear_loop_assembles_connectors() {
         )
         .unwrap(),
     };
-    let mut stiffness = crate::assemble_global_stiffness_with_connectors(m.node_count, &m.frames, &m.connectors).unwrap();
+    let mut stiffness = crate::open_pipe_stress_nonlinear_integration::assemble_global_stiffness_with_connectors(m.node_count, &m.frames, &m.connectors).unwrap();
     for &(dof, k) in &m.springs {
         stiffness[dof][dof] += k;
     }
@@ -1513,3 +1513,5 @@ fn k5_nonlinear_loop_assembles_connectors() {
         }
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

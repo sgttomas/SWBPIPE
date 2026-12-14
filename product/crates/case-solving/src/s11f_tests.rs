@@ -1316,7 +1316,7 @@ fn f3_realistic_hot_run_publishes_the_exact_net_displacement() {
 /// the given RX contributions in that order.
 fn n05_with_tip_torques(torques: &[f64]) -> Value {
     let mut model: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
+        "../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
     ))
     .unwrap();
     model["load_cases"][0]["primitive_loads"] = json!(torques
@@ -1399,7 +1399,7 @@ fn f6_multi_case_pre_0_4_invocation_never_errs_on_cancelling_loads() {
 
 fn load_state_witness() -> Value {
     serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
     ))
     .unwrap()
 }

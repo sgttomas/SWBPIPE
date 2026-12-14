@@ -1056,3 +1056,5 @@ pub(crate) fn append_eccentric_offset_realized(model: &PreviewModel, diagnostics
         }
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_straight_pipe;

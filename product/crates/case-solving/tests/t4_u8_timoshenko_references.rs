@@ -15,78 +15,78 @@ mod current_model;
 mod frozen_rows;
 use frozen_rows::*;
 
-const CASES: &str = include_str!("../../../validation/references/t4_u8/product_cases.json");
-const I8: &str = include_str!("../../../validation/references/t4_i8/rebuilt_reference_cases.json");
+const CASES: &str = include_str!("../../../reference/validation/references/t4_u8/product_cases.json");
+const I8: &str = include_str!("../../../reference/validation/references/t4_i8/rebuilt_reference_cases.json");
 // Literal include paths, which the hosted CI selector (tools/ci/numerical_ci.py)
 // resolves; each request is still bound by the SHA-256 its reference names.
 const REQUESTS: [(&str, &str); 17] = [
     (
         "requests/I8-CASE2-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/I8-CASE2-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/I8-CASE2-TIMOSHENKO.request.json"),
     ),
     (
         "requests/I8-CASE2-TIMOSHENKO-LOAD-STATE.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/I8-CASE2-TIMOSHENKO-LOAD-STATE.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/I8-CASE2-TIMOSHENKO-LOAD-STATE.request.json"),
     ),
     (
         "requests/LOAD-STATE-PER-CASE-NU-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/LOAD-STATE-PER-CASE-NU-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-B-L1-DUALBASIS-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-DUALBASIS-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-DUALBASIS-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-B-L1-DUALBASIS-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-DUALBASIS-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-DUALBASIS-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-B-L1-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-B-L1-ROTATED-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-ROTATED-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-ROTATED-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-B-L1-ROTATED-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-ROTATED-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-ROTATED-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-B-L1-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L1-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L1-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-B-L10-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L10-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L10-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-B-L10-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L10-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L10-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-B-L2-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L2-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L2-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-B-L2-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-B-L2-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-B-L2-TIMOSHENKO.request.json"),
     ),
     (
         "requests/S-E-SPRING-EULER-BERNOULLI.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-E-SPRING-EULER-BERNOULLI.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-E-SPRING-EULER-BERNOULLI.request.json"),
     ),
     (
         "requests/S-E-SPRING-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/S-E-SPRING-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/S-E-SPRING-TIMOSHENKO.request.json"),
     ),
     (
         "requests/TWIN-A-TIMOSHENKO.request.json",
-        include_str!("../../../validation/references/t4_u8/requests/TWIN-A-TIMOSHENKO.request.json"),
+        include_str!("../../../reference/validation/references/t4_u8/requests/TWIN-A-TIMOSHENKO.request.json"),
     ),
 ];
 

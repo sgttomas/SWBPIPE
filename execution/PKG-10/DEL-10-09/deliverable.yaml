@@ -3,7 +3,7 @@ name: No second copy of the core in the window
 code_paths:
   - product/app/**
   - product/crates/operations/**
-  # DEL-03-01 adds the separate D-5 root here when it records the move.
+  - product/crates/self-weight-plan/**
   - product/reference/browser/**
   - product/checks/real-window/steps/DEL-10-09/**
 needs:

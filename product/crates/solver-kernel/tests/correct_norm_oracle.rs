@@ -65,3 +65,5 @@ fn correct_norm_oracle_dump() {
     writer.flush().unwrap();
     eprintln!("correct_norm_oracle_dump: {count} triples");
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

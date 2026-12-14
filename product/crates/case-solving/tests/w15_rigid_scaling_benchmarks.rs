@@ -27,8 +27,8 @@ use sha2::{Digest, Sha256};
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
 
-const REFERENCES: &str = include_str!("../../../validation/references/w15_rigid_scaling/references.json");
-const SUMS: &str = include_str!("../../../validation/references/w15_rigid_scaling/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w15_rigid_scaling/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/w15_rigid_scaling/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 /// The product's precision-warning threshold (`rigid_component::PRECISION_WARNING_SCALE`,

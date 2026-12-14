@@ -30,7 +30,7 @@ use open_pipe_stress_product_physics::{
 use serde_json::{json, Value};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const DEMO: &str = include_str!("../../../fixtures/product_preview/invented_demo_model.json");
+const DEMO: &str = include_str!("../../../../fixtures/product_preview/invented_demo_model.json");
 const COMBINATION: &str = "combination:C-OPER-ALT";
 
 /// The bundled demo: the desktop's default session model (nonlinear supports,

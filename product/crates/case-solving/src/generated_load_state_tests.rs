@@ -12,7 +12,7 @@ const GENERATED: &str = "case:join:generated:seismic:global-y:element-0";
 /// `factor` or not listed (`None`).
 fn request(id: &str, factor: Option<f64>) -> Value {
     let mut request: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
     ))
     .unwrap();
     let case = &mut request["model"]["load_cases"][0];

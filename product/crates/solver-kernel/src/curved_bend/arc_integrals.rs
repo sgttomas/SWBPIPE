@@ -592,6 +592,7 @@ impl HalfAngle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::open_pipe_stress_frame_kernel;
 
     fn half(phi: f64) -> HalfAngle {
         HalfAngle {

@@ -34,8 +34,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-const REFERENCES: &str = include_str!("../../../validation/references/seismic_component_weight/references.json");
-const SUMS: &str = include_str!("../../../validation/references/seismic_component_weight/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/seismic_component_weight/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/seismic_component_weight/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "seismic component weight invented benchmark input; not library, component, material-catalog or code data";
@@ -915,7 +915,7 @@ fn a_coordinate_that_converts_to_zero_forms_no_moment_and_the_reader_agrees() {
 }
 
 // ------------------------------------------------------------------ the shared record corpus
-const RECORD_CORPUS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/results/seismic_component_record_corpus.json");
+const RECORD_CORPUS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/results/seismic_component_record_corpus.json");
 
 /// The shared component record corpus (issue 450 round 2 item 2): solved
 /// exact-route envelopes with their models, read by
@@ -956,7 +956,7 @@ fn shared_component_record_corpus_is_current() {
         return;
     }
     // Read at compile time, so the numerical CI's read index binds it to this test.
-    let committed = include_str!("../../../fixtures/results/seismic_component_record_corpus.json");
+    let committed = include_str!("../../../../fixtures/results/seismic_component_record_corpus.json");
     assert!(committed == bytes, "the shared component record corpus is stale; regenerate it with SCW_WRITE_CORPUS=1");
 }
 

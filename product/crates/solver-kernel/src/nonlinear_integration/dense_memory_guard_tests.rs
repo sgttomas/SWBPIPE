@@ -3,7 +3,7 @@
 //! instead of wrapping, and the loop entry refuses in both modes before any
 //! n^2 allocation when the limit is lowered (test-only override; the product
 //! applies `DENSE_LOOP_MEMORY_CEILING_BYTES`).
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::{FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{
     ActivationSense, ActiveSetState, NonlinearSupport, SupportStateRecord,
@@ -177,3 +177,5 @@ fn the_guard_refuses_exactly_above_its_estimate_and_never_below_104_n_squared() 
     // The fully free threshold: 1,759 nodes admitted, 1,760 refused.
     assert!(104 * (6 * 1_759u128).pow(2) <= limit && 104 * (6 * 1_760u128).pow(2) > limit);
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

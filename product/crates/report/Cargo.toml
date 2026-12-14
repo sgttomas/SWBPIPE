@@ -5,10 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-swbpipe-units = { path = "../units" }
-swbpipe-model-records = { path = "../model-records" }
-swbpipe-results = { path = "../results" }
-swbpipe-combinations = { path = "../combinations" }
+swbpipe-units = { package = "open_pipe_stress_units", path = "../units" }
+swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../model-records" }
+swbpipe-results = { package = "open_pipe_stress_result_export", path = "../results" }
+swbpipe-combinations = { package = "open_pipe_stress_load_case_algebra", path = "../combinations" }
 swbpipe-rules = { path = "../rules" }
 swbpipe-hanger-sizing = { path = "../hanger-sizing" }
 swbpipe-project-store = { path = "../project-store" }

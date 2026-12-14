@@ -554,3 +554,5 @@ pub(crate) fn case_spring_ground(
     }
     ground
 }
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_linear_supports, open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration};

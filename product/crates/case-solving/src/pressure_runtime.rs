@@ -3543,3 +3543,5 @@ mod cancellation_exception_tests {
         assert_eq!(consistency_bound_ratio(1.0, [tiny, tiny]), 256.0 * eps + 2.0 + 32.0 * eps);
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

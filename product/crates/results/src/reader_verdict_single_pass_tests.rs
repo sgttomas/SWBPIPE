@@ -346,7 +346,7 @@ fn bases() -> Vec<(String, Value, Option<Value>)> {
 /// inactive under load) and its model: the pass's nonlinear support binding
 /// (`nonlinear_support_evidence::check`) and the pressure arm's model checks run on it.
 fn nonlinear_base() -> (Value, Value) {
-    let fixture: Value = serde_json::from_str(include_str!("../../../product_physics/tests/fixtures/rt_a3_nonlinear/b1_loaded_inactive_reaction.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("../../case-solving/tests/fixtures/rt_a3_nonlinear/b1_loaded_inactive_reaction.json")).unwrap();
     (fixture["source"].clone(), fixture["model"].clone())
 }
 

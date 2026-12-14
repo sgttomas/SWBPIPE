@@ -12,8 +12,8 @@ use open_pipe_stress_frame_kernel::structural::{
 };
 use open_pipe_stress_sparse_direct::structural::{solve_sparse_structural, solve_structural_sparse};
 
-const SPARSE_WITNESS: &str = include_str!("../../frame_kernel/tests/residual_refusal/sparse_natural_order_arrowhead.hex");
-const DENSE_WITNESS: &str = include_str!("../../frame_kernel/tests/residual_refusal/dense_arrowhead.hex");
+const SPARSE_WITNESS: &str = include_str!("residual_refusal/sparse_natural_order_arrowhead.hex");
+const DENSE_WITNESS: &str = include_str!("residual_refusal/dense_arrowhead.hex");
 
 fn parse(text: &str) -> (Vec<Vec<f64>>, Vec<f64>) {
     let hex = |s: &str| f64::from_bits(u64::from_str_radix(s, 16).expect("hex"));
@@ -55,3 +55,5 @@ fn both_constructed_systems_return_a_result_under_the_products_ordering() {
     both_entries(SPARSE_WITNESS, "sparse witness");
     both_entries(DENSE_WITNESS, "dense witness");
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_sparse_direct;

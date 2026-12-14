@@ -674,3 +674,5 @@ fn the_thread_tally_counts_a_reallocation() {
     assert_eq!(end.at.thread_live, start.thread_live);
     assert!(grown.reallocs > start.reallocs);
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

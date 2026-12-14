@@ -1868,3 +1868,5 @@ mod tests {
         assert_eq!(identity(&["é"]), "2:é");
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

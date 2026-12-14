@@ -25,7 +25,7 @@ use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use serde_json::{json, Value};
 
-const FIXTURE: &str = include_str!("../../../fixtures/reference_system/reference_system.json");
+const FIXTURE: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 /// The cases whose verdict this test states (module comment).
 const CASES: [&str; 3] = ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM"];

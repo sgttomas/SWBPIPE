@@ -37,13 +37,13 @@ use sha2::{Digest, Sha256};
 #[path = "common/current_model.rs"]
 mod current_model;
 
-const REFERENCES: &str = include_str!("../../../validation/references/w16_exact_equivalent_static/references.json");
-const SUMS: &str = include_str!("../../../validation/references/w16_exact_equivalent_static/SHA256SUMS");
-const W16T_REFERENCES: &str = include_str!("../../../validation/references/w16_timoshenko_partial_wind/references.json");
-const ARC_SKETCHES: &str = include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
-const SOURCE_MIXED: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
-const IDENTITIES: &str = include_str!("../../reporting/result_export/tests/fixtures/generated_identities.json");
-const LOAD_STATE_SOURCE_MIXED: &str = include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w16_exact_equivalent_static/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/w16_exact_equivalent_static/SHA256SUMS");
+const W16T_REFERENCES: &str = include_str!("../../../reference/validation/references/w16_timoshenko_partial_wind/references.json");
+const ARC_SKETCHES: &str = include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
+const SOURCE_MIXED: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
+const IDENTITIES: &str = include_str!("../../results/tests/fixtures/generated_identities.json");
+const LOAD_STATE_SOURCE_MIXED: &str = include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w16c invented benchmark input; not library, component, material-catalog or code data";

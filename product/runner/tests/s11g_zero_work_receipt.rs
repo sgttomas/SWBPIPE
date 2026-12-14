@@ -34,7 +34,7 @@ fn nodal(id: &str, node: &str, direction: &str, value: f64) -> Value {
 
 fn request() -> Value {
     let mut model: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
+        "../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
     ))
     .unwrap();
     model["materials"][0]["temperature_points"] = json!([{

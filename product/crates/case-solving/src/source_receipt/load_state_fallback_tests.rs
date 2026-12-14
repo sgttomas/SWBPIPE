@@ -28,7 +28,7 @@ const CASE: &str = "case:join";
 
 fn witness() -> Value {
     serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
     ))
     .unwrap()
 }
@@ -327,9 +327,9 @@ fn the_committed_witness_still_selects_and_finalizes_within_the_public_limit() {
 /// The committed `physics_source/` request `name` (pre-0.4, exact route).
 fn physics_source(name: &str) -> Value {
     let text = match name {
-        "mixed" => include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"),
-        "n05" => include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"),
-        "n06" => include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"),
+        "mixed" => include_str!("../../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"),
+        "n05" => include_str!("../../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"),
+        "n06" => include_str!("../../../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"),
         other => panic!("{other}"),
     };
     serde_json::from_str(text).unwrap()

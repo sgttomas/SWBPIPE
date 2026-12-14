@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 pub const REFERENCES: &str =
-    include_str!("../../../../validation/references/rt_g5_s2_conditions/references.json");
+    include_str!("../../../../reference/validation/references/rt_g5_s2_conditions/references.json");
 
 pub fn references() -> Value {
     serde_json::from_str(REFERENCES).expect("the reference table parses")

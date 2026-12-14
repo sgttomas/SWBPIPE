@@ -88,10 +88,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 
-const FIXTURE: &str = include_str!("../../../fixtures/reference_system/reference_system.json");
-const WEIGHT_REFERENCES: &str = include_str!("../../../validation/references/reference_system_r1_ce/references.json");
+const FIXTURE: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
+const WEIGHT_REFERENCES: &str = include_str!("../../../reference/validation/references/reference_system_r1_ce/references.json");
 /// The tranche-1 record (RS-P150 a plain member, no RS-R1), for the replacement relation only.
-const TRANCHE1_REFERENCES: &str = include_str!("../../../validation/references/reference_system/references.json");
+const TRANCHE1_REFERENCES: &str = include_str!("../../../reference/validation/references/reference_system/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const EB: &str = "euler_bernoulli";
 const TIMO: &str = "timoshenko_annulus_energy_v1";

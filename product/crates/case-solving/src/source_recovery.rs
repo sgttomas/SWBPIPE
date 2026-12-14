@@ -2101,7 +2101,7 @@ mod tests {
     impl Fixture {
         fn model() -> PreviewModel {
             serde_json::from_str(include_str!(
-                "../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
+                "../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
             ))
             .unwrap()
         }
@@ -2219,7 +2219,7 @@ mod tests {
     #[test]
     fn d7_realized_bend_v3_family_never_reaches_a_source_solve() {
         let documents: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../validation/references/t4_i7/u2_document_sketches.json"
+            "../../../reference/validation/references/t4_i7/u2_document_sketches.json"
         ))
         .unwrap();
         // B7b: the frozen sketch's copy is re-authored to the current 0.9.0 form.
@@ -2246,7 +2246,7 @@ mod tests {
         assert_eq!(refuse(&broken), Some(RecoveryError::Unsupported(BEND)));
         // T4-U3's objective connector: its replaced span has no straight frame.
         let references: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../validation/references/t4_i12/u3_reference_cases.json"
+            "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
         ))
         .unwrap();
         let mut connector_document =
@@ -2390,7 +2390,7 @@ mod tests {
     /// The committed current (0.9.0, v3) n05 source control.
     fn pressure_source_fixture() -> Fixture {
         let raw: Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         )).unwrap();
         let request: LinearStaticPreviewRequest = serde_json::from_value(raw).unwrap();
         let mut model = request.model;
@@ -2473,7 +2473,7 @@ mod tests {
         // The public route: the Timoshenko twin of the committed n05 control
         // publishes pressure-source-1 and reads eligible with its invocation.
         let mut request: Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         )).unwrap();
         request["model"]["pressure_contract"]["shear_model"] = json!(TIMOSHENKO);
         for mode in MODES {
@@ -2489,7 +2489,7 @@ mod tests {
         // After the D7 family declines: a realized bend with mill tolerance in
         // a Timoshenko document is declined as a bend.
         let documents: Value = serde_json::from_str(include_str!(
-            "../../../validation/references/t4_i7/u2_document_sketches.json"
+            "../../../reference/validation/references/t4_i7/u2_document_sketches.json"
         ))
         .unwrap();
         let mut sketch = documents["sketches"]["U2-L-ANCH-PTW-K2"]["0.3.0"]["document"]["model"].clone();
@@ -2580,7 +2580,7 @@ mod tests {
         loads: Vec<Value>,
     ) -> Value {
         let mut request: Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         ))
         .unwrap();
         let model = &mut request["model"];
@@ -3174,7 +3174,7 @@ mod tests {
     fn congruence_receipt_declares_declared_member_congruence() {
         use open_pipe_stress_result_export::physics_source as ps;
         let control: Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         ))
         .unwrap();
         for (request, level, members) in [

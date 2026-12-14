@@ -450,3 +450,5 @@ mod tests {
         refused(&defective, "ROTATION_NORM");
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

@@ -1337,3 +1337,5 @@ pub(crate) fn refuse_resolved_span_strain(
         }
     }
 }
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_linear_supports, open_pipe_stress_correct_norm};

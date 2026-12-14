@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "invented_s1_core_test_input";
-const EXACT: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+const EXACT: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
 
 fn force(id: &str, node: &str, direction: &str, value: f64) -> Value {
     json!({"id": id, "category": "concentrated_force", "target": {"type": "node", "node": node}, "direction": direction,

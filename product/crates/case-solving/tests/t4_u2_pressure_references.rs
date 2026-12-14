@@ -36,10 +36,10 @@ mod current_model;
 mod frozen_rows;
 use frozen_rows::{section_basis, BASES};
 
-const I7: &str = include_str!("../../../validation/references/t4_i7/u2_reference_cases.json");
+const I7: &str = include_str!("../../../reference/validation/references/t4_i7/u2_reference_cases.json");
 const I7_DOCUMENTS: &str =
-    include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
-const I8: &str = include_str!("../../../validation/references/t4_i8/rebuilt_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
+const I8: &str = include_str!("../../../reference/validation/references/t4_i8/rebuilt_reference_cases.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,

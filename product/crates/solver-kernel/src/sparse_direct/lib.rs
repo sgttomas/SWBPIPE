@@ -841,6 +841,7 @@ fn validate_permutation(order: &[usize], dimension: usize) -> Result<(), SparseD
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::open_pipe_stress_frame_kernel;
     use open_pipe_stress_frame_kernel::{
         assemble_global_stiffness, reduce_system, solve_dense, FrameElement, FrameNode,
         FrameSection, DOF_PER_NODE,

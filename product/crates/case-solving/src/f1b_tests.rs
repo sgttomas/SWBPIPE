@@ -162,7 +162,7 @@ fn declared_subset() -> Vec<(&'static str, Value)> {
         (
             "invented preview model (curved bends, an unbuilt legacy joint, nonlinear supports)",
             parse(include_str!(
-                "../../../fixtures/product_preview/invented_preview_model.json"
+                "../../../../fixtures/product_preview/invented_preview_model.json"
             )),
         ),
         (
@@ -174,19 +174,19 @@ fn declared_subset() -> Vec<(&'static str, Value)> {
         (
             "dec092 temperature bases (three modulus bases)",
             parse(include_str!(
-                "../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
+                "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
             )),
         ),
         (
             "load/reference-state prescribed support motion",
             parse(include_str!(
-                "../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+                "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
             )),
         ),
         (
             "load/reference-state connected",
             parse(include_str!(
-                "../../../fixtures/product_preview/pressure/load_reference/connected.request.json"
+                "../../../../fixtures/product_preview/pressure/load_reference/connected.request.json"
             )),
         ),
         ("skew chain", chain_request(7)),
@@ -198,7 +198,7 @@ fn declared_subset() -> Vec<(&'static str, Value)> {
 /// T4-I12's frozen U3-SYS-DEMO-CONNECTOR-001 document (3.0.0/exact_pressure_v3).
 fn u3_connector_request() -> Value {
     let references: Value = serde_json::from_str(include_str!(
-        "../../../validation/references/t4_i12/u3_reference_cases.json"
+        "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
     ))
     .unwrap();
     // B7b: only the copy is re-authored to the current 0.9.0 exact form.
@@ -597,7 +597,7 @@ fn f1b_sparse_wiring_is_bit_identical_to_the_dense_assembly_on_the_declared_subs
 fn f1b_each_modulus_basis_has_its_own_sparse_values() {
     let request = as_request(
         serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
+            "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
         ))
         .unwrap(),
     );
@@ -2462,3 +2462,5 @@ fn f1b_range_formation_decline_is_named_and_charges_nothing() {
         (0, Ok(0), 0)
     );
 }
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_linear_supports, open_pipe_stress_nonlinear_integration};

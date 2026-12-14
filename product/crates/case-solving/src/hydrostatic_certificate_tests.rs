@@ -24,7 +24,7 @@ use crate::certified_loads::contents_operand_mutant;
 use crate::hydrostatic::contents_mutant;
 use serde_json::{json, Value};
 
-const MODELS: &str = include_str!("../../../fixtures/hydrostatic_test/four_span_reader_models.json");
+const MODELS: &str = include_str!("../../../../fixtures/hydrostatic_test/four_span_reader_models.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const TEST: &str = "HT-4S-TEST";
 /// A contents density no condition of the model states (kg/m^3).

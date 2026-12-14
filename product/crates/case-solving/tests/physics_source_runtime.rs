@@ -13,16 +13,16 @@ const PRESSURE_SOURCE_ID: &str = "openpipestress.result_semantics/0.3.0/pressure
 fn request(name: &str) -> Value {
     let text = match name {
         "n05" => include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         ),
         "n06" => include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"
         ),
         "fields" => include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json"
         ),
         "mixed" => include_str!(
-            "../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"
         ),
         _ => unreachable!(),
     };

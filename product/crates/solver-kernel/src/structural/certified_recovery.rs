@@ -2375,3 +2375,5 @@ pub const fn certified_stress_control_sizes() -> CertifiedStressControlSizes {
         },
     }
 }
+
+use crate::{open_pipe_stress_correct_norm};

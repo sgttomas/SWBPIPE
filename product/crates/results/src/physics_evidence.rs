@@ -3248,3 +3248,5 @@ mod cap_remainder_warning_tests {
         assert!(!cap_remainder_warning_states(&message.replacen("not establish", "establish", 1), case, node, TIE));
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

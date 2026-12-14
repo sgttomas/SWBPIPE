@@ -79,5 +79,5 @@ pub fn assert_current_exact_request(request: &Value, label: &str) {
 
 /// The project root (`projects/chirality-piping`).
 pub fn project_root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }

@@ -1886,3 +1886,5 @@ mod rf16_failure_block_order_tests {
         assert!(!shape_in(&json!("unsupported"), &case["outcome"], &schema));
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

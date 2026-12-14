@@ -23,11 +23,11 @@ use open_pipe_stress_product_physics::PreviewSolverMode;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-#[path = "../../../product_physics/tests/common/current_model.rs"]
+#[path = "../../crates/case-solving/tests/common/current_model.rs"]
 mod current_model;
 
 const REFERENCES: &str =
-    include_str!("../../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,

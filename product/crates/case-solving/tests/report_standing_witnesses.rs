@@ -30,7 +30,7 @@ const CONFIRMED: &str = "Converged support state: established at 128-bit precisi
 const NOT_ESTABLISHED: &str = "the converged support state is not established at 128-bit precision (";
 
 fn project(path: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(path)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(path)
 }
 
 fn integrity<'a>(envelope: &'a Value, case: &str) -> &'a Value {
@@ -52,9 +52,9 @@ fn state(envelope: &Value, case: &str, support: &str) -> f64 {
 
 #[test]
 fn report_standing_witnesses_are_current_and_keep_their_shapes() {
-    let gap_request: Value = serde_json::from_str(include_str!("../../../validation/references/rt_a3_s6/requests/c1_gap.json")).unwrap();
+    let gap_request: Value = serde_json::from_str(include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_gap.json")).unwrap();
     let friction_request: Value =
-        serde_json::from_str(include_str!("../../../fixtures/reports/invented/report_standing_witnesses/coupled_friction.request.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../fixtures/reports/invented/report_standing_witnesses/coupled_friction.request.json")).unwrap();
     let write = std::env::var(WRITE).is_ok();
     for (name, request) in [("pressure_3_gap_unresolved", gap_request), ("pressure_3_coupled_friction_sensitive", friction_request)] {
         let envelope = run_linear_static_preview_value_with_mode(request, PreviewSolverMode::SparseInteractive)

@@ -1,6 +1,6 @@
 //! Caller-side provenance for the M03 passive structural gate.
 //! Formation allowances are arithmetic estimates, never physical accuracy proofs.
-use crate::{CurvedBendStiffnessElement, LinearSolveMode};
+use crate::open_pipe_stress_nonlinear_integration::{CurvedBendStiffnessElement, LinearSolveMode};
 use open_pipe_stress_curved_bend::CurvedBendMacroElement;
 use open_pipe_stress_frame_kernel::connector::{ConnectorDefiniteness, ObjectiveConnector};
 use open_pipe_stress_frame_kernel::exact_sum::SumError;
@@ -447,8 +447,8 @@ impl AssemblyEvidence {
     /// ledger-built `AssembledForce`, so the kernel's right-hand side (KS1),
     /// refinement residual (KS3) and load-fidelity audit use its terms.
     /// ```compile_fail
-    /// use open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
-    /// use open_pipe_stress_nonlinear_integration::LinearSolveMode;
+    /// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
+    /// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::LinearSolveMode;
     /// let evidence = AssemblyEvidence::new(1, &[], &[], &[], &[]).unwrap();
     /// let k = vec![vec![1.0; 6]; 6];
     /// let force: Vec<f64> = vec![0.0; 6];
@@ -458,8 +458,8 @@ impl AssemblyEvidence {
     /// `AssembledForce`, so the failure above is the refused `Vec<f64>`.
     /// ```
     /// use open_pipe_stress_frame_kernel::load_ledger::LoadLedger;
-    /// use open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
-    /// use open_pipe_stress_nonlinear_integration::LinearSolveMode;
+    /// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
+    /// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::LinearSolveMode;
     /// let evidence = AssemblyEvidence::new(1, &[], &[], &[], &[]).unwrap();
     /// let k = vec![vec![1.0; 6]; 6];
     /// let force = LoadLedger::new().finish(6).unwrap();
@@ -2946,7 +2946,7 @@ pub struct GapProjection {
 pub struct ExactGapReport {
     retained: exact::RetainedResponse,
     admitted_limits: exact::Limits,
-    ordinary_state: crate::LinearizedSolve,
+    ordinary_state: crate::open_pipe_stress_nonlinear_integration::LinearizedSolve,
     selected_state: SelectedProjectionState,
     decision_sources: Vec<GapDecision>,
     work_snapshot: ExactGapWork,
@@ -3215,7 +3215,7 @@ fn gap_attempt<T>(
 // Conservative copy reservations in bytes-as-work-units, including nested
 // dynamic rows/strings. This is not a hardware operation or wall-time count.
 fn state_retention_charge(
-    ordinary: &crate::LinearizedSolve,
+    ordinary: &crate::open_pipe_stress_nonlinear_integration::LinearizedSolve,
     projected: &crate::product_equilibrium::ProductEquilibriumReport,
     decisions: &[GapDecision],
     work: &ExactGapWork,
@@ -3352,11 +3352,11 @@ impl GapViews {
 pub(crate) fn scrutinize_gaps(
     input: &crate::NonlinearFrameSolveInput,
     assembly: &GapSource<'_>,
-    boundary: &crate::BoundaryState,
+    boundary: &super::BoundaryState,
     prior: &[open_pipe_stress_nonlinear_supports::SupportStateRecord],
     iteration: usize,
     mode: crate::LinearSolveMode,
-    solve: &mut crate::SlidingIterationSolve,
+    solve: &mut super::SlidingIterationSolve,
     remaining_run_work: &mut usize,
 ) -> StrictGapEvidence {
     use open_pipe_stress_nonlinear_supports::{
@@ -3411,7 +3411,7 @@ pub(crate) fn scrutinize_gaps(
             .filter(|d| !boundary.dofs.contains(d))
             .collect::<Vec<_>>();
         let mut force = input.force.clone();
-        crate::add_applied_forces(&mut force, &solve.applied_forces);
+        super::add_applied_forces(&mut force, &solve.applied_forces);
         let mut terms = input
             .force
             .iter()
@@ -3770,7 +3770,7 @@ mod skew_tests;
 #[cfg(test)]
 mod retention_tests {
     use super::*;
-    use crate::{ConvergenceControl, ConvergencePolicyStatus, NonlinearFrameSolveInput};
+    use crate::open_pipe_stress_nonlinear_integration::{ConvergenceControl, ConvergencePolicyStatus, NonlinearFrameSolveInput};
     use open_pipe_stress_frame_kernel::{FrameDof, FrameNode, FrameSection};
     use open_pipe_stress_nonlinear_supports::{
         ActiveSetState, GapDirection, NonlinearSupport, SupportStateRecord,
@@ -3841,7 +3841,7 @@ mod retention_tests {
             input.nonlinear_supports[0].support_id = id.clone();
             input.initial_states[0].support_id = id;
             let mode = LinearSolveMode::DenseScrutiny;
-            let solved = crate::solve_active_set_frame_with_mode(&input, mode).unwrap();
+            let solved = crate::open_pipe_stress_nonlinear_integration::solve_active_set_frame_with_mode(&input, mode).unwrap();
             let iteration = solved.iterations.last().unwrap();
             let report = match &iteration.strict_gap {
                 StrictGapEvidence::Qualified(r) => r,
@@ -3956,7 +3956,7 @@ mod retention_tests {
             LinearSolveMode::SparseInteractive,
         ] {
             let input = adjacent_input();
-            let solved = crate::solve_active_set_frame_with_mode(&input, mode).unwrap();
+            let solved = crate::open_pipe_stress_nonlinear_integration::solve_active_set_frame_with_mode(&input, mode).unwrap();
             let iteration = solved.iterations.last().unwrap();
             let report = match &iteration.strict_gap {
                 StrictGapEvidence::Qualified(r) => r,
@@ -4069,3 +4069,5 @@ mod retention_tests {
         }
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_curved_bend, open_pipe_stress_sparse_direct, open_pipe_stress_nonlinear_supports, open_pipe_stress_solver_diagnostics};

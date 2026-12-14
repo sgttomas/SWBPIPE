@@ -18,10 +18,10 @@ use open_pipe_stress_frame_kernel::{FrameNode, Matrix12};
 use serde_json::Value;
 
 const REFERENCES: &str =
-    include_str!("../../../validation/references/t4_i6/u1_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i6/u1_reference_cases.json");
 
 const ROUND_01: &str =
-    include_str!("../../../validation/references/t4_i6/round_01/u1_reference_cases_r01.json");
+    include_str!("../../../reference/validation/references/t4_i6/round_01/u1_reference_cases_r01.json");
 
 const P4_CRITERION: f64 = 1e-9;
 const P1_CRITERION: f64 = 1e-11;
@@ -526,3 +526,5 @@ fn t4_u1_rv11_n1_elbows_meet_p1() {
         assert!(p1 <= P1_CRITERION, "d {d:?}: P1 {p1:e}");
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_curved_bend;

@@ -1262,3 +1262,5 @@ fn sparse_loop_peaks_over_the_model_family() {
         measure(&name, &family, &sha, &model).unwrap();
     }
 }
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_curved_bend, open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration};

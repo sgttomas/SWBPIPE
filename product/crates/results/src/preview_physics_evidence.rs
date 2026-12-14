@@ -1004,3 +1004,5 @@ fn headline(value: &Value, rows: &[Value], kind: &str, allowed: bool, bodies: &s
 #[cfg(test)]
 #[path = "preview_magnitude_tests.rs"]
 mod magnitude_tests;
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

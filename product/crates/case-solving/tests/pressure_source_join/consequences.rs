@@ -121,7 +121,7 @@ fn reseal_receipt(source: &mut Value) {
 /// evidence and receipt whole and refuses a changed, resealed receipt.
 fn check_export_binds_the_received_receipt(source: &Value, model: &Value, label: &str) {
     let base: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json"
+        "../../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json"
     ))
     .unwrap();
     let carrier = derivative::checksum(source, "attested_headless_producer_carrier", derivative::reference("test_carrier", "genuine-pressure-source-producer-output")).unwrap();
@@ -869,7 +869,7 @@ fn current_fixture(control: &Control) {
 /// same current-document re-authoring as the lib census; no result is edited.
 fn add_rf_source_method_bases(entries: &mut Vec<Value>) {
     let inputs = corpus_storage::expand(serde_json::from_str(include_str!(
-        "../../../../fixtures/results/j7_rf_census_inputs.json"
+        "../../../../../fixtures/results/j7_rf_census_inputs.json"
     )).unwrap());
     let mut requests: Vec<(String, Value)> = [
         "RF-SKEW-T-PIN-OFF-345-r1e-08",
@@ -1246,19 +1246,19 @@ fn pressure_joined_dispatch_has_no_v2_projection_or_reseal() {
     const READERS: [(&str, &str); 4] = [
         (
             "load_reference_source.rs",
-            include_str!("../../../reporting/result_export/src/load_reference_source.rs"),
+            include_str!("../../../results/src/load_reference_source.rs"),
         ),
         (
             "physics_source.rs",
-            include_str!("../../../reporting/result_export/src/physics_source.rs"),
+            include_str!("../../../results/src/physics_source.rs"),
         ),
         (
             "physics_evidence.rs",
-            include_str!("../../../reporting/result_export/src/physics_evidence.rs"),
+            include_str!("../../../results/src/physics_evidence.rs"),
         ),
         (
             "load_reference.rs",
-            include_str!("../../../reporting/result_export/src/load_reference.rs"),
+            include_str!("../../../results/src/load_reference.rs"),
         ),
     ];
     let mut direct = std::collections::BTreeSet::new();

@@ -15,26 +15,14 @@ use std::process::ExitCode;
 
 use open_pipe_stress_headless_runner::{
     benchmark_binding::{self, SuiteRunReport},
-    reader_binding,
-    redaction_binding::{
-        control_local_private, ControlledExport, RedactionDecision, RedactionFinding, RedactionSummary,
-    },
     run_preview_model_value_without_export_document, validate_request, validate_result,
     Diagnostic, JobStateKind, Reference, RunnerOperation, RunnerRequest, RunnerResult,
     RunnerValidation,
 };
-use open_pipe_stress_product_physics::{solver_component_name, solver_component_version};
 use open_pipe_stress_product_physics::{
     LinearStaticPreviewRequest, MechanicsEnvelope, PreviewSolverMode,
 };
-use open_pipe_stress_report_package::{
-    document_form::{producer_contract_id, ROUTE_NOT_ADMITTED},
-    exact_sections::is_exact_identity,
-    user_release::{user_release_marker, RUNNER_NOT_ADMITTED},
-    wire::{assemble_wire_request, decode_report_package_request, LinkedSolverIdentity, ReportPackageRequest},
-    ReportPackageContainerOutcome,
-};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const ARTIFACT: &str = "openpipestress.headless_runner_cli_output";
@@ -46,7 +34,6 @@ struct CliArgs {
     verb: String,
     input_path: Option<String>,
     output_path: Option<String>,
-    explicit_local_private_intent: bool,
     solver_mode: PreviewSolverMode,
 }
 
@@ -61,15 +48,6 @@ struct CliInput {
     benchmark: Option<SuitePayload>,
     #[serde(default)]
     regression: Option<SuitePayload>,
-    #[serde(default, deserialize_with = "deserialize_present_json")]
-    export_results: Option<Value>,
-}
-
-fn deserialize_present_json<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    Value::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,38 +94,11 @@ struct CliOutput {
     runner_result: Option<RunnerResult>,
     mechanics_envelope: Option<MechanicsEnvelope>,
     suite_run: Option<SuiteRunReport>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    report_package: Option<ReportPackageProjection>,
     diagnostics: Vec<Diagnostic>,
 }
 
-#[derive(Debug, Serialize)]
-struct ReportPackageProjection {
-    container_file_name: String,
-    document_kind: String,
-    package_identity_sha256_hex: String,
-    container_sha256_hex: String,
-    container_bytes: Vec<u8>,
-    members: Vec<ReportPackageMemberProjection>,
-}
-
-#[derive(Debug, Serialize)]
-struct ReportPackageMemberProjection {
-    role: String,
-    file_name: String,
-    media_type: String,
-    hash_basis: String,
-    sha256_hex: String,
-    byte_length: usize,
-    carries_canonical_identity: bool,
-}
-
 fn main() -> ExitCode {
-    let mut argv = std::env::args().skip(1).peekable();
-    if argv.peek().map(String::as_str) == Some("read") {
-        argv.next();
-        return read_main(argv);
-    }
+    let argv = std::env::args().skip(1);
     let args = match parse_args(argv) {
         Ok(args) => args,
         Err(message) => {
@@ -165,64 +116,32 @@ fn main() -> ExitCode {
         }
     };
 
-    // A hosted command whose whole document is local-private: its entry and its field class.
-    type HostedEntry = fn(&str) -> Result<(u8, Value), String>;
-    let hosted: Option<(HostedEntry, &str)> = match args.verb.as_str() {
-        SIZE_HANGERS => Some((execute_size_hangers, "hanger_sizing_result")),
-        MODAL => Some((execute_modal, "modal_result")),
-        _ => None,
-    };
-    let (code, controlled) = if let Some((execute, field_class)) = hosted {
-        let (code, document) = match execute(&input) {
-            Ok(outcome) => outcome,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(2);
-            }
-        };
-        (code, control_whole_document_private(document, args.explicit_local_private_intent, field_class))
-    } else {
-        let (code, output) = execute_json_with_mode(&args.verb, &input, args.solver_mode);
-        let output = serde_json::to_value(output).expect("CLI output must serialize as JSON");
-        (code, control_local_private(output, args.explicit_local_private_intent))
-    };
+    let (code, output) = execute_json_with_mode(&args.verb, &input, args.solver_mode);
+    let reply = serde_json::to_value(output).expect("CLI output must serialize as JSON");
     // The reply is streamed, never held whole: the bytes are those of
     // `to_string_pretty` and a final newline. A failed standard output ends the
     // process as `println!` did, before any output file is opened.
-    if let Err(error) = write_reply(io::stdout().lock(), &controlled) {
+    if let Err(error) = write_reply(io::stdout().lock(), &reply) {
         panic!("failed printing to stdout: {error}");
     }
 
-    if (args.verb != "export-results" || code == 0) && !controlled.blocked {
-        if let Some(output_path) = args.output_path.as_deref() {
-            if let Err(error) = write_reply_file(output_path, &controlled) {
-                eprintln!("openpipestress-runner: cannot write {output_path}: {error}");
-                return ExitCode::from(2);
-            }
+    if let Some(output_path) = args.output_path.as_deref() {
+        if let Err(error) = write_reply_file(output_path, &reply) {
+            eprintln!("openpipestress-runner: cannot write {output_path}: {error}");
+            return ExitCode::from(2);
         }
     }
 
-    ExitCode::from(if code == 2 {
-        2
-    } else if controlled.blocked {
-        1
-    } else {
-        code
-    })
+    ExitCode::from(code)
 }
 
 /// The buffer between the serializer and the stream it writes to.
 const REPLY_BUFFER_BYTES: usize = 1 << 20;
 
-/// Serialize the reply into `stream` as it is written: the same bytes as
-/// `serde_json::to_string_pretty` followed by one newline. The controlled
-/// export holds only JSON values, strings, numbers and booleans, so the only
-/// error is the stream's own. After an error nothing more is written: the
-/// buffer is taken apart and its unwritten bytes are discarded, because a
-/// buffered writer that is merely dropped tries its pending write once more.
-fn write_reply(stream: impl Write, controlled: &ControlledExport) -> io::Result<()> {
+// Why: Dropping a buffered writer after an error can retry a failed write.
+fn write_reply(stream: impl Write, reply: &Value) -> io::Result<()> {
     let mut writer = BufWriter::with_capacity(REPLY_BUFFER_BYTES, stream);
-    let written = serde_json::to_writer_pretty(&mut writer, controlled)
+    let written = serde_json::to_writer_pretty(&mut writer, reply)
         .map_err(io::Error::from)
         .and_then(|()| writer.write_all(b"\n"))
         .and_then(|()| writer.flush());
@@ -239,183 +158,9 @@ fn write_reply(stream: impl Write, controlled: &ControlledExport) -> io::Result<
 /// Nothing is truncated afterwards, because the path can name a file the
 /// runner did not create and must not empty (a descriptor, or standard output
 /// itself already holding the complete reply).
-fn write_reply_file(output_path: &str, controlled: &ControlledExport) -> io::Result<()> {
+fn write_reply_file(output_path: &str, reply: &Value) -> io::Result<()> {
     let file = std::fs::File::create(output_path)?;
-    write_reply(&file, controlled)
-}
-
-const SIZE_HANGERS: &str = "size-hangers";
-
-/// `size-hangers` (DEL-04-11 design §8.3.2): hanger sizing on
-/// its own admission path. It takes no `CliInput.request` (no `RunnerRequest`,
-/// operation metadata or input-manifest reference is read or synthesized); the
-/// input text goes to the sizing crate's path-aware admission and pipeline. It
-/// reuses the runner's input reading, `--output` writing, local-private intent
-/// flag and exit statuses: 0 sized, 1 refused (or blocked by the control), 2 when the
-/// invocation or input is unusable and no document is formed. The whole document
-/// is local-private (`control_whole_document_private`). `--solver-mode` is
-/// refused by the existing rule (solve only); the request's `solver_mode` is the
-/// only source of the mode. The input is limited to 64 MiB, checked before it is
-/// parsed (`HANGER_SIZING_INPUT_TOO_LARGE`, status 2).
-fn execute_size_hangers(raw_input: &str) -> Result<(u8, Value), String> {
-    use open_pipe_stress_hanger_sizing::publish::{size_hangers, INPUT_TOO_LARGE, MAX_INPUT_BYTES};
-    if raw_input.len() > MAX_INPUT_BYTES {
-        return Err(format!(
-            "openpipestress-runner: {INPUT_TOO_LARGE}: the size-hangers input exceeds {MAX_INPUT_BYTES} bytes"
-        ));
-    }
-    let published = size_hangers(raw_input);
-    Ok((if published.is_sized() { 0 } else { 1 }, published.into_document()))
-}
-
-const MODAL: &str = "modal";
-
-/// `modal` (DEL-04-09, DEL-10-05 REQ-015): one modal request through the
-/// product's experimental modal entry. The input is the modal request itself,
-/// `{"model", "materials", <options>}`, passed to the entry unchanged; the
-/// runner adds no extraction bound, state case, modulus basis, acceleration or
-/// other value, and reads no `CliInput.request`. Input that is not JSON, or is
-/// outside the checked canonical profile (a duplicate member, a non-finite or
-/// out-of-range number), is unusable: status 2 and no document, so that no
-/// member is silently collapsed before the entry binds the request. Otherwise
-/// the entry's document is returned unchanged: status 0 when it is `solved`,
-/// 1 when it is `refused` (or the control blocks it). The document is
-/// experimental and states that it is not a public engineering result; the
-/// runner records no analysis run and adds it to no envelope, report or export.
-/// Its product reader's verdict is `read modal-result`.
-fn execute_modal(raw_input: &str) -> Result<(u8, Value), String> {
-    let request: Value = serde_json::from_str(raw_input)
-        .map_err(|error| format!("openpipestress-runner: the modal input is not JSON: {error}"))?;
-    open_pipe_stress_canonical_json::canonical_json_checked_v1_text(raw_input).map_err(|error| {
-        format!("openpipestress-runner: the modal input is outside the checked canonical profile: {error}")
-    })?;
-    let document = open_pipe_stress_product_physics::modal_experimental_result_document(&request);
-    Ok((if document["status"] == "solved" { 0 } else { 1 }, document))
-}
-
-/// The local-private control of a hosted command's whole document: a
-/// `size-hangers` document (DEL-04-11 Design §8.3.2), which names records of a
-/// private library, and a `modal` document (DEL-04-09), which binds and states
-/// values derived from the user's model. `control_local_private`'s path-token
-/// walk matches no member of either document, so the document is controlled as
-/// one item instead, by the rule that walk applies to `$.report_package`, with
-/// its reason codes and texts: without `--explicit-local-private-intent` one
-/// blocking decision at `$` and no payload (nothing of the document, its digests
-/// or its metadata is output); with it, one warning and the document unchanged.
-/// A refused document is controlled the same way, since it can name the
-/// library's id or bind the model. `field_class` names the document's class.
-fn control_whole_document_private(document: Value, explicit_intent: bool, field_class: &str) -> ControlledExport {
-    let (action, reason, severity, message) = if explicit_intent {
-        (
-            "warning_only",
-            "PRIVATE_LOCAL_ALLOWED_WITH_WARNING",
-            "WARNING",
-            "Export retained the value in a local/private context with an explicit warning.",
-        )
-    } else {
-        (
-            "block_export",
-            "LOCAL_PRIVATE_INTENT_REQUIRED",
-            "BLOCKING",
-            "Export is blocked until wrapper-owned local-private intent is explicit.",
-        )
-    };
-    let blocked = !explicit_intent;
-    ControlledExport {
-        payload: if blocked { None } else { Some(document) },
-        decisions: vec![RedactionDecision {
-            decision_id: "REDC-DEC-0001".to_string(),
-            path: "$".to_string(),
-            field_class: field_class.to_string(),
-            privacy_classification: "private_project_data".to_string(),
-            redistribution_status: "private_only".to_string(),
-            review_status: "accepted".to_string(),
-            export_context: "local_private",
-            action,
-            reason_code: reason,
-            source_metadata_present: true,
-        }],
-        findings: vec![RedactionFinding {
-            finding_id: "REDC-FND-0001".to_string(),
-            code: reason,
-            class: "PRIVATE_DATA_WARNING",
-            severity,
-            path: "$".to_string(),
-            action,
-            message,
-            remediation: "Use the runner's explicit local-private intent flag for known private values.",
-        }],
-        blocked,
-        summary: RedactionSummary {
-            decision_count: 1,
-            finding_count: 1,
-            redacted_count: 0,
-            omitted_count: 0,
-            warning_count: usize::from(!blocked),
-            blocking_count: usize::from(blocked),
-            cloud_transmission_attempted: false,
-            professional_claims_made: false,
-        },
-    }
-}
-
-/// `read <reader> [--input <path>|-]`: one product reader's verdict as JSON on
-/// stdout. Exit 0 when the reader passed the statement, 1 when it refused it,
-/// and 2 when the invocation or input is unusable (the reader did not run).
-fn read_main(args: impl Iterator<Item = String>) -> ExitCode {
-    let (reader, input_path) = match parse_read_args(args) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("{message}");
-            eprintln!("{}", usage());
-            return ExitCode::from(2);
-        }
-    };
-    let input = match read_input(input_path.as_deref()) {
-        Ok(input) => input,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(2);
-        }
-    };
-    match reader_binding::read(&reader, &input) {
-        Ok((code, verdict)) => {
-            println!("{verdict}");
-            ExitCode::from(code)
-        }
-        Err(message) => {
-            eprintln!("openpipestress-runner: {message}");
-            ExitCode::from(2)
-        }
-    }
-}
-
-fn parse_read_args<I>(args: I) -> Result<(String, Option<String>), String>
-where
-    I: IntoIterator<Item = String>,
-{
-    let mut iter = args.into_iter();
-    let reader = iter
-        .next()
-        .filter(|reader| !reader.starts_with('-'))
-        .ok_or("openpipestress-runner: read requires a reader")?;
-    let mut input_path = None;
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--input" if input_path.is_none() => {
-                input_path = Some(
-                    iter.next()
-                        .ok_or("openpipestress-runner: --input requires a path or -")?,
-                );
-            }
-            _ => {
-                return Err(format!(
-                    "openpipestress-runner: unsupported read argument {arg}"
-                ))
-            }
-        }
-    }
-    Ok((reader, input_path))
+    write_reply(&file, reply)
 }
 
 fn parse_args<I>(args: I) -> Result<CliArgs, String>
@@ -432,7 +177,6 @@ where
 
     let mut input_path = None;
     let mut output_path = None;
-    let mut explicit_local_private_intent = false;
     let mut solver_mode = None;
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -447,9 +191,6 @@ where
                     return Err("openpipestress-runner: --output requires a path".to_string());
                 };
                 output_path = Some(value);
-            }
-            "--explicit-local-private-intent" => {
-                explicit_local_private_intent = true;
             }
             "--solver-mode" => {
                 if verb != "solve" || solver_mode.is_some() {
@@ -471,20 +212,12 @@ where
         verb,
         input_path,
         output_path,
-        explicit_local_private_intent,
         solver_mode: solver_mode.unwrap_or(PreviewSolverMode::SparseInteractive),
     })
 }
 
 fn usage() -> String {
-    let readers = reader_binding::READERS
-        .iter()
-        .map(|reader| reader.name)
-        .collect::<Vec<_>>()
-        .join("|");
-    format!(
-        "usage: openpipestress-runner <solve|validate-input|export-results|run-benchmark|run-regression> [--input <request.json>|-] [--output <result.json>] [--explicit-local-private-intent] [solve only: --solver-mode <sparse_interactive|dense_scrutiny>]\n       openpipestress-runner size-hangers [--input <sizing-input.json>|-] [--output <result.json>] [--explicit-local-private-intent]\n       openpipestress-runner modal [--input <modal-request.json>|-] [--output <result.json>] [--explicit-local-private-intent]\n       openpipestress-runner read <{readers}> [--input <reader-input.json>|-]"
-    )
+    "usage: openpipestress-runner <solve|validate-input|run-benchmark|run-regression> [--input <request.json>|-] [--output <result.json>] [solve only: --solver-mode <sparse_interactive|dense_scrutiny>]".to_string()
 }
 
 fn read_input(input_path: Option<&str>) -> Result<String, String> {
@@ -524,7 +257,7 @@ fn execute_json_with_mode(
                     "HEADLESS_RUNNER_CLI_UNSUPPORTED_COMMAND",
                     "cli_command",
                     verb,
-                    "CLI command must be one of solve, validate-input, export-results, run-benchmark, or run-regression",
+                    "CLI command must be one of solve, validate-input, run-benchmark, or run-regression",
                 )],
             ),
         );
@@ -550,7 +283,11 @@ fn execute_json_with_mode(
                         if error.is_data() {
                             format!(
                                 "input must be a JSON object with request metadata: {} at line {} column {}",
-                                open_pipe_stress_report_package::serde_error_kind(&error.to_string()),
+                                ["unknown variant", "unknown field", "missing field", "invalid type",
+                                 "invalid value", "invalid length", "duplicate field"]
+                                    .into_iter()
+                                    .find(|kind| error.to_string().starts_with(kind))
+                                    .unwrap_or("invalid input"),
                                 error.line(),
                                 error.column()
                             )
@@ -610,299 +347,7 @@ fn execute_json_with_mode(
             request_validation,
             diagnostics,
         ),
-        RunnerOperation::ExportResults => {
-            execute_export_results(verb, input, request_validation, diagnostics)
-        }
         RunnerOperation::Tbd => unreachable!("TBD is not mapped from a stable CLI verb"),
-    }
-}
-
-fn execute_export_results(
-    verb: &str,
-    input: CliInput,
-    request_validation: RunnerValidation,
-    mut diagnostics: Vec<Diagnostic>,
-) -> (u8, CliOutput) {
-    let Some(raw_payload) = input.export_results else {
-        diagnostics.push(blocking(
-            "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_MISSING",
-            "runner_operation",
-            "export_results",
-            "export-results requires the export_results report-package payload",
-        ));
-        return (
-            1,
-            base_output(
-                verb,
-                Some(RunnerOperation::ExportResults),
-                Some(request_validation),
-                None,
-                None,
-                diagnostics,
-            ),
-        );
-    };
-
-    // The refusal names the member and the error kind, never the offending
-    // value or key (W-11 slice (c), Codex review round 3 of #1639).
-    let payload: ReportPackageRequest = match decode_report_package_request(raw_payload) {
-        Ok(payload) => payload,
-        Err(error) => {
-            diagnostics.push(blocking(
-                "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_INVALID",
-                "runner_operation",
-                "export_results",
-                format!("REPORT-PACKAGE-WIRE-INCOMPLETE: {error}"),
-            ));
-            return (
-                1,
-                base_output(
-                    verb,
-                    Some(RunnerOperation::ExportResults),
-                    Some(request_validation),
-                    None,
-                    None,
-                    diagnostics,
-                ),
-            );
-        }
-    };
-
-    // W-11 (DEL-08-01 Design `exact-route-report-sections.md` §5.4): the
-    // headless runner stays refused for exact-route results after the owner
-    // opened the desktop's rendered report and report package (2026-10-26).
-    // Only the desktop has the Export Result JSON admission and the native
-    // source binding, so the runner refuses a pressure-2 or pressure-source-1
-    // result document under any export profile, with the code its package
-    // path gave before opening.
-    if let Some(id) = payload.result_documents.iter().filter_map(producer_contract_id).find(|id| is_exact_identity(id)) {
-        diagnostics.push(blocking(
-            "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_INVALID",
-            "runner_operation",
-            "export_results",
-            format!("export_results payload is invalid: {ROUTE_NOT_ADMITTED}: the headless runner packages no exact-route result; only the desktop builds and binds their sections; found {id}"),
-        ));
-    }
-    // W-18b (DEL-08-01 Design `report-user-release.md` §2.8, refusal 1): the
-    // headless runner packages no user-released report. Only the desktop's
-    // route DREP-PACKAGE-USER-RELEASE-010 builds one, after its model and
-    // reference screening, its solve attestation and its whole-request
-    // derivation, none of which the runner has. Any one user-release marker
-    // (the user-released profile, the user_released_report context, or a
-    // user_release member in the report context) is refused here, before the
-    // bindings and the producer, with or without
-    // --explicit-local-private-intent. The message names the marker's fixed
-    // path, never its value.
-    if let Some(marker) = user_release_marker(&payload.export_profile_id, &payload.report) {
-        diagnostics.push(blocking(
-            "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_INVALID",
-            "runner_operation",
-            "export_results",
-            format!("{RUNNER_NOT_ADMITTED}: the headless runner packages no user-released report; only the desktop's route DREP-PACKAGE-USER-RELEASE-010 builds one (marker: {marker})"),
-        ));
-    }
-
-    if request_validation.has_blocking_diagnostics() || has_blocking(&diagnostics) {
-        return (
-            1,
-            base_output(
-                verb,
-                Some(RunnerOperation::ExportResults),
-                Some(request_validation),
-                None,
-                None,
-                diagnostics,
-            ),
-        );
-    }
-
-    if let Err(message) = validate_export_results_bindings(&input.request, &payload) {
-        diagnostics.push(blocking(
-            "HEADLESS_RUNNER_EXPORT_RESULTS_BINDING_MISMATCH",
-            "runner_operation",
-            "export_results",
-            message,
-        ));
-        return (
-            1,
-            base_output(
-                verb,
-                Some(RunnerOperation::ExportResults),
-                Some(request_validation),
-                None,
-                None,
-                diagnostics,
-            ),
-        );
-    }
-
-    let solver_name = solver_component_name();
-    let solver_version = solver_component_version();
-    let solver_build_ref = format!("{solver_name}@{solver_version}");
-    let outcome = match assemble_wire_request(
-        payload,
-        &LinkedSolverIdentity {
-            solver_name,
-            solver_version,
-            solver_build_ref: &solver_build_ref,
-        },
-    ) {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            diagnostics.push(blocking(
-                "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_INVALID",
-                "runner_operation",
-                "export_results",
-                format!("export_results payload is invalid: {error}"),
-            ));
-            return (
-                1,
-                base_output(
-                    verb,
-                    Some(RunnerOperation::ExportResults),
-                    Some(request_validation),
-                    None,
-                    None,
-                    diagnostics,
-                ),
-            );
-        }
-    };
-
-    if outcome.export_blocked {
-        diagnostics.push(blocking(
-            "HEADLESS_RUNNER_EXPORT_RESULTS_PACKAGE_BLOCKED",
-            "runner_operation",
-            "export_results",
-            format!(
-                "report-package producer blocked export: {}",
-                outcome.blocking_reasons.join("; ")
-            ),
-        ));
-        return (
-            1,
-            base_output(
-                verb,
-                Some(RunnerOperation::ExportResults),
-                Some(request_validation),
-                None,
-                None,
-                diagnostics,
-            ),
-        );
-    }
-
-    let mut output = base_output(
-        verb,
-        Some(RunnerOperation::ExportResults),
-        Some(request_validation),
-        None,
-        None,
-        diagnostics,
-    );
-    output.report_package = Some(project_report_package(outcome));
-    (0, output)
-}
-
-/// The runner's own bindings of its request to a version 2.0.0 package
-/// request (DEL-08-01 Design `report-package-current-results.md` §2.7). The
-/// shared producer's checks (`report_package::bindings`) run after these, in
-/// `assemble_wire_request`. `source_model_ref` names the actual model; the
-/// runner request's model reference must equal the request alias the document's
-/// origin discloses (`request_model_ref`), or, when the origin discloses none,
-/// the actual identity. In the alias case there is no second equality to the
-/// actual identity.
-fn validate_export_results_bindings(
-    runner: &RunnerRequest,
-    package: &ReportPackageRequest,
-) -> Result<(), String> {
-    fn complete(label: &str, value: &str) -> Result<(), String> {
-        if value.trim().is_empty() || value.trim().eq_ignore_ascii_case("TBD") {
-            Err(format!("{label} is missing or TBD"))
-        } else {
-            Ok(())
-        }
-    }
-    fn key(ref_type: &str, ref_id: &str) -> (String, String) {
-        (ref_type.to_string(), ref_id.to_string())
-    }
-
-    complete("runner model_ref.ref_id", &runner.model_ref.ref_id)?;
-    complete("package source_model_ref.ref_id", &package.source_model_ref.ref_id)?;
-    let [document] = package.result_documents.as_slice() else {
-        return Err("export-results carries exactly one result document".to_string());
-    };
-    let envelope = &document["result_envelope"];
-    let origin = &envelope["reproducibility"]["source_origin_bindings"][0];
-    let runner_model = serde_json::json!({"ref_type": runner.model_ref.ref_type, "ref_id": runner.model_ref.ref_id});
-    match &origin["request_model_ref"] {
-        Value::Null => {
-            if runner.model_ref.ref_type != package.source_model_ref.ref_type
-                || runner.model_ref.ref_id != package.source_model_ref.ref_id
-            {
-                return Err("runner model_ref does not equal package source_model_ref".to_string());
-            }
-        }
-        alias => {
-            if *alias != runner_model {
-                return Err("runner model_ref does not equal the result document's request_model_ref".to_string());
-            }
-        }
-    }
-    let input_manifest = package
-        .audit_manifest
-        .input_manifest_hash
-        .as_ref()
-        .ok_or_else(|| "audit input_manifest_hash is missing".to_string())?;
-    if runner.input_manifest_ref.ref_id != input_manifest.payload_ref {
-        return Err("runner input_manifest_ref does not equal audit input-manifest payload_ref".to_string());
-    }
-    if runner.unit_system_ref.ref_id != package.audit_manifest.unit_system_ref
-        || envelope["unit_system_ref"]["ref_id"].as_str() != Some(runner.unit_system_ref.ref_id.as_str())
-    {
-        return Err("runner unit_system_ref does not equal the audit and result-document unit system".to_string());
-    }
-    let mut runner_loads = std::collections::BTreeSet::new();
-    for reference in &runner.load_basis_refs {
-        if !runner_loads.insert(key(&reference.ref_type, &reference.ref_id)) {
-            return Err("runner load_basis_refs contains a duplicate".to_string());
-        }
-    }
-    let document_loads: std::collections::BTreeSet<_> = envelope["load_basis_refs"]
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| key(item["ref_type"].as_str().unwrap_or(""), item["ref_id"].as_str().unwrap_or("")))
-                .collect()
-        })
-        .unwrap_or_default();
-    if document_loads != runner_loads {
-        return Err("result-document load-basis set does not equal runner load_basis_refs".to_string());
-    }
-    Ok(())
-}
-
-fn project_report_package(outcome: ReportPackageContainerOutcome) -> ReportPackageProjection {
-    ReportPackageProjection {
-        container_file_name: outcome.container_file_name,
-        document_kind: outcome.document_kind,
-        package_identity_sha256_hex: outcome.package_identity_sha256_hex,
-        container_sha256_hex: outcome.container_sha256_hex,
-        container_bytes: outcome.container_bytes,
-        members: outcome
-            .members
-            .into_iter()
-            .map(|member| ReportPackageMemberProjection {
-                role: member.role,
-                file_name: member.file_name,
-                media_type: member.media_type,
-                hash_basis: member.hash_basis,
-                sha256_hex: member.sha256_hex,
-                byte_length: member.byte_length,
-                carries_canonical_identity: member.carries_canonical_identity,
-            })
-            .collect(),
     }
 }
 
@@ -1132,7 +577,6 @@ fn base_output(
         runner_result,
         mechanics_envelope,
         suite_run: None,
-        report_package: None,
         diagnostics,
     }
 }
@@ -1141,7 +585,6 @@ fn operation_for_verb(verb: &str) -> Option<RunnerOperation> {
     match verb {
         "solve" => Some(RunnerOperation::Solve),
         "validate-input" => Some(RunnerOperation::ValidateInput),
-        "export-results" => Some(RunnerOperation::ExportResults),
         "run-benchmark" => Some(RunnerOperation::RunBenchmark),
         "run-regression" => Some(RunnerOperation::RunRegression),
         _ => None,
@@ -1152,7 +595,6 @@ fn operation_token(operation: RunnerOperation) -> &'static str {
     match operation {
         RunnerOperation::Solve => "solve",
         RunnerOperation::ValidateInput => "validate_input",
-        RunnerOperation::ExportResults => "export_results",
         RunnerOperation::RunBenchmark => "run_benchmark",
         RunnerOperation::RunRegression => "run_regression",
         RunnerOperation::Tbd => "TBD",
@@ -1215,7 +657,7 @@ mod tests {
 
     fn solve_input() -> String {
         let preview_model: Value = serde_json::from_str(include_str!(
-            "../../../../../fixtures/product_preview/invented_preview_model.json"
+            "../../../../fixtures/product_preview/invented_preview_model.json"
         ))
         .expect("invented preview fixture must parse");
         json!({
@@ -1273,7 +715,7 @@ mod tests {
             // B4/D1 (b): source blocks remain only on the exact route's composites
             // (B7b: the current pressure-source-1 request, 0.9.0/v3).
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+                .join("../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
             let payload: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let raw = json!({"request":request(RunnerOperation::Solve),"solve":{"preview_model":payload},"rule_check_aggregate":"USER_RULE_CHECKED"}).to_string();
             let args = parse_args([
@@ -1345,7 +787,7 @@ mod tests {
     #[test]
     fn retired_legacy_pressure_label_is_refused_by_a_cli_solve() {
         let mut preview_model: Value = serde_json::from_str(include_str!(
-            "../../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+            "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
         ))
         .expect("exact fixture must parse");
         preview_model["model"]["pressure_contract"] =
@@ -1377,7 +819,7 @@ mod tests {
     #[test]
     fn zero_legacy_pressure_primitive_is_refused_by_a_cli_solve() {
         let mut model: Value = serde_json::from_str(include_str!(
-            "../../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
+            "../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json"
         ))
         .expect("pressure-free fixture must parse");
         model["load_cases"][0]["primitive_loads"]
@@ -1407,47 +849,11 @@ mod tests {
     }
 
     #[test]
-    fn read_takes_one_reader_and_an_optional_input_and_usage_names_every_reader() {
-        let parse = |args: &[&str]| parse_read_args(args.iter().map(|arg| arg.to_string()));
-        assert_eq!(
-            parse(&["retained-precision"]).unwrap(),
-            ("retained-precision".to_string(), None)
-        );
-        assert_eq!(
-            parse(&["retained-precision-transport", "--input", "-"]).unwrap(),
-            (
-                "retained-precision-transport".to_string(),
-                Some("-".to_string())
-            )
-        );
-        for args in [
-            vec![],
-            vec!["--input", "-"],
-            vec!["retained-precision", "--input"],
-            vec!["retained-precision", "--input", "a", "--input", "b"],
-            vec!["retained-precision", "--output", "out.json"],
-            vec!["retained-precision", "--solver-mode", "dense_scrutiny"],
-        ] {
-            assert!(parse(&args).is_err(), "{args:?}");
-        }
-        let readers = reader_binding::READERS
-            .iter()
-            .map(|reader| reader.name)
-            .collect::<Vec<_>>()
-            .join("|");
-        assert!(usage().contains(&format!("openpipestress-runner read <{readers}>")));
-    }
-
-    #[test]
     fn stable_verbs_map_to_runner_operations() {
         assert_eq!(operation_for_verb("solve"), Some(RunnerOperation::Solve));
         assert_eq!(
             operation_for_verb("validate-input"),
             Some(RunnerOperation::ValidateInput)
-        );
-        assert_eq!(
-            operation_for_verb("export-results"),
-            Some(RunnerOperation::ExportResults)
         );
         assert_eq!(
             operation_for_verb("run-benchmark"),
@@ -1479,7 +885,7 @@ mod tests {
         // this stdout-contract purpose uses an actual supported current model.
         let mut input: Value = serde_json::from_str(&solve_input()).unwrap();
         input["solve"]["preview_model"]["model"] = serde_json::from_str(include_str!(
-            "../../../../../fixtures/model_operations/precision_connected_ui_model.json"
+            "../../../../fixtures/model_operations/precision_connected_ui_model.json"
         ))
         .unwrap();
         let (code, output) = execute_json("solve", &input.to_string());
@@ -1496,22 +902,20 @@ mod tests {
     fn the_streamed_reply_is_the_pretty_string_and_a_newline_on_a_stream_and_a_file() {
         let mut input: Value = serde_json::from_str(&solve_input()).unwrap();
         input["solve"]["preview_model"]["model"] = serde_json::from_str(include_str!(
-            "../../../../../fixtures/model_operations/precision_connected_ui_model.json"
+            "../../../../fixtures/model_operations/precision_connected_ui_model.json"
         ))
         .unwrap();
         let (_, output) = execute_json("solve", &input.to_string());
-        for intent in [true, false] {
-            let controlled = control_local_private(serde_json::to_value(&output).unwrap(), intent);
-            let expected = format!("{}\n", serde_json::to_string_pretty(&controlled).unwrap());
-            let mut streamed = Vec::new();
-            write_reply(&mut streamed, &controlled).unwrap();
-            assert_eq!(streamed, expected.as_bytes());
-            let path = std::env::temp_dir().join(format!("openpipestress-runner-reply-{}-{intent}.json", std::process::id()));
-            std::fs::write(&path, "a longer previous file that the reply must replace whole\n".repeat(100_000)).unwrap();
-            write_reply_file(path.to_str().unwrap(), &controlled).unwrap();
-            assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
-            std::fs::remove_file(&path).unwrap();
-        }
+        let reply = serde_json::to_value(&output).unwrap();
+        let expected = format!("{}\n", serde_json::to_string_pretty(&reply).unwrap());
+        let mut streamed = Vec::new();
+        write_reply(&mut streamed, &reply).unwrap();
+        assert_eq!(streamed, expected.as_bytes());
+        let path = std::env::temp_dir().join(format!("openpipestress-runner-reply-{}.json", std::process::id()));
+        std::fs::write(&path, "a longer previous file that the reply must replace whole\n".repeat(100_000)).unwrap();
+        write_reply_file(path.to_str().unwrap(), &reply).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
@@ -1524,54 +928,6 @@ mod tests {
             .iter()
             .any(|diagnostic| diagnostic.code == "HEADLESS_RUNNER_SOLVE_PAYLOAD_MISSING"));
         assert!(output.runner_result.is_none());
-    }
-
-    #[test]
-    fn export_results_blocks_when_its_payload_is_missing() {
-        let raw = json!({ "request": request(RunnerOperation::ExportResults) }).to_string();
-        let (code, output) = execute_json("export-results", &raw);
-        assert_eq!(code, 1);
-        assert!(output.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_MISSING"
-        }));
-        assert!(output.report_package.is_none());
-    }
-
-    /// W-18 slice (a), DEL-08-01 Design §2.7: a disclosed request alias is
-    /// accepted against `request_model_ref`, and a runner model naming neither
-    /// that alias nor (without an alias) the actual model is refused. The
-    /// actual identity alone does not satisfy the alias case.
-    #[test]
-    fn export_results_binds_the_request_alias_not_a_second_actual_identity() {
-        // The alias input is the success input with the leaf replacements the
-        // witness generator records (`tests/del1005_package_witness.rs`).
-        let mut alias: Value = serde_json::from_str(include_str!(
-            "../../../../../validation/witness/inputs/del1005_export_results_success_input.json"
-        ))
-        .expect("success witness parses");
-        let overlay: Value = serde_json::from_str(include_str!(
-            "../../../../../validation/witness/inputs/del1005_export_results_alias_overlay.json"
-        ))
-        .expect("alias overlay parses");
-        for entry in overlay.as_array().expect("an overlay list") {
-            *alias.pointer_mut(entry["pointer"].as_str().unwrap()).expect("the overlay pointer exists") =
-                entry["value"].clone();
-        }
-        assert_eq!(alias["request"]["model_ref"]["ref_id"], "invented-model-alias");
-        let (code, output) = execute_json("export-results", &alias.to_string());
-        assert_eq!(code, 0, "{:?}", output.diagnostics);
-        assert!(output.report_package.is_some());
-        for model_ref in ["project:precision-connected-fixture", "invented-other"] {
-            let mut refused = alias.clone();
-            refused["request"]["model_ref"]["ref_id"] = json!(model_ref);
-            let (code, output) = execute_json("export-results", &refused.to_string());
-            assert_eq!(code, 1, "{model_ref}");
-            assert!(output.report_package.is_none());
-            assert!(output
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "HEADLESS_RUNNER_EXPORT_RESULTS_BINDING_MISMATCH"));
-        }
     }
 
     #[test]

@@ -2361,3 +2361,5 @@ mod tests {
         assert!(dot(tangent_j, chord) > 0.0);
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel};

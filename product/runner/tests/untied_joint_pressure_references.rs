@@ -15,19 +15,19 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-#[path = "../../../product_physics/tests/common/current_model.rs"]
+#[path = "../../crates/case-solving/tests/common/current_model.rs"]
 mod current_model;
 
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny,
 ];
-const ORACLE: &str = include_str!("../../../../validation/references/t4_u5a/oracle.json");
+const ORACLE: &str = include_str!("../../reference/validation/references/t4_u5a/oracle.json");
 const PRESSURE_ID: &str = "openpipestress.result_semantics/0.3.0/pressure-3";
 
 fn references() -> Value { serde_json::from_str(ORACLE).unwrap() }
 fn payload(case: &Value) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../validation/references/t4_u5a").join(case["request"].as_str().unwrap());
+        .join("../reference/validation/references/t4_u5a").join(case["request"].as_str().unwrap());
     let bytes = std::fs::read(path).unwrap();
     assert_eq!(format!("{:x}", Sha256::digest(&bytes)), case["request_sha256"].as_str().unwrap());
     current_model::reauthor_request(serde_json::from_slice(&bytes).unwrap())

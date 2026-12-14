@@ -44,7 +44,7 @@ use crate::*;
 
 /// `fixtures/diagnostics/solve_input_missing_codes.json`, the one list of the
 /// codes that mean a solve input is missing, which the desktop reads too.
-pub const SOLVE_INPUT_MISSING_CODES_JSON: &str = include_str!("../../../../fixtures/diagnostics/solve_input_missing_codes.json");
+pub const SOLVE_INPUT_MISSING_CODES_JSON: &str = include_str!("../../../../../fixtures/diagnostics/solve_input_missing_codes.json");
 
 /// The members of [`SOLVE_INPUT_MISSING_CODES_JSON`], in its order.
 pub fn solve_input_missing_codes() -> Vec<String> {

@@ -8131,7 +8131,7 @@ fn non_rigid_source_kind(support: &PreviewSupport) -> Option<&'static str> {
 #[cfg(test)]
 #[test]
 fn non_rigid_source_kind_refuses_exactly_the_tables_kinds() {
-    let table: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/model_document/friction_normal_source_kinds.json")).unwrap();
+    let table: serde_json::Value = serde_json::from_str(include_str!("../../../../fixtures/model_document/friction_normal_source_kinds.json")).unwrap();
     for entry in table["kinds"].as_array().unwrap() {
         let mut record = entry["record"].clone();
         record["id"] = serde_json::Value::from("support:source");
@@ -16063,6 +16063,7 @@ pub fn nonlinear_assembled_loop_context() -> NonlinearAssembledLoopContext {
 
 #[cfg(test)]
 mod nonlinear_context_passthrough_tests {
+    use super::open_pipe_stress_nonlinear_integration;
     use super::nonlinear_assembled_loop_context;
 
     #[test]
@@ -16258,7 +16259,7 @@ mod l5_tests {
     #[test]
     fn append_combination_results_guard_keeps_combination_bytes() {
         let request = |text: &str| serde_json::json!({"model":serde_json::from_str::<serde_json::Value>(text).unwrap(),"materials":[]});
-        let without = request(include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json"));
+        let without = request(include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json"));
         let mut multi = without.clone();
         let mut second = multi["model"]["load_cases"][0].clone();
         second["id"] = serde_json::json!("case-2");
@@ -16267,9 +16268,9 @@ mod l5_tests {
         }
         multi["model"]["load_cases"].as_array_mut().unwrap().push(second);
         let samples = [
-            ("demo combinations", request(include_str!("../../../fixtures/product_preview/invented_demo_model.json")), true, "MECHANICS_SOLVED"),
+            ("demo combinations", request(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")), true, "MECHANICS_SOLVED"),
             // This committed fixture is intentionally incomplete; its blocked bytes also stay unchanged.
-            ("preview combinations", request(include_str!("../../../fixtures/product_preview/invented_preview_model.json")), true, "MODEL_INCOMPLETE"),
+            ("preview combinations", request(include_str!("../../../../fixtures/product_preview/invented_preview_model.json")), true, "MODEL_INCOMPLETE"),
             ("no combinations", without, false, "MECHANICS_SOLVED"),
             ("multiple cases without combinations", multi, false, "MECHANICS_SOLVED"),
         ];
@@ -16298,8 +16299,8 @@ mod tests {
     #[test]
     fn kd5_two_thermal_rotation_bodies_with_resolved_load_suppress_notice() {
         use sha2::{Digest,Sha256};
-        const CONTROL:&str=include_str!("../../../validation/references/kd5_member_bound/two_body_request.json");
-        let oracle:serde_json::Value=serde_json::from_str(include_str!("../../../validation/references/kd5_member_bound/two_body_oracle.json")).unwrap();
+        const CONTROL:&str=include_str!("../../../../validation/references/kd5_member_bound/two_body_request.json");
+        let oracle:serde_json::Value=serde_json::from_str(include_str!("../../../../validation/references/kd5_member_bound/two_body_oracle.json")).unwrap();
         assert_eq!(format!("{:x}",Sha256::digest(CONTROL.as_bytes())),oracle["control_request_sha256"].as_str().unwrap());
         // B7b: only the copy of the SHA-bound frozen request is re-authored to 0.9.0.
         let wire:serde_json::Value=crate::b7b_admission_tests::reauthor_current_request(serde_json::from_str(CONTROL).unwrap());
@@ -16586,8 +16587,8 @@ mod tests {
     #[test]
     fn kd5_thermal_l_with_prescribed_rigid_rotation_emits_notice() {
         use sha2::{Digest,Sha256};
-        const CONTROL:&str=include_str!("../../../validation/references/kd5_member_bound/request.json");
-        let oracle:serde_json::Value=serde_json::from_str(include_str!("../../../validation/references/kd5_member_bound/oracle.json")).unwrap();
+        const CONTROL:&str=include_str!("../../../../validation/references/kd5_member_bound/request.json");
+        let oracle:serde_json::Value=serde_json::from_str(include_str!("../../../../validation/references/kd5_member_bound/oracle.json")).unwrap();
         assert_eq!(format!("{:x}",Sha256::digest(CONTROL.as_bytes())),oracle["control_request_sha256"].as_str().unwrap(),"the independent oracle binds the complete maintained control bytes");
         for mode in [PreviewSolverMode::SparseInteractive,PreviewSolverMode::DenseScrutiny] {
             // B7b: only the copy of the SHA-bound frozen request is re-authored to 0.9.0.
@@ -18017,7 +18018,7 @@ mod tests {
         ));
         for null in [false, true] {
             let mut raw: serde_json::Value = serde_json::from_str(include_str!(
-                "../../../fixtures/product_preview/invented_preview_model.json"
+                "../../../../fixtures/product_preview/invented_preview_model.json"
             ))
             .unwrap();
             for support in raw["supports"].as_array_mut().unwrap() {
@@ -18341,7 +18342,7 @@ mod tests {
 
     fn request() -> LinearStaticPreviewRequest {
         serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_preview_model.json"
+            "../../../../fixtures/product_preview/invented_preview_model.json"
         ))
         .map(|mut model: PreviewModel| {
             // Every route refuses the demo's legacy joint C-150
@@ -18360,7 +18361,7 @@ mod tests {
     /// The unchanged invented demo, including its realized joint C-150.
     fn request_with_refused_joint() -> LinearStaticPreviewRequest {
         serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_preview_model.json"
+            "../../../../fixtures/product_preview/invented_preview_model.json"
         ))
         .map(|model| LinearStaticPreviewRequest {
             model,
@@ -18567,7 +18568,7 @@ mod tests {
             .iter()
             .all(|p| p.section_ref.is_none()));
         let mut wire: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_preview_model.json"
+            "../../../../fixtures/product_preview/invented_preview_model.json"
         ))
         .unwrap();
         wire["pipe_segments"][0]["section_ref"] = serde_json::json!("section:test");
@@ -22454,7 +22455,7 @@ mod tests {
 
     fn dec092_temperature_g_request() -> LinearStaticPreviewRequest {
         serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
+            "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
         ))
         .expect("DEC-092 invented request fixture must deserialize")
     }
@@ -23920,7 +23921,7 @@ mod tests {
 
     fn authored_coordinate_request(length_unit: &str) -> LinearStaticPreviewRequest {
         let mut wire: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../fixtures/product_preview/invented_preview_model.json"
+            "../../../../fixtures/product_preview/invented_preview_model.json"
         ))
         .unwrap();
         wire["project"]["units"]["length"] = length_unit.into();
@@ -24067,7 +24068,7 @@ mod tests {
                 }));
             }
             let mut wire: serde_json::Value = serde_json::from_str(include_str!(
-                "../../../fixtures/product_preview/invented_preview_model.json"
+                "../../../../fixtures/product_preview/invented_preview_model.json"
             ))
             .unwrap();
             wire["project"].as_object_mut().unwrap().remove("units");
@@ -25966,7 +25967,6 @@ mod tests {
 /// (`core/model_operations/operation_applier`), which reaches it through this
 /// crate so that neither its own nor this crate's dependency set changes.
 pub use open_pipe_stress_result_export as result_export;
-mod modal;
 
 /// DEL-04-09 I2b-2, Agent 0's decision B: which branch of the existing
 /// qualification call admitted a converged nonlinear state, recorded where
@@ -26092,15 +26092,6 @@ fn capture_nonlinear_state_evidence(
     }))
 }
 
-/// DEL-04-09 M4: the product's experimental modal entry, for the headless
-/// runner's `modal` command (DEL-10-05 REQ-015). It takes one modal request
-/// (`{"model", "materials", <options>}`) and returns the modal document of the
-/// crate-internal seam unchanged: solved or refused, under the selected
-/// integrity parameters, with `admission.status` `experimental` and
-/// `public_engineering_result` false. It supplies no engineering value and
-/// applies no work budget; the request's own refusals, the dense memory guard
-/// and the integrity checks apply. No retained or static entry calls it.
-pub fn modal_experimental_result_document(request: &serde_json::Value) -> serde_json::Value {
-    modal::modal_selected_result_document(request)
-}
-pub mod source_admission;
+
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_straight_pipe, open_pipe_stress_curved_bend, open_pipe_stress_linear_supports, open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration, open_pipe_stress_solver_diagnostics, open_pipe_stress_correct_norm};

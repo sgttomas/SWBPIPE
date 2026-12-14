@@ -1497,3 +1497,5 @@ mod ground_row_tests {
             ObjectiveFamily::WeldedUnreleasedElasticFrames).is_err());
     }
 }
+
+use crate::{open_pipe_stress_correct_norm};

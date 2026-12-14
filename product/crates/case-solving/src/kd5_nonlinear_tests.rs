@@ -24,8 +24,8 @@ struct Reference {
 
 const REFERENCES: [Reference; 9] = [
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_oracle.json"),
         expected: &[
             ("load:SLIDE-POS", None),
             ("load:SLIDE-NEG", None),
@@ -35,23 +35,23 @@ const REFERENCES: [Reference; 9] = [
         ],
     },
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_explicit_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_explicit_oracle.json"),
         expected: &[("load:SLIDE", None), ("load:STICK", None)],
     },
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_mu0_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_mu0_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_mu0_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_mu0_oracle.json"),
         expected: &[("load:FREE", None)],
     },
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/f2_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f2_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f2_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f2_oracle.json"),
         expected: &[("load:SLIDE", None)],
     },
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/u1_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_oracle.json"),
         expected: &[
             ("load:PRESSED", None),
             ("load:LIFTED", None),
@@ -62,29 +62,29 @@ const REFERENCES: [Reference; 9] = [
     // The frozen request under the law: the hanger's cold load lifts the one-way
     // support in both cases (kd5_nonlinear_preload README, "Results").
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_spring_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_spring_law_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_spring_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_spring_law_oracle.json"),
         expected: &[("load:PRESSED", None), ("load:LIFTED", None)],
     },
     // U-1's rotational twin (review M1): the one-way support on RX, in the
     // moment family. PRESSED: Mx = 1400/9 N*m exactly; LIFTED: Inactive with
     // theta_x = 700/EI rad.
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_rx_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/u1_rx_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_rx_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_rx_oracle.json"),
         expected: &[("load:PRESSED", None), ("load:LIFTED", None)],
     },
     // The parallel-spring control the frozen request carried before the law: the
     // hanger a plain spring of the same rate (pressed active, lifted inactive).
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_spring_twin_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_spring_twin_oracle.json"),
         expected: &[("load:PRESSED", None), ("load:LIFTED", None)],
     },
     // A preloaded hanger beside a pressed and beside a lifted one-way support.
     Reference {
-        request: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_preload_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_preload_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_preload_oracle.json"),
         expected: &[("load:PRESSED-PRELOAD", None), ("load:LIFTED-PRELOAD", None)],
     },
 ];
@@ -241,7 +241,7 @@ fn kd5_nonlinear_references_bind_and_match_in_both_modes() {
 #[test]
 fn kd5_eight_committed_nonlinear_case_modes_pass_with_the_confirmation() {
     let models = [
-        include_str!("../../../fixtures/product_preview/invented_demo_model.json"),
+        include_str!("../../../../fixtures/product_preview/invented_demo_model.json"),
         include_str!("../tests/fixtures/preview_physics_invented_model.json"),
     ];
     let mut checked = 0;

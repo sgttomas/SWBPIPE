@@ -7355,3 +7355,5 @@ fn b7b_n1_preview_allowance_on_a_pipe_other_than_the_first() {
         }
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

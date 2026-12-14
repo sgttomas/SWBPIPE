@@ -8,7 +8,7 @@
 //! - an active source gives its bearing-sense reaction s·R, and +0 where that
 //!   would pull, never |R|;
 //! - a linear source keeps |R|, bit for bit.
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::{FrameDof, FrameElement, FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{classify_support_state, ActivationSense, GapDirection, SupportStateRecord};
 use open_pipe_stress_solver_diagnostics::SolverDiagnosticCode;
@@ -277,3 +277,5 @@ fn held_status_refuses_a_one_way_normal_source_by_name() {
     let error = solve_held_status_iteration(&input, &[], &solved.final_states, solved.iterations.last(), LinearSolveMode::DenseScrutiny, None).unwrap_err().to_string();
     assert!(error.contains("held status: support F's friction normal is derived from the one-way or lift-off support W, which has no held-status rule"), "{error}");
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports, open_pipe_stress_solver_diagnostics};

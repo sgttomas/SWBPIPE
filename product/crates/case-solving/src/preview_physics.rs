@@ -1676,7 +1676,7 @@ mod tests {
     #[test]
     fn limitations_match_the_frozen_table() {
         let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../fixtures/results/semantic_contract_v0_3_preview_physics_2.json"
+            "../../../../fixtures/results/semantic_contract_v0_3_preview_physics_2.json"
         ))
         .unwrap();
         assert_eq!(table["semantic_contract_id"], ID);

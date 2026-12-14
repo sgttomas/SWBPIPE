@@ -3,10 +3,10 @@
 //! compares every sparse-mode loop solve of this crate's tests with today's
 //! dense-derived sequence; these tests show it runs and cover the strict-gap
 //! view's dimension boundary on both sides.
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::{FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{GapDirection, NonlinearSupport, SupportStateRecord};
-use crate::structural_adapter::SHARED_FACTOR_COUNTS;
+use crate::open_pipe_stress_nonlinear_integration::structural_adapter::SHARED_FACTOR_COUNTS;
 
 /// A chain of `members` unit members along x, anchored at node 0, with every
 /// other DOF restrained except UY and RZ, a downward tip load and a gap at the
@@ -188,3 +188,5 @@ fn p_sparse_mode_factors_once_per_iterate() {
     solve_active_set_frame_with_mode(&input, LinearSolveMode::DenseScrutiny).unwrap();
     assert_eq!(SHARED_FACTOR_COUNTS.with(|c| c.get()), (0, 0));
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

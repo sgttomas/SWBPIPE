@@ -24,25 +24,25 @@
 use super::*;
 use serde_json::{json, Value};
 
-const REFERENCES: &str = include_str!("../../../validation/references/rt_a3_s6/references.json");
-const SUMS: &str = include_str!("../../../validation/references/rt_a3_s6/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/rt_a3_s6/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/rt_a3_s6/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const DOF_TOKENS: [&str; 6] = ["UX", "UY", "UZ", "RX", "RY", "RZ"];
 const COMPONENTS: [&str; 6] = ["ux", "uy", "uz", "rx", "ry", "rz"];
 const SLOTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
 
 const REQUESTS: [(&str, &str); 11] = [
-    ("ls1_a1", include_str!("../../../validation/references/rt_a3_s6/requests/ls1_a1.json")),
-    ("ls1_d3", include_str!("../../../validation/references/rt_a3_s6/requests/ls1_d3.json")),
-    ("ls1_c5", include_str!("../../../validation/references/rt_a3_s6/requests/ls1_c5.json")),
-    ("ls1_d3_timoshenko", include_str!("../../../validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json")),
-    ("ls1_c5_timoshenko", include_str!("../../../validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json")),
-    ("c1", include_str!("../../../validation/references/rt_a3_s6/requests/c1.json")),
-    ("c1_linear", include_str!("../../../validation/references/rt_a3_s6/requests/c1_linear.json")),
-    ("c1_tied", include_str!("../../../validation/references/rt_a3_s6/requests/c1_tied.json")),
-    ("c1_timoshenko", include_str!("../../../validation/references/rt_a3_s6/requests/c1_timoshenko.json")),
-    ("c1_gap", include_str!("../../../validation/references/rt_a3_s6/requests/c1_gap.json")),
-    ("c1_ls", include_str!("../../../validation/references/rt_a3_s6/requests/c1_ls.json")),
+    ("ls1_a1", include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_a1.json")),
+    ("ls1_d3", include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_d3.json")),
+    ("ls1_c5", include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_c5.json")),
+    ("ls1_d3_timoshenko", include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json")),
+    ("ls1_c5_timoshenko", include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json")),
+    ("c1", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1.json")),
+    ("c1_linear", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_linear.json")),
+    ("c1_tied", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_tied.json")),
+    ("c1_timoshenko", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_timoshenko.json")),
+    ("c1_gap", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_gap.json")),
+    ("c1_ls", include_str!("../../../reference/validation/references/rt_a3_s6/requests/c1_ls.json")),
 ];
 
 fn references() -> Value {
@@ -703,7 +703,7 @@ fn a_correction_failure_publishes_nothing_on_the_confirmation_basis() {
                             std::fs::write(&path, serde_json::to_string_pretty(&document).unwrap() + "\n").unwrap();
                         }
                         Err(_) => {
-                            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/results/rt_a3_s6_c1_correction_unavailable.json");
+                            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/results/rt_a3_s6_c1_correction_unavailable.json");
                             let committed: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap();
                             assert_eq!(committed, document, "{at}: the committed fixture is not this output; rewrite it with RT_A3_S6_CORRECTION_FIXTURE_OUT");
                         }

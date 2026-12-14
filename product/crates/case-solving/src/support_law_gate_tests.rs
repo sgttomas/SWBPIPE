@@ -564,11 +564,11 @@ fn the_producer_raises_the_module_s_code() {
 fn a_confirmed_case_is_judged_against_the_totals_its_rows_are_published_from() {
     let mut checked = 0;
     for request in [
-        include_str!("../../../validation/references/kd5_nonlinear/f1_request.json"),
-        include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_request.json"),
-        include_str!("../../../validation/references/kd5_nonlinear/f2_request.json"),
-        include_str!("../../../validation/references/kd5_nonlinear/u1_request.json"),
-        include_str!("../../../validation/references/kd5_nonlinear/u1_rx_request.json"),
+        include_str!("../../../reference/validation/references/kd5_nonlinear/f1_request.json"),
+        include_str!("../../../reference/validation/references/kd5_nonlinear/f1_explicit_request.json"),
+        include_str!("../../../reference/validation/references/kd5_nonlinear/f2_request.json"),
+        include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json"),
+        include_str!("../../../reference/validation/references/kd5_nonlinear/u1_rx_request.json"),
     ] {
         let mut doc: Value = serde_json::from_str(request).unwrap();
         doc["model"]["schema_version"] = json!(crate::MODEL_SCHEMA_VERSION);
@@ -704,9 +704,9 @@ mod table {
             out.push((format!("lift-off and bearing shoe {route:?}"), route, document(route, vec![lift_off("support:lift", "UY", "negative", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:lift", "dof": "UY"}))], &[("y", 5000.0), ("z", 100.0)])));
             out.push((format!("guide and linear shoe {route:?}"), route, document(route, vec![guide("support:guide", "UY"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:guide", "dof": "UY"}))], &[("y", -5000.0), ("z", 100.0)])));
         }
-        out.push(("w16 b3 moved shoe".into(), Route::PressureFree, committed(include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3.json"), "load:STICK", false)));
-        out.push(("w16 b1 moved lift-off".into(), Route::PressureFree, committed(include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1.json"), "load:ACTIVE", false)));
-        out.push(("rt_a3_s6 ls1_c5 moved lift-off".into(), Route::Exact, committed(include_str!("../../../validation/references/rt_a3_s6/requests/ls1_c5.json"), "load:UNEQUAL", true)));
+        out.push(("w16 b3 moved shoe".into(), Route::PressureFree, committed(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3.json"), "load:STICK", false)));
+        out.push(("w16 b1 moved lift-off".into(), Route::PressureFree, committed(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json"), "load:ACTIVE", false)));
+        out.push(("rt_a3_s6 ls1_c5 moved lift-off".into(), Route::Exact, committed(include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_c5.json"), "load:UNEQUAL", true)));
         out.push(("held".into(), Route::PressureFree, held::document()));
         out
     }
@@ -1523,7 +1523,7 @@ mod table {
     /// total bit for bit; a normal altered by 1 N is refused by the comparison.
     #[test]
     fn round_two_c7_s_withheld_guide_is_compared_with_its_total() {
-        let mut doc: Value = serde_json::from_str(include_str!("../../../validation/references/w16_nonlinear_motion/requests/c7.json")).unwrap();
+        let mut doc: Value = serde_json::from_str(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c7.json")).unwrap();
         doc["model"]["schema_version"] = json!("0.9.0");
         let model = doc["model"].clone();
         let spring = model["supports"].as_array().unwrap().iter().find(|s| s["id"] == "support:KY").unwrap()["stiffness"]["value"]["value"].as_f64().unwrap();
@@ -1671,3 +1671,5 @@ mod table {
     }
 }
 
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

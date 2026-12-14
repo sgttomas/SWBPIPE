@@ -268,3 +268,5 @@ fn derived_evidence_states_each_outcome() {
     assert!(normal < 0.0);
     assert_eq!(node_dof_index(1, FrameDof::Uy), 7);
 }
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration};

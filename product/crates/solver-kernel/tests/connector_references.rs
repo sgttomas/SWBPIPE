@@ -19,7 +19,7 @@ use open_pipe_stress_frame_kernel::{
 };
 
 const REFERENCES: &str =
-    include_str!("../../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 
 // ------------------------------------------------------------------ JSON
 

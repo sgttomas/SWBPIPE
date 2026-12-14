@@ -26,8 +26,8 @@ use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const REFERENCES: &str = include_str!("../../../validation/references/w9_benchmarks/references.json");
-const SUMS: &str = include_str!("../../../validation/references/w9_benchmarks/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w9_benchmarks/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/w9_benchmarks/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w9 invented benchmark input; not library, component, material-catalog or code data";

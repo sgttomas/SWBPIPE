@@ -10,7 +10,7 @@
 //! relabelling) use the protected 1e-9 relative criterion.
 use super::kd5_tests::{bits, MemberData, ModelData, SectionData, MODES};
 use super::*;
-use crate::{
+use crate::open_pipe_stress_nonlinear_integration::{
     solve_active_set_frame_with_mode_and_springs, ConvergenceControl, ConvergencePolicyStatus,
     NonlinearFrameSolveInput,
 };
@@ -1704,3 +1704,5 @@ fn round3_a_fully_absorbed_frame_is_still_refused_in_both_representations() {
             && rendered.contains("global_dof: Some(6)"), "{mode:?}: {rendered}");
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

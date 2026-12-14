@@ -567,3 +567,5 @@ pub mod probe {
         (out, super::RECORD.with(|r| std::mem::take(&mut *r.borrow_mut())))
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

@@ -145,3 +145,5 @@ fn formation_bits_are_frozen() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+use crate::{open_pipe_stress_frame_kernel};

@@ -1446,3 +1446,5 @@ mod u4a_record_tests {
         }
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

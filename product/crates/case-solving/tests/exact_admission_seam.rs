@@ -24,10 +24,10 @@ mod current_model;
 
 const X0: &str = include_str!("fixtures/exact_pressure_connected_request.json");
 const Y0: &str =
-    include_str!("../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
 const CORPUS: &str =
-    include_str!("../../../fixtures/results/pressure_v3_straight_reader_corpus.json");
-const CORPUS_PATH: &str = "../../fixtures/results/pressure_v3_straight_reader_corpus.json";
+    include_str!("../../../../fixtures/results/pressure_v3_straight_reader_corpus.json");
+const CORPUS_PATH: &str = "../../../fixtures/results/pressure_v3_straight_reader_corpus.json";
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
@@ -294,16 +294,16 @@ fn v3_straight_documents_publish_under_pressure_1_and_dispatch_in_the_reader() {
 
 /// The source controls of both families (without and with the group).
 const PHYSICS_SOURCE_N05: &str = include_str!(
-    "../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
+    "../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"
 );
 const LOAD_REFERENCE_SOURCE_N05: &str = include_str!(
-    "../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json"
+    "../../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json"
 );
 const PHYSICS_SOURCE_N06: &str = include_str!(
-    "../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"
+    "../../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json"
 );
 const LOAD_REFERENCE_SOURCE_N06: &str = include_str!(
-    "../../../fixtures/product_preview/pressure_source/load_reference_source/n06.request.json"
+    "../../../../fixtures/product_preview/pressure_source/load_reference_source/n06.request.json"
 );
 /// The retired ruling-3 diagnostic (T4-I31). The join deleted its producer; no
 /// envelope may carry it.

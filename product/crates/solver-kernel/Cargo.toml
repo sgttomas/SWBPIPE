@@ -1,15 +1,13 @@
 [package]
-name = "open_pipe_stress_frame_kernel"
+name = "open_pipe_stress_nonlinear_integration"
 version = "0.1.0"
 edition = "2021"
 description = "Code-neutral 3D frame stiffness kernel for OpenPipeStress"
 publish = false
 
 [lib]
+name = "open_pipe_stress_frame_kernel"
 path = "src/lib.rs"
-
-[dependencies]
-open_pipe_stress_correct_norm = { path = "../../numerics/correct_norm" }
 
 [features]
 # RF source-method design §5.4's maintained control: a dev-only, thread-local

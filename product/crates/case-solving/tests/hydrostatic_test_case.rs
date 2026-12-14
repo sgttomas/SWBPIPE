@@ -29,10 +29,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-const REFERENCES: &str = include_str!("../../../validation/references/hydrostatic_test/references.json");
-const SUMS: &str = include_str!("../../../validation/references/hydrostatic_test/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/hydrostatic_test/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/hydrostatic_test/SHA256SUMS");
 /// The result schema the mark is published under (`PressureExactCase.test_condition`).
-const RESULT_SCHEMA: &str = include_str!("../../../schemas/results_pressure_3.v0.3.schema.json");
+const RESULT_SCHEMA: &str = include_str!("../../../../schemas/results_pressure_3.v0.3.schema.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "invented hydrostatic test reference input; not library, catalog or code data";
@@ -1085,7 +1085,7 @@ fn certificate(out: &Value, case_id: &str) -> (Value, Value) {
 /// The solved four-span documents the readers' tests read: the journey's, and
 /// its load and reference-state twin with an ordinary case beside the test case.
 fn four_span_documents() -> Vec<(String, Value)> {
-    let models: Value = serde_json::from_str(include_str!("../../../fixtures/hydrostatic_test/four_span_reader_models.json")).unwrap();
+    let models: Value = serde_json::from_str(include_str!("../../../../fixtures/hydrostatic_test/four_span_reader_models.json")).unwrap();
     ["journey", "load_state_twin"].iter().map(|name| (format!("four-span {name}"), models["models"][*name].clone())).collect()
 }
 

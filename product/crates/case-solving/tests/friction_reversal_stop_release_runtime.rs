@@ -41,10 +41,10 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
-const DEMO: &str = include_str!("../../../fixtures/product_preview/invented_demo_model.json");
+const DEMO: &str = include_str!("../../../../fixtures/product_preview/invented_demo_model.json");
 /// The scenarios under the preload law, and the package's sums that bind them.
-const UNDER_THE_LAW: &str = include_str!("../../../validation/references/demo_friction_reversal_preload/demo_friction_reversal_preload.json");
-const UNDER_THE_LAW_SUMS: &str = include_str!("../../../validation/references/demo_friction_reversal_preload/SHA256SUMS");
+const UNDER_THE_LAW: &str = include_str!("../../../reference/validation/references/demo_friction_reversal_preload/demo_friction_reversal_preload.json");
+const UNDER_THE_LAW_SUMS: &str = include_str!("../../../reference/validation/references/demo_friction_reversal_preload/SHA256SUMS");
 const HANGER: &str = "support:SH-140";
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const MU: f64 = 0.01;

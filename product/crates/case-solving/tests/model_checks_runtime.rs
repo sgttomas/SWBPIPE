@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 mod current_model;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const BUNDLED_DEMO: &str = include_str!("../../../fixtures/product_preview/invented_demo_model.json");
-const REFUSED_DEMO: &str = include_str!("../../../fixtures/product_preview/invented_preview_model.json");
+const BUNDLED_DEMO: &str = include_str!("../../../../fixtures/product_preview/invented_demo_model.json");
+const REFUSED_DEMO: &str = include_str!("../../../../fixtures/product_preview/invented_preview_model.json");
 /// Codex review r1 of #1665 (invented): a schema-valid model with a fresh
 /// generated self-weight load. `intermediate_stop` makes it invalid in code.
 const INTERMEDIATE_STOP: &str = include_str!("fixtures/model_checks/intermediate_stop_witness.json");
@@ -220,13 +220,13 @@ fn the_checks_stop_where_the_solve_stops() {
 // load generation's findings before any solve. All models are invented.
 // ---------------------------------------------------------------------------
 
-const STRAIGHT_TIMOSHENKO: &str = include_str!("../../../validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json");
-const SKEW_TIMOSHENKO: &str = include_str!("../../../validation/references/pf_timoshenko/requests/PFT-SKEW-SPRING-TIMOSHENKO.request.json");
-const SKEW_EULER_BERNOULLI: &str = include_str!("../../../validation/references/pf_timoshenko/requests/PFT-SKEW-SPRING-EULER-BERNOULLI.request.json");
+const STRAIGHT_TIMOSHENKO: &str = include_str!("../../../../validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json");
+const SKEW_TIMOSHENKO: &str = include_str!("../../../../validation/references/pf_timoshenko/requests/PFT-SKEW-SPRING-TIMOSHENKO.request.json");
+const SKEW_EULER_BERNOULLI: &str = include_str!("../../../../validation/references/pf_timoshenko/requests/PFT-SKEW-SPRING-EULER-BERNOULLI.request.json");
 const SHARED_TERMINAL_JUNCTION: &str = include_str!("fixtures/shared_terminal_junction.request.json");
-const MISSING_DATA: &str = include_str!("../../../fixtures/embedded_agent/use_cases/missing-data/start_model.json");
-const PERSON_ENTERED: &str = include_str!("../../../fixtures/embedded_agent/use_cases/missing-data/person_entered.json");
-const CODE_TABLE: &str = include_str!("../../../fixtures/diagnostics/exact_route_codes.json");
+const MISSING_DATA: &str = include_str!("../../../../fixtures/embedded_agent/use_cases/missing-data/start_model.json");
+const PERSON_ENTERED: &str = include_str!("../../../../fixtures/embedded_agent/use_cases/missing-data/person_entered.json");
+const CODE_TABLE: &str = include_str!("../../../../fixtures/diagnostics/exact_route_codes.json");
 
 fn current(text: &str) -> Value {
     current_model::reauthor_request(serde_json::from_str(text).unwrap())

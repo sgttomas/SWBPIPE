@@ -25,7 +25,7 @@ The parts are listed so that each depends only on parts above it. Where a
 part is built from the earlier version, the parts it comes from are named
 (P-nn in `EarlierVersionAccount.csv`). Each part's location in the new structure is in the table "Locations" below. Every part except the
 Chirality Engine was accepted by the owner at the second checkpoint and is
-`accepted`: none of the rebuilt product is built yet. "High consequence" marks a part
+`accepted`. The Locations table records which units have received code. "High consequence" marks a part
 where a change bears on numerical meaning, stored data, permissions or what
 crosses a boundary (`AGENTS.md`, Verification).
 
@@ -79,14 +79,14 @@ its build unit, which marks it built.
 
 | Part | Name | Location | Standing |
 | --- | --- | --- | --- |
-| MOD-01 | Units | `product/crates/units/` | planned |
-| MOD-02 | Model records | `product/crates/model-records/` | planned |
-| MOD-03 | Solver kernel | `product/crates/solver-kernel/` | planned |
-| MOD-04 | Result records and reader | `product/crates/results/` | planned |
-| MOD-05 | Loads | `product/crates/loads/` | planned |
-| MOD-06 | Stress recovery | `product/crates/stress-recovery/` | planned |
-| MOD-07 | Case solving | `product/crates/case-solving/` | planned |
-| MOD-08 | Combinations and proposed cases | `product/crates/combinations/` | planned |
+| MOD-01 | Units | `product/crates/units/` | built |
+| MOD-02 | Model records | `product/crates/model-records/` | built |
+| MOD-03 | Solver kernel | `product/crates/solver-kernel/` | built |
+| MOD-04 | Result records and reader | `product/crates/results/` | built |
+| MOD-05 | Loads | `product/crates/loads/` | built |
+| MOD-06 | Stress recovery | `product/crates/stress-recovery/` | built |
+| MOD-07 | Case solving | `product/crates/case-solving/` | built |
+| MOD-08 | Combinations and proposed cases | `product/crates/combinations/` | built |
 | MOD-09 | Operations and history | `product/crates/operations/` | planned |
 | MOD-10 | Model audit | `product/crates/model-audit/` | planned |
 | MOD-11 | Libraries | `product/crates/libraries/` | planned |
@@ -109,10 +109,10 @@ its build unit, which marks it built.
   Only loads (MOD-05) uses both the load records and the kernel's diagnostic
   types. It maps load findings into those types. No kernel dependency on
   loads is allowed, including in tests. D-8 closed before first use.
-- Until DEL-03-07 removes departure D-5, the self-weight plan is a build unit
-  of its own in the loads part (MOD-05), as DEL-03-01 moves it, at a root
-  under `product/crates/` outside every other unit's, which DEL-03-01 records;
-  DEL-03-07 brings the plan into the loads part's unit.
+- Until DEL-03-07 removes departure D-5, the self-weight plan is a build
+  unit of its own in the loads part (MOD-05) at
+  `product/crates/self-weight-plan/`. DEL-03-07 brings the plan into the
+  loads part’s unit.
 - The window's types and the tool schemas are generated from the model records
   (IF-02). The generator is kept with the model records. Each generated file
   is kept in the part that uses it, in a folder named `generated/`, so that no
@@ -186,19 +186,19 @@ in the same change.
 
 | ID | Departure | Removed by | Permission | Record |
 | --- | --- | --- | --- | --- |
-| D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 | - | planned |
-| D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 | reverse MOD-04 > MOD-08 | planned |
-| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 | add MOD-07 > MOD-08 | planned |
-| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. | - | planned |
-| D-5 | Load generation sits inside case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in loads (MOD-05), as at `a47e75ffc9`. Only that plan unit may depend on case solving. Nothing on the solve path depends on the plan unit. | DEL-03-07 | separate MOD-05 > MOD-07 | planned |
-| D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 | - | planned |
+| D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 | - | {"paths":["product/crates/case-solving/src/lib.rs"]} |
+| D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 | reverse MOD-04 > MOD-08 | {"paths":["product/crates/results/src/combination_certificate.rs","product/crates/results/src/combination_graph.rs","product/crates/results/src/exact_combination_evidence.rs","product/crates/results/src/preview_combination_gates.rs"]} |
+| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 | add MOD-07 > MOD-08 | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/combination_plan.rs","product/crates/case-solving/src/exact_combinations.rs","product/crates/case-solving/src/combination_certificate.rs","product/crates/case-solving/src/preview_physics.rs","product/crates/case-solving/src/validation.rs"]} |
+| D-4 | The pressure-free route sits inside case solving (MOD-07). The modal module and its dependency on the modal crate, which is left for later, are detached when DEL-03-01 moves the crate, so nothing moved depends on a crate left behind. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. | - | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/preview_physics.rs","product/crates/case-solving/src/pf_timoshenko.rs","product/crates/case-solving/src/difference_basis.rs","product/crates/case-solving/src/held_status.rs"]} |
+| D-5 | Load generation sits inside case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in loads (MOD-05), as at `a47e75ffc9`. Only that plan unit may depend on case solving. Nothing on the solve path depends on the plan unit. | DEL-03-07 | separate MOD-05 > MOD-07 | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/self_weight.rs","product/crates/case-solving/src/seismic_component.rs","product/crates/case-solving/src/seismic_warning.rs","product/crates/self-weight-plan/Cargo.toml","product/crates/self-weight-plan/src/lib.rs"],"unit":"product/crates/self-weight-plan"} |
+| D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 | - | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/u4b_rows.rs","product/crates/solver-kernel/src/structural/arc_maximum.rs"]} |
 | D-7 | Operations (MOD-09) hold library apply, which belongs to libraries (MOD-11). Their dependency on the report-standing crate, which is left, is detached when DEL-05-02 moves them. | DEL-06-03 (library apply) | - | planned |
 | D-8 | Closed before use (DL-62). DEL-03-01 places the primitive-load diagnostic mapping and its four tests in MOD-05. MOD-05 may depend on MOD-03. No reverse dependency or combined unit is permitted. | DEL-03-09, the original removal point, retains the case outcomes and rechecks separation | joint MOD-03 > MOD-05 | closed |
-| D-9 | The self-weight plan's test (MOD-05) uses operations (MOD-09). DEL-03-01 detaches it at the move, before the operations move. | DEL-03-07 restores it among the application core's tests (MOD-19 may depend on both loads and operations). | - | planned |
+| D-9 | The self-weight plan's test (MOD-05) uses operations (MOD-09). DEL-03-01 detaches it at the move, before the operations move. | DEL-03-07 restores it among the application core's tests (MOD-19 may depend on both loads and operations). | - | {"paths":["product/crates/self-weight-plan/tests/applied_self_weight.rs"]} |
 | D-9 | The validator's vocabulary test comes from the operation engine to the records (MOD-02). At `a47e75ffc9` it is one function in three parts. DEL-05-01 splits it into two files at two paths and detaches both. The constraint vocabulary is left with its records (DL-22). This half uses library import (MOD-11) to test the shared vocabulary. | DEL-06-03 restores the library half among the libraries' tests, reading the validator's vocabularies through IF-02. | - | planned |
 | D-9 | The other detached half of the validator's vocabulary test (MOD-02) uses the rules (MOD-12) to test the same vocabulary. | DEL-08-01 restores this half among the rules' tests, reading the validator's vocabularies through IF-02. | - | planned |
-| D-10 | The model checks that only warn or inform sit in case solving (MOD-07); they belong to the model audit (MOD-10). DEL-03-01 records them at the move. | DEL-05-05 | - | planned |
-| D-11 | The load pushes (`certified_loads.rs`, account row X-01) sit in case solving (MOD-07); they belong to the loads (MOD-05). DEL-03-01 records them at the move. | DEL-03-12 | - | planned |
+| D-10 | The model checks that only warn or inform sit in case solving (MOD-07); they belong to the model audit (MOD-10). DEL-03-01 records them at the move. | DEL-05-05 | - | {"paths":["product/crates/case-solving/src/validation.rs"]} |
+| D-11 | The load pushes (`certified_loads.rs`, account row X-01) sit in case solving (MOD-07); they belong to the loads (MOD-05). DEL-03-01 records them at the move. | DEL-03-12 | - | {"paths":["product/crates/case-solving/src/certified_loads.rs"]} |
 
 **One implementation.** The Python twin of the MBF engine, the Python import
 check and the browser copy of the core are left, so each responsibility has

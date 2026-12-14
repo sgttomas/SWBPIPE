@@ -223,7 +223,7 @@ fn w15_a_rule_bound_to_a_body_row_reports_the_reference_section() {
 }
 
 fn derive(source: &Value, wire: &Value) -> Result<Value, String> {
-    let base: Value = serde_json::from_str(include_str!("../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json")).unwrap();
+    let base: Value = serde_json::from_str(include_str!("../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json")).unwrap();
     let carrier = derivative::checksum(source, "attested_headless_producer_carrier", derivative::reference("test_carrier", "w15-slice-d"))?;
     let origin = json!({"origin_id": "w15-slice-d-export-test", "origin_class": "attested_headless_producer",
         "qualification_ref": derivative::reference("test_fixture", "not-authentication"), "authentic_producer_available": true,

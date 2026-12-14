@@ -68,7 +68,7 @@
 //! sticking without it, the same position to rounding. A case the narrowing costs is
 //! refused, never published in a wrong state.
 
-use crate::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
+use crate::open_pipe_stress_nonlinear_integration::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
 use open_pipe_stress_frame_kernel::{node_dof_index, FrameDof, DOF_PER_NODE};
 use open_pipe_stress_nonlinear_supports::{
     ActivationSense, ActiveSetState, GapDirection, NonlinearSupport, NonlinearSupportBehavior,
@@ -985,3 +985,5 @@ pub(crate) fn shares_balance(piece: Piece, publication: &SharedDofPublication) -
     let size = publication.total_reaction.abs() + publication.shares.iter().map(|share| share.own_force.abs()).sum::<f64>();
     (sum - publication.total_reaction).abs() <= 4.0 * n * f64::EPSILON * size
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

@@ -9,6 +9,5 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-open_pipe_stress_correct_norm = { path = "../../numerics/correct_norm" }
-open_pipe_stress_primitive_loads = { path = "../primitive_loads" }
-open_pipe_stress_straight_pipe = { path = "../../solver/straight_pipe" }
+open_pipe_stress_primitive_loads = { path = "../loads" }
+open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }

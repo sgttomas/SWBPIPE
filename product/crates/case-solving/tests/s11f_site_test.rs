@@ -111,59 +111,59 @@ const PRODUCT: &[Source] = &[
 const KERNEL: &[Source] = &[
     Source {
         name: "FK/lib.rs",
-        text: include_str!("../../solver/frame_kernel/src/lib.rs"),
+        text: include_str!("../../solver-kernel/src/lib.rs"),
     },
     Source {
         name: "FK/structural.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural.rs"),
+        text: include_str!("../../solver-kernel/src/structural.rs"),
     },
     Source {
         name: "FK/structural/exact_boundary.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural/exact_boundary.rs"),
+        text: include_str!("../../solver-kernel/src/structural/exact_boundary.rs"),
     },
     Source {
         name: "FK/load_ledger.rs",
-        text: include_str!("../../solver/frame_kernel/src/load_ledger.rs"),
+        text: include_str!("../../solver-kernel/src/load_ledger.rs"),
     },
     Source {
         name: "SA/structural_adapter.rs",
-        text: include_str!("../../solver/nonlinear_integration/src/structural_adapter.rs"),
+        text: include_str!("../../solver-kernel/src/nonlinear_integration/structural_adapter.rs"),
     },
     Source {
         name: "nonlinear_integration/lib.rs",
-        text: include_str!("../../solver/nonlinear_integration/src/lib.rs"),
+        text: include_str!("../../solver-kernel/src/nonlinear_integration/lib.rs"),
     },
     Source {
         name: "sparse_direct/structural.rs",
-        text: include_str!("../../solver/sparse_direct/src/structural.rs"),
+        text: include_str!("../../solver-kernel/src/sparse_direct/structural.rs"),
     },
     // K-D5: the D-5 formation check reads the case force (the folded values
     // or the ledger terms) to form its residual; appended so the indices
     // above are unchanged.
     Source {
         name: "FK/structural/formation_check.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural/formation_check.rs"),
+        text: include_str!("../../solver-kernel/src/structural/formation_check.rs"),
     },
     // K1: the sparse representation's gate reads the case force (KS1, KS2,
     // E12 from sparse rows, the load audit); appended so the indices above
     // are unchanged.
     Source {
         name: "FK/structural/sparse.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural/sparse.rs"),
+        text: include_str!("../../solver-kernel/src/structural/sparse.rs"),
     },
     // the certified
     // recovery at p reads the ledger's classification and re-forms the load
     // primitives; appended so the indices above are unchanged.
     Source {
         name: "FK/structural/certified_recovery.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural/certified_recovery.rs"),
+        text: include_str!("../../solver-kernel/src/structural/certified_recovery.rs"),
     },
     // Nonlinear K-D5 (DEL-04-01 kd5-nonlinear-active-set.md §1.6): the
     // confirmation appends the sliding-friction terms to the case ledger;
     // appended so the indices above are unchanged.
     Source {
         name: "nonlinear_integration/confirmation.rs",
-        text: include_str!("../../solver/nonlinear_integration/src/confirmation.rs"),
+        text: include_str!("../../solver-kernel/src/nonlinear_integration/confirmation.rs"),
     },
     // K-D5 on the
     // transformed system reads the physical ledger and force through
@@ -171,11 +171,11 @@ const KERNEL: &[Source] = &[
     // above are unchanged.
     Source {
         name: "FK/structural/formation_check/skew.rs",
-        text: include_str!("../../solver/frame_kernel/src/structural/formation_check/skew.rs"),
+        text: include_str!("../../solver-kernel/src/structural/formation_check/skew.rs"),
     },
     Source {
         name: "FK/restraint_basis.rs",
-        text: include_str!("../../solver/frame_kernel/src/restraint_basis.rs"),
+        text: include_str!("../../solver-kernel/src/restraint_basis.rs"),
     },
     // DEL-04-04: the group law of the supports that share a DOF, a module of
     // `nonlinear_integration`; its sums are over a group's members at one DOF and
@@ -183,28 +183,28 @@ const KERNEL: &[Source] = &[
     // above are unchanged.
     Source {
         name: "nonlinear_integration/shared_dof.rs",
-        text: include_str!("../../solver/nonlinear_integration/src/shared_dof.rs"),
+        text: include_str!("../../solver-kernel/src/nonlinear_integration/shared_dof.rs"),
     },
 ];
 
 const RECOVERY: &[Source] = &[
     Source {
         name: "SP/lib.rs",
-        text: include_str!("../../solver/straight_pipe/src/lib.rs"),
+        text: include_str!("../../solver-kernel/src/straight_pipe/lib.rs"),
     },
     Source {
         name: "CB/lib.rs",
-        text: include_str!("../../solver/curved_bend/src/lib.rs"),
+        text: include_str!("../../solver-kernel/src/curved_bend/lib.rs"),
     },
     // T4-U1 (T4-RV12 N-1): CB's stable small-angle series, called by
     // CB/lib.rs's formation and load functions.
     Source {
         name: "CB/arc_integrals.rs",
-        text: include_str!("../../solver/curved_bend/src/arc_integrals.rs"),
+        text: include_str!("../../solver-kernel/src/curved_bend/arc_integrals.rs"),
     },
     Source {
         name: "load_case_algebra/lib.rs",
-        text: include_str!("../../loads/load_case_algebra/src/lib.rs"),
+        text: include_str!("../../combinations/src/lib.rs"),
     },
 ];
 

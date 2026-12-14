@@ -28,7 +28,7 @@ fn derive(raw: &Value) -> Result<Value, String> {
     ))
     .unwrap();
     let request: Value = serde_json::from_str(include_str!(
-        "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+        "../../case-solving/tests/fixtures/exact_pressure_connected_request.json"
     ))
     .unwrap();
     let carrier = d::checksum(

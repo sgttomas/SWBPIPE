@@ -16,7 +16,7 @@ fn the_kernels_residual_refusal_is_published_as_the_named_blocking_finding() {
     };
     assert_eq!(integrity_failure_code(&error), "NUMERICAL_INTEGRITY_UNRESOLVED");
     let wire: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../validation/references/inverse_norm_witness/requests/linear.request.json"
+        "../../../../validation/references/inverse_norm_witness/requests/linear.request.json"
     ))
     .unwrap();
     let model: PreviewModel = serde_json::from_value(wire["model"].clone()).unwrap();

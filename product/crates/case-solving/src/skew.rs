@@ -389,3 +389,5 @@ pub(crate) fn blocked_case(case_id: &str) -> LoadCaseSolve {
 #[cfg(test)]
 #[path = "skew_tests.rs"]
 mod tests;
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_linear_supports;

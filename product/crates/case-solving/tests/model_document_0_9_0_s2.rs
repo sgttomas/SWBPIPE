@@ -17,7 +17,7 @@ mod twin;
 use twin::PROV;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const EXACT: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+const EXACT: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
 
 fn document() -> Value {
     twin::document(MODEL_SCHEMA_VERSION)
@@ -557,8 +557,8 @@ fn the_preview_refuses_as_the_solve_does() {
     assert_eq!((preview["resolved"].clone(), preview["cases"].clone()), (json!(false), json!([])));
 }
 
-const PARITY_PATH: &str = "../../fixtures/operating_conditions/preview_parity.json";
-const PARITY: &str = include_str!("../../../fixtures/operating_conditions/preview_parity.json");
+const PARITY_PATH: &str = "../../../fixtures/operating_conditions/preview_parity.json";
+const PARITY: &str = include_str!("../../../../fixtures/operating_conditions/preview_parity.json");
 
 #[test]
 fn the_preview_checks_the_model_namespace_and_resolves_valid_no_ops() {

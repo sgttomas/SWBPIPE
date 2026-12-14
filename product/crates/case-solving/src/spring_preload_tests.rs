@@ -53,7 +53,7 @@ fn the_binary64_support_action_carries_the_cold_load() {
 #[test]
 fn the_source_recovery_carries_the_cold_load_in_its_force_and_support_row() {
     let (k, cold, load) = (2.0e5, 500.0, -300.0);
-    let mut document: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
+    let mut document: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
     let q = |value: f64, unit: &str| serde_json::json!({"value": value, "unit": unit});
     document["supports"].as_array_mut().unwrap().push(serde_json::json!({"id": "hanger", "node": "tip", "family": "variable_spring_hanger", "restraints": ["UZ"],
         "hanger": {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UZ", "value": q(k, "N/m")},

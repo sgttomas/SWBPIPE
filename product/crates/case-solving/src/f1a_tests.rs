@@ -713,3 +713,5 @@ pub(crate) fn udl_w1e8_with_soft_branch() -> Value {
     model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().push(tip);
     request
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

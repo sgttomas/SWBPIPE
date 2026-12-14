@@ -27,9 +27,9 @@ mod current_model;
 mod pressure_elongation;
 
 const I7_DOCUMENTS: &str =
-    include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
-const CORPUS: &str = include_str!("../../../fixtures/results/pressure_v3_arc_reader_corpus.json");
-const CORPUS_PATH: &str = "../../fixtures/results/pressure_v3_arc_reader_corpus.json";
+    include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
+const CORPUS: &str = include_str!("../../../../fixtures/results/pressure_v3_arc_reader_corpus.json");
+const CORPUS_PATH: &str = "../../../fixtures/results/pressure_v3_arc_reader_corpus.json";
 const PROVENANCE: &str = "invented T4-U2 phase-2 reader corpus input (from T4-I7's L line); not library, component, catalog or code-rule data";
 
 /// A frozen T4-I7 sketch document (bytes unchanged), its copy re-authored by
@@ -197,7 +197,7 @@ fn every_i7_case_and_the_hanger_documents_are_admitted() {
     }
     assert_eq!(admitted, 79 * 4);
     let references: Value = serde_json::from_str(include_str!(
-        "../../../validation/references/t4_i12/u3_reference_cases.json"
+        "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
     ))
     .unwrap();
     for (case, key) in [("U3-SYS-DEMO-CONNECTOR-001", "document_v3_0.3.0"), ("U3-SYS-DEMO-CONNECTOR-002-LR1", "document_v3_0.4.0")] {

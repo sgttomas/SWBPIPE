@@ -121,8 +121,8 @@ fn as_gap(request: &mut Value) {
 const CONTROLS: [Control; 8] = [
     Control {
         label: "F-1 (derived normal)",
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_oracle.json"),
         cases: &[
             ("load:SLIDE-POS", Standing::Passed),
             ("load:SLIDE-NEG", Standing::Passed),
@@ -133,29 +133,29 @@ const CONTROLS: [Control; 8] = [
     },
     Control {
         label: "F-1 explicit normal",
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_explicit_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_explicit_oracle.json"),
         cases: &[("load:SLIDE", Standing::Passed), ("load:STICK", Standing::Passed)],
         edit: None,
     },
     Control {
         label: "F-1 mu = 0",
-        request: include_str!("../../../validation/references/kd5_nonlinear/f1_mu0_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f1_mu0_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_mu0_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f1_mu0_oracle.json"),
         cases: &[("load:FREE", Standing::Passed)],
         edit: None,
     },
     Control {
         label: "F-2",
-        request: include_str!("../../../validation/references/kd5_nonlinear/f2_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/f2_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/f2_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/f2_oracle.json"),
         cases: &[("load:SLIDE", Standing::Passed)],
         edit: None,
     },
     Control {
         label: "U-1",
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/u1_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_oracle.json"),
         cases: &[
             ("load:PRESSED", Standing::Passed),
             ("load:LIFTED", Standing::Passed),
@@ -165,22 +165,22 @@ const CONTROLS: [Control; 8] = [
     },
     Control {
         label: "U-1 parallel spring",
-        request: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear_preload/u1_spring_twin_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear_preload/u1_spring_twin_oracle.json"),
         cases: &[("load:PRESSED", Standing::Passed), ("load:LIFTED", Standing::Passed)],
         edit: None,
     },
     Control {
         label: "U-1 rotational (RX)",
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_rx_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/u1_rx_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_rx_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_rx_oracle.json"),
         cases: &[("load:PRESSED", Standing::Passed), ("load:LIFTED", Standing::Passed)],
         edit: None,
     },
     Control {
         label: "G-1 gap containment (U-1 as a gap)",
-        request: include_str!("../../../validation/references/kd5_nonlinear/u1_request.json"),
-        oracle: include_str!("../../../validation/references/kd5_nonlinear/u1_oracle.json"),
+        request: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json"),
+        oracle: include_str!("../../../reference/validation/references/kd5_nonlinear/u1_oracle.json"),
         cases: &[("load:PRESSED", Standing::GapBranch), ("load:LIFTED", Standing::GapBranch)],
         edit: Some(as_gap),
     },
@@ -192,7 +192,7 @@ const CONTROLS: [Control; 8] = [
 /// and terminal component the exact route refuses by name. Pinned by
 /// `controls_without_a_twin_are_refused_by_name_not_forced`.
 const NOT_FORMABLE: [(&str, &str, &str, [&str; 2]); 2] = [
-    ("committed demo model (kd5 8 case-modes)", include_str!("../../../fixtures/product_preview/invented_demo_model.json"),
+    ("committed demo model (kd5 8 case-modes)", include_str!("../../../../fixtures/product_preview/invented_demo_model.json"),
         "geometry-only bend component:C-110 and terminal component:C-140 are refused by EXACT_PRESSURE_FAMILY_NOT_ADMITTED",
         ["component:C-110", "component:C-140"]),
     ("preview-physics invented model (kd5 8 case-modes)", include_str!("fixtures/preview_physics_invented_model.json"),

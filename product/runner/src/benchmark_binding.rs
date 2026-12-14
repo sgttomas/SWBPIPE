@@ -1403,8 +1403,7 @@ mod tests {
     use super::*;
 
     const FROZEN_MECHANICS_RUN: &str = include_str!(
-        "../../../../validation/evidence/comparison_measurement/DEL0904_VD_20260811/\
-         CURRENT_25_FIXTURE_RUNNER_OUTPUT.json"
+        "../../../validation/evidence/comparison_measurement/DEL0904_VD_20260811/CURRENT_25_FIXTURE_RUNNER_OUTPUT.json"
     );
 
     fn expected(name: &str, recorded: f64) -> Vec<(String, String, String, f64)> {

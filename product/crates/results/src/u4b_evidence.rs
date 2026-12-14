@@ -763,3 +763,5 @@ pub(crate) fn preview_model_checks(source: &Value, model: &Value) -> Check {
 #[cfg(test)]
 #[path = "u4b_evidence_any_tests.rs"]
 mod any_tests;
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

@@ -19,9 +19,9 @@ use open_pipe_stress_product_physics::{
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "../../../product_physics/tests/common/current_model.rs"]
+#[path = "../../crates/case-solving/tests/common/current_model.rs"]
 mod current_model;
-#[path = "../../../product_physics/tests/common/t4_u5b.rs"]
+#[path = "../../crates/case-solving/tests/common/t4_u5b.rs"]
 mod t4_u5b;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];

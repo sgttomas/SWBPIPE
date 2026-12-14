@@ -522,3 +522,5 @@ fn p1_probe_a_recovery_is_exact_at_g1e7_and_g1e8() {
         within(end_i.bending_moment_z, w.mul(Dy::int(2)).neg(), 0.6, "Mb.i");
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel};

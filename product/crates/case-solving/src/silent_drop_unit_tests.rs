@@ -24,7 +24,7 @@ struct Fixture {
 
 fn fixture(mode: PreviewSolverMode) -> Fixture {
     let mut model: serde_json::Value =
-        serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
     model["supports"]
         .as_array_mut()
         .unwrap()

@@ -5,7 +5,7 @@
 //! and exact end actions), three binary64 terms per value.
 use super::*;
 
-const O13: &str = include_str!("../../../../../validation/references/t4_o13/o13_fk_references.txt");
+const O13: &str = include_str!("../../../../reference/validation/references/t4_o13/o13_fk_references.txt");
 
 /// RD(1e-9), the guard's criterion.
 const CRITERION: f64 = f64::from_bits(1e-9_f64.to_bits() - 1);

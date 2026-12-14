@@ -13,7 +13,7 @@ const RETIRED_V2_CONTRACT: &str = r#"{"version":"2.0.0","mode":"exact_straight_p
 /// The committed current (0.9.0, v3, CA 0, Euler-Bernoulli) source controls.
 fn fixture_request(family: &str, name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-        "../../fixtures/product_preview/pressure_source/{family}/{name}.request.json"
+        "../../../fixtures/product_preview/pressure_source/{family}/{name}.request.json"
     ));
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
@@ -177,11 +177,11 @@ const PRESSURE_1_IDENTITY: &str = "3.0.0/exact_pressure_v3 under pressure-3 sema
 fn formulation_helpers_preserve_held_callers_and_name_the_actual_publication() {
     for (text, connectors) in [
         (
-            include_str!("../../../../fixtures/results/pressure_v3_straight_reader_corpus.json"),
+            include_str!("../../../../../fixtures/results/pressure_v3_straight_reader_corpus.json"),
             false,
         ),
         (
-            include_str!("../../../../fixtures/results/pressure_v3_connector_reader_corpus.json"),
+            include_str!("../../../../../fixtures/results/pressure_v3_connector_reader_corpus.json"),
             true,
         ),
     ] {
@@ -623,7 +623,7 @@ fn cached_source_context_reports_actual_positive_layout_and_lifetime() {
 /// serialization (12 requests x two modes). B7b deleted the optional v2 side.
 #[test]
 fn cached_source_context_preserves_current_public_serializations() {
-    let project=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let project=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let families: [(&str,&[&str]);2]=[
         ("physics_source",&["n05","n06","n05_unicode","n05_units","fields","mixed","mixed_units"]),
         ("load_reference_source",&["n05","n06","eigen_motion","fields","mixed"]),

@@ -35,8 +35,8 @@ mod model;
 use model::*;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const DIRECTED: &str = include_str!("../../../validation/references/hanger_sizing/preload_directed.json");
-const SUMS: &str = include_str!("../../../validation/references/hanger_sizing/SHA256SUMS");
+const DIRECTED: &str = include_str!("../../../reference/validation/references/hanger_sizing/preload_directed.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/hanger_sizing/SHA256SUMS");
 const CASES: [&str; 4] = ["DA-INCLINED", "DA-DOWN", "DA-CE", "DA-ACROSS"];
 
 fn solve(document: &Value, mode: PreviewSolverMode) -> Value {

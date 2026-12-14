@@ -10,9 +10,9 @@ use open_pipe_stress_product_physics::{
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const REQUEST: &str = include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json");
+const REQUEST: &str = include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json");
 const DESKTOP_MODEL: &str =
-    include_str!("../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json");
+    include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 /// The milestone's protected ordinary bytes, by value. This is the pin: its former private
 /// source, `src/retained_wire_tests.rs`, left the build with the retained-precision route (R-1),
@@ -78,7 +78,7 @@ fn desktop_model_adds_only_display_fields() {
     let top = variant.as_object_mut().unwrap();
 
     let demo: Value =
-        serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
     assert_eq!(top.remove("data_boundary").unwrap(), demo["data_boundary"]);
     assert_eq!(top.remove("components").unwrap(), json!([]));
     assert_eq!(top.remove("diagnostics").unwrap(), json!([]));
@@ -122,8 +122,8 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     }
     let typed = section(pp, "pub fn run_linear_static_preview_with_mode(", "pub fn run_linear_static_preview_value_with_mode(");
     assert!(typed.contains("run_linear_static_preview_captured(request, solver_mode, None,"));
-    let native = include_str!("../../../apps/desktop/src-tauri/src/lib.rs");
-    let worker = include_str!("../../../apps/desktop/src-tauri/src/solve_worker.rs");
+    let native = include_str!("../../../../apps/desktop/src-tauri/src/lib.rs");
+    let worker = include_str!("../../../../apps/desktop/src-tauri/src/solve_worker.rs");
     assert!(native.contains("run_linear_static_preview_value_with_mode(request, solver_mode)"));
     assert!(worker.contains("crate::solve_preview_mechanics_with_mode(model, mode)"));
     for source in [native, worker] {

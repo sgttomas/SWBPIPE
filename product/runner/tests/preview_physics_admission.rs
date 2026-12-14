@@ -53,7 +53,7 @@ fn read(path: &str) -> Value {
     serde_json::from_slice(
         &std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../")
+                .join("../../")
                 .join(path),
         )
         .unwrap(),

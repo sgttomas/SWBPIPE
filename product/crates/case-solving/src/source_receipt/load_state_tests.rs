@@ -26,7 +26,7 @@ const ROOT_UY_DOF: usize = 1;
 /// retained source refuses.
 fn witness(pressure: bool) -> Value {
     let mut request: Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        "../../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
     ))
     .unwrap();
     let material = &request["model"]["materials"][0];

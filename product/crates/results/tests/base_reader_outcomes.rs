@@ -30,7 +30,11 @@ fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 fn read_text(path: &str) -> String {
-    std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+    let target = match path.strip_prefix("core/reporting/result_export/tests/fixtures/") {
+        Some(name) => root().join("product/crates/results/tests/fixtures").join(name),
+        None => root().join(path),
+    };
+    std::fs::read_to_string(target).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 fn read(path: &str) -> Value {
     serde_json::from_str(&read_text(path)).unwrap()
@@ -260,18 +264,18 @@ fn build_corpus() -> Vec<Input> {
     let results: [(&str, Option<&str>); 17] = [
         ("preview_physics_connected_sparse", Some("fixtures/model_operations/precision_connected_ui_model.json")),
         ("preview_physics_connected_dense", Some("fixtures/model_operations/precision_connected_ui_model.json")),
-        ("preview_physics_invented_sparse", Some("core/product_physics/tests/fixtures/preview_physics_invented_model.json")),
-        ("preview_physics_invented_dense", Some("core/product_physics/tests/fixtures/preview_physics_invented_model.json")),
-        ("preview_physics_unicode_ids_sparse", Some("core/product_physics/tests/fixtures/preview_physics_unicode_ids_model.json")),
-        ("pressure_connected_mechanics_sparse", Some("core/product_physics/tests/fixtures/exact_pressure_connected_request.json")),
-        ("pressure_connected_mechanics_dense", Some("core/product_physics/tests/fixtures/exact_pressure_connected_request.json")),
+        ("preview_physics_invented_sparse", Some("product/crates/case-solving/tests/fixtures/preview_physics_invented_model.json")),
+        ("preview_physics_invented_dense", Some("product/crates/case-solving/tests/fixtures/preview_physics_invented_model.json")),
+        ("preview_physics_unicode_ids_sparse", Some("product/crates/case-solving/tests/fixtures/preview_physics_unicode_ids_model.json")),
+        ("pressure_connected_mechanics_sparse", Some("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json")),
+        ("pressure_connected_mechanics_dense", Some("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json")),
         ("pressure_connected_ui_mechanics_sparse", Some("fixtures/model_operations/exact_pressure_authoring_model.json")),
         ("pressure_connected_ui_mechanics_dense", Some("fixtures/model_operations/exact_pressure_authoring_model.json")),
         ("pressure_thermal_ui_mechanics_sparse", Some("fixtures/model_operations/physics_thermal_ui_model.json")),
         ("pressure_thermal_ui_mechanics_dense", Some("fixtures/model_operations/physics_thermal_ui_model.json")),
         // T4-U4b review item 5: a directional pressure-2 arc and a preview arc envelope.
-        ("pressure_u4b_arc_sparse", Some("core/product_physics/tests/fixtures/u4b_l90_p_model.json")),
-        ("preview_physics_u4b_arc_sparse", Some("core/product_physics/tests/fixtures/u4b_z_preview_rev_model.json")),
+        ("pressure_u4b_arc_sparse", Some("product/crates/case-solving/tests/fixtures/u4b_l90_p_model.json")),
+        ("preview_physics_u4b_arc_sparse", Some("product/crates/case-solving/tests/fixtures/u4b_z_preview_rev_model.json")),
         ("../product_preview/invented_mechanics_result_preview_physics_1_sparse", None),
         ("../product_preview/invented_mechanics_result_preview_physics_1_dense", None),
         ("../product_preview/invented_demo_result_preview_physics_1_sparse", None),
@@ -301,9 +305,9 @@ fn build_corpus() -> Vec<Input> {
         }
     }
     // B4/D1 (b): the preview route's retired source-blocks-1 statements left the corpus.
-    let fallback = model_at("core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json");
+    let fallback = model_at("product/crates/results/tests/fixtures/load_reference_fallback_uz.request.json");
     for mode in modes {
-        let path = format!("core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-{mode}.raw.json");
+        let path = format!("product/crates/results/tests/fixtures/load_reference_fallback_uz-{mode}.raw.json");
         base(&mut inputs, format!("load_reference_fallback_uz-{mode}"), read(&path), Some(fallback.clone()), None);
     }
     // W-16 slice b: the shared pressure-2 combination corpus, each envelope with its model.
@@ -324,8 +328,8 @@ fn build_corpus() -> Vec<Input> {
     // load_reference*_mutations.json: each case under its reader(s), and the
     // transport cases on the transported members.
     for (file, reader, extra) in [
-        ("core/reporting/result_export/tests/fixtures/load_reference_mutations.json", "pressure", false),
-        ("core/reporting/result_export/tests/fixtures/load_reference_source_mutations.json", "pressure-source", true),
+        ("product/crates/results/tests/fixtures/load_reference_mutations.json", "pressure", false),
+        ("product/crates/results/tests/fixtures/load_reference_source_mutations.json", "pressure-source", true),
     ] {
         let cases = read(file);
         let sources: BTreeMap<String, Value> = cases["sources"]
@@ -440,8 +444,8 @@ fn check_expectations(outcomes: &BTreeMap<String, Value>) {
     // Every reader disagreement is collected and reported together.
     let mut misses: Vec<String> = Vec::new();
     for (file, prefix, reader) in [
-        ("core/reporting/result_export/tests/fixtures/load_reference_mutations.json", "lr", "pressure"),
-        ("core/reporting/result_export/tests/fixtures/load_reference_source_mutations.json", "lrs", "pressure-source"),
+        ("product/crates/results/tests/fixtures/load_reference_mutations.json", "lr", "pressure"),
+        ("product/crates/results/tests/fixtures/load_reference_source_mutations.json", "lrs", "pressure-source"),
     ] {
         let cases = read(file);
         let joined = prefix == "lrs";

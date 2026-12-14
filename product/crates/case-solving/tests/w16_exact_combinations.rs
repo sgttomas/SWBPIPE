@@ -37,12 +37,12 @@ mod current_model;
 #[path = "common/t4_u5b.rs"]
 mod t4_u5b;
 
-const REFERENCES: &str = include_str!("../../../validation/references/w16_exact_combinations/references.json");
-const SUMS: &str = include_str!("../../../validation/references/w16_exact_combinations/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w16_exact_combinations/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/w16_exact_combinations/SHA256SUMS");
 const CONNECTOR: &str = include_str!("fixtures/silent_zero/stress_free_connector_empty.request.json");
-const LOAD_STATE_CONNECTED: &str = include_str!("../../../fixtures/product_preview/pressure/load_reference/connected.request.json");
-const ARC_SKETCHES: &str = include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
-const SOURCE_MIXED: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
+const LOAD_STATE_CONNECTED: &str = include_str!("../../../../fixtures/product_preview/pressure/load_reference/connected.request.json");
+const ARC_SKETCHES: &str = include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
+const SOURCE_MIXED: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w16b invented benchmark input; not library, component, material-catalog or code data";
@@ -785,7 +785,7 @@ fn combinations_leave_the_numerical_standing_unchanged() {
 }
 
 // ------------------------------------------------------------------ the shared reader corpus
-const CORPUS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/results/pressure_v3_combination_reader_corpus.json");
+const CORPUS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/results/pressure_v3_combination_reader_corpus.json");
 
 /// The shared combination reader corpus (RE native and wasm readers, the
 /// Python verifier): one envelope per combination family, with its model.
@@ -850,7 +850,7 @@ fn shared_combination_reader_corpus_is_current() {
     }
     // The committed corpus is read at compile time, so the numerical CI's read
     // index binds it to this test (no runtime read).
-    let committed = include_str!("../../../fixtures/results/pressure_v3_combination_reader_corpus.json");
+    let committed = include_str!("../../../../fixtures/results/pressure_v3_combination_reader_corpus.json");
     assert!(committed == bytes, "the shared pressure-2 combination reader corpus is stale; regenerate it with W16B_WRITE_CORPUS=1");
 }
 

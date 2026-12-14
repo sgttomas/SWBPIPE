@@ -25,10 +25,10 @@ mod current_model;
 mod t4_u5b;
 
 const REFERENCES: &str =
-    include_str!("../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const CORPUS: &str =
-    include_str!("../../../fixtures/results/pressure_v3_connector_reader_corpus.json");
-const CORPUS_PATH: &str = "../../fixtures/results/pressure_v3_connector_reader_corpus.json";
+    include_str!("../../../../fixtures/results/pressure_v3_connector_reader_corpus.json");
+const CORPUS_PATH: &str = "../../../fixtures/results/pressure_v3_connector_reader_corpus.json";
 const TEMPERATURE_LAW: &str = "CONNECTOR_TEMPERATURE_LAW_NOT_PROVIDED";
 const INPUTS: [(&str, &str, PreviewSolverMode, &str); 2] = [
     ("U3-SYS-DEMO-CONNECTOR-001", "document_v3_0.3.0", PreviewSolverMode::SparseInteractive, "sparse_interactive"),

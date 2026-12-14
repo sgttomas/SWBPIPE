@@ -1328,3 +1328,5 @@ fn round_two_a_withheld_linear_source_is_compared_with_its_total_where_it_alone_
     no_total.totals.retain(|t| t.dof != Dof::Uz);
     assert_eq!(laws(&no_total), [Law::NormalNotSourceForce]);
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;

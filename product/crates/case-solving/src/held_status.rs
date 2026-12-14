@@ -867,3 +867,5 @@ pub(crate) fn record(
 #[cfg(test)]
 #[path = "held_status_tests.rs"]
 mod tests;
+
+use open_pipe_stress_frame_kernel::{open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration, open_pipe_stress_solver_diagnostics};

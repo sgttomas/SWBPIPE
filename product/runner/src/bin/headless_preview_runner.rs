@@ -25,7 +25,7 @@
 use std::process::ExitCode;
 
 use open_pipe_stress_headless_runner::{
-    redaction_binding::control_local_private, run_preview_in_memory, validate_result, JobStateKind,
+    run_preview_in_memory, validate_result, JobStateKind,
     PrivacyContext, ProfessionalBoundary, Provenance, RedistributionStatus, Reference,
     RunnerOperation, RunnerRequest, TbdDecisions,
 };
@@ -69,19 +69,9 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    let explicit_local_private_intent = match args.next().as_deref() {
-        None => false,
-        Some("--explicit-local-private-intent") => true,
-        Some(_) => {
-            eprintln!(
-                "usage (PROVISIONAL, not final CLI syntax): headless_preview_runner <preview-model.json> [--explicit-local-private-intent]"
-            );
-            return ExitCode::from(2);
-        }
-    };
     if args.next().is_some() {
         eprintln!(
-            "usage (PROVISIONAL, not final CLI syntax): headless_preview_runner <preview-model.json> [--explicit-local-private-intent]"
+            "usage (PROVISIONAL, not final CLI syntax): headless_preview_runner <preview-model.json>"
         );
         return ExitCode::from(2);
     }
@@ -108,18 +98,15 @@ fn main() -> ExitCode {
     let output = run_preview_in_memory(provisional_request(&model_path), preview_request);
     let validation = validate_result(&output.runner_result);
 
-    let controlled = control_local_private(
-        serde_json::to_value(&output).expect("PreviewRunnerOutput always serializes"),
-        explicit_local_private_intent,
-    );
-    let rendered = serde_json::to_string_pretty(&controlled)
-        .expect("controlled PreviewRunnerOutput always serializes");
+    let value = serde_json::to_value(&output).expect("PreviewRunnerOutput always serializes");
+    let rendered = serde_json::to_string_pretty(&value)
+        .expect("PreviewRunnerOutput always serializes");
     println!("{rendered}");
 
     let clean = output.runner_result.job.state == JobStateKind::Completed
         && output.runner_result.diagnostics.is_empty()
         && !validation.has_blocking_diagnostics();
-    if clean && !controlled.blocked {
+    if clean {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

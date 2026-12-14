@@ -65,7 +65,7 @@ use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const REFERENCES: &str = include_str!("../../../validation/references/rt_a3_nonlinear/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/rt_a3_nonlinear/references.json");
 /// The RT-A3 increment 4 review's (nl3) loaded B1 counterexample, byte for
 /// byte: untouched sparse producer output and its model (`{source, model}`).
 const B1_LOADED: &str = include_str!("fixtures/rt_a3_nonlinear/b1_loaded_inactive_reaction.json");

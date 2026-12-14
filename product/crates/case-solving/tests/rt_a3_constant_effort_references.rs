@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
 
-const REFERENCES: &str = include_str!("../../../validation/references/rt_a3_constant_effort/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/rt_a3_constant_effort/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROVENANCE: &str = "invented_rt_a3_constant_effort_reference";
 const TRAVEL_RANGE_M: f64 = 0.2;
@@ -878,7 +878,7 @@ fn ce2_withheld_envelope_fixture_is_current() {
         "combination_id": id,
         "envelope": envelope,
     })).unwrap());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/results/rt_a3_ce2_withheld_sparse.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/results/rt_a3_ce2_withheld_sparse.json");
     if std::env::var("RT_A3_CE2_WITHHELD_WRITE").as_deref() == Ok("1") {
         std::fs::write(&path, &text).unwrap();
     }

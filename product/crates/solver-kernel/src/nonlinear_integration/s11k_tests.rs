@@ -2,8 +2,8 @@
 //! conformance terms for the typed nonlinear siblings). The crate is serialized
 //! with T5: only the typed signatures, the bit-for-bit force check and the
 //! adapter's audit seam are added; the loop is unchanged.
-use crate::structural_adapter::AssemblyEvidence;
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::load_ledger::{ForceTerm, ForceTermKind, LoadLedger};
 use open_pipe_stress_frame_kernel::structural::SolveQuality;
 use open_pipe_stress_frame_kernel::{assemble_global_stiffness, FrameDof, FrameNode, FrameSection};
@@ -802,7 +802,7 @@ fn expected_binary64(
                 .unwrap()
         }
         (None, LinearSolveMode::SparseInteractive) => {
-            crate::structural_adapter::solve_structural_sparse_binary64(&system).unwrap()
+            crate::open_pipe_stress_nonlinear_integration::structural_adapter::solve_structural_sparse_binary64(&system).unwrap()
         }
     };
     let dense_reference = match mode {
@@ -811,7 +811,7 @@ fn expected_binary64(
         }
         LinearSolveMode::SparseInteractive => None,
     };
-    let sparse = crate::observe_sparse_linearized_solve(
+    let sparse = crate::open_pipe_stress_nonlinear_integration::observe_sparse_linearized_solve(
         k,
         &free,
         &reduced_f,
@@ -879,14 +879,14 @@ fn option_c_closed_gap_loop_solves_are_bit_equal_to_the_binary64_legacy_path() {
                     bits(&expected.displacements),
                     "{ctx}"
                 );
-                let exact_sparse = crate::observe_sparse_linearized_solve(
+                let exact_sparse = crate::open_pipe_stress_nonlinear_integration::observe_sparse_linearized_solve(
                     &k,
                     &free,
                     &exact_reduced.force,
                     None,
                     LinearSolveMode::SparseInteractive,
                 );
-                let legacy_sparse = crate::observe_sparse_linearized_solve(
+                let legacy_sparse = crate::open_pipe_stress_nonlinear_integration::observe_sparse_linearized_solve(
                     &k,
                     &free,
                     &legacy_f,
@@ -900,7 +900,7 @@ fn option_c_closed_gap_loop_solves_are_bit_equal_to_the_binary64_legacy_path() {
                 );
                 // The loop's linearized solve.
                 let solved =
-                    crate::solve_linearized_system_evidence(a, &k, &f, &boundary, mode).unwrap();
+                    crate::open_pipe_stress_nonlinear_integration::solve_linearized_system_evidence(a, &k, &f, &boundary, mode).unwrap();
                 assert_eq!(
                     bits(&solved.displacements),
                     bits(&expected.displacements),
@@ -1235,7 +1235,7 @@ fn kd5_nonlinear_sources_name_no_formation_check_entry_point() {
     assert!(!control.contains("solve_assembled_with_formation_check"));
     const SA_ENTRY: &str = "fn solve_assembled_with_formation_check(";
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let modules = non_test_modules(&manifest.join("src"));
+    let modules = non_test_modules(&manifest.join("src/nonlinear_integration"));
     let names: Vec<&str> = modules.iter().map(|(n, _)| n.as_str()).collect();
     // The walk reaches the known modules and none of the test modules.
     for known in ["lib.rs", "product_equilibrium.rs", "structural_adapter.rs", "confirmation.rs"] {
@@ -1308,7 +1308,7 @@ fn kd5_nonlinear_sources_name_no_formation_check_entry_point() {
         }
     }
     // product_physics: the one product call, inside solve_preview_reduced_system.
-    let product = non_test_modules(&manifest.join("../../product_physics/src"));
+    let product = non_test_modules(&manifest.join("../case-solving/src"));
     // R2: exactly one confirmation entry, after convergence, never in the loop.
     let violations = r2_confirmation_entry_violations(&modules, &product);
     assert!(violations.is_empty(), "{violations:?}");
@@ -1398,7 +1398,7 @@ fn kd5_nonlinear_sources_name_no_formation_check_entry_point() {
 
 /// P1's 122 skew cantilever with an open gap support at the tip: the loop
 /// solves the same linear system in its first iteration.
-fn kd5_loop_input(built: &crate::structural_adapter::kd5_tests::Built) -> NonlinearFrameSolveInput {
+fn kd5_loop_input(built: &crate::open_pipe_stress_nonlinear_integration::structural_adapter::kd5_tests::Built) -> NonlinearFrameSolveInput {
     NonlinearFrameSolveInput {
         base_prescribed: Vec::new(),
         ground_motion: Vec::new(),
@@ -1407,7 +1407,7 @@ fn kd5_loop_input(built: &crate::structural_adapter::kd5_tests::Built) -> Nonlin
         connectors: Vec::new(),
         curved_bend_elements: vec![],
         force: built.f.clone(),
-        base_restrained_dofs: crate::structural_adapter::kd5_tests::skew_122_rigid().to_vec(),
+        base_restrained_dofs: crate::open_pipe_stress_nonlinear_integration::structural_adapter::kd5_tests::skew_122_rigid().to_vec(),
         nonlinear_supports: vec![NonlinearSupport::gap(
             "kd5-open-gap",
             1,
@@ -1435,7 +1435,7 @@ fn kd5_loop_input(built: &crate::structural_adapter::kd5_tests::Built) -> Nonlin
 
 #[test]
 fn kd5_nonlinear_loop_reaches_no_formation_check() {
-    use crate::structural_adapter::kd5_tests::{bits, skew_122, MODES};
+    use crate::open_pipe_stress_nonlinear_integration::structural_adapter::kd5_tests::{bits, skew_122, MODES};
     let built = skew_122();
     let input = kd5_loop_input(&built);
     for mode in MODES {
@@ -1644,7 +1644,7 @@ fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
                 // RT-A3 P step 4: the coupling solves run in the loop's mode
                 // (they were DenseScrutiny in both modes before P).
                 let legacy = |force: &Vec<f64>, boundary: &BoundaryState| {
-                    crate::solve_linearized_system_evidence(
+                    crate::open_pipe_stress_nonlinear_integration::solve_linearized_system_evidence(
                         Some(&assembly),
                         &k,
                         force,
@@ -1681,7 +1681,7 @@ fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
                         )
                         .unwrap();
                     let reactions: Vec<f64> =
-                        crate::multiply_matrix_vector(&k, &solved.displacements)
+                        crate::open_pipe_stress_nonlinear_integration::multiply_matrix_vector(&k, &solved.displacements)
                             .unwrap()
                             .into_iter()
                             .zip(force)
@@ -1830,9 +1830,9 @@ fn force_scaled_owner_is_call_local_and_unscaled_borrows() {
 /// the per-term attachment loop, and each attachment returns before the next.
 #[test]
 fn uniform_constructor_and_attach_staging_is_sequential() {
-    let core = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let core = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let read = |path: &str| strip_cfg_test(&lex(&std::fs::read_to_string(core.join(path)).unwrap()));
-    let product = read("product_physics/src/lib.rs");
+    let product = read("case-solving/src/lib.rs");
     let caller = function_body(&product, "fn add_uniform_element_loads(").split_whitespace().collect::<String>();
     assert_eq!(caller.matches("forloadinloads{").count(), 1);
     let construct = "letequivalent=straight_global_uniform_load(load).and_then(|global|pipe.equivalent_global_nodal_loads_with_spans_formed(&[global]));";
@@ -1840,7 +1840,7 @@ fn uniform_constructor_and_attach_staging_is_sequential() {
     assert!(caller.find(construct).unwrap() < caller.find(attach).unwrap());
     assert_eq!(caller.matches("equivalent_global_nodal_loads_with_spans_formed(").count(), 1);
     for concurrent in ["thread::", "spawn(", ".await", "par_iter("] { assert!(!caller.contains(concurrent)); }
-    let straight = read("solver/straight_pipe/src/lib.rs");
+    let straight = read("solver-kernel/src/straight_pipe/lib.rs");
     let constructor = function_body(&straight, "fn equivalent_global_nodal_loads_with_spans_formed(").split_whitespace().collect::<String>();
     assert!(constructor.contains("letformations=matchexact_scaled_intended(&orientation,length,uniform_loads){"));
     assert!(constructor.contains("None=>monomial_bounds(&orientation,length,uniform_loads)"));
@@ -1848,7 +1848,7 @@ fn uniform_constructor_and_attach_staging_is_sequential() {
     let staging = function_body(&straight, "fn exact_scaled_intended(").split_whitespace().collect::<String>();
     assert!(staging.contains("letmutslot_accumulators:Vec<ExactAccumulator>="));
     assert!(staging.ends_with("Some(rows)"));
-    let certified = read("product_physics/src/certified_loads.rs");
+    let certified = read("case-solving/src/certified_loads.rs");
     let last = function_body(&certified, "fn attach_last(").split_whitespace().collect::<String>();
     assert!(last.contains("attach(ledger,ledger.term_count()-1,vec![source]);"));
     let attach = function_body(&certified, "fn attach(").split_whitespace().collect::<String>();
@@ -2008,8 +2008,8 @@ fn r2_confirmation_entry_violations(
 #[test]
 fn r2_confirmation_entry_pin_kills_a_second_or_in_loop_entry() {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let modules = non_test_modules(&manifest.join("src"));
-    let product = non_test_modules(&manifest.join("../../product_physics/src"));
+    let modules = non_test_modules(&manifest.join("src/nonlinear_integration"));
+    let product = non_test_modules(&manifest.join("../case-solving/src"));
     assert!(r2_confirmation_entry_violations(&modules, &product).is_empty());
     let mutate = |file: &str, from: &str, to: &str| {
         let mut out = modules.clone();
@@ -2123,7 +2123,7 @@ fn r2_confirmation_entry_pin_kills_a_second_or_in_loop_entry() {
 #[test]
 fn k2b_force_scaled_entries_are_reached_by_neither_the_loop_nor_the_product() {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let modules = non_test_modules(&manifest.join("src"));
+    let modules = non_test_modules(&manifest.join("src/nonlinear_integration"));
     for known in ["lib.rs", "product_equilibrium.rs", "structural_adapter.rs"] {
         assert!(
             modules.iter().any(|(n, _)| n == known),
@@ -2157,7 +2157,7 @@ fn k2b_force_scaled_entries_are_reached_by_neither_the_loop_nor_the_product() {
             );
         }
     }
-    let product = non_test_modules(&manifest.join("../../product_physics/src"));
+    let product = non_test_modules(&manifest.join("../case-solving/src"));
     assert!(product.iter().any(|(n, _)| n == "lib.rs"));
     let mut found: Vec<(String, String, &str, usize)> = Vec::new();
     for (name, code) in &product {
@@ -2361,3 +2361,5 @@ fn kd5_member_bound_exists_only_on_the_selected_linear_adapter() {
         assert_eq!(unselected,assembly.solve_assembled(&k,&force,&free,&prescribed,mode).unwrap());
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

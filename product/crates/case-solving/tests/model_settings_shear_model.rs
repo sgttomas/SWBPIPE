@@ -14,7 +14,7 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode};
 use serde_json::{json, Value};
 
-const DEMO: &str = include_str!("../../../fixtures/product_preview/invented_demo_model.json");
+const DEMO: &str = include_str!("../../../../fixtures/product_preview/invented_demo_model.json");
 const EXACT: &str = include_str!("fixtures/exact_pressure_connected_request.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 

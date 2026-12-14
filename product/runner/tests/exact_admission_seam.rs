@@ -15,7 +15,7 @@ use open_pipe_stress_product_physics::PreviewSolverMode;
 use serde_json::{json, Value};
 
 const X0: &str =
-    include_str!("../../../product_physics/tests/fixtures/exact_pressure_connected_request.json");
+    include_str!("../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
@@ -172,7 +172,7 @@ fn a_straight_v3_document_solves_under_pressure_1_in_both_modes() {
 #[test]
 fn pressure_source_export_binds_the_v3_receipt_after_u2() {
     use open_pipe_stress_result_export::{derivative, source_blocks};
-    const N05: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+    const N05: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
     let payload: Value = serde_json::from_str(N05).unwrap();
     for mode in MODES {
         let output =

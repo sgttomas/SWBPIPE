@@ -74,34 +74,34 @@ const SOURCES: &[Source] = &[
     },
     Source {
         name: "SA/structural_adapter.rs",
-        text: include_str!("../../nonlinear_integration/src/structural_adapter.rs"),
+        text: include_str!("../src/nonlinear_integration/structural_adapter.rs"),
     },
     Source {
         name: "nonlinear_integration/lib.rs",
-        text: include_str!("../../nonlinear_integration/src/lib.rs"),
+        text: include_str!("../src/nonlinear_integration/lib.rs"),
     },
     Source {
         name: "nonlinear_integration/shared_dof.rs",
-        text: include_str!("../../nonlinear_integration/src/shared_dof.rs"),
+        text: include_str!("../src/nonlinear_integration/shared_dof.rs"),
     },
     Source {
         name: "SP/lib.rs",
-        text: include_str!("../../straight_pipe/src/lib.rs"),
+        text: include_str!("../src/straight_pipe/lib.rs"),
     },
     Source {
         name: "CB/lib.rs",
-        text: include_str!("../../curved_bend/src/lib.rs"),
+        text: include_str!("../src/curved_bend/lib.rs"),
     },
     // T4-U1 (T4-RV12 N-1, a declared extension): CB's stable small-angle
     // series (stiffness formation). Its Horner and power updates are not a
     // counted shape today; a later fold there changes a count here.
     Source {
         name: "CB/arc_integrals.rs",
-        text: include_str!("../../curved_bend/src/arc_integrals.rs"),
+        text: include_str!("../src/curved_bend/arc_integrals.rs"),
     },
     Source {
         name: "load_case_algebra/lib.rs",
-        text: include_str!("../../../loads/load_case_algebra/src/lib.rs"),
+        text: include_str!("../../combinations/src/lib.rs"),
     },
     // K-D5's formation check (ROOT, on K1's PR, a separate item).
     Source {

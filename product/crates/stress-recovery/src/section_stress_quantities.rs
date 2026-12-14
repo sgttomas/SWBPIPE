@@ -353,3 +353,5 @@ pub(crate) mod fields {
 #[cfg(test)]
 #[path = "section_stress_quantities_tests.rs"]
 mod tests;
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

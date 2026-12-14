@@ -7,9 +7,6 @@
 //!   document bound to it.
 //! - `pressure-source-1` with the group (joined): the actual solve of the
 //!   committed joined witnesses retains a receipt bound to the actual invocation.
-//!   A load/reference-state reading is never numerically eligible
-//!   (T1_WAVE1_RULINGS.md section 7; the join standing ruling), so the binding
-//!   builds no canonical document and mints no opaque proof.
 //! - Refusals, blocked load/reference-state envelopes and the SF-1 fallback,
 //!   through the runner.
 //!
@@ -41,8 +38,6 @@ const LRS_ID: &str = "openpipestress.result_semantics/0.3.0/pressure-source-1";
 const LRS_PROFILE: &str = "exact_pressure_v3";
 const LRS_POLICY: &str = "PRESSURE-SOURCE-1";
 const PREVIEW_PHYSICS_ID: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
-const NEEDS_RECOMPUTE_UNAVAILABLE: &str =
-    "result-envelope production failed structurally: CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE";
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
@@ -51,7 +46,7 @@ const LR_STEMS: [&str; 2] = ["connected", "pressure"];
 const LRS_STEMS: [&str; 5] = ["n05", "n06", "fields", "mixed", "eigen_motion"];
 
 fn project() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn read(path: &str) -> Value {
@@ -542,23 +537,19 @@ fn joined_actual_solve_retains_invocation_bound_receipt_without_canonical_export
                 "needs_recompute",
                 "{ctx}"
             );
-            // T1: no canonical document and no opaque proof for the joined route.
-            assert!(output.result_envelope_document.is_none(), "{ctx}");
-            assert!(output.qualified_preview_evidence.is_none(), "{ctx}");
-            assert_eq!(
-                output.canonical_export_unavailability.as_deref(),
-                Some(NEEDS_RECOMPUTE_UNAVAILABLE),
-                "{ctx}"
-            );
+            assert!(output.canonical_export_unavailability.is_none(), "{ctx}");
+            let doc = output.result_envelope_document.as_ref().expect("joined document");
+            let proof = output.qualified_preview_evidence.as_ref().expect("actual invocation");
+            assert_eq!(proof.actual_invocation, actual, "{ctx}");
+            assert_eq!(proof.mechanics_digest, digest(&raw).unwrap(), "{ctx}");
+            assert_eq!(doc["result_envelope"]["source_block_recovery"], raw["source_block_recovery"], "{ctx}");
+            validate_document(doc, &raw).unwrap();
             // Reparsed public receipt bytes are not the library's opaque proof.
             let reloaded: Value =
                 serde_json::from_slice(&serde_json::to_vec(&raw).unwrap()).unwrap();
             assert_eq!(reloaded, raw, "{ctx}");
             let mut reparsed = mechanics.clone();
             reparsed.source_block_recovery = Some(reloaded["source_block_recovery"].clone());
-            // T1_WAVE2_REVIEW F1: a crate-internal, digest-consistent proof over the
-            // actual invocation (and over the reparsed receipt) still cannot mint a
-            // joined document: the binding refuses on standing, never on a digest.
             for (label, source) in [("actual", mechanics), ("reparsed", &reparsed)] {
                 let forged = crate::QualifiedPreviewEvidence {
                     solve_payload: payload.clone(),
@@ -571,17 +562,14 @@ fn joined_actual_solve_retains_invocation_bound_receipt_without_canonical_export
                     request_digest: digest(&serde_json::to_value(&request).unwrap()).unwrap(),
                     run_id: output.runner_result.run_id.clone(),
                 };
-                let refusal = build_result_export_document_with_evidence(
+                let rebuilt = build_result_export_document_with_evidence(
                     &request,
                     &output.runner_result,
                     source,
                     &forged,
                 )
-                .expect_err(&format!("{ctx} {label}: joined document minted"));
-                assert!(
-                    format!("{refusal:?}").contains("CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE"),
-                    "{ctx} {label}: {refusal:?}"
-                );
+                .unwrap();
+                assert_eq!(&rebuilt, doc, "{ctx} {label}");
             }
             assert_wire_excludes_library_evidence(&output);
             write_artifacts(
@@ -914,13 +902,13 @@ fn sf1_budget_cliff_publishes_the_ordinary_route_through_the_runner_not_a_blocke
                 "needs_recompute",
                 "{ctx}"
             );
-            assert!(output.result_envelope_document.is_none(), "{ctx}");
-            assert!(output.qualified_preview_evidence.is_none(), "{ctx}");
-            assert_eq!(
-                output.canonical_export_unavailability.as_deref(),
-                Some(NEEDS_RECOMPUTE_UNAVAILABLE),
-                "{ctx}"
-            );
+            assert!(output.canonical_export_unavailability.is_none(), "{ctx}");
+            let doc = output.result_envelope_document.as_ref().expect("ordinary document");
+            let proof = output.qualified_preview_evidence.as_ref().expect("actual invocation");
+            assert_eq!(proof.actual_invocation, invocation(&payload, mode), "{ctx}");
+            assert_eq!(proof.mechanics_digest, digest(&raw).unwrap(), "{ctx}");
+            assert_eq!(doc["result_envelope"]["numerical_quality"], raw["numerical_quality"], "{ctx}");
+            validate_document(doc, &raw).unwrap();
         }
     }
 }

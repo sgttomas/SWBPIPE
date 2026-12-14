@@ -8,7 +8,7 @@
 //! and a 10 mm near-solid fitting (OD 1.5 m, wall 0.7 m) to node 2, where a
 //! rest on UY gives the shoe's normal and the shoe slides on UX. The load
 //! (1 MN down, 0.5 MN along X) acts at node 2.
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::{FrameDof, FrameElement, FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{ActivationSense, SupportStateRecord};
 
@@ -122,3 +122,5 @@ fn the_held_sliding_force_is_mu_times_its_published_normal() {
         assert!(rel.abs() <= BOUND, "held {mode:?}: |F| - mu N relative to mu N is {rel:e}");
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

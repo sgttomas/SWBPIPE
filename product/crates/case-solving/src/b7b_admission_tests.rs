@@ -114,7 +114,7 @@ fn b7b_valid_retired_versions_keep_the_named_refusal() {
 fn current_joint_request() -> Value {
     // Re-expression of invented authored data only; no user-model default.
     let mut raw: Value = serde_json::from_str(include_str!(
-        "../../../validation/references/t4_u5a/requests/J3-0.request.json"
+        "../../../reference/validation/references/t4_u5a/requests/J3-0.request.json"
     )).unwrap();
     raw["model"]["schema_version"] = json!("0.9.0");
     raw["model"]["pressure_contract"] = contract();

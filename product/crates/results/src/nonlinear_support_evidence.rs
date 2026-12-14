@@ -716,3 +716,5 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
     }
     Ok(())
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

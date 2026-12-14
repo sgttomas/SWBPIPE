@@ -27,7 +27,7 @@ use open_pipe_stress_frame_kernel::structural::{
 };
 
 const I7_DOCUMENTS: &str =
-    include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
+    include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
 const MODES: [LinearSolveMode; 2] = [LinearSolveMode::DenseScrutiny, LinearSolveMode::SparseInteractive];
 
 /// The frozen sketch's copy, re-authored once to the current 0.9.0 exact form

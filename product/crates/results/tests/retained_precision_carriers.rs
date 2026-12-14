@@ -1110,10 +1110,10 @@ fn u6_product_text_drops_only_test_gated_items() {
 #[test]
 fn u6_semantic_seams_have_only_governed_product_callers() {
     const SEAMS: [(&str, &str, usize); 4] = [
-        ("class_binding_refusal", "core/reporting/result_export/src/semantic_contract.rs", 2),
-        ("retained_standing_from", "core/reporting/result_export/src/semantic_contract.rs", 3),
-        ("classification_summary_from", "core/reporting/result_export/src/semantic_contract.rs", 2),
-        ("class_disclosure", "core/reporting/result_export/src/derivative.rs", 3),
+        ("class_binding_refusal", "product/crates/results/src/semantic_contract.rs", 2),
+        ("retained_standing_from", "product/crates/results/src/semantic_contract.rs", 3),
+        ("classification_summary_from", "product/crates/results/src/semantic_contract.rs", 2),
+        ("class_disclosure", "product/crates/results/src/derivative.rs", 3),
     ];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
     let mut files = Vec::new();
@@ -1146,8 +1146,8 @@ fn u6_semantic_seams_have_only_governed_product_callers() {
             // the rule-binding gate stays here, after the first #[cfg(test)].
             ("apps/desktop/src-tauri/src/lib.rs", "fn qualify_rule_mechanics_with_context("),
             ("apps/desktop/src-tauri/src/lib.rs", "pub fn run()"),
-            ("core/runner/headless/src/lib.rs", "fn invented_provenance()"),
-            ("core/product_physics/src/lib.rs", "pub fn nonlinear_assembled_loop_context()"),
+            ("product/runner/src/lib.rs", "fn invented_provenance()"),
+            ("product/crates/case-solving/src/lib.rs", "pub fn nonlinear_assembled_loop_context()"),
         ] {
             if relative == path {
                 assert!(text.split("#[cfg(test)]").next().unwrap().len() < text.find(function).unwrap(), "{path}");

@@ -35,18 +35,18 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 #[allow(dead_code)]
-#[path = "../../../../validation/benchmarks/numerical_robustness/src/exact.rs"]
+#[path = "../../../../reference/validation/benchmarks/numerical_robustness/src/exact.rs"]
 mod r1_exact;
-#[path = "../../../reporting/result_export/tests/support/retained_precision_corpus.rs"]
+#[path = "../../../results/tests/support/retained_precision_corpus.rs"]
 mod corpus_storage;
 use r1_exact::Exact;
 
-const REFERENCES: &[u8] = include_bytes!("../../../../validation/references/t3_r1/REFERENCES/references.json");
+const REFERENCES: &[u8] = include_bytes!("../../../../reference/validation/references/t3_r1/REFERENCES/references.json");
 const REFERENCES_SHA256: &str = "7b176dbbf2296be02d8bca19c698ee56d0d5753751150a9175e0d3ad4cf89cc9";
-const INPUTS: &str = include_str!("../../../../fixtures/results/j7_rf_census_inputs.json");
-const EXPECTED: &str = include_str!("../../../../fixtures/results/j7_rf_census_expected.json");
-const EXPECTED_PATH: &str = "../../fixtures/results/j7_rf_census_expected.json";
-const J2: &str = include_str!("../../../../fixtures/results/pressure_source_reader_corpus.json");
+const INPUTS: &str = include_str!("../../../../../fixtures/results/j7_rf_census_inputs.json");
+const EXPECTED: &str = include_str!("../../../../../fixtures/results/j7_rf_census_expected.json");
+const EXPECTED_PATH: &str = "../../../fixtures/results/j7_rf_census_expected.json";
+const J2: &str = include_str!("../../../../../fixtures/results/pressure_source_reader_corpus.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const FAMILIES: [&str; 10] = ["RF-CHAIN", "RF-SKEW", "RF-WEAK", "RF-LARGE", "RF-INVARIANCE", "RF-RANGE", "RF-ZERO", "RF-FINITE", "RF-MECH", "RF-CANCEL"];
 const PRESSURE_1: &str = "openpipestress.result_semantics/0.3.0/pressure-3";

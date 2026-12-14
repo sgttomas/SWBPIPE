@@ -19,8 +19,8 @@
 //!   from the orienting iterate.
 //! Each receipt authenticates against its own input and history, and a one-bit
 //! edit of the held result invalidates it.
-use crate::confirmation::Confirmation;
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::confirmation::Confirmation;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::load_ledger::LoadLedger;
 use open_pipe_stress_frame_kernel::{FrameDof, FrameElement, FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{ActivationSense, GapDirection, SupportStateRecord};
@@ -519,3 +519,5 @@ fn a_held_gap_state_is_never_confirmed_through_the_wrapper() {
         assert_eq!(confirmation_outcome(&held.confirmation), "not established: confirmation attempt: not run");
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

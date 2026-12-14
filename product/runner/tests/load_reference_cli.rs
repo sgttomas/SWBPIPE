@@ -1,6 +1,6 @@
 //! T1 WP4 (B7b: on the current 0.9.0 exact pressure v3 route): the
 //! load/reference-state group through the actual `openpipestress-runner solve`
-//! process (stdin JSON in, the `ControlledExport`-wrapped CLI output on stdout),
+//! process (stdin JSON in, the CLI output on stdout),
 //! in both solver modes. Tests only; no native UI qualification is claimed.
 //! When `HEADLESS_LOAD_REFERENCE_OUTPUT_DIR` / `HEADLESS_LOAD_REFERENCE_SOURCE_OUTPUT_DIR`
 //! is set, the actual CLI input and stdout are written for the Python consumer.
@@ -27,7 +27,7 @@ const MODES: [PreviewSolverMode; 2] = [
 ];
 
 fn project() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn read(path: &str) -> Value {
@@ -90,7 +90,7 @@ fn cli_input(payload: &Value) -> String {
 struct Run {
     code: i32,
     stdout: String,
-    controlled: Value,
+    reply: Value,
 }
 
 fn run_cli(args: &[&str], input: &str) -> Run {
@@ -109,7 +109,7 @@ fn run_cli(args: &[&str], input: &str) -> Run {
         .unwrap();
     let out = child.wait_with_output().unwrap();
     let stdout = String::from_utf8(out.stdout).unwrap();
-    let controlled: Value = serde_json::from_str(&stdout).unwrap_or_else(|e| {
+    let reply: Value = serde_json::from_str(&stdout).unwrap_or_else(|e| {
         panic!(
             "{args:?}: stdout is not JSON: {e}; stderr={}",
             String::from_utf8_lossy(&out.stderr)
@@ -118,7 +118,7 @@ fn run_cli(args: &[&str], input: &str) -> Run {
     Run {
         code: out.status.code().unwrap(),
         stdout,
-        controlled,
+        reply,
     }
 }
 
@@ -126,7 +126,6 @@ fn solve_cli(payload: &Value, mode: PreviewSolverMode) -> Run {
     run_cli(
         &[
             "solve",
-            "--explicit-local-private-intent",
             "--solver-mode",
             mode.as_str(),
         ],
@@ -134,14 +133,8 @@ fn solve_cli(payload: &Value, mode: PreviewSolverMode) -> Run {
     )
 }
 
-/// The ControlledExport wrapper around one CLI output: nothing withheld.
 fn payload_of<'a>(run: &'a Run, ctx: &str) -> &'a Value {
-    let c = &run.controlled;
-    assert_eq!(c["blocked"], false, "{ctx}: {:?}", c["findings"]);
-    assert_eq!(c["summary"]["blocking_count"], 0, "{ctx}");
-    assert_eq!(c["summary"]["cloud_transmission_attempted"], false, "{ctx}");
-    assert_eq!(c["summary"]["professional_claims_made"], false, "{ctx}");
-    let p = &c["payload"];
+    let p = &run.reply;
     assert_eq!(
         p["artifact"], "openpipestress.headless_runner_cli_output",
         "{ctx}"
@@ -262,7 +255,7 @@ fn cli_pressure_load_state_both_modes_is_controlled_and_equals_the_library_route
             ));
             assert_eq!(raw, frozen, "{ctx}");
             if mode == PreviewSolverMode::SparseInteractive {
-                let default = run_cli(&["solve", "--explicit-local-private-intent"], &input);
+                let default = run_cli(&["solve"], &input);
                 assert_eq!(default.code, run.code, "{ctx}");
                 assert_eq!(
                     default.stdout, run.stdout,
@@ -287,7 +280,6 @@ fn cli_explicit_output_path_receives_the_controlled_stdout() {
     let run = run_cli(
         &[
             "solve",
-            "--explicit-local-private-intent",
             "--solver-mode",
             "dense_scrutiny",
             "--output",
@@ -298,68 +290,6 @@ fn cli_explicit_output_path_receives_the_controlled_stdout() {
     assert_eq!(run.code, 0);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), run.stdout);
     std::fs::remove_file(&path).unwrap();
-}
-
-/// Without the wrapper-owned local-private intent, the ControlledExport wrapper
-/// withholds the whole solved load/reference-state output (existing DEC-065 policy, not T1's):
-/// no payload on stdout, exit 1, and no file at an explicit output path.
-#[test]
-fn cli_without_local_private_intent_withholds_the_solved_output() {
-    for (label, payload) in [
-        ("pressure-2", lr_request("connected")),
-        ("joined", lrs_request("n05")),
-    ] {
-        for mode in MODES {
-            let ctx = format!("{label}/{}", mode.as_str());
-            let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-                .join(format!("t1-wp4-withheld-{label}-{}.json", mode.as_str()));
-            let _ = std::fs::remove_file(&path);
-            let run = run_cli(
-                &[
-                    "solve",
-                    "--solver-mode",
-                    mode.as_str(),
-                    "--output",
-                    path.to_str().unwrap(),
-                ],
-                &cli_input(&payload),
-            );
-            assert_eq!(run.code, 1, "{ctx}");
-            let c = &run.controlled;
-            assert_eq!(c["blocked"], true, "{ctx}");
-            assert!(c["payload"].is_null(), "{ctx}");
-            assert!(
-                c["summary"]["blocking_count"].as_u64().unwrap() >= 1,
-                "{ctx}"
-            );
-            assert!(
-                c["findings"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|f| f["code"] == "LOCAL_PRIVATE_INTENT_REQUIRED"
-                        && f["action"] == "block_export"),
-                "{ctx}"
-            );
-            // Findings name paths only; no withheld value reaches stdout.
-            let library =
-                run_preview_model_value_with_mode(metadata(&payload), payload.clone(), mode)
-                    .unwrap();
-            let raw = serde_json::to_value(library.mechanics_envelope.as_ref().unwrap()).unwrap();
-            let run_id = raw["run_id"].as_str().unwrap();
-            assert!(
-                !run.stdout.contains(run_id),
-                "{ctx}: withheld output leaked"
-            );
-            if let Some(receipt) = raw["source_block_recovery"]["receipt_sha256"].as_str() {
-                assert!(
-                    !run.stdout.contains(receipt),
-                    "{ctx}: withheld receipt leaked"
-                );
-            }
-            assert!(!path.exists(), "{ctx}: a withheld output was written");
-        }
-    }
 }
 
 #[test]

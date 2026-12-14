@@ -1159,3 +1159,5 @@ mod tests {
         );
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel};

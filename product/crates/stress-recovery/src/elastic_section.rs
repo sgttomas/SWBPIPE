@@ -458,3 +458,5 @@ mod tests {
         .is_err());
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

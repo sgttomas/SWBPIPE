@@ -2,7 +2,7 @@
 //! §6): the certificate on synthetic balls, the Stage-A ball, the closure
 //! mutants and the named preconditions.
 use super::*;
-use crate::{
+use crate::open_pipe_stress_nonlinear_integration::{
     solve_active_set_frame_with_mode_and_springs_assembled, ConvergenceControl,
     ConvergencePolicyStatus, DerivedFrictionNormalReaction, FrictionNormalReaction,
 };
@@ -470,7 +470,7 @@ fn base_prescribed_entries_are_validated_at_the_loop_boundary() {
         assert!(error.to_string().contains(detail), "{entries:?}: {error}");
     }
     let (input, _) = moved_prop(vec![(2, 1.0e-4)]);
-    let boundary = crate::active_boundary(input.node_count, &input.base_restrained_dofs, &input.base_prescribed, &input.ground_motion, &input.nonlinear_supports, &input.initial_states).unwrap();
+    let boundary = crate::open_pipe_stress_nonlinear_integration::active_boundary(input.node_count, &input.base_restrained_dofs, &input.base_prescribed, &input.ground_motion, &input.nonlinear_supports, &input.initial_states).unwrap();
     // Every base DOF takes its case value, or +0 when the case prescribes none.
     let expected: [(usize, f64); 7] = [(0, 0.0), (1, 0.0), (2, 1.0e-4), (3, 0.0), (4, 0.0), (5, 0.0), (8, 0.0)];
     assert_eq!(boundary.dofs, expected.iter().map(|p| p.0).collect::<Vec<_>>());
@@ -545,16 +545,16 @@ fn moved_ground(ground: Option<f64>) -> (NonlinearFrameSolveInput, AssembledForc
 #[test]
 fn exact_gap_closing_positions_are_exact_or_refused() {
     let tiny = 2.0_f64.powi(-10);
-    assert_eq!(crate::exact_gap_closing_position(2.0 * tiny, -1.0, tiny), Some(tiny));
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(2.0 * tiny, -1.0, tiny), Some(tiny));
     // Cancellation is exact: the closing position is zero.
-    assert_eq!(crate::exact_gap_closing_position(tiny, -1.0, tiny), Some(0.0));
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(tiny, -1.0, tiny), Some(0.0));
     // A negative effective clearance is admitted.
-    assert_eq!(crate::exact_gap_closing_position(tiny, -1.0, 4.0 * tiny), Some(-3.0 * tiny));
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(tiny, -1.0, 4.0 * tiny), Some(-3.0 * tiny));
     // 1 m + 1 in is exact as authored numbers, but 1.0 + 0.0254 is not in binary64.
-    assert_eq!(crate::exact_gap_closing_position(1.0, 1.0, 0.0254), None);
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(1.0, 1.0, 0.0254), None);
     // Overflow is refused as a non-finite closing position.
-    assert_eq!(crate::exact_gap_closing_position(f64::MAX, 1.0, f64::MAX), None);
-    assert_eq!(crate::exact_gap_closing_position(f64::MAX, -1.0, -f64::MAX), None);
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(f64::MAX, 1.0, f64::MAX), None);
+    assert_eq!(crate::open_pipe_stress_nonlinear_integration::exact_gap_closing_position(f64::MAX, -1.0, -f64::MAX), None);
 }
 
 #[test]
@@ -694,9 +694,9 @@ fn inclined_coupled(px: f64) -> (NonlinearFrameSolveInput, AssembledForce) {
 #[test]
 fn p_the_coupling_move_stays_inside_the_certified_friction_bound() {
     let old = |input: &NonlinearFrameSolveInput, force: &AssembledForce, mode| {
-        crate::COUPLING_MODE_OVERRIDE.with(|cell| cell.set(Some(LinearSolveMode::DenseScrutiny)));
+        crate::open_pipe_stress_nonlinear_integration::COUPLING_MODE_OVERRIDE.with(|cell| cell.set(Some(LinearSolveMode::DenseScrutiny)));
         let solve = solve_active_set_frame_with_mode_and_springs_assembled(input, force, mode, &[]);
-        crate::COUPLING_MODE_OVERRIDE.with(|cell| cell.set(None));
+        crate::open_pipe_stress_nonlinear_integration::COUPLING_MODE_OVERRIDE.with(|cell| cell.set(None));
         solve.unwrap()
     };
     for px in [80.0, -80.0, 150.0] {
@@ -772,20 +772,20 @@ fn p_the_pattern_confirmation_equals_the_dense_derived_one() {
     ];
     let mut established = 0;
     for (name, (input, force)) in cases {
-        let run = |representation: Option<crate::LoopRepresentation>| {
-            crate::LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(representation));
+        let run = |representation: Option<crate::open_pipe_stress_nonlinear_integration::LoopRepresentation>| {
+            crate::open_pipe_stress_nonlinear_integration::LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(representation));
             let solve = solve_active_set_frame_with_mode_and_springs_assembled(&input, &force, mode, &[]);
-            crate::LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(None));
+            crate::open_pipe_stress_nonlinear_integration::LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(None));
             let solve = solve.unwrap();
             let applied = solve.iterations.last().unwrap().applied_sliding_friction_forces.clone();
             let pattern = matches!(
                 solve.completion.as_ref().unwrap().original_stiffness,
-                crate::LoopStiffness::Pattern(_)
+                crate::open_pipe_stress_nonlinear_integration::LoopStiffness::Pattern(_)
             );
             (pattern, format!("{:?}", confirm_with_applied(&input, &[], &solve, &force, &[], &[], mode, &applied)))
         };
         let (pattern, on_pattern) = run(None);
-        let (dense, dense_derived) = run(Some(crate::LoopRepresentation::Dense));
+        let (dense, dense_derived) = run(Some(crate::open_pipe_stress_nonlinear_integration::LoopRepresentation::Dense));
         assert!(pattern && !dense, "{name}");
         assert_eq!(on_pattern, dense_derived, "{name}");
         established += usize::from(on_pattern.starts_with("Ok(Established"));
@@ -821,3 +821,5 @@ fn an_explicit_friction_product_that_underflows_is_refused_at_load_closure() {
         assert!(!reason.contains("product underflows"), "{reason}");
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

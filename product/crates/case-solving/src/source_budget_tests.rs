@@ -1,7 +1,7 @@
 use super::*;
 
 fn request() -> serde_json::Value {
-    let mut model: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
+    let mut model: serde_json::Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/numerical_sensitive_torsion_model.json")).unwrap();
     let mut second = model["load_cases"][0].clone();
     second["id"] = "case:signed-companion".into();
     second["primitive_loads"][0]["id"] = "torque:signed-companion".into();

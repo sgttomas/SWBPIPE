@@ -9,9 +9,9 @@
 //! solved exactly and tested against each support's own law), restated here with
 //! the case they belong to; they are not the transcription's and not this code's.
 
-use crate::shared_dof::hooks::{self, Wrong};
-use crate::shared_dof::Clause;
-use crate::*;
+use crate::open_pipe_stress_nonlinear_integration::shared_dof::hooks::{self, Wrong};
+use crate::open_pipe_stress_nonlinear_integration::shared_dof::Clause;
+use crate::open_pipe_stress_nonlinear_integration::*;
 use open_pipe_stress_frame_kernel::{FrameNode, FrameSection};
 use open_pipe_stress_nonlinear_supports::{ActivationSense, GapDirection};
 
@@ -733,7 +733,7 @@ fn a_rebuilt_publication_its_law_does_not_accept_is_not_published() {
 /// within the case tolerance only.
 #[test]
 fn a_sliding_force_is_the_laws_within_the_larger_of_the_case_tolerance_and_the_hundredth() {
-    use crate::shared_dof::{case_force_scale, sliding_forces_applied, Law, Piece, CASE_TOLERANCE_PART, SLIDING_FORCE_CAPACITY_FRACTION};
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::{case_force_scale, sliding_forces_applied, Law, Piece, CASE_TOLERANCE_PART, SLIDING_FORCE_CAPACITY_FRACTION};
     use std::collections::BTreeMap;
     let supports = vec![
         NonlinearSupport::gap("g+", 1, FrameDof::Uy, 0.001, GapDirection::PositiveDisplacement).unwrap(),
@@ -795,7 +795,7 @@ fn a_sliding_force_is_the_laws_within_the_larger_of_the_case_tolerance_and_the_h
 /// not read, whatever their size.
 #[test]
 fn the_case_force_scale_reads_translational_loads_restrained_reactions_and_capacities() {
-    use crate::shared_dof::case_force_scale;
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::case_force_scale;
     let mut force = vec![0.0; 12];
     force[UY] = -40.0;
     force[9] = 1.0e9; // RX at the tip, a moment
@@ -825,7 +825,7 @@ fn guide_sliding_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolve
 /// no remainder and nothing is checked.
 #[test]
 fn the_shares_must_sum_to_the_total_within_the_stated_rounding() {
-    use crate::shared_dof::{shares_balance, Piece};
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::{shares_balance, Piece};
     let share = |id: &str, own_force: f64| SharedDofShare { support_id: id.to_string(), own_force, share_range: None, state: ActiveSetState::Inactive };
     let publication = |total: f64| SharedDofPublication {
         global_dof: UY,
@@ -851,7 +851,7 @@ fn the_shares_must_sum_to_the_total_within_the_stated_rounding() {
 /// piece; a stop asked to bear that the write left at zero is a broken construction.
 #[test]
 fn a_held_piece_is_judged_and_moved_on_the_remainder_its_publication_carries() {
-    use crate::shared_dof::{judge, next_piece, Judgment, Law, Piece};
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::{judge, next_piece, Judgment, Law, Piece};
     use std::collections::BTreeMap;
     let supports = guide(FrameDof::Uy);
     let members = [0, 1];
@@ -881,7 +881,7 @@ fn a_held_piece_is_judged_and_moved_on_the_remainder_its_publication_carries() {
 /// still sum to the total. Both are broken constructions, though `shares_balance` passes.
 #[test]
 fn a_balanced_split_that_a_holder_cannot_carry_is_a_broken_construction() {
-    use crate::shared_dof::{judge, shares_balance, Judgment, Law, Piece};
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::{judge, shares_balance, Judgment, Law, Piece};
     use std::collections::BTreeMap;
     let mut supports = guide(FrameDof::Uy);
     supports.push(NonlinearSupport::friction("f1", 1, FrameDof::Uy, 0.3).unwrap());
@@ -912,9 +912,9 @@ fn a_balanced_split_that_a_holder_cannot_carry_is_a_broken_construction() {
 #[test]
 fn a_write_back_that_drops_the_remainder_is_refused_by_name() {
     for mode in MODES {
-        crate::shared_dof::hooks::set_drop_remainder(true);
+        crate::open_pipe_stress_nonlinear_integration::shared_dof::hooks::set_drop_remainder(true);
         let result = solve_active_set_frame_with_mode(&guide_input(&[("g+", I), ("g-", I), ("f", St)]), mode);
-        crate::shared_dof::hooks::set_drop_remainder(false);
+        crate::open_pipe_stress_nonlinear_integration::shared_dof::hooks::set_drop_remainder(false);
         match result {
             Err(error @ NonlinearIntegrationError::SharedDofConstruction { .. }) => {
                 let NonlinearIntegrationError::SharedDofConstruction { global_dof, ref support_ids, sum, total } = error else { unreachable!() };
@@ -1004,7 +1004,7 @@ fn published_shares_that_do_not_sum_to_the_total_are_named() {
 /// survey's largest, beside a 2 mm fitting, 1.26e-3 of the capacity; DEL-04-04).
 #[test]
 fn a_slip_reversed_within_a_pass_is_not_the_laws_force() {
-    use crate::shared_dof::{sliding_forces_applied, Law, Piece};
+    use crate::open_pipe_stress_nonlinear_integration::shared_dof::{sliding_forces_applied, Law, Piece};
     use std::collections::BTreeMap;
     let supports = vec![
         NonlinearSupport::gap("g+", 1, FrameDof::Uy, 0.001, GapDirection::PositiveDisplacement).unwrap(),
@@ -1018,3 +1018,5 @@ fn a_slip_reversed_within_a_pass_is_not_the_laws_force() {
     assert!(sliding_forces_applied(&law, Piece::Free(0.0, 0.001), UY, &applied(-3000.0), case_tolerance), "slipping up, -mu N");
     assert!(!sliding_forces_applied(&law, Piece::Free(-f64::INFINITY, 0.0), UY, &applied(-3000.0), case_tolerance), "the slip reversed: the old force is not the law's");
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

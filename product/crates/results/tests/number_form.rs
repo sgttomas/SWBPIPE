@@ -101,7 +101,7 @@ fn copied_members_bind_by_value() {
     for (raw, request) in [
         (
             read("fixtures/results/pressure_connected_mechanics_sparse.json"),
-            read("core/product_physics/tests/fixtures/exact_pressure_connected_request.json"),
+            read("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json"),
         ),
         (
             read("fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json"),

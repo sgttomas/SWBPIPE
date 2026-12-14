@@ -563,3 +563,5 @@ fn difference(
     }
     Ok(d)
 }
+
+use crate::{open_pipe_stress_correct_norm};

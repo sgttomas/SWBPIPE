@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 
 const X0: &str = include_str!("fixtures/exact_pressure_connected_request.json");
 const Y0: &str =
-    include_str!("../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
+    include_str!("../../../../fixtures/product_preview/pressure/load_reference/pressure.request.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,

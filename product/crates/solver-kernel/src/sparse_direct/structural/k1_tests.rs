@@ -6,7 +6,7 @@
 //! the sparse prepared system) must give the same order, the same profile
 //! and a `Debug`-identical `StructuralSolution` for the same equations.
 use super::*;
-use crate::{adjacency_from_dense, adjacency_from_symmetric_entries, reverse_cuthill_mckee};
+use crate::open_pipe_stress_sparse_direct::{adjacency_from_dense, adjacency_from_symmetric_entries, reverse_cuthill_mckee};
 use open_pipe_stress_frame_kernel::connector::{ConnectorAttachment, ObjectiveConnector, ScaledWorkMatrix};
 use open_pipe_stress_frame_kernel::load_ledger::{AssembledForce, LoadLedger};
 use open_pipe_stress_frame_kernel::structural::{
@@ -978,3 +978,5 @@ fn chord_connector(i: FrameNode, j: FrameNode) -> ObjectiveConnector {
     )
     .unwrap()
 }
+
+use crate::{open_pipe_stress_frame_kernel};

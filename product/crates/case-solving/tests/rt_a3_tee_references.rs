@@ -22,7 +22,7 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 
-const REFERENCES: &str = include_str!("../../../validation/references/rt_a3_tee/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/rt_a3_tee/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const CASE: &str = "case:pressure";
 const BRANCH_KIND: &str = "branch_intensified_bending_stress_v1";
@@ -444,3 +444,5 @@ fn not_included_tees_and_junctions_carry_only_the_unbalanced_thrust() {
     }
     assert_eq!(checked, 10);
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

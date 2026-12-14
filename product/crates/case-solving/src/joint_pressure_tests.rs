@@ -6,7 +6,7 @@ use open_pipe_stress_frame_kernel::structural::{LoadFormula, LoadPrimitive};
 
 fn model(anchored: bool) -> PreviewModel {
     let prior: Value = serde_json::from_str(include_str!(
-        "../../../validation/references/t4_i12/u3_reference_cases.json"
+        "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
     ))
     .unwrap();
     let mut connector = prior["cases"]["U3-SYS-DEMO-CONNECTOR-001"]["inputs"]["document_v3_0.3.0"]
@@ -458,7 +458,7 @@ fn u5a_prepared_composition_and_maintained_participating_reader_control() {
         println!("U5A_READER_JSON={}",serde_json::to_string(&json!({"scope":"invented dormant U5a prepared producer; result reader control, no public model 0.7.0 admission claim","envelope":envelope})).unwrap());
     } else {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/results/pressure_v3_joint_reader_control.json");
+            .join("../../../fixtures/results/pressure_v3_joint_reader_control.json");
         let control: Value = serde_json::from_str(
             &std::fs::read_to_string(path)
                 .expect("maintained control; generate explicitly with U5A_READER_GENERATE"),

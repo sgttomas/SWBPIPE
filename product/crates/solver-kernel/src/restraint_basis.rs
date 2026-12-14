@@ -1565,3 +1565,5 @@ pub fn axis_name(axis: usize) -> &'static str {
 #[cfg(test)]
 #[path = "restraint_basis_tests.rs"]
 mod tests;
+
+use crate::{open_pipe_stress_correct_norm};

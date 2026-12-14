@@ -377,8 +377,8 @@ fn g2_load_state_reader_refusals_and_model_binding_are_findings() {
     // With no model the reader is today's Rust reader.
     assert_eq!(rv::validate("pressure", &raw, None, None), json!({"ok": true}));
     for mode in ["sparse_interactive", "dense_scrutiny"] {
-        let raw = read(&format!("core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-{mode}.raw.json"));
-        let model = read("core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json")["model"].clone();
+        let raw = read(&format!("product/crates/results/tests/fixtures/load_reference_fallback_uz-{mode}.raw.json"));
+        let model = read("product/crates/results/tests/fixtures/load_reference_fallback_uz.request.json")["model"].clone();
         assert_eq!(route(&raw), "pressure");
         assert_eq!(rv::validate("pressure", &raw, Some(&model), None), json!({"ok": true}));
         let s = standing(&raw, Some(&model));
@@ -399,7 +399,7 @@ fn g1_joined_refusal_keeps_its_validation_code() {
 
 #[test]
 fn g2_physics_model_binding() {
-    let request = read("core/product_physics/tests/fixtures/exact_pressure_connected_request.json");
+    let request = read("product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json");
     let model = &request["model"];
     for mode in ["sparse", "dense"] {
         let raw = read(&format!("fixtures/results/pressure_connected_mechanics_{mode}.json"));

@@ -64,7 +64,7 @@ const INVENTED_BASE: (f64, f64) = (170.0e9, 0.28);
 const KELVIN_OFFSET: f64 = 273.15;
 const EIGEN_MOTION_REQUEST: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+    "/../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
 );
 // B7b: the v2 witness (58ce5b95…) was deleted with exact_straight_pressure_v2. Its
 // pressure-source twin is the same witness re-authored to 0.9.0 (schema version,

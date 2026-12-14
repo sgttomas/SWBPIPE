@@ -526,10 +526,10 @@ fn w9_l_frame_end_rows_equal_the_frozen_reactions() {
 /// The committed source-selected requests and their committed raw publications.
 fn source_fixture(name: &str, mode: PreviewSolverMode) -> (&'static str, &'static str) {
     match (name, mode) {
-        ("mixed", PreviewSolverMode::SparseInteractive) => (include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"), include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed-sparse_interactive.raw.json")),
-        ("mixed", PreviewSolverMode::DenseScrutiny) => (include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"), include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed-dense_scrutiny.raw.json")),
-        ("n05", PreviewSolverMode::SparseInteractive) => (include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"), include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json")),
-        ("n05", PreviewSolverMode::DenseScrutiny) => (include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"), include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05-dense_scrutiny.raw.json")),
+        ("mixed", PreviewSolverMode::SparseInteractive) => (include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"), include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed-sparse_interactive.raw.json")),
+        ("mixed", PreviewSolverMode::DenseScrutiny) => (include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"), include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed-dense_scrutiny.raw.json")),
+        ("n05", PreviewSolverMode::SparseInteractive) => (include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"), include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json")),
+        ("n05", PreviewSolverMode::DenseScrutiny) => (include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json"), include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05-dense_scrutiny.raw.json")),
         _ => unreachable!(),
     }
 }

@@ -10,7 +10,7 @@ use open_pipe_stress_frame_kernel::structural::SolveQuality;
 use open_pipe_stress_frame_kernel::{FrameNode, FrameSection};
 
 const REFERENCES: &str =
-    include_str!("../../../../../validation/references/skew_restraints/references.json");
+    include_str!("../../../../../reference/validation/references/skew_restraints/references.json");
 
 /// The binary64 value at `key` in the named product case, `index`-th entry of an
 /// array of `{binary64, exact}` records (a tiny reader: the references are
@@ -294,3 +294,5 @@ fn a_reduced_coordinate_load_outside_binary64_is_numerically_unresolved_in_both_
         );
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel};

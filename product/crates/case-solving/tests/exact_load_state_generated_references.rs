@@ -39,10 +39,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-const EQS_REFERENCES: &str = include_str!("../../../validation/references/exact_load_state_equivalent_static/references.json");
-const EQS_SUMS: &str = include_str!("../../../validation/references/exact_load_state_equivalent_static/SHA256SUMS");
-const GI_REFERENCES: &str = include_str!("../../../validation/references/exact_load_state_generated_interactions/references.json");
-const GI_SUMS: &str = include_str!("../../../validation/references/exact_load_state_generated_interactions/SHA256SUMS");
+const EQS_REFERENCES: &str = include_str!("../../../reference/validation/references/exact_load_state_equivalent_static/references.json");
+const EQS_SUMS: &str = include_str!("../../../reference/validation/references/exact_load_state_equivalent_static/SHA256SUMS");
+const GI_REFERENCES: &str = include_str!("../../../reference/validation/references/exact_load_state_generated_interactions/references.json");
+const GI_SUMS: &str = include_str!("../../../reference/validation/references/exact_load_state_generated_interactions/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "invented exact load-state generated-load reference input; not library, catalogue or code data";

@@ -4,7 +4,7 @@ use super::*;
 use crate::*;
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
-#[path="../../../reporting/result_export/tests/support/retained_precision_corpus.rs"]
+#[path="../../../results/tests/support/retained_precision_corpus.rs"]
 mod corpus_storage;
 fn sha(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
 fn request()->Value{

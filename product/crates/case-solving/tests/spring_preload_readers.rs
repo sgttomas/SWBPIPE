@@ -119,7 +119,7 @@ fn the_preview_reader_re_derives_the_spring_fact() {
 /// control without the hanger is still recovered and published on pressure-source-1.
 #[test]
 fn a_hanger_model_gets_no_source_recovery_and_publishes_its_applied_load_on_pressure_2() {
-    let control: Value = serde_json::from_str(include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json")).unwrap();
+    let control: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json")).unwrap();
     let cold = 500.0;
     let mut request = control.clone();
     let model = &mut request["model"];

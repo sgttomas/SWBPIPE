@@ -21,7 +21,7 @@
 #![allow(dead_code)]
 use serde_json::{json, Value};
 
-pub const MILESTONE: &str = include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json");
+pub const MILESTONE: &str = include_str!("../../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json");
 const PROV: &str = "invented_t3_b1_sw_probe_input_no_library_data";
 
 /// I86's `input_sha` pins (sha256 of `serde_json::to_vec(&value)`). The silent-drop guard

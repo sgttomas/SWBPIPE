@@ -371,7 +371,7 @@ mod tests {
 
     fn parsed(settings: Option<serde_json::Value>) -> Result<PreviewModel, serde_json::Error> {
         let mut document: serde_json::Value =
-            serde_json::from_str(include_str!("../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
         match settings {
             Some(value) => document["model_settings"] = value,
             None => {

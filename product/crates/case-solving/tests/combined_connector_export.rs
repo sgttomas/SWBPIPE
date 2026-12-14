@@ -19,8 +19,8 @@ use std::collections::BTreeSet;
 #[path = "common/current_model.rs"]
 mod current_model;
 
-const J3_3: &str = include_str!("../../../validation/references/t4_u5a/requests/J3-3.request.json");
-const BASE: &str = include_str!("../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json");
+const J3_3: &str = include_str!("../../../reference/validation/references/t4_u5a/requests/J3-3.request.json");
+const BASE: &str = include_str!("../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json");
 const PROV: &str = "invented issue-441 combined connector export input; not library, catalog, manufacturer or code-rule data";
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const METADATA: [&str; 5] = ["component", "coordinate_system", "location", "basis", "sign_convention"];

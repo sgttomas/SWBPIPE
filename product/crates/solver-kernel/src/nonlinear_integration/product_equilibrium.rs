@@ -119,6 +119,7 @@ fn report(rows: Vec<ResidualRow>, u: &[f64]) -> Result<ProductEquilibriumReport,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::open_pipe_stress_sparse_direct;
     #[test]
     fn successor_both_backends_original_load_and_prescribed_mutations() {
         for sparse in [false, true] {
@@ -178,3 +179,5 @@ mod tests {
         }
     }
 }
+
+use crate::open_pipe_stress_frame_kernel;

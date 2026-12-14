@@ -20,7 +20,7 @@ use open_pipe_stress_product_physics::PreviewSolverMode;
 use serde_json::{json, Value};
 
 const X0: &str =
-    include_str!("../../../product_physics/tests/fixtures/exact_pressure_connected_request.json");
+    include_str!("../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json");
 const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,

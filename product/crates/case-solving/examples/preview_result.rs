@@ -9,11 +9,11 @@ use open_pipe_stress_product_physics::{
 const MODELS: [(&str, &str); 2] = [
     (
         "invented_preview_model",
-        include_str!("../../../fixtures/product_preview/invented_preview_model.json"),
+        include_str!("../../../../fixtures/product_preview/invented_preview_model.json"),
     ),
     (
         "invented_demo_model",
-        include_str!("../../../fixtures/product_preview/invented_demo_model.json"),
+        include_str!("../../../../fixtures/product_preview/invented_demo_model.json"),
     ),
 ];
 

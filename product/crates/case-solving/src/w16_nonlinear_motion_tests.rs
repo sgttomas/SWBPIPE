@@ -27,11 +27,11 @@ use crate::corrected_displacement_tests::with_publication_probe;
 
 const SUPPORT_SLOT: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
 const COMPONENTS: [&str; 6] = ["ux", "uy", "uz", "rx", "ry", "rz"];
-const REFERENCES: &str = include_str!("../../../validation/references/w16_nonlinear_motion/references.json");
-const SUMS: &str = include_str!("../../../validation/references/w16_nonlinear_motion/SHA256SUMS");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/references.json");
+const SUMS: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/SHA256SUMS");
 /// The successor that holds `c1_hanger` under the preload law, and its sums.
-const PRELOAD: &str = include_str!("../../../validation/references/w16_nonlinear_motion_preload/references.json");
-const PRELOAD_SUMS: &str = include_str!("../../../validation/references/w16_nonlinear_motion_preload/SHA256SUMS");
+const PRELOAD: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion_preload/references.json");
+const PRELOAD_SUMS: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion_preload/SHA256SUMS");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 
 pub(super) struct Request {
@@ -70,7 +70,7 @@ const STICK_WEAK: &str = "support support:NL-F: stick capacity not established";
 pub(super) const R_A: [Request; 4] = [
     Request {
         name: "a1",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/a1.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a1.json"),
         expected: &[
             ("load:ACTIVE", Passed),
             ("load:LIFTED", Passed),
@@ -83,17 +83,17 @@ pub(super) const R_A: [Request; 4] = [
     },
     Request {
         name: "a2",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/a2.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a2.json"),
         expected: &[("load:STICK", Passed), ("load:SLIDE", Passed), ("load:BOUNDARY", NotEstablished(STICK_WEAK))],
     },
     Request {
         name: "a3",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/a3.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a3.json"),
         expected: &[("load:SLIDE", Passed)],
     },
     Request {
         name: "a2_translated",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/a2_translated.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a2_translated.json"),
         expected: &[("load:STICK", Passed), ("load:SLIDE", Passed), ("load:BOUNDARY", NotEstablished(STICK_WEAK))],
     },
 ];
@@ -443,7 +443,7 @@ fn a3_kills_the_motion_mutants() {
 #[test]
 fn an_authored_zero_base_motion_keeps_every_output() {
     let request: serde_json::Value =
-        serde_json::from_str(include_str!("../../../validation/references/kd5_nonlinear/u1_request.json")).unwrap();
+        serde_json::from_str(include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json")).unwrap();
     let mut plain = request.clone();
     plain["model"]["schema_version"] = serde_json::json!(crate::MODEL_SCHEMA_VERSION);
     let mut zero = plain.clone();
@@ -569,62 +569,62 @@ const B3: &[(&str, Expect)] = &[
 pub(super) const R_B: [Request; 12] = [
     Request {
         name: "b1",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json"),
         expected: B1,
     },
     Request {
         name: "b1_spring",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1_spring.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1_spring.json"),
         expected: &[("load:ACTIVE", Passed), ("load:LIFTED", Passed)],
     },
     Request {
         name: "b1_rot",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1_rot.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1_rot.json"),
         expected: &[("load:ACTIVE", Passed), ("load:LIFTED", Passed)],
     },
     Request {
         name: "b1_translated",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1_translated.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1_translated.json"),
         expected: B1,
     },
     Request {
         name: "b2",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b2.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b2.json"),
         expected: B2,
     },
     Request {
         name: "b2_positive",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b2_positive.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b2_positive.json"),
         expected: B2,
     },
     Request {
         name: "b2_negative_clearance",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json"),
         expected: &[("load:CLOSED", Gap)],
     },
     Request {
         name: "b2_translated",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b2_translated.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b2_translated.json"),
         expected: B2,
     },
     Request {
         name: "b3",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3.json"),
         expected: B3,
     },
     Request {
         name: "b3_explicit",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3_explicit.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3_explicit.json"),
         expected: B3,
     },
     Request {
         name: "b3_px",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3_px.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3_px.json"),
         expected: B3,
     },
     Request {
         name: "b3_translated",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3_translated.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3_translated.json"),
         expected: B3,
     },
 ];
@@ -637,17 +637,17 @@ pub(super) const R_B: [Request; 12] = [
 pub(super) const R_D: [Request; 3] = [
     Request {
         name: "d1",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/d1.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1.json"),
         expected: D1,
     },
     Request {
         name: "d3",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/d3.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d3.json"),
         expected: &[("load:GROUND", Passed), ("load:RIGID", Passed), ("load:ACTIVE", Passed), ("load:LIFTED", Passed)],
     },
     Request {
         name: "d1_translated",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/d1_translated.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1_translated.json"),
         expected: D1,
     },
 ];
@@ -730,7 +730,7 @@ fn r_b_refusals_are_named() {
 #[test]
 fn an_authored_zero_ground_motion_adds_only_its_relative_row() {
     let request: serde_json::Value =
-        serde_json::from_str(include_str!("../../../validation/references/kd5_nonlinear/u1_request.json")).unwrap();
+        serde_json::from_str(include_str!("../../../reference/validation/references/kd5_nonlinear/u1_request.json")).unwrap();
     let mut plain = request.clone();
     plain["model"]["schema_version"] = serde_json::json!(crate::MODEL_SCHEMA_VERSION);
     let mut zero = plain.clone();
@@ -965,34 +965,34 @@ const D2: &[(&str, Expect)] = &[("load:SPRING", Passed), ("load:GROUND", Passed)
 /// the property), a moved spring on a rigidly prescribed DOF, a moved spring
 /// reducing a derived friction normal, and D-2 with its same-record twin.
 pub(super) const R_C: [Request; 12] = [
-    Request { name: "c1", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c1.json"), expected: C1 },
+    Request { name: "c1", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c1.json"), expected: C1 },
     Request {
         name: "c1_rot",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c1_rot.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c1_rot.json"),
         expected: &[("load:TWIST", Linear), ("load:TWIST-NEG", Linear)],
     },
-    Request { name: "c1_hanger", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c1_hanger.json"), expected: C1 },
+    Request { name: "c1_hanger", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c1_hanger.json"), expected: C1 },
     Request {
         name: "c2",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c2.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c2.json"),
         expected: &[("load:SETTLE", Linear), ("load:HALF", Linear), ("load:RISE", Linear)],
     },
-    Request { name: "c3", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c3.json"), expected: &[("load:PAIR", Linear)] },
+    Request { name: "c3", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c3.json"), expected: &[("load:PAIR", Linear)] },
     Request {
         name: "c3_equivalent",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c3_equivalent.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c3_equivalent.json"),
         expected: &[("load:PAIR", Linear)],
     },
-    Request { name: "c5", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c5.json"), expected: C5 },
-    Request { name: "c5_translated", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c5_translated.json"), expected: C5 },
-    Request { name: "c6", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c6.json"), expected: &[("load:SHARED", Linear)] },
+    Request { name: "c5", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c5.json"), expected: C5 },
+    Request { name: "c5_translated", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c5_translated.json"), expected: C5 },
+    Request { name: "c6", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c6.json"), expected: &[("load:SHARED", Linear)] },
     Request {
         name: "c7",
-        text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/c7.json"),
+        text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c7.json"),
         expected: &[("load:SLIDE-N", Passed), ("load:SLIDE-SAME", Passed)],
     },
-    Request { name: "d2", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/d2.json"), expected: D2 },
-    Request { name: "d2_twin", text: include_str!("../../../validation/references/w16_nonlinear_motion/requests/d2_twin.json"), expected: D2 },
+    Request { name: "d2", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d2.json"), expected: D2 },
+    Request { name: "d2_twin", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d2_twin.json"), expected: D2 },
 ];
 
 fn spring_ids(wire: &serde_json::Value) -> Vec<String> {

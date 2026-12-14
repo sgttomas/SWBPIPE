@@ -281,3 +281,5 @@ fn timoshenko_recovered_end_actions_use_the_timoshenko_matrix() {
         }
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_straight_pipe;

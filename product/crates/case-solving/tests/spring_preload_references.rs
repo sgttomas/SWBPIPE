@@ -46,7 +46,7 @@ mod model;
 use model::*;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const SUMS: &str = include_str!("../../../validation/references/hanger_sizing/SHA256SUMS");
+const SUMS: &str = include_str!("../../../reference/validation/references/hanger_sizing/SHA256SUMS");
 
 pub fn solve(document: &Value, mode: PreviewSolverMode) -> Value {
     serde_json::to_value(run_linear_static_preview_value_with_mode(document.clone(), mode).expect("the entry accepts the document")).unwrap()

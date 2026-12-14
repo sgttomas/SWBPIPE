@@ -387,7 +387,7 @@ fn shared_adversarial_cases_match_in_rust() {
         let name = case["source"].as_str().unwrap();
         let model = if name == "physics-sparse" {
             serde_json::from_str::<Value>(include_str!(
-                "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+                "../../case-solving/tests/fixtures/exact_pressure_connected_request.json"
             ))
             .unwrap()["model"]
                 .clone()

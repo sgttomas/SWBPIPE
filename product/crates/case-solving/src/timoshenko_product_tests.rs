@@ -10,13 +10,13 @@ use open_pipe_stress_frame_kernel::BeamTheory;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const N05: &str = include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
-const U6_ORACLE: &str = include_str!("../../../validation/references/t4_u6/oracle.json");
+const N05: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
+const U6_ORACLE: &str = include_str!("../../../reference/validation/references/t4_u6/oracle.json");
 const U6_TIMOSHENKO_SELF_WEIGHT: &str =
-    include_str!("../../../validation/references/t4_u6/requests/U6-BASES-001-TIMO-SELF-WEIGHT.request.json");
+    include_str!("../../../reference/validation/references/t4_u6/requests/U6-BASES-001-TIMO-SELF-WEIGHT.request.json");
 const EIGEN_MOTION: &str =
-    include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json");
-const I7_DOCUMENTS: &str = include_str!("../../../validation/references/t4_i7/u2_document_sketches.json");
+    include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json");
+const I7_DOCUMENTS: &str = include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const TIMOSHENKO: &str = "timoshenko_annulus_energy_v1";
 const INVENTED: &str = "invented_t4_u8_product_threading_test_not_library_data";

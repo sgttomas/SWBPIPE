@@ -27,7 +27,7 @@ const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::DenseScrutiny,
 ];
 const REFERENCES: &str =
-    include_str!("../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const COMPONENT: &str = "component:C-JOINT";
 const NODE_A: &str = "node:N-A";
 const NODE_B: &str = "node:N-B";

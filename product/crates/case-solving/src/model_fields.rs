@@ -741,7 +741,7 @@ mod tests {
     /// The committed model document schema (`schemas/model.schema.yaml`, JSON
     /// syntax; model document 0.8.0) is the authoritative key list of each
     /// closed record.
-    const MODEL_SCHEMA: &str = include_str!("../../../schemas/model.schema.yaml");
+    const MODEL_SCHEMA: &str = include_str!("../../../../schemas/model.schema.yaml");
 
     fn schema() -> serde_json::Value {
         serde_json::from_str(MODEL_SCHEMA).expect("model.schema.yaml is JSON")

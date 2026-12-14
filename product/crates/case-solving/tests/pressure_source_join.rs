@@ -88,7 +88,7 @@ struct Control {
 #[path = "pressure_source_join/consequences.rs"]
 mod consequences;
 // CI1282's shared strict test-fixture DAG decoder, adopted by the parent.
-#[path = "../../reporting/result_export/tests/support/retained_precision_corpus.rs"]
+#[path = "../../results/tests/support/retained_precision_corpus.rs"]
 mod corpus_storage;
 
 struct Produced {

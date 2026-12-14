@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn reader_declared_entries_and_complete_ledger_match_third_oracle() {
         use serde_json::json;
-        let text = include_str!("../../../solver/frame_kernel/tests/retained_k4/declared.txt");
+        let text = include_str!("../../solver-kernel/tests/retained_k4/declared.txt");
         let mut source = Value::Null;
         let mut expected = Vec::new();
         let mut cases = 0;

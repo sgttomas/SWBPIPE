@@ -157,3 +157,5 @@ fn accessor_leaves_the_factorization_unchanged_and_allocates_nothing() {
         assert_eq!(x.to_bits(), y.to_bits());
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_sparse_direct;

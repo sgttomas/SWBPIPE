@@ -12,8 +12,6 @@
 #![forbid(unsafe_code)]
 
 pub mod benchmark_binding;
-pub mod reader_binding;
-pub mod redaction_binding;
 pub mod result_envelope_binding;
 #[cfg(test)]
 mod load_reference_route_tests;
@@ -66,7 +64,6 @@ pub enum DiagnosticSeverity {
 pub enum RunnerOperation {
     Solve,
     ValidateInput,
-    ExportResults,
     RunBenchmark,
     RunRegression,
     #[serde(rename = "TBD")]
@@ -694,8 +691,7 @@ pub struct PreviewRunnerOutput {
     /// solve (R14 W1 T1). Library surface only: excluded from serde
     /// serialization so every existing serialized surface — the
     /// `headless_preview_runner` DEC-064 witness stdout and the DEC-065
-    /// runner-bin `CliOutput` — stays byte-unchanged. CLI exposure is the
-    /// DEL-10-05 `export-results` follow-on.
+    /// runner-bin `CliOutput` — stays byte-unchanged.
     #[serde(skip_serializing)]
     pub result_envelope_document: Option<Value>,
     /// Library-only explicit availability finding; never changes raw transport.
@@ -1041,7 +1037,7 @@ mod tests {
     use super::*;
 
     const TP_PHYS_015_RESULT_ENVELOPE: &str = include_str!(
-        "../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json"
+        "../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json"
     );
 
     fn checksum(id: &str) -> ChecksumRef {
@@ -1102,7 +1098,7 @@ mod tests {
     fn preview_request() -> LinearStaticPreviewRequest {
         LinearStaticPreviewRequest {
             model: serde_json::from_str(include_str!(
-                "../../../product_physics/tests/fixtures/preview_physics_invented_model.json"
+                "../../crates/case-solving/tests/fixtures/preview_physics_invented_model.json"
             ))
             .expect("invented preview model fixture should parse"),
             materials: Vec::new(),
@@ -1462,7 +1458,7 @@ mod tests {
     fn rule_revisions_preserve_actual_physics_and_preview_physics_producer_source() {
         use open_pipe_stress_result_export::derivative::{digest, validate_document};
         let exact: Value = serde_json::from_str(include_str!(
-            "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+            "../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json"
         )).unwrap();
         // Pressure is incidental to the legacy source-binding control. Remove any
         // legacy pressure primitive from a local input; keep fixture bytes intact.
@@ -1470,7 +1466,7 @@ mod tests {
         // is exercised. (The invented model has nonlinear supports, whose converged cases K-D5
         // publishes Sensitive and not exportable: DEL-04-01 kd5-member-relative-bound.md §5.)
         let mut ordinary: Value = serde_json::json!({"model": serde_json::from_str::<Value>(include_str!(
-            "../../../../fixtures/model_operations/precision_connected_ui_model.json"
+            "../../../fixtures/model_operations/precision_connected_ui_model.json"
         )).unwrap(), "materials": []});
         for case in ordinary["model"]["load_cases"].as_array_mut().unwrap() {
             case["primitive_loads"].as_array_mut().unwrap().retain(|load| !(load["category"] == "pressure" || load["dimension"] == "pressure"));
@@ -1514,7 +1510,7 @@ mod tests {
     fn blocked_exact_inputs_remain_interpretable_without_source_promotion() {
         use open_pipe_stress_result_export::semantic_contract;
         let original: Value = serde_json::from_str(include_str!(
-            "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+            "../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json"
         )).unwrap();
         for (name, diagnostic) in [("missing_nu", "EXACT_PRESSURE_POISSON_RATIO_REQUIRED"),
             ("missing_closure", "PRESSURE_TERMINAL_CLOSURE_INVALID")] {
@@ -1548,7 +1544,7 @@ mod tests {
     #[test]
     fn the_solve_reply_entry_builds_no_export_document_and_serializes_as_the_building_route() {
         let exact: Value = serde_json::from_str(include_str!(
-            "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+            "../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json"
         )).unwrap();
         let mut unsolved = exact.clone();
         unsolved["model"]["materials"][0].as_object_mut().unwrap().remove("poisson_ratio");

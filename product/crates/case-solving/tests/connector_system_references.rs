@@ -29,10 +29,10 @@ const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::DenseScrutiny,
 ];
 const REFERENCES: &str =
-    include_str!("../../../validation/references/t4_i12/u3_reference_cases.json");
+    include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const PRELOAD: &str =
-    include_str!("../../../validation/references/t4_i12_preload/u3_reference_cases_preload.json");
-const PRELOAD_SUMS: &str = include_str!("../../../validation/references/t4_i12_preload/SHA256SUMS");
+    include_str!("../../../reference/validation/references/t4_i12_preload/u3_reference_cases_preload.json");
+const PRELOAD_SUMS: &str = include_str!("../../../reference/validation/references/t4_i12_preload/SHA256SUMS");
 
 fn references() -> Value {
     serde_json::from_str(REFERENCES).unwrap()

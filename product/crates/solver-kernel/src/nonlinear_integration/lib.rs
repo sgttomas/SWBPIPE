@@ -681,7 +681,7 @@ pub fn solve_active_set_frame_with_mode(
 /// compared by its bits, so a -0.0 against a +0.0 is a difference. Any
 /// difference returns `InvalidInput` and runs nothing.
 /// ```compile_fail
-/// use open_pipe_stress_nonlinear_integration::{solve_active_set_frame_assembled, NonlinearFrameSolveInput};
+/// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::{solve_active_set_frame_assembled, NonlinearFrameSolveInput};
 /// fn call(input: &NonlinearFrameSolveInput) {
 ///     let force: Vec<f64> = input.force.clone();
 ///     let _ = solve_active_set_frame_assembled(input, &force);
@@ -691,7 +691,7 @@ pub fn solve_active_set_frame_with_mode(
 /// `AssembledForce`, so the failure above is the refused `Vec<f64>`.
 /// ```
 /// use open_pipe_stress_frame_kernel::load_ledger::AssembledForce;
-/// use open_pipe_stress_nonlinear_integration::{solve_active_set_frame_assembled, NonlinearFrameSolveInput};
+/// use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::{solve_active_set_frame_assembled, NonlinearFrameSolveInput};
 /// fn call(input: &NonlinearFrameSolveInput, force: &AssembledForce) {
 ///     let _ = solve_active_set_frame_assembled(input, force);
 /// }
@@ -8119,3 +8119,5 @@ mod computed_finite_audit_tests {
         .is_finite());
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_curved_bend, open_pipe_stress_sparse_direct, open_pipe_stress_nonlinear_supports, open_pipe_stress_solver_diagnostics};

@@ -903,7 +903,7 @@ mod tests {
         "../../../../fixtures/results/invented/tp_phys_015_canonical_solve_result_envelope.json"
     );
     const TP_SECTION_021_SERIALIZED_FIXTURE: &str = include_str!(
-        "../../../../fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json"
+        "../../../reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json"
     );
 
     fn checksum(id: &str) -> ChecksumRef {

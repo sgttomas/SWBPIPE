@@ -17,28 +17,28 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 
-#[path = "../../reporting/result_export/tests/support/retained_precision_corpus.rs"]
+#[path = "../../results/tests/support/retained_precision_corpus.rs"]
 mod storage;
 
-const SUMS: &str = include_str!("../../../validation/references/o4_retained_source/SHA256SUMS");
-const CASES: &str = include_str!("../../../validation/references/o4_retained_source/cases.json");
-const ORACLE: &str = include_str!("../../../validation/references/o4_retained_source/oracle.json");
-const TWIN_CASES: &str = include_str!("../../../validation/references/o4_retained_source/source_twins_cases.json");
-const TWIN_ORACLE: &str = include_str!("../../../validation/references/o4_retained_source/source_twins_oracle.json");
+const SUMS: &str = include_str!("../../../../validation/references/o4_retained_source/SHA256SUMS");
+const CASES: &str = include_str!("../../../../validation/references/o4_retained_source/cases.json");
+const ORACLE: &str = include_str!("../../../../validation/references/o4_retained_source/oracle.json");
+const TWIN_CASES: &str = include_str!("../../../../validation/references/o4_retained_source/source_twins_cases.json");
+const TWIN_ORACLE: &str = include_str!("../../../../validation/references/o4_retained_source/source_twins_oracle.json");
 const J2: [(&str, &str); 11] = [
-    ("fixtures/product_preview/pressure_source/physics_source/n05.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/n06.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/n05_unicode.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05_unicode.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/n05_units.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/n05_units.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/fields.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/mixed.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json")),
-    ("fixtures/product_preview/pressure_source/physics_source/mixed_units.request.json", include_str!("../../../fixtures/product_preview/pressure_source/physics_source/mixed_units.request.json")),
-    ("fixtures/product_preview/pressure_source/load_reference_source/n05.request.json", include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json")),
-    ("fixtures/product_preview/pressure_source/load_reference_source/n06.request.json", include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/n06.request.json")),
-    ("fixtures/product_preview/pressure_source/load_reference_source/fields.request.json", include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/fields.request.json")),
-    ("fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json", include_str!("../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/n05.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/n06.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n06.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/n05_unicode.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05_unicode.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/n05_units.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05_units.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/fields.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/fields.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/mixed.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json")),
+    ("fixtures/product_preview/pressure_source/physics_source/mixed_units.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/mixed_units.request.json")),
+    ("fixtures/product_preview/pressure_source/load_reference_source/n05.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json")),
+    ("fixtures/product_preview/pressure_source/load_reference_source/n06.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/n06.request.json")),
+    ("fixtures/product_preview/pressure_source/load_reference_source/fields.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/fields.request.json")),
+    ("fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json", include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/mixed.request.json")),
 ];
-const RF_INPUTS: &str = include_str!("../../../fixtures/results/j7_rf_census_inputs.json");
+const RF_INPUTS: &str = include_str!("../../../../fixtures/results/j7_rf_census_inputs.json");
 const RF_INPUTS_PATH: &str = "fixtures/results/j7_rf_census_inputs.json";
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];

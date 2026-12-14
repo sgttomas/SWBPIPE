@@ -6,7 +6,7 @@ use super::fields::{fibre_normal, saint_venant_field, toroidal_hoop_at};
 use super::*;
 use std::collections::HashMap;
 
-const ORACLE: &str = include_str!("../../../../validation/references/t4_u4b/oracle.json");
+const ORACLE: &str = include_str!("../../../reference/validation/references/t4_u4b/oracle.json");
 const BITS: &str = include_str!("../tests/u4b_section_bits/section_quantity_bits.json");
 
 /// A minimal JSON reader for the frozen reference file (test-only; no new
@@ -913,3 +913,5 @@ fn shear_factor_of_ratio_sequence_and_refusals() {
         })
     ));
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

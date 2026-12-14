@@ -7,7 +7,7 @@ use super::*;
 use crate::exact_sum::ExactAccumulator;
 
 const REFERENCES: &str =
-    include_str!("../../../../../validation/references/t4_i9/arc_load_references.txt");
+    include_str!("../../../../reference/validation/references/t4_i9/arc_load_references.txt");
 const PINS: &str =
     include_str!("../../../../../validation/references/t4_i9/arc_certificate_pins.txt");
 const ATAN: &str = include_str!("../../tests/retained_wide/atan.txt");

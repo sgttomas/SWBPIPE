@@ -11,7 +11,7 @@ use open_pipe_stress_correct_norm::{norm2, norm3};
 use open_pipe_stress_frame_kernel::exact_sum::{ExactAccumulator, SumError};
 
 const TABLE: &str =
-    include_str!("../../../../validation/references/rt_a4_combinations/references.json");
+    include_str!("../../../reference/validation/references/rt_a4_combinations/references.json");
 const REFUSED: &str = "non_representable";
 
 /// The few JSON forms the table uses: objects, arrays and plain strings.
@@ -603,3 +603,5 @@ fn more_than_two_to_the_32_terms_are_refused_by_name() {
     assert!(exceeds_term_limit((1 << 32) + 1));
     assert!(exceeds_term_limit(usize::MAX));
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

@@ -10,7 +10,7 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
-const SOURCE: &str = include_str!("fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json");
+const SOURCE: &str = include_str!("../../../reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json");
 const NEAR: &str = include_str!("fixtures/pressure_reference/NEAR_INCOMPRESSIBLE_EXPECTATIONS.json");
 const CASE: &str = "case:source-section";
 const REGION: &str = "region:source-section";

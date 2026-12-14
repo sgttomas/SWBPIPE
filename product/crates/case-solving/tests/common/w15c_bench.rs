@@ -7,7 +7,7 @@ use open_pipe_stress_product_physics::result_export::reader_verdict;
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, MechanicsEnvelope, PreviewSolverMode, ResultItem};
 use serde_json::{json, Value};
 
-pub const REFERENCES: &str = include_str!("../../../../validation/references/w15c_eccentric_reducer/references.json");
+pub const REFERENCES: &str = include_str!("../../../../reference/validation/references/w15c_eccentric_reducer/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w15c invented benchmark input; not library, component, material-catalog or code data";

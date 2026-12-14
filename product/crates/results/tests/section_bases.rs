@@ -375,7 +375,7 @@ fn pressure_1_model_checks_bind_each_section_input_to_the_model() {
     // when the model has none) and c_a to the model's section of that pipe,
     // bit for bit after the units authority: each one ulp off is refused by
     // name, as is a signed zero and a pipe's section swapped with another's.
-    let request: Value = serde_json::from_str(include_str!("../../../../core/product_physics/tests/fixtures/exact_pressure_connected_request.json")).unwrap();
+    let request: Value = serde_json::from_str(include_str!("../../case-solving/tests/fixtures/exact_pressure_connected_request.json")).unwrap();
     let connected = (base(), request["model"].clone());
     let entry = arc_corpus_entry("U2-L-ANCH-PTW-K2 0.3.0");
     let milled = (entry["envelope"].clone(), entry["document"]["model"].clone());
@@ -746,3 +746,5 @@ fn pressure_source_1_admits_mill_tolerance_within_the_section_sum() {
         assert_eq!(outcome == "PHYSICS_SOURCE_ACTUAL_CORROSION_ALLOWANCE", refused, "{value}: {outcome}");
     }
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

@@ -33,7 +33,7 @@ const MAXIMUM_CALL: i128 = 4096 + 128;
 const CONTROLS_PATH: &str = "fixtures/product_preview/pressure_source/o4/o4_source_controls.json";
 
 fn project_root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 fn fixture_request(family: &str, name: &str) -> Value {
     let path = project_root().join(format!("fixtures/product_preview/pressure_source/{family}/{name}.request.json"));

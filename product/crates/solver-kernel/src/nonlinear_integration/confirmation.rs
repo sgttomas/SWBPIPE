@@ -5,8 +5,8 @@
 //! certificate (§2). It is never called from the loop, whose iterations keep
 //! `solve_binary64` (S11-K, ROOT option (c)); R2 supersedes ROOT's selection
 //! ruling for this single attempt only.
-use crate::structural_adapter::{AssemblyEvidence, ConfirmationContext, SparseAssemblyEvidence};
-use crate::{
+use crate::open_pipe_stress_nonlinear_integration::structural_adapter::{AssemblyEvidence, ConfirmationContext, SparseAssemblyEvidence};
+use crate::open_pipe_stress_nonlinear_integration::{
     AppliedSlidingFrictionForce, LinearSolveMode, NonlinearFrameSolveInput,
     NonlinearFrameSolveResult, NonlinearIntegrationError,
 };
@@ -124,7 +124,7 @@ pub(crate) fn confirm_with_applied(
     mode: LinearSolveMode,
     applied: &[AppliedSlidingFrictionForce],
 ) -> Result<Confirmation, NonlinearIntegrationError> {
-    crate::require_assembled_force(input, force)?;
+    super::require_assembled_force(input, force)?;
     if input
         .nonlinear_supports
         .iter()
@@ -347,7 +347,7 @@ pub(crate) fn confirm_with_applied(
     // dense loop's (and a pattern completion confirmed in dense scrutiny,
     // through its dense view) on the dense evidence, as before.
     let attempt = match (&receipt.original_stiffness, mode) {
-        (crate::LoopStiffness::Pattern(k), LinearSolveMode::SparseInteractive) => {
+        (super::LoopStiffness::Pattern(k), LinearSolveMode::SparseInteractive) => {
             let pattern_evidence = SparseAssemblyEvidence::new(
                 k.pattern(),
                 input.node_count,
@@ -370,8 +370,8 @@ pub(crate) fn confirm_with_applied(
         (stiffness, _) => {
             let dense_view;
             let original_stiffness: &[Vec<f64>] = match stiffness {
-                crate::LoopStiffness::Dense(k) => k,
-                crate::LoopStiffness::Pattern(k) => {
+                super::LoopStiffness::Dense(k) => k,
+                super::LoopStiffness::Pattern(k) => {
                     dense_view = k.to_dense();
                     &dense_view
                 }
@@ -1118,3 +1118,5 @@ fn certify_state(
 #[cfg(test)]
 #[path = "confirmation_tests.rs"]
 mod tests;
+
+use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_curved_bend, open_pipe_stress_nonlinear_supports};

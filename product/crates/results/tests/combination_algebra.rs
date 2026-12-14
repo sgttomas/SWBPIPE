@@ -173,3 +173,5 @@ fn committed_combinations_follow_their_algebra_class() {
     assert!(ranged > 0 && range_magnitudes > 0, "the corpora carry a range envelope with magnitudes ({ranged}, {range_magnitudes})");
     assert!(selected_not_norm > 0, "a range magnitude differs from the norm of its envelope's components, so the selection is per row");
 }
+
+use open_pipe_stress_frame_kernel::open_pipe_stress_correct_norm;

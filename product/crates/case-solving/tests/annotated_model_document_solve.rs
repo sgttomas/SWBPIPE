@@ -7,7 +7,7 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 
-const ANNOTATED: &str = include_str!("../../../fixtures/model_document/invented_annotated_model.json");
+const ANNOTATED: &str = include_str!("../../../../fixtures/model_document/invented_annotated_model.json");
 
 /// The top-level members 0.7.0 adds.
 const DOCUMENT_MEMBERS: [&str; 5] = ["lines", "unresolved_assumptions", "rule_pack_refs", "constraints", "equipment_interfaces"];

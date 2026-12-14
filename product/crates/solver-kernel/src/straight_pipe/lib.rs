@@ -3466,3 +3466,5 @@ mod tests {
         assert!(metadata.is_none());
     }
 }
+
+use crate::{open_pipe_stress_frame_kernel};

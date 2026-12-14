@@ -520,11 +520,11 @@ fn k2b_the_s11g_records_are_dropped_and_unread_by_the_kernel() {
         ),
         (
             "SA/structural_adapter.rs",
-            include_str!("../../nonlinear_integration/src/structural_adapter.rs"),
+            include_str!("../src/nonlinear_integration/structural_adapter.rs"),
         ),
         (
             "sparse_direct/structural.rs",
-            include_str!("../../sparse_direct/src/structural.rs"),
+            include_str!("../src/sparse_direct/structural.rs"),
         ),
     ];
     for (name, text) in sources {

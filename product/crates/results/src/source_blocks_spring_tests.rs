@@ -407,7 +407,7 @@ mod solver_spring_rule_tests {
 
     #[test]
     fn the_tables_are_read_from_the_solver_as_it_stands() {
-        assert_eq!(pinned(include_str!("../../../product_physics/src/lib.rs")), Ok(()));
+        assert_eq!(pinned(include_str!("../../case-solving/src/lib.rs")), Ok(()));
         let schema: Value = serde_json::from_str(include_str!("../../../../schemas/model.schema.yaml")).unwrap();
         let families = schema["$defs"]["SupportFamily"]["enum"].as_array().unwrap();
         let types = schema["$defs"]["SpringHanger"]["properties"]["hanger_type"]["enum"].as_array().unwrap();
@@ -428,7 +428,7 @@ mod solver_spring_rule_tests {
     /// change of meaning in the pinned text, inside a string literal included.
     #[test]
     fn the_guard_reads_through_formatting_and_not_through_a_change() {
-        let solver = include_str!("../../../product_physics/src/lib.rs");
+        let solver = include_str!("../../case-solving/src/lib.rs");
         let edit = |from: &str, to: &str| {
             assert_eq!(solver.matches(from).count(), 1, "{from}");
             solver.replacen(from, to, 1)
