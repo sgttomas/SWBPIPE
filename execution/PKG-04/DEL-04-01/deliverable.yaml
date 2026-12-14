@@ -213,8 +213,9 @@ needs:
     condition: >-
       The comparison of the two W8 wind inputs before removal, with and
       without the machinery (DEL-03-02 VER-016). Use the separate input,
-      generation and publication readings for the first actual difference
-      in AC-022 and VER-006 here.
+      generation and publication readings for W8’s signed displacement
+      difference in AC-022 and VER-006 here. Only combinations of solved
+      cases of one model under PRD/REQ-018 are published here.
   - from: DEL-02-02
     condition: >-
       The carried package `op1b_difference_basis` in `product/reference/`,
@@ -312,6 +313,9 @@ needs:
       D-2 closed, verifiers and callers removed and MOD-08 → MOD-04 restored
       together. IF-05 declarations can now be used in MOD-08. P-14c gates
       still withholding combinations are removed here (AC-020, AC-024).
+      Compare the ordinary W8 operands across step (c) (DEL-03-12
+      AC-007 and VER-003) with the first product difference here
+      (AC-022 and VER-006).
   - from: DEL-10-01
     condition: >-
       Native post-solve dispatch and solve-bound reads through IF-22. Extend

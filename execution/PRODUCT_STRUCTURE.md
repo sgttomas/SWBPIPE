@@ -581,10 +581,11 @@ releases nothing recorded. DEL-03-09 returns cases once withheld when another
 failed and applies the kernel's geometry at the public entry. DEL-03-12
 admits a point load inside a span, once refused, with its expected values
 from DEL-02-04. DEL-03-15 supplies the missing ordinary results on the
-sixteen direct inputs named in DEL-03-01 VER-005. DEL-03-03 also releases
-nothing. A support held in a test case already gave no movement and no cold
-load in the earlier version, as a locked support does, so its recorded
-values stay held.
+sixteen direct inputs named in DEL-03-01 VER-005. Its additional bend
+controls distinguish a diameter with a defined plane and side from an
+overlong chord. DEL-03-03 also releases nothing. A support held in a
+test case already gave no movement and no cold load in the earlier
+version, as a locked support does, so its recorded values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
 change, then the comparison for moved source, including the planned

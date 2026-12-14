@@ -13,7 +13,8 @@ package_objective_refs: [OBJ-001, OBJ-008, OBJ-016, OBJ-017]
 
 The solver move exposes sixteen direct inputs for which the earlier kernel
 supplies no ordinary answer. This work takes responsibility for obtaining
-the missing quantities on the original inputs. It gives no authority to
+the missing quantities on the original inputs. It also resolves the
+diameter boundary for the same bend calculation. It gives no authority to
 choose a new product limit or to change a reference.
 
 | Scope item | Contribution | Objective | PRD |
@@ -47,7 +48,9 @@ cannot replace the direct fixture.
   are `RF-RANGE-SKEW-E+960` and `RF-RANGE-SKEW-F-960`. The four condition
   estimates are `RF-LARGE-{CHAIN,TREE}-n10000-{AX,ROT}`. The bend is the
   case beginning at line 930 of `t4_i9/arc_load_references.txt`.
-  These identities bound the work even if a predecessor restores a value.
+  These identities fix the missing-input population even if a predecessor
+  restores a value. The related family controls and the diametric and
+  overlong chords of VER-004 are additional checks outside that count.
 - **CLM-002** — This work follows DEL-03-12 in MOD-03. DEL-03-09 then
   carries the geometry decision through the product entry and reports
   outcomes. The order of changes to case solving stays unchanged.
@@ -125,7 +128,8 @@ cannot replace the direct fixture.
   CHAIN and TREE controls. Required mechanism refusals are preserved. Verified by VER-003.
 - **AC-004** — The original near-π vector is formed and all twelve
   components meet the applicable criterion. The separate diametric
-  control forms the specified semicircle. An impossible span or an
+  control forms the specified semicircle with finite stiffness and
+  equivalent nodal actions in equilibrium. An impossible span or an
   undefined bend plane still fails. Verified by VER-004.
 - **AC-005** — Every recorded case passes the unchanged PRD/CON-01
   comparison. All applicable independent values are checked. No new
@@ -181,9 +185,12 @@ Use the named original and independently generated neighboring cases.
   Reject the overlong chords. Separately supply the endpoints (R, 0, 0)
   and (−R, 0, 0), with the arc bowing toward +Y. Require angle π, the
   specified side, midpoint (0, R, 0) and the corresponding end tangents.
-  Reverse the side and check the reflection. A parallel reference
-  direction must fail. These are geometry controls outside the sixteen
-  missing inputs.
+  Reverse the side and check the reflection. Require finite symmetric
+  stiffness and a symmetric positive definite 6 by 6 end flexibility.
+  Compare with independent integration of the thin arc. Apply a uniform
+  load, check all twelve finite nodal actions and balance the force
+  and moment about the first end. A zero or parallel reference direction
+  must fail. These are controls outside the sixteen missing inputs.
 - **VER-005** — Comparison with a named reference. Run DEL-02-01’s
   comparison on every recorded case and the independent references on
   the full affected population, including both modes where required,
@@ -221,7 +228,7 @@ Use the named original and independently generated neighboring cases.
 | OUT-001 | OBJ-001, OBJ-008 | REQ-001, CLM-001 | AC-001 | VER-001 | Distinct spans give all requested values. Coincidence and a parallel axis fail. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-002, CLM-001 | AC-002 | VER-002 | Each physical action returns at the original scale. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-003, CLM-001 | AC-003 | VER-003 | Generated systems retain their hashes, solve sparsely and agree with independent readings. |
-| OUT-001 | OBJ-001, OBJ-008 | REQ-004, CLM-001 | AC-004 | VER-004 | The original arc and the diameter form. A negative margin fails even when the rounded chord equals the diameter. |
+| OUT-001 | OBJ-001, OBJ-008 | REQ-004, CLM-001 | AC-004 | VER-004 | The original arc and the diameter form and the nodal actions balance. A negative margin fails even when the rounded chord equals the diameter. |
 | OUT-002 | OBJ-008, OBJ-016 | REQ-005, CLM-001 | AC-005 | VER-005 | Every identity and first measurement is accounted for on the checked revision. |
 | OUT-001 | OBJ-016, OBJ-017 | REQ-006, CLM-002, CLM-003 | AC-006 | VER-006 | The build and review find no reverse call or change to the references. |
 | OUT-001 | OBJ-017 | REQ-006, CLM-002 | AC-007 | VER-007 | The complete carried population traces to the earlier tree. |

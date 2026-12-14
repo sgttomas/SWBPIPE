@@ -163,14 +163,14 @@ needs:
       work that changes solver code (decomposition DL-14).
   - from: DEL-02-02
     condition: >-
-      The seven never-solved packages and the five direct-kernel benchmarks
+      The seven packages without recorded solves and the five direct benchmarks
       with their own inputs, as at `a47e75ffc9`, none replaced by a translated
       model (DEL-02-02: REQ-006, AC-006). The five additional `t4_i6` elbow
       requests and their 45 independent values are measured separately
       as request-backed references. This piece's REQ-006, AC-006 and
-      VER-005 try each never-solved package's entry point against the parts
-      present after this piece, and name each that does not solve with the
-      first piece of work that can.
+      VER-005 try each entry and identify the first responsible piece for
+      each remaining capability. Include all available cases and operands
+      in the pre-removal measurement (REQ-014, AC-015 and VER-016).
   - from: external:owner-decision
     gating: false
     when: If any bound request differs, before the commit that makes step (b).
