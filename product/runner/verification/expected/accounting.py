@@ -22,6 +22,12 @@ def measured(reading):
     return identity(sorted((m.result, m.criterion) for m in reading.measurements))
 
 
+def answers(observation):
+    """Bind all observed SI values and their original publications for the initial transfer."""
+    return identity(sorted((row["id"], row["kind"], row["unit"], row.get("value"), row.get("published"))
+                           for row in observation["values"]))
+
+
 def population(cases, unavailable):
     """No value, support state, tolerance or outcome is stored in the input census."""
     groups = [(c["entry"], c["reference"], c["request"], c["case"], c["combination"], c["obligation"])

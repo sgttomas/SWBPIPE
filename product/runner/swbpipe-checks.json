@@ -35,6 +35,7 @@
         "product.runner.verification.test_preservation",
         "product.runner.verification.expected.test_annular",
         "product.runner.verification.expected.test_expected",
+        "product.runner.verification.expected.test_formation",
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [

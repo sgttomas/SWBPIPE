@@ -63,6 +63,7 @@ class CurrentReport(Report):
             combination=combination,
             obligation=accounting.obligation(expected),
             compared=accounting.measured(reading),
+            answers=accounting.answers(actual),
             expected_values=len(expected["values"]),
             states=actual.get("states", {}),
             alternatives=[
@@ -79,6 +80,9 @@ class CurrentReport(Report):
             facts["no_accuracy"] = reading.no_accuracy
         if "reference_assertion" in expected:
             facts["reference_assertion"] = expected["reference_assertion"]
+        if "formation" in expected:
+            facts["formation"] = expected["formation"]
+            facts["operands"] = expected["operands"]
         self.cases.append(facts)
         rows = {r["id"]: r for r in expected["values"]}
         for option in expected.get("readings", []):

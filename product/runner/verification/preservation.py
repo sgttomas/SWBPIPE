@@ -14,6 +14,21 @@ def miss(row):
     return (*group(row), row["result"], row["criterion"])
 
 
+def supplied_cases(row):
+    """Only the registered reference-system identities use each build's own solved operands."""
+    if row["entry"] != "RS/algebra":
+        require("formation" not in row and "operands" not in row, "unexpected supplied-case formula")
+        return False
+    require(row["combination"] and (row["reference"], row["case"]) in {
+        ("reference_system_ope_ref/EQ3", "combination:RS-EXP"),
+        ("reference_system_full/EQ4", "combination:RS-EQ-SRSS"),
+        ("reference_system_full/EQ4", "combination:RS-EQ-ABS"),
+    }, "unknown reference-system combination")
+    require(row.get("formation") and row.get("operands") and row["criteria"] == row["retained_criteria"]
+            == {"supplied_cases": row["current_count"]}, "missing supplied-case formula or criterion")
+    return True
+
+
 def index(rows, key):
     by_id = {key(row): row for row in rows}
     require(len(by_id) == len(rows), "duplicate observation identity")
@@ -75,8 +90,16 @@ def assess(before, after, census, *, transfer):
     require(groups.keys() == current.keys(), "comparison groups changed")
     for key, row in current.items():
         previous = groups[key]
-        for field in ("obligation", "compared", "current_count", "states", "alternatives"):
+        for field in ("obligation", "current_count", "states", "alternatives", "criteria", "retained_criteria"):
             require(previous[field] == row[field], f"{key}: changed {field}")
+        require(previous.get("reference_assertion") == row.get("reference_assertion"), f"{key}: changed assertion")
+        formed = supplied_cases(row)
+        require(formed == supplied_cases(previous) and previous.get("formation") == row.get("formation"),
+                f"{key}: changed combination rule or operands")
+        if transfer or not formed or previous["operands"] == row["operands"]:
+            require(previous["compared"] == row["compared"], f"{key}: changed criteria or expected values")
+        if transfer and formed:
+            require(previous["operands"] == row["operands"], f"{key}: changed signed operands at transfer")
     require(absent == missing, "direct inputs, expectations or refusal reasons changed")
     require(attempts(before, absent) == attempts(after, missing), "different direct attempts")
     if transfer:
@@ -87,6 +110,10 @@ def assess(before, after, census, *, transfer):
         require(failure["publication"], f"no original published quantities for {key}")
         require(identical(previous["current"], failure["current"]) and previous == failure,
                 f"changed miss {key}: {previous['current']} -> {failure['current']}")
+    if transfer:
+        for key, row in current.items():
+            require(row.get("answers") and row["answers"] == groups[key].get("answers"),
+                    f"{key}: changed publication or SI value during transfer")
     return dict(
         requests=after["observed_requests"], groups=len(current), measured=sum(after["measurements"].values()),
         unchanged_misses=len(failures), resolved_misses=len(misses) - len(failures),

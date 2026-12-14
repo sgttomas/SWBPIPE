@@ -89,9 +89,14 @@ class Report:
             facts["no_accuracy"] = head.no_accuracy
         if before.get("states") != after.get("states"):
             self.issues.append(dict(**address, entry=entry, reason="final state changed across exact move"))
+        if accounting.answers(before) != accounting.answers(after):
+            self.issues.append(dict(**address, entry=entry, reason="observed values changed across exact move"))
         self.counts[entry] += len(later)
         if "reference_assertion" in expected:
             facts["reference_assertion"] = expected["reference_assertion"]
+        if "formation" in expected:
+            facts["formation"] = expected["formation"]
+            facts["operands"] = expected["operands"]
         self.cases.append(facts)
         for result, criterion in sorted(prior.keys() | later.keys()):
             first = prior.get((result, criterion))

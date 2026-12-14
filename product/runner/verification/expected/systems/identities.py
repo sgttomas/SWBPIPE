@@ -2,9 +2,15 @@
 
 from collections import defaultdict
 from fractions import Fraction
+from functools import cache
+import json
 from math import inf, nextafter, sqrt
 
-from ..binding import readings
+from product.reference.archive import identity, recorded_cases
+from product.reference.comparison import compare_recorded
+from product.reference.records import extract
+
+from ..binding import published, readings
 from .system_common import POWER, UNITS, one, quantity, require, si
 
 MAGNITUDES = {
@@ -119,7 +125,7 @@ def material(item, envs, refs):
         yield compare_formed(item, cid, "reference_system_ope_ref/material", expected, actual)
 
 
-def signed(obs, cid, combo):
+def signed(obs, cid, combo, *, difference="combination:RS-EXP"):
     out = {}
     withheld = []
     for row in obs.cases[cid]:
@@ -153,7 +159,7 @@ def signed(obs, cid, combo):
                 x["message"]
                 for x in obs.env["diagnostics"]
                 if x["code"] == "LOAD_COMBINATION_ROW_WITHHELD"
-                and x["affected_refs"][0] == "combination:RS-EXP"
+                and x["affected_refs"][0] == difference
             ),
             "withheld tie rods",
         )
@@ -163,10 +169,10 @@ def signed(obs, cid, combo):
     return out
 
 
-def magnitude(key, rows):
+def components(key, rows):
     kind, unit, entity, loc, _, axes, section = key
     if kind == "displacement_magnitude":
-        components = (
+        return [
             rows[
                 "global_nodal_displacement_" + axis,
                 unit,
@@ -175,16 +181,16 @@ def magnitude(key, rows):
                 "nodal_displacement_" + axis,
                 "global",
                 "",
-            ]["value"]
+            ]
             for axis in "xyz"
-        )
-    else:
-        letter = "F" if kind == "support_reaction_force_magnitude_v2" else "M"
-        components = (
-            rows["support_reaction_component_v2", unit, entity, loc, letter + axis, axes, section]["value"]
-            for axis in "xyz"
-        )
-    return sqrt(sum(x * x for x in components))
+        ]
+    letter = "F" if kind == "support_reaction_force_magnitude_v2" else "M"
+    return [rows["support_reaction_component_v2", unit, entity, loc, letter + axis, axes, section]
+            for axis in "xyz"]
+
+
+def magnitude(key, rows):
+    return sqrt(sum(row["value"] * row["value"] for row in components(key, rows)))
 
 
 def rounded_root(square):
@@ -204,16 +210,75 @@ def rounded_root(square):
     raise ArithmeticError(square)
 
 
-def combo(item, envs, refs):
+@cache
+def operand_records():
+    """Keep the original case comparisons behind the reference system's combination checks."""
+    cases = {"load:RS-OPE-REF", "load:RS-SUS", "load:RS-EQX", "load:RS-EQY", "load:RS-EQZ"}
+    records = {}
+    for record in recorded_cases():
+        if record["case"] in cases:
+            key = record["request"], record["case"]
+            require(key not in records, "duplicate recorded combination operand")
+            records[key] = record
+    return records
+
+
+def held_case(record, actual, rows):
+    """Require numerical CON-01 coverage of every contributing solved row."""
+    require(record["rcond"] >= 1.5e-8 and compare_recorded(record, actual).passed,
+            f"{record['case']}: combination operand outside its recorded comparison")
+    held = {json.loads(row["id"])[-1] for row in record["values"] if row["required"]}
+    require({row["id"] for row in rows.values()} <= held, "unrecorded combination operand")
+
+
+def differences(item, obs, pairs):
+    """Check the signed inputs to EQ-4 directly against the solved cases before combining them."""
+    key = item["id"]
+    model = item["request"]["model"]
+    observed = {c["case"]: c for c in extract(key, item["request"], obs.env)}
+    for cid, inputs in pairs.items():
+        definition = one((r for r in model["combinations"] if r["id"] == cid), cid)
+        require(definition["basis"] == "result_state_subtraction"
+                and [definition["minuend_id"], definition["subtrahend_id"]] == inputs,
+                cid + " wrong ordered operands")
+        operands = []
+        for name in inputs:
+            readings(key, name, False, obs.cases[name])
+            rows = signed(obs, name, False, difference=cid)
+            held_case(operand_records()[key, name], observed[name], rows)
+            operands.append(rows)
+        if cid == "combination:RS-EXP":
+            continue
+        result = signed(obs, cid, True)
+        left, right = operands
+        require(result.keys() == left.keys() == right.keys(), cid + " missing difference operand")
+        for k, row in result.items():
+            if k[0] not in MAGNITUDES:
+                require(row["value"] == left[k]["value"] - right[k]["value"],
+                        cid + " incorrect signed difference " + row["id"])
+
+
+def equations(item, refs):
     operands = refs["ope"]["eq3"]
-    functions = [("combination:RS-EXP", [operands["minuend"], operands["subtrahend"]])]
+    pairs = {"combination:RS-EXP": [operands["minuend"], operands["subtrahend"]]}
+    functions = list(pairs.items())
     if "reference_system_full" in item["packages"]:
-        functions.extend(
-            [
-                ("combination:RS-EQ-" + name, ["combination:RS-dEQ" + c for c in "XYZ"])
-                for name in ["SRSS", "ABS"]
-            ]
-        )
+        directions = ["combination:RS-dEQ" + axis for axis in "XYZ"]
+        for key, axis in zip(directions, "XYZ", strict=True):
+            pairs[key] = ["load:RS-EQ" + axis, "load:RS-SUS"]
+        for name, operation in (("SRSS", "srss"), ("ABS", "absolute_sum")):
+            cid = "combination:RS-EQ-" + name
+            definition = one((r for r in item["request"]["model"]["combinations"] if r["id"] == cid), cid)
+            require(definition["basis"] == operation and definition["terms"] ==
+                    [dict(combination=k, factor=1.0) for k in directions], cid + " wrong combination terms")
+            functions.append((cid, directions))
+    return functions, pairs
+
+
+def combo(item, envs, refs):
+    functions, pairs = equations(item, refs)
+    for obs in envs:
+        differences(item, obs, pairs)
     for cid, inputs in functions:
         for env in envs:
             readings(item["id"], cid, True, env.cases[cid])
@@ -238,34 +303,38 @@ def combo(item, envs, refs):
                         if cid.endswith("SRSS")
                         else float(sum(map(abs, values)))
                     )
-            supplied.append((rows, nominal))
-        groups, answers = zip(*supplied)
-        first, a = supplied[0]
+            operands = identity([[(k, row["id"], row["value"]) for k, row in sorted(source.items())
+                                  if k[0] not in MAGNITUDES] for source in basis])
+            supplied.append((rows, nominal, operands, basis))
+        groups, answers, fingerprints, sources = zip(*supplied, strict=True)
+        first, a, operands, _ = supplied[0]
+        require(len(set(fingerprints)) == 1, cid + " changed signed inputs at transfer")
         require(all(value == a for value in answers[1:]), cid + " changed operands or recomputed norm")
         scales = defaultdict(float)
         for key, value in a.items():
             scales[key[1]] = max(scales[key[1]], abs(value))
         observations = [[] for _ in envs]
-        expected = []
+        expected, rules = [], []
         for k in sorted(first):
             unit, scale = POWER[k[1]]
             kind = TO_KIND[unit]
             key = first[k]["id"]
             require(all(key == other[k]["id"] for other in groups[1:]), cid + " changed row identity")
-            allowed = (
-                1e-9 * (abs(a[k]) or scales[k[1]])
-                if diff
-                else (1e-9 * abs(a[k]) if k[0] in MAGNITUDES else 0)
-            )
+            relative = 1e-9 if diff or k[0] in MAGNITUDES else 0
+            size = (abs(a[k]) or scales[k[1]]) if diff else abs(a[k])
+            allowed = relative * size if relative else 0
+            rules.append((key, k, scale, relative, k[0] in MAGNITUDES))
             if not diff and k[0] not in MAGNITUDES:
                 for group in groups:
                     require(group[k]["value"] == a[k], cid + " exact signed row " + key)
             expected.append(
                 quantity(key, kind, a[k] * scale, origin="supplied_cases", criterion=allowed * scale)
             )
-            for group, output in zip(groups, observations):
-                output.append(quantity(key, kind, si(group[k], kind)))
-        yield compare_formed(
+            for group, output, source in zip(groups, observations, sources, strict=True):
+                terms = components(k, group) if k[0] in MAGNITUDES else [part[k] for part in source]
+                output.append(quantity(key, kind, si(group[k], kind),
+                                       published=[published(row) for row in [group[k], *terms]]))
+        target, observed = compare_formed(
             item,
             cid,
             "reference_system_ope_ref/EQ3" if diff else "reference_system_full/EQ4",
@@ -273,3 +342,6 @@ def combo(item, envs, refs):
             observations,
             True,
         )
+        target["formation"] = identity([cid, inputs, pairs, rules])
+        target["operands"] = operands
+        yield target, observed

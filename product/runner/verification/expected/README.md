@@ -42,6 +42,22 @@ Standard output is one JSON document. Progress goes to standard error. Exit 0 me
 
 ## Direct entries and observations
 
+The reference system has sixteen EQ-3 differences and two EQ-4
+combinations. Each build must first pass the recorded numerical
+comparison for all 35 contributing load cases. Check the three signed
+directional differences against their cases before using them in the
+absolute sum or square root of the sum of squares. Compute the expected
+combination from those inputs using the independent reader. Check each
+magnitude against its component rows and retain the reference's own
+criterion. These checks establish how given results are combined.
+The underlying solutions have their own comparisons.
+
+The report separates the evaluated targets and allowances (`compared`),
+the formation rule, the ordered signed operands and the observed
+answers. All four must match at transfer. On later changes a recomputed
+target can differ only on changed, independently checked operands.
+Changing a static expectation or any rule still fails.
+
 The robustness reader regenerates inputs in temporary storage and checks both input hashes for the twelve generated models. It joins all ten files by source, selector, identifier and model identity. It exercises the original adapter before invoking a separate directional-spring binding on the cases that adapter rejects. The binding uses the kernel spring blocks and reaction functions. The parity subset, ledger controls and independent R1 comparisons are distinct. Only declared mechanism refusals are credited. A range flag, conditioning refusal or earlier unresolved list grants no accuracy exception.
 
 The curved-element reader checks stiffness matrices, translations, rigid motions, equivalent loads and direct displacement witnesses. It runs the retained seeded Rust checks on both builds and separately binds the five undeclared requests. Suite probes use the actual mechanics and nonlinear fixtures, plus the stress counterparts available outside the runner. The supplied force constants and two private interpolation examples are reference-side checks. They do not constitute additional published solver values.

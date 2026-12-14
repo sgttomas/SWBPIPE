@@ -21,6 +21,32 @@ def report(value=1.125, *, result="u", state="closed", include=True):
 
 
 class PreservationTests(unittest.TestCase):
+    def test_the_transfer_preserves_passing_values_before_and_after_conversion(self):
+        from .expected.report import Report
+
+        high = 1.9925434121760655
+        low = nextafter(high, 0.)
+        self.assertEqual(low / 1000, high / 1000)
+        for a, b in [(low, high), (1., nextafter(1., 2.)), (0., -0.)]:
+            address = dict(reference="reference", request="request", case="case", solved=True, states={})
+            target = dict(id="u", unit="m", kind="displacement", value=a / 1000)
+            expected = dict(address, values=[target])
+            observations, reports = [], []
+            for raw in (a, b):
+                source = published(dict(id="u", unit="mm", value=raw))
+                observation = dict(address, values=[dict(target, value=raw / 1000, published=[source])])
+                observations.append(observation)
+                single = CurrentReport()
+                single.compare("model", expected, observation)
+                self.assertTrue(single.result()["passed"])
+                reports.append(dict(single.result(), observed_requests=3147))
+            pair = Report()
+            pair.compare("model", expected, *observations)
+            self.assertFalse(pair.result()["passed"])
+            with self.assertRaisesRegex(ValueError, "changed publication"):
+                assess(*reports, reports[0]["input_census"], transfer=True)
+            assess(*reports, reports[0]["input_census"], transfer=False)
+
     def test_exact_change_and_raw_result_are_distinct(self):
         a = report()
         same = assess(a, report(), a["input_census"], transfer=True)

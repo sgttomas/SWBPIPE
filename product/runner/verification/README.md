@@ -54,6 +54,16 @@ transfer the complete miss sets must agree. The ordinary comparator still
 reports each unmet value. The change check counts only two checks, the
 recorded comparison and preservation of the independent observations.
 
+For the initial transfer compare the passing observations too. A one-bit
+change still fails when the two original values convert to the same SI
+number. For later work the reference system's EQ-3 and EQ-4 check algebra
+on the solved operands of each build. Hold the cases to their records
+and check all intermediate signed differences first. Only that calculation
+can acquire a new numerical target from changed operands. The rule, row
+identities, ordered cases and factors stay fixed. Every fixed reference
+keeps its expected value and every remaining miss still requires exact
+preservation.
+
 Direct inputs that cannot form a result have no measured error. Keep them
 separate. Require the same input, expected quantities, attempted entries
 and refusal details on both sides. The next examination of the range and
