@@ -164,16 +164,22 @@ fn no_headless_path_binds_solver_rows_to_rules() {
         !manifest.contains("rule_check_runner"),
         "headless gained a rule runner dependency"
     );
-    let mut sources = vec![root.join("src/lib.rs")];
-    for dir in ["src", "src/bin"] {
-        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "rs") && !sources.contains(&path) {
+    let mut sources = Vec::new();
+    let mut directories = vec![root.join("src")];
+    while let Some(dir) = directories.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                directories.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
                 sources.push(path);
             }
         }
     }
     assert!(sources.len() >= 6);
+    assert!(sources.contains(&root.join("src/lib.rs")));
+    assert!(sources.contains(&root.join("src/result_envelope_binding/source_contract.rs")));
     for path in sources {
         let text = std::fs::read_to_string(&path).unwrap();
         for token in [
