@@ -62,8 +62,12 @@ def check_bindings(original, product, profile):
     manifests = set(bindings.rglob("Cargo.toml"))
     if manifests != {bindings / name / "Cargo.toml" for name in names}:
         raise ValueError("expected exactly four binding packages")
-    metadata = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--all-features", "--format-version=1"], cwd=product))
+    # Why: Cargo cache-lock notices can split the test runner's progress line.
+    process = subprocess.run(["cargo", "metadata", "--locked", "--all-features", "--format-version=1"],
+                             cwd=product, capture_output=True)
+    if process.returncode:
+        raise ValueError(f"binding metadata failed: {process.stderr.decode(errors='replace')[-800:]}")
+    metadata = json.loads(process.stdout)
     packages = {p["id"]: p for p in metadata["packages"] if p["source"] is None}
     local = {key: Path(p["manifest_path"]).resolve().parent.relative_to(product).as_posix()
              for key, p in packages.items()}

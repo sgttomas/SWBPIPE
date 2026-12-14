@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from . import prepare
 
@@ -47,6 +48,15 @@ class BindingTests(unittest.TestCase):
 
     def verify(self):
         prepare.check_bindings(self.original, self.product, self.profile)
+
+    def test_metadata_diagnostics_do_not_mix_with_the_test_result(self):
+        with patch.object(subprocess, "run", wraps=subprocess.run) as invoke:
+            self.verify()
+            self.assertTrue(invoke.call_args.kwargs["capture_output"])
+        failure = subprocess.CompletedProcess(["cargo", "metadata"], 101, b"", b"broken manifest")
+        with patch.object(subprocess, "run", return_value=failure):
+            with self.assertRaisesRegex(ValueError, "broken manifest"):
+                self.verify()
 
     def test_build_script_and_added_target_fail_before_compilation(self):
         for extra in ("build.rs", "src/main.rs", "tests/extra.rs"):
