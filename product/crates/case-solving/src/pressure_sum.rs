@@ -1,7 +1,7 @@
 //! Exact finite-binary64 sum followed by one nearest-even binary64 projection.
 //!
 //! S11 (section 4.1.1): this is a thin wrapper over the frame kernel's one
-//! correctly rounded accumulator, `exact_sum::exact_rounded_sum` (quantum
+//! correctly rounded accumulator, `exact_sum::ExactAccumulator` (quantum
 //! 2^-2148, 68 limbs). Every finite operand is an integer multiple of 2^-1074,
 //! so the result is the same nearest-even projection as before; an exact zero
 //! is +0.0. This does not recover information rounded before the operands were
@@ -14,11 +14,18 @@ pub(crate) enum SumError {
     NonRepresentable,
 }
 pub(crate) fn exact_sum(values: impl IntoIterator<Item = f64>) -> Result<f64, SumError> {
-    exact_sum::exact_rounded_sum(values).map_err(|error| match error {
-        exact_sum::SumError::NonFinite => SumError::NonFinite,
-        exact_sum::SumError::AccumulatorOverflow => SumError::AccumulatorOverflow,
-        exact_sum::SumError::NonRepresentable => SumError::NonRepresentable,
-    })
+    fn map_error(error: exact_sum::SumError) -> SumError {
+        match error {
+            exact_sum::SumError::NonFinite => SumError::NonFinite,
+            exact_sum::SumError::AccumulatorOverflow => SumError::AccumulatorOverflow,
+            exact_sum::SumError::NonRepresentable => SumError::NonRepresentable,
+        }
+    }
+    let mut accumulator = exact_sum::ExactAccumulator::new();
+    for value in values {
+        accumulator.add(value).map_err(map_error)?;
+    }
+    accumulator.round().map_err(map_error)
 }
 #[cfg(test)]
 mod tests {
