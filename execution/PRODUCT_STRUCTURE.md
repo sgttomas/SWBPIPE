@@ -314,7 +314,7 @@ code land in none.
 | DEL-02-04 | none (reference data) |
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
-| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement) |
+| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement, ordinary kernel corrections between steps (a) and (b)) |
 | DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
@@ -327,7 +327,7 @@ code land in none.
 | DEL-03-12 | MOD-03 removes; MOD-07 removes; MOD-05 changes (the load pushes become plain); MOD-04 removes (P-35a's verifiers); MOD-08 changes (restore the dependency, D-2) |
 | DEL-03-13 | MOD-03 changes (the gate that refuses an inclined direction on the exact route, `restraint_basis.rs:456`); MOD-07 changes |
 | DEL-03-14 | MOD-07 changes (the admission check: it refuses a model with an unclassified component or an undefined support, and run alone gives every refusal a solve makes from the model and its cases) |
-| DEL-03-15 | MOD-03 changes (ordinary geometry, scaling and conditioning at the direct entries) |
+| DEL-03-15 | MOD-03 changes (large-system conditioning and bend geometry, recheck the short-span and range corrections) |
 | DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-09 adds (through IF-08); MOD-19 changes (after a solve, dispatch through IF-07 for the three sums and their reasons for refusal) |
 | DEL-04-02 | MOD-08 changes; MOD-04 adds (through IF-05); MOD-09 adds (through IF-08); MOD-19 changes (dispatch and read envelopes) |
 | DEL-04-03 | MOD-08 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
@@ -580,10 +580,16 @@ Hold newly available results to their independent expected values. This
 releases nothing recorded. DEL-03-09 returns cases once withheld when another
 failed and applies the kernel's geometry at the public entry. DEL-03-12
 admits a point load inside a span, once refused, with its expected values
-from DEL-02-04. DEL-03-15 supplies the missing ordinary results on the
-sixteen direct inputs named in DEL-03-01 VER-005. Its additional bend
-controls distinguish a diameter with a defined plane and side from an
-overlong chord. DEL-03-03 also releases nothing. A support held in a
+from DEL-02-04. Of the sixteen direct inputs named in DEL-03-01 VER-005,
+DEL-03-02 resolves the eleven RF-RANGE inputs before step (b). The 29
+requests behind the number gate exercise the same ordinary calculations.
+Land both independent DEL-02-04 cancellation controls first. After D-4
+removal and step (a), correct short spans, range, skew and formation of
+uniform loads in separate changes. Keep each change subject to both
+comparisons. DEL-03-15 rechecks the eleven and completes the four large
+systems and the bend. Its additional controls distinguish a diameter
+with a defined plane and side from an overlong chord. DEL-03-03 also
+releases nothing. A support held in a
 test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 

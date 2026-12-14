@@ -349,3 +349,31 @@ def test_solver_kernel_order_in_scopes_and_needs_matches_structure():
             assert order.startswith(match.group()), (document, match.group(), order)
         if document.name == 'DECOMPOSITION.md':
             assert f'MOD-03 order: {order}' in text
+
+
+def test_ordinary_kernel_corrections_precede_the_number_gate_change():
+    structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
+    order, = re.findall(r'MOD-03 order: (DEL-.*)$', structure, re.MULTILINE)
+    kernel = order.split(' > ')
+    gate = 'DEL-03-02'
+    assert kernel.index(gate) < kernel.index('DEL-03-12') < kernel.index('DEL-03-15')
+    with (REGISTERS / 'EarlierVersionAccount.csv').open(newline='') as source:
+        parts = {row['PartID']: row['DoneBy'].split('; ') for row in csv.DictReader(source)}
+    for part in ('P-01a', 'P-02a', 'P-03', 'P-04c'):
+        owners = parts[part]
+        assert owners[:2] == ['DEL-03-01', gate], part
+        assert owners == sorted(owners, key=kernel.index), part
+    with (REGISTERS / 'ScopeLedger.csv').open(newline='') as source:
+        ledger = {row['ScopeItemID'] for row in csv.DictReader(source)
+                  if gate in row['DeliverableIDs'].split(';')}
+    assert {'SOW-004', 'SOW-045', 'SOW-048', 'SOW-090', 'SOW-188', 'SOW-207', 'SOW-211'} <= ledger
+    with (REGISTERS / 'Deliverables.csv').open(newline='') as source:
+        row, = (row for row in csv.DictReader(source) if row['DeliverableID'] == gate)
+    assert set(row['CoversScopeItems'].split(';')) == ledger
+    locality = EXECUTION / 'PKG-03' / gate
+    scope = (locality / 'ScopeOfWork.md').read_text().split('---', 2)[1]
+    assert set(yaml.safe_load(scope)['project_scope_refs']) == ledger
+    needs = yaml.safe_load((locality / 'deliverable.yaml').read_text())['needs']
+    witness, = (need for need in needs if need['from'] == 'DEL-02-04')
+    assert 'REQ-016' in witness['when']
+    assert 'AC-018' in witness['condition']

@@ -21,9 +21,11 @@ needs:
       The comparison with the excluded machinery disabled, the causes
       brought to the owner and the first-availability obligations for any
       result still unavailable (AC-015 and VER-016). Repeat the applicable
-      measurement as soon as the result is available. Correct shared
-      kernel causes on the skew parent, its scaled siblings and the
-      smaller chain and tree controls under AC-002 and AC-003 here.
+      measurement as soon as the result is available. Recheck the eleven
+      direct inputs, the skew parent and its scaled siblings recovered
+      under DEL-03-02 AC-020 and VER-021 (AC-001 and AC-002 here).
+      Complete the condition-estimate corrections on the large systems
+      and related smaller chain and tree controls (AC-003).
   - from: DEL-03-01
     condition: >-
       The moved kernel, IF-03 and the external reference runner including

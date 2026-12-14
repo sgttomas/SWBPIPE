@@ -641,6 +641,8 @@ needs:
   - from: DEL-03-02
     when: Before checking the history of carried files.
     condition: >-
+      Trace the ordinary changes in P-01a, P-02a, P-03 and P-04c through
+      the solver move to a47e75ffc9 (DEL-03-02 AC-007 and VER-008).
       For P-06, P-07a, P-19a, P-21b and P-24, trace carried code only
       through the measured removals and entry changes, preserving the
       original ancestry of the retained solver, readers, numerical

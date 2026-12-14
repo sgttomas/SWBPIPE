@@ -40,8 +40,9 @@ needs:
     gating: false
   - from: doc:execution/_Decomposition/DECOMPOSITION.md#16
     condition: >-
-      In phase 3 land the independent 1e80 comparison before DEL-03-02
-      step (b), then the span set before DEL-03-12 lifts that refusal.
+      In phase 3 land both independent 1e80 comparisons before DEL-03-02
+      starts REQ-016 between steps (a) and (b), then the span set before
+      DEL-03-12 lifts that refusal.
       Land each remaining subset before its consumer, including the
       separate large-factor combination before DEL-04-01 (AC-015).
   - from: doc:execution/PRODUCT_STRUCTURE.md#15
