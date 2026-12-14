@@ -299,8 +299,6 @@ def test_touches_single_revision_ranges_and_root_commit_ignore_worktree(repo):
     assert cli.changed_paths(repo, initial + '..HEAD')[0] == ['first.txt', 'second.txt']
 
 
-# These registers describe the same work from opposite directions. Check the
-# real documents as well as the synthetic query examples above.
 EXECUTION = Path(__file__).resolve().parents[2] / 'execution'
 REGISTERS = EXECUTION / '_Decomposition'
 
@@ -340,11 +338,9 @@ def test_mechanics_and_total_dispositions_match_the_earlier_version_account():
 def test_solver_kernel_order_in_scopes_and_needs_matches_structure():
     structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
     order, = re.findall(r'MOD-03 order: (DEL-.*)$', structure, re.MULTILINE)
-    # The initial pair uniquely identifies this order. A need may quote just
-    # its first few steps, across lines of a folded YAML scalar.
     first, second, *_ = order.split(' > ')
-    start = re.escape(f'{first} > {second}')
-    sequence = re.compile(start + r'(?: > DEL-\d{2}-\d{2})*')
+    kernel_prefix = re.escape(f'{first} > {second}')
+    sequence = re.compile(kernel_prefix + r'(?: > DEL-\d{2}-\d{2})*')
     documents = [REGISTERS / 'DECOMPOSITION.md', *EXECUTION.glob('PKG-*/DEL-*/ScopeOfWork.md'),
                  *EXECUTION.glob('PKG-*/DEL-*/deliverable.yaml')]
     for document in documents:
