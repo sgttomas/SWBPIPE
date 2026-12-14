@@ -163,7 +163,6 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
 
 
 def _cargo(out: Iterator[str], err: Iterator[str], admitted=None, *, complete: bool = True) -> int:
-    """One package can run several harnesses, including merged doctests."""
     return cargo_outcome(list(out), list(err), admitted, complete=complete).passed
 
 
