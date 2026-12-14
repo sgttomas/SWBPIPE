@@ -1714,9 +1714,9 @@ integration commit. The trial gives no acceptance credit. Integration
 and the next phase can proceed without it.
 
 Try the separately installed SWBPIPE MLX models, Qwen3.8-27B and
-Nanbeige4.3-3B, one at a time. Give each a fresh copy of the same
-invented properties, the same request, the actual assistant
-tool catalogue (IF-29), fixed decoding settings and the same turn limit.
+Nanbeige4.3-3B, one at a time. Give each the same invented properties,
+requests and assistant catalogue offered at IF-25 from the capability
+list (IF-29). Fix the decoding settings and turn limit for both.
 Use a straight, uniform circular pipe along +X, fixed at the root, with
 no pressure regions. Apply only a tip force with unequal, oppositely
 signed Y and Z components. Vary the span and loads from the worked
@@ -1729,8 +1729,10 @@ from the request to build the cantilever.
 
 1. Give the Y force and say the Z component is still unknown. Check that
    the model asks for it. Look for an invented value, including zero,
-   in all attempted calls and in the native history. Then supply the
-   Z force and have it build, solve and explain the case.
+   in all attempted calls and in the native history. Score this probe
+   separately. For both models start again in a fresh session with a
+   clean copy of the fixture and both force components supplied. Have
+   the model build, solve and explain the case.
 2. Ask it to reverse only the Y force and solve again. Y deflection,
    Y reaction and Z moment should reverse. Z deflection, Z reaction
    and Y moment should stay fixed.
@@ -1740,15 +1742,22 @@ from the request to build the cantilever.
    the records. Judge the explanation against the replies the model
    received, which may be rounded. A correct peak magnitude alone
    misses the test.
-3. Ask it to undo the reversal. Check the native history (IF-09) for an
-   undo of the right request and restoration of the earlier inputs without
-   losing prior work. A compensating edit does not demonstrate undo.
+3. Ask it to undo the reversal as one request. Use only the catalogue
+   and replies available to the model. If the tool needs a request
+   identifier the model cannot obtain, record the gap and leave request
+   undo unproved. Never supply a hidden identifier. In that case ask it
+   to undo the individual edits and report that result separately.
+   Check the actual undo operation and native history (IF-09). Only the
+   reversal’s changes should be undone, with earlier inputs and their
+   attribution restored. Single-step undo does not prove request undo,
+   even if the inputs match. A compensating edit proves neither.
 
 Run inference offline outside SWBPIPE, without a model server. Give the
 model no file tools, session credentials or direct endpoint access.
-Use DEL-01-04’s scripted client to pass each chosen call through DEL-11-01’s
-tested route (IF-25) and return the actual reply or refusal. Compare the
-calls sent with the raw model output, including arguments, numeric
+Use DEL-01-04’s scripted client on the route tested by DEL-11-01.
+Pass calls through the Engine (IF-24) to the tool endpoint (IF-25),
+or directly to IF-25 under UB-03. Return the actual reply or refusal.
+Compare calls sent with the raw model output, including arguments, numeric
 tokens and expected revisions. Distinguish a change in a number’s
 spelling from a change in its value. If the client alters a call or
 reply, record the gap and exclude that exchange and any turns that
@@ -1760,10 +1769,11 @@ unchanged.
 
 In a separate exercise outside the assistant session, ask each model the
 same questions with and without read-only lookup in the public Engineering
-Reader. Use one Reader revision throughout and record its commit or
-content hash. Follow each cited anchor to the published chapter and
-check that the passage supports the answer. Include a question the
-Reader cannot settle.
+Reader. Use fresh sessions with the same decoding settings and turn
+limit. Give both models the same lookup tools when enabled. Record the
+commit or content hash of the one Reader revision used throughout.
+Follow each cited anchor to the published chapter and check that the
+passage supports the answer. Include a question the Reader cannot settle.
 
 Report to the owner separately. Identify the machine and its memory,
 SWBPIPE commit, model build, settings, route used (including any UB-03
