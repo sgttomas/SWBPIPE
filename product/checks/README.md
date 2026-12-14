@@ -46,6 +46,16 @@ The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
 
+An ignored Rust test passes nothing. A run admits one only as an inherited
+exclusion in `inherited-ignored.json`, reported by its registered harness
+with its registered reason, and every registered test of the package must
+be reported that way. Each row names a test ignored at `a47e75ffc9`.
+While its unit is planned, the original declaration must be unchanged.
+Once the unit is built, the moved file must hold the same `#[test]`,
+attribute and signature lines in the same package-relative harness. No
+other ignore attribute may appear in the product. A change that removes
+such a test removes its row and is reviewed as a check change.
+
 When the results unit is built and selected, the workspace and assurance
 commands supply its retained hash test with the JSON and JSONL files
 walked at `a47e75ffc9`. The original tree determines names and order.
@@ -59,18 +69,42 @@ command and check the temporary files before and after it. They discard
 any inherited value. Running Cargo directly with no override walks the
 current directories and can exercise a different set of files.
 
-Both reader jobs compute the same selection on both routes. The numerical
-job runs the selected `numerical-comparison` with the event, base and head
-of that selection. The other job runs all remaining selected readers.
-The local command runs both groups by default. The
-[numerical comparison](../runner/verification/README.md) gives separate
-results for preservation and engineering accuracy.
+The numerical job installs the annular reference's pinned dependencies
+for the independent frame calculation. Use the same environment locally.
+
+```sh
+python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
+```
+
+Both reader jobs make the same selection on both routes. The numerical
+job executes the registered `numerical-comparison` with the event, base and
+head used for selection. The ordinary reader job executes the remaining
+selected readers. Both must pass. Local runs include both groups unless
+`--group numerical` or `--group readers` is specified. The solver move
+registers the numerical command in the runner. Once the kernel or case solving is populated,
+selection rejects a missing declaration, a replaced command or omitted
+inputs. Cover the built numerical parts, the runner, reference data,
+fixtures, classification and Cargo workspace files. Until registration,
+the plan names the missing comparison. The numerical job reports when
+there is no comparison to run. Neither case proves numerical agreement.
+
+For a pull request or merge group, the reader receives the resolved
+merge base. A push uses its before commit. A scheduled or manual run
+uses the first parent when no base was supplied. The local full run
+also resolves that parent before dispatch. In all cases the head must
+be checked out. The runner handles the initial empty solver base
+under section 15. The earlier source stays out of the hosted comparison.
 
 The ordinary reader job also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
-discovery and lock trials. A structure change or an unclassified location
-selects all suites. Scheduled runs and pushes to main always run all suites.
+discovery and lock trials. Changes to the structure record, workspace manifests,
+locks, shared fixtures and unclassified locations select all suites.
+A registered comparison never narrows that selection. The numerical
+command uses the installed interpreter without a reader-specific
+requirements file. Changes to the decomposition, objectives, earlier-version
+account, scopes or needs select the matching register checks unless the
+full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
 ## Before publishing commits
 
@@ -129,15 +163,15 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job and both reader jobs. Only the workspace job
-is skipped on the document route. A cancelled, failed or missing job
+route decision, the safety job, both reader jobs and the assurance job. Only
+the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
-Safety and reader jobs fetch full history and file contents during
-checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
+Safety, both reader jobs and assurance fetch full history and file contents
+during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The
 route classifier and isolated workspace keep their narrower checkouts.
@@ -179,8 +213,8 @@ The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
 Dispatches and schedules compare to the first parent. Coverage includes
 changed lines and branches. Mutation runs locally before a pull request,
-on each push to main, on dispatch and on schedule. The hosted `readers` job
-also runs mutation for ordinary candidates with applicable sites in every
+on each push to main, on dispatch and on schedule. The hosted `assurance`
+job also runs mutation for ordinary candidates with applicable sites in every
 changed implementation file. A failed run of main
 goes to the existing nightly reporter. The main-first check blocks other
 pull requests while its issue is open. Follow the standing disarm rule.

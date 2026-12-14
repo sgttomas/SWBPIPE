@@ -129,7 +129,16 @@ outside the runtime literal population. In `[0.0; 3]` the initializer
 The check resolves affected units and their consumers through Cargo and
 the npm and TypeScript graphs. It runs the unmodified tests first, then
 compares the same test counts with source probes in a disposable build.
-Cargo uses the locked workspace. Node runs the emitted JavaScript through
+Cargo uses the locked workspace. Each unit's tests keep debug
+assertions and overflow checks, without debug symbols. They run at
+optimisation level 2 unless the package sets `test-optimised = false`
+under `[package.metadata.swbpipe]`, which pins Cargo's ordinary level 0.
+The unmodified, probe, control and mutant runs use the same commands. The
+workspace job uses the same settings for the default and required-feature
+commands; only assurance adds an all-features command. Inherited profile,
+compiler-flag and compiler-wrapper settings, from the environment or Cargo
+configuration, are discarded. Each Cargo command is built with `--no-run`
+before it runs. Node runs the emitted JavaScript through
 the workspace's Node test command. The original TypeScript and mutations
 are type-checked. The probe build uses TypeScript's emit-only mode so the
 probes do not impose new typing or narrowing rules on product code. A probe
@@ -206,6 +215,10 @@ It tests each occurrence individually, starting from the original bytes.
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
+- A Rust mutant first runs, as whole targets, each unit's quickest test
+  targets, up to 20 seconds in total in the unmodified run, the mutated
+  unit's first. If none detects it, the whole plan runs. Only the whole
+  plan can leave a survivor.
 
 The two languages share a 20-minute command budget, with ceilings of 180
 seconds per build or control and 90 seconds per mutant test command.

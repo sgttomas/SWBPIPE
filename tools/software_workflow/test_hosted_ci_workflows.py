@@ -73,7 +73,7 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
         for name, job in config["jobs"].items():
             options = checkout(job)
             assert options["ref"] == ref
-            if name in ("changes", "safety", "readers", "repository-regressions", "numerical"):
+            if name in ("changes", "safety", "readers", "repository-regressions", "assurance", "numerical"):
                 assert options["fetch-depth"] == "0" and "sparse-checkout" not in options
             if name != "harness":
                 assert "harness" not in job.get("name", name).lower()
@@ -86,6 +86,7 @@ CHECK_NAMES = {
         "workspace": "Product workspace",
         "numerical": "Numerical change and independent references",
         "readers": "External readers, generators and check regressions",
+        "assurance": "Changed-code assurance",
         "harness": "harness",
     },
     NIGHTLY: {
@@ -93,6 +94,7 @@ CHECK_NAMES = {
         "workspace": "Product workspace",
         "numerical": "Numerical change and independent references",
         "repository-regressions": "Repository regressions",
+        "assurance": "Changed-code assurance",
         "verdict": "Full run verdict",
     },
     WATCH: {"reconcile": "Report every run of main that did not pass"},
@@ -259,7 +261,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
         aggregate_command(dropped, "harness")
     del dropped["safety"]
     assert not green({key: value for key, value in expected.items() if key in dropped["harness"]["needs"]})
-    for name in ("changes", "readers", "safety", "numerical", *PRODUCT_JOBS):
+    for name in ("changes", "readers", "assurance", "safety", "numerical", *PRODUCT_JOBS):
         assert not green({key: value for key, value in expected.items() if key != name})
         for result in ("failure", "cancelled", "skipped", "success"):
             if result != expected[name]["result"]:
@@ -274,7 +276,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
 def test_nightly_requires_all_jobs_unconditionally():
     jobs = workflow(NIGHTLY)["jobs"]
     assert set(jobs) - {"verdict"} == nightly_report.FULL_RUN_JOBS
-    for name in ("safety", "workspace", "repository-regressions", "numerical"):
+    for name in ("safety", "workspace", "repository-regressions", "assurance", "numerical"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
@@ -346,7 +348,7 @@ def test_safety_and_assurance_environment(name, reader, route):
     config = workflow(name)
     action = load(ROOT / SAFETY / "action.yml")["runs"]
     require_protections(config, action, name, reader, route)
-    for job_name in ("safety", reader):
+    for job_name in ("safety", reader, "assurance", "numerical"):
         changed = deepcopy(config)
         checkout(changed["jobs"][job_name])["filter"] = "blob:none"
         with pytest.raises(AssertionError):
@@ -368,7 +370,7 @@ def test_safety_and_assurance_environment(name, reader, route):
         weakened = deepcopy(action)
         weakened["steps"].remove(step)
         require_removal_detected(step, config, weakened)
-    for job in ("safety", reader, "numerical"):
+    for job in ("safety", reader, "assurance", "numerical"):
         for step in config["jobs"][job]["steps"]:
             weakened = deepcopy(config)
             weakened["jobs"][job]["steps"].remove(step)
@@ -379,13 +381,18 @@ def verify_numerical_job(job, workflow):
     assert job["runs-on"] == "macos-26" and "if" not in job
     assert job.get("needs") == ("changes" if workflow == HARNESS else None)
     steps = job["steps"]
-    assert len(steps) == 8
+    assert len(steps) == 9
     assert_toolchain(steps)
     assert steps[1]["name"] == "Check comparison platform"
     assert steps[1]["shell"] == "bash"
     assert steps[1]["run"].splitlines() == ['test "$RUNNER_OS" = macOS', 'test "$RUNNER_ARCH" = ARM64']
     assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
-    assert steps[-2]["run"] == PARSERS
+    assert steps[-3]["run"] == PARSERS
+    assert steps[-2] == {
+        "name": "Install frame reference dependencies",
+        "run": "python3 -m pip install --only-binary=:all: -r "
+               "product/reference/validation/references/annular_bend_elasticity/requirements.txt",
+    }
     assert steps[-1] == {"name": "Verify the numerical change", "run": (
         'python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" '
         '--base "$BASE_SHA" --head "$HEAD_SHA"')}
@@ -402,7 +409,7 @@ def require_protections(config, action, name, reader, route):
     assert "if" not in safety
     assert safety["steps"][1:] == [{"uses": SAFETY, "env": {**ANALYSIS, "ROUTE": route}}]
     assert action["using"] == "composite" and action["steps"]
-    for job in (safety, jobs[reader], jobs["numerical"]):
+    for job in (safety, jobs[reader], jobs["assurance"], jobs["numerical"]):
         assert job["steps"][0].get("uses", "").startswith("actions/checkout@")
         options = checkout(job)
         assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
@@ -418,6 +425,7 @@ def require_protections(config, action, name, reader, route):
         "python3 -B -m product.checks.warrants",
         f"python3 -B -m product.checks.policy {CANDIDATE}",
         f"python3 -B -m product.checks.hygiene {CANDIDATE}",
+        'python3 -B -m product.checks.inherited --head "$HEAD_SHA"',
         f'python3 tools/ci/repository_checks.py --route "$ROUTE" {CANDIDATE}',
     ]
     verify_numerical_job(jobs["numerical"], name)
@@ -426,10 +434,21 @@ def require_protections(config, action, name, reader, route):
     if name == NIGHTLY:
         assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
     assert "Check reference generation platform" == steps[1].get("name")
-    assert steps[-4].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
-    assert steps[-3].get("run") == PARSERS
-    assert steps[-2] == {"name": steps[-2]["name"], "env": ANALYSIS,
-                         "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
+    assert steps[-3].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
+    assert steps[-2].get("run") == PARSERS
+    assurance = jobs["assurance"]
+    assert assurance["runs-on"] == "macos-26" and "if" not in assurance
+    assert assurance.get("needs") == ("changes" if name == HARNESS else None)
+    checks = assurance["steps"]
+    assert_toolchain(checks)
+    assert checks[1].get("name") == "Check test platform"
+    assert_apple_silicon(checks[1])
+    if name == NIGHTLY:
+        assert checks[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
+    assert checks[-3].get("run") == "python3 -m pip install pyyaml==6.0.3"
+    assert checks[-2].get("run") == PARSERS
+    assert checks[-1] == {"name": checks[-1]["name"], "env": ANALYSIS,
+                          "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
     revisions = '--head "$GITHUB_SHA"' if name == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
     assert steps[-1] == {"name": steps[-1]["name"],
                          "run": f'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" {revisions}'}
@@ -490,8 +509,7 @@ def require_event_report(report, event, base, head, mode):
 def run_assurance_step(name, event, root, base, parent, head):
     config = workflow(name)
     assert event in config["on"]
-    reader = "readers" if name == HARNESS else "repository-regressions"
-    job = config["jobs"][reader]
+    job = config["jobs"]["assurance"]
     require_inherited_revisions(job)
     assert "if" not in job and job.get("needs") == ("changes" if name == HARNESS else None)
     [step] = [s for s in job["steps"] if "product.checks.assurance " in s.get("run", "")]
@@ -652,7 +670,7 @@ def test_analysis_needs_base_blobs_without_fetching(assurance_history, tmp_path)
     commands = [step["run"] for step in action if "product.checks." in step.get("run", "")
                 and "--event" in step["run"]]
     assert len(commands) == 3 and safety["env"]["GIT_NO_LAZY_FETCH"] == "1"
-    [assurance] = [step for step in jobs["readers"]["steps"] if "product.checks.assurance " in step.get("run", "")]
+    [assurance] = [step for step in jobs["assurance"]["steps"] if "product.checks.assurance " in step.get("run", "")]
     assert assurance["env"]["GIT_NO_LAZY_FETCH"] == "1"
     commands.append(assurance["run"])
     subprocess.run(["git", "config", "uploadpack.allowFilter", "true"], cwd=origin, check=True)

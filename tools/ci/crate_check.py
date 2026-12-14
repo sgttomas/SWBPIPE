@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -22,7 +23,7 @@ from product.checks import change, hash_corpus, order, rust_inputs, structure, v
 
 def builds(window: list[str]) -> list[list[str]]:
     return [
-        ["cargo", "build", "--locked", "--workspace", "--all-targets"],
+        ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"],
         ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
     ]
 
@@ -30,15 +31,8 @@ def builds(window: list[str]) -> list[list[str]]:
 def tests(product: Path, native, window, selected: set[str]):
     for path in sorted(selected):
         if path in native:
-            manifest = tomllib.loads((product / path / "Cargo.toml").read_text(encoding="utf-8"))
-            cargo = ["cargo", "test", "--locked", "-p", manifest["package"]["name"]]
-            yield path, "cargo", cargo
-            # Cargo skips targets with required features in a default build.
-            sets = {tuple(sorted(target["required-features"]))
-                    for kind in ("bin", "example", "test", "bench")
-                    for target in manifest.get(kind, []) if target.get("required-features")}
-            for features in sorted(sets):
-                yield path, "cargo", [*cargo, "--all-targets", "--features", ",".join(features)]
+            for cargo in workspace.cargo_tests(product, path, all_features=False):
+                yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
 
@@ -74,8 +68,13 @@ def main() -> int:
             cargo = command[0] == "cargo"
             print("==", *command, flush=True)
             if cargo:
-                output = subprocess.check_output([*command, *target, "--message-format=json-render-diagnostics"], cwd=product)
-                rust_inputs.compiled(product, Path(scratch) / "target", native, output)
+                # Why: The whole-workspace build is a separate profile; dropping it keeps one target on the runner's disk.
+                built = Path(scratch) / "build"
+                output = subprocess.check_output([*command, "--target-dir", str(built),
+                                                  "--message-format=json-render-diagnostics"],
+                                                 cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
+                rust_inputs.compiled(product, built, native, output)
+                shutil.rmtree(built)
             else:
                 subprocess.run(command, cwd=stage, check=True)
         corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))

@@ -37,6 +37,10 @@ runs:
     - name: Check changed source
       shell: bash
       run: python3 -B -m product.checks.hygiene --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-04: Admit only the ignored Rust tests carried unchanged from the baseline, and no other ignore.
+    - name: Check inherited test exclusions
+      shell: bash
+      run: python3 -B -m product.checks.inherited --head "$HEAD_SHA"
     # Warrant: CON-05: Reject drift of the accepted definition, invalid declarations, unsafe files and boundary violations.
     - name: Safety scans
       shell: bash

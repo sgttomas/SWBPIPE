@@ -85,6 +85,7 @@ def evaluate(suite, sources, mutation, results):
     clean = suite.run("clean")
     issues = []
     if mutation:
+        suite.require_margin()
         for source in sources:
             file = suite.product.parent / source.path
             for control in source.controls:
@@ -126,7 +127,7 @@ def evaluate(suite, sources, mutation, results):
                 try:
                     changed = mutant.apply(source.data)
                     file.write_bytes(changed)
-                    detected = suite.run("mutant")
+                    detected = suite.run("mutant", origin=source.path)
                     if file.read_bytes() != changed:
                         raise ValueError("source drift under mutation")
                     if not isinstance(detected, bool):
@@ -161,7 +162,7 @@ def assess(root, event, base, head, *, changes=None):
     mutation = event not in ("pull_request", "merge_group")
     summary = dict(head=head, base=base, target=target, event=event, mode="coverage+mutation" if mutation else "coverage",
                    files=0, lines=0, branches=0, mutants=0, killed=0, interruptions=0, interrupted=0,
-                   coverage={}, results=[], lineage=lineage.report(changes), ordinary_review_gate=None)
+                   coverage={}, results=[], inherited=[], lineage=lineage.report(changes), ordinary_review_gate=None)
     with TemporaryDirectory(prefix="assurance-") as scratch:
         folder = Path(scratch).resolve() / "candidate"
         groups = {True: [], False: []}
@@ -227,6 +228,7 @@ def assess(root, event, base, head, *, changes=None):
             suites.append((suite, [s for _, s in entries]))
         for suite, sources in suites:
             issues.extend(evaluate(suite, sources, mutation, summary["results"]))
+            summary["inherited"].extend(" ".join(key) for key in sorted(suite.excluded))
         if len(summary["results"]) != summary["mutants"] + summary["interruptions"]:
             raise ValueError("incomplete mutation results")
         summary["killed"] = sum(r["outcome"] == "killed" for r in summary["results"])

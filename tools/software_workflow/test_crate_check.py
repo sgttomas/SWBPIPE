@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from product.checks import structure, workspace
+from product.checks import selection, structure, workspace
 from tools.ci import crate_check
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +32,33 @@ def native_unit(path):
     (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\nversion = "0.1.0"\nedition = "2024"\n')
 
 
+def test_runner_support_is_tested_outside_workspace_membership(tmp_path):
+    root = tmp_path / "product"
+    binding = "runner/bindings/user_loads"
+    for unit in ("crates/loads", "runner", "runner/bindings/mechanics", binding):
+        native_unit(root / unit)
+    shutil.copyfile(ROOT / "product/Cargo.toml", root / "Cargo.toml")
+    for unit, name, path in (("runner", "mechanics", "bindings/mechanics"),
+                             ("runner/bindings/mechanics", "user_loads", "../user_loads"),
+                             (binding, "loads", "../../../crates/loads")):
+        with (root / unit / "Cargo.toml").open("a") as stream:
+            stream.write(f'[dependencies]\n{name} = {{ path = "{path}" }}\n')
+    run(root, "cargo", "generate-lockfile", "--offline")
+    data = json.loads(run(root, "cargo", "metadata", "--locked", "--format-version=1"))
+    support, = (p for p in data["packages"] if p["name"] == "user_loads")
+    assert support["id"] not in data["workspace_members"]
+    graph = dict(sorted(workspace.native_graph(root).items()))
+    assert graph[binding] == {"crates/loads"}
+    assert selection.dependents(graph, {"crates/loads"}) == set(graph)
+    source = f"product/{binding}/src/lib.rs"
+    plan = selection.select(graph, [], {source}, {source}, locations=set())
+    assert plan.units == {binding, "runner/bindings/mechanics", "runner"}
+    commands = {unit: cmd for unit, kind, cmd in crate_check.tests(root, graph, {}, plan.units)}
+    assert "native_probe ... ok" in run(root, *commands[binding])
+    (tmp_path / source).write_text("#[test] fn native_probe() { panic!() }")
+    assert "native_probe ... FAILED" in run(root, *commands[binding], fails=True)
+
+
 def test_members_and_locked_build(product):
     before = workspace.native_graph(product)
     assert "app" in before and "crates/units" in before
@@ -42,23 +69,25 @@ def test_members_and_locked_build(product):
     with (detached / "Cargo.toml").open("a") as stream:
         stream.write('[dependencies]\nmissing = { path = "../missing" }\n')
     assert workspace.native_graph(product) == before
-    native_unit(product / "runner")
+    assert ("runner" in before) == (product / "runner/Cargo.toml").is_file()
+    extra = "runner-probe" if "runner" in before else "runner"
+    native_unit(product / extra)
     probe = product / "crates/native-probe"
     native_unit(probe)
     original = (product / "Cargo.lock").read_bytes()
     run(product, "cargo", "build", "--locked", "--workspace", fails=True)
     assert (product / "Cargo.lock").read_bytes() == original
     run(product, "cargo", "generate-lockfile")
-    assert workspace.native_graph(product).keys() == before.keys() | {"runner", "crates/native-probe"}
+    assert workspace.native_graph(product).keys() == before.keys() | {extra, "crates/native-probe"}
     lock = product / "Cargo.lock"
     original = lock.read_bytes()
     with (probe / "Cargo.toml").open("a") as stream:
-        stream.write('[dependencies]\nrunner = { path = "../../runner" }\n')
+        stream.write(f'[dependencies]\n{extra} = {{ path = "../../{extra}" }}\n')
     with pytest.raises(subprocess.CalledProcessError):
         workspace.native_graph(product)
     assert lock.read_bytes() == original
     run(product, "cargo", "generate-lockfile")
-    assert workspace.native_graph(product)["crates/native-probe"] == {"runner"}
+    assert workspace.native_graph(product)["crates/native-probe"] == {extra}
     cargo = ["cargo", "test", "--locked", "-p", "native-probe"]
     assert "native_probe ... ok" in run(product, *cargo)
     (probe / "src/lib.rs").write_text("#[test] fn native_probe() { panic!() }")
@@ -253,6 +282,8 @@ def test_every_target_and_required_feature_sets(product):
         stream.write('[[bin]]\nname="probe"\nrequired-features=["cli"]\n')
     commands = crate_check.builds(["app"])
     commands.extend(cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {"app"}, {"crates/probe"}))
-    assert ["cargo", "build", "--locked", "--workspace", "--all-targets"] in commands
-    assert ["cargo", "test", "--locked", "-p", "probe"] in commands
-    assert ["cargo", "test", "--locked", "-p", "probe", "--all-targets", "--features", "cli"] in commands
+    assert ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"] in commands
+    test = ["cargo", "test", "--locked", "-p", "probe", *workspace.CHECKED, *workspace.OPTIMISED]
+    assert test in commands
+    assert [*test, "--all-targets", "--features", "cli"] in commands
+    assert not any("--all-features" in command for command in commands)

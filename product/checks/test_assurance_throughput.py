@@ -1,0 +1,278 @@
+"""Prebuilt, profiled and first-stop Rust runs keep the meaning of the whole plan, with real Cargo."""
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from product.checks import assurance_run, workspace
+from product.checks.assurance_run import Commands, Suite
+
+LIB = "pub fn value() -> i32 { 1 }\n"
+SLOW = "use std::{thread, time::Duration};\n#[test] fn exact() { thread::sleep(Duration::from_millis(1500)); "
+
+
+def write(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+@pytest.fixture
+def product(tmp_path):
+    product = tmp_path / "export" / "product"
+    write(product, {
+        "Cargo.toml": '[workspace]\nmembers = ["crates/a", "crates/b"]\nresolver = "2"\n',
+        "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
+        "crates/a/src/lib.rs": LIB,
+        "crates/a/tests/quick.rs": "#[test] fn sign() { assert!(a::value() > 0); }\n",
+        "crates/a/tests/slow.rs": SLOW + "assert_eq!(a::value(), 1); }\n",
+        "crates/b/Cargo.toml": ('[package]\nname = "b"\nversion = "0.0.0"\nedition = "2021"\n'
+                                '[package.metadata.swbpipe]\ntest-optimised = false\n'
+                                '[dependencies]\na = { path = "../a" }\n'),
+        "crates/b/src/lib.rs": "",
+        "crates/b/tests/next.rs": "#[test] fn next() { assert!(a::value() < 100); }\n",
+    })
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    return product
+
+
+class Recorder(Commands):
+    def __init__(self, **limits):
+        super().__init__(**limits)
+        self.calls = []
+
+    def run(self, cwd, argv, **options):
+        self.calls.append((list(argv), options.get("limit")))
+        return super().run(cwd, argv, **options)
+
+
+def cargo_runs(commands):
+    return [argv for argv, _ in commands.calls if argv[:2] == ["cargo", "test"]]
+
+
+def test_declared_profile_and_feature_runs(product):
+    a = workspace.cargo_tests(product, "crates/a", all_features=True)
+    b = workspace.cargo_tests(product, "crates/b", all_features=True)
+    assert a == [["cargo", "test", "--locked", "-p", "a", *workspace.CHECKED, *workspace.OPTIMISED]]
+    assert b == [["cargo", "test", "--locked", "-p", "b", *workspace.CHECKED, *workspace.ORDINARY]]
+    (product / "crates/b/Cargo.toml").write_text(
+        (product / "crates/b/Cargo.toml").read_text().replace("= false", '= "false"'))
+    with pytest.raises(ValueError, match="unknown package.metadata.swbpipe"):
+        workspace.cargo_tests(product, "crates/b", all_features=True)
+
+
+ASSERTIONS = ("#[test] fn on() { assert!(cfg!(debug_assertions)); assert!(!cfg!(inherited_flag)); }\n"
+              "#[test] #[should_panic] fn overflow() { let _ = std::hint::black_box(i32::MAX) + 1; }\n"
+              "/// ```\n/// assert!(!cfg!(inherited_flag));\n/// ```\npub fn documented() {}\n")
+
+
+def host():
+    return next(line.split()[1] for line in subprocess.check_output(["rustc", "-vV"], text=True).splitlines()
+                if line.startswith("host:"))
+
+
+def inherit_overrides(product, monkeypatch):
+    """Every inherited way to turn assertions off, add a flag or wrap the compiler, from environment and config."""
+    triple = host().upper().replace("-", "_")
+    for key, value in {"CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "false", "RUSTFLAGS": "--cfg inherited_flag",
+                       f"CARGO_TARGET_{triple}_RUSTFLAGS": "-C debug-assertions=off -C overflow-checks=off",
+                       "RUSTDOCFLAGS": "--cfg inherited_flag", "CARGO_BUILD_RUSTDOCFLAGS": "--cfg inherited_flag",
+                       "RUSTC_WRAPPER": "/usr/bin/false", "RUSTC_WORKSPACE_WRAPPER": "/usr/bin/false"}.items():
+        monkeypatch.setenv(key, value)
+    write(product.parent, {".cargo/config.toml": '[build]\nrustflags = ["-C", "overflow-checks=off"]\n'
+                                                   '[profile.test.package.b]\noverflow-checks = false\n'})
+    with (product / "Cargo.toml").open("a") as manifest:
+        manifest.write("[profile.test.package.a]\ndebug-assertions = false\noverflow-checks = false\nopt-level = 3\n")
+    write(product, {".cargo/config.toml": (
+        '[build]\nrustflags = ["--cfg", "inherited_flag"]\nrustdocflags = ["--cfg", "inherited_flag"]\n'
+        'rustc-wrapper = "/usr/bin/false"\nrustc-workspace-wrapper = "/usr/bin/false"\n'
+        f'[target.{host()}]\nrustflags = ["-C", "debug-assertions=off"]\n'
+        '[profile.test]\nopt-level = 3\ndebug-assertions = false\noverflow-checks = false\n')})
+    write(product, {"crates/a/src/lib.rs": LIB + ASSERTIONS, "crates/b/src/lib.rs": ASSERTIONS})
+
+
+def test_prebuild_has_its_own_limit_and_inherited_overrides_are_dropped(product, monkeypatch):
+    inherit_overrides(product, monkeypatch)
+    commands = Recorder(build=170, test=60, mutant=30)
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    assert suite.run("clean") == [5, 4]
+    assert {limit for argv, limit in commands.calls if argv[:2] != ["cargo", "test"]} == {170}
+    runs = [(argv, limit) for argv, limit in commands.calls if argv[:2] == ["cargo", "test"]]
+    assert [limit for _, limit in runs] == [170, 60, 170, 60]
+    assert [argv[-1] == "--no-run" for argv, _ in runs] == [True, False, True, False]
+
+
+def test_workspace_reader_drops_inherited_overrides(product, monkeypatch):
+    inherit_overrides(product, monkeypatch)
+    for unit in ("crates/a", "crates/b"):
+        for argv in workspace.cargo_tests(product, unit, all_features=False):
+            assurance_run.verdict.run(argv, product, "cargo")
+
+
+def test_mutant_tries_fast_targets_first_then_the_whole_plan(product, monkeypatch):
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1.0)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    suite.run("clean")
+    assert suite.timings[("a", "tests/slow.rs")][0] >= 1.5 > suite.timings[("a", "tests/quick.rs")][0]
+    assert suite.timings[("a", "src/lib.rs")][1] == 0
+    origin = "product/crates/a/src/lib.rs"
+    first = [list(argv) for _, argv in suite.stops(origin)]
+    assert first[0][:5] == ["cargo", "test", "--locked", "-p", "a"] and first[0][-2:] == ["--test", "quick"]
+    assert "--lib" not in first[0] and "slow" not in first[0] and first[1][4] == "b"
+    lib = product / "crates/a/src/lib.rs"
+
+    lib.write_text(LIB.replace("1 }", "-1 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*first[0], "--no-run"], first[0]]
+
+    lib.write_text(LIB.replace("1 }", "2 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is True
+    ran = cargo_runs(commands)
+    assert ran[:4] == [[*first[0], "--no-run"], first[0], [*first[1], "--no-run"], first[1]]
+    assert ran[4:] == [[*suite.tests[0][1], "--no-run"], suite.tests[0][1]]
+
+    lib.write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [*first, *(t for _, t in suite.tests)]
+
+
+def test_mutant_build_failure_is_a_check_failure(product):
+    suite = Suite(product, Commands(), True, {"crates/a"}, set())
+    suite.run("clean")
+    (product / "crates/a/src/lib.rs").write_text("pub fn value() -> i32 { \"1\" }\n")
+    with pytest.raises(ValueError, match="Rust mutant build failed"):
+        suite.run("mutant", origin="product/crates/a/src/lib.rs")
+
+
+def test_outcome_pairs_harnesses_with_their_results():
+    stderr = b"     Running unittests src/lib.rs (x)\n     Running tests/q.rs (y)\n   Doc-tests a\n"
+    stdout = (b"running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; "
+              b"finished in 0.00s\nrunning 1 test\ntest t ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; "
+              b"0 measured; 0 filtered out; finished in 2.50s\nrunning 0 tests\ntest result: ok. 0 passed; "
+              b"0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n")
+    result = subprocess.CompletedProcess([], 0, stdout, stderr)
+    assert assurance_run.outcome(result).harnesses == [("src/lib.rs", 0.0, 0), ("tests/q.rs", 2.5, 1)]
+
+
+def test_target_flags_come_from_cargo_metadata(product):
+    commands = Commands()
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    assert suite.targets[("a", "src/lib.rs")] == ["--lib"]
+    assert suite.targets[("a", "tests/slow.rs")] == ["--test", "slow"]
+    assert Path(product / "crates/b/tests/next.rs").is_file()
+
+
+def test_first_stop_caps_each_unit_in_total(product, monkeypatch):
+    suite = Suite(product, Commands(), True, {"crates/a"}, set())
+    suite.timings = {("a", "src/lib.rs"): (0.0, 3), ("a", "tests/quick.rs"): (6.0, 1), ("a", "tests/slow.rs"): (9.0, 1),
+                     ("b", "tests/next.rs"): (25.0, 1)}
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 10.0)
+    [(_, argv)] = suite.stops("product/crates/a/src/lib.rs")
+    assert argv[-3:] == ["--lib", "--test", "quick"] and "slow" not in argv
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 15.0)
+    [(_, argv)] = suite.stops("product/crates/a/src/lib.rs")
+    assert argv[-5:] == ["--lib", "--test", "quick", "--test", "slow"]
+
+
+def test_a_target_that_passed_nothing_is_never_a_first_stop(tmp_path, monkeypatch):
+    product = tmp_path / "export" / "product"
+    write(product, {"Cargo.toml": '[workspace]\nmembers = ["crates/a"]\nresolver = "2"\n',
+                    "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
+                    "crates/a/src/lib.rs": LIB,
+                    "crates/a/tests/slow.rs": SLOW.replace("1500", "1200") + "assert_eq!(a::value(), 1); }\n"})
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1.0)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    assert suite.run("clean") == [1]
+    assert list(suite.stops("product/crates/a/src/lib.rs")) == []
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "2 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin="product/crates/a/src/lib.rs") is True
+    assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [suite.tests[0][1]]
+
+
+def test_every_command_takes_its_declared_limit(tmp_path):
+    with pytest.raises(ValueError, match="timed out after 0.5s"):
+        Commands(test=0.5).run(tmp_path, ["sleep", "3"])
+    with pytest.raises(ValueError, match="timed out after 0.4s"):
+        Commands(build=0.4).require(tmp_path, ["sleep", "3"])
+
+    class Fake(Commands):
+        def __init__(self):
+            super().__init__(build=170, test=60, mutant=30)
+            self.limits = []
+
+        def run(self, cwd, argv, **options):
+            self.limits.append(options.get("limit"))
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    suite = Suite.__new__(Suite)
+    suite.commands, suite.product, suite.tsc, suite.units = Fake(), tmp_path, ["node", "tsc"], ["window/a"]
+    suite.build("clean")
+    assert suite.commands.limits == [170]
+
+
+def test_each_command_compiles_at_its_declared_level_over_any_override(product, monkeypatch):
+    inherit_overrides(product, monkeypatch)
+    for unit, level in (("crates/a", "2"), ("crates/b", "0")):
+        [argv] = workspace.cargo_tests(product, unit, all_features=False)
+        env = assurance_run.verdict.isolate_cargo(dict(__import__("os").environ), argv)
+        log = subprocess.run([*argv, "--no-run", "-v"], cwd=product, env=env, capture_output=True, text=True).stderr
+        crate = unit.rsplit("/", 1)[-1]
+        [line] = [line for line in log.splitlines() if f"--crate-name {crate} " in line and "--test" in line]
+        assert line.rstrip("`").endswith(f"-Cdebug-assertions=on -Coverflow-checks=on -Copt-level={level}")
+    assert assurance_run.verdict.isolate_cargo({}, ["node", Path("helper.mjs")])["CARGO_ENCODED_RUSTFLAGS"] == (
+        "-Cdebug-assertions=on\x1f-Coverflow-checks=on")
+    with pytest.raises(ValueError, match="ambiguous"):
+        assurance_run.verdict.isolate_cargo({}, ["--config", "profile.test.opt-level=2", "profile.test.opt-level=0"])
+
+
+@pytest.mark.parametrize("metadata", ["[package.metadata]\nswbpipe = 1\n", "[package]\nmetadata = 1\n"])
+def test_malformed_metadata_is_a_named_failure(product, metadata):
+    manifest = product / "crates/a/Cargo.toml"
+    text = manifest.read_text()
+    manifest.write_text(text.replace('edition = "2021"\n', 'edition = "2021"\nmetadata = 1\n')
+                        if metadata.startswith("[package]") else text + metadata)
+    with pytest.raises(ValueError, match="unknown package.metadata.swbpipe"):
+        workspace.cargo_tests(product, "crates/a", all_features=False)
+
+
+def test_a_mutant_must_be_able_to_finish_every_command(product):
+    suite = Suite(product, Commands(mutant=10), True, {"crates/a"}, set())
+    suite.durations = {"cargo test -p a": 4.0}
+    suite.require_margin()
+    suite.durations["cargo test -p b"] = 6.0
+    with pytest.raises(ValueError, match="cargo test -p b: an unmodified run of 6s leaves no margin"):
+        suite.require_margin()
+
+
+def test_two_units_with_no_quick_tests_in_the_consumer_fall_back_to_the_whole_plan(tmp_path, monkeypatch):
+    product = tmp_path / "export" / "product"
+    write(product, {"Cargo.toml": '[workspace]\nmembers = ["crates/a", "crates/b"]\nresolver = "2"\n',
+                    "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
+                    "crates/a/src/lib.rs": LIB,
+                    "crates/a/tests/quick.rs": "#[test] fn sign() { assert!(a::value() > 0); }\n",
+                    "crates/b/Cargo.toml": ('[package]\nname = "b"\nversion = "0.0.0"\nedition = "2021"\n'
+                                            '[dependencies]\na = { path = "../a" }\n'),
+                    "crates/b/src/lib.rs": "",
+                    "crates/b/tests/slow.rs": SLOW.replace("1500", "1200") + "assert_eq!(a::value(), 1); }\n"})
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1.0)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    assert suite.run("clean") == [1, 1]
+    origin, lib = "product/crates/a/src/lib.rs", product / "crates/a/src/lib.rs"
+    [(_, first)] = suite.stops(origin)
+    assert first[4] == "a" and first[-2:] == ["--test", "quick"] and "--lib" not in first
+    plan = [test for _, test in suite.tests]
+    for value, detected, ran in (("-1", True, [first]), ("2", True, [first, *plan]), ("1 + 0", False, [first, *plan])):
+        lib.write_text(LIB.replace("1 }", value + " }"))
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is detected
+        assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == ran

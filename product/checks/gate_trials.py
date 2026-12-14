@@ -24,6 +24,8 @@ TRIALS = (
     "product/checks/test_selection.py::test_selected_generator_rejects_stale_changes_without_writing",
     "product/checks/test_selection.py::test_unclassified_changes_do_not_drop_tests",
     "product/checks/test_verdict.py",
+    "product/checks/test_inherited.py",
+    "product/checks/test_assurance_throughput.py",
     "tools/software_workflow/test_hosted_ci_workflows.py",
     "tools/software_workflow/test_documentation_ci.py::test_aggregate_requires_classification_and_exact_route_job_states",
     "tools/software_workflow/test_documentation_ci.py::test_document_input_runs_exactly_its_reader_and_holds_the_verdict",
@@ -70,7 +72,8 @@ def comparison(root, event, base, head):
         head = changeset.commit(root, head)
     else:
         base, head = changeset.revisions(root, "local" if event is None else event, base, head)
-    return head, selection.candidate(root, event, base, head)
+    _, paths = selection.candidate(root, event, base, head)
+    return head, (base or None, paths)
 
 
 def plan(root, event, base, head):

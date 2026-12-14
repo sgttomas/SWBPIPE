@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import tomllib
 
-from . import departures, order, rust_inputs, structure
+from . import departures, order, rust_inputs, structure, verdict
 
 
 def npm() -> str:
@@ -17,7 +19,8 @@ def npm() -> str:
 
 
 def query(product: Path, *command: str):
-    return json.loads(subprocess.check_output(command, cwd=product))
+    env = verdict.isolate_cargo(dict(os.environ), list(command)) if command[0] == "cargo" else None
+    return json.loads(subprocess.check_output(command, cwd=product, env=env))
 
 
 def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[str, set[str]]:
@@ -28,6 +31,7 @@ def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[s
 def native_graph(product: Path) -> dict[str, set[str]]:
     data = query(product, "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
     roots = {}
+    tested = set(data["workspace_members"])
     for p in data["packages"]:
         path = Path(p["manifest_path"]).resolve().parent
         if p["id"] in data["workspace_members"]:
@@ -37,8 +41,46 @@ def native_graph(product: Path) -> dict[str, set[str]]:
             roots[p["id"]] = order.ENGINE
         elif path.is_relative_to(product.resolve()):
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
+            # Why: Cargo can test a resolved runner binding by package even outside workspace membership.
+            if path.is_relative_to(product.resolve() / "runner/bindings"):
+                tested.add(p["id"])
     return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
-            for node in data["resolve"]["nodes"] if node["id"] in data["workspace_members"]}
+            for node in data["resolve"]["nodes"] if node["id"] in tested}
+
+
+# Why: Explicit settings override any configured profile or wrapper; debug symbols only lengthen linking.
+CHECKED = ("--config", "profile.test.debug=false", "--config", "profile.test.debug-assertions=true",
+           "--config", "profile.test.overflow-checks=true", "--config", 'build.rustc-wrapper=""',
+           "--config", 'build.rustc-workspace-wrapper=""')
+OPTIMISED = ("--config", "profile.test.opt-level=2")
+ORDINARY = ("--config", "profile.test.opt-level=0")
+
+
+def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[str]]:
+    """A native unit's test commands: the default build, each required feature set and, if asked, all features.
+
+    Every command keeps debug assertions and overflow checks. It runs optimised unless the package sets
+    `test-optimised = false` under `[package.metadata.swbpipe]`, which pins Cargo's ordinary level 0.
+    """
+    manifest = tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8"))
+    package = manifest["package"]
+    metadata = package.get("metadata", {})
+    declared = metadata.get("swbpipe", {}) if isinstance(metadata, dict) else None
+    optimised = declared.get("test-optimised", True) if isinstance(declared, dict) else None
+    if not isinstance(declared, dict) or set(declared) - {"test-optimised"} or type(optimised) is not bool:
+        raise ValueError(f"{unit}: unknown package.metadata.swbpipe setting {declared!r}")
+    profile = [*CHECKED, *(OPTIMISED if optimised else ORDINARY)]
+    command = ["cargo", "test", "--locked", "-p", package["name"], *profile]
+    commands = [command]
+    # Why: Cargo skips targets with required features in a default build.
+    sets = {tuple(sorted(target["required-features"]))
+            for kind in ("bin", "example", "test", "bench")
+            for target in manifest.get(kind, []) if target.get("required-features")}
+    for features in sorted(sets):
+        commands.append([*command, "--all-targets", "--features", ",".join(features)])
+    if all_features and set(manifest.get("features", {})) - {"default"}:
+        commands.append([*command, "--all-features", "--all-targets"])
+    return commands
 
 
 def stage_window(product: Path, stage: Path) -> None:

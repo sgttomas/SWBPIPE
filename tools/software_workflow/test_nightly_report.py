@@ -47,7 +47,9 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     for results, code in ((needs(), 0), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
                           (needs(repository_regressions="cancelled"), 1), (needs(safety="skipped"), 1),
-                          (needs(safety="failure"), 1), ("not json", 1), ({}, 1)):
+                          (needs(safety="failure"), 1), (needs(numerical="failure"), 1),
+                          (needs(numerical="skipped"), 1), (needs(numerical="cancelled"), 1),
+                          ({k: v for k, v in needs().items() if k != "numerical"}, 1), ("not json", 1), ({}, 1)):
         monkeypatch.setenv("RESULTS", results if isinstance(results, str) else json.dumps(results))
         assert nightly_report.main(["verdict"]) == code, results
 
@@ -408,9 +410,9 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     root = Path(__file__).resolve().parents[2]
     workflow = yaml.load((root / ".github/workflows/governance-harness.yml").read_bytes(), Loader=yaml.BaseLoader)
     jobs = workflow["jobs"]
-    readers = jobs["readers"]
-    assert "env" not in readers
-    [step] = [s for s in readers["steps"] if "product.checks.assurance " in s.get("run", "")]
+    assurance = jobs["assurance"]
+    assert "env" not in assurance
+    [step] = [s for s in assurance["steps"] if "product.checks.assurance " in s.get("run", "")]
     assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1"}
     assert workflow["env"]["BASE_SHA"].endswith("|| github.event.before }}")
     env = {k: os.environ[k] for k in ("HOME", "PATH", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR") if k in os.environ}
@@ -441,14 +443,14 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
                               env={**env, "RESULTS": json.dumps(results)}, capture_output=True).returncode
 
     assert verdict() == 0
-    results["readers"]["result"] = "failure"
+    results["assurance"]["result"] = "failure"
     assert verdict() == 1
-    failed = job(readers["name"], "failure", [(step["name"], "failure")])
+    failed = job(assurance["name"], "failure", [(step["name"], "failure")])
     history = History(runs=[run(9, sha=head)], jobs={(9, 1): [failed]})
     reconcile(monkeypatch, history)
     [(path, payload)] = history.writes
     assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
-    assert head in payload["body"] and step["name"] in payload["body"] and readers["name"] in payload["body"]
+    assert head in payload["body"] and step["name"] in payload["body"] and assurance["name"] in payload["body"]
     issue = {"number": history.issues[0]["number"], "title": payload["title"]}
     labels = {"totalCount": 0, "nodes": []}
     answer = {"data": {"repository": {

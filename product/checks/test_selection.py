@@ -1,5 +1,6 @@
 """Use real Git changes and the production reader and generator entry points."""
 from argparse import Namespace
+from dataclasses import replace
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,7 @@ import sys
 
 import pytest
 
-from product.checks import change, selection, structure
+from product.checks import change, gate_trials, selection, structure
 
 ROOT = Path(__file__).resolve().parents[2]
 DECL = "product/reference/swbpipe-checks.json"
@@ -92,8 +93,10 @@ def test_changes_to_checks_select_their_tests(path):
 def generated(tmp_path, monkeypatch):
     git(tmp_path, "init", "-q")
     # The disposable repository contains only the generator and its data.
-    population = structure.read(ROOT)
-    monkeypatch.setattr(structure, "read", lambda root: population)
+    parts, locations = structure.read(ROOT)
+    for name in ("MOD-03", "MOD-07"):
+        parts[name] = replace(parts[name], planned=True)
+    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
     (tmp_path / SCRIPT).write_text(
@@ -216,29 +219,33 @@ def test_unit_files_run_the_live_audit_without_unrelated_units(tmp_path, monkeyp
 
 
 def test_numerical_reader_runs_once_on_the_same_revision_pair():
-    args = Namespace(event="merge_group", base="base", head="exact")
+    revisions = ("merge_group", "base", "exact")
     numerical = check("numerical-comparison", "product/runner/**")
     supplier = check("other", "product/reference/**")
     initial = selection.Plan({"runner"}, (supplier, numerical), True, ("unknown",), "audit")
-    all_checks = change.partition(initial, "all", args)
-    ordinary = change.partition(initial, "readers", args)
-    parallel = change.partition(initial, "numerical", args)
+    all_checks = change.partition(initial, "all", *revisions)
+    ordinary = change.partition(initial, "readers", *revisions)
+    parallel = change.partition(initial, "numerical", *revisions)
     assert all_checks.checks == ordinary.checks + parallel.checks
     assert ordinary == selection.Plan({"runner"}, (supplier,), True, ("unknown",), "audit")
     assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
     assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
-    assert change.partition(ordinary, "numerical", args).checks == ()
+    assert change.partition(ordinary, "numerical", *revisions).checks == ()
 
 
 def test_solver_reader_is_declared_for_every_live_solver_dependency():
     file = "product/runner/swbpipe-checks.json"
+    if not (ROOT / file).exists():
+        assert structure.read(ROOT)[0]["MOD-03"].planned
+        return
     checks = selection.parse(file, (ROOT / file).read_text())
     by_id = {c.id: c for c in checks}
     reader = by_id["numerical-comparison"]
     assert reader.argv == ("python3", "-B", "-m", "product.runner.verification.numerical")
-    for name in ("units", "model-records", "solver-kernel", "loads", "case-solving", "results",
-                 "combinations", "stress-recovery"):
-        assert reader.matches(f"product/crates/{name}/src/lib.rs")
+    parts, _ = structure.read(ROOT)
+    for name in change.NUMERICAL_PARTS:
+        if not parts[name].planned:
+            assert reader.matches(f"product/{parts[name].path}/src/lib.rs")
     assert "execution/_Decomposition/ReferenceClassification.csv" in reader.inputs
     for name in ("product/reference/models/generated/example.jsonl", "product/Cargo.lock",
                  "product/runner/src/lib.rs",
@@ -251,8 +258,198 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
         assert controls.matches(path.relative_to(ROOT).as_posix())
 
 
-def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypatch):
-    monkeypatch.setattr(selection, "inventory", lambda *args: ([], set()))
+@pytest.mark.parametrize("unit", ["MOD-03", "MOD-07"])
+def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypatch, unit):
+    parts = {name: Namespace(planned=True, path=path)
+             for name, path in (("MOD-03", "crates/solver-kernel"), ("MOD-07", "crates/case-solving"))}
+    entry = f"product/{parts[unit].path}/src/lib.rs"
+    file = tmp_path / entry
+    file.parent.mkdir(parents=True)
+    file.touch()
+    monkeypatch.setattr(selection, "inventory", lambda *args: ([], {entry}))
+    monkeypatch.setattr(structure, "read", lambda root: (parts, set()))
     args = Namespace(group="numerical")
+    assert change.plan(tmp_path, args, {}, {}, candidate=("base", set())).checks == ()
+    parts[unit].planned = False
     with pytest.raises(ValueError, match="missing numerical"):
         change.plan(tmp_path, args, {}, {}, candidate=("base", {"product/runner/src/lib.rs"}))
+    parts[unit].planned = True
+    file.write_text("pub fn solve() {}")
+    with pytest.raises(ValueError, match="missing numerical"):
+        change.plan(tmp_path, args, {}, {}, candidate=("base", {"docs/note.md"}))
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push", "workflow_dispatch", "schedule", "local"])
+def test_numerical_job_receives_fixed_commits_even_on_full_runs(generated, event):
+    root, base = generated
+    (root / INPUT).write_text("second")
+    current = commit(root)
+    if event == "push":
+        (root / INPUT).write_text("third")
+        current = commit(root)
+        assert git(root, "rev-parse", "HEAD^1") != base
+    if event in {"pull_request", "merge_group"}:
+        divergent = git(root, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "base advanced")
+        assert divergent not in {base, current}
+        git(root, "branch", "supplier", divergent)
+    else:
+        git(root, "branch", "supplier", base)
+    prior = "" if event in {"workflow_dispatch", "schedule"} else "supplier"
+    head, (previous, paths) = gate_trials.comparison(root, event, prior, "HEAD")
+    assert (previous, head) == (base, current)
+    assert paths == ({INPUT} if event in {"pull_request", "merge_group"} else None)
+    git(root, "branch", "-f", "supplier", "HEAD")
+    reader = check("numerical-comparison", "product/reference/**")
+    selected = selection.select({}, [reader], set(), paths, locations=set())
+    assigned = change.partition(selected, "numerical", event, previous, head)
+    assert assigned.checks[0].argv[-6:] == ("--event", event, "--base", base, "--head", current)
+
+
+@pytest.fixture
+def numerical_project():
+    parts, locations = structure.read(ROOT)
+    live = {name: replace(part, planned=False) for name, part in parts.items()}
+    expected = {"MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
+                "MOD-08", "MOD-13", "MOD-14", "MOD-18"}
+    assert set(change.NUMERICAL_PARTS) == expected
+    census, = [c for c in selection.parse(DECL, (ROOT / DECL).read_text()) if c.id == "reference-census"]
+    classification, = [path for path in census.inputs if path.endswith("/ReferenceClassification.csv")]
+    assert classification == "execution/_Decomposition/ReferenceClassification.csv"
+    reader = selection.Check(
+        "numerical-comparison", "product/runner/swbpipe-checks.json",
+        ("python3", "-B", "-m", "product.runner.verification.numerical"),
+        ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
+         "fixtures/**", classification,
+         *(f"product/{live[name].path}/**" for name in sorted(expected))))
+    return live, locations, reader, census
+
+
+def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_command(numerical_project):
+    live, locations, reader, census = numerical_project
+    checks = [reader]
+    change.require_numerical_reader(live, checks, populated=True)
+    for path in reader.inputs:
+        narrowed = replace(reader, inputs=tuple(item for item in reader.inputs if item != path))
+        with pytest.raises(ValueError, match="missing numerical comparison inputs"):
+            change.require_numerical_reader(live, [narrowed], populated=True)
+        concrete = path.replace("**", "src/lib.rs")
+        selected = selection.select({}, checks, {concrete}, {concrete}, locations=locations)
+        assert selected.checks == (reader,)
+        if concrete not in ("product/Cargo.toml", "product/Cargo.lock") and not concrete.startswith("fixtures/"):
+            assert not selected.fallback
+    for invalid in (replace(reader, argv=("python3", "wrong.py")),
+                    replace(reader, argv=(*reader.argv, "--extra")),
+                    replace(reader, declaration=DECL), replace(reader, output=OUTPUT),
+                    replace(reader, requirements="product/runner/extra-reqs.txt")):
+        with pytest.raises(ValueError, match="invalid numerical comparison"):
+            change.require_numerical_reader(live, [invalid], populated=True)
+    document, = [path for path in census.inputs if path.endswith("/DECOMPOSITION.md")]
+    for path in ("docs/notes.md", document):
+        assert not selection.select({}, checks, set(), {path}, locations=locations).checks
+
+
+@pytest.mark.parametrize("path", [
+    "product/Cargo.toml", "product/Cargo.lock", "fixtures/diagnostics/solve_input_missing_codes.json",
+    "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
+    "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
+    "product/reference/validation/references/t4_i9/arc_load_references.txt",
+])
+def test_shared_inputs_keep_the_full_plan_after_numerical_registration(path, numerical_project):
+    _, locations, reader, other = numerical_project
+    graph = {"crates/solver-kernel": set(), "crates/case-solving": {"crates/solver-kernel"},
+             "crates/units": set(), "runner": {"crates/case-solving"}, "window/shell": set()}
+    for paths in ({path}, {path, "product/crates/units/src/lib.rs"}):
+        plan = selection.select(graph, [reader, other], {path}, paths, locations=locations)
+        assert plan.units == graph.keys()
+        assert plan.regressions and plan.workspace_target is None
+        assert plan.checks == (reader, other)
+        assert plan.fallback == (path,)
+
+
+def test_numerical_controls_alone_do_not_claim_the_comparison(capsys):
+    reader = check("numerical-comparison.controls", "product/runner/**")
+    selection.report(selection.Plan(set(), (reader,), False, ()), [reader])
+    assert "(numerical-comparison)" in capsys.readouterr().out
+
+
+def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, numerical_project):
+    parts, locations, reader, _ = numerical_project
+    git(tmp_path, "init", "-q")
+    module = tmp_path / "product/checks/change.py"
+    monkeypatch.setattr(change, "__file__", str(module))
+    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
+    monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
+    native = {"crates/solver-kernel": set(), "runner": {"crates/solver-kernel"}}
+    monkeypatch.setattr(change.workspace, "native_graph", lambda root: native)
+    monkeypatch.setattr(change.workspace, "window_graph", lambda root: {})
+    monkeypatch.setattr(change.rust_inputs, "sources", lambda *args: None)
+    calls = []
+    monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: calls.append((kind, argv)))
+    monkeypatch.setattr(gate_trials, "drill", lambda root: calls.append(("gate", "drill")))
+    monkeypatch.setattr(gate_trials, "controls", lambda root: calls.append(("gate", "controls")))
+    declaration = tmp_path / reader.declaration
+    declaration.parent.mkdir(parents=True)
+    declaration.write_text(json.dumps(dict(checks=[
+        dict(id=reader.id, argv=reader.argv, inputs=reader.inputs),
+        dict(id="another", argv=["python3", "independent.py"], inputs=["product/reference/**"]),
+    ])))
+    base = commit(tmp_path)
+
+    def execute(group, *options):
+        monkeypatch.setattr(sys, "argv", ["change", "--external", "--group", group, *options])
+        calls.clear()
+        change.main()
+        if group == "numerical":
+            assert all(mode == "external" for mode, _ in calls)
+        return [cmd for mode, cmd in calls if mode == "external"], capsys.readouterr().out
+
+    for path in ("docs/note.md", "product/crates/solver-kernel/src/lib.rs", "product/reference/data.txt"):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("change")
+        head = commit(tmp_path)
+        tip = git(tmp_path, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "other branch")
+        args = ("--event", "pull_request", "--base", tip, "--head", "HEAD")
+        numeric, output = execute("numerical", *args)
+        readers, _ = execute("readers", *args)
+        both, _ = execute("all", *args)
+        assert both == numeric + readers
+        if path.startswith("docs/"):
+            assert not both and "No numerical comparison selected for this change" in output
+        else:
+            assert numeric == [[*reader.argv, "--event", "pull_request", "--base", base, "--head", head]]
+            assert "No numerical comparison" not in output
+            assert readers == ([["python3", "independent.py"]] if path.endswith("data.txt") else [])
+        base = head
+    previous = git(tmp_path, "rev-parse", "HEAD^1")
+    for group in ("all", "numerical"):
+        commands, _ = execute(group)
+        assert commands[0] == [*reader.argv, "--event", "local", "--base", previous, "--head", base]
+    declaration.unlink()
+    commit(tmp_path)
+    with pytest.raises(ValueError, match="missing numerical"):
+        execute("numerical")
+
+
+def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
+    tracked = set(git(ROOT, "ls-files", "-z").split("\0"))
+    records = {Path(p).name: p for p in tracked if p.startswith("execution/")}
+    expected = {"Deliverables.csv": "objectives_and_deliverables", "EarlierVersionAccount.csv": "dispositions",
+                "ScopeOfWork.md": "solver_kernel_order", "deliverable.yaml": "solver_kernel_order"}
+    commands = []
+    monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
+    for name, fragment in expected.items():
+        paths = {records[name]}
+        selected = selection.select({}, [], set(), paths, locations=set())
+        target, = selected.register_targets
+        assert fragment in target and not selected.regressions
+        change.external(ROOT, selected)
+        assert commands.pop() == ([sys.executable, "-m", "pytest", "-q", target], "pytest")
+        assert not change.partition(selected, "numerical", "pull_request", "base", "head").register_targets
+        full = selection.select({}, [], set(), paths | {"product/checks/change.py"}, locations=set())
+        assert full.regressions and not full.register_targets
+    all_three = selection.select({}, [], set(), {records["DECOMPOSITION.md"]}, locations=set())
+    assert len(set(all_three.register_targets)) == 3
+    change.external(ROOT, all_three)
+    assert commands == [([sys.executable, "-m", "pytest", "-q", *all_three.register_targets], "pytest")]

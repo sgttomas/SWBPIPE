@@ -271,7 +271,10 @@ def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, fail
     class Silent:
         product = tmp_path / "product"
 
-        def run(self, mode):
+        def require_margin(self):
+            pass
+
+        def run(self, mode, **_):
             if mode == "instrumented":
                 for p in program.probes:
                     (program.folder / str(p.key)).write_text(program.marker(p.key))
@@ -358,7 +361,10 @@ def test_trial_report_prevents_a_partial_run(tmp_path):
         product = tmp_path / "product"
         attempted = 0
 
-        def run(self, mode):
+        def require_margin(self):
+            pass
+
+        def run(self, mode, **_):
             if mode == "instrumented":
                 for p in program.probes:
                     (program.folder / str(p.key)).write_text(program.marker(p.key))
