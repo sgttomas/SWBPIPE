@@ -70,7 +70,7 @@ def state_set(states):
 
 def measurements(name, case, body, results):
     address = dict(reference="validation/references/" + name + "/" + case["id"], case=CASE, request=identity(body))
-    expected = dict(**address, values=[])
+    expected = dict(**address, values=[], reference_assertion=case["assertion"])
     actual = [dict(**address, solved=True, states=r.states, values=[]) for r in results]
     supports = {s["id"]: s["nonlinear"] for s in body["model"]["supports"] if "nonlinear" in s}
     require(all(row.states.keys() == supports.keys() for row in results), "missing or unexpected contact state")
@@ -161,6 +161,7 @@ def inventory():
 
 def check():
     summary = {}
+    totals = Counter()
     for name, (cases, values, states) in COUNTS.items():
         fixture = read(name)
         require(len({c["id"] for c in fixture["cases"]}) == len(fixture["cases"]) == cases, "contact count")
@@ -174,11 +175,19 @@ def check():
                     rows = answers(body, mode, exact)
                     expected, actual = measurements(name, case, body, rows)
                     result = live.compare(entry, expected, *actual)
-                    counts.update(cases=1, values=len(result.head.measurements), states=len(rows[-1].states))
+                    count = len(result.head.measurements)
+                    counts.update(cases=1, values=count, states=len(rows[-1].states))
+                    totals[case["assertion"]] += 1
+                    totals["measurements"] += count
                     if case["assertion"] != "asserted":
-                        observations[case["id"]] = dict(standing=case["standing"], states=rows[-1].states)
+                        totals["without_state_claim"] += count
+                        observations[case["id"]] = dict(standing=case["standing"], states=rows[-1].states,
+                                                        measurements=count)
                     if result.head.passed:
                         controls(expected, actual[-1])
                 require(counts == dict(cases=cases, values=values, states=states), "contact coverage " + name)
                 summary[name + " " + entry] = dict(counts, observations=observations)
-    return summary
+    require(totals == {"asserted": 54, "observed": 8, "asserted not established": 4,
+                       "measurements": 2238, "without_state_claim": 392}, "incorrect contact standing")
+    return dict(distinct_cases=sum(v[0] for v in COUNTS.values()),
+                distinct_quantities=sum(v[1] for v in COUNTS.values()), runs=summary, totals=dict(totals))

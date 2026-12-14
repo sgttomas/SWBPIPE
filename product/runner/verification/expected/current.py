@@ -77,6 +77,8 @@ class CurrentReport(Report):
         )
         if reading.no_accuracy:
             facts["no_accuracy"] = reading.no_accuracy
+        if "reference_assertion" in expected:
+            facts["reference_assertion"] = expected["reference_assertion"]
         self.cases.append(facts)
         rows = {r["id"]: r for r in expected["values"]}
         for option in expected.get("readings", []):

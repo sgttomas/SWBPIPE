@@ -28,6 +28,7 @@ FAMILIES = (
     "contact",
     "systems",
     "combination",
+    "operands",
     "alternate",
 )
 
@@ -88,6 +89,10 @@ def dispatch(name, report, tools, inputs, work):
         result = check(probe(work), pairs=live.pairs)
         require(not result.failures, "combination comparison failures")
         return dict(counts=result.stats, uses=result.exercised)
+    if name == "operands":
+        from .combination.operands import check
+
+        return check()
     if name == "alternate":
         from .alternate import check
 

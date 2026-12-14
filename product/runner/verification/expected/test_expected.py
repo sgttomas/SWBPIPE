@@ -173,6 +173,28 @@ class ContactTests(unittest.TestCase):
         self.assertEqual(population(rows, []), "5ccc5cb54f7d26f2762ae2fa0dbcc4b8ece6655e4a8bedc59341a7983c906e66")
 
 
+class OperandTests(unittest.TestCase):
+    def test_original_pairs_keep_their_own_inputs_and_no_published_combination(self):
+        from .combination.operands import NAME, reference, request
+
+        fixture = reference(NAME)
+        for pair in fixture["pairs"]:
+            physical = {key: pair[key] for key in ("id", "model", "operating", "sustained")}
+            body = request(physical, fixture)
+            self.assertEqual(request(pair, fixture), body)
+            self.assertEqual(body["model"]["combinations"], [])
+            self.assertEqual([c["id"] for c in body["model"]["load_cases"]], ["operating", "sustained"])
+
+    def test_expected_operands_are_enumerated_before_either_solve(self):
+        from .accounting import population
+        from .combination.operands import inventory as operands
+
+        rows = operands()
+        self.assertEqual((len(rows), len({r["request"] for r in rows})), (68, 17))
+        self.assertEqual(sum(row["values"] for row in rows), 7224)
+        self.assertEqual(population(rows, []), "cb10cec67656cf65245d4affbf086f642a7d3395ce85c3e2429f217ec1429091")
+
+
 class PopulationTests(unittest.TestCase):
     def test_omission_and_same_count_substitution(self):
         all_rows = list(inventory())

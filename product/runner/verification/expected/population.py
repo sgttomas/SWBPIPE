@@ -109,7 +109,7 @@ def freeze():
 def obligations():
     """Count fixed reference sites independently of measurements or published responses."""
     from . import components, hanger, loads
-    from .combination import check as combination
+    from .combination import check as combination, operands
     from .fittings.check import FAMILIES, SITES
     from .support import check as support
     from .support import contact
@@ -126,6 +126,7 @@ def obligations():
         },
         fittings=blocks(dict(zip(FAMILIES, SITES, strict=True))),
         combinations=blocks(combination.OBLIGATIONS),
+        operands=operands.inventory(),
         supports={
             k: dict(comparisons=n, measurements=m, states=s, variants=v, range_endpoints=b)
             for k, (n, m, s, v, b) in support.EXPECTED.items()

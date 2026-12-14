@@ -63,3 +63,25 @@ deciding quantities. Retain each near-boundary observation with the
 reference's original standing. The observed cases and the weak boundary
 provide no claim that the solver established a state. In each group test
 a wrong state, a missing result and a changed value separately.
+
+There are 19 distinct contact inputs with 672 distinct quantities.
+The modes and applicable routes yield 2,238 observations. Of these,
+392 belong to eight runs labeled observed and four with no established
+boundary state. They remain visible with the original status and give
+no credit for establishing a state.
+
+## Operating and sustained operands
+
+For each of the 17 original frame pairs, run the two cases from their
+own inputs in sparse and dense modes. Use the reference's reading W.
+Compute global end actions on the reference's effective-force basis by
+removing the signed wall contribution along the member axis. Recover the
+mechanical axial term from the published wall force, effective force and
+specified Poisson ratio. Keep the original published components in the
+comparison. Count all 3,612 components in each mode. Verify the repeated
+mechanical readings in the successor against the original by key.
+
+These comparisons cover the operands alone. The six undeclared
+subtractions and the withheld hypothetical pair stay distinct from
+the ten declared examples. DEL-04-01 must exercise the actual product
+subtraction, including its precision rules and the additional witnesses.
