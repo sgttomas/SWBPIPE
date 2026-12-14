@@ -83,6 +83,36 @@ def defects(seeds, earlier, moved):
                             raise ValueError(f"unknown hanger and explicit {family} differ at {entry} {mode}")
 
 
+def hanger_table(seeds, earlier, moved):
+    """Compare the four malformed hanger records that produced guide reactions in the original tests."""
+    for key, name in (("5bcb1418b6ab", "K8"), ("45170c9bc74c", "K17"),
+                      ("f989b4980985", "K18"), ("3e97c894bc69", "K19")):
+        original = seeds[key]
+        declared = deepcopy(original)
+        model = declared["model"]
+        support = model["supports"][1]
+        if support["id"] != f"support:{name}" or "pressure_contract" in model:
+            raise ValueError(f"unexpected hanger input {name}")
+        material, = model["materials"]
+        if material.pop("shear_modulus") != {"value": material["elastic_modulus"]["value"] / 2.6, "unit": "Pa"}:
+            raise ValueError(f"unexpected material basis at {name}")
+        # Why: Supply the equivalent isotropic basis for a separate zero-pressure trial.
+        material.update(constitutive_basis="homogeneous_isotropic_E_nu_v1", poisson_ratio={"value": 0.3, "unit": "1"})
+        model["pipe_segments"][0]["section"]["corrosion_allowance"] = {"value": 0.0, "unit": "m"}
+        model["pressure_contract"] = dict(version="3.0.0", mode="exact_pressure_v3", shear_model="euler_bernoulli")
+        model["load_cases"][0]["pressure_regions"] = []
+        for sample, count in ((original, 109), (declared, 145)):
+            guide = alter(sample, {"model.supports.1.family": "guide", "model.supports.1.hanger": None})
+            for entry in ("value", "typed"):
+                for mode in MODES.values():
+                    expected, result = outcome(earlier, guide, mode, entry)
+                    if result["status"]["mechanics"] != "MECHANICS_SOLVED" or len(result["results"]) != count:
+                        raise ValueError(f"missing guide reactions at {name} {entry} {mode}")
+                    for caller, record in ((earlier, sample), (moved, sample), (moved, guide)):
+                        if outcome(caller, record, mode, entry)[0] != expected:
+                            raise ValueError(f"changed guide fallback at {name} {entry} {mode}")
+
+
 def conflicting_families(seeds, earlier, moved):
     """Expose the inherited priority of the hanger object over an inconsistent family."""
     for key, index, kind in (("014fa4e907bf", 2, "variable_spring_hanger"),

@@ -120,7 +120,14 @@ cannot establish a witness at the first formation.
   degrees restrained and a lateral load it reproduces an anchor. In the
   opposite direction, a recognised hanger record can override an explicit
   guide or anchor family. Test the variable and constant-effort examples
-  separately. These inherited defects earn no refusal credit.
+  separately. In the hanger-sizing case table, K8, K17, K18 and K19
+  contain a blank, a leading U+FEFF, a lone U+FEFF or a change of case in
+  the hanger type. All four produce the same response as an explicit
+  guide. Compare each original input and a separate zero-pressure trial
+  with the same restraints. The trial uses zero corrosion allowance and
+  the equivalent isotropic basis with Poisson’s ratio 0.3. A validation
+  test in DEL-05-01 must distinguish these malformed inputs from a valid
+  guide. These inherited defects earn no refusal credit.
 * **LOAD_STATE_MEMBER_MATERIAL_MISSING** at `lib.rs:8698`.
   Each successful iteration over the pipes inserts the pair immediately
   before appending the member. No other append exists and no pair is

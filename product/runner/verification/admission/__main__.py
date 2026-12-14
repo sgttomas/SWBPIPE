@@ -108,8 +108,10 @@ def verify(earlier, moved, scratch, details, transfer):
         inherited.parse_controls(seeds, old, new)
         print("Missing and null member-end fields rejected at parse in both modes")
         inherited.defects(seeds, old, new)
+        inherited.hanger_table(seeds, old, new)
         inherited.conflicting_families(seeds, old, new)
         print("Inherited hanger fallback equals the explicit guide or anchor in both modes and entries")
+        print("K8, K17, K18 and K19 reproduce guide reactions on original and zero-pressure trials")
         print("An explicit hanger type still overrides a conflicting guide or anchor family")
 
     if details:

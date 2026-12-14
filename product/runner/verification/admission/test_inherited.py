@@ -1,7 +1,7 @@
 """Exercise the transfer boundary without awarding coverage for silent behavior."""
 import unittest
 
-from product.reference.archive import encode
+from product.reference.archive import encode, inventory
 from . import inherited
 
 
@@ -61,6 +61,36 @@ class InheritedTests(unittest.TestCase):
         for change in ("diagnostic", "silent", "guide", "hanger", "check"):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 inherited.defects(samples(), caller(), caller(change))
+
+    def test_original_hanger_table_and_declared_trials_are_both_compared(self):
+        ids = {"5bcb1418b6ab", "45170c9bc74c", "f989b4980985", "3e97c894bc69"}
+        seeds = {r["id"][:12]: r["request"] for r in inventory() if r["id"][:12] in ids}
+        original = encode(seeds)
+        seen = set()
+
+        def run(entry, mode, request):
+            model = request["model"]
+            declared = "pressure_contract" in model
+            support = model["supports"][1]
+            seen.add((entry, mode, declared, support["id"], bool(support.get("hanger"))))
+            result = {"status": {"mechanics": "MECHANICS_SOLVED"}, "results": list(range(145 if declared else 109))}
+            if entry == "raw":
+                return [encode(result)]
+            return [encode({"Ok": [[], []]}), encode({"Ok": result})]
+
+        inherited.hanger_table(seeds, run, run)
+        self.assertEqual(len(seen), 64)
+        self.assertEqual(encode(seeds), original)
+
+        def changed(entry, mode, request):
+            model = request["model"]
+            if ("pressure_contract" in model and model["supports"][1]["id"] == "support:K17"
+                    and model["supports"][1].get("hanger") and entry == "raw" and mode == "dense_scrutiny"):
+                return [encode({"different": True})]
+            return run(entry, mode, request)
+
+        with self.assertRaisesRegex(ValueError, "changed guide fallback at K17"):
+            inherited.hanger_table(seeds, run, changed)
 
     def test_conflicting_support_families_are_tried_in_both_modes(self):
         seeds = {}
