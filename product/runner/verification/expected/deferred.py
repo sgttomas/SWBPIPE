@@ -23,7 +23,8 @@ def assignment(source, case):
         examination = "DEL-03-02"
     else:
         return {}
-    return dict(next_examination=examination, first_responsible_piece="DEL-03-15",
+    owner = "DEL-03-02" if case in LENGTHS or case in SCALES else "DEL-03-15"
+    return dict(next_examination=examination, first_responsible_piece=owner,
                 public_geometry_piece="DEL-03-09" if case in LENGTHS or case == NEAR_PI else None)
 
 

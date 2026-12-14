@@ -233,6 +233,36 @@ class PopulationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 direct_inventory(subset)
 
+    def test_the_two_range_retries_need_the_direct_scale_check(self):
+        from fractions import Fraction
+        import json
+
+        from product.reference.direct.inventory import REFERENCE, ROBUST
+        from .deferred import SCALES
+
+        table = (REFERENCE / ROBUST / "rf_range.jsonl").read_text().splitlines()
+        cases = [r for r in map(json.loads, table) if r["id"] in SCALES]
+        self.assertEqual(len(cases), 2)
+        for multiplier in (0, Fraction(1, 2), 2):
+            changed = set()
+            for fixture in cases:
+                self.assertEqual(fixture["units"], "m")
+                self.assertFalse(fixture["not_covered"])
+                expected = convert(fixture)
+                actual = dict(expected, values=[])
+                for item, source in zip(expected["values"], fixture["rows"], strict=True):
+                    key, text, kind, scale = source
+                    exact = Fraction(text)
+                    self.assertEqual((item["id"], item["value"]), (key, exact))
+                    control = float(multiplier * exact)
+                    actual["values"].append(dict(item, value=control))
+                    if exact:
+                        limit = max(abs(exact), Fraction(scale or fixture["scales"][kind])) / 10**9
+                        self.assertGreater(abs(Fraction(control) - exact), limit)
+                        changed.add((fixture["id"], key))
+                self.assertTrue(compare_expected(expected, actual).passed)
+            self.assertEqual(len(changed), 26)
+
     def test_rf_keys_units_and_missing_values(self):
         source = {
             "id": "fixture",

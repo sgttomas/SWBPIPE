@@ -104,7 +104,8 @@ class PreservationTests(unittest.TestCase):
         for group in (deferred.LENGTHS, deferred.SCALES, deferred.LARGE):
             for name in group:
                 self.assertEqual(deferred.assignment(deferred.RF, name), dict(
-                    next_examination="DEL-03-13", first_responsible_piece="DEL-03-15",
+                    next_examination="DEL-03-13",
+                    first_responsible_piece="DEL-03-15" if group is deferred.LARGE else "DEL-03-02",
                     public_geometry_piece="DEL-03-09" if group is deferred.LENGTHS else None))
                 self.assertFalse(deferred.assignment(deferred.ARC, name))
         self.assertFalse(deferred.assignment(deferred.RF, deferred.NEAR_PI))
