@@ -213,3 +213,53 @@ def test_unit_files_run_the_live_audit_without_unrelated_units(tmp_path, monkeyp
     assert config.workspace_target == "tools/software_workflow/test_crate_check.py"
     mixed = selection.select(graph, [], set(), {path, "tools/ci/crate_check.py"})
     assert mixed.regressions and not mixed.workspace_target
+
+
+def test_numerical_reader_runs_once_on_the_same_revision_pair():
+    args = Namespace(event="merge_group", base="base", head="exact")
+    numerical = check("numerical-comparison", "product/runner/**")
+    supplier = check("other", "product/reference/**")
+    initial = selection.Plan({"runner"}, (supplier, numerical), True, ("unknown",), "audit")
+    all_checks = change.partition(initial, "all", args)
+    ordinary = change.partition(initial, "readers", args)
+    parallel = change.partition(initial, "numerical", args)
+    assert all_checks.checks == ordinary.checks + parallel.checks
+    assert ordinary == selection.Plan({"runner"}, (supplier,), True, ("unknown",), "audit")
+    assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
+    assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
+    assert change.partition(ordinary, "numerical", args).checks == ()
+
+
+def test_solver_reader_is_declared_for_every_live_solver_dependency():
+    file = "product/runner/swbpipe-checks.json"
+    if not (ROOT / file).exists():
+        assert structure.read(ROOT)[0]["MOD-03"].planned
+        return
+    checks = selection.parse(file, (ROOT / file).read_text())
+    by_id = {c.id: c for c in checks}
+    reader = by_id["numerical-comparison"]
+    assert reader.argv == ("python3", "-B", "-m", "product.runner.verification.numerical")
+    for name in ("units", "model-records", "solver-kernel", "loads", "case-solving", "results",
+                 "combinations", "stress-recovery"):
+        assert reader.matches(f"product/crates/{name}/src/lib.rs")
+    assert "execution/_Decomposition/ReferenceClassification.csv" in reader.inputs
+    for name in ("product/reference/models/generated/example.jsonl", "product/Cargo.lock",
+                 "product/runner/src/lib.rs",
+                 "product/runner/verification/expected/suites.rs", "fixtures/results/input.json"):
+        assert reader.matches(name)
+    assert not reader.matches("product/window/shell/src/view.ts")
+    controls = by_id["numerical-comparison.controls"]
+    for path in (ROOT / "product/runner/verification").rglob("test_*.py"):
+        assert ".".join(path.relative_to(ROOT).with_suffix("").parts) in controls.argv
+        assert controls.matches(path.relative_to(ROOT).as_posix())
+
+
+def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypatch):
+    monkeypatch.setattr(selection, "inventory", lambda *args: ([], set()))
+    args = Namespace(group="numerical")
+    part = Namespace(planned=True)
+    monkeypatch.setattr(structure, "read", lambda root: ({"MOD-03": part}, set()))
+    assert change.plan(tmp_path, args, {}, {}, candidate=("base", set())).checks == ()
+    part.planned = False
+    with pytest.raises(ValueError, match="missing numerical"):
+        change.plan(tmp_path, args, {}, {}, candidate=("base", {"product/runner/src/lib.rs"}))

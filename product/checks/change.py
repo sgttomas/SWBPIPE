@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -21,7 +22,9 @@ def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     graph = workspace.combined(native, window)
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
-    _, locations = structure.read(root)
+    parts, locations = structure.read(root)
+    if not parts["MOD-03"].planned and not any(c.id == NUMERICAL for c in checks):
+        raise ValueError("missing numerical comparison declaration")
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     selection.report(selected, checks)
     return selected
@@ -61,10 +64,30 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
                 verdict.run(argv, root, "external")
 
 
+NUMERICAL = "numerical-comparison"
+
+
+def partition(selected: selection.Plan, group, args):
+    """Assign the selected numerical comparison to its own job. Local runs include both groups."""
+    checks = []
+    for check in selected.checks:
+        numerical = check.id == NUMERICAL
+        if group != "all" and numerical != (group == "numerical"):
+            continue
+        if numerical:
+            revisions = ("--event", args.event, "--base", args.base, "--head", args.head)
+            check = replace(check, argv=check.argv + revisions)
+        checks.append(check)
+    if group == "numerical":
+        return selection.Plan(set(), tuple(checks), False, ())
+    return replace(selected, checks=tuple(checks))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
     parser.add_argument("--external", action="store_true", required=True)
+    parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
@@ -79,8 +102,11 @@ def main():
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
     _, paths = candidate
-    required = gate_trials.selected(paths) or bool(selected.fallback)
-    external(root, selected, trials=required)
+    required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
+    assigned = partition(selected, args.group, args)
+    if args.group == "numerical" and not assigned.checks:
+        print("No numerical comparison selected for this change")
+    external(root, assigned, trials=required)
     if required:
         print(f"Gate trials passed at {head}")
 

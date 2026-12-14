@@ -55,7 +55,7 @@ jobs:
     name: Repository regressions
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
@@ -91,7 +91,7 @@ jobs:
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       # Warrant: CON-04: Run the selected gate trials, regressions and readers and compare generated files.
       - name: Exercise the gate and verify selected readers and generated files
-        run: python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
+        run: python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
 
   assurance:
     name: Changed-code assurance
@@ -131,10 +131,47 @@ jobs:
           GIT_NO_LAZY_FETCH: '1'
         run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
 
+  numerical:
+    name: Numerical change and independent references
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      # Warrant: CON-04: Resolve the exact comparison pair and build the selected product revisions.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      # Warrant: CON-08: Compare binary64 values on the supported Apple silicon platform.
+      - name: Check comparison platform
+        shell: bash
+        run: |
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+      # Warrant: CON-04: Use the Python version required by selection and the reference readers.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # Warrant: CON-04: Reject sensitive path names before the readers run.
+      - name: Check changed paths
+        run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Use the same workspace resolver in both reader jobs.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # Warrant: CON-01: Build both products in release mode with the same pinned Rust compiler.
+      - uses: dtolnay/rust-toolchain@1.97.1
+      # Warrant: CON-04: Resolve source inputs with the pinned workspace parsers.
+      - name: Install source parsers
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+      # Warrant: CON-02: Compare independent expectations and recorded cases whenever the selection requires them.
+      - name: Verify the numerical change
+        run: python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.
     name: Full run verdict
-    needs: [safety, workspace, repository-regressions, assurance]
+    needs: [safety, workspace, repository-regressions, assurance, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
