@@ -433,23 +433,40 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
 
 
 def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
-    tracked = set(git(ROOT, "ls-files", "-z").split("\0"))
-    records = {Path(p).name: p for p in tracked if p.startswith("execution/")}
-    expected = {"Deliverables.csv": "objectives_and_deliverables", "EarlierVersionAccount.csv": "dispositions",
-                "ScopeOfWork.md": "solver_kernel_order", "deliverable.yaml": "solver_kernel_order"}
+    tracked = git(ROOT, "ls-files", "-z").split("\0")
+    records = {p.removeprefix("execution/"): p for p in tracked if p.startswith("execution/")}
+    objectives = "objectives_and_deliverables_agree_in_both_directions"
+    account = "mechanics_and_total_dispositions_match_the_earlier_version_account"
+    order = "solver_kernel_order_in_scopes_and_needs_matches_structure"
+    timing = "ordinary_kernel_corrections_precede_the_number_gate_change"
+    handoffs = "direct_input_handoffs_agree_with_the_solver_order"
+    expected = {
+        "_Decomposition/DECOMPOSITION.md": {objectives, account, order, handoffs},
+        "_Decomposition/Deliverables.csv": {objectives, timing},
+        "_Decomposition/EarlierVersionAccount.csv": {account, timing},
+        "_Decomposition/ScopeLedger.csv": {timing},
+        "PKG-03/DEL-03-02/ScopeOfWork.md": {order, timing, handoffs},
+        "PKG-03/DEL-03-02/deliverable.yaml": {order, timing},
+        "PKG-03/DEL-03-09/deliverable.yaml": {order, handoffs},
+        "PKG-03/DEL-03-12/deliverable.yaml": {order, handoffs},
+        "PKG-03/DEL-03-15/ScopeOfWork.md": {order, handoffs},
+        "PKG-03/DEL-03-15/deliverable.yaml": {order, handoffs},
+        "PKG-05/DEL-05-01/ScopeOfWork.md": {order},
+        "PKG-01/DEL-01-01/deliverable.yaml": {order},
+    }
     commands = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
-    for name, fragment in expected.items():
+    for name, targets in expected.items():
         paths = {records[name]}
         selected = selection.select({}, [], set(), paths, locations=set())
-        target, = selected.register_targets
-        assert fragment in target and not selected.regressions
+        assert set(selected.register_targets) == {"tools/deliverables/test_cli.py::test_" + t for t in targets}
+        assert not selected.regressions
         change.external(ROOT, selected)
-        assert commands.pop() == ([sys.executable, "-m", "pytest", "-q", target], "pytest")
+        assert commands.pop() == ([sys.executable, "-m", "pytest", "-q", *selected.register_targets], "pytest")
         assert not change.partition(selected, "numerical", "pull_request", "base", "head").register_targets
         full = selection.select({}, [], set(), paths | {"product/checks/change.py"}, locations=set())
         assert full.regressions and not full.register_targets
-    all_three = selection.select({}, [], set(), {records["DECOMPOSITION.md"]}, locations=set())
-    assert len(set(all_three.register_targets)) == 3
-    change.external(ROOT, all_three)
-    assert commands == [([sys.executable, "-m", "pytest", "-q", *all_three.register_targets], "pytest")]
+    combined = selection.select({}, [], set(), {records[name] for name in expected}, locations=set())
+    assert len(set(combined.register_targets)) == len(combined.register_targets) == 5
+    change.external(ROOT, combined)
+    assert commands == [([sys.executable, "-m", "pytest", "-q", *combined.register_targets], "pytest")]

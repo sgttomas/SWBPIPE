@@ -74,7 +74,7 @@ class Plan:
 
 
 def register_tests(paths):
-    """Run the register cross-checks when either of the checked documents changes."""
+    """Run each register check when a document it reads changes."""
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
     decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
@@ -85,6 +85,16 @@ def register_tests(paths):
     if decomposition or any(re.fullmatch(r"execution/PKG-\d+/DEL-\d+-\d+/(?:ScopeOfWork\.md|deliverable\.yaml)", path)
                             for path in paths):
         tests.append(prefix + "solver_kernel_order_in_scopes_and_needs_matches_structure")
+    if paths & {"execution/_Decomposition/Deliverables.csv", "execution/_Decomposition/EarlierVersionAccount.csv",
+                "execution/_Decomposition/ScopeLedger.csv", "execution/PKG-03/DEL-03-02/ScopeOfWork.md",
+                "execution/PKG-03/DEL-03-02/deliverable.yaml"}:
+        tests.append(prefix + "ordinary_kernel_corrections_precede_the_number_gate_change")
+    if decomposition or paths & {
+        "execution/PKG-03/DEL-03-02/ScopeOfWork.md", "execution/PKG-03/DEL-03-15/ScopeOfWork.md",
+        "execution/PKG-03/DEL-03-09/deliverable.yaml", "execution/PKG-03/DEL-03-12/deliverable.yaml",
+        "execution/PKG-03/DEL-03-15/deliverable.yaml",
+    }:
+        tests.append(prefix + "direct_input_handoffs_agree_with_the_solver_order")
     return tuple(tests)
 
 

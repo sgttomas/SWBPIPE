@@ -106,7 +106,7 @@ locks, shared fixtures and unclassified locations select all suites.
 A registered comparison never narrows that selection. The numerical
 command uses the installed interpreter without a reader-specific
 requirements file. Changes to the decomposition, objectives, earlier-version
-account, scopes or needs select the matching register checks unless the
+account, scope ledger, scopes or needs select the matching register checks unless the
 full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
 ## Before publishing commits
