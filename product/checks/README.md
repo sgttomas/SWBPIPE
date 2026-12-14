@@ -123,6 +123,15 @@ Merge resolutions are checked where they differ from every parent.
 When a branch incorporates the published base, the check also compares
 paths changed on that base with the merge result. Taking an older
 parent's copy can restore a file or line that the base had removed.
+The comparison still needs a unique merge base for a pull request or
+merge group. Inside that history an earlier merge can share several
+best common ancestors with the published base. For each ancestor, the
+check includes paths changed since every fork it shares with each
+parent of that earlier merge. It traces moves on both sides, including
+those already in published history. It matches blob identities across
+each commit so an overwrite or a swap also carries the original path.
+Choosing one unchanged name after competing moves preserves the move.
+Keeping both names creates a copy.
 An exact move preserves existing text, but moving material into published
 text such as guides, examples, packs or templates triggers a new scan.
 For carried source entering the compiled product, the original path and
