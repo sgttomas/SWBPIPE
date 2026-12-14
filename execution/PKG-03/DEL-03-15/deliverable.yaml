@@ -33,7 +33,8 @@ needs:
   - from: DEL-02-02
     condition: >-
       The carried numerical_robustness fixtures, generated large models,
-      T4-I9 words, independent expectations and original criteria, with
+      T4-I9 words, annular bend grid, independent expectations and
+      original criteria, with
       all data and original selectors preserved.
   - from: DEL-02-01
     condition: >-

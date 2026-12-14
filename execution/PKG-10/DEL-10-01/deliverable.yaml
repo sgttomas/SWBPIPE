@@ -23,8 +23,8 @@ needs:
       `a47e75ffc9` run by its entry point against the moved parts and held to
       PRD/CON-02's rule through DEL-02-01's one comparison (the reference's own
       criterion where PRD/CON-02 keeps it), the set fixed before the move, and
-      each of the seven never-solved packages named with the piece that first
-      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece runs the same
+      each capability of the seven packages without recorded solves
+      assigned to its first piece (DEL-03-01 REQ-004, AC-005 and VER-015). This piece runs the same
       packages and benchmarks at its base commit and at its head, each by its
       own accepted entry point, through the solve process where it is solved
       through the product and against the moved parts where a benchmark calls
@@ -135,7 +135,7 @@ needs:
       in `product/reference/`, moved with their history, with no expected value
       and no stated criterion edited; each solved package's models those
       DEL-02-01's translator generates from the requests captured for it; and
-      the inputs of the seven never-solved packages and the five
+      the inputs of the seven packages without recorded solves and the five
       direct-kernel benchmarks kept as their own (DEL-02-02: AC-001, AC-003,
       AC-005, AC-006). These are the packages and models, with their
       expected values, that this piece runs at its base commit and at its head
