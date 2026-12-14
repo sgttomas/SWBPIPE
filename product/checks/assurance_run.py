@@ -257,7 +257,10 @@ class Suite:
         started = time.monotonic()
         result = self.commands.run(cwd, argv, limit=self.commands.mutant if mode == "mutant" else self.commands.test)
         if mode == "clean":
-            self.durations[" ".join(str(arg) for arg in test)] = time.monotonic() - started
+            command = " ".join(str(arg) for arg in test)
+            if not self.native:
+                command = f"{cwd.relative_to(self.product)} {command}"
+            self.durations[command] = time.monotonic() - started
         admitted = inherited.admitted(argv, self.product) if self.native else None
         if mode == "mutant":
             return killed(result, self.kind, admitted, complete=complete)
