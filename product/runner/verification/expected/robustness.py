@@ -1,6 +1,7 @@
-"""Compare every independent robustness row against fresh sparse kernel observations."""
+"""Compare every independent robustness row against fresh kernel observations."""
 
 import json
+import math
 import struct
 from copy import deepcopy
 from decimal import Decimal
@@ -32,9 +33,10 @@ def build(tool, target):
     names = ["serde_json", "open_pipe_stress_frame_kernel"]
     bindings = "use crate::cases;\n"
     if tool.earlier:
-        names.append("open_pipe_stress_sparse_direct")
+        names.extend(["open_pipe_stress_sparse_direct", "open_pipe_stress_nonlinear_integration"])
     else:
         bindings += "use open_pipe_stress_frame_kernel::open_pipe_stress_sparse_direct;\n"
+        bindings += "use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;\n"
     main = []
     for module in ("sha256", "exact", "cases", "parity"):
         rel = Path("src") / (module + ".rs")
@@ -121,6 +123,7 @@ def check(report, tools, fixtures, target):
     programs = [build(t, target) for t in tools]
     large = generate(target)
     outcomes = []
+    recovered = {}
     outside = json.loads((REFERENCE / ROBUST / "absolute_range_rows.json").read_bytes())
     legacy = json.loads((REFERENCE / ROBUST / "expected_unresolved.json").read_bytes())["entries"]
     for f, case, raw in inputs(fixtures, *tools):
@@ -145,6 +148,25 @@ def check(report, tools, fixtures, target):
             require(all(r.get("reason") == "a directional spring has no binary64 form" for r in pair), name)
             pair = run_pair(tools, programs, large, raw, "directional", False)
             entry = "RF supplemental directional"
+        elif not case["refuse"] and pair[0]["status"] in {"formation", "allowances", "refusal"}:
+            # Why: Only the earlier outcome selects a supplementary entry, independently of its numerical error.
+            require(pair[0] == pair[1], name + " changed original sparse outcome")
+            summary["direct_sparse"] = pair
+            summary["supplementary"] = {}
+            for mode in ("scaled", "dense"):
+                if mode == "dense" and (case["model"] is None or len(case["model"]["members"]) > 100):
+                    break
+                trial = run_pair(tools, programs, large, raw, mode, False)
+                require(trial[0] == trial[1], name + " changed solve_with_force_scaling " + mode)
+                summary["supplementary"][mode] = [
+                    {k: v for k, v in r.items() if k != "observed"} for r in trial
+                ]
+                if trial[0]["status"] == "solved":
+                    pair = trial
+                    require(case["basis"] == "intended" and case["units"] == "m", name + " RF basis")
+                    recovered[name] = trial[0]["mode"]
+                    entry = "RF solve_with_force_scaling " + trial[0]["mode"]
+                    break
         summary["entry"] = entry
         summary["outcomes"] = [
             {k: v for k, v in r.items() if k not in ("observed", "id", "parity")} for r in pair
@@ -162,6 +184,18 @@ def check(report, tools, fixtures, target):
         else:
             change = report.compare(entry, convert(case), *(convert(case, r) for r in pair))
             summary.update(result="measured", misses=len(change.head.failures))
+            if name in ("RF-RANGE-CHAIN-E-1000", "RF-RANGE-CONT-E-1000"):
+                before, after = [convert(case, r) for r in pair]
+                exponent = pair[1]["force_scale_exponent"]
+                require(exponent != 0 and change.passed, "missing RF scaling trial")
+                keys = ["S.N0.0.MX", "T.M1"] if name.startswith("RF-RANGE-CHAIN") else ["R.S0.UY"]
+                for key in keys:
+                    wrong = deepcopy(after)
+                    (value,) = [x for x in wrong["values"] if x["id"] == key]
+                    value["value"] = math.ldexp(value["value"], exponent)
+                    changed = compare_change(convert(case), before, wrong)
+                    require({x.result for x in changed.head.failures} == {key}, "scaled action accepted")
+                report.controls.append(dict(entry=entry, case=name, scaled_actions=keys))
             if name == "RF-CHAIN-T-n03-r1e-04":
                 controls(case, pair, report)
             if case["family"] == "RF-CANCEL":
@@ -179,6 +213,14 @@ def check(report, tools, fixtures, target):
         len(outcomes) == 213 and sum(bool(r["parity"]) for r in outcomes) == 18,
         "RF fixture or parity omission",
     )
+    required = {
+        f"RF-RANGE-{family}-{kind}": "sparse_interactive"
+        for family in ("CHAIN", "SKEW", "CONT")
+        for kind in ("E-1000", "LEF-large")
+    }
+    required["RF-RANGE-THIN-B"] = "sparse_interactive"
+    required["RF-SKEW-T-CANT-OFF-122-r1e-12"] = "dense_scrutiny"
+    require(recovered == required, "changed RF supplementary solve population or mode")
     return outcomes
 
 

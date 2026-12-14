@@ -320,6 +320,55 @@ def pressure(out, data, expected):
     )
 
 
+def free_tips(out, fid, text, data):
+    """Check the anchored tip separately for each load plane and flexibility factor."""
+    tables = text.split("Free-tip deflections of the anchored arc:")[1:]
+    actual = {(k, plane): tip for k, plane, tip in data["tips"]}
+    require(len(tables) == 2 and len(actual) == len(data["tips"]) == 4, "bend free-tip population")
+    axes = ("u_x", "u_y", "u_z", "theta_x", "theta_y", "theta_z")
+    for table, plane, indices in zip(tables, ("in", "out"), ((0, 1, 5), (2, 3, 4)), strict=True):
+        header, _, *rows = table.strip().split("\n\n", 1)[0].splitlines()
+        require(re.findall(r"`([a-z_]+)`", header) == [axes[i] for i in indices], "tip axes")
+        require(len(rows) == 2, "tip table size")
+        for k, line in enumerate(rows, 1):
+            factor, *values = map(float, line.strip("|").split("|"))
+            require(factor == k, "tip factor")
+            tip = actual[k, plane]
+            require(len(tip) == 6, "tip vector")
+            comparisons = []
+            for i, value in zip(indices, values, strict=True):
+                unit = "m" if i < 3 else "rad"
+                comparisons.append((item(axes[i], unit, value), item(axes[i], unit, tip[i])))
+            add(out, "mechanics", fid, f"free-tip/{plane}/k{k}", comparisons)
+
+
+def expansion_cases(out, fid, text, data, comparisons):
+    """Complete the reported sweep with the anchor A forces and remaining tip motions."""
+    factors = (1, 5, 10, 20)
+    tables = text.split("## Expected Values", 1)[1].split("###", 1)[0]
+    require(tables.count("| Quantity | k = 1 | k = 5 | k = 10 | k = 20 |") == 2, "loop factors")
+    expected = {}
+    for name in ("H_A", "V_A", "u_x(T2)"):
+        (line,) = [line for line in tables.splitlines() if line.startswith(f"| `{name}` |")]
+        expected[name] = dict(zip(factors, map(float, line.strip("|").split("|")[1:]), strict=True))
+    extra = unique(data["loops"], 0)
+    require(extra.keys() == set(factors), "loop sweep")
+    source = {row[0]["id"]: row for row in comparisons}
+    require(len(source) == len(comparisons) == 21, "loop observations")
+    ux = source.pop("t2_ux_displacement")
+    require(ux[1]["value"] == extra[1][3], "loop ux differs from runner")
+    for k in factors:
+        rows = [source.pop(f"{name}_k{k}") for name in ("h_b", "v_b", "m_b", "m_a", "t2_uy_displacement")]
+        for name, value in zip(expected, extra[k][1:], strict=True):
+            unit = "m" if name == "u_x(T2)" else "N"
+            if unit == "m" and k == 1:
+                rows.append(ux)
+            else:
+                rows.append((item(name, unit, expected[name][k]), item(name, unit, value)))
+        add(out, "mechanics", fid, f"k{k}", rows)
+    require(not source, "unused expansion-loop observation")
+
+
 def quantities(old, out, suite, data, report, original):
     fixed = unique(original[suite], "id")
     observed_fixtures = unique(data[suite], "id")
@@ -398,6 +447,9 @@ def quantities(old, out, suite, data, report, original):
                 require(abs(context - ref) <= 1e-9, (fid, name, "reference inputs"))
                 continue
             observed = data["blocked"][fid][name] if fid in BLOCKED else published[name]["observed"]
+            if fid == "MECH-BRANCH-ASSEMBLY-THREE-MEMBER" and name.endswith("_stiffness"):
+                require(observed == ref, ("branch witness echo", name))
+                observed = data["branch"][name]
             if fid == "MECH-CANTILEVER-TIP-FORCE" and name == "fixed_end_moment_z":
                 observed = data["fixed_end"]
                 ref = -ref
@@ -464,6 +516,11 @@ def quantities(old, out, suite, data, report, original):
                 if "load-vector" in k:
                     expected_row = non_solve(expected_row, 1e-9)
                 comparisons.append((expected_row, item(k, u, v)))
+        if fid == "MECH-CURVED-BEND-DISTRIBUTED-FIXED-END":
+            free_tips(out, fid, text, data)
+        if fid == "MECH-EXPANSION-LOOP-CURVED-BEND-THERMAL":
+            expansion_cases(out, fid, text, data, comparisons)
+            continue
         add(out, suite, fid, "fixture", comparisons)
 
 
@@ -613,7 +670,7 @@ def check(report, tools, target):
     require(len(stress) == 2, "pressure suite request inventory")
     metadata = Runner(old.root).metadata
     programs = ["open_pipe_stress_" + p + "_benchmarks" for p in ["mechanics", "stress", "nonlinear"]]
-    programs += ["open_pipe_stress_stress_recovery", "serde_json"]
+    programs += ["open_pipe_stress_stress_recovery", "open_pipe_stress_frame_kernel", "serde_json"]
     results = []
     first = None
     for i, tool in enumerate(tools):
@@ -699,6 +756,10 @@ def controls(old, original, candidate, reports, left, right):
         ("missing blocked direct observation", lambda x: x["blocked"][T8].pop("end_j_axial_force")),
         ("missing hand result", lambda x: x["tp015"].pop()),
         ("wrong pressure mode", lambda x: x["pressure"][0].update(mode="dense_scrutiny")),
+        ("missing free tip", lambda x: x["tips"].pop()),
+        ("wrong free-tip axis", lambda x: x["tips"][0][2].reverse()),
+        ("missing loop factor", lambda x: x["loops"].pop()),
+        ("wrong loop force", lambda x: x["loops"][1].__setitem__(1, 0)),
         ("missing axial sweep", lambda x: x["mech9"].pop()),
         ("missing pressure assembly", lambda x: x["pressure"][0]["assembly"].pop()),
         (
@@ -709,6 +770,8 @@ def controls(old, original, candidate, reports, left, right):
             "missing convergence",
             lambda x: x["nonlinear"][7].update(converged=not x["nonlinear"][7]["converged"]),
         ),
+        ("wrong branch stiffness", lambda x: x["branch"].update(branch_axial_stiffness=0)),
+        ("wrong header stiffness", lambda x: x["branch"].update(header_lateral_stiffness=0)),
         ("wrong fixed-end sign", lambda x: x.update(fixed_end=-x["fixed_end"])),
         ("stale portal", lambda x: x.update(portal=x["portal"] + 1)),
     ]:

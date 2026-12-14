@@ -123,6 +123,26 @@ fn blocked() -> Value {
     })
 }
 
+// Why: The benchmark fills both stiffness fields from its hand calculation.
+fn branch_stiffness() -> Value {
+    use open_pipe_stress_frame_kernel::{
+        assemble_global_stiffness, FrameElement, FrameNode, FrameSection,
+    };
+    let s = FrameSection::new(1200., 500., 2., 3., 4., 1.5).unwrap();
+    let a = FrameNode::new(0, [-2., 0., 0.]).unwrap();
+    let j = FrameNode::new(1, [0., 0., 0.]).unwrap();
+    let b = FrameNode::new(2, [3., 0., 0.]).unwrap();
+    let t = FrameNode::new(3, [0., 4., 0.]).unwrap();
+    let elements = [
+        FrameElement::new(a, j, s, [0., 1., 0.]).unwrap(),
+        FrameElement::new(j, b, s, [0., 1., 0.]).unwrap(),
+        FrameElement::new(j, t, s, [1., 0., 0.]).unwrap(),
+    ];
+    let k = assemble_global_stiffness(4, &elements).unwrap();
+    json!({"branch_axial_stiffness": k[19][19],
+           "header_lateral_stiffness": k[7][7] + k[7][19]})
+}
+
 fn main() {
     let mechanics = mech::fixture_inventory()
         .into_iter()
@@ -151,6 +171,25 @@ fn main() {
         "regions":run.envelope["contract_evidence"]["pressure"],
         "assembly":run.envelope["contract_evidence"]["exact_cases"].as_array().unwrap().iter().map(|v|(&v["load_case_id"],&v["pressure_rhs_assembly"]["pressure_elongation"])).collect::<Vec<_>>()}))
         .collect::<Vec<_>>();
+    let mut tips = Vec::new();
+    for k in mech::CBDFE_FLEXIBILITY_FACTORS {
+        for (plane, case) in [
+            ("in", mech::CurvedBendDistributedLoadCase::InPlane),
+            ("out", mech::CurvedBendDistributedLoadCase::OutOfPlane),
+        ] {
+            let result = mech::solve_curved_bend_distributed_fixed_end(k, case).unwrap();
+            tips.push((result.flexibility_factor, plane, result.tip_displacements));
+        }
+    }
+    let loops = mech::EXPANSION_LOOP_FLEXIBILITY_FACTORS.map(|k| {
+        let r = mech::solve_expansion_loop_curved_bend_thermal(k).unwrap();
+        (
+            r.in_plane_flexibility_factor,
+            r.h_a,
+            r.v_a,
+            r.t2_ux_displacement,
+        )
+    });
     let eight = mech::solve_tp_phys_008_thermal_pressure_axial_effects().unwrap();
     let nine = mech::solve_tp_phys_009_combined_load_axial_effects().unwrap();
     let fourteen = mech::solve_tp_phys_014_canonical_analytical_payload().unwrap();
@@ -162,9 +201,11 @@ fn main() {
     };
     let results = mech::tp_phys_015a_canonical_solve_result_envelope().unwrap();
     let data = json!({"mechanics":mechanics,"stress":stresses,"nonlinear":nonlinear(),
+        "tips":tips,"loops":loops,
         "mech8":sweep(eight.station_sweep),"mech9":sweep(nine.station_sweep),
         "ends8":[eight.end_i_axial_force,eight.end_j_axial_force],
         "reactions14":[fourteen.support_reaction_node_0_uy_force,fourteen.support_reaction_node_0_rz_moment],
+        "branch":branch_stiffness(),
         "fixed_end":mech::solve_cantilever_tip_force_fixed_end_moment().unwrap(),
         "portal":mech::solve_portal_frame_sway().unwrap(),
         "thermal":mech::solve_fixed_fixed_thermal_restraint_force().unwrap(),

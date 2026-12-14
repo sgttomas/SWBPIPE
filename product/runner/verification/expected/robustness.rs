@@ -25,6 +25,68 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
     } else {
         binary64_model(model)?
     };
+    let n = m.node_count * 6;
+    let mut loads = LoadLedger::new();
+    for (node, axis, amount, source) in &model.loads {
+        loads.push(source, *node as usize * 6 + axis, *amount);
+    }
+    let assembled = loads.finish(n).map_err(|e| format!("load {e:?}"))?;
+    if matches!(mode, "scaled" | "dense") {
+        use open_pipe_stress_nonlinear_integration::{
+            structural_adapter::{
+                solve_with_force_scaling, EvidenceRepresentation, ForceScalingCase,
+            },
+            LinearSolveMode,
+        };
+        assert_eq!(m.force, assembled.values());
+        let dense = mode == "dense";
+        assert!(!dense || m.frames.len() <= 100 && n <= 606);
+        let result = solve_with_force_scaling(&ForceScalingCase {
+            node_count: m.node_count,
+            frames: &m.frames,
+            frame_members: &[],
+            connectors: &[],
+            curved: &[],
+            curved_sources: &[],
+            springs: &m.springs,
+            force: &assembled,
+            prescribed: &m.prescribed,
+            mode: if dense {
+                LinearSolveMode::DenseScrutiny
+            } else {
+                LinearSolveMode::SparseInteractive
+            },
+            selected: true,
+            representation: EvidenceRepresentation::Pattern,
+        });
+        let solved = match result {
+            Ok(value) => value,
+            Err(e) => return Ok(json!({"status":"refusal","detail":format!("{e:?}")})),
+        };
+        let scale = solved.solution.force_scale;
+        let solution = solved.solution.solution;
+        // Why: The kernel returns physical displacements, but actions still need the force exponent.
+        let u = &solution.displacements;
+        let output = json!({"quality":format!("{:?}",solution.report.quality),
+            "mode":if dense {"dense_scrutiny"} else {"sparse_interactive"},
+            "force_scale_exponent":scale.exponent()});
+        return readout(
+            case,
+            model,
+            &m,
+            (&[], None),
+            u,
+            scale,
+            |i| {
+                solved
+                    .stiffness
+                    .force_scaled_reactions(u, &assembled, scale, &[i])
+                    .map(|r| r[0].value)
+                    .map_err(|e| format!("reaction {e:?}"))
+            },
+            output,
+        );
+    }
     let stiffness = match assemble_sparse_stiffness(
         m.node_count,
         &m.frames,
@@ -109,7 +171,6 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
         slot.1 += 5;
     }
     let pattern = stiffness.pattern();
-    let n = m.node_count * 6;
     let (mut s_round, mut s_count) = (Vec::new(), Vec::new());
     for row in 0..n {
         for e in pattern.row_range(row) {
@@ -122,11 +183,6 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
         }
     }
     drop(allow);
-    let mut loads = LoadLedger::new();
-    for (node, axis, amount, source) in &model.loads {
-        loads.push(source, *node as usize * 6 + axis, *amount);
-    }
-    let assembled = loads.finish(n).map_err(|e| format!("load {e:?}"))?;
     let force = if ledger { assembled.values() } else { &m.force };
     let system = SparseStructuralSystem::new(
         &stiffness,
@@ -156,6 +212,35 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
     let reactions = stiffness
         .reactions(u, &assembled)
         .map_err(|e| format!("{e:?}"))?;
+    readout(
+        case,
+        model,
+        &m,
+        (&skew, directional.as_ref()),
+        u,
+        ForceScale::UNSCALED,
+        |i| {
+            assert_eq!(
+                assembled.values()[i],
+                force[i],
+                "reaction must use the solved external force"
+            );
+            Ok(reactions[i])
+        },
+        output,
+    )
+}
+
+fn readout(
+    case: &Case,
+    model: &Model,
+    m: &Binary64Model,
+    (skew, directional): (&[&cases::SpringSpec], Option<&RestraintBasis>),
+    u: &[f64],
+    scale: ForceScale,
+    reaction: impl Fn(usize) -> Result<f64, String>,
+    mut output: Value,
+) -> Result<Value, String> {
     let mut actions = BTreeMap::new();
     let mut observed = BTreeMap::new();
     let mut missing = BTreeMap::new();
@@ -165,15 +250,7 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
         let measured = (|| -> Result<f64, String> {
             Ok(match target {
                 Target::Displacement(d) => u[index(d)],
-                Target::Reaction(d) => {
-                    let i = index(d);
-                    assert_eq!(
-                        assembled.values()[i],
-                        force[i],
-                        "reaction must use the solved external force"
-                    );
-                    reactions[i]
-                }
+                Target::Reaction(d) => reaction(index(d))?,
                 Target::StructuralZero => 0.0,
                 Target::Spring { id, component } => {
                     let spring = model.springs.iter().find(|s| s.id == id).unwrap();
@@ -181,7 +258,7 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
                         (spring.node as usize * 6 + component, spring.stiffness),
                         0.0,
                         u,
-                        ForceScale::UNSCALED,
+                        scale,
                     )
                     .map_err(|e| format!("spring {e:?}"))?
                     .value
@@ -190,7 +267,7 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
                     let i = skew.iter().position(|s| s.id == id).unwrap();
                     let spring = skew[i];
                     let at = spring.node as usize * 6;
-                    let mut arguments = u.clone();
+                    let mut arguments = u.to_vec();
                     if !spring.translation {
                         arguments[at..at + 3].copy_from_slice(&u[at + 3..at + 6]);
                     }
@@ -229,8 +306,7 @@ fn observe(case: &Case, model: &Model, mode: &str) -> Result<Value, String> {
                     let a = actions
                         .entry(member)
                         .or_insert_with(|| {
-                            m.frames[member as usize - 1]
-                                .force_scaled_end_actions(u, ForceScale::UNSCALED)
+                            m.frames[member as usize - 1].force_scaled_end_actions(u, scale)
                         })
                         .as_ref()
                         .map_err(|e| format!("end actions {e:?}"))?;
