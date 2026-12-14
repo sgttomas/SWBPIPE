@@ -1,11 +1,22 @@
 """Preserve measured misses, owner dispositions, omitted results and scope gaps separately."""
 
 from collections import Counter
+import math
+import struct
 
 from product.reference.comparison import compare_change
 
 from .binding import validate
 from .population import require
+
+
+def identical(left, right):
+    """Compare the observed SI numbers, including the sign of a binary64 zero."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, float):
+        return math.isfinite(left) and struct.pack(">d", left) == struct.pack(">d", right)
+    return type(left) is int and left == right
 
 
 class Report:
@@ -50,6 +61,8 @@ class Report:
                 destination.append(dict(**address, entry=entry, side=side, reason=issue))
         prior = {(m.result, m.criterion): m for m in base.measurements}
         later = {(m.result, m.criterion): m for m in head.measurements}
+        require(len(prior) == len(base.measurements) and len(later) == len(head.measurements),
+                f"duplicate measurements for {key}")
         facts = {
             "entry": entry,
             **address,
@@ -122,6 +135,7 @@ class Report:
                     error=str(last.error),
                     limit=str(last.allowance),
                     classification=kind,
+                    exactly_preserved=kind == "inherited" and identical(first.actual, last.actual),
                     decision=change.decisions.get((result, criterion)),
                 )
             )
@@ -138,6 +152,10 @@ class Report:
         )
         return dict(
             passed=passed,
+            measured_misses_identical=(
+                bool(self.misses) and not (self.gaps or self.omissions or self.issues)
+                and all(m["exactly_preserved"] for m in self.misses)
+            ),
             measurements=dict(self.counts),
             cases=self.cases,
             misses=self.misses,

@@ -1,5 +1,6 @@
 """Exercise the boundary between the independent readers and the SI comparator."""
 
+import math
 import struct
 import unittest
 from copy import deepcopy
@@ -31,6 +32,43 @@ def case(*values, name="A", combination=False):
 
 
 class CallerTests(unittest.TestCase):
+    def test_preserving_a_miss_does_not_turn_it_into_an_accurate_answer(self):
+        expected = case(value("force", 1.0))
+        before = case(value("force", 2.0))
+        report = Report()
+        report.compare("solve", expected, before, deepcopy(before))
+        result = report.result()
+        self.assertTrue(result["measured_misses_identical"])
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["cases"][0]["moved_passed"])
+        self.assertFalse(result["cases"][0]["change_passed"])
+        report.gap("solve", "incomplete population")
+        self.assertFalse(report.result()["measured_misses_identical"])
+
+    def test_equal_error_or_improvement_does_not_show_an_unchanged_move(self):
+        expected = case(value("force", 1.0))
+        for start, stop in [
+            (2.0, math.nextafter(2.0, 1.0)),
+            (2.0, math.nextafter(2.0, 3.0)),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 2.0),
+            (0.0, -0.0),
+        ]:
+            with self.subTest(start=start, stop=stop):
+                report = Report()
+                report.compare("solve", expected, case(value("force", start)), case(value("force", stop)))
+                self.assertFalse(report.result()["measured_misses_identical"])
+
+    def test_partial_or_mixed_observations_cannot_establish_exactness(self):
+        expected = case(value("force", 1.0), value("second", 0.0))
+        earlier = case(value("force", 2.0), value("second", 1.0))
+        for later in [case(value("force", 2.0)), case(value("force", 2.0), value("second", -1.0)),
+                      dict(earlier, solved=False), dict(earlier, states={"rest": "closed"})]:
+            report = Report()
+            report.compare("solve", expected, earlier, later)
+            self.assertFalse(report.result()["measured_misses_identical"])
+
     def test_si_required_even_when_both_sides_agree_on_label(self):
         expected = case(value("membrane", 100, "stress", "MPa"))
         actual = case(value("membrane", 100.05, "stress", "MPa"))
