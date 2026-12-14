@@ -9,9 +9,10 @@ import json
 from pathlib import Path
 import subprocess
 
-from product.reference.archive import BOUND, encode, identity, recorded_cases
+from product.reference.archive import BOUND, attempts, encode, identity, recorded_cases
 from product.reference.capture.replay import Runner
 from product.reference.comparison import compare_recorded
+from product.reference.raw.sources import MODES
 from product.reference.records import extract
 from product.reference.translator import translate, weight
 from product.reference.translator.__main__ import STALE
@@ -20,6 +21,8 @@ from .admission.cases import population
 from .admission.probes import inputs, typed_refusal
 
 STANDING = "result-envelope production failed structurally: CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE"
+# Why: Calls refused before a typed request exists do not appear in the request inventory.
+RAW_REFUSAL_CENSUS = "ea7fc68b0694a79b395e310a216103d3dba3a8bac3c6767dad415dceda9f27ca"
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,23 @@ class Build:
 def same(left, right, what):
     if left != right:
         raise ValueError(f"{what} changed")
+
+
+def raw_refusals(builds):
+    """Replay calls refused before typed capture in their original modes."""
+    earlier, moved = builds
+    calls = [row for row in attempts(moved.root / "product/reference/baseline") if row["request"] is None]
+    keys = [(r["entry"], r["mode"], r["site"], r["test"], identity(r["input"])) for r in calls]
+    same(identity(sorted(keys)), RAW_REFUSAL_CENSUS, "raw refusal population")
+    for row, (entry, mode, site, test, key) in zip(calls, keys, strict=True):
+        data = encode(row["input"])
+        before = earlier.call(entry, data, MODES[mode])
+        after = moved.call(entry, data, MODES[mode])
+        label = f"{key} {site} {test} {mode}"
+        same(before, after, f"{label} admission or solve")
+        error = {"Err": row["outcome"]["error"]}
+        same(json.loads(after), [error, error], f"{label} original refusal")
+    return len(calls)
 
 
 def models(moved, rows, build):
@@ -246,7 +266,7 @@ def compare(old, new, jobs):
     builds = old, new
     suites(builds, metadata)
     held.verify(rows, builds)
-    counts = Counter()
+    counts = Counter(raw_refusals=raw_refusals(builds))
     wire = []
     for row in rows:
         if row.get("reason") == "typed only":

@@ -131,7 +131,12 @@ check, and keep the default coverage report. An unchanged gap earns no
 credit toward complete admission.
 
 Replay checks result bytes, the case inventory, the held solve and
-publication. [Admission](admission/README.md) observes where the solve
+publication. It also sends all 195 calls refused before typed capture
+through admission and solve in their original modes. The transfer job
+checks the same calls. Both builds must give the original refusal on
+each call. A separate typed test cannot replace it. Later changes use
+the checks assigned to the parser and the affected calculations.
+[Admission](admission/README.md) observes where the solve
 stops. A named refusal, an unexercised guard and a stop with no code
 remain distinct. Hints and pressure test ordering, work limits, fallback
 and the direction of calls across the kernel boundary.

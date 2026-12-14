@@ -69,6 +69,9 @@ def verify(root, folder, old, new, transfer, census):
         after, recorded = second.result()
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
+    if transfer:
+        counts["raw_refusals"] = replay.raw_refusals(
+            tuple(replay.Build(tool.root, tool.bin, False) for tool in tools))
     supplemental = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
                 supplemental_reactions=supplemental)

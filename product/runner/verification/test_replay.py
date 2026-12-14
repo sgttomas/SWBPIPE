@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
-from product.reference.archive import encode
+from product.reference.archive import attempts, encode
+from product.reference.raw.sources import MODES
 from product.reference.translator import weight
 from .prepare import features
-from .replay import STANDING, check_case, document, negative_controls
+from .replay import STANDING, check_case, document, negative_controls, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
@@ -40,6 +42,31 @@ class ProfileTests(unittest.TestCase):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_early_refusals_keep_the_callers_original_input_and_mode(self):
+        calls = [row for row in attempts() if row["request"] is None]
+        keys = [(row["entry"], encode(row["input"]), MODES[row["mode"]]) for row in calls]
+        replies = {key: encode([{"Err": row["outcome"]["error"]}] * 2)
+                   for key, row in zip(keys, calls, strict=True)}
+        old, new = Mock(), Mock()
+        new.root = Path(".")
+        old.call.side_effect = new.call.side_effect = lambda *args: replies[args]
+        self.assertEqual(raw_refusals((old, new)), 195)
+        for caller in old, new:
+            self.assertEqual([call.args for call in caller.call.call_args_list], keys)
+        for altered in (calls[:-1], [calls[1], *calls[1:]], [dict(calls[0], input={}), *calls[1:]]):
+            with patch(__package__ + ".replay.attempts", return_value=altered):
+                with self.assertRaisesRegex(ValueError, "raw refusal population"):
+                    raw_refusals((old, new))
+        with patch(__package__ + ".replay.attempts", return_value=calls):
+            for index in (0, 1):
+                wrong = json.loads(replies[keys[0]])
+                wrong[index] = {"Err": "another refusal"}
+                new.call.side_effect = lambda *args: encode(wrong)
+                with self.assertRaisesRegex(ValueError, "admission or solve"):
+                    raw_refusals((old, new))
+                with self.assertRaisesRegex(ValueError, "original refusal"):
+                    raw_refusals((new, new))
+
     def test_only_the_numerical_gate_can_release_a_document(self):
         refused = publication(reason=STANDING, result=None)
         self.assertEqual(document("A", refused, publication()),
