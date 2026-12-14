@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from product.checks import inherited, verdict
+from product.checks import inherited, structure, verdict
 from product.checks.assurance_run import Commands, killed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,9 +43,11 @@ ENTRY = {"package": "moved", "target": "src/lib.rs", "test": "census::long_censu
          "file": "product/crates/moved/src/census.rs", "from": "core/old/src/census.rs", "reason": REASON}
 
 
-def record(state):
-    """A minimal product record whose one unit is planned or built."""
-    return ("## 13. Parts\n| MOD-01 | Moved | x | x | x | none |\n| MOD-20 | Window | x | x | x | none |\n"
+def record(tmp_path, state):
+    """Write a minimal product record, in the fixture repository, whose one unit is planned or built."""
+    path = tmp_path / "repo" / structure.RECORD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("## 13. Parts\n| MOD-01 | Moved | x | x | x | none |\n| MOD-20 | Window | x | x | x | none |\n"
             f"### Locations\n| MOD-01 | Moved | `product/crates/moved/` | {state} |\n"
             "| MOD-20 | Window | `product/window/` | external |\n## 14. End\n")
 
@@ -60,16 +62,17 @@ def pending(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q")
-    baseline = commit(repo, {**ORIGINAL, "execution/PRODUCT_STRUCTURE.md": record("planned")}, "baseline")
+    record(tmp_path, "planned")
+    baseline = commit(repo, ORIGINAL, "baseline")
     commit(repo, PLACEHOLDER, "placeholder")
     return repo, baseline
 
 
 @pytest.fixture
-def history(pending):
+def history(pending, tmp_path):
     repo, baseline = pending
-    commit(repo, {**dict.fromkeys(ORIGINAL), "execution/PRODUCT_STRUCTURE.md": record("built"),
-                  "product/crates/moved/Cargo.toml": manifest("moved"),
+    record(tmp_path, "built")
+    commit(repo, {**dict.fromkeys(ORIGINAL), "product/crates/moved/Cargo.toml": manifest("moved"),
                   "product/crates/moved/src/lib.rs": LIB,
                   "product/crates/moved/src/census.rs": CENSUS.replace("fn ordinary() {}", "fn ordinary() { }")},
            "move")
@@ -88,9 +91,10 @@ def test_pending_exclusion_stays_at_its_original_declaration(pending):
         inherited.check(repo, [ENTRY], baseline=baseline)
 
 
-def test_built_unit_must_hold_the_moved_declaration(pending):
+def test_built_unit_must_hold_the_moved_declaration(pending, tmp_path):
     repo, baseline = pending
-    commit(repo, {"execution/PRODUCT_STRUCTURE.md": record("built")}, "built without the declaration")
+    record(tmp_path, "built")
+    commit(repo, {}, "built without the declaration")
     with pytest.raises(ValueError, match="missing from its built unit"):
         inherited.check(repo, [ENTRY], baseline=baseline)
 
