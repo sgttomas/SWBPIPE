@@ -622,9 +622,13 @@ many pieces of work touch them:
   - Compare fresh executions on the same platform, compiler and profile,
     with separate sources and targets. Match reference, request, case or
     combination, entry, quantity, SI unit and criterion. Require the same
-    final support state and identical measured value, bit for bit for
-    binary64, including signed zero. An unchanged error or a smaller error
-    that still misses gives no such proof. A new or larger miss, a lost
+    final support state. Require identical values at publication, in
+    their original units, before rounding or conversion to SI. Compare
+    each contributing quantity for a derived reading. Also require the
+    same SI value used to judge the criterion. Compare binary64 values
+    bit for bit, including signed zero. Two different publications may
+    round to the same SI value. A missing source, an unchanged error alone
+    or a smaller error that still misses gives no such proof. A new or larger miss, a lost
     result or case, a failed CON-01 check or missing evidence always stops
     the change. Publish both values in the comparison and keep the product
     verdict separate. No earlier answers are added to the repository.

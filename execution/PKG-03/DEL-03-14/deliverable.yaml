@@ -46,9 +46,10 @@ needs:
     condition: >-
       IF-06's admission check run alone without solving, as DEL-03-01 moves
       and publishes it, limited to the initial subset of refusals, called
-      from outside case solving, giving every refusal the solve makes before
-      forming a stiffness and in its load generation function and refusing
-      nothing the solve admits (DEL-03-01: REQ-009, REQ-012, AC-014). This
+      from outside case solving, giving each named refusal before forming a
+      stiffness and in load generation and refusing nothing the solve admits.
+      Keep the probes for each end naming no node and the unknown hanger
+      type (DEL-03-01: REQ-009, REQ-012, AC-014, VER-014). This
       piece completes that check; its REQ-004, AC-007 and VER-006 call it
       through IF-06 from a test outside case solving.
   - from: DEL-03-01
@@ -64,7 +65,9 @@ needs:
       each of its ends, and a component or support not yet defined (DEL-05-01:
       REQ-002, AC-002; PRD/REQ-066). This piece's REQ-001, AC-001 and VER-001
       build their models from these records alone, with no importer, and the
-      admission check reads the two items from them.
+      admission check reads the two items from them. The same record validator
+      already rejects an unknown hanger type (DEL-05-01: AC-020, VER-020).
+      Verify that both product paths preserve that refusal (REQ-002, VER-003).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3,
