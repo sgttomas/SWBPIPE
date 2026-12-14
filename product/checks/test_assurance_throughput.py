@@ -139,3 +139,16 @@ def test_workspace_reader_drops_inherited_profiles(product, monkeypatch):
     (product / "crates/a/tests/assertions.rs").write_text("#[test] fn on() { assert!(cfg!(debug_assertions)); }\n")
     for argv in workspace.cargo_tests(product, "crates/a", all_features=False):
         assurance_run.verdict.run(argv, product, "cargo")
+
+
+def test_first_stop_caps_each_unit_in_total(product, monkeypatch):
+    suite = Suite(product, Commands(), True, {"crates/a"}, set())
+    suite.timings = {("a", "src/lib.rs"): 0.0, ("a", "tests/quick.rs"): 6.0, ("a", "tests/slow.rs"): 9.0,
+                     ("b", "tests/next.rs"): 25.0}
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 10.0)
+    # Each of quick and slow fits alone; together they exceed the cap, so only the quicker runs. b has none.
+    [(_, argv)] = suite.stops("product/crates/a/src/lib.rs")
+    assert argv[-3:] == ["--lib", "--test", "quick"] and "slow" not in argv
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 15.0)
+    [(_, argv)] = suite.stops("product/crates/a/src/lib.rs")
+    assert argv[-5:] == ["--lib", "--test", "quick", "--test", "slow"]
