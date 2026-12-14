@@ -231,6 +231,18 @@ def test_numerical_reader_runs_once_on_the_same_revision_pair():
     assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
     assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
     assert change.partition(ordinary, "numerical", *revisions).checks == ()
+    for base, head in (("", "exact"), ("base", "")):
+        with pytest.raises(ValueError, match="both revisions"):
+            change.partition(initial, "numerical", "local", base, head)
+
+
+def test_a_nested_binding_runs_its_own_tests_and_those_of_its_consumers():
+    support = "runner/bindings/user_loads"
+    mechanics = "runner/bindings/mechanics"
+    graph = {"runner": {mechanics}, mechanics: {support}, support: {"crates/loads"}, "crates/loads": set()}
+    source = f"product/{support}/src/lib.rs"
+    plan = selection.select(graph, [], {source}, {source}, locations=set())
+    assert plan.units == {support, mechanics, "runner"}
 
 
 def test_solver_reader_is_declared_for_every_live_solver_dependency():

@@ -32,7 +32,7 @@ def native_unit(path):
     (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\nversion = "0.1.0"\nedition = "2024"\n')
 
 
-def test_runner_support_is_tested_outside_workspace_membership(tmp_path):
+def test_runner_support_is_tested_outside_workspace_membership(tmp_path, monkeypatch):
     root = tmp_path / "product"
     binding = "runner/bindings/user_loads"
     for unit in ("crates/loads", "runner", "runner/bindings/mechanics", binding):
@@ -44,7 +44,10 @@ def test_runner_support_is_tested_outside_workspace_membership(tmp_path):
         with (root / unit / "Cargo.toml").open("a") as stream:
             stream.write(f'[dependencies]\n{name} = {{ path = "{path}" }}\n')
     run(root, "cargo", "generate-lockfile", "--offline")
-    data = json.loads(run(root, "cargo", "metadata", "--locked", "--format-version=1"))
+    # Why: Cargo can write cache-lock notices to stderr while emitting valid metadata on stdout.
+    with monkeypatch.context() as cargo:
+        cargo.setenv("CARGO_LOG", "cargo::core::workspace=trace")
+        data = workspace.query(root, "cargo", "metadata", "--locked", "--format-version=1")
     support, = (p for p in data["packages"] if p["name"] == "user_loads")
     assert support["id"] not in data["workspace_members"]
     graph = dict(sorted(workspace.native_graph(root).items()))
