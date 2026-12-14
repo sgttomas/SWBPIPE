@@ -57,10 +57,12 @@ def outcome(caller, request, mode, entry):
 
 
 def defects(seeds, earlier, moved):
-    hanger = alter(seeds["f989b4980985"], {"model.supports.1.hanger.hanger_type": "other"})
-    guide = alter(hanger, {"model.supports.1.family": "guide", "model.supports.1.hanger": None})
-    if hanger == guide:
-        raise ValueError("missing independent guide input")
+    original_hanger = seeds["f989b4980985"]
+    full = alter(original_hanger, {
+        "model.supports.1.restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"],
+        "model.load_cases.0.primitive_loads.0.direction": "global_x",
+        "model.load_cases.0.primitive_loads.0.magnitude.value": 1000.0,
+    })
     for mode in MODES.values():
         for entry in ("value", "typed"):
             for request in endpoints(seeds):
@@ -69,13 +71,37 @@ def defects(seeds, earlier, moved):
                         or result["status"]["mechanics"] != "MODEL_INCOMPLETE"
                         or result["results"] or result["diagnostics"]):
                     raise ValueError(f"unnamed endpoint stop changed at {identity(request)} {entry} {mode}")
-            expected, result = outcome(earlier, guide, mode, entry)
-            if result["status"]["mechanics"] != "MECHANICS_SOLVED" or len(result["results"]) != 109:
-                raise ValueError("explicit guide did not produce its earlier rows")
-            for caller in (earlier, moved):
-                for model in (hanger, guide):
-                    if outcome(caller, model, mode, entry)[0] != expected:
-                        raise ValueError(f"unknown hanger and explicit guide differ at {entry} {mode}")
+            for sample, family in ((original_hanger, "guide"), (full, "anchor")):
+                malformed = alter(sample, {"model.supports.1.hanger.hanger_type": "other"})
+                explicit = alter(sample, {"model.supports.1.family": family, "model.supports.1.hanger": None})
+                expected, result = outcome(earlier, explicit, mode, entry)
+                if result["status"]["mechanics"] != "MECHANICS_SOLVED" or len(result["results"]) != 109:
+                    raise ValueError(f"explicit {family} did not produce its earlier rows")
+                for caller in (earlier, moved):
+                    for model in (sample, malformed, explicit):
+                        if outcome(caller, model, mode, entry)[0] != expected:
+                            raise ValueError(f"unknown hanger and explicit {family} differ at {entry} {mode}")
+
+
+def conflicting_families(seeds, earlier, moved):
+    """Expose the inherited priority of the hanger object over an inconsistent family."""
+    for key, index, kind in (("014fa4e907bf", 2, "variable_spring_hanger"),
+                             ("06226ee7a808", 1, "constant_effort_support")):
+        valid = seeds[key]
+        support = valid["model"]["supports"][index]
+        if support["family"] != kind or support["hanger"]["hanger_type"] != kind:
+            raise ValueError("unexpected hanger control")
+        for mode in MODES.values():
+            for entry in ("full", "raw"):
+                original = earlier(entry, mode, valid)
+                raw = json.loads(original[-1])
+                envelope = raw if entry == "raw" else raw["Ok"]
+                if envelope["status"]["mechanics"] != "MECHANICS_SOLVED" or not envelope["results"]:
+                    raise ValueError(f"unusable control for {kind}")
+                for family in ("guide", "anchor"):
+                    conflict = alter(valid, {f"model.supports.{index}.family": family})
+                    if earlier(entry, mode, conflict) != original or moved(entry, mode, conflict) != original:
+                        raise ValueError(f"{kind} and {family} conflict changed at {entry} {mode}")
 
 
 def transfer(codes, witnessed, silent, seeds):

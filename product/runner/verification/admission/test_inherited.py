@@ -8,7 +8,8 @@ from . import inherited
 def samples():
     return {
         "d0388608699c": {"model": {"pipe_segments": [{"from": "A", "to": "B"}]}},
-        "f989b4980985": {"model": {"supports": [{}, {"family": "spring_hanger",
+        "f989b4980985": {"model": {"load_cases": [{"primitive_loads": [{"magnitude": {}}]}],
+                                  "supports": [{}, {"family": "spring_hanger",
                                                       "hanger": {"hanger_type": "spring_hanger"}}]}},
     }
 
@@ -17,7 +18,7 @@ def caller(change=None):
     def run(entry, mode, request):
         model = request["model"]
         endpoint = "pipe_segments" in model
-        guide = not endpoint and model["supports"][1]["family"] == "guide"
+        guide = not endpoint and model["supports"][-1]["family"] == "guide"
         status = "MODEL_INCOMPLETE" if endpoint else "MECHANICS_SOLVED"
         rows = [] if endpoint else list(range(109))
         result = {"status": {"mechanics": status}, "results": rows, "diagnostics": []}
@@ -60,6 +61,22 @@ class InheritedTests(unittest.TestCase):
         for change in ("diagnostic", "silent", "guide", "hanger", "check"):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 inherited.defects(samples(), caller(), caller(change))
+
+    def test_conflicting_support_families_are_tried_in_both_modes(self):
+        seeds = {}
+        for key, n, family in [("014fa4e907bf", 2, "variable_spring_hanger"),
+                               ("06226ee7a808", 1, "constant_effort_support")]:
+            support = dict(family=family, hanger=dict(hanger_type=family))
+            seeds[key] = dict(model=dict(supports=[{}] * n + [support]))
+        inherited.conflicting_families(seeds, caller(), caller())
+
+        def changed(entry, mode, request):
+            if request["model"]["supports"][-1]["family"] == "anchor" and entry == "raw":
+                return [encode({"different": True})]
+            return caller()(entry, mode, request)
+
+        with self.assertRaisesRegex(ValueError, "conflict changed"):
+            inherited.conflicting_families(seeds, caller(), changed)
 
     def test_same_counts_cannot_hide_a_different_unwitnessed_code_or_stop(self):
         catalogue = dict.fromkeys(inherited.UNWITNESSED, "formation")

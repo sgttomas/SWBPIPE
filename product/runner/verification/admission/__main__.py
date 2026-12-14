@@ -108,7 +108,9 @@ def verify(earlier, moved, scratch, details, transfer):
         inherited.parse_controls(seeds, old, new)
         print("Missing and null member-end fields rejected at parse in both modes")
         inherited.defects(seeds, old, new)
-        print("Inherited unknown hanger dispatch equals the explicit guide in both modes and entries")
+        inherited.conflicting_families(seeds, old, new)
+        print("Inherited hanger fallback equals the explicit guide or anchor in both modes and entries")
+        print("An explicit hanger type still overrides a conflicting guide or anchor family")
 
     if details:
         for code in sorted(witnesses):

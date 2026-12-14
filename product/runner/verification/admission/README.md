@@ -24,7 +24,9 @@ For the unchanged move, add `--transfer`. This also requires exactly the five
 unwitnessed formation guards discussed below and the two missing endpoint
 identities in both modes at both entries. Require the same full responses,
 including empty diagnostics and check lists. Compare the unknown hanger
-with an explicit guide using both ordinary libraries and both entries.
+with an explicit guide or anchor according to the restrained degrees of
+freedom, using both ordinary libraries and both entries. Check that the same
+hanger definition still overrides an inconsistent family in the earlier inputs.
 A new stop, a different code, a changed guide response, an altered endpoint
 or sharing the case-solving library fails. A zero transfer status proves
 only those comparisons. It still reports incomplete admission. Independent
@@ -114,7 +116,11 @@ cannot establish a witness at the first formation.
   An unrecognized nonempty type overrides the family and bypasses both
   helpers. In the `other` example a record with family `spring_hanger`
   takes the rigid support branch (`lib.rs:8915–8937,8990–9003`).
-  This is an inherited validation gap. It earns no refusal credit.
+  With only UZ restrained it reproduces an explicit guide. With all six
+  degrees restrained and a lateral load it reproduces an anchor. In the
+  opposite direction, a recognised hanger record can override an explicit
+  guide or anchor family. Test the variable and constant-effort examples
+  separately. These inherited defects earn no refusal credit.
 * **LOAD_STATE_MEMBER_MATERIAL_MISSING** at `lib.rs:8698`.
   Each successful iteration over the pipes inserts the pair immediately
   before appending the member. No other append exists and no pair is
