@@ -5,7 +5,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 import subprocess
 
-from . import departures, selection, structure
+from . import changeset, departures, selection, structure
 
 ENGINE = "MOD-20"
 
@@ -82,7 +82,33 @@ def graph_check(parts, outside, graph, rows):
                 raise ValueError(f"Missing reversed dependency {row.caller} -> {row.target}")
 
 
+def _location(text, rows):
+    parts, outside = structure.parse(text)
+    units = {f"product/{part.path}/": name for name, part in parts.items()}
+    units.update({row.unit + "/": row.unit for row in rows.values() if row.unit})
+    units.update({f"product/{path}/": path for path in outside})
+    roots = sorted(units, key=len, reverse=True)
+    return lambda file: next((units[path] for path in roots if file.startswith(path)), None)
+
+
+def _renames(root, previous, before, current):
+    raw = changeset.git(root, "diff", "--no-ext-diff", "--find-renames", "--diff-filter=R",
+                        "--name-status", "-z", previous, "HEAD", "--", "product")
+    if not raw:
+        return {}
+    origin = _location(structure.source(root, previous), before)
+    target = _location(structure.source(root), current)
+    entries = iter(raw.decode("utf-8").removesuffix("\0").split("\0"))
+    return {old: (new, origin(old) == target(new)) for _, old, new in zip(entries, entries, entries, strict=True)}
+
+
 def check(root: Path, graph: dict[str, set[str]], args):
+    def read(file):
+        source = root / file
+        if not source.is_file() or source.is_symlink():
+            raise ValueError(f"Expected a regular file for {file}")
+        return source.read_bytes()
+
     previous, _ = selection.candidate(root, args.event, args.base, args.head)
     if not previous:
         previous = args.base or "HEAD^1"
@@ -92,7 +118,8 @@ def check(root: Path, graph: dict[str, set[str]], args):
     before = departures.parse(structure.source(root, previous), base=True)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product"], cwd=root)
     files = set(tracked.decode("utf-8").split("\0")) - {""}
-    rows = departures.check(before, current, files)
+    moved = _renames(root, previous, before, current) if any(row.whole - files for row in before.values()) else {}
+    rows = departures.check(before, current, files, read=read, renames=moved)
     graph_check(parts, outside, graph, rows)
     for row in rows:
         for path in row.paths:

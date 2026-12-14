@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 import json
 from pathlib import PurePosixPath
 import re
+
+from . import hygiene
 
 
 @dataclass(frozen=True)
@@ -15,6 +18,11 @@ class Row:
     state: str
     paths: frozenset[str] = frozenset()
     unit: str | None = None
+    shared: frozenset[tuple[str, str]] = frozenset()
+
+    @property
+    def whole(self):
+        return self.paths.difference(file for file, _ in self.shared)
 
 
 def unique(pairs):
@@ -28,6 +36,65 @@ def path(value):
             or ".." in value.split("/") or str(PurePosixPath(value)) != value):
         raise ValueError(f"Expected an exact repository path in the product: {value!r}")
     return value
+
+
+def shared_paths(name, data, paths):
+    if "shared" not in data:
+        return frozenset()
+    shared = data["shared"]
+    if name == "D-9" or not isinstance(shared, dict) or not shared:
+        raise ValueError(f"{name}: expected shared Rust source, never a detached test")
+    markers = set()
+    for file, names in shared.items():
+        if (file not in paths or not re.fullmatch(r"product/crates/[^/]+/src/.+\.rs", file)
+                or not isinstance(names, list) or not names):
+            raise ValueError(f"{name}: specify named items for a recorded Rust source file")
+        for marker in names:
+            if (not isinstance(marker, str) or (file, marker) in markers
+                    or not re.fullmatch(r"item:[a-zA-Z_]\w*|diagnostic:[A-Z][A-Z0-9_]*", marker)):
+                raise ValueError(f"{name}: invalid or duplicate shared item {marker!r}")
+            markers.add((file, marker))
+    return frozenset(markers)
+
+
+def _arguments(node):
+    return [n for n in node.named_children if n.type not in {"line_comment", "block_comment", "attribute_item"}]
+
+
+def _argument(node):
+    while node.type == "parenthesized_expression":
+        inner = _arguments(node)
+        if len(inner) != 1:
+            break
+        node = inner[0]
+    return node
+
+
+def _literal(node):
+    if node.type in {"string_literal", "raw_string_literal"} and node.named_child_count == 1:
+        return node.named_children[0].text
+    return None
+
+
+def rust_items(file, source):
+    """Recognise definitions and direct warning or information sites, not uses or comments."""
+    tree = hygiene.parse_source(file, source)
+    for node in hygiene._walk(tree.root_node):
+        if node.type in {"struct_item", "enum_item", "type_item", "function_item", "mod_item",
+                         "union_item", "const_item", "static_item", "trait_item"}:
+            name = node.child_by_field_name("name")
+            if name:
+                yield "item:" + name.text.decode().removeprefix("r#")
+        elif node.type == "arguments":
+            args = [_argument(n) for n in _arguments(node)]
+            for code, level in zip(args, args[1:]):
+                if _literal(level) not in {b"warning", b"info"}:
+                    continue
+                if code.type == "scoped_identifier":
+                    code = code.child_by_field_name("name")
+                value = code.text.removeprefix(b"r#") if code.type == "identifier" else _literal(code)
+                if value:
+                    yield "diagnostic:" + value.decode()
 
 
 def parse(text: str, *, base=False) -> dict[tuple[str, str], Row]:
@@ -57,20 +124,27 @@ def parse(text: str, *, base=False) -> dict[tuple[str, str], Row]:
             raise ValueError(f"{name}: a joint unit cannot be activated")
         if operation == "separate":
             fields.add("unit")
-        if not isinstance(data, dict) or data.keys() != fields or not isinstance(data["paths"], list):
+        if (not isinstance(data, dict) or data.keys() - {"shared"} != fields
+                or not isinstance(data["paths"], list)):
             raise ValueError(f"{name}: require {sorted(fields)}")
         paths = frozenset(map(path, data["paths"]))
         if not paths or len(paths) != len(data["paths"]):
             raise ValueError(f"{name}: empty or duplicate paths")
         rows[key] = Row(operation, caller, target, "live", paths,
-                        path(data["unit"]) if "unit" in fields else None)
+                        path(data["unit"]) if "unit" in fields else None, shared_paths(name, data, paths))
     if not rows:
         raise ValueError("Missing departure table")
     return rows
 
 
-def check(before: dict, after: dict, files: set[str]) -> list[Row]:
+def check(before: dict, after: dict, files: set[str], *, read=None, renames=None) -> list[Row]:
     """A closed sibling cannot be revived, even if another with the same ID is live."""
+    @cache
+    def items(file):
+        if read is None:
+            raise ValueError(f"missing source reader for {file}")
+        return set(rust_items(file, read(file)))
+
     if before and before.keys() != after.keys():
         raise ValueError(f"Changed departure identities: {before.keys() ^ after.keys()}")
     siblings = {}
@@ -83,14 +157,30 @@ def check(before: dict, after: dict, files: set[str]) -> list[Row]:
                 raise ValueError(f"{key}: closed departure revived")
             if old.state == "live" and row.state == "planned":
                 raise ValueError(f"{key}: live departure returned to planned")
-            stale = (old.paths - row.paths) & files
+            stale = (old.whole - row.whole) & files
+            for path in old.whole - row.whole:
+                moved, same_location = (renames or {}).get(path, (None, False))
+                if moved in row.paths and moved not in row.whole:
+                    raise ValueError(f"{key}: narrowed whole-file path {path} on rename to {moved}")
+                if same_location and moved not in row.whole:
+                    raise ValueError(f"{key}: surviving whole file at {moved}")
             if stale:
                 raise ValueError(f"{key}: surviving paths dropped from record: {sorted(stale)}")
+            for file, marker in old.shared - row.shared:
+                unit = "/".join(file.split("/")[:3]) + "/"
+                for candidate in sorted(files):
+                    if (candidate.startswith(unit) and candidate.endswith(".rs")
+                            and candidate not in row.whole and (candidate, marker) not in row.shared
+                            and marker in items(candidate)):
+                        raise ValueError(f"{key}: surviving {marker} dropped from record at {candidate}")
         if row.state != "live":
             continue
         missing = row.paths - files
         if missing:
             raise ValueError(f"{key}: missing paths {sorted(missing)}")
+        for file, marker in row.shared:
+            if marker not in items(file):
+                raise ValueError(f"{key}: missing {marker} at {file}")
         used = siblings.setdefault(key[0], set())
         if used & row.paths:
             raise ValueError(f"{key}: overlapping sibling paths")
