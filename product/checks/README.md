@@ -284,15 +284,20 @@ cannot be made live again.
 
 In the workspace job Cargo metadata bounds each native target to its
 package. Product crates under `crates/` cannot supply procedural macros
-or custom build commands. The separate application and non-product
-runner can still use their build scripts. The locked workspace build
+or custom build commands. The application can use its own
+build script, but cannot be a procedural macro. The non-product runner
+keeps its build scripts. Only the application may embed its own generated
+assets from the build output directory Cargo reports for that package.
+The allowance excludes Rust source and files from other packages. Tracked
+links under native roots are refused, including directory links. The locked workspace build
 uses a fresh target directory. Compare its normal library and binary
 artifacts with rustc dependency files, including embedded files. A
 missing inventory or a read from another product root fails.
 
 The readers job also checks explicit Rust source inclusion in native
 parts with the existing parser, including test files and inactive branches.
-Use literal local module paths. Native product parts may not splice
+Use file-level literal module paths to Rust source files with the `.rs`
+extension. Keep directory overrides off inline modules. Native product parts may not splice
 source with `include!`. Keep shared test code in the reference tree or
 under `tests/support/` of a declared dependency. Tests can read source as
 data, including the inspections required by DL-56. A dependency file

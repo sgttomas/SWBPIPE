@@ -1,10 +1,11 @@
 """Prove that source inclusion cannot stand in for a declared dependency."""
+import json
 from pathlib import Path
 import subprocess
 
 import pytest
 
-from product.checks import departures, rust_inputs, structure, workspace
+from product.checks import departures, order, rust_inputs, structure, workspace
 
 
 @pytest.fixture
@@ -31,6 +32,8 @@ def test_closed_joint_permission_is_history_only():
     assert current[key].state == "closed"
     previous = departures.parse(structure.source(root, "ee99bb2ec35e2d5143e38e663d7dbb2fa2f9022b"), base=True)
     assert previous[key].state == "planned"
+    with pytest.raises(ValueError, match="one owner"):
+        order.roots({}, [previous[key]])
     assert not departures.check({key: previous[key]}, {key: current[key]}, set())
     with pytest.raises(ValueError, match="revived"):
         departures.check({key: current[key]}, {key: previous[key]}, set())
@@ -60,13 +63,22 @@ def test_foreign_manifest_target_and_generators(product, manifest, reason):
     '#[cfg(any())]\n#[path = "../../loads/src/lib.rs"] mod foreign;',
     '#[cfg_attr(test, path = "../../loads/src/lib.rs")] mod foreign;',
     'include!("../../loads/src/lib.rs");',
+    'use ::{std::include};',
+    '#[cfg(test)] #[path = "../"] mod up { #[path = "../loads/src/lib.rs"] pub mod foreign; }',
+    '#[path = "helper.inc"] mod helper;',
+    'mod inline { #[path = "../loads/src/lib.rs"] pub mod foreign; }',
+    '#[path /* module */ = "../../loads/src/lib.rs"] mod foreign;',
+    '#[cfg_attr(test, path /* module */ = "../../loads/src/lib.rs")] mod foreign;',
+    'macro_rules! splice { () => { include /* module */ ! ("../../loads/src/lib.rs"); } }',
+    'use std::include as splice; splice!("../../loads/src/lib.rs");',
     'std::include!(concat!("../", "../loads/src/lib.rs"));',
     'macro_rules! add { () => { #[path = "../../loads/src/lib.rs"] mod foreign; } }',
 ])
 def test_inactive_and_test_source_paths(product, source):
     file = product / "crates/kernel/tests/consumer.rs"
     file.parent.mkdir()
-    file.write_text('#[path = "../src/lib.rs"] mod local;\nconst _: &str = include_str!("../../loads/src/lib.rs");')
+    file.write_text('#[path = "../src/lib.rs"] mod local;\nconst _: &str = include_str!("../../loads/src/lib.rs");'
+                    'fn show(p: &str) { let _ = format!("{path}", path = p); }')
     subprocess.run(["git", "add", "."], cwd=product, check=True)
     graph = workspace.native_graph(product)
     rust_inputs.sources(product, graph)
@@ -114,3 +126,62 @@ def test_production_inputs_and_test_data(product, tmp_path):
         assert workspace.native_graph(product) == graph
         with pytest.raises(ValueError, match="foreign compiler input"):
             rust_inputs.compiled(product, target, graph, output)
+
+
+def test_app_can_build_but_cannot_export_a_procedural_macro(product):
+    (product / "crates/kernel").rename(product / "app")
+    manifest = product / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace('["crates/*"]', '["crates/*","app"]'))
+    (product / "app/build.rs").write_text("fn main() {}")
+    workspace.native_graph(product)
+    with (product / "app/Cargo.toml").open("a") as stream:
+        stream.write("[lib]\nproc-macro=true\n")
+    with pytest.raises(ValueError, match="unsupported source generator"):
+        workspace.native_graph(product)
+
+def test_shared_root_is_rejected():
+    record = structure.source(Path(__file__).resolve().parents[2])
+    parts, _ = structure.parse(record)
+    assert parts["MOD-03"].path != parts["MOD-05"].path
+    shared = record.replace("`product/crates/loads/`", "`product/crates/solver-kernel/`")
+    with pytest.raises(ValueError, match="shared root"):
+        structure.parse(shared)
+
+
+def test_directory_link_cannot_import_foreign_test_code(product):
+    linked = product / "crates/kernel/src/inner"
+    other = product / "crates/loads/src/inner"
+    other.mkdir()
+    (other / "mod.rs").write_text("pub const VALUE: i32 = 42;")
+    linked.symlink_to("../../loads/src/inner", target_is_directory=True)
+    (linked.parent / "lib.rs").write_text(
+        '#[cfg(test)] mod inner;\n#[test] fn reads() { assert_eq!(inner::VALUE,42); }')
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    graph = workspace.native_graph(product)
+    assert not graph["crates/kernel"]
+    subprocess.run(["cargo", "test", "--offline", "--locked", "-p", "kernel"], cwd=product, check=True)
+    with pytest.raises(ValueError, match="linked native input"):
+        rust_inputs.sources(product, graph)
+
+
+@pytest.mark.parametrize("internal", [True, False])
+def test_app_assets_are_bound_to_its_own_build_output(product, tmp_path, internal):
+    app = product / "app"
+    (product / "crates/kernel").rename(app)
+    manifest = product / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace('["crates/*"]', '["crates/*","app"]'))
+    (app / "build.rs").write_text(
+        'fn main(){let dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());'
+        'std::fs::write(dir.join("page.html"), "hello").unwrap();}')
+    (app / "src/lib.rs").write_text('pub const PAGE:&[u8] = include_bytes!(concat!(env!("OUT_DIR"),"/page.html"));')
+    graph = workspace.native_graph(product)
+    target = (product.parent if internal else tmp_path) / "build"
+    output = subprocess.check_output(
+        ["cargo", "build", "--offline", "--locked", "--workspace", "--all-targets",
+         "--message-format=json-render-diagnostics", "--target-dir", target], cwd=product)
+    rust_inputs.compiled(product, target, graph, output)
+    messages = [json.loads(line) for line in output.splitlines()]
+    script, = [m for m in messages if m["reason"] == "build-script-executed"]
+    script["package_id"] = "different-package"
+    with pytest.raises(ValueError, match="foreign compiler input"):
+        rust_inputs.compiled(product, target, graph, "\n".join(map(json.dumps, messages)).encode())

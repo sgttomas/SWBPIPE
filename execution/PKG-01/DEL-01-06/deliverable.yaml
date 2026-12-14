@@ -140,7 +140,8 @@ needs:
   - from: DEL-03-01
     when: Before retirement of the corresponding sources.
     condition: >-
-      P-01a, P-02a, P-02b, P-03, P-04a, P-04b, P-04c, P-05b, P-06, P-07a,
+      P-01a, P-02a, P-02b, P-03, P-04a, P-04b, P-04c, P-05a (including the
+      load mapping and four tests traced to MOD-05), P-05b, P-06, P-07a,
       P-08, P-09a, P-10b, P-14a, P-14c, P-16, P-19a, X-04, X-06, P-24,
       P-35a, P-65, P-67. Moves the kept solver, units, model hashing, load
       records, combination arithmetic, result records, self-weight plan in

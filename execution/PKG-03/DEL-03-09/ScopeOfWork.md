@@ -15,14 +15,14 @@ When the engineer solves, each case says plainly how it ended, a case that
 fails costs them only that case, every result says how each changing support
 ended, member forces and support loads can be had in the member's and the
 support's own axes as well as the model's, and solving again gives the same
-numbers. This piece of work makes case solving do that, and in doing so takes
-out the one cycle between the solver kernel and the load records.
+numbers. Case solving turns the findings into those outcomes and preserves
+the separate kernel and load units established at DEL-03-01.
 
 The piece of work is DEL-03-09 in PKG-03 of the
 [accepted decomposition](../../_Decomposition/DECOMPOSITION.md), in phase 3,
-second path, size L. Separating the kernel and load records accompanies
-changes to diagnostics, case outcomes, support states, both sets of axes
-and the applied loads that belong to the same solved case.
+second path, size L. Recheck the dependency direction while changing
+diagnostics, case outcomes, support states, both sets of axes and the
+applied loads that belong to the same solved case.
 Check them together through the worker and reader on mixed outcomes.
 
 | Scope item | What this piece contributes | Objective | PRD |

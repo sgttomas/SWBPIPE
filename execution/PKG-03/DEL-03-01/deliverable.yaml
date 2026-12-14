@@ -59,11 +59,7 @@ needs:
     condition: >-
       Use the graph and Rust input checks for the separate kernel and
       loads units (DEL-01-03 AC-005 and AC-006, this piece’s AC-009,
-      AC-010 and VER-010). Keep D-8 closed. For DL-62 compare the four
-      functions and tests by symbol and hunk and exercise the direct
-      benchmark binding. Independently check the concrete data boundary
-      on X-02’s plan and replay calls and both pressure maps, including
-      their reversed-call controls (VER-007).
+      AC-010 and VER-010). Keep D-8 closed.
   - from: DEL-01-03
     condition: >-
       The check that a departure's record and its paths go together: removing
@@ -157,6 +153,10 @@ needs:
       For DL-57 compare the original pressure wrapper and its callers,
       including the thermal path, against the moved entries. Use the
       original kernel accumulator for the reference behaviour (VER-007).
+      DEL-03-01 checks the data boundary on both X-02 calls and both
+      pressure maps against the original, including reversed-call controls.
+      Compare the four P-05a functions and four tests by symbol and hunk
+      and exercise the direct benchmark binding (DL-62, VER-007).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose

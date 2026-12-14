@@ -22,8 +22,8 @@ needs:
   - from: DEL-03-12
     condition: >-
       DEL-03-12 leaves plain load pushes and every recorded case passing
-      DEL-02-01’s comparison (AC-004, AC-010). DEL-03-09 separates the load
-      records before this piece moves generation into that unit (REQ-007).
+      DEL-02-01’s comparison (AC-004, AC-010). DEL-03-09 preserves the independent
+      loads unit before this piece moves generation there (REQ-007).
   - from: DEL-03-12
     condition: >-
       The load pushes of `certified_loads.rs` (account row X-01) moved with

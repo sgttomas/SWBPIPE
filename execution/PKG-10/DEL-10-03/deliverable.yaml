@@ -169,6 +169,9 @@ needs:
       the assistant's tool path (DEL-01-04: REQ-001, AC-001; REQ-002, AC-002;
       REQ-003, AC-003). Run VER-001 to VER-011 and VER-016 to VER-018
       including the models, independent hand calculation and failing controls.
+      For VER-009 the runner must drive the visible controls and distinguish
+      drawn evidence from a scene read or a numerical result. Direct use
+      without the hook is a separate check at the same integration head.
   - from: DEL-10-01
     condition: >-
       The hook through which the real-window test runner drives the product's
