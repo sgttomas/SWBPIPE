@@ -295,11 +295,14 @@ def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_com
     expected = {"MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
                 "MOD-08", "MOD-13", "MOD-14", "MOD-18"}
     assert set(change.NUMERICAL_PARTS) == expected
+    census, = [c for c in selection.parse(DECL, (ROOT / DECL).read_text()) if c.id == "reference-census"]
+    classification, = [path for path in census.inputs if path.endswith("/ReferenceClassification.csv")]
+    assert classification == "execution/_Decomposition/ReferenceClassification.csv"
     reader = selection.Check(
         "numerical-comparison", "product/runner/swbpipe-checks.json",
         ("python3", "-B", "-m", "product.runner.verification.numerical"),
         ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
-         "fixtures/**", "execution/_Decomposition/ReferenceClassification.csv",
+         "fixtures/**", classification,
          *(f"product/{live[name].path}/**" for name in sorted(expected))))
     checks = [reader]
     change.require_numerical_reader(live, checks)
@@ -314,5 +317,6 @@ def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_com
                     replace(reader, declaration=DECL), replace(reader, output=OUTPUT)):
         with pytest.raises(ValueError, match="invalid numerical comparison"):
             change.require_numerical_reader(live, [invalid])
-    for path in ("docs/notes.md", "execution/PKG-01/DEL-01-02/ScopeOfWork.md"):
+    document, = [path for path in census.inputs if path.endswith("/DECOMPOSITION.md")]
+    for path in ("docs/notes.md", document):
         assert not selection.select({}, checks, set(), {path}, locations=locations).checks

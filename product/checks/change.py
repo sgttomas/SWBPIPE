@@ -26,8 +26,9 @@ def require_numerical_reader(parts, checks):
     if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output
             or reader.argv != ("python3", "-B", "-m", "product.runner.verification.numerical")):
         raise ValueError("invalid numerical comparison command")
-    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock",
-                "execution/_Decomposition/ReferenceClassification.csv", "fixtures/**"}
+    if "execution/_Decomposition/ReferenceClassification.csv" not in reader.inputs:
+        raise ValueError("missing numerical comparison inputs for the reference classification")
+    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**"}
     required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS if not parts[name].planned)
     if missing := required.difference(reader.inputs):
         raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
