@@ -25,6 +25,7 @@ FAMILIES = (
     "hanger",
     "fittings",
     "support",
+    "contact",
     "systems",
     "combination",
     "alternate",
@@ -72,6 +73,10 @@ def dispatch(name, report, tools, inputs, work):
         from .support.check import execute
 
         return execute()
+    if name == "contact":
+        from .support.contact import check
+
+        return check()
     if name == "systems":
         from .systems.check import check
 

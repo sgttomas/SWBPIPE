@@ -142,6 +142,37 @@ class CallerTests(unittest.TestCase):
         self.assertFalse(Report().compare("joint", expected, other, other).passed)
 
 
+class ContactTests(unittest.TestCase):
+    def test_physical_inputs_do_not_depend_on_answers(self):
+        from .support.contact import COUNTS, PRESSURE, read, request
+
+        for name in COUNTS:
+            fixture = read(name)
+            for row in fixture["cases"]:
+                stripped = {k: v for k, v in row.items() if k in
+                            ("inputs", "primitive_loads", "set", "rest S bearing sense s")}
+                self.assertEqual(request(name, fixture, row, True), request(name, fixture, stripped, True))
+        fixture = read(PRESSURE)
+        row = fixture["cases"][0]
+        with self.assertRaisesRegex(ValueError, "pressure needs"):
+            request(PRESSURE, fixture, row, False)
+        changed = deepcopy(row)
+        changed["inputs"]["p"]["value"] *= 2
+        with self.assertRaisesRegex(ValueError, "contact input"):
+            request(PRESSURE, fixture, changed, True)
+
+    def test_contacts_are_counted_independently_of_captured_requests(self):
+        from .accounting import population
+        from .support.contact import inventory as contacts
+
+        rows = contacts()
+        self.assertEqual(len(rows), 66)
+        self.assertEqual(len({(r["entry"], r["request"]) for r in rows}), 66)
+        self.assertEqual(sum(r["assertion"] == "observed" for r in rows), 8)
+        self.assertEqual(sum(r["assertion"] == "asserted not established" for r in rows), 4)
+        self.assertEqual(population(rows, []), "5ccc5cb54f7d26f2762ae2fa0dbcc4b8ece6655e4a8bedc59341a7983c906e66")
+
+
 class PopulationTests(unittest.TestCase):
     def test_omission_and_same_count_substitution(self):
         all_rows = list(inventory())

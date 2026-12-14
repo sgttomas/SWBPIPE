@@ -46,3 +46,20 @@ The robustness reader regenerates inputs in temporary storage and checks both in
 The curved-element reader checks stiffness matrices, translations, rigid motions, equivalent loads and direct displacement witnesses. It runs the retained seeded Rust checks on both builds and separately binds the five undeclared requests. Suite probes use the actual mechanics and nonlinear fixtures, plus the stress counterparts available outside the runner. The supplied force constants and two private interpolation examples are reference-side checks. They do not constitute additional published solver values.
 
 The nonlinear motion reader observes the existing displacement and member recovery sites in a temporary copy of each selected build’s case-solving sources. It checks their serialized public replies against each uninstrumented binary before using those readings. All other observers use the release dependency directories. Missing probes, missing source bindings and failed compilations cannot supply credit. The earlier source, carried reference inputs and owner list are read only.
+
+## Contact inputs with no captured request
+
+The lift-off, gap and pressure-shoe packages provide their own models.
+Build the loads, support laws, sections and geometry directly from those
+inputs. Use the two existing modes and run the undeclared pressure route
+only for the two families without pressure. Check the public value and
+runner entries against one another before comparing to the independent
+readings. Count each model, route and mode once. These 66 groups are
+separate from the captured request count.
+
+The pressure reference explicitly gives zero for out-of-plane components.
+At the gap boundary use the complete weak alternatives with their own
+deciding quantities. Retain each near-boundary observation with the
+reference's original standing. The observed cases and the weak boundary
+provide no claim that the solver established a state. In each group test
+a wrong state, a missing result and a changed value separately.

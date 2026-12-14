@@ -16,7 +16,7 @@ from .expected.runtime import Build
 from .preservation import assess
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
-CENSUS = "e2a9ffcd7c5b7dbacdba9237c9dadd715ee7df60dc6cec6b3ee8d8fce2d87c15"
+CENSUS = "f6fd16b402ca36a9fcf43579d20f2b3add89b681df0b23294935b44dda7d0768"
 
 
 def comparison(root, event, base, head):

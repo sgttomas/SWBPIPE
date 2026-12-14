@@ -13,9 +13,9 @@ from .classification import carried
 DIRECT = {"t4_i6": 171, "t4_i9": 79, "mechanics": 24, "nonlinear": 28, "numerical_robustness": 213}
 FIRST = {
     "annular_bend_elasticity": "DEL-03-01 thin bend inputs; no identified exact semicircle remedy",
-    "friction_lift_off_normal": "DEL-03-01 contact operands",
-    "kd5_gap": "DEL-03-01 gap operands",
-    "rt_a3_friction_pressure": "DEL-03-01 pressure shoe operands",
+    "friction_lift_off_normal": "DEL-03-01 direct support cases",
+    "kd5_gap": "DEL-03-01 direct gap cases",
+    "rt_a3_friction_pressure": "DEL-03-01 direct pressure and friction cases",
     "exact_difference_basis": "DEL-03-01 operands; DEL-04-01 AC-022 product subtraction",
     "exact_difference_basis_completed": "DEL-03-01 operands; DEL-04-01 AC-022 product subtraction",
     "snubber_static": "DEL-03-05 AC-001, VER-001",
@@ -112,6 +112,7 @@ def obligations():
     from .combination import check as combination
     from .fittings.check import FAMILIES, SITES
     from .support import check as support
+    from .support import contact
     from .systems import check as systems
 
     def blocks(table):
@@ -130,6 +131,7 @@ def obligations():
             for k, (n, m, s, v, b) in support.EXPECTED.items()
         },
         systems=blocks(systems.OBLIGATIONS),
+        contact=contact.inventory(),
         hanger=blocks(hanger.OBLIGATIONS),
         direct=DIRECT,
         undeclared_elbows=dict(requests=5, values=45),
