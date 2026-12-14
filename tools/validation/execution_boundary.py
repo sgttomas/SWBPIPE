@@ -65,6 +65,7 @@ SPEC_READERS = (
     "product/reference/direct/test_direct.py",
     "product/reference/frozen/verify.py",
     "product/reference/generators/check.py",
+    "product/runner/verification/expected/classification.py",
     "tools/deliverables/",
     "product/checks/structure.py",  # section 13 in the sparse workspace check
     "product/checks/test_assurance_trials.py",

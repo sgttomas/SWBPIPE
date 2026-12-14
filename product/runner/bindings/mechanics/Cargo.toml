@@ -1,0 +1,18 @@
+[package]
+name = "open_pipe_stress_mechanics_benchmarks"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Original mechanics verification benchmarks for OpenPipeStress"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+open_pipe_stress_primitive_loads = { path = "../../../crates/loads" }
+open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../../../crates/solver-kernel" }
+open_pipe_stress_result_export = { path = "../../../crates/results" }
+open_pipe_stress_user_loads = { path = "../user_loads" }
+serde_json = "1"
+sha2 = "0.10"

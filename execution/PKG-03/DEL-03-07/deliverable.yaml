@@ -2,6 +2,7 @@ id: DEL-03-07
 name: Loads completed
 code_paths:
   - product/crates/loads/**
+  - product/crates/self-weight-plan/**
   - product/crates/case-solving/**
   - product/crates/operations/**
   - product/app/**

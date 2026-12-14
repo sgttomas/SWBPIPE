@@ -1,0 +1,206 @@
+"""Exercise adverse cases at the solver and report boundaries."""
+from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from product.reference.archive import DATA, attempts, encode
+from product.reference.raw.sources import MODES
+from product.reference.translator import weight
+from . import recovery
+from .prepare import features
+from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
+
+
+def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
+    return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class ProfileTests(unittest.TestCase):
+    def test_units_preserve_identities_targets_and_bits_in_both_directions(self):
+        meter = ["meter", "Length", "meter", [[0, 0] for _ in range(8)]]
+        inch = ["inch", "Length", "meter", [[1, 2] for _ in range(8)]]
+
+        def build(*rows):
+            result = Mock()
+            rest = [[f"unit-{n}", *meter[1:]] for n in range(76)]
+            result.call.return_value = b"\n".join(map(encode, [*rows, *rest]))
+            return result
+
+        earlier = build(meter, inch)
+        self.assertEqual(conversions((earlier, build(inch, meter))), dict(units=78, conversions_per_direction=624))
+        self.assertEqual(json.loads(earlier.call.call_args.args[1])[:2], [2**63, 0])
+        with self.assertRaisesRegex(ValueError, "earlier unit catalogue size"):
+            conversions((build(meter), build(meter)))
+        for changed in (build(meter), build(meter, inch, inch), build(inch), build(),
+                        build(meter, [*inch[:3], inch[3][:-1]]),
+                        build(meter, [*inch[:2], "inch", inch[3]])):
+            with self.assertRaises(ValueError):
+                conversions((earlier, changed))
+        for direction in (0, 1):
+            changed = deepcopy(inch)
+            changed[3][0][direction] ^= 1
+            with self.assertRaisesRegex(ValueError, "inch.*conversion bits"):
+                conversions((earlier, build(meter, changed)))
+
+    def test_feature_set_follows_compiled_library_even_when_package_name_differs(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "deps").mkdir()
+            (root / "deps/libkernel-abc.rlib").touch()
+            for name in ("kernel-stale", "different-abc"):
+                path = root / ".fingerprint" / name / "lib-kernel.json"
+                path.parent.mkdir(parents=True)
+                path.write_text('{"features":"[]"}')
+            self.assertEqual(features(root, "kernel"), [])
+            path.write_text(json.dumps({"features": json.dumps(["counter"])}))
+            self.assertEqual(features(root, "kernel"), ["counter"])
+            path.unlink()
+            with self.assertRaises(ValueError):
+                features(root, "kernel")
+            path.write_text('{"features":"[]"}')
+            other = root / ".fingerprint/kernel-abc/lib-kernel.json"
+            other.parent.mkdir()
+            other.write_text('{"features":"[]"}')
+            with self.assertRaises(ValueError):
+                features(root, "kernel")
+
+
+class PublicationTests(unittest.TestCase):
+    def test_an_inaccurate_typed_rotation_is_visible_even_if_the_public_case_passes(self):
+        table = recovery.ref("t3_r1/REFERENCES")["cases"]
+        names = {row["request"]["model"]["project"]["id"].split(":")[-1]
+                 for row in recovery.requests(DATA)}
+        self.assertEqual(names, {"RF-SKEW-T-PIN-OFF-345-r1e-08", "RF-SKEW-T-PIN-OFF-345-r1e-12"})
+        name = "RF-SKEW-T-PIN-OFF-345-r1e-12"
+        expected = dict(reference="t3_r1", request="input", case=name, states={}, solved=True,
+                        values=list(recovery.t3.expected(table[name])))
+        values = [dict(row, value=float(row["value"])) for row in expected["values"]]
+        actual = dict(expected, values=values)
+        self.assertFalse(recovery.reading(expected, actual)["misses"])
+        rotations = {"th.N0.RX", "th.N0.RY", "th.N1.RX", "th.N1.RY"}
+        for row in values:
+            if row["id"] in rotations:
+                row["value"] *= 0.999
+        trial = recovery.reading(expected, actual)
+        self.assertEqual(set(trial["misses"]), rotations)
+        self.assertGreater(trial["largest_use"], 1)
+        with self.assertRaisesRegex(ValueError, "incomplete comparison"):
+            recovery.reading(expected, dict(actual, values=values[:-1]))
+
+    def test_early_refusals_keep_the_callers_original_input_and_mode(self):
+        calls = [row for row in attempts() if row["request"] is None]
+        keys = [(row["entry"], encode(row["input"]), MODES[row["mode"]]) for row in calls]
+        replies = {key: encode([{"Err": row["outcome"]["error"]}] * 2)
+                   for key, row in zip(keys, calls, strict=True)}
+        old, new = Mock(), Mock()
+        new.root = Path(".")
+        old.call.side_effect = new.call.side_effect = lambda *args: replies[args]
+        self.assertEqual(raw_refusals((old, new)), 195)
+        for caller in old, new:
+            self.assertEqual([call.args for call in caller.call.call_args_list], keys)
+        for altered in (calls[:-1], [calls[1], *calls[1:]], [dict(calls[0], input={}), *calls[1:]]):
+            with patch(__package__ + ".replay.attempts", return_value=altered):
+                with self.assertRaisesRegex(ValueError, "raw refusal population"):
+                    raw_refusals((old, new))
+        with patch(__package__ + ".replay.attempts", return_value=calls):
+            for index in (0, 1):
+                wrong = json.loads(replies[keys[0]])
+                wrong[index] = {"Err": "another refusal"}
+                new.call.side_effect = lambda *args: encode(wrong)
+                with self.assertRaisesRegex(ValueError, "admission or solve"):
+                    raw_refusals((old, new))
+                with self.assertRaisesRegex(ValueError, "original refusal"):
+                    raw_refusals((new, new))
+
+    def test_only_the_numerical_gate_can_release_a_document(self):
+        refused = publication(reason=STANDING, result=None)
+        self.assertEqual(document("A", refused, publication()),
+                         {"request": "A", "source": "solve-A", "document": "doc-A"})
+        for wrong in (publication(request="B"), publication(source="solve-B"), refused,
+                      publication(result=None), publication(reason="unrelated")):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                document("A", refused, wrong)
+        structural = publication(reason="SOURCE_MODEL_IDENTITY_MISMATCH", result=None)
+        self.assertIsNone(document("A", structural, structural))
+        with self.assertRaises(ValueError):
+            document("A", structural, publication())
+
+    def test_published_documents_stay_bound_to_the_original_result(self):
+        self.assertIsNone(document("A", publication(), publication()))
+        for changed in (publication(source="solve-B"), publication(result="doc-B")):
+            with self.assertRaises(ValueError):
+                document("A", publication(), changed)
+        for invalid in (publication(result=None), publication(source=None), publication(reason="refused")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                document("A", invalid, invalid)
+
+    def test_each_mode_preserves_its_own_documents_and_source_refusals(self):
+        requests = [({"id": key}, {"case": key}) for key in ("A", "B")]
+        sparse, dense = "sparse_interactive", "dense_scrutiny"
+        withheld = publication(reason=STANDING, result=None)
+        refusal = publication(request="B", reason="SOURCE_MODEL_IDENTITY_MISMATCH", result=None)
+        pool = Mock(map=map)
+
+        def run(fault=None):
+            def response(original, entry, data, mode):
+                self.assertEqual(entry, "documents")
+                self.assertEqual([json.loads(line)[0] for line in data.splitlines()], ["A", "B"])
+                a = withheld if original else publication()
+                b = refusal if mode == dense else publication(request="B")
+                if mode == dense and not original:
+                    if fault == "wrong mode":
+                        mode = sparse
+                    if fault == "lost refusal":
+                        b = publication(request="B")
+                    if fault == "changed source":
+                        a = publication(source="solve-B")
+                if mode == dense and fault == "no restored document":
+                    a = publication()
+                return b"".join(mode.encode() + b" " + row + b"\n" for row in (a, b))
+
+            old, new = Mock(), Mock()
+            old.call.side_effect = lambda *args: response(True, *args)
+            new.call.side_effect = lambda *args: response(False, *args)
+            with patch("builtins.print"):
+                counts = publications(requests, (old, new), {}, pool)
+            for caller in old, new:
+                self.assertEqual([c.args[-1] for c in caller.call.call_args_list], [sparse, dense])
+            return counts
+
+        self.assertEqual(run(), dict(documents=2, restored=1, dense_documents=1, dense_restored=1, dense_refusals=1))
+        for fault in ("wrong mode", "lost refusal", "changed source", "no restored document"):
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                run(fault)
+
+    def test_a_case_cannot_be_replaced_by_a_numerically_equal_neighbor(self):
+        record = dict(request="A", case="dead", solved=True, states={"rest": "open"}, rcond=1.0,
+                      values=[dict(id="u", kind="displacement", value=0.1, required=True)])
+        check_case(record, record)
+        negative_controls(record)
+        for change in (dict(case="live"), dict(request="B"), dict(values=[]),
+                       dict(states={"rest": "closed"}), dict(solved=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_case(record, record | change)
+
+
+class WeightTests(unittest.TestCase):
+    def test_no_preloaded_primitives_or_links(self):
+        plan = {"requests": [{"case_id": "W", "pipe_refs": ["p"]}], "generate_without": []}
+        case = dict(id="W", primitive_loads=[], analysis_state={"load_sources": []})
+        model = dict(load_cases=[case], components=[])
+
+        def generate(source, request):
+            return [{"id": "load:self-weight:1:W:1:p"}]
+
+        control = weight.materialize({"self_weight": plan, "model": model}, generate)
+        self.assertEqual(control["model"]["load_cases"][0]["analysis_state"]["load_sources"],
+                         [{"source_ref": "load:self-weight:1:W:1:p", "factor": 1.0}])
+        for key, message in [("primitive_loads", "duplicated weights"), ("load_sources", "duplicate load-state")]:
+            edited = deepcopy(model)
+            row = edited["load_cases"][0]
+            (row if key == "primitive_loads" else row["analysis_state"])[key].append({"id": "stale"})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
+                weight.materialize({"self_weight": plan, "model": edited}, generate)

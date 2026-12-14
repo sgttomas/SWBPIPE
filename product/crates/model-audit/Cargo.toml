@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-swbpipe-units = { path = "../units" }
-swbpipe-model-records = { path = "../model-records" }
-swbpipe-loads = { path = "../loads" }
-swbpipe-case-solving = { path = "../case-solving" }
+swbpipe-units = { package = "open_pipe_stress_units", path = "../units" }
+swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../model-records" }
+swbpipe-loads = { package = "open_pipe_stress_primitive_loads", path = "../loads" }
+swbpipe-case-solving = { package = "open_pipe_stress_product_physics", path = "../case-solving" }

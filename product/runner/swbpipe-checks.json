@@ -1,0 +1,53 @@
+{
+  "checks": [
+    {
+      "id": "numerical-comparison",
+      "argv": ["python3", "-B", "-m", "product.runner.verification.numerical"],
+      "inputs": [
+        "product/runner/**",
+        "product/reference/**",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/crates/units/**",
+        "product/crates/model-records/**",
+        "product/crates/solver-kernel/**",
+        "product/crates/results/**",
+        "product/crates/loads/**",
+        "product/crates/stress-recovery/**",
+        "product/crates/case-solving/**",
+        "product/crates/combinations/**",
+        "product/checks/changeset.py",
+        "product/checks/lineage.py",
+        "product/checks/structure.py",
+        "execution/PRODUCT_STRUCTURE.md",
+        "execution/_Decomposition/ReferenceClassification.csv",
+        "fixtures/**"
+      ]
+    },
+    {
+      "id": "numerical-comparison.controls",
+      "argv": [
+        "python3", "-B", "-m", "unittest",
+        "product.runner.verification.test_replay",
+        "product.runner.verification.test_bindings",
+        "product.runner.verification.test_history",
+        "product.runner.verification.admission.test_inherited",
+        "product.runner.verification.test_preservation",
+        "product.runner.verification.expected.test_annular",
+        "product.runner.verification.expected.test_supplemental",
+        "product.runner.verification.expected.test_expected",
+        "product.runner.verification.expected.test_formation",
+        "product.runner.verification.expected.test_publications",
+        "product.runner.verification.expected.test_current"
+      ],
+      "inputs": [
+        "product/runner/**",
+        "product/Cargo.toml",
+        "product/reference/**",
+        "product/checks/changeset.py",
+        "product/checks/lineage.py",
+        "product/checks/structure.py"
+      ]
+    }
+  ]
+}

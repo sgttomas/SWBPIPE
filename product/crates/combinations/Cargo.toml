@@ -1,13 +1,13 @@
 [package]
-name = "swbpipe-combinations"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+name = "open_pipe_stress_load_case_algebra"
+version = "0.1.0"
+edition = "2021"
+description = "Code-neutral load case algebra for OpenPipeStress"
+publish = false
+
+[lib]
+path = "src/lib.rs"
 
 [dependencies]
-swbpipe-units = { path = "../units" }
-swbpipe-model-records = { path = "../model-records" }
-swbpipe-solver-kernel = { path = "../solver-kernel" }
-swbpipe-results = { path = "../results" }
-swbpipe-loads = { path = "../loads" }
-swbpipe-stress-recovery = { path = "../stress-recovery" }
+open_pipe_stress_primitive_loads = { path = "../loads" }
+open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }

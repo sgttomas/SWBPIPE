@@ -1,8 +1,24 @@
 [package]
-name = "swbpipe-solver-kernel"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+name = "open_pipe_stress_nonlinear_integration"
+version = "0.1.0"
+edition = "2021"
+description = "Code-neutral 3D frame stiffness kernel for OpenPipeStress"
+publish = false
 
-[dependencies]
-swbpipe-units = { path = "../units" }
+[lib]
+name = "open_pipe_stress_frame_kernel"
+path = "src/lib.rs"
+
+[features]
+# RF source-method design §5.4's maintained control: a dev-only, thread-local
+# counter of the exact operations `exact_boundary`'s `Work::mul` and
+# `Work::add` execute, against what they charge. Test builds only: the frame
+# kernel's own tests compile it unconditionally, and a consumer's tests enable
+# it through a dev-dependency only, never a product dependency. It adds no
+# field to any type. It also carries R-A's reference entry (the long
+# evaluation, `evaluate_functionals_long`) and row trace (`take_row_paths`),
+# which the gating tests use (source-work design §3.2).
+exact-operation-count = []
+
+[package.metadata.swbpipe]
+test-optimised = false

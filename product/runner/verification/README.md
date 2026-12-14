@@ -1,0 +1,178 @@
+# Numerical comparison
+
+Run these commands from a clean project root. Use Python 3.13 and the same
+Rust toolchain for both builds. Each command that prepares a comparison
+builds in new directories. Install the annular reference's pinned
+calculation dependencies in the Python environment used for the checks.
+
+```sh
+python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
+```
+
+## What the change check proves
+
+```sh
+python3 -B -m product.checks.change --external --group numerical \
+  --event pull_request --base origin/main --head HEAD
+```
+
+The selector uses the same comparison and dependency graph as the other
+external readers. The numerical job runs on both hosted routes and must
+succeed. A change outside its inputs can select no numerical reader. A
+missing declaration, a failed build or a partial comparison is an error.
+
+The job builds only product code. It resolves the merge base for a pull
+request or merge group, the preceding push revision on main and the first
+parent for a scheduled or dispatched run. It uses separate exports,
+release targets and reader processes. Both builds run against the same
+independent reference obligations. Before building, check the four
+benchmark bindings against the carried manifests, resolve the normal
+dependency edges and reject build scripts and extra targets. Check each
+compiled library's input list against its binding and the original
+reference source after compilation. Mechanics also embeds the two
+README files for the benchmark and the hand calculation, and
+`tp_phys_014_canonical_analytical_payload.json`. Check all three
+paths and contents. Local transfer builds also check the original
+bytes in the fresh historical checkout.
+The candidate also runs every bound case through the public runner
+and the recorded comparison. The mechanics benchmark's user-loads
+helper is tested by package outside Cargo workspace membership.
+
+For the first transfer the base has empty solver units. Only then can
+the first complete product build at `4fb5dfe376` serve as the other build.
+That commit must be in the change. The local comparison below ties that
+build and the candidate separately to the stopped line. The hosted job
+cannot establish that link.
+
+The input census hashes reference, request, entry, case and combination
+identities and expected quantity descriptions from the carried packages.
+It contains no computed answers. A common omission must fail even when
+both builds use the same reader. For each group, compare which criteria
+were exercised and the complete support state. A remaining numerical miss
+must have the same identity and identical published units and original
+values, including the sign of binary64 zero. Check each contributing
+publication before SI conversion and the resulting SI quantity. A
+conversion can round two adjacent published values to the same number.
+A smaller error alone earns no exception. At the initial
+transfer the complete miss sets must agree. The ordinary comparator still
+reports each unmet value. The change check counts only two checks, the
+recorded comparison and preservation of the independent observations.
+
+For the initial transfer compare the passing observations too. Each
+reader keeps the source identity, original unit and signed number before
+conversion, taking a magnitude or combining contributions. A one-bit
+change still fails when the two original values convert to the same SI
+number. Missing evidence fails even when both builds omit it. The two
+processes also compare digests of the complete solved responses and the
+direct benchmark observations, including the repeatability-only portal.
+This gives the portal no independent accuracy credit.
+
+For later work the reference system's EQ-3 and EQ-4 check algebra
+on the solved operands of each build. Hold the cases to their records
+and check all intermediate signed differences first. Only that calculation
+can acquire a new numerical target from changed operands. The rule, row
+identities, ordered cases and factors stay fixed. Every fixed reference
+keeps its expected value and every remaining miss still requires exact
+preservation.
+
+Direct inputs that cannot form a result have no measured error. Keep them
+separate. Require the same input, expected quantities, attempted entries
+and refusal details on both sides. The next examination of the range and
+conditioning inputs is DEL-03-13. DEL-03-02 checks the near-semicircle
+input before removal. Each record names the correction separately.
+DEL-03-02 corrects the eleven RF-RANGE inputs before the number gate
+goes. DEL-03-15 rechecks their 863 quantities and completes the four
+large systems and the bend, another 606 quantities. DEL-03-09 checks
+the short spans and the bend at the public entry. Measure each newly
+available quantity and review the changed input census. An error on a
+new quantity cannot be inherited.
+
+## Local transfer evidence
+
+Run `python3 -B -m product.runner.verification.history --patches` in a
+full clone at the exact candidate head. It enumerates the original files
+from Git, names every file left at the old location, follows each exact
+rename and prints the later source edits for independent examination.
+The units entry `core/units/_run_records/TASK_RUN_2026-06-12_0136.md`
+is a historical run record. It stays unchanged at its earlier path
+because it is neither solver code nor an input the build consumes.
+Review every hunk and every exclusion against the original and the
+scope. The history check rejects an intervening stand-in even if it was
+removed before the actual move. It also compares each original diagnostic
+function and test in the two destination modules and prints the eight
+relocated symbols with their old and new line numbers. Run the four
+relocated tests and the independent mechanics fixture against those
+modules.
+
+```sh
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_primitive_loads --lib load_diagnostics::tests
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_mechanics_benchmarks --lib tp_phys_002_integrated_fixture_solves_recovers_and_maps_diagnostics
+```
+
+Choose two new directories outside the repository. The first comparison
+uses the first product build. The second uses the checked-out commit.
+
+```sh
+python3 -B -m product.runner.verification.prepare "$FIRST" --first-product
+python3 -B -m product.runner.verification.prepare "$CANDIDATE"
+for root in "$FIRST" "$CANDIDATE"; do
+  python3 -B -m product.runner.verification.expected \
+    --earlier "$root/earlier" --moved "$root/moved" \
+    --earlier-bin "$root/earlier-build/release" --moved-bin "$root/moved-build/release"
+done
+```
+
+Keep and inspect each exit status and report independently. The
+[expectation reader](expected/README.md) reports the raw comparison,
+including every miss and every unavailable quantity. Its
+`measured_misses_identical` field describes the observed values only.
+Neither it nor the hosted result establishes engineering accuracy.
+
+Run the following comparisons at the candidate, one at a time. Keep
+the original clone clean and both build directories intact.
+
+```sh
+for check in replay admission; do
+  python3 -B -m "product.runner.verification.$check" \
+    --earlier "$CANDIDATE/earlier" --moved "$CANDIDATE/moved" \
+    --earlier-bin "$CANDIDATE/earlier-build/release" --moved-bin "$CANDIDATE/moved-build/release"
+done
+for check in hints pressure; do
+  python3 -B -m "product.runner.verification.$check" \
+    --earlier "$CANDIDATE/earlier" --moved "$CANDIDATE/moved"
+done
+```
+
+Use `--transfer` on the admission command for the separate unchanged-move
+check, and keep the default coverage report. An unchanged gap earns no
+credit toward complete admission.
+
+The local replay checks publication for every finite request in each
+solver mode. It records the mode and the source and document identities
+for every case that the earlier numerical-use gate alone held back.
+The summary gives the original sparse totals and separate counts prefixed
+with `dense_`. A refusal specific to the source must remain a refusal.
+
+The same replay enumerates the unit catalogue of each compiled build.
+For all 78 units at `a47e75ffc9` it checks the identity, dimension,
+SI target and every conversion bit for eight inputs in each direction,
+including both signs of zero.
+
+Replay checks result bytes, the case inventory, the held solve and
+publication. It also sends all 195 calls refused before typed capture
+through admission and solve in their original modes. The transfer job
+checks the same calls. Both builds must give the original refusal on
+each call. A separate typed test cannot replace it. Later changes use
+the checks assigned to the parser and the affected calculations.
+
+For the two recorded source-recovery requests, replay and the initial
+transfer job compare both entries in both modes. The typed trial
+shows what the ordinary calculation gives before the rewrite. Its
+misses are listed separately from the public comparison. It does not
+disable all the remaining certifying contributions. DEL-03-02 must
+repeat the measurement with them disabled before removing anything.
+
+[Admission](admission/README.md) observes where the solve
+stops. A named refusal, an unexercised guard and a stop with no code
+remain distinct. Hints and pressure test ordering, work limits, fallback
+and the direction of calls across the kernel boundary.

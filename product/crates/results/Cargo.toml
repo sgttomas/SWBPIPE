@@ -1,10 +1,19 @@
 [package]
-name = "swbpipe-results"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+name = "open_pipe_stress_result_export"
+version = "0.1.0"
+edition = "2021"
+description = "Result export envelope support for OpenPipeStress"
+publish = false
+
+[lib]
+path = "src/lib.rs"
 
 [dependencies]
-swbpipe-units = { path = "../units" }
-swbpipe-model-records = { path = "../model-records" }
-swbpipe-solver-kernel = { path = "../solver-kernel" }
+open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+open_pipe_stress_canonical_json = { path = "../model-records" }
+sha2 = "0.10"
+open_pipe_stress_units = { path = "../units" }
+# RT-A4 (DEL-05-02 absolute-sum-srss §8): the readers re-derive absolute sums, SRSS
+# and the fixed-load count κ with the kernel's own definitions.
+open_pipe_stress_load_case_algebra = { path = "../combinations" }

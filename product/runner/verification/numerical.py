@@ -1,0 +1,144 @@
+"""Check the change on two fresh product builds. Keep unmet engineering results visible."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import tempfile
+
+from product.checks import changeset, structure
+from . import prepare, recovery, replay
+from .expected import annular, live, supplemental
+from .expected.__main__ import FAMILIES, run
+from .expected.population import freeze, require
+from .expected.runtime import Build
+from .preservation import assess
+
+# Why: Fix the expected input identities independently, so an omission on both sides fails.
+CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
+
+
+def comparison(root, event, base, head):
+    old, new = changeset.revisions(root, event, base, head)
+    require(old != new, "need distinct product revisions")
+    prior, _ = structure.parse(structure.source(root, old))
+    if not prior["MOD-03"].planned:
+        return old, new, False
+
+    # Why: The first product build needs a separate local comparison because the base has no solver.
+    for name in ("MOD-03", "MOD-07"):
+        file = f"product/{prior[name].path}/src/lib.rs"
+        require(prior[name].planned and not changeset.git(root, "cat-file", "blob", f"{old}:{file}"),
+                f"{name} already has a solver")
+    first = prepare.FIRST_PRODUCT
+    changeset.git(root, "merge-base", "--is-ancestor", first, new)
+    require(first != new and changeset.git(root, "merge-base", first, old).decode().strip() != first,
+            "first product build is not part of this change")
+    return first, new, True
+
+
+def observe(tool, head):
+    """One fresh interpreter per build keeps each reader's process state private."""
+    os.chdir(tool.root)
+    quantities = None
+    if head:
+        quantities = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+    return run(freeze(), (tool,), FAMILIES), quantities
+
+
+def separate(left, right):
+    require(not left.earlier and not right.earlier and left.root != right.root and left.bin != right.bin,
+            "two product builds required")
+    for command in ("value", "typed", "weight", "openpipestress-runner"):
+        require(not (left.bin / command).samefile(right.bin / command), f"shared binary {command}")
+
+
+def check_publications(before, after):
+    """At transfer also compare raw responses, including the repeatability-only portal."""
+    require(
+        before.get("response_digest") and before["response_digest"] == after.get("response_digest"),
+        "changed or missing solve response at transfer",
+    )
+    original, candidate = (report["details"]["suites"].get("probe_digest") for report in (before, after))
+    require(original and original == candidate, "changed or missing raw benchmark at transfer")
+
+
+def verify(root, folder, old, new, transfer, census):
+    tools = []
+    for label, revision in (("base", old), ("head", new)):
+        source = folder / label
+        prepare.export(root, revision, source)
+        profile = prepare.compile_runner(source, folder / (label + "-build"))
+        tools.append(Build(source, profile, False))
+    separate(*tools)
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
+        first, second = [pool.submit(observe, tool, index == 1) for index, tool in enumerate(tools)]
+        before, _ = first.result()
+        after, recorded = second.result()
+    require(recorded and recorded["cases"] > 0, "no recorded comparison")
+    counts = assess(before, after, census, transfer=transfer)
+    if transfer:
+        check_publications(before, after)
+        builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
+        counts["raw_refusals"] = replay.raw_refusals(builds)
+        counts["source_recovery"] = recovery.compare(builds)
+    reactions = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
+    added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
+    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
+                supplemental_reactions=reactions, additional_trials=added)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", default="local")
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="HEAD")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("Python assertions must be enabled")
+    base = args.base or ("HEAD^1" if args.event == "local" else "")
+    old, new, transfer = comparison(prepare.ROOT, args.event, base, args.head)
+    with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
+        result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, transfer, CENSUS)
+    print("Numerical change", json.dumps(result, sort_keys=True))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a") as out:
+            extra = result["additional_trials"]
+            print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
+                  f"{result['recorded']['cases']:,} recorded cases checked. "
+                  f"{result['measured']:,} independent measurements. "
+                  f"Separately checked {result['supplemental_reactions']:,} reactions on original frame documents "
+                  f"and {extra['frames']['reactions_per_mode']:,} per mode on completed L frames. "
+                  f"With snubbers installed, {extra['snubber']['refusals']} runs still refused. "
+                  f"The {extra['snubber']['controls']} stripped controls give no static snubber credit.\n\n"
+                  f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
+                  f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
+                  "This checks the change only.", file=out)
+            witnesses = extra["witnesses"]
+            out.write(f"\n{witnesses['witnesses']} additional witnesses. "
+                      f"{witnesses['controls']['operand']} readings from operands, "
+                      f"{witnesses['controls']['input']} calculated from inputs and "
+                      f"{witnesses['controls']['alternative']} alternate readings. "
+                      "K1's operating entry and both standalone X4 cases still refuse. "
+                      "None establishes product subtraction.\n")
+            for trial in witnesses["wind"]:
+                if not trial["met"]:
+                    out.write(f"\n{trial['name']} in {trial['mode']} still misses the test-side control. "
+                              f"EA times the signed displacement difference is {trial['scaled_N_m']} N·m "
+                              f"against {trial['expected_N_m']} N·m.\n")
+            if result["first_move"]:
+                out.write(f"\nBoth builds reproduced {result['raw_refusals']} original refusals before typed capture.\n")
+                for trial in result["source_recovery"]:
+                    misses = trial["typed"]["misses"]
+                    out.write(f"\n`{trial['reference']}` in {trial['mode']} has {len(misses)} typed misses "
+                              f"before removal of source recovery. The largest typed error uses "
+                              f"{trial['typed']['largest_use']:.4g} times the allowance. "
+                              "The public answer meets all 28 values.\n")
+    # Why: Count two change checks without crediting an unmet accuracy requirement.
+    print(json.dumps(dict(passed=2, failed=0, skipped=0)))
+
+
+if __name__ == "__main__":
+    main()
