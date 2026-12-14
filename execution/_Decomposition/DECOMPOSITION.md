@@ -1055,6 +1055,14 @@ the compiler inputs of product libraries and binaries as well as the graph.
 Reading live source as evidence in tests (DL-56) gives no permission to
 compile another part’s implementation.
 
+A departure path covers a whole file by default. Where a file under
+`product/crates/<crate>/src/` serves several purposes, its path may name the
+Rust definitions or direct diagnostic sites that belong to the departure.
+A move within that crate keeps each item covered on the same record, either
+by name at its new location or by the whole destination file. When removed
+from coverage the item must be absent throughout that crate. The file can remain in use for other work. Whole
+files keep the deletion test, including every detached test in D-9.
+
 | | Departure | Removed by |
 | --- | --- | --- |
 | D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 |
@@ -2393,6 +2401,7 @@ the exercised product at completion, recording each on its pull request.
 | DL-62 | Close D-8 before the move. At DEL-03-01 move only the primitive-load diagnostic mapping and its four tests from P-05a to MOD-05. Enforce separate build roots and check compiler inputs. Keep DL-55 to DL-57 and all numerical and history checks. | Owner authorized the D-8 structural amendment | Only this mapping requires the kernel to know loads. Its direct benchmark can use a runner binding without editing the reference or importing case solving. The earlier joint-unit decisions in DL-43 to DL-45 and DL-50 are superseded only on this point. |
 | DL-63 | Demonstrate the phase 2 cantilever headlessly as early as possible, then in the real window under automation and by direct computer use. | Owner direction on validation | Separate evidence for the mechanics, native operations and the experience of a person using the application. Keep the product demonstration in §7 of the PRD. |
 | DL-64 | Evaluate local models on the phase 2 cantilever using the existing assistant tools. | Owner directed inclusion in the phase 2 plan | Keep the models and Reader lookup external. No new runtime dependency, tool contract, permission, release condition or required check. |
+| DL-65 | Allow departure records to identify definitions and direct diagnostic sites in a shared Rust file. Keep whole-file coverage on rename and for every D-9 test. | HELP_HUMAN under the owner's delegation of engineering decisions | DEL-03-01 moves several responsibilities in one crate root. Check removal in the crate where the code was misplaced while unrelated work continues in the same file. No dependency, steward or removing piece changes. |
 
 ## 22. Files of this decomposition
 

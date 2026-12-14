@@ -98,7 +98,7 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
     text = structure.source(root, rev)
     extra = initial_map if MAP not in paths and initial_map is not None else _read(root, rev, MAP)
     parts, locations, high, publishers = _locations(text, extra)
-    rows = departures.check({}, departures.parse(text), paths)
+    rows = departures.check({}, departures.parse(text), paths, read=lambda path: _read(root, rev, path))
     units = order.roots(parts, rows)
     modules = {f"product/{unit}/": owner for unit, owner in units.items()}
     for prefix in modules:
