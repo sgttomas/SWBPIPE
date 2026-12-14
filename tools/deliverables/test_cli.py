@@ -396,7 +396,9 @@ def test_direct_input_handoffs_agree_with_the_solver_order():
                re.findall(r'^- \*\*((?:REQ|AC|VER)-\d{3})\*\* (.*?)(?=\n- |\n\n)', removal, re.M | re.S)}
     assert 'finish before the commit making step (b)' in scope_entries['REQ-016']
     assert 'before (b), all eleven direct RF-RANGE inputs' in scope_entries['AC-020']
-    assert all('immediately before (b)' in scope_entries[name] for name in ('AC-002', 'VER-003', 'VER-010'))
+    assert 'equals the typed publication at the revision immediately before (b)' in scope_entries['AC-002']
+    assert 'to the typed entry immediately before (b) for each whole request' in scope_entries['VER-003']
+    assert 'fresh typed publications at the revision immediately before (b)' in scope_entries['VER-010']
     assert all(name in scope_entries['VER-021'] for name in ('W1e5', 'W1e8', 'W1e80'))
     later = (package / 'DEL-03-15' / 'ScopeOfWork.md').read_text()
     retries = later.split('- **VER-002**', 1)[1].split('- **VER-003**', 1)[0]
