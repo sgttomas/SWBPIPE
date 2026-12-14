@@ -123,8 +123,9 @@ needs:
       (DEL-01-03: AC-001, AC-004, AC-007), and which fails a departure record
       removed while a path it names still exists and a live record with
       any path gone, a path kept in the repository out of the build counting
-      as present (DEL-01-03: REQ-009, AC-010). This piece removes D-1's
-      paths and D-1's record in the same change and shows the check passing
+      as present (DEL-01-03: REQ-009, AC-010). For a shared source path,
+      check that the named definitions have left the entire crate.
+      This piece removes D-1's paths and record together and shows the check passing
       with model records (MOD-02) depending on units (MOD-01) alone (REQ-009,
       AC-010, VER-010).
   - from: DEL-01-03

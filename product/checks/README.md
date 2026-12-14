@@ -282,6 +282,14 @@ depend on loads or on model records. Each Cargo unit has one owner.
 The separate self-weight unit remains subject to D-5. A closed departure
 cannot be made live again.
 
+For a shared Rust file, list its path as usual and also name its items in
+`shared` (section 13). The check parses definitions and pairs of arguments
+giving a diagnostic code and a literal `"warning"` or `"info"` severity.
+It checks the named file while live and searches the whole crate on removal.
+A definition imported from another part is a use. Independent review checks
+the classification and completeness of the list and follows changes of name,
+indirection or macro generation. The entire file still triggers review.
+
 In the workspace job Cargo metadata bounds each native target to its
 package. Product crates under `crates/` cannot supply procedural macros
 or custom build commands. The application can use its own

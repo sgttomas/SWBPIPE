@@ -123,3 +123,103 @@ def test_sparse_checkout_reads_the_base_and_relocated_path(tmp_path):
         departures.check(before, before, tracked)
     with pytest.raises(ValueError, match="surviving"):
         departures.check(before, after, tracked | {original})
+
+
+ROOT = "product/crates/example/src/lib.rs"
+NEXT = "product/crates/example/src/moved.rs"
+KEY = ("D-1", "DEL-05-01")
+
+
+def record(value, name="D-1"):
+    text = policy()
+    row = next(line for line in text.splitlines() if line.startswith(f"| {name} "))
+    return departures.parse(text.replace(row, row.replace("planned", json.dumps(value))))
+
+
+def shared(*markers, file=ROOT):
+    return record({"paths": [file], "shared": {file: markers}})
+
+
+def trial(before, after, source):
+    return departures.check(before, after, set(source), read=source.__getitem__)
+
+
+@pytest.mark.parametrize("declaration, marker", [
+    (b"pub struct Model {}", "item:Model"),
+    (b"enum Model { Value }", "item:Model"),
+    (b"pub(crate) type Model = u32;", "item:Model"),
+    (b"fn r#build() {}", "item:build"),
+    (b"mod route;", "item:route"),
+    (b'fn inspect() { emit("item", "ITEM_MOVED", "warning", "msg"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(ITEM_MOVED, /* reason */ "info"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(crate::ITEM_MOVED, r#"warning"#); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(r"ITEM_MOVED", "info"); }', "diagnostic:ITEM_MOVED"),
+])
+def test_remove_only_the_named_code_in_a_shared_file(declaration, marker):
+    empty = departures.parse(policy())
+    active = shared(marker)
+    gone = close(empty, KEY)
+    retained = b'// struct Model {}\nconst LABEL: &str = "fn build() {}";\nuse api::Model;\n'
+    other = "product/crates/owner/src/lib.rs"
+    assert trial(empty, active, {ROOT: declaration}) == [active[KEY]]
+    with pytest.raises(ValueError, match="missing"):
+        trial(active, active, {ROOT: retained})
+    assert trial(active, gone, {ROOT: retained, other: declaration}) == []
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {ROOT: declaration})
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {NEXT: declaration})
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {ROOT: retained, "product/crates/example/tests/detached.rs": declaration})
+    relocated = shared(marker, file=NEXT)
+    assert trial(active, relocated, {ROOT: retained, NEXT: declaration}) == [relocated[KEY]]
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, relocated, {ROOT: declaration, NEXT: declaration})
+
+
+def test_no_silent_narrowing_or_disappearance():
+    both = shared("item:A", "item:B")
+    one = shared("item:B")
+    whole = record({"paths": [ROOT]})
+    source = {ROOT: b"struct A; struct B;"}
+    with pytest.raises(ValueError, match="surviving"):
+        trial(whole, both, source)
+    with pytest.raises(ValueError, match="surviving"):
+        trial(both, one, source)
+    with pytest.raises(ValueError, match="missing"):
+        trial(both, both, {ROOT: b"struct B;"})
+    with pytest.raises(ValueError, match="reader"):
+        departures.check({}, both, {ROOT})
+    with pytest.raises(ValueError, match="parse"):
+        trial(both, close(whole, KEY), {ROOT: b"fn syntax("})
+    assert trial(both, one, {ROOT: b"struct B;"}) == [one[KEY]]
+    assert trial(both, close(whole, KEY), {ROOT: b"use records::{A, B};"}) == []
+
+
+def test_mixed_record_keeps_whole_files_and_unchanged_permissions():
+    mixed = record({"paths": [ROOT, NEXT], "shared": {ROOT: ["item:Plan"]}})
+    target = close(departures.parse(policy()), KEY)
+    with pytest.raises(ValueError, match="surviving"):
+        trial(mixed, target, {ROOT: b"", NEXT: b""})
+    assert trial(mixed, target, {ROOT: b""}) == []
+    assert mixed[KEY].paths == {ROOT, NEXT}
+    assert mixed[KEY].whole == {NEXT}
+    assert not mixed[KEY].operation
+
+
+@pytest.mark.parametrize("bad", [
+    {}, [], {ROOT: []}, {ROOT: "item:R"}, {NEXT: ["item:R"]}, {ROOT: ["item:R", "item:R"]},
+    {ROOT: ["item:*"]}, {ROOT: ["diagnostic:lower"]}, {ROOT: [None]}, {ROOT: ["item:"]},
+])
+def test_invalid_shared_record(bad):
+    with pytest.raises(ValueError):
+        record({"paths": [ROOT], "shared": bad})
+
+
+@pytest.mark.parametrize("file, name", [
+    (ROOT, "D-9"), ("product/crates/example/src/data.json", "D-1"),
+    ("product/crates/example/tests/case.rs", "D-1"), ("product/reference/src/model.rs", "D-1"),
+])
+def test_detached_and_non_source_paths_are_whole(file, name):
+    with pytest.raises(ValueError):
+        record({"paths": [file], "shared": {file: ["item:Model"]}}, name)

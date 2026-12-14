@@ -628,3 +628,21 @@ def test_ordinary_requires_one_established_module_and_no_other_change(repo, monk
     (root / other).unlink()
     (root / source).symlink_to("elsewhere.ts")
     assert classify(base, commit(root))["ordinary_candidate"] is None
+
+
+def test_shared_source_is_review_sensitive_for_the_whole_file_at_each_revision(repo):
+    root, _ = repo
+    record = structure.source(root)
+    line = next(s for s in record.splitlines() if s.startswith("| D-1 |"))
+    file = "product/crates/case-solving/src/lib.rs"
+    data = json.dumps({"paths": [file], "shared": {file: ["item:Record"]}})
+    put(root, structure.RECORD, record.replace(line, line.replace("| planned |", f"| {data} |")))
+    put(root, file, "pub struct Record;\n")
+    base = commit(root)
+    put(root, file, "pub struct Record;\npub fn unrelated() {}\n")
+    route(root, base, departure_paths=[file])
+    put(root, file, "use records::Record;\n")
+    head = commit(root)
+    assert file in policy.inventory(root, base).departures
+    with pytest.raises(ValueError, match="missing item:Record"):
+        policy.inventory(root, head)

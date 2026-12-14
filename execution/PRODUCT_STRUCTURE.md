@@ -173,6 +173,13 @@ the compiler inputs of product libraries and binaries as well as the graph.
 Reading live source as evidence in tests (DL-56) gives no permission to
 compile another part’s implementation.
 
+A departure path covers a whole file by default. Where Rust source serves
+several purposes, the path may instead name the definitions or diagnostic
+sites in that file that belong to the departure. The record follows each
+such item if it moves within the crate. At removal the item must be absent
+throughout that crate. The file can remain in use for other work. Whole
+files keep the deletion test, including every detached test in D-9.
+
 The build reads the permission in each row. `reverse` replaces the opposite
 edge, `add` permits the edge from the whole unit, `separate` permits it
 only from the additional unit. A dash grants no dependency. The old
@@ -180,9 +187,14 @@ only from the additional unit. A dash grants no dependency. The old
 The pair of ID and removing piece identifies a row. A planned row has no
 effect. The piece placing the code replaces `planned` with its live record,
 a JSON object with a nonempty `paths` array of exact repository-relative
-file names. For a separate unit also give its root in `unit`. On removal
-replace the live record with `closed` and take out all its remaining paths
-in the same change.
+file names. For a separate unit also give its root in `unit`. The optional
+`shared` object maps each shared file in `paths` to a nonempty list of names.
+Use `item:PreviewModel` for a Rust definition or `diagnostic:CODE` for a
+direct warning or information site. Give the complete set for the departure
+in that file. Review covers the whole file, including any renaming or change
+of how a diagnostic is emitted. A live whole-file path cannot be narrowed
+to named items. Replace the live record with `closed` and take out all its
+remaining paths in the same change.
 
 | ID | Departure | Removed by | Permission | Record |
 | --- | --- | --- | --- | --- |

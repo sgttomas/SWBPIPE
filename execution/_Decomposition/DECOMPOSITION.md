@@ -1055,6 +1055,13 @@ the compiler inputs of product libraries and binaries as well as the graph.
 Reading live source as evidence in tests (DL-56) gives no permission to
 compile another part’s implementation.
 
+A departure path covers a whole file by default. Where Rust source serves
+several purposes, the path may instead name the definitions or diagnostic
+sites in that file that belong to the departure. The record follows each
+such item if it moves within the crate. At removal the item must be absent
+throughout that crate. The file can remain in use for other work. Whole
+files keep the deletion test, including every detached test in D-9.
+
 | | Departure | Removed by |
 | --- | --- | --- |
 | D-1 | The model's records are defined inside case solving (MOD-07), as `PreviewModel` in the mechanics adapter. | DEL-05-01 |

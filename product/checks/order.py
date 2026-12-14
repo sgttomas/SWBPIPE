@@ -83,6 +83,12 @@ def graph_check(parts, outside, graph, rows):
 
 
 def check(root: Path, graph: dict[str, set[str]], args):
+    def read(file):
+        source = root / file
+        if not source.is_file() or source.is_symlink():
+            raise ValueError(f"Expected a regular file for {file}")
+        return source.read_bytes()
+
     previous, _ = selection.candidate(root, args.event, args.base, args.head)
     if not previous:
         previous = args.base or "HEAD^1"
@@ -92,7 +98,7 @@ def check(root: Path, graph: dict[str, set[str]], args):
     before = departures.parse(structure.source(root, previous), base=True)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product"], cwd=root)
     files = set(tracked.decode("utf-8").split("\0")) - {""}
-    rows = departures.check(before, current, files)
+    rows = departures.check(before, current, files, read=read)
     graph_check(parts, outside, graph, rows)
     for row in rows:
         for path in row.paths:
