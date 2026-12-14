@@ -129,16 +129,20 @@ outside the runtime literal population. In `[0.0; 3]` the initializer
 The check resolves affected units and their consumers through Cargo and
 the npm and TypeScript graphs. It runs the unmodified tests first, then
 compares the same test counts with source probes in a disposable build.
-Cargo uses the locked workspace. Each unit's tests keep debug
-assertions and overflow checks, without debug symbols. They run at
-optimisation level 2 unless the package sets `test-optimised = false`
-under `[package.metadata.swbpipe]`, which pins Cargo's ordinary level 0.
-The unmodified, probe, control and mutant runs use the same commands. The
-workspace job uses the same settings for the default and required-feature
-commands; only assurance adds an all-features command. Inherited profile,
-compiler-flag and compiler-wrapper settings, from the environment or Cargo
-configuration, are discarded. Each Cargo command is built with `--no-run`
-before it runs. Node runs the emitted JavaScript through
+Cargo uses the locked workspace. Every Cargo command of the checks
+compiles with debug assertions, overflow checks and no debug information,
+and a test command at optimisation level 2 unless the package sets
+`test-optimised = false` under `[package.metadata.swbpipe]`, which pins
+Cargo's ordinary level 0. These are passed as compiler flags after every
+manifest, package and configured profile setting, so none of those can
+change them. Other profile settings are not overridden. Compiler flags,
+compiler and wrapper selections and profile settings inherited from the
+environment, and compiler flags and wrappers from Cargo configuration,
+are discarded, and Cargo keeps no incremental caches. The unmodified,
+probe, control and mutant runs use the same commands. The workspace job
+uses the same settings for the default and required-feature commands;
+only assurance adds an all-features command. Each Cargo command is built
+with `--no-run` before it runs. Node runs the emitted JavaScript through
 the workspace's Node test command. The original TypeScript and mutations
 are type-checked. The probe build uses TypeScript's emit-only mode so the
 probes do not impose new typing or narrowing rules on product code. A probe

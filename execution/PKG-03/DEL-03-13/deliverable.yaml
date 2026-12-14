@@ -80,6 +80,8 @@ needs:
       VER-002 run them, all packages on their requests of the four kinds
       and every package solvable at the base commit before and after the
       change, and hold every expected value of a solved result they give.
+      Retest direct fixtures separately and keep the first assignments
+      in DEL-03-01 VER-005 for the remaining deferrals (VER-002 here).
   - from: DEL-02-02
     condition: >-
       The named sets: each carried set whose stated criterion for solved

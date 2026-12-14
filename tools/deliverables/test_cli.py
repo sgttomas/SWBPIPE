@@ -349,3 +349,58 @@ def test_solver_kernel_order_in_scopes_and_needs_matches_structure():
             assert order.startswith(match.group()), (document, match.group(), order)
         if document.name == 'DECOMPOSITION.md':
             assert f'MOD-03 order: {order}' in text
+
+
+def test_ordinary_kernel_corrections_precede_the_number_gate_change():
+    structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
+    order, = re.findall(r'MOD-03 order: (DEL-.*)$', structure, re.MULTILINE)
+    kernel = order.split(' > ')
+    gate = 'DEL-03-02'
+    assert kernel.index(gate) < kernel.index('DEL-03-12') < kernel.index('DEL-03-15')
+    with (REGISTERS / 'EarlierVersionAccount.csv').open(newline='') as source:
+        parts = {row['PartID']: row['DoneBy'].split('; ') for row in csv.DictReader(source)}
+    for part in ('P-01a', 'P-02a', 'P-03', 'P-04c'):
+        owners = parts[part]
+        assert owners[:2] == ['DEL-03-01', gate], part
+        assert owners == sorted(owners, key=kernel.index), part
+    assert 'DEL-03-12' in parts['P-03']
+    with (REGISTERS / 'ScopeLedger.csv').open(newline='') as source:
+        ledger = {row['ScopeItemID'] for row in csv.DictReader(source)
+                  if gate in row['DeliverableIDs'].split(';')}
+    assert {'SOW-004', 'SOW-045', 'SOW-048', 'SOW-090', 'SOW-188', 'SOW-207', 'SOW-211'} <= ledger
+    with (REGISTERS / 'Deliverables.csv').open(newline='') as source:
+        row, = (row for row in csv.DictReader(source) if row['DeliverableID'] == gate)
+    assert set(row['CoversScopeItems'].split(';')) == ledger
+    locality = EXECUTION / 'PKG-03' / gate
+    scope = (locality / 'ScopeOfWork.md').read_text().split('---', 2)[1]
+    assert set(yaml.safe_load(scope)['project_scope_refs']) == ledger
+    needs = yaml.safe_load((locality / 'deliverable.yaml').read_text())['needs']
+    witness, = (need for need in needs if need['from'] == 'DEL-02-04')
+    assert witness['when'].startswith('Before the first REQ-016 correction affecting cancellation')
+    assert 'AC-018' in witness['condition']
+
+
+def test_direct_input_handoffs_agree_with_the_solver_order():
+    package = EXECUTION / 'PKG-03'
+    structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
+    paragraph, = (p for p in structure.split('\n\n') if 'sixteen direct inputs named in DEL-03-01' in p)
+    assert paragraph in (REGISTERS / 'DECOMPOSITION.md').read_text()
+    assert 'resolves the eleven RF-RANGE inputs before step (b)' in paragraph
+    for consumer, supplier in [('DEL-03-12', 'DEL-03-02'), ('DEL-03-15', 'DEL-03-02'),
+                               ('DEL-03-09', 'DEL-03-15')]:
+        needs = yaml.safe_load((package / consumer / 'deliverable.yaml').read_text())['needs']
+        handoff, = (n['condition'] for n in needs if n['from'] == supplier and 'AC-020' in n['condition'])
+        assert ('VER-021' if supplier == 'DEL-03-02' else 'VER-018') in handoff
+    removal = (package / 'DEL-03-02' / 'ScopeOfWork.md').read_text()
+    scope_entries = {name: ' '.join(body.split()) for name, body in
+               re.findall(r'^- \*\*((?:REQ|AC|VER)-\d{3})\*\* (.*?)(?=\n- |\n\n)', removal, re.M | re.S)}
+    assert 'finish before the commit making step (b)' in scope_entries['REQ-016']
+    assert 'before (b), all eleven direct RF-RANGE inputs' in scope_entries['AC-020']
+    assert 'equals the typed publication at the revision immediately before (b)' in scope_entries['AC-002']
+    assert 'to the typed entry immediately before (b) for each whole request' in scope_entries['VER-003']
+    assert 'fresh typed publications at the revision immediately before (b)' in scope_entries['VER-010']
+    assert all(name in scope_entries['VER-021'] for name in ('W1e5', 'W1e8', 'W1e80'))
+    later = (package / 'DEL-03-15' / 'ScopeOfWork.md').read_text()
+    retries = later.split('- **VER-002**', 1)[1].split('- **VER-003**', 1)[0]
+    assert 'Any failed fixture check fails VER-002' in retries
+    assert 'all 26 substitutions' in retries
