@@ -1,0 +1,262 @@
+"""Replay the complete earlier inventory on two independently built solver entries."""
+import argparse
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import dataclass
+from itertools import batched
+import json
+from pathlib import Path
+import subprocess
+
+from product.reference.archive import BOUND, encode, identity, recorded_cases
+from product.reference.capture.replay import Runner
+from product.reference.comparison import compare_recorded
+from product.reference.records import extract
+from product.reference.translator import translate, weight
+from product.reference.translator.__main__ import STALE
+from . import held
+from .admission.cases import population
+from .admission.probes import inputs, typed_refusal
+
+STANDING = "result-envelope production failed structurally: CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE"
+
+
+@dataclass(frozen=True)
+class Build:
+    root: Path
+    profile: Path
+    original: bool
+
+    def call(self, entry, data, *args):
+        return subprocess.check_output([self.profile / entry, *args], cwd=self.root, input=data)
+
+    def generate(self, model, request):
+        return json.loads(self.call("weight", encode([model, request])))
+
+    def command(self, verb, body, *options):
+        argv = [self.profile / "openpipestress-runner", verb, "--input", "-", *options]
+        if self.original:
+            argv.append("--explicit-local-private-intent")
+        proc = subprocess.run(argv, input=encode(body), stdout=subprocess.PIPE, cwd=self.root)
+        if proc.returncode not in (0, 1, 2):
+            proc.check_returncode()
+        if self.original:
+            # Why: Keep the complete original payload without loading its per-field export audit.
+            data = proc.stdout.partition(b'\n  "decisions":')[0].rstrip()
+            payload = json.loads(data.removesuffix(b",") + b"}")["payload"]
+        else:
+            payload = json.loads(proc.stdout)
+        if not payload:
+            raise ValueError(f"no response from {verb} in {self.root}")
+        return proc.returncode, payload
+
+
+def same(left, right, what):
+    if left != right:
+        raise ValueError(f"{what} changed")
+
+
+def models(moved, rows, build):
+    """Derive the population from the captured inputs, including every shared use."""
+    remaining = {(p, r["id"]) for r in rows if r.get("reason") != "typed only" for p in r["packages"]}
+    result = {}
+    generated = set()
+    authored, _ = weight.settings()
+    folder = moved / "product/reference/models/generated"
+    for file in sorted(folder.rglob("*.jsonl")):
+        package = file.relative_to(folder).with_suffix("").as_posix()
+        for line in file.read_bytes().splitlines():
+            row = json.loads(line)
+            key, document = row["id"], row["input"]
+            if (package, key) not in remaining:
+                raise ValueError(f"unexpected or duplicate input {package} {key}")
+            remaining.remove((package, key))
+            request = translate(weight.materialize(document, build.generate))
+            same(identity(request), key, f"{package} {key} input")
+            if "self_weight" in document:
+                generated.add(key)
+                for plan in document["self_weight"]["requests"]:
+                    same(plan["pipe_refs"], authored["pipe_refs"], f"{key} self-weight selection")
+                    same(plan["gravity"], authored["gravity"], f"{key} gravity")
+            if package == "fixtures/reference_system":
+                cases = request["model"]["load_cases"]
+                same([c["id"] for c in cases], authored["cases"], "reference system case order")
+                for case in cases:
+                    loads = case["primitive_loads"]
+                    same(Counter(v["dimension"] for v in loads), {"force_per_length": 21, "force": 4, "moment": 4},
+                         f"{key} component forces and couples")
+                    same(case["analysis_state"]["load_sources"],
+                         [{"source_ref": v["id"], "factor": 1.0} for v in loads], f"{key} load-state links")
+            result[key] = request
+    if remaining:
+        raise ValueError(f"missing generated inputs {sorted(remaining)}")
+    same(generated, {r["id"] for r in rows if r["request"]["model"]["project"]["id"] == "project:RS"},
+         "reference system generation population")
+    return result
+
+
+def suites(builds, metadata):
+    for name in ("mechanics", "stress", "nonlinear"):
+        verb = "run-regression" if name == "nonlinear" else "run-benchmark"
+        op = verb.replace("-", "_")
+        request = dict(metadata, operation=op, operation_ref={"ref_type": "api_operation", "ref_id": op})
+        body = {"request": request, verb[4:]: {"suite": name}}
+        reports = []
+        for build in builds:
+            code, response = build.command(verb, body)
+            suite = response["suite_run"]
+            if not suite["whole_suite_default_applied"] or not suite["requested_case_count"]:
+                raise ValueError(f"incomplete default suite {name}")
+            reports.append((code, encode(suite)))
+        same(*reports, name)
+        print(name, suite["requested_case_count"], "requested,", suite["blocked"], "blocked", flush=True)
+
+
+def check_case(record, observed):
+    result = compare_recorded(record, observed)
+    if not result.passed:
+        raise ValueError(f'{record["case"]} failed the recorded comparison: {result.failures[:3]}')
+
+
+def negative_controls(record):
+    """Require the serialized value and the independent case check to detect a perturbation."""
+    changed = deepcopy(record)
+    value = next(row for row in changed["values"] if row["required"])
+    value["value"] = 2.0 * max(1.0, max(abs(r["value"]) for r in changed["values"]))
+    for check in (lambda: same(encode(record), encode(changed), "trial bytes"),
+                  lambda: check_case(record, changed)):
+        try:
+            check()
+        except ValueError:
+            continue
+        raise ValueError("perturbed result went undetected")
+
+
+def solve(row, request, builds, metadata, cases):
+    old, new = builds
+    key, original = row["id"], row["request"]
+    plain = encode(original)
+    data = encode(request)
+    same(data, plain, "translated request")
+    earlier = old.call("value", plain)
+    current = new.call("value", data)
+    same(earlier, current, "ordered admission or solve bytes")
+    _, solved = json.loads(current)
+    counts = Counter(json_requests=1)
+    if key == STALE:
+        if "SELF_WEIGHT_INPUTS_STALE" not in {d["code"] for d in solved["Ok"]["diagnostics"]}:
+            raise ValueError("stale generation no longer refused")
+        counts["stale"] += 1
+    if row.get("reason") == "runner refusal":
+        left, right = [b.call("typed", data, "sparse_interactive") for b in builds]
+        same(left, right, "typed solve")
+        same(json.loads(right)["status"]["mechanics"], row["typed"], "typed status")
+        counts["typed_alternatives"] += 1
+    body = {"request": metadata, "solve": {"preview_model": request}}
+    if row.get("reason") == "dense only":
+        left, right = [b.command("solve", body, "--solver-mode", "dense_scrutiny")[1]["mechanics_envelope"]
+                       for b in builds]
+        same(encode(left), encode(right), "dense alternative")
+        same(right["status"]["mechanics"], row["dense"], "dense status")
+        counts["dense_alternatives"] += 1
+    if row.get("group") in BOUND:
+        envelope = new.command("solve", body)[1]["mechanics_envelope"]
+        same(encode(envelope), encode(solved["Ok"]), "runner and value entry")
+        actual = extract(key, request, envelope)
+        same(Counter(c["case"] for c in actual), Counter(cases.keys()), "recorded cases")
+        for case in actual:
+            check_case(cases[case["case"]], case)
+            counts.update(cases=1, values=len(case["values"]))
+    return counts
+
+
+def document(key, old, new):
+    before, after = json.loads(old), json.loads(new)
+    same(before[0], key, "document identity")
+    if before[2] != STANDING:
+        same(old, new, f"{key} document or refusal")
+    else:
+        if before[1] != "MECHANICS_SOLVED" or not before[3] or before[4] or not after[4]:
+            raise ValueError(f"missing solved source or document for {key}")
+        same(after[:4], [key, before[1], None, before[3]], f"{key} source identity")
+        return {"request": key, "source": before[3], "document": after[4]}
+    return None
+
+
+def documents(batch, builds, metadata):
+    """Compare ordinary publications and each request withheld solely by the earlier gate."""
+    data = b"".join(encode([key, metadata, request]) + b"\n" for key, request in batch)
+    left, right = [b.call("documents", data).splitlines() for b in builds]
+    counts = Counter()
+    for (key, _), old, new in zip(batch, left, right, strict=True):
+        restored = document(key, old, new)
+        if restored:
+            print(json.dumps(restored))
+            counts["restored"] += 1
+        counts["documents" if json.loads(new)[4] else "refusals"] += 1
+    return counts
+
+
+def compare(old, new, jobs):
+    inputs(old.root, new.root)
+    for name in ("openpipestress-runner", "value", "typed", "weight", "documents"):
+        if (old.profile / name).samefile(new.profile / name):
+            raise ValueError(f"shared runner or probe: {name}")
+    metadata = Runner(old.root).metadata
+    rows = list(population(new.root))
+    translated = models(new.root, rows, new)
+    records = defaultdict(dict)
+    for record in recorded_cases(data=new.root / "product/reference/baseline"):
+        cases = records[record["request"]]
+        if record["case"] in cases or record.get("combination"):
+            raise ValueError(f'duplicate or non-case record {record["case"]}')
+        cases[record["case"]] = record
+    same(set(records), {r["id"] for r in rows if r.get("group") in BOUND}, "bound requests")
+    negative_controls(next(c for cases in records.values() for c in cases.values()
+                           if any(v["required"] for v in c["values"]) and c["rcond"] >= 1.0))
+    builds = old, new
+    suites(builds, metadata)
+    held.verify(rows, builds)
+    counts = Counter()
+    wire = []
+    for row in rows:
+        if row.get("reason") == "typed only":
+            for mode in row["replay"]:
+                typed_refusal(row, mode, [(b.root, b.profile / "typed") for b in builds])
+                counts["typed_controls"] += 1
+        else:
+            model = translated[row["id"]] if row["packages"] else translate(row["request"])
+            wire.append((row, model))
+
+    def replay(pair):
+        row, request = pair
+        try:
+            key = row["id"]
+            return solve(row, request, builds, metadata, records.get(key, {}))
+        except Exception as error:
+            raise ValueError(f'{row["id"]}: {error}') from error
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for result in pool.map(replay, wire):
+            counts.update(result)
+        if counts["json_requests"] != len(wire) or not counts["stale"]:
+            raise ValueError("missing wire request or stale-generation control")
+        print("solve", dict(counts), flush=True)
+        requests = ((row["id"], model) for row, model in wire)
+        for result in pool.map(lambda batch: documents(batch, builds, metadata), batched(requests, 32)):
+            counts.update(result)
+    if not counts["restored"] or counts["documents"] + counts["refusals"] != len(wire):
+        raise ValueError("incomplete document comparison")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ("earlier", "moved", "earlier-bin", "moved-bin"):
+        parser.add_argument("--" + arg, type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=3)
+    options = parser.parse_args()
+    print(json.dumps(compare(Build(options.earlier.resolve(), options.earlier_bin.resolve(), True),
+                             Build(options.moved.resolve(), options.moved_bin.resolve(), False),
+                             options.jobs), sort_keys=True))

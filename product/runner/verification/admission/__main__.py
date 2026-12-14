@@ -10,28 +10,9 @@ from tempfile import TemporaryDirectory
 
 from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
-from product.reference.translator import typed_only
 
 from . import cases, probes
 from .comparison import catalogue, compare, same_bytes, verify_json, verify_typed
-
-
-def captured_control(row, mode, earlier, moved, scratch):
-    """Use the archive's independent bit check at both ordinary typed entries."""
-    request = row["request"]
-    tag, bits = typed_only.marker(request)
-    data = encode(request)
-    left, right = [
-        subprocess.check_output([scratch / f"{side}-typed", MODES[mode], bits, tag],
-                                input=data, cwd=root)
-        for side, root in (("earlier", earlier), ("moved", moved))
-    ]
-    env = json.loads(right)
-    recorded = row["replay"][mode]
-    if (left != right or env["results"] or env["status"]["mechanics"] != "MODEL_INCOMPLETE"
-            or encode(env["diagnostics"]) != encode(recorded["diagnostics"])):
-        raise ValueError(f"typed refusal changed for {row['id']} {mode}")
-    return right
 
 
 def adverse(seeds, moved, scratch, ordinary, codes):
@@ -103,7 +84,8 @@ def verify(earlier, moved, scratch, details):
             seeds[row["id"][:12]] = request
             if row.get("reason") == "typed only":
                 for mode, outcome in row["replay"].items():
-                    raw = captured_control(row, mode, earlier, moved, scratch)
+                    raw = probes.typed_refusal(row, mode, [(earlier, scratch / "earlier-typed"),
+                                                          (moved, scratch / "moved-typed")])
                     ((code, _),) = outcome["blocking"]
                     run(request, "inventory", MODES[mode], True, code, raw)
             else:

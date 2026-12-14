@@ -1,0 +1,109 @@
+"""Build two fresh numerical reference runners without shared targets or test features."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tomllib
+
+from product.reference.capture.suites import REVISION, ROOT
+from .admission.probes import PHYSICS, compile_rust, inputs, library
+
+HERE = Path(__file__).resolve().parent
+REFERENCE = ROOT / "product/reference"
+
+
+def prepare(folder):
+    if folder.is_relative_to(ROOT):
+        raise ValueError("choose a new directory outside the repository")
+    folder.mkdir()
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    print(f"Earlier {REVISION}, moved {head}", flush=True)
+    earlier, moved = folder / "earlier", folder / "moved"
+    subprocess.run(["git", "clone", "--local", "--no-checkout", ROOT, earlier], check=True)
+    subprocess.run(["git", "checkout", "--detach", REVISION], cwd=earlier, check=True)
+    moved.mkdir()
+    with subprocess.Popen(["git", "archive", head, "--", ".", ":(exclude)core/",
+                           ":(exclude)validation/benchmarks/"], cwd=ROOT, stdout=subprocess.PIPE) as archive:
+        subprocess.run(["tar", "-xf", "-", "-C", moved], stdin=archive.stdout, check=True)
+        if archive.wait():
+            raise ValueError("could not export the moved tree")
+    inputs(earlier, moved)
+    for root, path in ((earlier, "core/runner/headless"), (moved, "product/runner")):
+        target = folder / f"{root.name}-build"
+        subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
+                        root / path / "Cargo.toml", "--target-dir", target], cwd=root, check=True)
+        probes(target / "release")
+    check_locks(earlier, moved)
+    check_bindings(earlier, moved / "product", folder / "moved-build/release")
+
+
+def check_bindings(earlier, product, profile):
+    """Require the runtime dependency, the compiled source and its original bytes together."""
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--all-features", "--format-version=1"], cwd=product))
+    local = {p["id"]: Path(p["manifest_path"]).resolve().parent.relative_to(product).as_posix()
+             for p in metadata["packages"] if p["source"] is None}
+    graph = {local[p["id"]]: {local[d] for d in p["dependencies"] if d in local}
+             for p in metadata["resolve"]["nodes"] if p["id"] in local}
+    for name in ("mechanics", "stress", "nonlinear", "user_loads"):
+        consumer = "runner/bindings/mechanics" if name == "user_loads" else "runner"
+        binding = f"runner/bindings/{name}"
+        if binding not in graph[consumer]:
+            raise ValueError(f"{consumer} lacks {binding}")
+        origin = Path("core/loads" if name == "user_loads" else "validation/benchmarks") / name
+        manifest = tomllib.loads((earlier / origin / "Cargo.toml").read_text())
+        crate = manifest["package"]["name"]
+        binding_name = tomllib.loads((product / binding / "Cargo.toml").read_text())["package"]["name"]
+        if binding_name != crate:
+            raise ValueError(f"changed benchmark identity {crate}")
+        artifact = library(profile, crate)
+        report = artifact.with_name(artifact.stem[3:] + ".d")
+        sources = {(product / line[:-1].replace("\\ ", " ")).resolve()
+                   for line in report.read_text().splitlines() if line.endswith(".rs:")}
+        source = product / "reference" / origin / "src/lib.rs"
+        if sources != {source, product / binding / "src/lib.rs"}:
+            raise ValueError(f"unexpected compiled benchmark sources {sources}")
+        if source.read_bytes() != (earlier / origin / "src/lib.rs").read_bytes():
+            raise ValueError(f"changed reference source {name}")
+    pending = ["runner/bindings/mechanics"]
+    visited = set()
+    while pending:
+        unit = pending.pop()
+        if unit == "crates/case-solving":
+            raise ValueError("mechanics benchmark depends on case solving")
+        if unit not in visited:
+            visited.add(unit)
+            pending.extend(graph[unit])
+
+
+def check_locks(earlier, moved):
+    def packages(file):
+        return {(p["name"], p["version"], p["checksum"])
+                for p in tomllib.loads(file.read_text())["package"] if "source" in p}
+    old = packages(earlier / "core/runner/headless/Cargo.lock")
+    new = packages(moved / "product/Cargo.lock")
+    for name, version, _ in sorted(old - new):
+        resolved = [v for n, v, _ in new if n == name]
+        print(f"{name} {version} -> {resolved}")
+
+
+def probes(profile):
+    for crate in ("open_pipe_stress_frame_kernel", PHYSICS):
+        rlib = library(profile, crate)
+        settings = profile / ".fingerprint" / rlib.stem[3:] / f"lib-{crate}.json"
+        if json.loads(json.loads(settings.read_bytes())["features"]):
+            raise ValueError(f"non-default features in the reference build of {crate}")
+    for source, extra in (
+        (HERE / "value.rs", ()),
+        (REFERENCE / "translator/weight.rs", ()),
+        (REFERENCE / "capture/typed.rs", ("serde",)),
+        (HERE / "documents.rs", ("open_pipe_stress_headless_runner", "open_pipe_stress_result_export", "sha2")),
+    ):
+        crates = {c: library(profile, c) for c in (PHYSICS, "serde_json", *extra)}
+        compile_rust(profile, source, profile / source.stem, crates)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    prepare(parser.parse_args().directory.resolve())

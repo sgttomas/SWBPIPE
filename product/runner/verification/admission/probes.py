@@ -8,6 +8,8 @@ import subprocess
 import tomllib
 
 from product.reference.archive import encode
+from product.reference.raw.sources import MODES
+from product.reference.translator import typed_only
 
 HERE = Path(__file__).resolve().parent
 PHYSICS = "open_pipe_stress_product_physics"
@@ -33,6 +35,24 @@ def build(root, manifest, target):
     return target / "release"
 
 
+def typed_refusal(row, mode, callers):
+    """Use the archive's independent bit check at both ordinary typed entries."""
+    request = row["request"]
+    tag, bits = typed_only.marker(request)
+    data = encode(request)
+    left, right = [
+        subprocess.check_output([probe, MODES[mode], bits, tag],
+                                input=data, cwd=root)
+        for root, probe in callers
+    ]
+    env = json.loads(right)
+    recorded = row["replay"][mode]
+    if (left != right or env["results"] or env["status"]["mechanics"] != "MODEL_INCOMPLETE"
+            or encode(env["diagnostics"]) != encode(recorded["diagnostics"])):
+        raise ValueError(f"typed refusal changed for {row['id']} {mode}")
+    return right
+
+
 def library(profile, name):
     matches = list((profile / "deps").glob(f"lib{name}-*.rlib"))
     if len(matches) != 1:
@@ -54,15 +74,36 @@ def replace_once(source, target, replacement):
     return source.replace(target, replacement)
 
 
-def observe(moved, profile, scratch):
-    """Wrap the solve's two calls, never the check's calls or load application."""
-    dest = scratch / CRATE
-    shutil.copytree(moved / CRATE / "src", dest / "src")
+def copy_physics(root, crate, scratch):
+    dest = scratch / crate
+    shutil.copytree(root / crate / "src", dest / "src")
     for fixture in ("fixtures/diagnostics/solve_input_missing_codes.json",
                     "fixtures/model_document/friction_normal_source_kinds.json"):
         (scratch / fixture).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(moved / fixture, scratch / fixture)
+        shutil.copyfile(root / fixture, scratch / fixture)
 
+    return dest
+
+
+def compile_physics(root, crate, profile, scratch):
+    dest = scratch / crate
+    main = dest / "src/lib.rs"
+    # Why: Match the real library feature set without enabling test dependencies.
+    lib = library(profile, PHYSICS)
+    fingerprint = profile / ".fingerprint" / lib.stem[3:] / f"lib-{PHYSICS}.json"
+    crates = {name: library(profile, name)
+              for _, name, *_ in json.loads(fingerprint.read_bytes())["deps"]}
+    package = tomllib.loads((root / crate / "Cargo.toml").read_text())["package"]
+    output = scratch / f"lib{PHYSICS}.rlib"
+    compile_rust(profile, main, output, crates, "--crate-type=rlib", "--crate-name", PHYSICS,
+                 env=dict(os.environ, CARGO_PKG_NAME=PHYSICS,
+                          CARGO_PKG_VERSION=package["version"], CARGO_MANIFEST_DIR=str(dest)))
+    return output
+
+
+def observe(moved, profile, scratch):
+    """Wrap the solve's two calls, never the check's calls or load application."""
+    dest = copy_physics(moved, CRATE, scratch)
     main = dest / "src/lib.rs"
     call = "pre_formation(model, materials, request_materials_supplied)"
     source = replace_once(main.read_text(), f"match {call} {{", f"match observed_formation({call}) {{")
@@ -87,17 +128,7 @@ def observe(moved, profile, scratch):
     }
     pub fn after_parse(request: Self) -> Result<SolveInputChecks, String> {"""))
 
-    # Why: Match the real library feature set without enabling test dependencies.
-    lib = library(profile, PHYSICS)
-    fingerprint = profile / ".fingerprint" / lib.stem[3:] / f"lib-{PHYSICS}.json"
-    crates = {name: library(profile, name)
-              for _, name, *_ in json.loads(fingerprint.read_bytes())["deps"]}
-    package = tomllib.loads((moved / CRATE / "Cargo.toml").read_text())["package"]
-    output = scratch / f"lib{PHYSICS}.rlib"
-    compile_rust(profile, main, output, crates, "--crate-type=rlib", "--crate-name", PHYSICS,
-                 env=dict(os.environ, CARGO_PKG_NAME=PHYSICS,
-                          CARGO_PKG_VERSION=package["version"], CARGO_MANIFEST_DIR=str(dest)))
-    return output
+    return compile_physics(moved, CRATE, profile, scratch)
 
 
 def programs(moved, earlier_bin, moved_bin, scratch):
