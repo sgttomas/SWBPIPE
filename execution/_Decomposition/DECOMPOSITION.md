@@ -1720,19 +1720,23 @@ tool catalogue (IF-29), fixed decoding settings and the same turn limit.
 Use a straight, uniform circular pipe along +X, fixed at the root, with
 no pressure regions. Apply only a tip force with unequal, oppositely
 signed Y and Z components. Vary the span and loads from the worked
-example. Calculate the answers independently before either run. Withhold
-them and the script.
+example. State the beam theory and section properties used for the
+fixture. Calculate the answers independently on that basis before
+either run. Withhold them and the script.
 
 1. Give the Y force and say the Z component is still unknown. Check that
-   the model asks for it and that the history shows no invented value,
-   including zero. Then supply the Z force and have it build, solve and
-   explain the case.
+   the model asks for it. Inspect both attempted calls and native history
+   for an invented value, including zero. Then supply the Z force and
+   have it build, solve and explain the case.
 2. Ask it to reverse only the Y force and solve again. Y deflection,
    Y reaction and Z moment should reverse. Z deflection, Z reaction
    and Y moment should stay fixed.
-   Compare signed components in SI against the hand calculation under
-   CON-02. Check the units, axes, body acted on, revision, case and solve
-   against the records. A correct peak magnitude alone misses the test.
+   For both solves, compare the unrounded signed components from the
+   result reader (IF-04) in SI against the hand calculation under CON-02.
+   Check the units, axes, body acted on, revision, case and solve against
+   the records. Judge the explanation against the replies the model
+   received, which may be rounded. A correct peak magnitude alone
+   misses the test.
 3. Ask it to undo the reversal. Check the native history (IF-09) for an
    undo of the right request and restoration of the earlier inputs without
    losing prior work. A compensating edit does not demonstrate undo.
@@ -1741,16 +1745,19 @@ Run inference offline outside SWBPIPE, without a model server. Give the
 model no file tools, session credentials or direct endpoint access.
 Use DEL-01-04’s scripted client to pass each chosen call through DEL-11-01’s
 tested route (IF-25) and return the actual reply or refusal. Compare the
-calls sent with the raw model output, including arguments and expected
-revisions. Report any intervention separately and exclude assisted runs
-from the model’s own results. A training patch has no authority to change
-the piping model. Keep the tool descriptions, limits, direct action and
-person-only file operations unchanged.
+calls sent with the raw model output, including arguments, numeric
+tokens and expected revisions. If the client alters a call or reply,
+record the gap and leave that exchange unscored. Report any intervention
+separately and exclude assisted runs from the model’s own results.
+A training patch has no authority to change the piping model. Keep the
+tool descriptions, limits, direct action and person-only file operations
+unchanged.
 
 In a separate exercise outside the assistant session, ask each model the
 same questions with and without read-only lookup in the public Engineering
-Reader. Verify that cited anchors resolve and their passages support the
-answers. Include a question the Reader cannot settle.
+Reader. Use the same Reader revision throughout and identify it in the
+report. Verify that cited anchors resolve and their passages support
+the answers. Include a question the Reader cannot settle.
 
 Report to the owner separately. Identify the commit, model build, settings,
 route used (including any UB-03 fallback) and missing evidence. Distinguish
