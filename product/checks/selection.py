@@ -12,6 +12,10 @@ import subprocess
 from . import structure
 
 DECLARATION = "swbpipe-checks.json"
+NUMERICAL = "numerical-comparison"
+SHARED = {"product/Cargo.toml", "product/Cargo.lock", "product/package.json",
+          "product/package-lock.json", "product/tsconfig.json"}
+FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/", "product/reference/validation/")
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
 KINDS = {
@@ -183,8 +187,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     special = tuple(f"product/{p}/" for p in locations if p.startswith("checks/"))
     for path in paths:
         unit = owner(path)
-        if path == structure.RECORD:
-            # The record determines both unit membership and whether zero tests are legitimate.
+        if path == structure.RECORD or path in SHARED or path.startswith(FIXTURES):
+            # Why: A registered reader cannot identify all consumers of a shared build file or fixture.
             unknown.add(path)
         elif path.startswith(special) and not any(c.matches(path) for c in checks):
             unknown.add(path)
@@ -225,5 +229,5 @@ def report(plan: Plan, checks: list[Check]) -> None:
     print("External checks:", *(c.id for c in plan.checks))
     print("Repository regressions:", plan.workspace_target or plan.regressions)
     for key, kind in KINDS.items():
-        if not any(c.id == key or c.id.startswith(key + ".") for c in checks):
+        if not any(c.id == key or (key != NUMERICAL and c.id.startswith(key + ".")) for c in checks):
             print(f"No check yet for {kind} ({key})")

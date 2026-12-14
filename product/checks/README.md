@@ -83,15 +83,19 @@ there is no comparison to run. Neither case proves numerical agreement.
 
 For a pull request or merge group, the reader receives the resolved
 merge base. A push uses its before commit. A scheduled or manual run
-uses the first parent when no base was supplied. In all cases the head
-must be checked out. The runner handles the initial empty solver base
+uses the first parent when no base was supplied. The local full run
+also resolves that parent before dispatch. In all cases the head must
+be checked out. The runner handles the initial empty solver base
 under section 15. The earlier source stays out of the hosted comparison.
 
 The ordinary reader job also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
-discovery and lock trials. A structure change or an unclassified location
-selects all suites. Scheduled runs and pushes to main always run all suites.
+discovery and lock trials. Changes to the structure record, workspace manifests,
+locks, shared fixtures and unclassified locations select all suites.
+A registered comparison never narrows that selection. The numerical
+command uses the installed interpreter without a reader-specific
+requirements file. Scheduled runs and pushes to main always run all suites.
 
 ## Before publishing commits
 

@@ -47,7 +47,9 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     for results, code in ((needs(), 0), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
                           (needs(repository_regressions="cancelled"), 1), (needs(safety="skipped"), 1),
-                          (needs(safety="failure"), 1), ("not json", 1), ({}, 1)):
+                          (needs(safety="failure"), 1), (needs(numerical="failure"), 1),
+                          (needs(numerical="skipped"), 1), (needs(numerical="cancelled"), 1),
+                          ({k: v for k, v in needs().items() if k != "numerical"}, 1), ("not json", 1), ({}, 1)):
         monkeypatch.setenv("RESULTS", results if isinstance(results, str) else json.dumps(results))
         assert nightly_report.main(["verdict"]) == code, results
 

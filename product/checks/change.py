@@ -9,10 +9,10 @@ import sys
 import tempfile
 import venv
 
-from . import gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
+from . import changeset, gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
 
 
-NUMERICAL = "numerical-comparison"
+NUMERICAL = selection.NUMERICAL
 NUMERICAL_PARTS = ("MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
                    "MOD-08", "MOD-13", "MOD-14", "MOD-18")
 
@@ -23,7 +23,7 @@ def require_numerical_reader(parts, checks):
         if not parts["MOD-03"].planned:
             raise ValueError("missing numerical comparison declaration")
         return
-    if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output
+    if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output or reader.requirements
             or reader.argv != ("python3", "-B", "-m", "product.runner.verification.numerical")):
         raise ValueError("invalid numerical comparison command")
     if "execution/_Decomposition/ReferenceClassification.csv" not in reader.inputs:
@@ -93,7 +93,9 @@ def partition(selected: selection.Plan, group, event, base, head):
         if group != "all" and numerical != (group == "numerical"):
             continue
         if numerical:
-            revisions = ("--event", event, "--base", base or "", "--head", head)
+            if not base or not head:
+                raise ValueError("numerical comparison requires both revisions")
+            revisions = ("--event", event, "--base", base, "--head", head)
             check = replace(check, argv=check.argv + revisions)
         checks.append(check)
     if group == "numerical":
@@ -120,6 +122,8 @@ def main():
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
     base, paths = candidate
+    if event is None and args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks):
+        base = changeset.commit(root, head + "^1")
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
     assigned = partition(selected, args.group, args.event, base, head)
     if args.group == "numerical" and not assigned.checks:
