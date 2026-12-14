@@ -18,6 +18,10 @@ runs:
     - name: Check changed paths
       shell: bash
       run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-04: Distinguish test data reads from foreign compiler inputs with the pinned Rust parser.
+    - name: Install source parsers
+      shell: bash
+      run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
     # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
     - uses: actions/setup-node@v6
       with:

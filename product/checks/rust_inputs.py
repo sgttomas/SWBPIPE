@@ -23,32 +23,46 @@ def targets(product: Path, directory: Path, package: dict):
             raise ValueError(f"{directory.name}: unsupported source generator")
 
 
+def _next(node):
+    token = node.next_sibling
+    while token and token.type in {"block_comment", "line_comment"}:
+        token = token.next_sibling
+    return token
+
+
 def source_paths(product: Path, graph, file: Path, unit: str):
     data = file.read_bytes()
-    if b"path" not in data and b"include" not in data:
+    if not any(token in data for token in (b"path", b"include", b"$")):
         return
     root = hygiene.parse_source(str(file), data).root_node
     for node in hygiene._walk(root):
+        if node.type == "metavariable":
+            token = _next(node)
+            if token and token.type == "!":
+                raise ValueError(f"{file}: indirect include! macro")
+        if node.type == "token_tree" and node.text.startswith(b"[") and node.prev_sibling:
+            if node.prev_sibling.type == "#" and any(n.type in {"metavariable", "token_repetition"}
+                                                     for n in node.named_children):
+                raise ValueError(f"{file}: indirect attribute path")
         if node.type != "identifier":
             continue
         word = node.text.removeprefix(b"r#")
         if word not in {b"path", b"include"}:
             continue
-        token = node.next_sibling
-        while token and token.type in {"block_comment", "line_comment"}:
-            token = token.next_sibling
+        token = _next(node)
         if word == b"include":
-            if (node.parent.type in {"macro_invocation", "use_declaration", "use_as_clause", "use_list"}
+            if (node.parent.type in {"macro_invocation", "use_declaration", "use_as_clause", "use_list",
+                                     "token_tree", "token_repetition"}
                     or token and token.type == "!"
                     or node.parent.type == "scoped_identifier" and node.parent.parent.type in
                     {"macro_invocation", "use_declaration", "use_as_clause", "use_list"}):
                 raise ValueError(f"{file}: include! in a product part")
             continue
-        if node.parent.type == "token_tree" and token and token.type == "=":
-            parent = node.parent
-            while parent.type == "token_tree":
-                parent = parent.parent
-            if parent.type in {"attribute", "macro_rule"} or node.parent.parent.type == "token_tree":
+        if node.parent.type in {"token_tree", "token_repetition"} and token and token.type == "=":
+            call = node.parent.parent
+            if call.type != "macro_invocation" or call.child_by_field_name("macro").text not in {
+                    b"format", b"format_args", b"write", b"writeln", b"print", b"println", b"eprint", b"eprintln",
+                    b"panic", b"assert", b"assert_eq", b"assert_ne"}:
                 raise ValueError(f"{file}: indirect module path")
         if node.parent.type != "attribute":
             continue
@@ -90,9 +104,37 @@ def sources(product: Path, graph):
         source_paths(product, graph, file, unit)
 
 
+def _test_inputs(product, owner, graph, inputs):
+    support = [product / dep / "tests/support" for dep in graph[owner.relative_to(product).as_posix()]]
+    foreign = {p for p in inputs if not p.is_relative_to(owner)
+               and (p.suffix == ".rs" or p.is_relative_to(product / "crates") or p.is_relative_to(product / "app"))
+               and not p.is_relative_to(product / "reference") and not any(p.is_relative_to(s) for s in support)}
+    if not foreign:
+        return
+    # Why: A retained test may read another crate's live source as data. Only literal reads in this target count.
+    for file in inputs:
+        if file.suffix != ".rs" or not file.is_relative_to(owner):
+            continue
+        data = file.read_bytes()
+        if b"include_" not in data:
+            continue
+        root = hygiene.parse_source(str(file), data).root_node
+        for node in hygiene._walk(root):
+            if node.type != "identifier" or node.text not in {b"include_str", b"include_bytes"}:
+                continue
+            bang = _next(node)
+            args = _next(bang) if bang and bang.type == "!" else None
+            if args and args.type == "token_tree" and len(args.named_children) == 1:
+                literal = re.fullmatch(rb'"([^"\\]+)"', args.named_children[0].text)
+                if literal:
+                    foreign.discard((file.parent / literal[1].decode()).resolve())
+    if foreign:
+        raise ValueError(f"{owner}: foreign compiler input in test {sorted(foreign)}")
+
+
 def compiled(product: Path, target: Path, graph, output: bytes):
     product = product.resolve()
-    expected, tests, outputs = {}, set(), {}
+    expected, tests, outputs = {}, {}, {}
     target = target.resolve()
     for message in map(json.loads, output.splitlines()):
         if message["reason"] == "build-script-executed":
@@ -103,7 +145,7 @@ def compiled(product: Path, target: Path, graph, output: bytes):
         if not directory.is_relative_to(product) or not part(directory.relative_to(product).as_posix()):
             continue
         if message["profile"]["test"]:
-            tests.add(Path(message["executable"]).with_suffix(".d").resolve())
+            tests[Path(message["executable"]).with_suffix(".d").resolve()] = directory
         elif not {"custom-build", "example"}.intersection(message["target"]["kind"]):
             expected[Path(message["target"]["src_path"]).resolve()] = directory, message["package_id"]
 
@@ -111,20 +153,21 @@ def compiled(product: Path, target: Path, graph, output: bytes):
         raise ValueError("Incomplete product artifact inventory")
     seen = set()
     for report in (target / "debug/deps").glob("*.d"):
-        if report.resolve() in tests:
-            continue
         # Why: rustc emits one empty rule per input, including data, after the output rules.
         names = [line[:-1].replace("\\ ", " ") for line in report.read_text().splitlines()
                  if line.endswith(":") and not line.startswith("#")]
         if not names:
             continue
-        entry = (product / names[0]).resolve()
+        inputs = [(product / name).resolve() for name in names]
+        if test_owner := tests.pop(report.resolve(), None):
+            _test_inputs(product, test_owner, graph, inputs)
+            continue
+        entry = inputs[0]
         if entry not in expected:
             continue
         seen.add(entry)
         owner, package = expected[entry]
-        for name in names:
-            path = (product / name).resolve()
+        for path in inputs:
             if path.is_relative_to(target):
                 own_output = outputs.get(package) if owner == product / "app" else None
                 if own_output and path.is_relative_to(own_output) and path.suffix != ".rs":
@@ -134,5 +177,6 @@ def compiled(product: Path, target: Path, graph, output: bytes):
             elif path.is_relative_to(product.parent) and not path.is_relative_to(product) and path.suffix != ".rs":
                 continue
             raise ValueError(f"{entry}: foreign compiler input {path}")
-    if not expected or seen != expected.keys():
-        raise ValueError(f"Missing compiler inputs for product targets: {sorted(expected.keys() - seen)}")
+    if tests or not expected or seen != expected.keys():
+        missing = tests.keys() | (expected.keys() - seen)
+        raise ValueError(f"Missing compiler inputs for product targets: {sorted(missing)}")

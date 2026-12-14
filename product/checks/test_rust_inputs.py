@@ -63,6 +63,7 @@ def test_foreign_manifest_target_and_generators(product, manifest, reason):
     '#[cfg(any())]\n#[path = "../../loads/src/lib.rs"] mod foreign;',
     '#[cfg_attr(test, path = "../../loads/src/lib.rs")] mod foreign;',
     'include!("../../loads/src/lib.rs");',
+    'load!(path = "../../loads/src/lib.rs");',
     'use ::{std::include};',
     '#[cfg(test)] #[path = "../"] mod up { #[path = "../loads/src/lib.rs"] pub mod foreign; }',
     '#[path = "helper.inc"] mod helper;',
@@ -185,3 +186,49 @@ def test_app_assets_are_bound_to_its_own_build_output(product, tmp_path, interna
     script["package_id"] = "different-package"
     with pytest.raises(ValueError, match="foreign compiler input"):
         rust_inputs.compiled(product, target, graph, "\n".join(map(json.dumps, messages)).encode())
+
+
+@pytest.mark.parametrize("definition", [
+    'macro_rules! load { ($a:meta) => { #[$a] pub mod foreign; }; } load!(path = "../../loads/src/lib.rs");',
+    'macro_rules! m { ($($t:tt)*) => { #[$($t)*] mod foreign; } } m!(path = "../../loads/src/lib.rs");',
+    'macro_rules! m { ($a:ident, $p:literal) => { #[$a = $p] mod foreign; } } m!(path, "../../loads/src/lib.rs");',
+    'macro_rules! m { ($m:ident) => { mod foreign { $m!("../../loads/src/lib.rs"); } } } m!(include);',
+])
+def test_macro_cannot_compile_another_units_source(product, tmp_path, definition):
+    test = product / "crates/kernel/tests/consumer.rs"
+    test.parent.mkdir()
+    test.write_text(definition + '\n#[test] fn check() { assert_eq!(foreign::VALUE, 1); }')
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    graph = workspace.native_graph(product)
+    assert not graph["crates/kernel"]
+    target = tmp_path / "objects"
+    output = subprocess.check_output(
+        ["cargo", "build", "--offline", "--locked", "--workspace", "--all-targets",
+         "--message-format=json-render-diagnostics", "--target-dir", target], cwd=product)
+    subprocess.run(["cargo", "test", "--offline", "--locked", "-p", "kernel", "--test", "consumer",
+                    "--target-dir", target], cwd=product, check=True)
+    with pytest.raises(ValueError, match="foreign compiler input in test"):
+        rust_inputs.compiled(product, target, graph, output)
+    report, = (target / "debug/deps").glob("consumer-*.d")
+    report.unlink()
+    with pytest.raises(ValueError, match="Missing compiler inputs"):
+        rust_inputs.compiled(product, target, graph, output)
+    with pytest.raises(ValueError, match="indirect"):
+        rust_inputs.sources(product, graph)
+    test.write_text('#[cfg(any())]\nmod hidden { ' + definition + ' }')
+    with pytest.raises(ValueError, match="indirect"):
+        rust_inputs.sources(product, graph)
+
+
+def test_test_input_evidence_belongs_to_the_compiled_target(product):
+    owner = product / "crates/kernel"
+    graph = workspace.native_graph(product)
+    file = owner / "src/lib.rs"
+    other = product / "crates/loads/src/lib.rs"
+    literal = 'include_str!("../../loads/src/lib.rs")'
+    file.write_text(f'const INPUT: &str = {literal};')
+    rust_inputs._test_inputs(product, owner, graph, [file, other])
+    for lookalike in [f'// {literal}', f'const X:&str = r#"{literal}"#;']:
+        file.write_text(lookalike)
+        with pytest.raises(ValueError, match="foreign compiler input in test"):
+            rust_inputs._test_inputs(product, owner, graph, [file, other])

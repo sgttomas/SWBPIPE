@@ -292,7 +292,10 @@ The allowance excludes Rust source and files from other packages. Tracked
 links under native roots are refused, including directory links. The locked workspace build
 uses a fresh target directory. Compare its normal library and binary
 artifacts with rustc dependency files, including embedded files. A
-missing inventory or a read from another product root fails.
+missing inventory or a production read from another product root fails.
+Stage the desktop’s built web assets inside its app package before
+embedding them. The check does not grant a reverse dependency on a
+window source tree or another package’s output.
 
 The readers job also checks explicit Rust source inclusion in native
 parts with the existing parser, including test files and inactive branches.
@@ -300,8 +303,13 @@ Use file-level literal module paths to Rust source files with the `.rs`
 extension. Keep directory overrides off inline modules. Native product parts may not splice
 source with `include!`. Keep shared test code in the reference tree or
 under `tests/support/` of a declared dependency. Tests can read source as
-data, including the inspections required by DL-56. A dependency file
-alone cannot tell a data read from a compiled module.
+data, including the inspections required by DL-56. The workspace job
+checks each test executable’s own compiler input record. A foreign source
+file needs a direct literal `include_str!` or `include_bytes!` in that
+target’s own source, unless it is declared test support or reference code.
+A dependency file alone cannot distinguish simultaneous use as code and
+data. The syntax check independently rejects indirect module attributes
+and macro-selected source inclusion, even in inactive branches.
 
 These checks cover the resolved graph, explicit source paths and the
 production targets built by the workspace command. They do not infer

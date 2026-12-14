@@ -212,6 +212,7 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     platform, *tools, build = action["steps"]
     assert_toolchain(tools)
     assert tools[:2] == [PYTHON, {"name": "Check changed paths", "shell": "bash", "run": PATH_CHECK}]
+    assert tools[2] == {"name": "Install source parsers", "shell": "bash", "run": PARSERS}
     for step in action["steps"]:
         assert "if" not in step and "continue-on-error" not in step
         assert "${{" not in step.get("run", "")
