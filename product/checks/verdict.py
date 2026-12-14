@@ -33,7 +33,7 @@ def isolate_cargo(env: dict[str, str], argv: list[str] = ()) -> dict[str, str]:
     levels = [str(arg).removeprefix("profile.test.opt-level=") for arg in argv
               if str(arg).startswith("profile.test.opt-level=")]
     if len(levels) > 1 or not set(levels) <= {"0", "2"}:
-        raise ValueError(f"ambiguous test optimisation level in {' '.join(argv)}")
+        raise ValueError(f"ambiguous test optimisation level in {' '.join(map(str, argv))}")
     flags += [f"-Copt-level={level}" for level in levels]
     # Why: Encoded flags come after every profile setting and take precedence over all other flag sources.
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
@@ -168,8 +168,8 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
     launched = harnesses[:suites]
     if not suites or suites < len(harnesses):
         raise ValueError("missing Cargo test result")
-    # Why: A focused run reports only the harnesses it selected; each launched one still owes its whole set.
-    expected = {key for key in admitted if complete or key[0] in launched}
+    # Why: Cargo stops at a failing harness even on the whole plan. Every launched harness owes its whole set.
+    expected = {key for key in admitted if (complete and not outcome.failed) or key[0] in launched}
     if missing := sorted(expected - seen):
         raise ValueError(f"inherited ignored test not reported as ignored: {missing[0][0]} {missing[0][1]}")
     outcome.excluded = sorted(seen)

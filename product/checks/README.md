@@ -20,6 +20,7 @@ includes mutation testing and takes the merge base explicitly.
   git fetch origin main
   base=$(git merge-base origin/main HEAD)
   python3 -B -m product.checks.safeguards --event local --base "$base" --head HEAD
+  python3 -B -m product.checks.inherited --head HEAD
   plan=$(mktemp)
   trap 'rm -f "$plan"' EXIT
   python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base origin/main --head HEAD --output "$plan"
@@ -48,8 +49,10 @@ tests use `node:test` and run the emitted JS.
 
 An ignored Rust test passes nothing. A run admits one only as an inherited
 exclusion in `inherited-ignored.json`, reported by its registered harness
-with its registered reason, and every registered test of the package must
-be reported that way. Each row names a test ignored at `a47e75ffc9`.
+with its registered reason. A complete package run reports every one.
+A focused run or a run stopped by a failing test reports the exclusions
+of every harness it launched. Each row names a test ignored at `a47e75ffc9`.
+The original file and test identify the attributes at that revision.
 While its unit is planned, the original declaration must be unchanged.
 Once the unit is built, the moved file must hold the same `#[test]`,
 attribute and signature lines in the same package-relative harness. No
@@ -136,7 +139,8 @@ route decision, the safety job, the readers and the assurance job. Only
 the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
-source hygiene, and runs the repository scans. An empty trigger list alone cannot
+source hygiene, checks inherited exclusions against their sources on
+every head, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
 Safety, reader and assurance jobs fetch full history and file contents

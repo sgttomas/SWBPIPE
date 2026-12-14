@@ -1,10 +1,12 @@
-"""Prebuilt, profiled and first-stop Rust runs keep the meaning of the whole plan, with real Cargo."""
+"""Test timing, profiles and first stops, including whole-plan fallbacks with real Cargo."""
+import json
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
-from product.checks import assurance_run, workspace
+from product.checks import assurance_run, inherited, workspace
 from product.checks.assurance_run import Commands, Suite
 
 LIB = "pub fn value() -> i32 { 1 }\n"
@@ -233,7 +235,8 @@ def test_each_command_compiles_at_its_declared_level_over_any_override(product, 
     assert assurance_run.verdict.isolate_cargo({}, ["node", Path("helper.mjs")])["CARGO_ENCODED_RUSTFLAGS"] == (
         "-Cdebug-assertions=on\x1f-Coverflow-checks=on\x1f-Cdebuginfo=0")
     with pytest.raises(ValueError, match="ambiguous"):
-        assurance_run.verdict.isolate_cargo({}, ["--config", "profile.test.opt-level=2", "profile.test.opt-level=0"])
+        assurance_run.verdict.isolate_cargo({}, [Path("cargo"), "--config", "profile.test.opt-level=2",
+                                                 "profile.test.opt-level=0"])
 
 
 @pytest.mark.parametrize("metadata", ["[package.metadata]\nswbpipe = 1\n", "[package]\nmetadata = 1\n"])
@@ -253,6 +256,45 @@ def test_a_mutant_must_be_able_to_finish_every_command(product):
     suite.durations["cargo test -p b"] = 6.0
     with pytest.raises(ValueError, match="cargo test -p b: an unmodified run of 6s leaves no margin"):
         suite.require_margin()
+
+
+def test_same_node_command_in_two_units_keeps_both_times(tmp_path, monkeypatch):
+    suite = Suite.__new__(Suite)
+    suite.commands, suite.product, suite.kind = Commands(mutant=10), tmp_path, "node"
+    suite.native, suite.durations = False, {}
+    clock = iter((0.0, 6.0, 6.0, 6.2))
+    monkeypatch.setattr(assurance_run, "time", SimpleNamespace(monotonic=clock.__next__))
+    monkeypatch.setattr(suite.commands, "run", lambda cwd, argv, limit: subprocess.run(
+        argv, cwd=cwd, capture_output=True, check=True))
+    command = ["node", "--no-experimental-strip-types", "--test"]
+    for name in ("window/a", "window/b"):
+        unit = tmp_path / name
+        write(unit, {"unit.test.mjs": 'import { test } from "node:test"; test("ran", () => {});\n'})
+        assert suite.execute(unit, command, "clean") == 1
+    with pytest.raises(ValueError, match="window/a.*unmodified run of 6s"):
+        suite.require_margin()
+
+
+def test_whole_plan_detects_mutation_before_later_inherited_exclusion(product):
+    lib = product / "crates/b/src/lib.rs"
+    check = "#[test] fn exact() { assert_eq!(value(), 1); }\n"
+    registry = [{"package": "b", "target": "tests/next.rs", "test": "later", "reason": "on request",
+                 "file": "product/crates/b/tests/next.rs", "from": "core/b/tests/next.rs"}]
+    write(product, {"crates/b/src/lib.rs": LIB + check, inherited.REGISTRY: json.dumps(registry),
+                    "crates/b/tests/next.rs": '#[test] fn positive() { assert!(b::value() > 0); }\n'
+                                              '#[test] #[ignore = "on request"] fn later() {}\n'})
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/b"}, set())
+    assert suite.run("clean") == [2]
+    assert suite.excluded == {("b", "tests/next.rs", "later")}
+    suite.timings["b", "src/lib.rs"] = (assurance_run.FIRST_STOP + 1, 1)
+    origin = "product/crates/b/src/lib.rs"
+    [(_, first)] = suite.stops(origin)
+    assert first[-2:] == ["--test", "next"]
+    lib.write_text(LIB.replace("1 }", "2 }") + check)
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is True
+    assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [first, suite.tests[0][1]]
 
 
 def test_two_units_with_no_quick_tests_in_the_consumer_fall_back_to_the_whole_plan(tmp_path, monkeypatch):
