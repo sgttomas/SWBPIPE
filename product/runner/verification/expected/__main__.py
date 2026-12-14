@@ -30,6 +30,7 @@ FAMILIES = (
     "systems",
     "combination",
     "operands",
+    "supplemental",
     "alternate",
 )
 
@@ -96,6 +97,10 @@ def dispatch(name, report, tools, inputs, work):
         return dict(counts=result.stats, uses=result.exercised)
     if name == "operands":
         from .combination.operands import check
+
+        return check()
+    if name == "supplemental":
+        from .supplemental import check
 
         return check()
     if name == "alternate":

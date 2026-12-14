@@ -34,6 +34,7 @@
         "product.runner.verification.admission.test_inherited",
         "product.runner.verification.test_preservation",
         "product.runner.verification.expected.test_annular",
+        "product.runner.verification.expected.test_supplemental",
         "product.runner.verification.expected.test_expected",
         "product.runner.verification.expected.test_formation",
         "product.runner.verification.expected.test_current"

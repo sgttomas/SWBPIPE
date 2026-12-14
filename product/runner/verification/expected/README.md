@@ -5,6 +5,7 @@ Run from the candidate repository root with Python 3.13 and the annular referenc
 ```sh
 python3 -B -m product.runner.verification.expected --inventory
 python3 -B -m unittest product.runner.verification.expected.test_annular \
+  product.runner.verification.expected.test_supplemental \
   product.runner.verification.expected.test_expected \
   product.runner.verification.expected.test_formation \
   product.runner.verification.expected.test_current
@@ -103,7 +104,9 @@ specified Poisson ratio. Keep the original published components in the
 comparison. Count all 3,612 components in each mode. Verify the repeated
 mechanical readings in the successor against the original by key.
 
-These comparisons cover the operands alone. The six undeclared
+For each mode, separately check 1,994 test-side differences and magnitudes.
+For a magnitude, subtract the signed components first and take their
+Euclidean norm. The six undeclared
 subtractions and the withheld hypothetical pair stay distinct from
 the ten declared examples. DEL-04-01 must exercise the actual product
 subtraction for eligible combinations of solved cases of one model,
@@ -125,3 +128,48 @@ leg theory. Report the 3,264 comparisons under `details.annular` with the
 largest fraction of the agreement allowance for each run. These new
 calculations are supplemental. They leave the stored elasticity figures,
 captured requests and count of carried expected values unchanged.
+
+## Additional public trials
+
+The numerical reader runs these under `details.supplemental`. Each build
+uses the same 832 combinations of trial name, mode and request. Check
+the input identities even when both builds would omit the same trial.
+At transfer require identical replies, including checks and diagnostics.
+Keep these trials outside the captured population and its measured misses.
+
+* Apply the reference generator to all 150 L frames. Both entries refuse
+  the incomplete documents. Supply the missing fields and select
+  Timoshenko legs, checking that the earlier fields, values and lists
+  survive intact. Compare 3,600 anchor reactions per mode with the thin
+  arc calculation on the original physical inputs.
+* Separately call the element with the two factors, using the original
+  coordinates as binary64 values. Of 250 isolated inputs, 50 have a
+  negative span margin even though their computed chord rounds to the
+  diameter. Keep the refusals. Compare both matrices for the other 200
+  and for the three quarter-circle controls. Exercise the quarter-circle
+  closed form and the 25 stored radial figures. These checks distinguish
+  the thin model from the reference's elasticity calculation.
+* With each snubber installed, require the admission finding and blocking
+  refusal for each device. The 120 runs identify 192 devices. Only the
+  24 separate controls with the devices removed can already solve. Check
+  their support states and all 1,584 values. The static entry with
+  snubbers present remains DEL-03-05's.
+* Build the 16 added cases and five builder witnesses of
+  `exact_difference_basis_completed`. Preserve member materials, pressure
+  terminals, signed motions, support identities and source factors.
+  Keep W6, W7a, W7b, X3 and X6 as separate model trials. Compare 119
+  readings per mode. The five remaining readings per mode are available
+  only in alternatives. Preserve K1's original endpoint refusal and both
+  X4 standalone refusals. Label the K1 member selections and X4 companion
+  trials separately. Calculate the F2, F2b and X4 free strains from their
+  inputs and compare the axial actions independently. The F2 fit strain
+  stays outside the first release.
+* In W5 and W8 retain the published millimetre values before converting
+  each to metres. Report the signed displacement difference separately
+  from its product with EA. W5 also runs the nodal forces alone. In W8
+  both intensities round to 0.25 N/m. The exact recipes give a difference
+  of −2⁻⁵⁷ N in the consistent force at B. The one-bit difference in
+  published displacements leaves the scaled test-side response short
+  of the zero expectation. Report that miss with its source bits. A new
+  or changed miss fails the change comparison. No test calculation
+  establishes product subtraction.

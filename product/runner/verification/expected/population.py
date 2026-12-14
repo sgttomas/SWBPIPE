@@ -21,7 +21,7 @@ FIRST = {
     "rt_a3_friction_pressure": "DEL-03-01 direct pressure and friction cases",
     "exact_difference_basis": "DEL-03-01 operands. DEL-04-01 AC-022 single-model combinations.",
     "exact_difference_basis_completed": "DEL-03-01 operands. DEL-04-01 AC-022 single-model combinations.",
-    "snubber_static": "DEL-03-05 AC-001, VER-001",
+    "snubber_static": "DEL-03-01 refusals and stripped controls. DEL-03-05 AC-001, VER-001 static solves.",
 }
 REQUESTS = "e9b68afce66a8b1cdb62888d46791050c36146f2950c4c243eecbc6624ef5767"
 FIXTURES = "e884ee64cadb1a1c8a6d23f44fd054491d1fc03f1b4833819b45f701e9d5decc"

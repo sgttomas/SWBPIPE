@@ -146,6 +146,8 @@ def inventory():
 
 def observe(model, envelope, label):
     nodes = {n["id"]: n["position"] for n in model["nodes"]}
+    materials = {m["id"]: m for m in model["materials"]}
+    member_materials = {p["id"]: materials[p["material"]] for p in model["pipe_segments"]}
     axes = {}
     for pipe in model["pipe_segments"]:
         delta = [nodes[pipe["to"]][c] - nodes[pipe["from"]][c] for c in "xyz"]
@@ -194,7 +196,7 @@ def observe(model, envelope, label):
         wall, w = forces[member, 0, "N_wall"]
         add(f"axial/{member}/S", effective, "N", s)
         add(f"axial/{member}/N_wall", wall, "N", w)
-        poisson = Fraction(model["materials"][0]["poisson_ratio"]["value"])
+        poisson = Fraction(member_materials[member]["poisson_ratio"]["value"])
         mechanical = Fraction(effective) + (1 - 2 * poisson) * (Fraction(wall) - Fraction(effective))
         add(f"axial/{member}/N_mech", float(mechanical), "N", s, w)
     for row in end_rows:
@@ -213,8 +215,33 @@ def observe(model, envelope, label):
     return result
 
 
+def differences(pair, body, readings):
+    definitions = pair[pair["values_field"]]
+    operating, sustained = readings
+    require(operating.keys() == sustained.keys() == definitions.keys(), "incomplete original pair")
+    values = {key: row["value"] - sustained[key]["value"] for key, row in operating.items()}
+    target = {k: (v["value"], v["unit"]) for k, v in definitions.items()}
+    magnitudes, = [v for k, v in pair.items() if k.endswith("magnitudes")]
+    for key, record in magnitudes.items():
+        kind, entity, quantity_name = key.split("/")
+        prefix, unit = {"translation": ("U", "m"), "rotation": ("R", "rad"),
+                        "force": ("F", "N"), "moment": ("M", "N*m")}[quantity_name]
+        values[key] = math.hypot(*(values[f"{kind}/{entity}/{prefix}{axis}"] for axis in "XYZ"))
+        target[key] = record["from_combined_components"], unit
+    address = dict(reference=NAME, request=identity(body), case=pair["id"], states={}, combination=True, solved=True)
+    expected, observed = [], []
+    for key, (wanted, unit) in target.items():
+        row = dict(id=key, unit=unit, kind=KIND[unit])
+        expected.append(dict(**row, value=wanted))
+        observed.append(dict(**row, value=values[key]))
+    result = compare_expected(dict(**address, values=expected), dict(**address, values=observed))
+    require(result.passed and len(result.measurements) == len(values), "test-side component or magnitude difference")
+    return len(result.measurements)
+
+
 def check():
     counts = Counter()
+    controls = Counter()
     for pair, body in pairs():
         counts[pair["values_field"]] += 1
         for mode in MODES:
@@ -234,6 +261,7 @@ def check():
                 require(len(evidence) == 2 and all("solver_mode=" + mode + ";" in b and
                         "dense_fallback=false;" in b for b in evidence), "operand mode or fallback")
                 answers.append(envelope)
+            readings = []
             for label in ("operating", "sustained"):
                 target = expected(pair, body, label)
                 keys = {r["id"]: r["unit"] for r in target["values"]}
@@ -243,6 +271,7 @@ def check():
                     require({k: r["unit"] for k, r in rows.items()} == keys, "operand units or keys changed")
                     actual.append(dict(reference=target["reference"], request=identity(body), case=label,
                                        states={}, solved=True, values=list(rows.values())))
+                readings.append(rows)
                 comparison = live.compare("difference operands " + mode, target, *actual)
                 counts[mode] += len(comparison.head.measurements)
                 if comparison.head.passed:
@@ -251,6 +280,8 @@ def check():
                     for changed in (clean[1:], [wrong, *clean[1:]]):
                         require(not compare_expected(target, dict(actual[-1], values=changed)).passed,
                                 "missing or changed operand accepted")
+            controls[mode] += differences(pair, body, readings)
+    require(controls == {mode: 1994 for mode in MODES}, "incomplete test-side differences")
     require(counts == {"difference": 10, "undeclared_subtraction": 6, "withheld_would_be_difference": 1,
                        "sparse_interactive": 3612, "dense_scrutiny": 3612}, "incomplete operand readings")
-    return dict(counts, product_subtraction="DEL-04-01", reading="W")
+    return dict(counts, product_subtraction="DEL-04-01", reading="W", test_side_controls=dict(controls))

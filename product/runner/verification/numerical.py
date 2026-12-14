@@ -9,7 +9,7 @@ import tempfile
 
 from product.checks import changeset, structure
 from . import prepare, recovery, replay
-from .expected import annular, live
+from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
@@ -73,9 +73,10 @@ def verify(root, folder, old, new, transfer, census):
         builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         counts["raw_refusals"] = replay.raw_refusals(builds)
         counts["source_recovery"] = recovery.compare(builds)
-    supplemental = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
+    reactions = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
+    added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
-                supplemental_reactions=supplemental)
+                supplemental_reactions=reactions, additional_trials=added)
 
 
 def main():
@@ -93,13 +94,28 @@ def main():
     print("Numerical change", json.dumps(result, sort_keys=True))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
+            extra = result["additional_trials"]
             print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
                   f"{result['recorded']['cases']:,} recorded cases checked. "
                   f"{result['measured']:,} independent measurements. "
-                  f"Separately checked {result['supplemental_reactions']:,} calculated frame reactions.\n\n"
+                  f"Separately checked {result['supplemental_reactions']:,} reactions on original frame documents "
+                  f"and {extra['frames']['reactions_per_mode']:,} per mode on completed L frames. "
+                  f"With snubbers installed, {extra['snubber']['refusals']} runs still refused. "
+                  f"The {extra['snubber']['controls']} stripped controls give no static snubber credit.\n\n"
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
+            witnesses = extra["witnesses"]
+            out.write(f"\n{witnesses['witnesses']} additional witnesses. "
+                      f"{witnesses['controls']['direct']} test-side readings and "
+                      f"{witnesses['controls']['alternative']} alternate readings. "
+                      "K1 and X4 remain unavailable at their original entries. "
+                      "None establishes product subtraction.\n")
+            for trial in witnesses["wind"]:
+                if not trial["met"]:
+                    out.write(f"\n{trial['name']} in {trial['mode']} still misses the test-side control. "
+                              f"EA times the signed displacement difference is {trial['scaled_N_m']} N·m "
+                              f"against {trial['expected_N_m']} N·m.\n")
             if result["first_move"]:
                 out.write(f"\nBoth builds reproduced {result['raw_refusals']} original refusals before typed capture.\n")
                 for trial in result["source_recovery"]:

@@ -110,6 +110,18 @@ fn solve(row: &Value) -> Result<Value, String> {
         .map_err(|e| format!("{e:?}"))
 }
 fn run(row: &Value) -> Result<Value, String> {
+    if let Some(values) = row.get("annular_bits") {
+        let bits: [u64; 17] = from_value(values.clone()).unwrap();
+        let element = bend(0, 1, &bits.map(f64::from_bits))?;
+        let axes = element.geometry().map_err(|e| format!("{e:?}"))?.local_axes;
+        let flexibility = element.end_flexibility().map_err(|e| format!("{e:?}"))?;
+        let stiffness = element.global_stiffness().map_err(|e| format!("{e:?}"))?;
+        return Ok(json!({
+            "axes": axes.map(|row| row.map(f64::to_bits)),
+            "flexibility": flexibility.map(|row| row.map(f64::to_bits)),
+            "stiffness": stiffness.map(|row| row.map(f64::to_bits)),
+        }));
+    }
     if row.get("entry").is_some() {
         return solve(row);
     }
