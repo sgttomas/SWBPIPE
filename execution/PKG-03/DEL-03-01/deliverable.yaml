@@ -188,6 +188,7 @@ needs:
     condition: >-
       The comparison reads the list in product/reference/ with the owner's
       decision beside each entry (DEL-02-01/AC-020). Only the owner changes
-      it. A new or larger miss always stops the change. An inherited miss
-      no larger than at the base stays reported and unmet and stops the
-      change unless listed. No entry is presumed.
+      it. The list stays empty. The reference comparison reports each miss
+      as unmet. The transfer requires §15’s independent proof of identical
+      missed sets, states and bit-exact values under DL-66. Any new, lost
+      or changed miss fails. Missing results receive no such allowance.

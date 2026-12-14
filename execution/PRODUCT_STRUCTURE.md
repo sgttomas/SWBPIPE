@@ -611,12 +611,40 @@ many pieces of work touch them:
   data (`AGENTS.md`, Verification). The packages the earlier version never
   solved, and the benchmarks that call the solver's parts directly, keep
   their own inputs (DEL-02-02).
-- **Misses the owner has let stand:** a piece of work is stopped by a miss of
-  an expected value that it causes or makes larger, and by a miss it inherits
-  unless that miss is on the list the owner has let stand. DEL-02-01 keeps
-  the list with the reference data, each entry with the owner's decision
-  beside it, and its one comparison reads it. Only the owner adds to it or
-  takes from it; until then it is empty.
+- **Unmet independent expectations (DL-66).** Apply DEL-02-01’s comparison
+  in full. An unmet expectation stays unmet for the product. A change may
+  proceed with an inherited miss only on proof that it preserves the exact
+  answer, or under an explicit owner decision recorded in DEL-02-01’s list.
+  Only the owner adds or removes a standing entry. The list remains empty.
+  The following rule governs the change verdict where an earlier scope
+  refers to that list. All specific duties to correct a result, satisfy a
+  reference, report a cause or demonstrate release readiness still apply.
+  - Compare fresh executions on the same platform, compiler and profile,
+    with separate sources and targets. Match reference, request, case or
+    combination, entry, quantity, SI unit and criterion. Require the same
+    final support state and identical measured value, bit for bit for
+    binary64, including signed zero. An unchanged error or a smaller error
+    that still misses gives no such proof. A new or larger miss, a lost
+    result or case, a failed CON-01 check or missing evidence always stops
+    the change. Publish both values in the comparison and keep the product
+    verdict separate. No earlier answers are added to the repository.
+  - The change check runs the independent comparisons on the actual change
+    base and head and CON-01 on the candidate. Bind the input and quantity
+    population independently of success on either side. On the initial
+    transfer alone, the base has empty solver units. Compare the first
+    complete moved build in that change and the candidate in the hosted
+    check. Both author and reviewer also compare each of those two builds
+    locally to a fresh `a47e75ffc9` build. The initial transfer must keep
+    the complete missed set identical. Later changes may resolve a miss by
+    meeting its criterion. An absent quantity never qualifies as a miss
+    preserved by exact equality.
+  - Try each direct input at its own entry, including existing applicable
+    alternate entries. A direct input never formed on either side remains
+    an unmeasured obligation under CON-02. Name its input, attempts, cause,
+    unavailable quantities and the first responsible work. Require matching
+    outcomes and reasons for this deferral. Test every newly obtainable
+    quantity when first available. A miss on it is new. No earlier refusal
+    establishes a product limit.
 - **The command-line runner:** a piece of work that removes or changes what
   the runner binds or tests changes the runner's bindings and tests in the
   same pull request. DEL-03-02 puts its test driver in `product/runner/`.
