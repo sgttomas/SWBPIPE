@@ -106,7 +106,11 @@ cannot replace the direct fixture.
   margin is impossible even if the computed chord length rounds to 2R.
   Retain the checks on the plane, on zero length and on impossible spans.
   Give all twelve equivalent nodal actions for the specified intensity.
-  Source: PRD/REQ-001, PRD/REQ-010, PRD/CON-02.
+  In `constructor_rejects_degenerate_geometry` the carried φ = π refusal
+  example is overturned under PRD/CON-09 for a defined plane and side,
+  and every other example of that test stays. Preserve the original
+  input at R = 1 and check the semicircle on it under VER-004.
+  Source: PRD/REQ-001, PRD/REQ-010, PRD/CON-02, PRD/CON-09 and DL-69.
 - **REQ-005** — Apply PRD/CON-01 through every changed path and PRD/CON-02 to
   the applicable references. Preserve the original comparisons, including
   state and range requirements. Measure and report newly obtainable values
@@ -137,7 +141,8 @@ cannot replace the direct fixture.
   is admitted. Verified by VER-005.
 - **AC-006** — The changes keep the kernel boundary, direction of
   dependencies and ordinary arithmetic obligations. The original
-  examples and expected values remain intact. Verified by VER-006.
+  examples and expected values remain intact except for the one refusal
+  named in REQ-004. Its input stays. Verified by VER-006.
 - **AC-007** — Each retained file of P-01a, P-02b, P-03 and P-04c
   traces to its original location at `a47e75ffc9`. Verified by VER-007.
 
