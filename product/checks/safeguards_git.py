@@ -144,7 +144,32 @@ def _common_ancestors(left: str, right: str) -> list[str]:
     return commits
 
 
-def _side_origins(parent: str, published: str) -> dict[str, set[str]]:
+def _moved_paths(previous, commit, prior, fork_files):
+    # Why: Git calls an overwrite or a swap a modification. Match bytes across the whole edge before moving a name.
+    raw = git("diff-tree", "-r", "--no-commit-id", "--no-abbrev", "--no-renames", "--raw", "-z",
+              "--ignore-submodules=none", previous, commit, "--")
+    fields = iter(raw.split(b"\0")[:-1])
+    sources, destinations = {}, {}
+    current = prior.copy()
+    for record in fields:
+        _, _, before, after, status = record.split()
+        path = next(fields).decode()
+        if status not in (b"A", b"D", b"M", b"T"):
+            raise ValueError
+        if status in (b"A", b"D", b"T"):
+            current.pop(path, None)
+        if status != b"A":
+            sources.setdefault(before, set()).update(prior.get(path, {path}))
+        if status != b"D":
+            destinations[path] = after
+    for path, oid in destinations.items():
+        names = (sources.get(oid, set()) | fork_files.get(oid, set())) - {path}
+        if names:
+            current[path] = names
+    return current
+
+
+def _side_origins(parent: str, published: str, fork_files) -> dict[str, set[str]]:
     # Why: A move can precede both tips of a crossed history, outside the commits under examination.
     rows = git("rev-list", "--reverse", "--topo-order", "--parents", parent, "^" + published)
     moves = {}
@@ -152,18 +177,7 @@ def _side_origins(parent: str, published: str) -> dict[str, set[str]]:
         commit, *parents = row.split()
         origins = {}
         for previous in parents:
-            prior = moves.get(previous, {})
-            current = prior.copy()
-            data = git("diff-tree", "-r", "--no-commit-id", "--name-status", "-z", "--find-renames=100%",
-                       "--diff-filter=ADR", previous, commit, "--")
-            fields = iter(data.decode().split("\0")[:-1])
-            for status in fields:
-                source = next(fields)
-                current.pop(source, None)
-                if status == "R100":
-                    current[next(fields)] = prior.get(source, {source})
-                elif status not in ("A", "D"):
-                    raise ValueError
+            current = _moved_paths(previous, commit, moves.get(previous, {}), fork_files)
             for path, sources in current.items():
                 origins.setdefault(path, set()).update(sources)
         moves[commit] = origins
@@ -188,27 +202,31 @@ def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Bl
 def _published_inputs(commit, parents, base, origins, blobs, resolved, published, crossed):
     anchor = None
     changed = set()
-    published_moves = {}
+    sides = []
     for parent in parents:
         forks = _common_ancestors(parent, published)
         if published in forks:
             if anchor is None or parent == published:
                 anchor = parent
             continue
-        if crossed:
-            for path, sources in _side_origins(parent, published).items():
-                origins[path] = origins.get(path, set()) | sources
-            for path, sources in _side_origins(published, parent).items():
-                published_moves.setdefault(path, set()).update(sources)
+        sides.append(parent)
+        fork_files = {}
         for fork in forks:
             paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
                         "-z", fork, published, "--")
-            changed.update(paths.decode().split("\0")[:-1])
+            names = set(paths.decode().split("\0")[:-1])
+            changed.update(names)
+            if crossed:
+                for path, entry in _entries(fork, names).items():
+                    fork_files.setdefault(entry.split()[-1], set()).add(path)
+        if crossed:
+            for path, sources in _side_origins(parent, published, fork_files).items():
+                origins[path] = origins.get(path, set()) | sources
     if anchor is None:
         raise ValueError
 
     # Why: A previously exact rename can restore a deleted file, or become a copy at a merge.
-    relevant = set(origins).union(published_moves, *origins.values())
+    relevant = set(origins).union(*origins.values())
     merged = _entries(commit, relevant)
     inherited = _entries(published, relevant)
     restored = set()
@@ -218,13 +236,22 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
         if sources.intersection(changed) or sources.intersection(merged):
             restored.add(destination)
     for entry in _files(commit, anchor, blobs, base):
-        # Why: Choosing one of two names for the same unchanged file is still a move. Keeping both is a copy.
-        if (entry.path in restored and entry.moved and merged[entry.path] == inherited.get(entry.source)
-                and origins[entry.path].intersection(published_moves.get(entry.source, ()))):
-            restored.remove(entry.path)
+        if entry.path not in restored and (entry.path in resolved or entry.path in changed):
             yield entry
-        elif entry.path not in restored and (entry.path in resolved or entry.path in changed):
-            yield entry
+    if restored:
+        # Why: The anchor can itself have renamed the file. Check a single surviving name against the published tree.
+        published_moves = {}
+        for parent in sides:
+            for path, sources in _side_origins(published, parent, {}).items():
+                published_moves.setdefault(path, set()).update(sources)
+        for entry in _files(commit, published, blobs, base):
+            if not entry.moved or entry.path not in restored:
+                continue
+            sources = origins[entry.path]
+            if (not sources.intersection(merged)
+                    and (entry.source in sources or sources.intersection(published_moves.get(entry.source, ())))):
+                restored.remove(entry.path)
+                yield entry
     for path in sorted(restored):
         oid = merged[path].split()[-1]
         old = blobs.read(inherited[path].split()[-1]) if path in inherited else None
