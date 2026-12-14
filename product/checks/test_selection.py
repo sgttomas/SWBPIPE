@@ -253,6 +253,9 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
         assert reader.matches(name)
     assert not reader.matches("product/window/shell/src/view.ts")
     controls = by_id["numerical-comparison.controls"]
+    runner = ROOT / "product/runner"
+    for path in (runner / "Cargo.toml", runner / "tests/preview_physics_admission.rs", *(runner / "src").rglob("*.rs")):
+        assert controls.matches(path.relative_to(ROOT).as_posix())
     for path in (ROOT / "product/runner/verification").rglob("test_*.py"):
         assert ".".join(path.relative_to(ROOT).with_suffix("").parts) in controls.argv
         assert controls.matches(path.relative_to(ROOT).as_posix())
