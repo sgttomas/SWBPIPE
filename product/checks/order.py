@@ -83,7 +83,6 @@ def graph_check(parts, outside, graph, rows):
 
 
 def _renames(root, previous):
-    """Use Git's comparison of the actual base and checked-out head, including edits."""
     raw = changeset.git(root, "diff", "--no-ext-diff", "--find-renames", "--diff-filter=R",
                         "--name-status", "-z", previous, "HEAD", "--", "product")
     if not raw:
