@@ -70,7 +70,8 @@ def comparison(root, event, base, head):
         head = changeset.commit(root, head)
     else:
         base, head = changeset.revisions(root, "local" if event is None else event, base, head)
-    return head, selection.candidate(root, event, base, head)
+    _, paths = selection.candidate(root, event, base, head)
+    return head, (base or None, paths)
 
 
 def plan(root, event, base, head):

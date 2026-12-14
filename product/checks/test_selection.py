@@ -1,5 +1,6 @@
 """Use real Git changes and the production reader and generator entry points."""
 from argparse import Namespace
+from dataclasses import replace
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,7 @@ import sys
 
 import pytest
 
-from product.checks import change, selection, structure
+from product.checks import change, gate_trials, selection, structure
 
 ROOT = Path(__file__).resolve().parents[2]
 DECL = "product/reference/swbpipe-checks.json"
@@ -92,8 +93,9 @@ def test_changes_to_checks_select_their_tests(path):
 def generated(tmp_path, monkeypatch):
     git(tmp_path, "init", "-q")
     # The disposable repository contains only the generator and its data.
-    population = structure.read(ROOT)
-    monkeypatch.setattr(structure, "read", lambda root: population)
+    parts, locations = structure.read(ROOT)
+    parts["MOD-03"] = replace(parts["MOD-03"], planned=True)
+    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
     (tmp_path / SCRIPT).write_text(
@@ -216,18 +218,18 @@ def test_unit_files_run_the_live_audit_without_unrelated_units(tmp_path, monkeyp
 
 
 def test_numerical_reader_runs_once_on_the_same_revision_pair():
-    args = Namespace(event="merge_group", base="base", head="exact")
+    revisions = ("merge_group", "base", "exact")
     numerical = check("numerical-comparison", "product/runner/**")
     supplier = check("other", "product/reference/**")
     initial = selection.Plan({"runner"}, (supplier, numerical), True, ("unknown",), "audit")
-    all_checks = change.partition(initial, "all", args)
-    ordinary = change.partition(initial, "readers", args)
-    parallel = change.partition(initial, "numerical", args)
+    all_checks = change.partition(initial, "all", *revisions)
+    ordinary = change.partition(initial, "readers", *revisions)
+    parallel = change.partition(initial, "numerical", *revisions)
     assert all_checks.checks == ordinary.checks + parallel.checks
     assert ordinary == selection.Plan({"runner"}, (supplier,), True, ("unknown",), "audit")
     assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
     assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
-    assert change.partition(ordinary, "numerical", args).checks == ()
+    assert change.partition(ordinary, "numerical", *revisions).checks == ()
 
 
 def test_solver_reader_is_declared_for_every_live_solver_dependency():
@@ -263,3 +265,54 @@ def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypa
     part.planned = False
     with pytest.raises(ValueError, match="missing numerical"):
         change.plan(tmp_path, args, {}, {}, candidate=("base", {"product/runner/src/lib.rs"}))
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push", "workflow_dispatch", "schedule", "local"])
+def test_numerical_job_receives_fixed_commits_even_on_full_runs(generated, event):
+    root, base = generated
+    (root / INPUT).write_text("second")
+    current = commit(root)
+    if event in {"pull_request", "merge_group"}:
+        divergent = git(root, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "base advanced")
+        assert divergent not in {base, current}
+        git(root, "branch", "supplier", divergent)
+    else:
+        git(root, "branch", "supplier", base)
+    prior = "" if event in {"workflow_dispatch", "schedule"} else "supplier"
+    head, (previous, paths) = gate_trials.comparison(root, event, prior, "HEAD")
+    assert (previous, head) == (base, current)
+    assert paths == ({INPUT} if event in {"pull_request", "merge_group"} else None)
+    git(root, "branch", "-f", "supplier", "HEAD")
+    reader = check("numerical-comparison", "product/reference/**")
+    selected = selection.select({}, [reader], set(), paths, locations=set())
+    assigned = change.partition(selected, "numerical", event, previous, head)
+    assert assigned.checks[0].argv[-6:] == ("--event", event, "--base", base, "--head", current)
+
+
+def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_command():
+    parts, locations = structure.read(ROOT)
+    live = {name: replace(part, planned=False) for name, part in parts.items()}
+    expected = {"MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
+                "MOD-08", "MOD-13", "MOD-14", "MOD-18"}
+    assert set(change.NUMERICAL_PARTS) == expected
+    reader = selection.Check(
+        "numerical-comparison", "product/runner/swbpipe-checks.json",
+        ("python3", "-B", "-m", "product.runner.verification.numerical"),
+        ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
+         "fixtures/**", "execution/_Decomposition/ReferenceClassification.csv",
+         *(f"product/{live[name].path}/**" for name in sorted(expected))))
+    checks = [reader]
+    change.require_numerical_reader(live, checks)
+    for path in reader.inputs:
+        narrowed = replace(reader, inputs=tuple(item for item in reader.inputs if item != path))
+        with pytest.raises(ValueError, match="missing numerical comparison inputs"):
+            change.require_numerical_reader(live, [narrowed])
+        concrete = path.replace("**", "src/lib.rs")
+        selected = selection.select({}, checks, {concrete}, {concrete}, locations=locations)
+        assert selected.checks == (reader,) and not selected.fallback
+    for invalid in (replace(reader, argv=("python3", "wrong.py")),
+                    replace(reader, declaration=DECL), replace(reader, output=OUTPUT)):
+        with pytest.raises(ValueError, match="invalid numerical comparison"):
+            change.require_numerical_reader(live, [invalid])
+    for path in ("docs/notes.md", "execution/PKG-01/DEL-01-02/ScopeOfWork.md"):
+        assert not selection.select({}, checks, set(), {path}, locations=locations).checks

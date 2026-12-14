@@ -12,6 +12,27 @@ import venv
 from . import gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
 
 
+NUMERICAL = "numerical-comparison"
+NUMERICAL_PARTS = ("MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
+                   "MOD-08", "MOD-13", "MOD-14", "MOD-18")
+
+
+def require_numerical_reader(parts, checks):
+    reader = next((c for c in checks if c.id == NUMERICAL), None)
+    if reader is None:
+        if not parts["MOD-03"].planned:
+            raise ValueError("missing numerical comparison declaration")
+        return
+    if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output
+            or reader.argv != ("python3", "-B", "-m", "product.runner.verification.numerical")):
+        raise ValueError("invalid numerical comparison command")
+    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock",
+                "execution/_Decomposition/ReferenceClassification.csv", "fixtures/**"}
+    required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS if not parts[name].planned)
+    if missing := required.difference(reader.inputs):
+        raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
+
+
 def arguments(parser: argparse.ArgumentParser):
     parser.add_argument("--event", default="local")
     parser.add_argument("--base", default="")
@@ -23,8 +44,7 @@ def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
     parts, locations = structure.read(root)
-    if not parts["MOD-03"].planned and not any(c.id == NUMERICAL for c in checks):
-        raise ValueError("missing numerical comparison declaration")
+    require_numerical_reader(parts, checks)
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     selection.report(selected, checks)
     return selected
@@ -64,10 +84,7 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
                 verdict.run(argv, root, "external")
 
 
-NUMERICAL = "numerical-comparison"
-
-
-def partition(selected: selection.Plan, group, args):
+def partition(selected: selection.Plan, group, event, base, head):
     """Assign the selected numerical comparison to its own job. Local runs include both groups."""
     checks = []
     for check in selected.checks:
@@ -75,7 +92,7 @@ def partition(selected: selection.Plan, group, args):
         if group != "all" and numerical != (group == "numerical"):
             continue
         if numerical:
-            revisions = ("--event", args.event, "--base", args.base, "--head", args.head)
+            revisions = ("--event", event, "--base", base or "", "--head", head)
             check = replace(check, argv=check.argv + revisions)
         checks.append(check)
     if group == "numerical":
@@ -101,9 +118,9 @@ def main():
         rust_inputs.sources(product, native)
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
-    _, paths = candidate
+    base, paths = candidate
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
-    assigned = partition(selected, args.group, args)
+    assigned = partition(selected, args.group, args.event, base, head)
     if args.group == "numerical" and not assigned.checks:
         print("No numerical comparison selected for this change")
     external(root, assigned, trials=required)

@@ -75,8 +75,17 @@ head used for selection. The ordinary reader job executes the remaining
 selected readers. Both must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
 registers the numerical command in the runner. Once MOD-03 is built,
-a missing declaration fails selection. Until then the numerical job
-reports that the solver has no registered comparison.
+selection rejects a missing declaration, a replaced command or omitted
+inputs. Cover the built numerical parts, the runner, reference data,
+fixtures, classification and Cargo workspace files. Until registration,
+the plan names the missing comparison. The numerical job reports when
+there is no comparison to run. Neither case proves numerical agreement.
+
+For a pull request or merge group, the reader receives the resolved
+merge base. A push uses its before commit. A scheduled or manual run
+uses the first parent when no base was supplied. In all cases the head
+must be checked out. The runner handles the initial empty solver base
+under section 15. The earlier source stays out of the hosted comparison.
 
 The ordinary reader job also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit

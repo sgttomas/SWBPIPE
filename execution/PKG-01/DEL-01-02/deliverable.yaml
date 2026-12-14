@@ -11,6 +11,8 @@ code_paths:
   - tools/software_workflow/test_hosted_ci_workflows.py
   - tools/software_workflow/test_repository_checks.py
   - tools/software_workflow/documentation_ci.py
+  - tools/software_workflow/nightly_report.py
+  - tools/software_workflow/test_nightly_report.py
   - tools/ci/repository_checks.py
 needs:
   - from: DEL-01-01
@@ -85,7 +87,11 @@ needs:
       DEL-02-01 states it, setting no tolerance (this scope's CLM-001,
       CLM-003, REQ-003, AC-003). It does not stop this piece starting; until
       the comparison exists AC-003 reports that kind of change by name, and
-      the comparison stops AC-003 for that kind.
+      the comparison stops AC-003 for that kind. When DEL-03-01 registers
+      the runner, selection passes the resolved revisions to the numerical
+      job on both routes, preserving the distinction between the engineering
+      result and the change verdict (section 15 and DEL-02-01 AC-020).
+      No historical source is checked out by that job.
     gating: false
   - from: DEL-02-02
     condition: >-
