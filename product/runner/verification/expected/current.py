@@ -8,7 +8,7 @@ from product.reference.comparison import Report as Reading
 from product.reference.comparison import compare_expected
 
 from . import accounting, deferred
-from .binding import validate
+from .binding import sources, validate
 from .population import require
 from .report import Report
 
@@ -98,6 +98,7 @@ class CurrentReport(Report):
                     expected=row.get("value", row.get("range")),
                     unit=row["unit"],
                     current=value,
+                    publication=sources(actual, m.result),
                     current_binary64=float(value).hex(),
                     exact_current=str(Fraction(value)),
                     error=str(m.error),

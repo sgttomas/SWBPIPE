@@ -9,7 +9,7 @@ from dataclasses import replace
 from product.reference.comparison import compare_expected
 from product.reference.direct.inventory import inventory
 
-from .binding import readings, validate
+from .binding import published, readings, validate
 from .population import direct_inventory
 from .report import Report
 from .robustness import convert
@@ -35,6 +35,7 @@ class CallerTests(unittest.TestCase):
     def test_preserving_a_miss_does_not_turn_it_into_an_accurate_answer(self):
         expected = case(value("force", 1.0))
         before = case(value("force", 2.0))
+        before["values"][0]["published"] = [published(before["values"][0])]
         report = Report()
         report.compare("solve", expected, before, deepcopy(before))
         result = report.result()

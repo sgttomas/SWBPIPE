@@ -12,6 +12,7 @@ from product.reference.comparison import compare_expected
 from product.reference.direct import inventory as direct
 
 from . import geometry, live
+from .binding import published
 from .geometry import T6
 from .runtime import HERE
 
@@ -225,6 +226,9 @@ def compare(ms, vs, ws, es, outputs, values, report, read):
                 results.totals["arc 1e-13 cohort"] += 1
         target = [load(i, v, limit) for i, v in enumerate(ref)]
         actual = [[load(i, v) for i, v in enumerate(value["Ok"])] for value in pair]
+        for components in actual:
+            for component in components:
+                component["published"] = [published(component)]
         divisor = None if limit is None else 10 ** (13 if "1e-13" in item.criterion else 12)
         check_terms(key, name, exact, divisor, target, actual)
         results.totals["four-term vector components"] += len(exact)

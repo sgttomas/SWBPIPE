@@ -104,7 +104,7 @@ def transformed(item, envs):
                 reads.append(lambda o, k=".".join(tokens): t3.observation(o, "case", model, k))
 
     def reader(o):
-        return [quantity(row["id"], row["kind"], get(o)) for row, get in zip(expected, reads, strict=True)]
+        return [o.observed(row["id"], row["kind"], get) for row, get in zip(expected, reads, strict=True)]
 
     return compare(item, "t4_o13/" + project, "case", expected, reader, {}, envs)
 

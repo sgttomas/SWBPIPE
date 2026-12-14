@@ -84,6 +84,7 @@ def assess(before, after, census, *, transfer):
     for key, failure in failures.items():
         require(key in misses, f"new miss {key}")
         previous = misses[key]
+        require(failure["publication"], f"no original published quantities for {key}")
         require(identical(previous["current"], failure["current"]) and previous == failure,
                 f"changed miss {key}: {previous['current']} -> {failure['current']}")
     return dict(

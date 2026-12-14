@@ -34,8 +34,10 @@ identities and expected quantity descriptions from the carried packages.
 It contains no computed answers. A common omission must fail even when
 both builds use the same reader. For each group, compare which criteria
 were exercised and the complete support state. A remaining numerical miss
-must have the same identity and identical SI value, including the sign of
-binary64 zero. A smaller error alone earns no exception. At the initial
+must have the same identity and identical published units and original
+values, including the sign of binary64 zero. Check each contributing
+publication before SI conversion and the resulting SI quantity. A
+conversion can round two adjacent published values to the same number. A smaller error alone earns no exception. At the initial
 transfer the complete miss sets must agree. The ordinary comparator still
 reports each unmet value. The change check counts only two checks, the
 recorded comparison and preservation of the independent observations.

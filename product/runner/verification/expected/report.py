@@ -7,7 +7,7 @@ import struct
 from product.reference.comparison import compare_change
 
 from . import accounting, deferred
-from .binding import validate
+from .binding import sources, validate
 from .population import require
 
 
@@ -124,6 +124,8 @@ class Report:
                     for r in reading["values"]
                     if r["id"] == result
                 ]
+            original = sources(before, result)
+            moved = sources(after, result)
             self.misses.append(
                 dict(
                     **address,
@@ -138,7 +140,10 @@ class Report:
                     error=str(last.error),
                     limit=str(last.allowance),
                     classification=kind,
-                    exactly_preserved=kind == "inherited" and identical(first.actual, last.actual),
+                    earlier_publication=original,
+                    moved_publication=moved,
+                    exactly_preserved=(kind == "inherited" and bool(original) and original == moved
+                                       and identical(first.actual, last.actual)),
                     decision=change.decisions.get((result, criterion)),
                 )
             )

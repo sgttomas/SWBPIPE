@@ -3,11 +3,12 @@
 import json
 import math
 from collections import defaultdict
+from copy import copy
 from pathlib import Path
 
 from product.reference.archive import identity, inventory
 
-from ..binding import readings
+from ..binding import published, readings
 
 ROOT = Path("product/reference")
 REF = ROOT / "validation/references"
@@ -68,6 +69,7 @@ class Observations:
     def __init__(self, env):
         require(env["status"]["mechanics"] == "MECHANICS_SOLVED", "published outcome changed")
         self.env = env
+        self.sources = None
         self.cases = defaultdict(list)
         self.bykey = defaultdict(list)
         self.states = defaultdict(dict)
@@ -97,8 +99,18 @@ class Observations:
             if all(r["metadata"].get(k) == v for k, v in meta.items())
         ]
 
+    def observed(self, key, kind, read):
+        probe = copy(self)
+        probe.sources = []
+        value = read(probe)
+        require(probe.sources, "missing source quantities for " + key)
+        return quantity(key, kind, value, published=probe.sources)
+
     def read(self, case, kind, entity, unit, **meta):
-        return si(one(self.select(case, kind, entity, **meta), (case, kind, entity, meta)), unit)
+        row = one(self.select(case, kind, entity, **meta), (case, kind, entity, meta))
+        if self.sources is not None:
+            self.sources.append(published(row))
+        return si(row, unit)
 
     def reaction(self, case, entity, comp):
         return self.read(

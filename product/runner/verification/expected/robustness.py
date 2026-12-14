@@ -12,6 +12,7 @@ from product.reference.direct.inventory import REFERENCE, ROBUST, SOLVE
 
 from .generate import generate
 from . import deferred
+from .binding import published
 from .live import agreed, judge
 from .population import require
 from .runtime import HERE
@@ -93,11 +94,15 @@ def convert(case, reading=None):
     for key, decimal, tag, _ in case["rows"]:
         kind, unit = UNITS[tag.split("@")[0]]
         scale = 1000 if case["units"] == "mm" and kind in ("displacement", "moment") else 1
+        row = dict(id=key, kind=kind, unit=unit)
         if reading is None:
-            value = Fraction(Decimal(decimal)) / scale
+            row["value"] = Fraction(Decimal(decimal)) / scale
         else:
-            value = struct.unpack(">d", bytes.fromhex(reading["observed"][key]))[0] / scale
-        values.append(dict(id=key, kind=kind, unit=unit, value=value))
+            raw = struct.unpack(">d", bytes.fromhex(reading["observed"][key]))[0]
+            native = unit if scale == 1 else {"displacement": "mm", "moment": "N·mm"}[kind]
+            row["published"] = [published(dict(id=key, unit=native, value=raw))]
+            row["value"] = raw / scale
+        values.append(row)
     return dict(
         reference=SUITE.as_posix(),
         request=case["k4src_sha256"],

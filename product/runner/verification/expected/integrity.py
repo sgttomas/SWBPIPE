@@ -6,6 +6,7 @@ from pathlib import Path
 from product.reference.archive import encode, identity, inventory
 
 from . import live
+from .binding import published
 from .live import bins, roots
 
 
@@ -120,7 +121,8 @@ def check_all():
                     x for x in env["results"] if x["id"] == oid and x["basis_ref"]["ref_id"] == case["id"]
                 ]
                 assert r["kind"] == wire and r["unit"] == unit
-                out["values"].append(dict(row, value=r["value"] / (1000 if unit == "mm" else 1)))
+                out["values"].append(dict(row, published=[published(r)],
+                                          value=r["value"] / (1000 if unit == "mm" else 1)))
         report = live.compare("integrity", expected, *actual)
         assert len(report.head.measurements) == len(expected["values"]) > 0
         for idx, m in enumerate(report.head.measurements):

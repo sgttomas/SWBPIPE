@@ -1,5 +1,8 @@
 """Keep scale and identity checks outside the generic numerical comparator."""
 
+import math
+import struct
+
 from .population import require
 
 SI = {
@@ -82,3 +85,20 @@ def readings(request, case, combination, rows):
         )
         result.append(row)
     return result
+
+
+def published(row):
+    """Capture the entry's own numeric representation before any conversion or arithmetic."""
+    value = row["value"]
+    if type(value) is float and math.isfinite(value):
+        representation = {"binary64": struct.pack(">d", value).hex()}
+    elif type(value) is int:
+        representation = {"integer": str(value)}
+    else:
+        raise ValueError(f"{row['id']}: expected a finite published number")
+    return dict(id=row["id"], unit=row["unit"], **representation)
+
+
+def sources(observation, result):
+    rows = [v for v in observation["values"] if v["id"] == result]
+    return rows[0].get("published") if len(rows) == 1 else None

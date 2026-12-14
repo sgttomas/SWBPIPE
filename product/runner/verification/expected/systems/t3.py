@@ -77,7 +77,10 @@ def cases(item, envs, table):
         case = load["id"]
 
         def reader(obs):
-            return [quantity(r["id"], r["kind"], observation(obs, case, m, r["id"])) for r in rows]
+            return [
+                obs.observed(r["id"], r["kind"], lambda source: observation(source, case, m, r["id"]))
+                for r in rows
+            ]
 
         yield compare(item, "t3_r1/" + ident, case, rows, reader, states, envs)
 

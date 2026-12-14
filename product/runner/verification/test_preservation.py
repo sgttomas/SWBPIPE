@@ -5,6 +5,7 @@ import unittest
 
 from .expected import deferred
 from .expected.current import CurrentReport
+from .expected.binding import published
 from .preservation import assess
 
 
@@ -12,8 +13,10 @@ def report(value=1.125, *, result="u", state="closed", include=True):
     reading = dict(reference="reference", request="request", case="case", solved=True, states={"a": state})
     target = dict(id=result, value=1.0, unit="m", kind="displacement")
     record = CurrentReport()
+    actual = dict(target, value=value)
+    actual["published"] = [published(actual)]
     record.compare("test", dict(reading, values=[target]),
-                   dict(reading, values=[dict(target, value=value)] if include else []))
+                   dict(reading, values=[actual] if include else []))
     return dict(record.result(), observed_requests=3147)
 
 
@@ -129,3 +132,47 @@ class BuildTests(unittest.TestCase):
             row["supplementary"].pop(modes[-1])
             with self.assertRaisesRegex(ValueError, "changed retries"):
                 attempts(data, missing)
+
+
+class PublishedUnitsTests(unittest.TestCase):
+    def test_binary64_neighbors_that_collide_after_conversion(self):
+        from .expected.report import Report
+        from .expected.systems.system_common import Observations
+
+        for source_unit, kind, unit, start in [
+            ("mm", "displacement", "m", 1.9925434121760655),
+            ("MPa", "stress", "Pa", 1.6968677854477106),
+        ]:
+            def observed(value):
+                row = dict(id="result", entity_ref="item", kind="value", basis_ref=dict(
+                    ref_type="load_case", ref_id="case"), unit=source_unit, value=value)
+                response = Observations(dict(results=[row], status=dict(mechanics="MECHANICS_SOLVED")))
+                return response.observed("item", kind, lambda o: o.read("case", "value", "item", kind))
+
+            first, second = observed(start), observed(nextafter(start, float("inf")))
+            self.assertEqual(first["value"], second["value"])
+            self.assertNotEqual(first["published"], second["published"])
+            common = dict(reference="test", request="request", case="case", solved=True, states={})
+            expected = dict(common, values=[dict(id="item", kind=kind, unit=unit, value=0.0)])
+            pair = Report()
+            trials = [dict(common, values=[row]) for row in (first, second)]
+            pair.compare("model", expected, *trials)
+            self.assertFalse(pair.result()["measured_misses_identical"])
+            reports = []
+            for trial in trials:
+                single = CurrentReport()
+                single.compare("model", expected, trial)
+                reports.append(dict(single.result(), observed_requests=3147))
+            with self.assertRaisesRegex(ValueError, "changed miss"):
+                assess(*reports, reports[0]["input_census"], transfer=True)
+
+    def test_no_publication_or_different_unit_cannot_establish_preservation(self):
+        before = report()
+        for raw in (None, [], [published(dict(id="u", unit="mm", value=1125.0))]):
+            changed = deepcopy(before)
+            changed["misses"][0]["publication"] = raw
+            with self.assertRaises(ValueError):
+                assess(before, changed, before["input_census"], transfer=True)
+        before["misses"][0]["publication"] = None
+        with self.assertRaises(ValueError):
+            assess(before, deepcopy(before), before["input_census"], transfer=True)
