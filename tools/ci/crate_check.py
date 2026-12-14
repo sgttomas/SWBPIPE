@@ -13,7 +13,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -30,15 +29,8 @@ def builds(window: list[str]) -> list[list[str]]:
 def tests(product: Path, native, window, selected: set[str]):
     for path in sorted(selected):
         if path in native:
-            manifest = tomllib.loads((product / path / "Cargo.toml").read_text(encoding="utf-8"))
-            cargo = ["cargo", "test", "--locked", "-p", manifest["package"]["name"]]
-            yield path, "cargo", cargo
-            # Cargo skips targets with required features in a default build.
-            sets = {tuple(sorted(target["required-features"]))
-                    for kind in ("bin", "example", "test", "bench")
-                    for target in manifest.get(kind, []) if target.get("required-features")}
-            for features in sorted(sets):
-                yield path, "cargo", [*cargo, "--all-targets", "--features", ",".join(features)]
+            for cargo in workspace.cargo_tests(product, path, all_features=False):
+                yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
 

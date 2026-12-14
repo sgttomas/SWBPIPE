@@ -46,6 +46,16 @@ The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
 
+An ignored Rust test passes nothing. A run admits one only as an inherited
+exclusion in `inherited-ignored.json`, reported by its registered harness
+with its registered reason, and every registered test of the package must
+be reported that way. Each row names a test ignored at `a47e75ffc9`.
+While its unit is planned, the original declaration must be unchanged.
+Once the unit is built, the moved file must hold the same `#[test]`,
+attribute and signature lines in the same package-relative harness. No
+other ignore attribute may appear in the product. A change that removes
+such a test removes its row and is reviewed as a check change.
+
 When the results unit is built and selected, the workspace and assurance
 commands supply its retained hash test with the JSON and JSONL files
 walked at `a47e75ffc9`. The original tree determines names and order.

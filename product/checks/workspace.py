@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import tomllib
 
 from . import departures, order, rust_inputs, structure
 
@@ -39,6 +40,38 @@ def native_graph(product: Path) -> dict[str, set[str]]:
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
     return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
             for node in data["resolve"]["nodes"] if node["id"] in data["workspace_members"]}
+
+
+# Why: Explicit settings override any inherited profile; debug symbols only lengthen linking.
+CHECKED = ("--config", "profile.test.debug=false", "--config", "profile.test.debug-assertions=true",
+           "--config", "profile.test.overflow-checks=true")
+OPTIMISED = ("--config", "profile.test.opt-level=2")
+
+
+def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[str]]:
+    """A native unit's test commands: the default build, each required feature set and, if asked, all features.
+
+    Every command keeps debug assertions and overflow checks. It runs optimised unless the package sets
+    `test-optimised = false` under `[package.metadata.swbpipe]`, which keeps Cargo's ordinary optimisation level.
+    """
+    manifest = tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8"))
+    package = manifest["package"]
+    declared = package.get("metadata", {}).get("swbpipe", {})
+    optimised = declared.get("test-optimised", True)
+    if set(declared) - {"test-optimised"} or type(optimised) is not bool:
+        raise ValueError(f"{unit}: unknown package.metadata.swbpipe setting {declared!r}")
+    profile = [*CHECKED, *(OPTIMISED if optimised else ())]
+    command = ["cargo", "test", "--locked", "-p", package["name"], *profile]
+    commands = [command]
+    # Cargo skips targets with required features in a default build.
+    sets = {tuple(sorted(target["required-features"]))
+            for kind in ("bin", "example", "test", "bench")
+            for target in manifest.get(kind, []) if target.get("required-features")}
+    for features in sorted(sets):
+        commands.append([*command, "--all-targets", "--features", ",".join(features)])
+    if all_features and set(manifest.get("features", {})) - {"default"}:
+        commands.append([*command, "--all-features", "--all-targets"])
+    return commands
 
 
 def stage_window(product: Path, stage: Path) -> None:

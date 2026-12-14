@@ -223,11 +223,11 @@ def test_nonboolean_rhs_set_and_discriminant_mutants(tmp_path, monkeypatch):
     run = assurance.Suite.run
     observed = []
 
-    def observe(suite, mode):
+    def observe(suite, mode, **options):
         code = (suite.product / "window/tables/index.ts").read_text().splitlines()[6]
         if mode in {"clean", "control"} or " is " in code:
             observed.append((mode, code))
-        return run(suite, mode)
+        return run(suite, mode, **options)
 
     monkeypatch.setattr(assurance.Suite, "run", observe)
     base = seed(Path(__file__).resolve().parents[2], tmp_path)
@@ -435,11 +435,11 @@ test("typed",()=>{
     run = assurance.Suite.run
     observed = []
 
-    def observe(suite, mode):
+    def observe(suite, mode, **options):
         code = (suite.product / "window/tables/index.ts").read_text().splitlines()[1]
         if mode in {"clean", "control"} or " is " in code:
             observed.append((mode, code))
-        return run(suite, mode)
+        return run(suite, mode, **options)
 
     monkeypatch.setattr(assurance.Suite, "run", observe)
     tests.write_text(control)
