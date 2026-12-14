@@ -132,15 +132,15 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job and the readers. Only the workspace job
-is skipped on the document route. A cancelled, failed or missing job
+route decision, the safety job, the readers and the assurance job. Only
+the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
-Safety and reader jobs fetch full history and file contents during
-checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
+Safety, reader and assurance jobs fetch full history and file contents
+during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The
 route classifier and isolated workspace keep their narrower checkouts.
@@ -182,8 +182,8 @@ The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
 Dispatches and schedules compare to the first parent. Coverage includes
 changed lines and branches. Mutation runs locally before a pull request,
-on each push to main, on dispatch and on schedule. The hosted `readers` job
-also runs mutation for ordinary candidates with applicable sites in every
+on each push to main, on dispatch and on schedule. The hosted `assurance`
+job also runs mutation for ordinary candidates with applicable sites in every
 changed implementation file. A failed run of main
 goes to the existing nightly reporter. The main-first check blocks other
 pull requests while its issue is open. Follow the standing disarm rule.

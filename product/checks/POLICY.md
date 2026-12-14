@@ -25,7 +25,7 @@ report approves a change or authorizes a merge.
    Node’s test and assertion modules. It also routes file reads,
    `toString` and `import.meta` to review. The integrator still checks what
    the assertions establish.
-2. In the hosted [`readers` job](../../.github/workflows/governance-harness.yml),
+2. In the hosted [`assurance` job](../../.github/workflows/governance-harness.yml),
    find `product.checks.assurance` in **Check changed code and tests**.
    It must report the **same** module, implementation paths and new tests in
    `ordinary_review_gate` for the same base and head. In both reports
