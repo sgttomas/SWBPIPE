@@ -1,18 +1,17 @@
 """Compare the physics-audit assertions at the value and both typed entries."""
 
-import csv
 import json
 import math
 import subprocess
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
-from pathlib import Path
 
 from product.reference.archive import DATA, encode, identity, inventory, lines
 from product.reference.comparison import compare_change
 
 from . import live
+from .classification import carried
 
 NAME = "physics_audit_regression"
 LOCATION = "validation/benchmarks/" + NAME
@@ -79,9 +78,8 @@ def require(ok, detail):
 
 
 def frozen():
-    with Path("execution/_Decomposition/ReferenceClassification.csv").open() as f:
-        (row,) = (r for r in csv.DictReader(f) if r["Location"] == LOCATION)
-    require(row["CON02"] == "carries" and row["Undeclared"] == "14/17", "classification drift")
+    (row,) = (r for r in carried() if r["location"] == LOCATION)
+    require(row["scope"] == "carries" and row["undeclared"] == "14/17", "classification drift")
     for source, blob in SOURCES.items():
         path = LOCATION + "/" + source
         actual = subprocess.check_output(

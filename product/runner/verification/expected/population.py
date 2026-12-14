@@ -1,6 +1,5 @@
 """Freeze the request affiliations and direct selectors independently of solver output."""
 
-import csv
 from collections import Counter
 from dataclasses import asdict
 from hashlib import sha256
@@ -8,6 +7,8 @@ from hashlib import sha256
 from product.reference.archive import DATA, identity, inventory
 from product.reference.direct.inventory import REFERENCE
 from product.reference.direct.inventory import inventory as fixtures
+
+from .classification import carried
 
 DIRECT = {"t4_i6": 171, "t4_i9": 79, "mechanics": 24, "nonlinear": 28, "numerical_robustness": 213}
 FIRST = {
@@ -58,20 +59,6 @@ def requests():
         seen.add(key)
         yield row
     require(len(seen) == 4617, "incomplete request inventory")
-
-
-def carried():
-    path = REFERENCE.parents[1] / "execution/_Decomposition/ReferenceClassification.csv"
-    with path.open(encoding="utf-8", newline="") as f:
-        rows = [
-            dict(
-                line=i, location=r["Location"], scope=r["CON02"], basis=r["Reason"], requirements=r["BearsOn"]
-            )
-            for i, r in enumerate(csv.DictReader(f), 2)
-            if r["CON02"].startswith("carries")
-        ]
-    require(len({r["location"] for r in rows}) == len(rows) == 69, "carried locations differ")
-    return rows
 
 
 def freeze():
