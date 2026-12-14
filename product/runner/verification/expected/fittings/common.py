@@ -6,7 +6,6 @@ import math
 from fractions import Fraction
 
 from product.reference.archive import DATA, lines
-from product.reference.comparison import compare_change
 
 from .. import live
 
@@ -171,8 +170,8 @@ class Compare:
 
     def verify(self, adverse=False):
         require(self.seen, self.pkg, self.label, "no expected values")
-        before, after = self.actual
-        result = live.compare("fitting", self.expected, before, after)
+        after = self.actual[-1]
+        result = live.compare("fitting", self.expected, *self.actual)
         if adverse:
             for attack in [
                 "omission",
@@ -191,7 +190,7 @@ class Compare:
                     id = typed[0]["id"]
                     observed = [dict(v, value=2.0) if v["id"] == id else v for v in after["values"]]
                     require(
-                        not compare_change(self.expected, before, dict(after, values=observed)).passed,
+                        not live.judge(self.expected, *self.actual[:-1], dict(after, values=observed)).passed,
                         self.label,
                         "outside member",
                     )
@@ -202,16 +201,16 @@ class Compare:
                         origin, value=val(origin["value"]) + 1e8 * max(1, abs(val(origin["value"])))
                     )
                     mutated = dict(self.expected, values=[changed, *self.expected["values"][1:]])
-                    negative = compare_change(mutated, before, after)
+                    negative = live.judge(mutated, *self.actual)
                     require(
-                        not negative.passed and not negative.head.passed and not negative.base.passed,
+                        not negative.passed and not any(r.passed for r in live.reports(negative)),
                         self.label,
                         attack,
                     )
                     continue
                 if attack == "omitted-input":
                     require(
-                        not compare_change(self.expected, before, None).passed,
+                        not live.judge(self.expected, *self.actual[:-1], None).passed,
                         self.label,
                         "omitted model",
                     )
@@ -237,6 +236,6 @@ class Compare:
                             *after["values"][1:],
                         ]
                     )
-                verdict = compare_change(self.expected, before, test)
+                verdict = live.judge(self.expected, *self.actual[:-1], test)
                 require(not verdict.passed and not verdict.head.passed, self.label, attack)
         return result

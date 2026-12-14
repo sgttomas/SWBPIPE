@@ -9,7 +9,7 @@ from pathlib import Path
 
 from product.reference.archive import encode, inventory
 
-from ..live import bins, roots
+from ..live import agreed, bins, builds, roots
 
 HERE = Path(__file__).resolve().parent
 NL = "w16_nonlinear_motion"
@@ -86,7 +86,7 @@ def build(tmp, origin, release, folder):
 
 
 def probe(tmp):
-    folders = ["core/product_physics", "product/crates/case-solving"]
+    folders = ["core/product_physics" if t.earlier else "product/crates/case-solving" for t in builds]
     observations = []
     for i, (origin, release, folder) in enumerate(zip(roots, bins, folders, strict=True)):
         work = tmp / str(i)
@@ -104,6 +104,6 @@ def probe(tmp):
             side[key] = [json.loads(row) for row in rows[:-1]]
         print("unaltered", folder, len(side), "observations", sum(map(len, side.values())), flush=True)
         observations.append(side)
-    if observations[0] != observations[1]:
+    if not agreed(observations):
         raise ValueError("old/new internal readings differ")
     return observations

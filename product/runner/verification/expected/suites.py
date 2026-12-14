@@ -7,11 +7,11 @@ from copy import deepcopy
 from pathlib import Path
 
 from product.reference.archive import encode
-from product.reference.capture.replay import Runner
 from product.reference.carriage.history import transform
-from product.reference.comparison import compare_change
+from product.reference.comparison import compare_expected
 from product.reference.direct.inventory import REFERENCE, benchmarks
 
+from . import live
 from .runtime import HERE
 
 PORTAL = "MECH-PORTAL-SWAY-ORIGINAL"
@@ -155,8 +155,9 @@ def unique(rows, key):
 def note(old, file):
     root = Path(file)
     require(root.parts[:2] == ("validation", "hand_calcs") and ".." not in root.parts, file)
-    data = transform(file, (old.root / root).read_bytes())
-    require(data == (REFERENCE / root).read_bytes(), ("changed note", file))
+    data = (REFERENCE / root).read_bytes()
+    if old is not None:
+        require(transform(file, (old.root / root).read_bytes()) == data, ("changed note", file))
     return data.decode()
 
 
@@ -370,12 +371,14 @@ def expansion_cases(out, fid, text, data, comparisons):
 
 
 def quantities(old, out, suite, data, report, original):
-    fixed = unique(original[suite], "id")
-    observed_fixtures = unique(data[suite], "id")
+    fixed = unique(original[suite], "id") if original is not None else None
+    fixtures = unique(data[suite], "id")
     cases = unique(report["cases"], "fixture_id")
     size = {"mechanics": 24, "stress": 15}[suite]
     require(
-        len(fixed) == size and fixed.keys() == observed_fixtures.keys() == cases.keys(),
+        len(fixtures) == size
+        and fixtures.keys() == cases.keys()
+        and (fixed is None or fixed.keys() == fixtures.keys()),
         ("fixture population", suite),
     )
     require(
@@ -383,12 +386,18 @@ def quantities(old, out, suite, data, report, original):
         "runner values",
     )
     if suite == "mechanics":
-        classified = {f.name: f for f in benchmarks(lambda p: (old.root / p).read_text(), suite)}
-        require(fixed.keys() == classified.keys(), "mechanics source inventory")
-    for fid, fixture in fixed.items():
+        classified = {
+            f.name: f for f in benchmarks(lambda p: ((old.root if old else REFERENCE) / p).read_text(), suite)
+        }
+        require(fixtures.keys() == classified.keys(), "mechanics source inventory")
+    for fid, fixture in fixtures.items():
         path = fixture["source"]
         text = note(old, path)
-        require(path == observed_fixtures[fid]["source"], ("moved source", fid))
+        if fixed is not None:
+            require(
+                path == fixed[fid]["source"] and fixture["values"] == fixed[fid]["values"],
+                ("fixture changed", fid),
+            )
         if suite == "mechanics":
             require(path == classified[fid].expected, (fid, path))
             for _, section in classified[fid].hand_sections:
@@ -396,7 +405,6 @@ def quantities(old, out, suite, data, report, original):
         c = cases[fid]
         expected = {n: (v, u, d) for n, v, u, d in fixture["values"]}
         require(len(expected) == len(fixture["values"]), ("duplicate expectation", fid))
-        require(observed_fixtures[fid]["values"] == fixture["values"], ("fixture changed", fid))
         published = unique(c["values"], "name")
         require(published.keys() == expected.keys(), ("runner names", fid))
         for name, (v, u, d) in expected.items():
@@ -413,7 +421,7 @@ def quantities(old, out, suite, data, report, original):
             require(
                 "No independent hand value" in text
                 and data["portal"] == published["top_right_sway_x"]["observed"]
-                and data["portal"] == original["portal"],
+                and (original is None or data["portal"] == original["portal"]),
                 "portal repeatability",
             )
             continue
@@ -584,29 +592,41 @@ def observations(fixture, text):
 
 
 def nonlinear(old, out, data, report, original):
-    classified = {f.name: f for f in benchmarks(lambda p: (old.root / p).read_text(), "nonlinear")}
-    fixed = unique(original["nonlinear"], "id")
+    classified = {
+        f.name: f
+        for f in benchmarks(lambda p: ((old.root if old else REFERENCE) / p).read_text(), "nonlinear")
+    }
+    fixed = unique(original["nonlinear"], "id") if original is not None else None
     active = unique(data["nonlinear"], "id")
     direct = unique(report["cases"], "fixture_id")
-    require(len(fixed) == 28 and fixed.keys() == active.keys() == classified.keys(), "nonlinear population")
+    require(
+        len(active) == 28
+        and active.keys() == classified.keys()
+        and (fixed is None or fixed.keys() == active.keys()),
+        "nonlinear population",
+    )
     require(
         set(direct) == {k for k, v in classified.items() if v.entry == "evaluate_active_set_iteration"},
         "nonlinear CLI population",
     )
     for fid, f in active.items():
-        baseline = fixed[fid]
+        fixture = f if fixed is None else fixed[fid]
         text = note(old, classified[fid].expected)
-        require(f["source"] == baseline["source"] == classified[fid].expected, fid)
+        require(
+            f["source"] == classified[fid].expected
+            and (fixed is None or fixed[fid]["source"] == f["source"]),
+            fid,
+        )
         states = dict(f["states"])
-        expected = dict(baseline["expected"])
-        require(len(states) == len(f["states"]) and len(expected) == len(baseline["expected"]), fid)
-        require(f["matched"] and f["converged"] == baseline["expected_converged"], ("outcome", fid))
-        residual = item("residual_norm", "count", baseline["expected_residual"])
+        expected = dict(fixture["expected"])
+        require(len(states) == len(f["states"]) and len(expected) == len(fixture["expected"]), fid)
+        require(f["matched"] and f["converged"] == fixture["expected_converged"], ("outcome", fid))
+        residual = item("residual_norm", "count", fixture["expected_residual"])
         rows = [(residual, item("residual_norm", "count", f["residual"]))]
         if fid in direct:
             detail = direct[fid]["regression_detail"]
             require(
-                f["changes"] == baseline["expected_changes"] == detail["observed_changed_supports"],
+                f["changes"] == fixture["expected_changes"] == detail["observed_changed_supports"],
                 ("changes", fid),
             )
             require(
@@ -622,8 +642,8 @@ def nonlinear(old, out, data, report, original):
             )
         else:
             require(
-                f["iterations"] == baseline["expected_iterations"]
-                and f["diagnostics"] == baseline["expected_diagnostics"],
+                f["iterations"] == fixture["expected_iterations"]
+                and f["diagnostics"] == fixture["expected_diagnostics"],
                 ("assembled outcome", fid),
             )
             rows.extend(observations(f, text))
@@ -654,21 +674,25 @@ def translate(old, direct, reports, original):
 
 
 def check(report, tools, target):
-    old, moved = tools
+    old = tools[0] if tools[0].earlier else None
+    moved = tools[-1]
     for package in ("mechanics", "stress", "nonlinear"):
         source = f"validation/benchmarks/{package}/src/lib.rs"
-        before = transform(source, (old.root / source).read_bytes())
-        require(
-            before
-            == (REFERENCE / source).read_bytes()
-            == (moved.root / "product/reference" / source).read_bytes(),
-            ("missing or changed fixture source", source),
-        )
+        if old is not None:
+            before = transform(source, (old.root / source).read_bytes())
+            require(
+                before
+                == (REFERENCE / source).read_bytes()
+                == (moved.root / "product/reference" / source).read_bytes(),
+                ("missing or changed fixture source", source),
+            )
+        else:
+            require((REFERENCE / source).is_file(), source)
     from .live import pairs
 
     stress = list(pairs({"stress"}))
     require(len(stress) == 2, "pressure suite request inventory")
-    metadata = Runner(old.root).metadata
+    metadata = live.metadata()
     programs = ["open_pipe_stress_" + p + "_benchmarks" for p in ["mechanics", "stress", "nonlinear"]]
     programs += ["open_pipe_stress_stress_recovery", "open_pipe_stress_frame_kernel", "serde_json"]
     results = []
@@ -689,24 +713,25 @@ def check(report, tools, target):
                 "pressure suite differs from captured value entry",
             )
         replies = {s: tool.suite(s, metadata) for s in ("mechanics", "stress", "nonlinear")}
-        if first is None:
+        if tool.earlier:
             first = observed
             original = replies
-        require(encode(original) == encode(replies), "different suite replies")
-        results.append(translate(old, observed, replies, first))
-    before, after = results
-    require(before.keys() == after.keys(), "different benchmark population")
-    for k, (expected, earlier) in before.items():
-        check, moved = after[k]
-        require(expected == check, ("changed reference", k))
-        report.compare(k[0], expected, earlier, moved)
+        elif first is not None:
+            require(encode(original) == encode(replies), "different suite replies")
+        results.append(translate(old, observed, replies, first if not tool.earlier else None))
+    current = results[-1]
+    require(live.agreed([r.keys() for r in results]), "different benchmark population")
+    for k, (expected, _) in current.items():
+        records = [s[k] for s in results]
+        require(live.agreed([exp for exp, _ in records]), ("changed reference", k))
+        report.compare(k[0], expected, *(obs for _, obs in records))
     report.controls.append(
-        dict(entry="benchmark suites", checks=controls(old, first, observed, replies, before, after))
+        dict(entry="benchmark suites", checks=controls(old, first, observed, replies, current))
     )
     return dict(
         runner_blocks=[
             dict(fixture=c["fixture_id"], reason=c["block_reason"])
-            for c in original["stress"][1]["cases"]
+            for c in replies["stress"][1]["cases"]
             if c["status"] == "blocked"
         ],
         reference_only=CONTEXT,
@@ -723,7 +748,7 @@ def invalid(label, call):
     raise ValueError(f"negative control was accepted: {label}")
 
 
-def controls(old, original, candidate, reports, left, right):
+def controls(old, original, candidate, reports, current):
     checks = Counter()
     for suite in reports:
         copy = deepcopy(reports)
@@ -780,39 +805,38 @@ def controls(old, original, candidate, reports, left, right):
 
         def exercise():
             tested = translate(old, copy, reports, original)
-            require(left.keys() == tested.keys(), "lost fixture")
-            for key, (ref, base) in left.items():
+            require(current.keys() == tested.keys(), "lost fixture")
+            for key, (ref, _) in current.items():
                 check, observed = tested[key]
-                require(ref == check and compare_change(ref, base, observed).passed, key)
+                require(ref == check and compare_expected(ref, observed).passed, key)
 
         invalid(label, exercise)
         checks[label] += 1
-    for group, (ref, base) in left.items():
-        _, actual = right[group]
+    for group, (ref, actual) in current.items():
         for i, row in enumerate(actual["values"]):
             missing = {**actual, "values": actual["values"][:i] + actual["values"][i + 1 :]}
-            require(not compare_change(ref, base, missing).passed, (group, "undetected loss", row["id"]))
+            require(not compare_expected(ref, missing).passed, (group, "undetected loss", row["id"]))
             checks["missing value"] += 1
             for key, value in [("unit", "unrelated"), ("value", row["value"] + max(1000, abs(row["value"])))]:
                 rows = actual["values"][:]
                 rows[i] = {**row, key: value}
                 require(
-                    not compare_change(ref, base, {**actual, "values": rows}).passed,
+                    not compare_expected(ref, {**actual, "values": rows}).passed,
                     (group, "ignored " + key, row["id"]),
                 )
                 checks["wrong " + key] += 1
             rows = ref["values"][:]
             rows[i] = {**rows[i], "value": rows[i]["value"] + max(1000, abs(rows[i]["value"]))}
             require(
-                not compare_change({**ref, "values": rows}, base, actual).passed,
+                not compare_expected({**ref, "values": rows}, actual).passed,
                 (group, "ignored expected change", row["id"]),
             )
             checks["perturbed expectation"] += 1
         for key in actual["states"]:
             perturbed = {**actual, "states": {**actual["states"], key: "other"}}
-            require(not compare_change(ref, base, perturbed).passed, (group, "wrong support state", key))
+            require(not compare_expected(ref, perturbed).passed, (group, "wrong support state", key))
             del perturbed["states"][key]
-            require(not compare_change(ref, base, perturbed).passed, (group, "missing support", key))
+            require(not compare_expected(ref, perturbed).passed, (group, "missing support", key))
             checks["wrong state"] += 1
             checks["missing support"] += 1
     return checks

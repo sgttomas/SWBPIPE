@@ -5,7 +5,6 @@ import subprocess
 from hashlib import sha256
 
 from product.reference.archive import encode, inventory
-from product.reference.capture.replay import Runner
 
 from . import live
 from .population import require
@@ -28,12 +27,25 @@ def replay(item, tool, mode, metadata):
     return encode((result["payload"] if tool.earlier else result)["mechanics_envelope"])
 
 
+_invocations = {}
+
+
+def invoke(item, mode):
+    from product.reference.archive import identity
+
+    require(identity(item["request"]) == item["id"], "alternate identity")
+    key = (item["id"], mode)
+    if key not in _invocations:
+        inputs = live.metadata()
+        _invocations[key] = [replay(item, tool, mode, inputs) for tool in live.builds]
+    return _invocations[key]
+
+
 def check():
     from .combination import supplement as combination
     from .fittings import supplement as fittings
     from .systems import supplement as systems
 
-    metadata = Runner(live.roots[0]).metadata
     manifest = []
     answers = {}
     for item in inventory():
@@ -41,8 +53,8 @@ def check():
             continue
         dense = item["reason"] == "dense only"
         mode = "dense_scrutiny" if dense else "sparse_interactive"
-        raw = [replay(item, tool, mode, metadata) for tool in live.builds]
-        require(raw[0] == raw[1], item["id"] + " alternate entry changed")
+        raw = invoke(item, mode)
+        require(live.agreed(raw), item["id"] + " alternate entry changed")
         env = json.loads(raw[0])
         status = env["status"]["mechanics"]
         require(status == item["dense" if dense else "typed"], item["id"] + " alternate outcome changed")
@@ -52,7 +64,7 @@ def check():
             supplement_mode=mode,
             supplement_outcome=status,
             rows=len(env["results"]),
-            paired_sha256=sha256(raw[0]).hexdigest(),
+            **{("paired_sha256" if len(raw) == 2 else "current_sha256"): sha256(raw[-1]).hexdigest()},
         )
         if status != "MECHANICS_SOLVED":
             row["blocking"] = [d["code"] for d in env["diagnostics"] if d["severity"] == "blocking"]

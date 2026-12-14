@@ -4,8 +4,8 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 
 from product.reference.archive import DATA, inventory, lines
-from product.reference.comparison import compare_change
 
+from .. import live
 from . import friction, kd5, rt, shared, skew
 from .base import NAMES, model
 
@@ -113,10 +113,10 @@ def reconcile(want, seen):
 def negative(case):
     if not case.seen:
         raise ValueError("empty mutation subject")
-    if not compare_change(case.expect, *case.actual).passed:
+    if not live.judge(case.expect, *case.actual).passed:
         raise ValueError("unmodified control failed")
     for mode in ("case", "row", "unit", "value", "states"):
-        actual = deepcopy(case.actual[1])
+        actual = deepcopy(case.actual[-1])
         if mode == "case":
             actual = None
         if mode == "row":
@@ -129,7 +129,7 @@ def negative(case):
                 v["value"] = 1e16
         if mode == "states":
             actual["states"]["unlisted"] = "active"
-        if compare_change(case.expect, case.actual[0], actual).passed:
+        if live.judge(case.expect, *case.actual[:-1], actual).passed:
             raise ValueError(f"{mode} mutation survived {case.ref}")
 
 
@@ -164,14 +164,13 @@ def execute():
                     portion = float(measured.error / measured.allowance)
                     if p not in peaks or peaks[p][0] < portion:
                         peaks[p] = (portion, k, case.base["case"], case.ref, measured.result)
-            if not change.base.passed or not change.passed:
+            if not all(r.passed for r in live.reports(change)):
                 failures.append(
                     (
                         case.ref,
                         k,
                         case.base["case"],
-                        str(change.base.failures[:1]),
-                        str(change.head.failures[:1]),
+                        *(str(r.failures[:1]) for r in live.reports(change)),
                     )
                 )
             c = statistics[p]
@@ -179,26 +178,26 @@ def execute():
             if case.upper:
                 c["second_bounds"] += len(case.upper)
             if p == NAMES[0] and case.ref.endswith("/F-FF-BETWEEN-LOW") and (not tested_ranges):
-                bad = deepcopy(case.actual[1])
+                bad = deepcopy(case.actual[-1])
                 for v in bad["values"]:
                     if v["id"].startswith("support:friction-1/"):
                         v["value"] = 600
                     if v["id"].startswith("support:friction-2/"):
                         v["value"] = -3100
-                if compare_change(case.expect, case.actual[0], bad).passed:
+                if live.judge(case.expect, *case.actual[:-1], bad).passed:
                     raise ValueError("out of range shares accepted")
-                no_total = deepcopy(case.actual[1])
+                no_total = deepcopy(case.actual[-1])
                 no_total["values"] = [v for v in no_total["values"] if v["id"] != "sum"]
-                if compare_change(case.expect, case.actual[0], no_total).passed:
+                if live.judge(case.expect, *case.actual[:-1], no_total).passed:
                     raise ValueError("missing total accepted")
-                impossible = deepcopy(case.actual[1])
+                impossible = deepcopy(case.actual[-1])
                 impossible["states"] = {s: "sliding" for s in impossible["states"]}
-                if compare_change(case.expect, case.actual[0], impossible).passed:
+                if live.judge(case.expect, *case.actual[:-1], impossible).passed:
                     raise ValueError("joint state attack survived")
                 tested_ranges = True
                 c["joint_adverse"] += 3
             c["measurements"] += len(change.head.measurements)
-            c["states"] += len(case.actual[1]["states"])
+            c["states"] += len(case.actual[-1]["states"])
             c["state_only"] += int(not case.seen)
             c["readings"] += len(case.expect.get("readings", []))
             c["range_endpoints"] += sum(
@@ -214,7 +213,7 @@ def execute():
                     case.base["case"],
                     case.ref,
                     len(change.head.measurements),
-                    len(case.actual[1]["states"]),
+                    len(case.actual[-1]["states"]),
                 )
             )
         for k, c, reason in omitted:

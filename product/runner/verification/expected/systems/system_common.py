@@ -6,7 +6,6 @@ from collections import defaultdict
 from pathlib import Path
 
 from product.reference.archive import identity, inventory
-from product.reference.comparison import compare_change
 
 from ..binding import readings
 
@@ -139,9 +138,7 @@ def compare(item, reference, case, nominal, read, states, envs, combination=Fals
             combination=combination,
         )
 
-    a, b = map(actual, envs)
-    change = compare_change(exp, a, b)
-    return exp, a, b, change
+    return exp, list(map(actual, envs))
 
 
 def population(names):
@@ -151,12 +148,12 @@ def population(names):
 def validate_population(names, rows):
     expected = population(names)
     retained = set()
-    for item, a, b in rows:
+    for item, *responses in rows:
         k = item["id"]
         require(
             k in expected and k not in retained and expected[k] == item and identity(item["request"]) == k,
             f"unknown, duplicate or altered request {k}",
         )
         retained.add(k)
-        yield item, (Observations(a), Observations(b))
+        yield item, [Observations(v) for v in responses]
     require(retained == expected.keys(), f"missing requests {sorted(expected.keys() - retained)}")

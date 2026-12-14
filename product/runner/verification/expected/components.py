@@ -16,7 +16,6 @@ from hashlib import sha256
 from math import hypot, sqrt
 
 from product.reference import archive
-from product.reference.comparison import compare_change
 
 from . import live
 from .live import pairs
@@ -173,12 +172,12 @@ class Index:
 
 
 class Case:
-    def __init__(self, p, r, old, new, cid, label):
+    def __init__(self, p, r, envs, cid, label):
         self.p = p
         self.item = r
         self.cid = cid
         self.expected = dict(reference=p + "/" + label, request=r["id"], case=cid, states={}, values=[])
-        self.views = [Index(env, cid) for env in (old, new)]
+        self.views = [Index(env, cid) for env in envs]
         self.obs = [
             dict(
                 request=r["id"],
@@ -228,7 +227,7 @@ class Case:
         return live.compare("component", self.expected, *self.obs)
 
 
-def frozen(p, r, old, new):
+def frozen(p, r, envs):
     """Mirror the historical frozen_rows reader, retaining both D-5 section bases."""
     doc = document(p)
     label, loads = case_map(p)[project(r["request"]["model"])]
@@ -238,7 +237,7 @@ def frozen(p, r, old, new):
         raise ValueError(("load cases", label))
     cases = []
     for cid, load in loads.items():
-        c = Case(p, r, old, new, cid, label)
+        c = Case(p, r, envs, cid, label)
         for f in load["rows"]:
             if f["basis_ref"]["ref_id"] != cid:
                 raise ValueError(f)
@@ -275,14 +274,14 @@ STRESSES = {
 }
 
 
-def i7(p, r, old, new):
+def i7(p, r, envs):
     """T4-U2 pressure tests, both frozen document versions by original call and project."""
     if not calls()[r["id"]].intersection({"i7_valued_cases_match_in_both_modes_and_document_versions"}):
         return []
     label = project(r["request"]["model"]).removeprefix("project:").upper()
     owner = document(p)["cases"][label]
     x = owner["expected"]
-    c = Case(p, r, old, new, "case:u2", label)
+    c = Case(p, r, envs, "case:u2", label)
     for node, values in x["nodes"].items():
         for axis in "xyz":
             c.row(
@@ -509,7 +508,7 @@ def cut(c, pipe, loc, key, val):
     c.row(ST[key], pipe, loc, None, "", "N*m" if key in ("T", "M_y", "M_z") else "N", sign * n(val))
 
 
-def u4a(p, r, old, new):
+def u4a(p, r, envs):
     m = r["request"]["model"]
     label = project(m).removeprefix("project:").upper()
     if "b1_arc_signed_rows_frames_and_arc_maximum" in calls()[r["id"]]:
@@ -522,7 +521,7 @@ def u4a(p, r, old, new):
     d = document(p)["cases"][label]
     if sha256((ROOT / p / "requests.json").read_bytes()).hexdigest() != document(p)["requests_sha256"]:
         raise ValueError(label)
-    c = Case(p, r, old, new, one(m["load_cases"])["id"], label)
+    c = Case(p, r, envs, one(m["load_cases"])["id"], label)
     pressure = d["route"] == "pressure-1"
     for pipe, member in d["members"].items():
         for end, vals in member["end_rows_node_on_element_elastic"].items():
@@ -596,12 +595,12 @@ def u4a(p, r, old, new):
     return [c]
 
 
-def u4b(p, r, old, new):
+def u4b(p, r, envs):
     """U4b station values, fore and aft tangent frames, member maxima and location bands."""
     if not any((s.endswith("::u4b_frozen_references_both_entries_and_modes") for s in calls()[r["id"]])):
         return []
     label = project(r["request"]["model"]).removeprefix("project:").upper()
-    c = Case(p, r, old, new, "case:u4b", label)
+    c = Case(p, r, envs, "case:u4b", label)
     d = document(p)["cases"][label]
     q = d["quantities"]
     exact = d["route"] == "exact"
@@ -756,7 +755,7 @@ def u4b(p, r, old, new):
     return [c]
 
 
-def o13(p, r, old, new):
+def o13(p, r, envs):
     """Rotate the frozen O-13 chord-frame rows into the published end frames."""
     m = r["request"]["model"]
     angle = project(m).rsplit(":", 1)[-1]
@@ -771,7 +770,7 @@ def o13(p, r, old, new):
             and (x["mode"] == "SparseInteractive")
         )
     )
-    c = Case(p, r, old, new, "case", label)
+    c = Case(p, r, envs, "case", label)
     span = one((x for x in m["pipe_segments"] if x["id"] == "BC"))
 
     def node(k):
@@ -818,7 +817,7 @@ def connector(v, entity):
     return one((x for x in v.env["contract_evidence"]["connector"] if x["component_id"] == entity))
 
 
-def joints(p, r, old, new):
+def joints(p, r, envs):
     """U5A and U5B node, joint, section, pressure, rod and support observables."""
     tied = p == "t4_u5b"
     test = (
@@ -838,7 +837,7 @@ def joints(p, r, old, new):
     lc = one(m["load_cases"])
     cid = lc["id"]
     ent = m["components"][0]["id"]
-    c = Case(p, r, old, new, cid, label)
+    c = Case(p, r, envs, cid, label)
     axis = list(map(number, d["chain_axis_global" if tied else "axis_global"]))
     nodes = {x["id"]: x["position"] for x in m["nodes"]}
     for node, f in d["nodes"].items():
@@ -1136,10 +1135,10 @@ def joints(p, r, old, new):
 SCALE.update({"m2": ("area", 1), "m3": ("section_modulus", 1), "m4": ("section_inertia", 1)})
 
 
-def i8(p, r, old, new):
+def i8(p, r, envs):
     m = r["request"]["model"]
     if project(m) != "project:section-oracle":
-        return frozen(p, r, old, new)
+        return frozen(p, r, envs)
     twin = document(p)["cases"]["v3_straight_twin"]["twin_of"]
     src = (
         archive.DATA.parent
@@ -1150,7 +1149,7 @@ def i8(p, r, old, new):
     d = json.loads(src.read_bytes())["cases"][twin["case_index"]]
     if d["id"] != twin["case_id"]:
         raise ValueError("wrong case")
-    c = Case(p, r, old, new, "case:source-section", "v3_straight_twin/" + d["id"])
+    c = Case(p, r, envs, "case:source-section", "v3_straight_twin/" + d["id"])
     pipe = "pipe:source-section"
     tip = "node:section-b"
 
@@ -1316,7 +1315,7 @@ def movement(c, node, values):
         c.row("global_nodal_rotation_" + a, node, None, "nodal_rotation_" + a, "", "rad", values[i + 3])
 
 
-def i12(p, r, old, new):
+def i12(p, r, envs):
     """Apply the exact I12 preload successor at its original source pointers."""
     tests = calls()[r["id"]]
     m = r["request"]["model"]
@@ -1352,7 +1351,7 @@ def i12(p, r, old, new):
             supports = {"support:S-A": [0] * 6}
         else:
             return []
-        c = Case(p, r, old, new, "load:L-PRESTRESS", label)
+        c = Case(p, r, envs, "load:L-PRESTRESS", label)
         movement(c, "node:N-B", u)
         add_connector(c, "component:C-JOINT", delta, g, ends)
         for s, vec in supports.items():
@@ -1383,7 +1382,7 @@ def i12(p, r, old, new):
         raise ValueError("changed source cases")
     cases = []
     for cid, values in x.items():
-        c = Case(p, r, old, new, cid, key)
+        c = Case(p, r, envs, cid, key)
         for node, u in values["displacements"].items():
             movement(c, node, u["u_m"] + u["theta_rad"])
         for s, vec in values["reactions_support_on_pipe_global_Fx_Fy_Fz_Mx_My_Mz"].items():
@@ -1519,10 +1518,10 @@ def covered(p, rows, counts, expected):
 
 def controls(c):
     expected = c.expected
-    a, b = c.obs
+    b = c.obs[-1]
 
     def rejects(e, h):
-        change = compare_change(e, a, h)
+        change = live.judge(e, *c.obs[:-1], h)
         require(not change.passed, ("undetected fault", e["reference"]))
 
     rejects(expected, dict(b, values=b["values"][1:]))
@@ -1636,7 +1635,8 @@ def check(p, items, paired, *, details=None):
     head_misses = []
     kinds = Counter()
     obligations = Counter()
-    for item, old, new in paired:
+    for item, *envs in paired:
+        new = envs[-1]
         key = item["id"]
         require(
             key in ids and key not in seen and (archive.identity(item["request"]) == key),
@@ -1644,14 +1644,14 @@ def check(p, items, paired, *, details=None):
         )
         seen.add(key)
         require(
-            all((env["status"]["mechanics"] == "MECHANICS_SOLVED" for env in [old, new])),
+            all((env["status"]["mechanics"] == "MECHANICS_SOLVED" for env in envs)),
             key + " no longer solves",
         )
-        for view in (old, new):
+        for view in envs:
             verify_publication(item, view)
         tests = calls()[key]
         require(bool(tests), key + " has no historical calls")
-        rows = fn(p, item, old, new)
+        rows = fn(p, item, envs)
         if details is not None:
             details.append(
                 (
@@ -1677,10 +1677,9 @@ def check(p, items, paired, *, details=None):
         mapped += 1
         for c in rows:
             result = c.do()
-            for report, misses in [(result.base, base_misses), (result.head, head_misses)]:
-                if not report.passed:
-                    misses.append((key, c.cid, report.failures))
-            require(result.passed, (p, key, c.cid, result.head.failures[:2]))
+            for side, reading in enumerate(reversed(live.reports(result))):
+                if not reading.passed:
+                    (head_misses if side == 0 else base_misses).append((key, c.cid, reading.failures))
             require(
                 len(result.head.measurements) == len(c.expected["values"]), key + " quantity not compared"
             )
@@ -1691,7 +1690,7 @@ def check(p, items, paired, *, details=None):
                     "t4_o13": "element_local_shear_force_y",
                 }.get(p, "global_nodal_displacement_x")
                 rolled = dict(new, results=[row for row in new["results"] if row["kind"] != omitted])
-                negative += blocked(fn, p, item, old, rolled)
+                negative += blocked(fn, p, item, [*envs[:-1], rolled])
                 lost = dict(
                     new, results=[row for row in new["results"] if row["kind"] != "linear_solver_mode_basis"]
                 )
@@ -1704,18 +1703,18 @@ def check(p, items, paired, *, details=None):
             for row in c.expected["values"]:
                 if row.get("origin") == "stress_place" and (not obligations["place"]):
                     i = c.expected["values"].index(row)
-                    obs = c.obs[1]
+                    obs = c.obs[-1]
                     newvalues = list(obs["values"])
                     newvalues[i] = dict(newvalues[i], value=2.0)
                     require(
-                        not compare_change(c.expected, c.obs[0], dict(obs, values=newvalues)).passed,
+                        not live.judge(c.expected, *c.obs[:-1], dict(obs, values=newvalues)).passed,
                         "missed stress location",
                     )
                     negative += 1
                     obligations["place"] += 1
             if c.expected["states"]:
                 require(
-                    not compare_change(c.expected, c.obs[0], dict(c.obs[1], states={"support:D": 0})).passed,
+                    not live.judge(c.expected, *c.obs[:-1], dict(c.obs[-1], states={"support:D": 0})).passed,
                     "wrong gap state accepted",
                 )
                 negative += 1

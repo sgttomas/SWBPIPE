@@ -1,12 +1,11 @@
 """Read friction reversal, preload and one-way normal reference cases."""
 
 import json
-import subprocess
 
 from product.reference.archive import inventory
-from product.reference.capture.replay import Runner
 
-from ..live import bins, lookup, roots
+from .. import live
+from ..live import lookup
 from .base import (
     FINAL,
     NAMES,
@@ -23,20 +22,12 @@ from .base import (
 
 
 def dense_pair(r):
-    pair = []
-    for i in range(2):
-        args = [bins[i] / "openpipestress-runner", "solve", "--input", "-", "--solver-mode", "dense_scrutiny"]
-        if not i:
-            args.append("--explicit-local-private-intent")
-        data = json.dumps(
-            dict(request=Runner(roots[0]).metadata, solve={"preview_model": r["request"]})
-        ).encode()
-        run = subprocess.run(args, cwd=roots[i], input=data, capture_output=True, timeout=100)
-        obj = json.loads(run.stdout)
-        pair.append((obj if i else obj["payload"])["mechanics_envelope"])
-    if pair[0] != pair[1]:
+    from ..alternate import invoke
+
+    readings = invoke(r, "dense_scrutiny")
+    if not live.agreed(readings):
         raise ValueError("different dense outputs")
-    return pair
+    return list(map(json.loads, readings))
 
 
 def demo_cases(items):

@@ -2,8 +2,6 @@
 
 from collections import Counter
 
-from product.reference.comparison import compare_change
-
 from .. import live
 from ..live import pairs
 from . import generation, hydro, identities, rs, t3
@@ -46,24 +44,28 @@ def supplements(refs):
             )
 
 
-def controls(exp, old, new):
-    require(compare_change(exp, old, new).passed, "control must start clean")
+def controls(exp, *observations):
+    new = observations[-1]
+    require(live.judge(exp, *observations[:-1], new).passed, "control must start clean")
     require(exp["values"], "control source empty")
     key = exp["values"][0]["id"]
     dropped = dict(new, values=[r for r in new["values"] if r["id"] != key])
-    omission = compare_change(exp, old, dropped)
+    omission = live.judge(exp, *observations[:-1], dropped)
     require(not omission.passed and key + " missing" in omission.head.issues, "accepted missing " + key)
     wrong = dict(exp, values=[dict(v) for v in exp["values"]])
     wrong["values"][0]["value"] = float(exp["values"][0]["value"]) * 3 + 1e6
-    require(not compare_change(wrong, old, new).passed, "accepted perturbed source " + key)
+    require(not live.judge(wrong, *observations).passed, "accepted perturbed source " + key)
     changed = dict(new, values=[dict(v) for v in new["values"]])
     changed["values"][0]["value"] = 3 * new["values"][0]["value"] + 1e6
-    require(not compare_change(exp, old, changed).passed, "accepted perturbed output " + key)
+    require(not live.judge(exp, *observations[:-1], changed).passed, "accepted perturbed output " + key)
     require(
-        not compare_change(exp, old, dict(new, states={"extra": "active"})).passed,
+        not live.judge(exp, *observations[:-1], dict(new, states={"extra": "active"})).passed,
         "accepted different states",
     )
-    require(not compare_change(exp, old, dict(new, case="missing")).passed, "accepted case substitution")
+    require(
+        not live.judge(exp, *observations[:-1], dict(new, case="missing")).passed,
+        "accepted case substitution",
+    )
 
 
 def check(*, reporter=None, negatives=True):
@@ -83,25 +85,24 @@ def check(*, reporter=None, negatives=True):
     state_parity = []
 
     def collect(name, item, result):
-        exp, a, b, change = result
-        live.compare(name, exp, a, b)
+        exp, observations = result
+        change = live.compare(name, exp, *observations)
         count = len(exp["values"])
-        require(len(a["values"]) == len(b["values"]) == count, (name, item["id"], "row count"))
+        require(all(len(r["values"]) == count for r in observations), (name, item["id"], "row count"))
         if negatives and name not in audited and change.passed:
-            controls(exp, a, b)
+            controls(exp, *observations)
             audited.add(name)
         counters[name + "/checks"] += 1
         counters[name + "/values"] += count
         if reporter:
-            reporter(item, exp, a, b, change)
-        if not change.base.passed or not change.head.passed:
+            reporter(item, exp, *observations, change)
+        if not all(r.passed for r in live.reports(change)):
             claims.append(
                 (
                     item["id"],
                     exp["reference"],
                     exp["case"],
-                    len(change.base.failures),
-                    len(change.head.failures),
+                    *(len(r.failures) for r in live.reports(change)),
                     change.passed,
                 )
             )
@@ -172,7 +173,13 @@ def check(*, reporter=None, negatives=True):
         packages=dict(by_name),
         changes=claims,
         non_reference_inputs=unmatched,
-        nonlinear_state_sets_parity_only=state_parity,
+        **{
+            (
+                "nonlinear_state_sets_parity_only"
+                if len(live.builds) == 2
+                else "nonlinear_state_sets_without_independent_answers"
+            ): state_parity
+        },
         negative_families=sorted(audited),
         passed=not any(not row[-1] for row in claims),
     )

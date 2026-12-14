@@ -9,9 +9,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import live
+from .current import CurrentReport
 from .population import FIRST, freeze, require
 from .report import Report
-from .runtime import builds
+from .runtime import Build, builds
 
 FAMILIES = (
     "suites",
@@ -90,7 +91,7 @@ def dispatch(name, report, tools, inputs, work):
 
 
 def run(inputs, tools, selected):
-    report = Report()
+    report = CurrentReport() if len(tools) == 1 else Report()
     details = {}
     with TemporaryDirectory(prefix="expected-") as tmp, redirect_stdout(sys.stderr):
         work = Path(tmp)
@@ -118,7 +119,10 @@ def run(inputs, tools, selected):
         for row in inputs["requests"]:
             if row.get("group") and row["id"] not in live.observed:
                 report.gap(
-                    "requests", "no paired solver response", request=row["id"], packages=row["packages"]
+                    "requests",
+                    "no solver response" if len(tools) == 1 else "no paired solver response",
+                    request=row["id"],
+                    packages=row["packages"],
                 )
     return dict(
         **report.result(),
@@ -144,20 +148,31 @@ def main():
     for flag in ["earlier", "moved", "earlier-bin", "moved-bin"]:
         parser.add_argument("--" + flag, type=Path)
     parser.add_argument("--only", choices=FAMILIES, nargs="+", help="diagnostic subset, always incomplete")
+    parser.add_argument("--current", type=Path, help="current checkout, no historical build")
+    parser.add_argument("--current-bin", type=Path, help="release directory of this checkout")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Python assertions must be enabled")
     paths = [args.earlier, args.moved, args.earlier_bin, args.moved_bin]
-    if args.inventory and (any(paths) or args.only):
+    single = args.current is not None or args.current_bin is not None
+    if single and (any(paths) or not args.current or not args.current_bin):
+        parser.error("use --current and --current-bin together, without paired arguments")
+    if args.inventory and (single or any(paths) or args.only):
         parser.error("inventory takes no build arguments")
-    if not args.inventory and not all(paths):
+    if not args.inventory and not single and not all(paths):
         parser.error("both roots and both release directories are required")
     try:
+        if single:
+            root = args.current.resolve(strict=True)
+            require(root == Path.cwd().resolve(), "run from the current repository root")
+            tool = Build(root, args.current_bin.resolve(strict=True), False)
+            for name in ("value", "typed", "weight", "openpipestress-runner"):
+                require((tool.bin / name).is_file(), f"missing probe {name}")
         inputs = freeze()
         if args.inventory:
             print(json.dumps(inputs, allow_nan=False))
             return 0
-        result = run(inputs, builds(*paths), args.only or FAMILIES)
+        result = run(inputs, (tool,) if single else builds(*paths), args.only or FAMILIES)
         print(json.dumps(result, default=str, allow_nan=False))
         if result["coverage_gaps"]:
             return 2

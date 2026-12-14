@@ -1,0 +1,123 @@
+"""Check one build against independent expectations, without a historical verdict."""
+
+from collections import Counter
+from dataclasses import dataclass
+from fractions import Fraction
+
+from product.reference.comparison import Report as Reading
+from product.reference.comparison import compare_expected
+
+from .binding import validate
+from .population import require
+from .report import Report
+
+
+@dataclass(frozen=True)
+class Current:
+    head: Reading
+
+    @property
+    def passed(self):
+        return self.head.passed
+
+
+def evaluate(expected, actual):
+    validate(expected, actual)
+    return Current(compare_expected(expected, actual))
+
+
+class CurrentReport(Report):
+    def absent(self, source, request, case, values, observation):
+        self.unpublished.append(
+            dict(
+                reference=source,
+                request=request,
+                case=case,
+                expected=values,
+                current=observation,
+                first_responsible_piece=None,
+            )
+        )
+
+    def compare(self, entry, expected, actual):
+        address = {k: expected[k] for k in ("reference", "request", "case")}
+        combination = expected.get("combination", False)
+        key = (entry, *address.values(), combination)
+        require(key not in self.addresses, f"duplicate comparison {key}")
+        self.addresses.add(key)
+        assessment = evaluate(expected, actual)
+        reading = assessment.head
+        for problem in reading.issues:
+            destination = self.omissions if problem.endswith(" missing") else self.issues
+            destination.append(dict(**address, entry=entry, reason=problem))
+        count = len(reading.measurements)
+        require(
+            len({(m.result, m.criterion) for m in reading.measurements}) == count,
+            f"duplicate measurements for {key}",
+        )
+        self.counts[entry] += count
+        facts = dict(
+            entry=entry,
+            **address,
+            combination=combination,
+            expected_values=len(expected["values"]),
+            states=actual.get("states", {}),
+            alternatives=[
+                dict(states=r["states"], values=len(r["values"])) for r in expected.get("readings", [])
+            ],
+            criteria=dict(Counter(r.get("origin", "solved") for r in expected["values"])),
+            retained_criteria=dict(
+                Counter(r.get("origin", "solved") for r in expected["values"] if "criterion" in r)
+            ),
+            current_count=count,
+            current_passed=reading.passed,
+        )
+        if reading.no_accuracy:
+            facts["no_accuracy"] = reading.no_accuracy
+        self.cases.append(facts)
+        rows = {r["id"]: r for r in expected["values"]}
+        for option in expected.get("readings", []):
+            if option["states"] == actual["states"]:
+                rows.update((r["id"], r) for r in option["values"])
+                break
+        for m in reading.measurements:
+            if m.passed:
+                continue
+            row = rows[m.result]
+            value = m.actual
+            self.misses.append(
+                dict(
+                    **address,
+                    entry=entry,
+                    combination=combination,
+                    result=m.result,
+                    criterion=m.criterion,
+                    expected=row.get("value", row.get("range")),
+                    unit=row["unit"],
+                    current=value,
+                    current_binary64=float(value).hex(),
+                    exact_current=str(Fraction(value)),
+                    error=str(m.error),
+                    limit=str(m.allowance),
+                )
+            )
+        return assessment
+
+    def result(self):
+        passed = (
+            bool(self.cases)
+            and not (self.issues or self.omissions or self.gaps or self.unpublished)
+            and all(c["current_passed"] for c in self.cases)
+        )
+        return dict(
+            mode="current",
+            passed=passed,
+            measurements=dict(self.counts),
+            cases=self.cases,
+            misses=self.misses,
+            coverage_gaps=self.gaps,
+            unpublished=self.unpublished,
+            issues=self.issues,
+            omitted_fields=self.omissions,
+            controls=self.controls,
+        )

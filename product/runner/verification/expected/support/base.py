@@ -175,17 +175,7 @@ class Case:
                 dict(v, value=self.upper[v["id"]]) if v["id"] in self.upper else v
                 for v in self.expect["values"]
             ]
-            high = live.compare("support upper", dict(self.expect, values=values), *self.actual)
-            if not high.passed or not high.base.passed:
-                raise ValueError(
-                    (
-                        "upper neighbour mismatch",
-                        self.ref,
-                        self.base,
-                        high.base.failures[:1],
-                        high.head.failures[:1],
-                    )
-                )
+            live.compare("support upper", dict(self.expect, values=values), *self.actual)
         return live.compare("support", self.expect, *self.actual)
 
 

@@ -6,9 +6,9 @@ import subprocess
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
+from pathlib import Path
 
 from product.reference.archive import DATA, encode, identity, inventory, lines
-from product.reference.comparison import compare_change
 
 from . import live
 from .classification import carried
@@ -82,13 +82,17 @@ def frozen():
     require(row["scope"] == "carries" and row["undeclared"] == "14/17", "classification drift")
     for source, blob in SOURCES.items():
         path = LOCATION + "/" + source
-        actual = subprocess.check_output(
-            ["git", "hash-object", "product/reference/" + path], text=True
-        ).strip()
-        before = subprocess.check_output(
-            ["git", "--no-replace-objects", "-C", live.roots[0], "rev-parse", "a47e75ffc9:" + path], text=True
-        ).strip()
-        require(actual == blob == before, path)
+        import hashlib
+
+        data = Path("product/reference", path).read_bytes()
+        actual = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+        require(actual == blob, path)
+        if live.builds[0].earlier:
+            before = subprocess.check_output(
+                ["git", "--no-replace-objects", "-C", live.roots[0], "rev-parse", "a47e75ffc9:" + path],
+                text=True,
+            ).strip()
+            require(before == blob, path)
     by_id = defaultdict(dict)
     for call in lines(DATA / "calls.jsonl.gz"):
         if NAME not in call["packages"]:
@@ -352,10 +356,11 @@ def must_reject(action, reason):
     raise AssertionError("accepted " + reason)
 
 
-def trial(item, test, old, new, mode, counters, details):
-    cases, edges = inspect(item, old)
-    later, links = inspect(item, new)
-    require(edges == links, "changed links")
+def trial(item, test, envelopes, mode, counters):
+    new = envelopes[-1]
+    inspections = [inspect(item, env) for env in envelopes]
+    later, links = inspections[-1]
+    require(live.agreed([edges for _, edges in inspections]), "changed links")
     if links:
         for attack in ["dangling", "cross", "missing"]:
             bad = deepcopy(new)
@@ -366,10 +371,10 @@ def trial(item, test, old, new, mode, counters, details):
             elif attack == "dangling":
                 entry["source_result_refs"][0] = "result:missing"
             else:
-                entry["source_result_refs"][0] = cases["load_case", "FIRST"][0]["id"]
+                entry["source_result_refs"][0] = later["load_case", "FIRST"][0]["id"]
             must_reject(lambda: inspect(item, bad), attack)
             counters["link_controls"] += 1
-        counters["case_qualified_links"] += len(edges)
+        counters["case_qualified_links"] += len(links)
     counters["solved_requests"] += 1
     counters["solved_cases"] += len(item["request"]["model"]["load_cases"])
     counters["combinations"] += len(item["request"]["model"]["combinations"])
@@ -385,26 +390,17 @@ def trial(item, test, old, new, mode, counters, details):
             LOCATION + ("/tests/authored_units_product.rs#" if test in THERMAL else "/src/lib.rs#") + test
         )
         arguments = (reference, item["id"], case, combo, specs)
-        expected, base = actual(*arguments, cases[group])
-        repeated, head = actual(*arguments, later[group])
-        require(expected == repeated, "changed source selectors")
-        change = live.compare("physics " + mode, expected, base, head)
-        if not change.base.passed or not change.head.passed:
-            raise ValueError((item["id"], mode, case, change.base.failures, change.head.failures))
+        targets, results = zip(*(actual(*arguments, cases[group]) for cases, _ in inspections))
+        require(live.agreed(targets), "changed source selectors")
+        expected = targets[-1]
+        head = results[-1]
+        change = live.compare("physics " + mode, expected, *results)
         require(
-            len(change.head.measurements) == len(expected["values"]) == len(change.base.measurements),
-            "no comparison",
+            all(len(r.measurements) == len(expected["values"]) for r in live.reports(change)), "no comparison"
         )
         counters["numeric_groups"] += 1
         counters["values"] += len(change.head.measurements)
         counters["states"] += len(head["states"])
-        if details:
-            print(
-                json.dumps(
-                    {"test": test, "entry": mode, "expected": expected, "base": base, "head": head},
-                    sort_keys=True,
-                )
-            )
         for i in range(len(expected["values"])):
             for attack in ("drop", "perturb-observed", "perturb-expected", "wrong-unit"):
                 changed = deepcopy(expected if attack == "perturb-expected" else head)
@@ -416,16 +412,16 @@ def trial(item, test, old, new, mode, counters, details):
                 else:
                     values[i]["value"] += max(1.0, abs(values[i]["value"]))
                 result = (
-                    compare_change(changed, base, head)
+                    live.judge(changed, *results)
                     if attack == "perturb-expected"
-                    else compare_change(expected, base, changed)
+                    else live.judge(expected, *results[:-1], changed)
                 )
                 require(not result.passed and not result.head.passed, "accepted " + attack)
                 counters[attack] += 1
         if head["states"]:
             for wrong in ({}, {G: 1 - head["states"][G]}):
                 require(
-                    not compare_change(expected, base, dict(head, states=wrong)).passed,
+                    not live.judge(expected, *results[:-1], dict(head, states=wrong)).passed,
                     "accepted wrong state",
                 )
                 counters["state_controls"] += 1
@@ -435,19 +431,21 @@ def trial(item, test, old, new, mode, counters, details):
             dict(head, request="other"),
             dict(head, combination=not combo),
         ):
-            require(not compare_change(expected, base, attack).passed, "accepted wrong invocation")
+            require(not live.judge(expected, *results[:-1], attack).passed, "accepted wrong invocation")
             counters["identity_controls"] += 1
         if case == "M":
             bad = deepcopy(later[group])
             one(bad, Target(ROOT, FORCE, "N", 0.0))["value"] = 100.0
             _, wrong = actual(*arguments, bad)
-            require(not compare_change(expected, base, wrong).passed, "accepted force-plus-moment")
+            require(not live.judge(expected, *results[:-1], wrong).passed, "accepted force-plus-moment")
             counters["physical_controls"] += 1
         if case == "P":
             bad = deepcopy(later[group])
             one(bad, station(BEND, "N*m", 0.0, "midspan"))["value"] = 0.0
             _, wrong = actual(*arguments, bad)
-            require(not compare_change(expected, base, wrong).passed, "accepted missing station recovery")
+            require(
+                not live.judge(expected, *results[:-1], wrong).passed, "accepted missing station recovery"
+            )
             counters["physical_controls"] += 1
         bad = [r for r in later[group] if not specs[0].matches(r)]
         must_reject(lambda: actual(*arguments, bad), "omitted live value")
@@ -456,12 +454,12 @@ def trial(item, test, old, new, mode, counters, details):
 
 def typed(item, mode):
     data = encode(item["request"])
-    old, new = [
+    outputs = [
         subprocess.check_output([base / "typed", mode], cwd=root, input=data, timeout=30)
         for base, root in zip(live.bins, live.roots)
     ]
-    require(old == new, f"typed envelopes differ {item['id']} {mode}")
-    return json.loads(old), json.loads(new)
+    require(live.agreed(outputs), f"typed envelopes differ {item['id']} {mode}")
+    return list(map(json.loads, outputs))
 
 
 def check_all():
@@ -472,19 +470,19 @@ def check_all():
         must_reject(lambda: population(items[:i] + items[i + 1 :], tests), "dropped request")
     counts = defaultdict(Counter)
     seen = set()
-    for item, old, new in live.pairs({NAME}):
+    for item, *values in live.pairs({NAME}):
         key = item["id"]
         require(key in tests and key not in seen, "unexpected solved ID")
         seen.add(key)
-        trial(item, tests[key], old, new, "value-sparse", counts["value-sparse"], False)
+        trial(item, tests[key], values, "value-sparse", counts["value-sparse"])
         for mode in PROFILE.values():
-            before, after = typed(item, mode)
+            results = typed(item, mode)
             if mode == "sparse_interactive":
                 require(
-                    old["results"] == before["results"] and new["results"] == after["results"],
+                    all(a["results"] == b["results"] for a, b in zip(values, results, strict=True)),
                     "entry discrepancy",
                 )
-            trial(item, tests[key], before, after, mode, counts[mode], False)
+            trial(item, tests[key], results, mode, counts[mode])
     require(seen == tests.keys(), "missing live solve")
     required = dict(
         solved_requests=14, solved_cases=17, combinations=2, numeric_groups=14, values=72, states=2

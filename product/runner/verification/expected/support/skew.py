@@ -1,29 +1,22 @@
 """Resolve S-K1 and axis support cases, including the typed-only large directions."""
 
 import json
-import subprocess
 
 from product.reference.archive import inventory
 
-from ..live import bins, lookup, roots
+from ..live import agreed, lookup
 from .base import NAMES, SUP, Case, model, num, read, unit
 
 NAME = NAMES[1]
 
 
 def typed(r):
-    result = [
-        subprocess.check_output(
-            [folder / "typed", "sparse_interactive"],
-            input=json.dumps(r["request"]).encode(),
-            cwd=root,
-            timeout=60,
-        )
-        for folder, root in zip(bins, roots)
-    ]
-    if result[0] != result[1]:
+    from ..alternate import invoke
+
+    readings = invoke(r, "sparse_interactive")
+    if not agreed(readings):
         raise ValueError("typed mismatch " + r["id"])
-    return list(map(json.loads, result))
+    return list(map(json.loads, readings))
 
 
 def reference_shape(m, lc):

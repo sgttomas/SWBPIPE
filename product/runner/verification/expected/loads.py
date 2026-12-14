@@ -11,7 +11,6 @@ from fractions import Fraction
 from functools import lru_cache
 
 from product.reference.archive import DATA, encode, identity, inventory, lines
-from product.reference.comparison import compare_change
 
 from . import live
 from .live import bins, pairs, roots
@@ -253,12 +252,12 @@ def scw_value(read, r, case):
     raise ValueError(bits)
 
 
-def check_values(p, name, rid, cid, expected, old, new, *, combo=False, negative=False, noacc=False):
+def check_values(p, name, rid, cid, expected, *values, combo=False, negative=False, noacc=False):
     """Keep the wrong-rule controls separate from unasserted accuracy and product agreement."""
     key = (p, name, rid, cid)
     require(key not in SEEN, "duplicate", key)
     SEEN.add(key)
-    require(expected and len(expected) == len(old) == len(new), "count mismatch", key)
+    require(expected and all(len(expected) == len(v) for v in values), "count mismatch", key)
     header = dict(reference=p + "/" + name, request=rid, case=cid, combination=combo, states={})
     target = dict(header, values=expected)
     if noacc:
@@ -269,13 +268,10 @@ def check_values(p, name, rid, cid, expected, old, new, *, combo=False, negative
         )
         require("only, never an accuracy" in sentence, "missing no-accuracy clause")
         target.update(no_accuracy=sentence, carried=True)
-    original = dict(header, values=old, solved=True)
-    moved = dict(header, values=new, solved=True)
-    change = (
-        compare_change(target, original, moved)
-        if negative
-        else live.compare("loads", target, original, moved)
-    )
+    cases = [dict(header, values=v, solved=True) for v in values]
+    new = values[-1]
+    moved = cases[-1]
+    change = live.judge(target, *cases) if negative else live.compare("loads", target, *cases)
     counts = COUNT[p]
     counts["calls"] += 1
     CHECKED[p].add(name.split("/")[0])
@@ -284,25 +280,24 @@ def check_values(p, name, rid, cid, expected, old, new, *, combo=False, negative
             not change.passed
             and change.head.failures
             and (not change.head.issues)
-            and change.base.failures
-            and (not change.base.issues),
+            and all(r.failures and not r.issues for r in live.reports(change)),
             "wrong rule not distinguished",
             key,
         )
         counts["negative"] += 1
     elif noacc:
-        require(change.base.no_accuracy and change.head.no_accuracy, key)
+        require(all(r.no_accuracy for r in live.reports(change)), key)
         counts["precision"] += 1
     else:
-        if not change.passed or not change.base.passed:
-            MISS.append((key, change.base.failures, change.head.failures))
+        if not all(r.passed for r in live.reports(change)):
+            MISS.append((key, *(r.failures for r in live.reports(change))))
         counts["measured"] += len(change.head.measurements)
         require(len(change.head.measurements) == len(expected), "missing measurement", key)
         if not change.head.issues and change.passed:
             sample = dict(moved, values=new[1:])
-            require(not compare_change(target, original, sample).passed, "omission accepted", key)
+            require(not live.judge(target, *cases[:-1], sample).passed, "omission accepted", key)
             sample = dict(moved, values=[dict(new[0], value=abs(new[0]["value"]) * 10 + 1e30), *new[1:]])
-            require(not compare_change(target, original, sample).passed, "mutation accepted", key)
+            require(not live.judge(target, *cases[:-1], sample).passed, "mutation accepted", key)
             counts["adverse"] += 2
     counts["observed"] += len(expected)
     REPORT.append(
@@ -776,11 +771,10 @@ def motion(item, envs, tests):
 
 
 def compare_all(readings):
-    for item, old, new in readings:
+    for item, *envs in readings:
         rid = item["id"]
         tests = CALLS[rid]
         m = item["request"]["model"]
-        envs = (old, new)
         require(rid not in OBS and identity(item["request"]) == rid, "input identity", rid)
         require(tests, "missing original test identity", rid)
         duplicates = []
@@ -790,7 +784,7 @@ def compare_all(readings):
             )
         if any(duplicates):
             require(
-                duplicates[0] == duplicates[1] and "every_finding_has_its_own_id" in tests,
+                live.agreed(duplicates) and "every_finding_has_its_own_id" in tests,
                 "unknown ambiguous identifier",
                 rid,
             )
@@ -867,8 +861,8 @@ def summary():
         Counter(((s[-2], s[-1]) for s in POSITIONS)).most_common(12),
     )
     print("failed cases", len(MISS))
-    for key, b, h in MISS[:14]:
-        print(key, len(b), len(h), str(h[:1])[:260])
+    for key, *failures in MISS[:14]:
+        print(key, *(len(f) for f in failures), str(failures[-1][:1])[:260])
 
 
 def generator_input(model):
@@ -894,13 +888,13 @@ def run_generators(m, axis, gravity):
         subprocess.check_output([folder / "weight"], input=raw, cwd=root, timeout=20)
         for folder, root in zip(bins, roots)
     ]
-    require(answers[0] == answers[1], "weight generation drift")
+    require(live.agreed(answers), "weight generation drift")
     return (identity([m, request]), tuple(map(json.loads, answers)))
 
 
 def wrench(name, case, request, loads):
     expected = []
-    observed = [[], []]
+    observed = [[] for _ in loads]
 
     def append(key, u, expected_value, observed_pair, basis):
         expected.append(
@@ -913,12 +907,12 @@ def wrench(name, case, request, loads):
 
     for old_or_new in loads:
         require(len(old_or_new) == len(case["primitives"]) > 0, request, "primitive count")
-    for j, (reference, left, right) in enumerate(zip(case["primitives"], *loads, strict=True)):
+    for j, (reference, *responses) in enumerate(zip(case["primitives"], *loads, strict=True)):
         part = reference["part"]
         axis = reference["axis"]
         u = "N" if part == "force" else "N*m"
         evidence = []
-        for value in (left, right):
+        for value in responses:
             require(
                 value["category"] == "weight"
                 and value["dimension"] == part
@@ -948,9 +942,7 @@ def wrench(name, case, request, loads):
                 name,
             )
             evidence.append(e)
-        append(
-            f"{j}/{part}/{axis}", u, reference["value"], [scalar(x["magnitude"]) for x in (left, right)], 1.0
-        )
+        append(f"{j}/{part}/{axis}", u, reference["value"], [scalar(x["magnitude"]) for x in responses], 1.0)
         for r in case["rows"]:
             c = r["component"]
             source = "force_N" if c.startswith("F") else "moment_N_m"
@@ -1135,7 +1127,10 @@ def populations():
             expected - COVERED[p],
         )
         require(CASES[p].keys() <= CHECKED[p], p, "missing calls")
-    require(COUNT[SCW]["negative"] == 28 and COUNT[SCW]["warning_observations"] == 12, "seismic controls")
+    require(
+        COUNT[SCW]["negative"] == 28 and COUNT[SCW]["warning_observations"] == 6 * len(live.builds),
+        "seismic controls",
+    )
     require(COUNT[W9]["negative"] == 1, "wrong shear control")
     require(
         COUNT[RIGID]["precision"] == 13 and {record[1] for record in REPORT if record[-1]} == NOACC,
@@ -1152,7 +1147,10 @@ def populations():
                 if r[0] == p and r[1] == name
             ]
             require(sorted(actual) == sorted(ref["routes"]), name, "routes", actual)
-    require(len(POSITIONS) == 88 and len({(v[1], v[4]) for v in POSITIONS}) == 38, "maximum coverage")
+    require(
+        len(POSITIONS) == 44 * len(live.builds) and len({(v[1], v[4]) for v in POSITIONS}) == 38,
+        "maximum coverage",
+    )
     for row in POSITIONS:
         require(float(Fraction(row[-2])) == row[-1], "governing fraction differs", row)
     return fixed
@@ -1186,7 +1184,7 @@ def defects():
 def adverse_sources(gaps):
     tested = 0
     rid = gaps[0]
-    env = OBS[rid][1][1]
+    env = OBS[rid][1][-1]
     (state,) = [r for r in env["results"] if r["kind"] == "nonlinear_support_active_set_state_code"]
     old = state["value"]
     try:
@@ -1210,7 +1208,7 @@ def adverse_sources(gaps):
         )
         package, name, rid, cid = record[:4]
         item, envs = OBS[rid]
-        edited = dict(envs[1], results=[])
+        edited = dict(envs[-1], results=[])
         try:
             row_index(edited, cid, False)
         except ValueError as e:

@@ -422,7 +422,7 @@ def bind(package, observations, tests):
         "every_reference_case_binds_on_the_exact_route_within_its_criterion",
         "every_reference_case_solves_on_the_exact_route_within_its_criterion",
     ][index]
-    for item, old, new in observations:
+    for item, *envs in observations:
         if not any(name == term for _, name in tests[item["id"]]):
             continue
         model = item["request"]["model"]
@@ -432,7 +432,7 @@ def bind(package, observations, tests):
         label = case.get("label", case.get("id"))
         shear = model["pressure_contract"]["shear_model"]
         expected.remove((label, shear))
-        job = Compare(package, label, item, (old, new), "case:pressure")
+        job = Compare(package, label, item, envs, "case:pressure")
         (reducer_a, reducer_b, tee)[index](job, ref, case, model)
         yield job
     require(not expected, package, expected)
@@ -441,7 +441,7 @@ def bind(package, observations, tests):
 def additional(pkg, observations, tests):
     ref = reference(pkg)
     by_name = {r.get("label", r.get("id")): r for r in ref["cases"]}
-    for item, old, new in observations:
+    for item, *envs in observations:
         model = item["request"]["model"]
         origins = {test for _, test in tests[item["id"]]}
         if any(t.startswith(("every_reference_case_", "every_admitted_reference_case_")) for t in origins):
@@ -449,7 +449,7 @@ def additional(pkg, observations, tests):
         if pkg == FAMILIES[0]:
             if "the_step_and_its_reference_response_rotate_with_the_entered_geometry" in origins:
                 case = by_name["R2A-HELD-S2"]
-                obs = Compare(pkg, "R2A-HELD-S2/rotation", item, (old, new), "case:pressure")
+                obs = Compare(pkg, "R2A-HELD-S2/rotation", item, envs, "case:pressure")
                 for node, v in case["results"]["axial_displacement_x_m"].items():
                     obs.motion("node:" + node, [0.6 * val(v), 0.8 * val(v), 0, 0, 0, 0])
                 for node, v in case["results"]["reaction_x_N"].items():
@@ -472,7 +472,7 @@ def additional(pkg, observations, tests):
                     "reversing_only_the_body_keeps_the_reference_response",
                 }
             ):
-                obs = Compare(pkg, "R2A-HELD-S2/topology", item, (old, new), "case:pressure")
+                obs = Compare(pkg, "R2A-HELD-S2/topology", item, envs, "case:pressure")
                 reducer_a(obs, ref, by_name["R2A-HELD-S2"], model)
             elif origins.intersection(
                 {
@@ -487,7 +487,7 @@ def additional(pkg, observations, tests):
                         continue
                     if any(x["position"]["y"] != 0 or x["position"]["z"] != 0 for x in model["nodes"]):
                         continue
-                obs = Compare(pkg, "R2A-HELD/controls", item, (old, new), "case:pressure")
+                obs = Compare(pkg, "R2A-HELD/controls", item, envs, "case:pressure")
                 reducer_a(obs, ref, by_name["R2A-HELD"], model)
             else:
                 continue
@@ -496,7 +496,7 @@ def additional(pkg, observations, tests):
             and "absent_and_unread_offsets_admit_the_same_actual_geometry_with_identical_numbers" in origins
         ):
             (case,) = [c for c in ref["cases"] if model_match(pkg, ref, c, model)]
-            obs = Compare(pkg, case["label"] + "/offset", item, (old, new), "case:pressure")
+            obs = Compare(pkg, case["label"] + "/offset", item, envs, "case:pressure")
             reducer_b(obs, ref, case, model)
         elif (
             pkg == FAMILIES[2]
@@ -508,7 +508,7 @@ def additional(pkg, observations, tests):
                 for r in model["load_cases"][0]["pressure_regions"]
             }
             require(all(v in (1e7, 5e6) for v in p.values()), p)
-            obs = Compare(pkg, "T1/closure", item, (old, new), "case:pressure")
+            obs = Compare(pkg, "T1/closure", item, envs, "case:pressure")
             for row in case["rows"]:
                 if row["quantity"] == "nodal_motion" and row["entity"] != "node:T":
                     factor = p.get(row["entity"].replace("node:", "region:"), 0.0) / 1e7

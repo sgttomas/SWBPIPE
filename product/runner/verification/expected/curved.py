@@ -8,10 +8,10 @@ from copy import deepcopy
 from fractions import Fraction
 
 from product.reference.archive import encode
-from product.reference.comparison import compare_change, compare_expected
+from product.reference.comparison import compare_expected
 from product.reference.direct import inventory as direct
 
-from . import geometry
+from . import geometry, live
 from .geometry import T6
 from .runtime import HERE
 
@@ -109,23 +109,23 @@ class Results:
         for actual in observed:
             verify_population([v["id"] for v in target], [v["id"] for v in actual["values"]])
         result = self.report.compare("curved " + category, expected, *observed)
-        if not result.passed or not result.base.passed:
+        if not all(r.passed for r in live.reports(result)):
             return
         if category not in self.negative:
             require(bool(target), category)
-            changed = deepcopy(observed[1])
+            changed = deepcopy(observed[-1])
             changed["values"].pop()
-            require(not compare_change(expected, observed[0], changed).passed, "omitted result accepted")
-            changed = deepcopy(observed[1])
+            require(not compare_expected(expected, changed).passed, "omitted result accepted")
+            changed = deepcopy(observed[-1])
             slot = changed["values"][0]
             slot["value"] += max(1.0, abs(slot["value"])) * 1e15
-            require(not compare_change(expected, observed[0], changed).passed, "changed result accepted")
+            require(not compare_expected(expected, changed).passed, "changed result accepted")
             bad = deepcopy(expected)
             bad["values"][0]["value"] = slot["value"]
-            require(not compare_change(bad, *observed).passed, "changed expectation accepted")
-            changed = deepcopy(observed[1])
+            require(not compare_expected(bad, observed[-1]).passed, "changed expectation accepted")
+            changed = deepcopy(observed[-1])
             changed["states"] = {"unexpected": "open"}
-            require(not compare_change(expected, observed[0], changed).passed, "changed states accepted")
+            require(not compare_expected(expected, changed).passed, "changed states accepted")
             self.negative.add(category)
 
 
@@ -210,7 +210,7 @@ def compare(ms, vs, ws, es, outputs, values, report, read):
         item = info[path, selector, name, "ref 0..11"]
         pair = [out[key] for out in outputs]
         if any("Err" in value for value in pair):
-            require(pair[0] == pair[1] and "Err" in pair[0], key + " asymmetric refusal")
+            require(live.agreed(pair) and "Err" in pair[0], key + " asymmetric refusal")
             unavailable = [
                 dict(load(i, value), leading=ref[i], reference_bound=str(bound))
                 for i, (value, bound) in enumerate(exact)
@@ -335,19 +335,19 @@ def check(report, tools, target):
     report.controls.append(dict(entry="seeded elbows", tests=sorted(expected)))
 
     def read(name):
-        return geometry.read(name, tools[0].root, tools[1].root)
+        return geometry.read(name, tools[0].root if tools[0].earlier else None, tools[-1].root)
 
     ms = list(geometry.shapes(read))
     vs = list(geometry.vectors(read))
     ws = list(geometry.witnesses(read))
-    es = list(geometry.elbows(read, tools[0].root))
+    physics = "core/product_physics" if tools[0].earlier else "product/crates/case-solving"
+    es = list(geometry.elbows(read, tools[0].root / physics / "tests/formation_check_runtime.rs"))
     jobs = plan(ms, vs, ws)
     outputs = [read_outputs(jobs, t, target / f"curved{i}") for i, t in enumerate(tools)]
     values = [solve_elbows(es, t) for t in tools]
-    from . import live
 
     live.observed.update(values[0])
-    if outputs[0] != outputs[1] or values[0] != values[1]:
+    if not live.agreed(outputs) or not live.agreed(values):
         report.issues.append(dict(entry="elbows", reason="changed solver response"))
     controls = compare(ms, vs, ws, es, outputs, values, report, read)
     report.controls.append(dict(entry="elbows", checks=controls.totals, negative=sorted(controls.negative)))

@@ -8,10 +8,10 @@ from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
-from product.reference.comparison import compare_change
 from product.reference.direct.inventory import REFERENCE, ROBUST, SOLVE
 
 from .generate import generate
+from .live import agreed, judge
 from .population import require
 from .runtime import HERE
 
@@ -55,12 +55,13 @@ def build(tool, target):
     return tool.probe(driver, names, folder / "observe", root)
 
 
-def inputs(fixtures, earlier, moved):
+def inputs(fixtures, *tools):
     selected = {f["name"]: f for f in fixtures if f["entry"] == SOLVE}
     seen = set()
     for source in sorted({f["source"] for f in selected.values()}):
         data = (REFERENCE / source).read_bytes()
-        for root in (earlier.root, moved.root / "product/reference"):
+        for tool in tools:
+            root = tool.root if tool.earlier else tool.root / "product/reference"
             require((root / source).read_bytes() == data, f"{source} changed")
         for line, raw in enumerate(data.splitlines(), 1):
             case = json.loads(raw)
@@ -149,15 +150,15 @@ def check(report, tools, fixtures, target):
             pair = run_pair(tools, programs, large, raw, "directional", False)
             entry = "RF supplemental directional"
         elif not case["refuse"] and pair[0]["status"] in {"formation", "allowances", "refusal"}:
-            # Why: Only the earlier outcome selects a supplementary entry, independently of its numerical error.
-            require(pair[0] == pair[1], name + " changed original sparse outcome")
+            # Why: Only a refusal at the direct entry selects a supplementary route, never a measured error.
+            require(agreed(pair), name + " changed original sparse outcome")
             summary["direct_sparse"] = pair
             summary["supplementary"] = {}
             for mode in ("scaled", "dense"):
                 if mode == "dense" and (case["model"] is None or len(case["model"]["members"]) > 100):
                     break
                 trial = run_pair(tools, programs, large, raw, mode, False)
-                require(trial[0] == trial[1], name + " changed solve_with_force_scaling " + mode)
+                require(agreed(trial), name + " changed solve_with_force_scaling " + mode)
                 summary["supplementary"][mode] = [
                     {k: v for k, v in r.items() if k != "observed"} for r in trial
                 ]
@@ -171,7 +172,7 @@ def check(report, tools, fixtures, target):
         summary["outcomes"] = [
             {k: v for k, v in r.items() if k not in ("observed", "id", "parity")} for r in pair
         ]
-        if pair[0] != pair[1]:
+        if not agreed(pair):
             report.issues.append(dict(entry=entry, case=name, reason="direct responses differ"))
         if case["refuse"]:
             require(
@@ -185,23 +186,23 @@ def check(report, tools, fixtures, target):
             change = report.compare(entry, convert(case), *(convert(case, r) for r in pair))
             summary.update(result="measured", misses=len(change.head.failures))
             if name in ("RF-RANGE-CHAIN-E-1000", "RF-RANGE-CONT-E-1000"):
-                before, after = [convert(case, r) for r in pair]
-                exponent = pair[1]["force_scale_exponent"]
+                observations = [convert(case, r) for r in pair]
+                exponent = pair[-1]["force_scale_exponent"]
                 require(exponent != 0 and change.passed, "missing RF scaling trial")
                 keys = ["S.N0.0.MX", "T.M1"] if name.startswith("RF-RANGE-CHAIN") else ["R.S0.UY"]
                 for key in keys:
-                    wrong = deepcopy(after)
+                    wrong = deepcopy(observations[-1])
                     (value,) = [x for x in wrong["values"] if x["id"] == key]
                     value["value"] = math.ldexp(value["value"], exponent)
-                    changed = compare_change(convert(case), before, wrong)
+                    changed = judge(convert(case), *observations[:-1], wrong)
                     require({x.result for x in changed.head.failures} == {key}, "scaled action accepted")
                 report.controls.append(dict(entry=entry, case=name, scaled_actions=keys))
             if name == "RF-CHAIN-T-n03-r1e-04":
                 controls(case, pair, report)
             if case["family"] == "RF-CANCEL":
                 joined = run_pair(tools, programs, large, raw, "ledger", False)
-                require(joined[0] == joined[1], name + " changed ledger control")
-                changes = compare_change(convert(case), *(convert(case, r) for r in joined))
+                require(agreed(joined), name + " changed ledger control")
+                changes = judge(convert(case), *(convert(case, r) for r in joined))
                 summary["ledger_control"] = dict(
                     distinct_assembly=pair[0]["force_rounding_difference"],
                     compared=len(changes.head.measurements),
@@ -226,10 +227,11 @@ def check(report, tools, fixtures, target):
 
 def controls(case, pair, report):
     expected = convert(case)
-    before, after = [convert(case, r) for r in pair]
-    require(compare_change(expected, before, after).passed, "RF control must start with agreement")
+    records = [convert(case, r) for r in pair]
+    after = records[-1]
+    require(judge(expected, *records).passed, "RF control must start with agreement")
     subject = "th.N0.RX"
-    broken = deepcopy(pair[1])
+    broken = deepcopy(pair[-1])
     del broken["observed"][subject]
     try:
         convert(case, broken)
@@ -241,11 +243,7 @@ def controls(case, pair, report):
         changed = deepcopy(expected if field == "expected" else after)
         (item,) = [r for r in changed["values"] if r["id"] == subject]
         item["value"] += 1
-        test = (
-            compare_change(changed, before, after)
-            if field == "expected"
-            else compare_change(expected, before, changed)
-        )
+        test = judge(changed, *records) if field == "expected" else judge(expected, *records[:-1], changed)
         require(
             not test.passed and {m.result for m in test.head.failures} == {subject},
             "RF perturbation accepted",

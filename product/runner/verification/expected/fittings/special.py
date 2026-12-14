@@ -121,7 +121,7 @@ def bind_s6(pkg, observations, tests):
                 for k, v in row.get("dropped_motion_mutants", {}).items()
                 if not v.get("weak_boundary")
             )
-    for item, old, new in observations:
+    for item, *envs in observations:
         if item["id"] not in index:
             continue
         ((name, mutation),) = index[item["id"]]
@@ -146,7 +146,7 @@ def bind_s6(pkg, observations, tests):
                 pkg,
                 name + ("/" + mutation if mutation else ""),
                 item,
-                (old, new),
+                envs,
                 ident,
                 {k: {"inactive": 0, "active": 1}[v] for k, v in states.items()},
             )
@@ -165,7 +165,7 @@ def bind_g5(pkg, observations, tests):
         "wind_cantilever": "mechanics_wind_cantilever_from_a_set",
     }
     expected = {(name, form) for name in names for form in (True, False)}
-    for item, old, new in observations:
+    for item, *envs in observations:
         matches = [k for k, test in names.items() if ("model_document_0_9_0_s2", test) in tests[item["id"]]]
         if not matches:
             continue
@@ -173,7 +173,7 @@ def bind_g5(pkg, observations, tests):
         model = item["request"]["model"]
         expected.remove((name, bool(model["condition_sets"])))
         values = sources[name]["expected"]
-        c = Compare(pkg, name, item, (old, new), "L")
+        c = Compare(pkg, name, item, envs, "L")
         if name == "restrained_thermal":
             c.add(values["midspan_displacement_x_m"], "mm", MOTION[0], "B")
             c.add(values["reaction_x_at_end_n"], "N", "support_reaction_component_v2", "SC", None, "Fx")

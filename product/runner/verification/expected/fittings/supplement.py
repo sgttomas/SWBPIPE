@@ -107,7 +107,16 @@ def replay(pkg, item, manifest, answers):
             pkg,
             "cases",
         )
-    print(pkg, IDS[pkg], mode, len(rows), "rows", len(cases), "cases", manifest["paired_sha256"])
+    print(
+        pkg,
+        IDS[pkg],
+        mode,
+        len(rows),
+        "rows",
+        len(cases),
+        "cases",
+        manifest.get("current_sha256", manifest.get("paired_sha256")),
+    )
     if pkg == S6:
         ref = reference(pkg)["requests"]["ls1_a1"]["cases"]
         require(
@@ -150,7 +159,7 @@ def replay(pkg, item, manifest, answers):
                 True,
             )
             yield c
-        print("CE2 typed publication absent for combination:ce2-p53, original gate parity only")
+        print("CE2 typed publication absent for combination:ce2-p53")
 
 
 def check(manifest, answers):

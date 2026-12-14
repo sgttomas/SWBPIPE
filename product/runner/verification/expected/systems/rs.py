@@ -5,8 +5,6 @@ from decimal import Decimal
 from fractions import Fraction
 from math import fsum
 
-from product.reference.comparison import compare_change
-
 from ..binding import readings
 from .hydro import PLACES
 from .system_common import one, quantity, ref, require, si
@@ -157,7 +155,7 @@ def measure(item, envs, refs):
         for env in envs:
             readings(item["id"], cid, combination, env.cases[cid])
         expected = []
-        columns = [[], []]
+        columns = [[] for _ in envs]
 
         def add(key, kind, nom, values, **extra):
             expected.append(quantity(key, kind, nom, **extra))
@@ -171,7 +169,10 @@ def measure(item, envs, refs):
         if not combination:
             for e in envs:
                 require(e.states[cid].keys() == nonlinear, (cid, "incomplete nonlinear states"))
-            require(envs[0].states[cid] == envs[1].states[cid], cid + " changed simultaneous states")
+            require(
+                len(envs) == 1 or envs[0].states[cid] == envs[1].states[cid],
+                cid + " changed simultaneous states",
+            )
             if cid != HYD:
                 if not ordinary and force == 9300:
                     others = full["constant_effort"]["other_supports"][cid]
@@ -296,8 +297,8 @@ def measure(item, envs, refs):
             states={},
             combination=combination,
         )
-        old, new = [
+        observed = [
             dict(request=item["id"], case=cid, combination=combination, values=col, solved=True, states={})
             for col in columns
         ]
-        yield nominal, old, new, compare_change(nominal, old, new)
+        yield nominal, observed

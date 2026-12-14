@@ -13,7 +13,6 @@ from hashlib import sha256
 from pathlib import Path
 
 from product.reference.archive import encode, identity, inventory
-from product.reference.comparison import compare_change
 
 from .. import live
 from ..live import bins
@@ -177,21 +176,21 @@ class Run:
         self.stats[pkg].update(
             items=1, values=len(record["values"]), measurements=len(decision.head.measurements)
         )
-        if not decision.base.passed or not decision.head.passed:
+        if not all(r.passed for r in live.reports(decision)):
             self.failures.append(
                 (
                     pkg,
                     record["request"],
                     record["case"],
-                    [str(x) for x in decision.base.failures],
-                    [str(x) for x in decision.head.failures],
+                    *([str(x) for x in r.failures] for r in live.reports(decision)),
                 )
             )
         elif record["values"]:
             self.examples.setdefault(pkg, (record, actual))
 
     def controls(self):
-        for pkg, (record, (old, new)) in self.examples.items():
+        for pkg, (record, observations) in self.examples.items():
+            new = observations[-1]
             for defect in ("missing", "wrong", "states"):
                 other = deepcopy(new)
                 if defect == "missing":
@@ -200,13 +199,19 @@ class Run:
                     other["values"][0]["value"] += 1e30
                 if defect == "states":
                     other["states"]["spurious"] = "active"
-                verdict = compare_change(record, old, other)
-                need(not verdict.passed and verdict.base.passed and not verdict.head.passed, pkg, defect)
+                verdict = live.judge(record, *observations[:-1], other)
+                need(
+                    not verdict.passed
+                    and all(r.passed for r in live.reports(verdict)[:-1])
+                    and not verdict.head.passed,
+                    pkg,
+                    defect,
+                )
                 self.stats[pkg]["controls"] += 1
             damaged = deepcopy(record)
             damaged["values"][0]["value"] += 1e30
-            v = compare_change(damaged, old, new)
-            need(not v.passed and not v.base.passed and not v.head.passed, pkg, "perturbed expectation")
+            v = live.judge(damaged, *observations)
+            need(not v.passed and not any(r.passed for r in live.reports(v)), pkg, "perturbed expectation")
             self.stats[pkg]["controls"] += 1
 
 
@@ -253,8 +258,8 @@ def unsigned(run):
                 side,
             )
         run.stats[W16]["factor_sets"] = len(gates)
-    for i, (c, old, new) in enumerate(zip(cases, *tables, strict=True)):
-        actual = [x.split() for x in (old, new)]
+    for i, (c, *outputs) in enumerate(zip(cases, *tables, strict=True)):
+        actual = [x.split() for x in outputs]
         need(all(a[0] == str(i) and len(a) == 3 for a in actual), i)
         record = dict(
             reference=A4 + "/direct", request=c["id"], case=c["id"], combination=True, values=[], states={}
@@ -429,7 +434,7 @@ def generated(run, n, r, envs):
                     )
                     run.coverage[n].add("JR-EQ-UNLISTED-PRIMITIVE")
                 counts = [generation(expected, case, m, e) for e in envs]
-                need(counts[0] == counts[1], key)
+                need(live.agreed(counts), key)
                 run.stats[n]["generated_identities"] += counts[0]
             if combo:
                 for e in envs:
@@ -633,7 +638,7 @@ def w16(run, r, envs, base):
                         )
                         o.recoveries[identity] = w["value"]
                     ids.append(set(o.recoveries))
-                need(ids[0] == ids[1] and len(ids[0]) == rec["expected_recovery_witnesses"], key, "witnesses")
+                need(live.agreed(ids) and len(ids[0]) == rec["expected_recovery_witnesses"], key, "witnesses")
                 for witness in sorted(ids[0], key=str):
                     row = recovered[witness]
                     values.append(
@@ -1184,14 +1189,14 @@ def check(observations, pairs):
     unsigned(run)
     base = w16_base()
     seen = set()
-    for item, old, new in pairs(POPULATION.keys()):
+    for item, *both in pairs(POPULATION.keys()):
         rid = item["id"]
         need(rid == identity(item["request"]) and rid not in seen, "duplicate or changed input", rid)
         seen.add(rid)
         for n in set(item["packages"]) & POPULATION.keys():
             keys = [c["id"] for c in item["request"]["model"]["load_cases"]]
             need(keys and len(keys) == len(set(keys)), n, rid, "unknown cases")
-            for env in (old, new):
+            for env in both:
                 need(env["status"]["mechanics"] == "MECHANICS_SOLVED", n, rid, "did not solve")
                 present = {
                     r["basis_ref"]["ref_id"]
@@ -1199,7 +1204,6 @@ def check(observations, pairs):
                     if r.get("basis_ref", {}).get("ref_type") == "load_case"
                 }
                 need(set(keys) == present, n, rid, "changed load cases", set(keys) ^ present)
-            both = [old, new]
             if n in (GI, ES):
                 generated(run, n, item, both)
             elif n == A4:

@@ -125,10 +125,22 @@ def verify_binding():
     for row in events(ROOT / "baseline/calls.jsonl.gz"):
         if row.get("request") in ids and row["outcome"].get("mechanics") == "MECHANICS_SOLVED":
             joined[row["request"], row["entry"], row["mode"]] += 1
-    fixture = "core/product_physics/tests/fixtures/s11f/rf_cancel_cases.json"
-    source = json.loads(
-        sp.check_output(["git", "--no-replace-objects", "-C", live.roots[0], "show", "a47e75ffc9:" + fixture])
-    )
+    fixture = "tests/fixtures/s11f/rf_cancel_cases.json"
+    if live.builds[0].earlier:
+        source = json.loads(
+            sp.check_output(
+                [
+                    "git",
+                    "--no-replace-objects",
+                    "-C",
+                    live.roots[0],
+                    "show",
+                    "a47e75ffc9:core/product_physics/" + fixture,
+                ]
+            )
+        )
+    else:
+        source = json.loads((live.roots[0] / "product/crates/case-solving" / fixture).read_bytes())
     require(
         source["inputs"]["references_json_sha256"]
         == hashlib.sha256((REF / "t3_r1/REFERENCES/references.json").read_bytes()).hexdigest(),
@@ -166,20 +178,15 @@ def verify_binding():
 def check(answers):
     require(len(ids) == 15, "T3 alternate population")
     verify_binding()
-    require(
-        O13.read_bytes()
-        == sp.check_output(
-            ["git", "--no-replace-objects", "-C", live.roots[0], "cat-file", "blob", O13_BLOB]
-        ),
-        "O13 changed",
-    )
+    blob = O13.read_bytes()
+    require(hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest() == O13_BLOB, "O13 changed")
     rows = 0
     for key, item in ids.items():
         envs = [Observations(e) for e in answers[key]]
-        exp, a, b, _ = cases(item, envs)
+        exp, observed = cases(item, envs)
         change = live.compare(
-            "J7 dense value" if item["reason"] == "dense only" else "S11 typed sparse", exp, a, b
+            "J7 dense value" if item["reason"] == "dense only" else "S11 typed sparse", exp, *observed
         )
-        require(len(exp["values"]) == len(change.head.measurements) == len(change.base.measurements), key)
+        require(all(len(exp["values"]) == len(r.measurements) for r in live.reports(change)), key)
         rows += len(exp["values"])
     require(rows == 553, "missing supplemental quantities")

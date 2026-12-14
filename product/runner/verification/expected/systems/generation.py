@@ -7,7 +7,6 @@ from collections import Counter
 from pathlib import Path
 
 from product.reference.archive import encode, identity
-from product.reference.comparison import compare_change
 from product.reference.translator.weight import materialize
 
 from .. import live
@@ -185,7 +184,7 @@ def check(item, envs, refs):
             require(Counter(keys) == Counter(generated["generated_load_ids"]), cid + " identity mismatch")
             return dict(request=item["id"], case=cid, solved=True, states={}, values=values)
 
-        a, b = [run(o, m, b) for o, m, b in zip(envs, systems, binaries, strict=True)]
+        observed = [run(o, m, b) for o, m, b in zip(envs, systems, binaries, strict=True)]
         exp = dict(
             request=item["id"],
             case=cid,
@@ -193,4 +192,4 @@ def check(item, envs, refs):
             reference="reference_system_generated_loads_r2",
             states={},
         )
-        yield exp, a, b, compare_change(exp, a, b)
+        yield exp, observed

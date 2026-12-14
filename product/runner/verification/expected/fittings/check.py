@@ -6,6 +6,7 @@ from hashlib import sha256
 
 from product.reference.archive import identity, inventory
 
+from .. import live
 from ..live import pairs
 from .common import FAMILIES, ROOT, input_rows, require
 from .effort import bind_ce, ce_controls
@@ -36,12 +37,12 @@ def check_inputs(pkg, source=None):
         "membership",
     )
     seen = set()
-    for item, old, new in pairs({pkg}) if source is None else source:
+    for item, *envs in pairs({pkg}) if source is None else source:
         id = item["id"]
         require(id not in seen and expected.get(id) == item and identity(item["request"]) == id, pkg, id)
         seen.add(id)
         cases = {q["id"] for q in item["request"]["model"]["load_cases"]}
-        for out in (old, new):
+        for out in envs:
             ids = [row["id"] for row in out["results"]]
             require(len(ids) == len(set(ids)), pkg, id, "duplicate result IDs")
             require(
@@ -62,8 +63,8 @@ def check_inputs(pkg, source=None):
                 r["id"]: (r["kind"], r["entity_ref"], r["unit"], r.get("basis_ref")) for r in out["results"]
             }
 
-        require(signature(old) == signature(new), pkg, id, "changed result identity")
-        yield item, old, new
+        require(live.agreed([signature(out) for out in envs]), pkg, id, "changed result identity")
+        yield item, *envs
     require(seen == set(expected), pkg, "omitted", sorted(expected.keys() - seen))
 
 
@@ -107,14 +108,19 @@ def run(pkg, tests, detail=False):
     first = copy(jobs[0])
     first.expected = dict(first.expected, values=first.expected["values"][1:])
     rejected(lambda: population(pkg, [first, *jobs[1:]]), "comparison population")
-    item, before, after = inputs[0]
-    missing = dict(after, results=after["results"][:-1])
-    rejected(
-        lambda: list(check_inputs(pkg, [(item, before, missing), *inputs[1:]])), "changed result identity"
-    )
+    item, *observed = inputs[0]
+    if len(observed) == 2:
+        missing = dict(observed[-1], results=observed[-1]["results"][:-1])
+        rejected(
+            lambda: list(check_inputs(pkg, [(item, observed[0], missing), *inputs[1:]])),
+            "changed result identity",
+        )
+    else:
+        missing = dict(observed[0], results=[])
+        rejected(lambda: list(check_inputs(pkg, [(item, missing), *inputs[1:]])), "case population")
     counts = Counter(
         requests=len(inputs),
-        cases=sum(len(r["request"]["model"]["load_cases"]) for r, _, _ in inputs),
+        cases=sum(len(r["request"]["model"]["load_cases"]) for r, *_ in inputs),
         omission_controls=4,
     )
     covered = defaultdict(list)
@@ -128,14 +134,13 @@ def run(pkg, tests, detail=False):
             adverse=6 + int(any(q.get("origin") == "stress_place" for q in c.expected["values"])),
         )
         covered[c.expected["request"]].append(c.label + "/" + c.expected["case"])
-        if not result.passed or not result.base.passed:
+        if not all(r.passed for r in live.reports(result)):
             fail.append(
                 (
                     c.label,
                     c.expected["request"],
                     c.expected["case"],
-                    result.base.failures,
-                    result.head.failures,
+                    *(r.failures for r in live.reports(result)),
                 )
             )
         if detail:
@@ -151,7 +156,7 @@ def run(pkg, tests, detail=False):
     counts["bound_requests"] = len(covered)
     counts["without_packet_values"] = len(inputs) - len(covered)
     require(len(covered) == (32, 34, 15, 59, 23, 8)[FAMILIES.index(pkg)], pkg, "reference-bearing requests")
-    for item, _, _ in inputs:
+    for item, *_ in inputs:
         ident = item["id"]
         require(tests[ident], "missing historical caller", ident)
         if detail and ident not in covered:

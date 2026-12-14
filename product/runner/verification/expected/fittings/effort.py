@@ -154,7 +154,7 @@ def bind_ce(package, observations, tests):
     objects = {case["label"]: case for case in reference(package)["cases"] if case["admitted_case"]}
     require(len(objects) == 12, len(objects))
     packets = {}
-    for item, old, new in observations:
+    for item, *envs in observations:
         t = {name for _, name in tests[item["id"]]}
         model = item["request"]["model"]
         tags = ("EB", "T")[SHEAR.index(model["pressure_contract"]["shear_model"])]
@@ -181,13 +181,13 @@ def bind_ce(package, observations, tests):
                 and support[0]["hanger"]["constant_load"]["value"] == val(ctl["hanger.constant_load_N"]),
                 label,
             )
-        packets[label, on] = (item, old, new)
+        packets[label, on] = (item, envs)
     require(len(packets) == 19, len(packets))
     for label, case in objects.items():
 
         def job(on, ident, combo=False, label=label):
-            item, old, new = packets[label, on]
-            return Compare(package, label, item, (old, new), ident, combination=combo)
+            item, envs = packets[label, on]
+            return Compare(package, label, item, envs, ident, combination=combo)
 
         r, x = case["results"], case["inputs"]
         if label.startswith("CE1-"):
@@ -208,7 +208,7 @@ def bind_ce(package, observations, tests):
                 a = job(True, "case:" + name)
                 add_block(a, case, r["case_" + name], pressure_set(x["load_cases"][name]), True)
                 yield a
-            item, old, new = packets[label, True]
+            item, envs = packets[label, True]
             specs = r["combinations"]
             combos = item["request"]["model"]["combinations"]
             require(len(specs) == 9 and len(combos) == 8, label, "count")
@@ -235,7 +235,7 @@ def bind_ce(package, observations, tests):
                     yield b
                 else:
                     require(record["gate"].startswith("withheld:") and j in (5, 6, 7), label, j)
-                    for e in (old, new):
+                    for e in envs:
                         require(
                             not any(q.get("basis_ref", {}).get("ref_id") == ident for q in e["results"]),
                             ident,
@@ -262,14 +262,14 @@ def bind_ce(package, observations, tests):
 
 
 def ce_controls(pkg, observations, tests):
-    for item, old, new in observations:
+    for item, *envs in observations:
         names = {test for _, test in tests[item["id"]]}
         model = item["request"]["model"]
         if "rt_s3_certified_constant_effort_uses_normalized_positive_global_axes" in names:
             (support,) = [s for s in model["supports"] if s["id"] == "support:CE1"]
             axis = ("UX", "UY", "UZ").index(support["restraints"][0])
             require(support["hanger"]["constant_load"] == {"value": 7.25, "unit": "kN"}, item["id"])
-            a = Compare(pkg, "RT-S3/" + support["restraints"][0], item, (old, new), "case:main")
+            a = Compare(pkg, "RT-S3/" + support["restraints"][0], item, envs, "case:main")
             a.add(7250.0, "N", APPLIED, "support:CE1")
             device = [0.0] * 6
             device[axis] = 7250.0
@@ -281,7 +281,7 @@ def ce_controls(pkg, observations, tests):
         if "ce2_withheld_envelope_fixture_is_current" in names:
             spec = next(c for c in reference(pkg)["cases"] if c["label"] == "CE2")
             for key in ("A", "B"):
-                a = Compare(pkg, "CE2/2A", item, (old, new), "case:" + key)
+                a = Compare(pkg, "CE2/2A", item, envs, "case:" + key)
                 add_block(
                     a,
                     spec,

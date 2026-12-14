@@ -26,6 +26,8 @@ def read(name, earlier, moved):
     if not name.startswith((T6, T9)):
         raise ValueError(name)
     data = (direct.REFERENCE / name).read_bytes()
+    if earlier is None:
+        return data.decode()
     frozen = subprocess.check_output(
         ["git", "--no-replace-objects", "-C", earlier, "show", OLDER + ":" + name]
     )
@@ -291,7 +293,7 @@ def witnesses(read):
             yield path, f"{key}[{i}]", name, expected, runs
 
 
-def elbows(read, earlier):
+def elbows(read, source):
     first = json.loads(read(BASE))
     mapping = {
         k: first["t3_models"][i]["u_int_new"]
@@ -301,7 +303,7 @@ def elbows(read, earlier):
     }
     (k1,) = [r for r in first["m31b_kill_and_mutant"] if r["model"] == "K1-IP-1E-8-X5e6"]
     mapping["K1-IP-1E-8-X5E6"] = k1["u_int"]
-    baseline = (earlier / "core/product_physics/tests/formation_check_runtime.rs").read_text()
+    baseline = source.read_text()
     names = set()
     generated = [
         json.loads(line)

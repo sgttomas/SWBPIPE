@@ -3,16 +3,13 @@
 import json
 import math
 import struct
-import subprocess
 from collections import Counter, defaultdict
 from copy import deepcopy
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 
-from product.reference.archive import DATA, encode, identity, inventory, lines
-
-from ..live import bins, roots
+from product.reference.archive import DATA, identity, inventory, lines
 
 HERE = Path(__file__).parent
 A4 = "rt_a4_combinations"
@@ -300,7 +297,6 @@ def run(supplements):
         if call["request"] in inputs:
             calls[call["request"]].append(call)
     answer = []
-    values = []
     for row in manifest:
         key = row["request"]
         r = inputs[key]
@@ -320,43 +316,24 @@ def run(supplements):
         )
         for mode in sorted({q["mode"] for q in calls[key]}):
             label = {"SparseInteractive": "sparse_interactive", "DenseScrutiny": "dense_scrutiny"}[mode]
-            raw = [
-                subprocess.check_output(
-                    [bin / "typed", label], input=encode(r["request"]), cwd=root, timeout=120
-                )
-                for bin, root in zip(bins, roots, strict=True)
-            ]
-            need(raw[0] == raw[1], key, mode, "bytes")
-            digest = sha256(raw[0]).hexdigest()
+            from ..alternate import invoke
+            from ..live import agreed
+
+            raw = invoke(r, label)
+            need(agreed(raw), key, mode, "bytes")
+            digest = sha256(raw[-1]).hexdigest()
+            head = json.loads(raw[-1])
             if label == row["supplement_mode"]:
-                need(digest == row["paired_sha256"], key, "supplement hash")
+                need(digest == row.get("current_sha256", row.get("paired_sha256")), key, "supplement hash")
+                need(len(head["results"]) == int(row["rows"]), key, "row count")
             readings = [inspect(key, r["request"]["model"], json.loads(data)) for data in raw]
-            need(readings[0] == readings[1], key, "comparison difference")
-            old, head = map(json.loads, raw)
+            need(agreed(readings), key, "comparison difference")
             checks = adverse(key, r["request"]["model"], head)
-            if label == row["supplement_mode"]:
-                need(len(old["results"]) == int(row["rows"]), key, "row count")
             descriptions = {c["id"]: c for c in r["request"]["model"]["combinations"]}
-            rowmap = {x["id"]: x for x in old["results"]}
-            for a, b in zip(old["results"], head["results"], strict=True):
-                if a.get("basis_ref", {}).get("ref_type") != "combination":
-                    continue
-                name = a["basis_ref"]["ref_id"]
-                rule = arithmetic(descriptions[name], a, rowmap)
-                values.append(
-                    (
-                        key,
-                        mode,
-                        name,
-                        a["id"],
-                        a["unit"],
-                        a["value"],
-                        b["value"],
-                        bits(a["value"]),
-                        bits(b["value"]),
-                        rule,
-                    )
-                )
+            rowmap = {x["id"]: x for x in head["results"]}
+            for result in head["results"]:
+                if result.get("basis_ref", {}).get("ref_type") == "combination":
+                    arithmetic(descriptions[result["basis_ref"]["ref_id"]], result, rowmap)
             reason = (
                 "W16 connector, no A/B/C model answer; frozen factor admission and exact supplied-operand arithmetic"
                 if row["packages"] == W16

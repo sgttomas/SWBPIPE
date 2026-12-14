@@ -9,7 +9,6 @@ from copy import deepcopy
 from hashlib import sha256
 
 from product.reference.archive import DATA, identity, inventory, lines
-from product.reference.comparison import compare_change
 
 from . import live
 
@@ -132,7 +131,7 @@ class Trial:
         self.state = {} if state is None else state
         self.rows = [case_rows(e, case, combination) for e in pair]
         self.expected = []
-        self.observed = [[], []]
+        self.observed = [[] for _ in pair]
 
     def measure(self, key, target, getter, **options):
         for rows, observed in zip(self.rows, self.observed, strict=True):
@@ -464,7 +463,8 @@ def superposition(per_route, block):
         for label in ("direct", "naive_sum", "naive_minus_direct"):
             trial = Trial(request, direct, f"preload/superposition/{route_name}/{label}", pair)
             trial.rows = [
-                sum([case_rows(known[c][1][side], c) for c in (a, b, direct)], []) for side in range(2)
+                sum([case_rows(known[c][1][side], c) for c in (a, b, direct)], [])
+                for side in range(len(pair))
             ]
             for component, kind, displacement in (
                 ("u_nodes_m", DISP + "z", True),
@@ -629,14 +629,13 @@ def trials(source_pairs):
     pending_pairs = defaultdict(dict)
     population, axial = [], {}
     planned = []
-    for item, earlier, later in source_pairs:
+    for item, *pair in source_pairs:
         key = item["id"]
         require(
             required.pop(key, None) == item and key == identity(item["request"]),
             f"{key}: missing, duplicated or substituted input",
         )
         model = item["request"]["model"]
-        pair = (earlier, later)
         project = model["project"]["id"]
         ids = by_id(model["load_cases"]).keys()
         for env in pair:
@@ -825,29 +824,31 @@ def controls(planned, rows, held_input):
     )
     count["wrong route same count"] += 1
     for trial in planned:
-        expected, base, head = trial.reports()
+        expected, *outcomes = trial.reports()
+        head = outcomes[-1]
         missing = dict(head, solved=False)
-        require(not compare_change(expected, base, missing).passed, "missed refusal")
+        require(not live.judge(expected, *outcomes[:-1], missing).passed, "missed refusal")
         count["refused reading"] += 1
         for key in trial.state:
             wrong = dict(head, states={name: value for name, value in head["states"].items() if name != key})
-            require(not compare_change(expected, base, wrong).passed, "missed absent support")
+            require(not live.judge(expected, *outcomes[:-1], wrong).passed, "missed absent support")
             count["omitted state"] += 1
         for i, row in enumerate(expected["values"]):
             observed = head["values"]
             lost = dict(head, values=observed[:i] + observed[i + 1 :])
-            require(not compare_change(expected, base, lost).passed, f"missed omission {row['id']}")
+            require(not live.judge(expected, *outcomes[:-1], lost).passed, f"missed omission {row['id']}")
             count["omitted value"] += 1
             records = list(expected["values"])
             records[i] = dict(row, value=row["value"] + 1.0)
-            shifted = compare_change(dict(expected, values=records), base, head)
+            shifted = live.judge(dict(expected, values=records), *outcomes)
             require(
-                not shifted.head.passed and not shifted.base.passed and not shifted.passed,
+                not any(r.passed for r in live.reports(shifted)),
                 f"missed shifted reference {row['id']}",
             )
             count["shifted expectation"] += 1
     held_key = next(t.basic["request"] for t in planned if t.basic["case"] == "PA-HT")
-    held_item, before, after = held_input
+    held_item, *observed = held_input
+    after = observed[-1]
     require(held_item["id"] == held_key, "wrong held control")
     cases = refs_by_case()
     wrong = deepcopy(after)
@@ -861,11 +862,11 @@ def controls(planned, rows, held_input):
             unit="N",
         )
     )
-    rejected(lambda: list(preload(held_item, (before, wrong), cases)), "held preload applied")
+    rejected(lambda: list(preload(held_item, [*observed[:-1], wrong], cases)), "held preload applied")
     count["held force present"] += 1
     for removed in (REACTION, DISP + "z"):
         wrong = dict(after, results=[r for r in after["results"] if r["kind"] != removed])
-        rejected(lambda: list(preload(held_item, (before, wrong), cases)), "expected one row")
+        rejected(lambda: list(preload(held_item, [*observed[:-1], wrong], cases)), "expected one row")
         count["omitted physical source"] += 1
     return dict(count)
 
@@ -897,32 +898,32 @@ def check(source_pairs, *, adverse=False, details=False):
     held_input = []
 
     def stream():
-        for item, before, after in source_pairs:
+        for item, *readings in source_pairs:
             if adverse and "PA-HT" in by_id(item["request"]["model"]["load_cases"]):
-                held_input.append((item, before, after))
-            yield item, before, after
+                held_input.append((item, *readings))
+            yield item, *readings
 
     planned, rows = trials(stream())
     sizes = expected_set(planned, rows)
     problems = []
     count = Counter()
     for trial in planned:
-        expected, base, head = trial.reports()
+        expected, *outcomes = trial.reports()
+        head = outcomes[-1]
         result = (
-            live.compare("hanger", expected, base, head)
+            live.compare("hanger", expected, *outcomes)
             if stage(expected["reference"]) != "failure_signature"
-            else compare_change(expected, base, head)
+            else live.judge(expected, *outcomes[:-1], head)
         )
         name = stage(expected["reference"])
         count[name] += len(expected["values"])
-        if not result.base.passed or not result.passed:
+        if not all(r.passed for r in live.reports(result)):
             problems.append(
                 (
                     expected["request"],
                     expected["case"],
                     expected["reference"],
-                    result.base.failures,
-                    result.head.failures,
+                    *(r.failures for r in live.reports(result)),
                 )
             )
     if details:

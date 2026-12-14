@@ -4,8 +4,23 @@ Run from the candidate repository root with Python 3.13. Before measuring, inspe
 
 ```sh
 python3 -B -m product.runner.verification.expected --inventory
-python3 -B -m unittest product.runner.verification.expected.test_expected
+python3 -B -m unittest product.runner.verification.expected.test_expected \
+  product.runner.verification.expected.test_current
 ```
+
+## Current build
+
+Run from the current checkout. Set `CURRENT_BIN` to its freshly built release directory with the runner, the matching `value`, `typed` and `weight` executables, and the Cargo dependency artifacts and fingerprints.
+
+```sh
+python3 -B -m product.runner.verification.expected --current . --current-bin "$CURRENT_BIN"
+```
+
+This mode calls `compare_expected` on each current observation. It needs no previous solver, Git history or owner list. It never uses historical result values to stand in for an observation. The independent reference data, request inventory and original caller identities remain required. It uses the current case-solving test sources and fixtures for the elbow and cancellation bindings. It checks simultaneous support states where the reference supplies them. When a reference supplies none, observed states are listed separately without a claim of parity.
+
+The JSON report includes the current result identity, SI unit, expected value, observed value, exact binary64 representation, criterion and comparator error for each measured miss. The error uses the comparator's decimal convention. Unpublished quantities and incomplete coverage are reported separately. This mode cannot classify a discrepancy as inherited or apply a decision about an earlier miss. Each invocation measures the current solver afresh. Exit 0 requires a complete passing run, 1 reports unmet comparisons, and 2 indicates incomplete coverage or unavailable analysis. A focused `--only` subset is incomplete by design.
+
+## Local paired check
 
 Use the shared verification builds. Set `EARLIER` to the clean historical clone at `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. Set `MOVED` to the corresponding isolated export of the candidate with neither `core/` nor `validation/benchmarks/`. Keep the carried files under `product/reference/`. Use independent, fresh target directories and the project's pinned Rust toolchain. `EARLIER_BIN` and `MOVED_BIN` point to their respective release directories. Each must retain the Cargo dependency artifacts and fingerprints, the headless runner and its matching `value`, `typed` and `weight` verification executables. The command assumes the caller has built each from its stated revision. Do not reuse a target directory across revisions.
 
@@ -30,4 +45,4 @@ The robustness reader regenerates inputs in temporary storage and checks both in
 
 The curved-element reader checks stiffness matrices, translations, rigid motions, equivalent loads and direct displacement witnesses. It runs the retained seeded Rust checks on both builds and separately binds the five undeclared requests. Suite probes use the actual mechanics and nonlinear fixtures, plus the stress counterparts available outside the runner. The supplied force constants and two private interpolation examples are reference-side checks. They do not constitute additional published solver values.
 
-The nonlinear motion reader observes the existing displacement and member recovery sites in temporary copies of the two case-solving sources. It checks their serialized public replies against each uninstrumented binary before using those readings. All other observers use the release dependency directories. Missing probes, missing source bindings and failed compilations cannot supply credit. The earlier source, carried reference inputs and owner list are read only.
+The nonlinear motion reader observes the existing displacement and member recovery sites in a temporary copy of each selected build’s case-solving sources. It checks their serialized public replies against each uninstrumented binary before using those readings. All other observers use the release dependency directories. Missing probes, missing source bindings and failed compilations cannot supply credit. The earlier source, carried reference inputs and owner list are read only.

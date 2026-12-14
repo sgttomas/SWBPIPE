@@ -4,7 +4,6 @@ import subprocess as sp
 from pathlib import Path
 
 from product.reference.archive import encode, identity, inventory
-from product.reference.comparison import compare_change
 
 from . import live
 from .live import bins, roots
@@ -12,11 +11,14 @@ from .live import bins, roots
 
 def check_all():
     path = Path("validation/benchmarks/numerical_integrity/fixtures.json")
-    historical = json.loads(
-        sp.check_output(["git", "--no-replace-objects", "-C", roots[0], "show", "a47e75ffc9:" + str(path)])
-    )
     data = json.loads((Path("product/reference") / path).read_bytes())
-    assert historical["N"] == data["N"] and historical["NP"]["A"] == data["NP"]["A"]
+    if live.builds[0].earlier:
+        historical = json.loads(
+            sp.check_output(
+                ["git", "--no-replace-objects", "-C", roots[0], "show", "a47e75ffc9:" + str(path)]
+            )
+        )
+        assert historical["N"] == data["N"] and historical["NP"]["A"] == data["NP"]["A"]
     names = [
         "N01",
         "N03",
@@ -52,7 +54,7 @@ def check_all():
             env = json.loads(sp.check_output([tool / "value"], input=encode(request), cwd=base))[1]["Ok"]
             assert env["status"]["mechanics"] == "MECHANICS_SOLVED"
             envs.append(env)
-        assert encode(envs[0]) == encode(envs[1])
+        assert live.agreed(list(map(encode, envs)))
         live.observed.add(ident)
         loads = case["primitive_loads"]
         if name == "N03":
@@ -122,7 +124,7 @@ def check_all():
         report = live.compare("integrity", expected, *actual)
         assert len(report.head.measurements) == len(expected["values"]) > 0
         for idx, m in enumerate(report.head.measurements):
-            assert m == report.base.measurements[idx]
+            assert all(m == r.measurements[idx] for r in live.reports(report))
             catalog.append(
                 [
                     name,
@@ -138,12 +140,12 @@ def check_all():
             )
             if not m.passed:
                 failures.append(catalog[-1])
-            omit = copy.deepcopy(actual[1])
+            omit = copy.deepcopy(actual[-1])
             omit["values"].pop(idx)
-            assert m.result + " missing" in compare_change(expected, actual[0], omit).head.issues
-            wrong = copy.deepcopy(actual[1])
+            assert m.result + " missing" in live.judge(expected, *actual[:-1], omit).head.issues
+            wrong = copy.deepcopy(actual[-1])
             wrong["values"][idx]["value"] += 1
-            assert not compare_change(expected, actual[0], wrong).head.measurements[idx].passed
+            assert not live.judge(expected, *actual[:-1], wrong).head.measurements[idx].passed
             controls += 2
     assert set(names) == seen and len(catalog) == 21
     return controls

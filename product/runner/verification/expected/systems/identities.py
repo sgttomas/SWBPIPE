@@ -4,8 +4,6 @@ from collections import defaultdict
 from fractions import Fraction
 from math import inf, nextafter, sqrt
 
-from product.reference.comparison import compare_change
-
 from ..binding import readings
 from .system_common import POWER, UNITS, one, quantity, require, si
 
@@ -31,8 +29,7 @@ TO_KIND = {unit: k for k, unit in UNITS.items()}
 def compare_formed(item, cid, name, expected, actual, combo=False):
     spec = dict(request=item["id"], case=cid, combination=combo, states={})
     exp = dict(**spec, reference=name, values=expected)
-    a, b = [dict(**spec, values=rows, solved=True) for rows in actual]
-    return exp, a, b, compare_change(exp, a, b)
+    return exp, [dict(**spec, values=rows, solved=True) for rows in actual]
 
 
 def material(item, envs, refs):
@@ -54,11 +51,11 @@ def material(item, envs, refs):
             require(result.keys() == table.keys() and len(state["members"]) == 25, "material states")
             return result
 
-        old, new = map(members, envs)
+        member_sets = list(map(members, envs))
         expected = []
-        actual = [[], []]
+        actual = [[] for _ in envs]
         for pipe, row in table.items():
-            outs = [old[pipe], new[pipe]]
+            outs = [rows[pipe] for rows in member_sets]
 
             def add(field, unit, value, read):
                 kind = "material/" + field
@@ -242,30 +239,31 @@ def combo(item, envs, refs):
                         else float(sum(map(abs, values)))
                     )
             supplied.append((rows, nominal))
-        (first, a), (second, b) = supplied
-        require(a == b, cid + " changed operands or recomputed norm")
+        groups, answers = zip(*supplied)
+        first, a = supplied[0]
+        require(all(value == a for value in answers[1:]), cid + " changed operands or recomputed norm")
         scales = defaultdict(float)
         for key, value in a.items():
             scales[key[1]] = max(scales[key[1]], abs(value))
-        observations = [[], []]
+        observations = [[] for _ in envs]
         expected = []
         for k in sorted(first):
             unit, scale = POWER[k[1]]
             kind = TO_KIND[unit]
             key = first[k]["id"]
-            require(key == second[k]["id"], cid + " changed row identity")
+            require(all(key == other[k]["id"] for other in groups[1:]), cid + " changed row identity")
             allowed = (
                 1e-9 * (abs(a[k]) or scales[k[1]])
                 if diff
                 else (1e-9 * abs(a[k]) if k[0] in MAGNITUDES else 0)
             )
             if not diff and k[0] not in MAGNITUDES:
-                for group in [first, second]:
+                for group in groups:
                     require(group[k]["value"] == a[k], cid + " exact signed row " + key)
             expected.append(
                 quantity(key, kind, a[k] * scale, origin="supplied_cases", criterion=allowed * scale)
             )
-            for group, output in zip([first, second], observations):
+            for group, output in zip(groups, observations):
                 output.append(quantity(key, kind, si(group[k], kind)))
         yield compare_formed(
             item,
