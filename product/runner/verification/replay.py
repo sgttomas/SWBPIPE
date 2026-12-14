@@ -80,7 +80,7 @@ def conversions(builds):
             raise ValueError("missing unit catalogue or SI target")
         tables.append(table)
     original, candidate = tables
-    # A truncated probe can drop the same rows from both builds.
+    # Why: A truncated probe can drop the same rows from both builds.
     same(len(original), 78, "earlier unit catalogue size")
     if changed := original.keys() ^ candidate.keys():
         raise ValueError(f"unit catalogue changed: {sorted(changed)}")
