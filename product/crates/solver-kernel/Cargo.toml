@@ -19,3 +19,6 @@ path = "src/lib.rs"
 # evaluation, `evaluate_functionals_long`) and row trace (`take_row_paths`),
 # which the gating tests use (source-work design §3.2).
 exact-operation-count = []
+
+[package.metadata.swbpipe]
+test-optimised = false

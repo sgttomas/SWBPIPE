@@ -86,6 +86,7 @@ class Tree:
             #[test] fn hint_edges() {
                 let at = |i, n| PROBE;
                 assert_eq!(at(96, 84), None, "nonmember");
+                assert_eq!(at(6, 84), None, "member end");
                 assert_eq!(at(12, 12), None, "cutoff");
                 assert_eq!(at(12, 13), Some(0));
                 let base = u32::MAX as usize / 42 * 42;
@@ -171,6 +172,8 @@ def boundary(earlier, moved):
     body = section(adapter, "const MEMBER_ROWS: usize", "\n    }").removesuffix("\n    }")
     body = body.replace("const MEMBER_ROWS: usize", "let member_rows").replace("MEMBER_ROWS", "member_rows")
     body = body.replace("self.nodal_start", "nodal_start").replace("STATIONS", "stations")
+    body = replace(body, " || row < 12", "")
+    body = replace(body, "(row - 12)", "row.checked_sub(12)?")
     rule = DATA + """
 impl HintRule<'_> {
     fn hint(self, index: usize) -> Option<u32> {
@@ -338,9 +341,10 @@ def controls(tree):
             other => other,
         }) {""")
     for reason, code in [
-        ("nonmember", replace(good, "index >= nodal_start || ", "")),
+        ("nonmember", replace(good, "if index >= nodal_start {\n                    return None;\n                }", "")),
+        ("member end", replace(good, "row.checked_sub(12)?", "row")),
         ("cutoff", replace(good, "index >= nodal_start", "index > nodal_start")),
-        ("0 candidate 17", replace(good, "(row - 12) % 6", "(row - 12) % 5")),
+        ("0 candidate 17", replace(good, "row.checked_sub(12)? % 6", "row.checked_sub(12)? % 5")),
         ("charge before evaluation", replace(good, charge, "")),
         ("charge before evaluation", late),
         ("1 candidate 83", reuse),
@@ -348,7 +352,7 @@ def controls(tree):
         tree.helper.write_text(code)
         exe = tree.build(tree.kernel)
         trace = tree.root / "mutant"
-        if reason in ("nonmember", "cutoff"):
+        if reason in ("nonmember", "member end", "cutoff"):
             reject(lambda: run(exe, "hint_edges", trace), reason)
         else:
             mode = "current" if code == reuse else "normal"

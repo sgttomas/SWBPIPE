@@ -337,10 +337,10 @@ impl HintRule<'_> {
             Self::MemberRows { nodal_start, stations } => {
                 let member_rows = 12 + 6 * stations.len();
                 let row = index % member_rows;
-                if index >= nodal_start || row < 12 {
+                if index >= nodal_start {
                     return None;
                 }
-                u32::try_from(index - row + (row - 12) % 6).ok()
+                u32::try_from(index - row + row.checked_sub(12)? % 6).ok()
             }
             #[cfg(test)]
             Self::Explicit(hints) => hints[index],
