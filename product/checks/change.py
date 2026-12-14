@@ -17,13 +17,14 @@ NUMERICAL_PARTS = ("MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "
                    "MOD-08", "MOD-13", "MOD-14", "MOD-18")
 
 
-def populated_solver(root, parts, tracked):
+def populated_solver(root, parts, tracked) -> set[str]:
+    populated = set()
     for name in ("MOD-03", "MOD-07"):
         part = parts[name]
         entry = f"product/{part.path}/src/lib.rs"
         if not part.planned or (entry in tracked and (root / entry).stat().st_size):
-            return True
-    return False
+            populated.add(name)
+    return populated
 
 
 def require_numerical_reader(parts, checks, *, populated):
@@ -38,7 +39,8 @@ def require_numerical_reader(parts, checks, *, populated):
     if "execution/_Decomposition/ReferenceClassification.csv" not in reader.inputs:
         raise ValueError("missing numerical comparison inputs for the reference classification")
     required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**"}
-    required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS if not parts[name].planned)
+    required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS
+                    if name in populated or not parts[name].planned)
     if missing := required.difference(reader.inputs):
         raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
 

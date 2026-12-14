@@ -236,7 +236,10 @@ def test_numerical_reader_runs_once_on_the_same_revision_pair():
 def test_solver_reader_is_declared_for_every_live_solver_dependency():
     file = "product/runner/swbpipe-checks.json"
     if not (ROOT / file).exists():
-        assert structure.read(ROOT)[0]["MOD-03"].planned
+        parts, _ = structure.read(ROOT)
+        for name in ("MOD-03", "MOD-07"):
+            assert parts[name].planned
+            assert not (ROOT / "product" / parts[name].path / "src/lib.rs").read_bytes()
         return
     checks = selection.parse(file, (ROOT / file).read_text())
     by_id = {c.id: c for c in checks}
@@ -327,14 +330,33 @@ def numerical_project():
     return live, locations, reader, census
 
 
+@pytest.mark.parametrize("populated", [("MOD-03",), ("MOD-07",), ("MOD-03", "MOD-07")])
+def test_populated_entry_keeps_its_input_even_when_marked_planned(tmp_path, numerical_project, populated):
+    live, _, reader, _ = numerical_project
+    planned = {name: replace(part, planned=True) for name, part in live.items()}
+    tracked = set()
+    for name in populated:
+        entry = f"product/{planned[name].path}/src/lib.rs"
+        tracked.add(entry)
+        (tmp_path / entry).parent.mkdir(parents=True)
+        (tmp_path / entry).write_text("pub fn solve() {}")
+    actual = change.populated_solver(tmp_path, planned, tracked)
+    change.require_numerical_reader(planned, [reader], populated=actual)
+    for name in populated:
+        required = f"product/{planned[name].path}/**"
+        inputs = tuple(path for path in reader.inputs if path != required)
+        with pytest.raises(ValueError, match="missing numerical comparison inputs"):
+            change.require_numerical_reader(planned, [replace(reader, inputs=inputs)], populated=actual)
+
+
 def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_command(numerical_project):
     live, locations, reader, census = numerical_project
     checks = [reader]
-    change.require_numerical_reader(live, checks, populated=True)
+    change.require_numerical_reader(live, checks, populated={"MOD-03", "MOD-07"})
     for path in reader.inputs:
         narrowed = replace(reader, inputs=tuple(item for item in reader.inputs if item != path))
         with pytest.raises(ValueError, match="missing numerical comparison inputs"):
-            change.require_numerical_reader(live, [narrowed], populated=True)
+            change.require_numerical_reader(live, [narrowed], populated={"MOD-03", "MOD-07"})
         concrete = path.replace("**", "src/lib.rs")
         selected = selection.select({}, checks, {concrete}, {concrete}, locations=locations)
         assert selected.checks == (reader,)
@@ -345,7 +367,7 @@ def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_com
                     replace(reader, declaration=DECL), replace(reader, output=OUTPUT),
                     replace(reader, requirements="product/runner/extra-reqs.txt")):
         with pytest.raises(ValueError, match="invalid numerical comparison"):
-            change.require_numerical_reader(live, [invalid], populated=True)
+            change.require_numerical_reader(live, [invalid], populated={"MOD-03", "MOD-07"})
     document, = [path for path in census.inputs if path.endswith("/DECOMPOSITION.md")]
     for path in ("docs/notes.md", document):
         assert not selection.select({}, checks, set(), {path}, locations=locations).checks
