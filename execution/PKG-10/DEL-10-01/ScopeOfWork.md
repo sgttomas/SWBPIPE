@@ -203,7 +203,10 @@ Choices that define the product:
   window's layer of IF-22 and the list's assistant layer, as the window and
   DEL-11-01's tool endpoint would (section 16, "Native-session tests"). A test
   may put a model into the session directly where the piece that opens a model
-  file has not landed.
+  file has not landed. For §16’s cantilever start with properties only.
+  Exercise actual operations, not a pre-solved document. Compare the signed
+  components and identities with the common example (DL-63). Exercise
+  saving and reopening and the scripted path as each becomes available.
 - MOD-19 is high consequence, and this piece's change bears on permissions
   (what each layer may call, file acts for the person only), on what crosses a
   boundary (the network), and on the path a recorded result takes to the person

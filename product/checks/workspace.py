@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import departures, order, structure
+from . import departures, order, rust_inputs, structure
 
 
 def npm() -> str:
@@ -31,6 +31,7 @@ def native_graph(product: Path) -> dict[str, set[str]]:
     for p in data["packages"]:
         path = Path(p["manifest_path"]).resolve().parent
         if p["id"] in data["workspace_members"]:
+            rust_inputs.targets(product.resolve(), path, p)
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
         elif order.is_engine(p["name"], p.get("source")):
             roots[p["id"]] = order.ENGINE
@@ -109,13 +110,9 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
             raise ValueError(f"{name}: missing or duplicate build unit at {path}")
         expected = {parts[dep].path for dep in permissions[name] if dep != order.ENGINE}
         actual = native.get(path, set()) | window.get(path, set())
-        # A planned consumer retains the exact seeded edges even when one
-        # of its suppliers moves into the other root under D-8. Only built
-        # consumers call into the joint crate, checked at the target file.
         if part.planned and actual != expected:
             raise ValueError(f"{name} at {path}: expected {sorted(expected)}, found {sorted(actual)}")
-        if part.planned and (audit or any(row.operation == "joint" and name in (row.caller, row.target)
-                                          for row in active)):
+        if part.planned and audit:
             directory = root / "product" / path
             allowed = {}
             if needs_native:

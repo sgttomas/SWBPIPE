@@ -118,8 +118,9 @@ removal. Keep the removal and move commits together in the pull request.
 The check reads [the product structure](../../execution/PRODUCT_STRUCTURE.md)
 at both revisions. Section 13 supplies the module roots and outside locations
 under `product/`. The same build-order logic assigns active separate units.
-In a joint unit the live assignment names every Rust source's module. Other
-files in that unit stay with the recorded root. The workspace check verifies
+Every unit maps to a single part. Kernel and loads have separate roots.
+The self-weight plan belongs to loads while in its own unit under D-5.
+The workspace check verifies
 those roots against the actual build and the locked dependency graph.
 
 [The outside inventory](outside.json) names the remaining repository files

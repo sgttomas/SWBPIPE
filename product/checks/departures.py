@@ -15,7 +15,6 @@ class Row:
     state: str
     paths: frozenset[str] = frozenset()
     unit: str | None = None
-    owners: str | None = None
 
 
 def unique(pairs):
@@ -54,18 +53,17 @@ def parse(text: str, *, base=False) -> dict[tuple[str, str], Row]:
             continue
         data = json.loads(record, object_pairs_hook=unique)
         fields = {"paths"}
-        if operation in {"separate", "joint"}:
-            fields.add("unit")
         if operation == "joint":
-            fields.add("owners")
+            raise ValueError(f"{name}: a joint unit cannot be activated")
+        if operation == "separate":
+            fields.add("unit")
         if not isinstance(data, dict) or data.keys() != fields or not isinstance(data["paths"], list):
             raise ValueError(f"{name}: require {sorted(fields)}")
         paths = frozenset(map(path, data["paths"]))
         if not paths or len(paths) != len(data["paths"]):
             raise ValueError(f"{name}: empty or duplicate paths")
         rows[key] = Row(operation, caller, target, "live", paths,
-                        path(data["unit"]) if "unit" in fields else None,
-                        path(data["owners"]) if "owners" in fields else None)
+                        path(data["unit"]) if "unit" in fields else None)
     if not rows:
         raise ValueError("Missing departure table")
     return rows
@@ -86,15 +84,11 @@ def check(before: dict, after: dict, files: set[str]) -> list[Row]:
             if old.state == "live" and row.state == "planned":
                 raise ValueError(f"{key}: live departure returned to planned")
             stale = (old.paths - row.paths) & files
-            if old.owners and old.owners != row.owners and old.owners in files:
-                stale = stale | {old.owners}
             if stale:
                 raise ValueError(f"{key}: surviving paths dropped from record: {sorted(stale)}")
         if row.state != "live":
             continue
         missing = row.paths - files
-        if row.owners and row.owners not in files:
-            missing = missing | {row.owners}
         if missing:
             raise ValueError(f"{key}: missing paths {sorted(missing)}")
         used = siblings.setdefault(key[0], set())

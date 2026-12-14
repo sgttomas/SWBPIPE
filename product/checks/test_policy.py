@@ -144,41 +144,28 @@ def test_no_shadow_root_duplicate_or_escape(repo, path):
         route(root, base)
 
 
-@pytest.mark.parametrize("host", [KERNEL, "product/crates/loads"])
-def test_live_separate_and_joint_units(repo, host):
+def test_separate_weight_plan_and_independent_loads(repo):
     root, base = repo
     plan = "product/crates/weight-plan"
     weight = plan + "/src/lib.rs"
-    source = host + "/src/lib.rs"
-    loads = host + "/src/loads.rs"
-    owners = host + "/owners.json"
-    put(root, source, "")
+    loads = "product/crates/loads/src/lib.rs"
     put(root, weight, "")
     put(root, loads, "")
-    put(root, owners, json.dumps({source: "MOD-03", loads: "MOD-05"}))
+    put(root, SOURCE, "pub fn kernel() {}")
     record = structure.source(root)
-    closed = record
-    for name, data in [("D-5", {"unit": plan, "paths": [weight]}),
-                       ("D-8", {"unit": host, "paths": [source], "owners": owners})]:
-        line = next(s for s in record.splitlines() if s.startswith(f"| {name} |"))
-        record = record.replace(line, line.replace("| planned |", f"| {json.dumps(data)} |"))
-        closed = closed.replace(line, line.replace("| planned |", "| closed |"))
-    put(root, structure.RECORD, record)
-    triggers = route(root, base, departure_paths=(weight, owners))
-    assert {2, 4} <= triggers[weight] and {2, 4} <= triggers[owners]
+    line = next(s for s in record.splitlines() if s.startswith("| D-5 |"))
+    data = json.dumps({"unit": plan, "paths": [weight]})
+    put(root, structure.RECORD, record.replace(line, line.replace("| planned |", f"| {data} |")))
+    triggers = route(root, base, departure_paths=(weight,))
+    assert {2, 4} <= triggers[weight] and 4 in triggers[loads]
     inventory = policy.inventory(root, "HEAD")
     assert inventory.owners[weight] == inventory.owners[loads] == "MOD-05"
-    assert inventory.owners[source] == "MOD-03"
+    assert inventory.owners[SOURCE] == "MOD-03"
     live = changeset.commit(root, "HEAD")
-    missing = host + "/src/missing.rs"
-    put(root, missing, "")
-    with pytest.raises(ValueError, match="ownership"):
-        route(root, live)
-    for name in (missing, owners, loads, source, weight):
-        (root / name).unlink()
-    put(root, structure.RECORD, closed)
-    retired = route(root, live, departure_paths=(weight, owners))
-    assert {2, 4} <= retired[weight] and {2, 4} <= retired[source]
+    (root / weight).unlink()
+    put(root, structure.RECORD, record.replace(line, line.replace("| planned |", "| closed |")))
+    retired = route(root, live, departure_paths=(weight,))
+    assert {2, 4} <= retired[weight]
     put(root, weight, "")
     with pytest.raises(ValueError, match="unclassified path"):
         route(root, live)

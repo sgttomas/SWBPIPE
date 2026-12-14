@@ -3,7 +3,7 @@ description: Build and test the product workspace on Apple silicon
 runs:
   using: composite
   steps:
-    # Warrant: CON-08: Hold the native workspace build and compiler probes to macOS on Apple silicon.
+    # Warrant: CON-08: Hold the native workspace build to macOS on Apple silicon.
     - name: Check runner platform
       shell: bash
       run: |
@@ -23,7 +23,7 @@ runs:
       with:
         node-version: '24'
         package-manager-cache: false
-    # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
+    # Warrant: CON-04: Build the workspace and inspect compiler inputs with the pinned Rust toolchain.
     - uses: dtolnay/rust-toolchain@1.97.1
     # Warrant: CON-04: Build every unit and enforce dependency order and selected test results.
     - name: Build and test workspace

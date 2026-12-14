@@ -38,10 +38,9 @@ needs:
       push this piece moves back into case solving (AC-007).
   - from: DEL-03-09
     condition: >-
-      The load records (MOD-05) a build unit of their own, separated from the
-      solver kernel, depending on the kernel and on nothing the order forbids,
-      with departure D-8 removed from the record and the translation of load
-      findings in case solving (DEL-03-09: AC-011). This piece rests on that
+      Separate load records (MOD-05) depending on the kernel, the kernel
+      independent of loads, and case solving responsible for turning load
+      findings into outcomes (DEL-03-09 AC-011). This piece rests on that
       as its immediate predecessor in MOD-05. Only the separate plan unit
       may depend on case solving and it stays off the solve path until
       this piece brings it into Loads. DEL-01-03’s build-order check must

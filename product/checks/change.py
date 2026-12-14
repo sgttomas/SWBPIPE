@@ -8,7 +8,7 @@ import sys
 import tempfile
 import venv
 
-from . import gate_trials, generation, selection, structure, verdict, workspace
+from . import gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
 
 
 def arguments(parser: argparse.ArgumentParser):
@@ -75,6 +75,7 @@ def main():
         workspace.stage_window(product, stage)
         workspace.install_window(stage)
         native = workspace.native_graph(product)
+        rust_inputs.sources(product, native)
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
     _, paths = candidate
