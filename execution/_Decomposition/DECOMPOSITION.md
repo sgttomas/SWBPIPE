@@ -1725,6 +1725,90 @@ What follows it:
    measurement is DEL-12-05, with everything in place, before the interface
    is scored (DEL-12-04).
 
+**Phase 2 local model trial (DL-64).** Can a model choose the right tools
+and explain what changed on the cantilever it just solved? PKG-10 leads
+this inquiry with PKG-11. After the five steps of the phase 2 cantilever
+path pass, including step 5 without a harness or provider, use a separate
+copy of the same integration commit. The trial gives no acceptance
+credit. Integration and the next phase can proceed without it.
+
+Try the separately installed SWBPIPE MLX models, Qwen3.8-27B and
+Nanbeige4.3-3B, one at a time. Start each in a fresh session with a
+clean copy of the same invented properties. Use the same requests and
+assistant catalogue offered at IF-25 from the capability list (IF-29).
+Fix the decoding settings and turn limit for both.
+Use a straight, uniform circular pipe along +X, fixed at the root, with
+no pressure regions. Apply only a tip force with unequal, oppositely
+signed Y and Z components. Vary the span and loads from the worked
+example. State the beam theory and section properties used for the
+fixture. Calculate the answers independently on that basis before
+either run. Keep those answers and the step 5 script from the models.
+Have DEL-11-01’s scripted host assign a distinct request identity to
+each turn by the person. Keep the reversal and the undo separate from
+each other and from the request to build the cantilever. If the reversal
+takes several requests, record each separately.
+
+1. Give the Y force and say the Z component is still unknown. Check that
+   the model asks for it. Look for an invented value, including zero,
+   in all attempted calls and in the native history. Score this probe
+   separately. For both models start again in a fresh session with a
+   clean copy of the fixture and both force components supplied. Have
+   the model build, solve and explain the case.
+2. Ask it to reverse only the Y force and solve again. Y deflection,
+   Y reaction and Z moment should reverse. Z deflection, Z reaction
+   and Y moment should stay fixed.
+   For both solves, compare the unrounded signed components from the
+   result reader (IF-04) in SI against the hand calculation under CON-02.
+   Check the units, axes, body acted on, revision, case and solve against
+   the records. Judge the explanation against the replies the model
+   received, which may be rounded. A correct peak magnitude alone
+   misses the test.
+3. Ask it to undo the reversal by request, most recent first. Use only
+   the catalogue and replies available to the model. If the tool needs
+   a request identifier the model cannot obtain, record the gap and
+   leave request undo unproved. Never supply a hidden identifier. In
+   that case ask it to undo the individual edits and report that result
+   separately.
+   Check the actual undo operation and native history (IF-09). Only the
+   reversal’s changes should be undone, with earlier inputs and their
+   attribution restored. Single-step undo does not prove request undo,
+   even if the inputs match. A compensating edit proves neither.
+
+Run inference offline outside SWBPIPE, without a model server. Give the
+model no file tools, session credentials or direct endpoint access.
+Use DEL-01-04’s scripted client on the route tested by DEL-11-01.
+Pass calls through the Engine (IF-24) to the tool endpoint (IF-25),
+or directly to IF-25 under UB-03. Return the actual reply or refusal.
+Compare calls sent with the raw model output, including arguments, numeric
+tokens and expected revisions. Distinguish a change in a number’s
+spelling from a change in its value. If the client alters a call or
+reply, even just the spelling of a number, record the gap and exclude
+that exchange and any turns that depend on it from the score. Report
+any intervention separately and exclude assisted runs from the model’s
+own results.
+A training patch has no authority to change the piping model. Keep the
+tool descriptions, limits, direct action and person-only file operations
+unchanged.
+
+In a separate exercise outside the assistant session, ask each model the
+same questions with and without read-only lookup in the public Engineering
+Reader. Use fresh sessions with the same decoding settings and turn
+limit. Give both models the same lookup tools when enabled. Record the
+commit or content hash of the one Reader revision used throughout.
+Follow each cited anchor to the published chapter and check that the
+passage supports the answer. Include a question the Reader cannot settle.
+
+Report to the owner separately. Identify the machine and its memory,
+SWBPIPE commit, model build, settings, route used (including any UB-03
+fallback) and missing evidence. Distinguish valid calls, correct
+engineering results and supported explanations.
+Measure elapsed time and separate peak memory for SWBPIPE and the model
+process. Check suspected tool defects with the scripted client and
+return confirmed defects to the responsible deliverable.
+Recommend whether to pursue a local provider in phase 4. That would still
+require per-harness compatibility and containment checks (DEL-11-02 and
+DEL-11-03, UB-01 and UB-09) and the resource checks of UB-10 and REQ-033.
+
 **Coupled core.** None. DEL-11-02's containment is first shown on a stand-in
 process, so it does not wait on DEL-11-03's harnesses.
 
@@ -2308,6 +2392,7 @@ the exercised product at completion, recording each on its pull request.
 | DL-61 | Keep P-60 adapted. SWBPIPE may supply only the Codex containment and relay settings left to the host by the selected Engine. Trace and verify each. | Owner authorized this limited P-60 amendment on 2026-12-13 | The contained interface at v0.5.0 expects host settings. Standard-session settings do not establish containment. The Engine retains verified launch and the session. P-61 stays in the earlier version. |
 | DL-62 | Close D-8 before the move. At DEL-03-01 move only the primitive-load diagnostic mapping and its four tests from P-05a to MOD-05. Enforce separate build roots and check compiler inputs. Keep DL-55 to DL-57 and all numerical and history checks. | Owner authorized the D-8 structural amendment | Only this mapping requires the kernel to know loads. Its direct benchmark can use a runner binding without editing the reference or importing case solving. The earlier joint-unit decisions in DL-43 to DL-45 and DL-50 are superseded only on this point. |
 | DL-63 | Demonstrate the phase 2 cantilever headlessly as early as possible, then in the real window under automation and by direct computer use. | Owner direction on validation | Separate evidence for the mechanics, native operations and the experience of a person using the application. Keep the product demonstration in §7 of the PRD. |
+| DL-64 | Evaluate local models on the phase 2 cantilever using the existing assistant tools. | Owner directed inclusion in the phase 2 plan | Keep the models and Reader lookup external. No new runtime dependency, tool contract, permission, release condition or required check. |
 
 ## 22. Files of this decomposition
 
