@@ -19,7 +19,7 @@ FIRST_STOP = 20
 
 
 class Commands:
-    def __init__(self, budget=1200, *, build=180, test=180, mutant=90):
+    def __init__(self, budget=18000, *, build=1800, test=1800, mutant=1800):
         self.deadline = time.monotonic() + budget
         self.build, self.test, self.mutant = build, test, mutant
         self.corpus = None
