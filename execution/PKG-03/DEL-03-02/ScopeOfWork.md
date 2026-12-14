@@ -305,7 +305,7 @@ Choices that define the product:
   cannot establish product subtraction. Report any discrepancy with its
   cause under PRD/CON-02. Trace the wind publication through
   DEL-03-12 step (c). DEL-04-01 repeats the comparison when the product
-  first publishes the signed displacement difference under AC-022 there.
+  first publishes the signed displacement difference under `DEL-04-01/AC-022`.
 
 - **VER-017** — Executable check (observes the final states of the supports that can change state, for every model of VER-002 and every carried reference the solver runs by its own inputs, before and after each of this piece's steps): every change is listed by case and support, and is shown to be found on a run with one state flipped; with judgment by whoever integrates that each listed change was brought to the owner with its cause before the step merged.
 - **VER-018** — Executable check (observes the outcome of the runner's solve and of the admission check run alone on a model that solves at the base commit with one undeclared field added to one of its load cases, and on the same model without it, at the base commit and after each step, the expected outcome written into the check from the definition of the field as undeclared and not read from either entry): both refuse the first, each refusal naming the field and the load case, and the solve solves the second; any other outcome fails by name.
