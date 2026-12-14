@@ -266,7 +266,8 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     """Check actual job names independently of the implementation’s list of conditional jobs."""
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-                   "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"}}
+                   "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"},
+                   "numerical": {"result": "success"}}
         assert docs.require_results(results)
         for name in results:
             for state in ("success", "failure", "cancelled", "skipped", None):
@@ -285,7 +286,8 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 @pytest.mark.parametrize("mode, state", [("documentation", "skipped"), ("product", "success")])
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-               "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"}}
+               "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
+               "numerical": {"result": "success"}}
     for extra in ("failure", "skipped", "cancelled", None, "success"):
         results["extra"] = {"result": extra}
         result = subprocess.run([sys.executable, docs.__file__, "aggregate"],

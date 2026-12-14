@@ -1,0 +1,90 @@
+# Numerical comparison
+
+Run these commands from a clean project root. Use Python 3.13 and the same
+Rust toolchain for both builds. Each command that prepares a comparison
+builds in new directories.
+
+## What the change check proves
+
+```sh
+python3 -B -m product.checks.change --external --group numerical \
+  --event pull_request --base origin/main --head HEAD
+```
+
+The selector uses the same comparison and dependency graph as the other
+external readers. The numerical job runs on both hosted routes and must
+succeed. A change outside its inputs can select no numerical reader. A
+missing declaration, a failed build or a partial comparison is an error.
+
+The job builds only product code. It resolves the merge base for a pull
+request or merge group, the preceding push revision on main and the first
+parent for a scheduled or dispatched run. It uses separate exports,
+release targets and reader processes. Both builds run against the same
+independent reference obligations. The candidate also runs every bound case
+through the public runner and the recorded comparison.
+
+For the first transfer the base has empty solver units. Only then can
+the first complete product build at `4fb5dfe376` serve as the other build.
+That commit must be in the change. The local comparison below ties that
+build and the candidate separately to the stopped line. The hosted job
+cannot establish that link.
+
+The input census hashes reference, request, entry, case and combination
+identities and expected quantity descriptions from the carried packages.
+It contains no computed answers. A common omission must fail even when
+both builds use the same reader. For each group, compare which criteria
+were exercised and the complete support state. A remaining numerical miss
+must have the same identity and identical SI value, including the sign of
+binary64 zero. A smaller error alone earns no exception. At the initial
+transfer the complete miss sets must agree. The ordinary comparator still
+reports each unmet value. The change check counts only two checks, the
+recorded comparison and preservation of the independent observations.
+
+Direct inputs that cannot form a result have no measured error. Keep them
+separate. Require the same input, expected quantities, attempted entries
+and refusal details on both sides. The next examination of the range and
+conditioning inputs is DEL-03-13. DEL-03-02 checks the near-semicircle
+input before removal. A newly available quantity requires measurement
+and review of the changed input census. It cannot inherit an error.
+
+## Local transfer evidence
+
+Choose two new directories outside the repository. The first comparison
+uses the first product build. The second uses the checked-out commit.
+
+```sh
+python3 -B -m product.runner.verification.prepare "$FIRST" --first-product
+python3 -B -m product.runner.verification.prepare "$CANDIDATE"
+for root in "$FIRST" "$CANDIDATE"; do
+  python3 -B -m product.runner.verification.expected \
+    --earlier "$root/earlier" --moved "$root/moved" \
+    --earlier-bin "$root/earlier-build/release" --moved-bin "$root/moved-build/release"
+done
+```
+
+Keep and inspect each exit status and report independently. The
+[expectation reader](expected/README.md) reports the raw comparison,
+including every miss and every unavailable quantity. Its
+`measured_misses_identical` field describes the observed values only.
+Neither it nor the hosted result establishes engineering accuracy.
+
+Run the following comparisons at the candidate, one at a time. Keep
+the original clone clean and both build directories intact.
+
+```sh
+for check in replay admission; do
+  python3 -B -m "product.runner.verification.$check" \
+    --earlier "$CANDIDATE/earlier" --moved "$CANDIDATE/moved" \
+    --earlier-bin "$CANDIDATE/earlier-build/release" --moved-bin "$CANDIDATE/moved-build/release"
+done
+for check in hints pressure; do
+  python3 -B -m "product.runner.verification.$check" \
+    --earlier "$CANDIDATE/earlier" --moved "$CANDIDATE/moved"
+done
+```
+
+Replay checks result bytes, the case inventory, the held solve and
+publication. [Admission](admission/README.md) observes where the solve
+stops. A named refusal, an unexercised guard and a stop with no code
+remain distinct. Hints and pressure test ordering, work limits, fallback
+and the direction of calls across the kernel boundary.

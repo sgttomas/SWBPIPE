@@ -73,7 +73,7 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
         for name, job in config["jobs"].items():
             options = checkout(job)
             assert options["ref"] == ref
-            if name in ("changes", "safety", "readers", "repository-regressions"):
+            if name in ("changes", "safety", "readers", "repository-regressions", "numerical"):
                 assert options["fetch-depth"] == "0" and "sparse-checkout" not in options
             if name != "harness":
                 assert "harness" not in job.get("name", name).lower()
@@ -84,12 +84,14 @@ CHECK_NAMES = {
         "changes": "Route and document checks",
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
+        "numerical": "Numerical change and independent references",
         "readers": "External readers, generators and check regressions",
         "harness": "harness",
     },
     NIGHTLY: {
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
+        "numerical": "Numerical change and independent references",
         "repository-regressions": "Repository regressions",
         "verdict": "Full run verdict",
     },
@@ -257,7 +259,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
         aggregate_command(dropped, "harness")
     del dropped["safety"]
     assert not green({key: value for key, value in expected.items() if key in dropped["harness"]["needs"]})
-    for name in ("changes", "readers", "safety", *PRODUCT_JOBS):
+    for name in ("changes", "readers", "safety", "numerical", *PRODUCT_JOBS):
         assert not green({key: value for key, value in expected.items() if key != name})
         for result in ("failure", "cancelled", "skipped", "success"):
             if result != expected[name]["result"]:
@@ -272,12 +274,12 @@ def test_harness_requires_every_job_it_waits_on(mode):
 def test_nightly_requires_all_jobs_unconditionally():
     jobs = workflow(NIGHTLY)["jobs"]
     assert set(jobs) - {"verdict"} == nightly_report.FULL_RUN_JOBS
-    for name in ("safety", "workspace", "repository-regressions"):
+    for name in ("safety", "workspace", "repository-regressions", "numerical"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
     assert all("if" not in step for step in steps)
-    assert steps[-1]["run"] == 'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"'
+    assert steps[-1]["run"] == 'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"'
     assert aggregate_command(jobs, "verdict") == "python3 tools/software_workflow/nightly_report.py verdict"
 
 def test_readers_run_on_both_routes_at_the_candidate_head():
@@ -286,7 +288,7 @@ def test_readers_run_on_both_routes_at_the_candidate_head():
     assert_toolchain(job["steps"])
     assert all("if" not in step for step in job["steps"])
     assert job["steps"][-1]["run"] == (
-        'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"')
+        'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"')
 
 
 @pytest.mark.parametrize("workflow_name, job_name", [(HARNESS, "readers"), (NIGHTLY, "repository-regressions")])
@@ -366,11 +368,27 @@ def test_safety_and_assurance_environment(name, reader, route):
         weakened = deepcopy(action)
         weakened["steps"].remove(step)
         require_removal_detected(step, config, weakened)
-    for job in ("safety", reader):
+    for job in ("safety", reader, "numerical"):
         for step in config["jobs"][job]["steps"]:
             weakened = deepcopy(config)
             weakened["jobs"][job]["steps"].remove(step)
             require_removal_detected(step, weakened, action)
+
+
+def verify_numerical_job(job, workflow):
+    assert job["runs-on"] == "macos-26" and "if" not in job
+    assert job.get("needs") == ("changes" if workflow == HARNESS else None)
+    steps = job["steps"]
+    assert len(steps) == 8
+    assert_toolchain(steps)
+    assert steps[1]["name"] == "Check comparison platform"
+    assert steps[1]["shell"] == "bash"
+    assert steps[1]["run"].splitlines() == ['test "$RUNNER_OS" = macOS', 'test "$RUNNER_ARCH" = ARM64']
+    assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
+    assert steps[-2]["run"] == PARSERS
+    assert steps[-1] == {"name": "Verify the numerical change", "run": (
+        'python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" '
+        '--base "$BASE_SHA" --head "$HEAD_SHA"')}
 
 
 def require_protections(config, action, name, reader, route):
@@ -384,7 +402,7 @@ def require_protections(config, action, name, reader, route):
     assert "if" not in safety
     assert safety["steps"][1:] == [{"uses": SAFETY, "env": {**ANALYSIS, "ROUTE": route}}]
     assert action["using"] == "composite" and action["steps"]
-    for job in (safety, jobs[reader]):
+    for job in (safety, jobs[reader], jobs["numerical"]):
         assert job["steps"][0].get("uses", "").startswith("actions/checkout@")
         options = checkout(job)
         assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
@@ -402,6 +420,7 @@ def require_protections(config, action, name, reader, route):
         f"python3 -B -m product.checks.hygiene {CANDIDATE}",
         f'python3 tools/ci/repository_checks.py --route "$ROUTE" {CANDIDATE}',
     ]
+    verify_numerical_job(jobs["numerical"], name)
     steps = jobs[reader]["steps"]
     assert_toolchain(steps)
     if name == NIGHTLY:
@@ -413,7 +432,7 @@ def require_protections(config, action, name, reader, route):
                          "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
     revisions = '--head "$GITHUB_SHA"' if name == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
     assert steps[-1] == {"name": steps[-1]["name"],
-                         "run": f'python3 -m product.checks.change --external --event "$GITHUB_EVENT_NAME" {revisions}'}
+                         "run": f'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" {revisions}'}
 
 
 @pytest.fixture(scope="module")

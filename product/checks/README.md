@@ -59,7 +59,14 @@ command and check the temporary files before and after it. They discard
 any inherited value. Running Cargo directly with no override walks the
 current directories and can exercise a different set of files.
 
-The reader job runs on both routes. It also runs the repository regressions
+Both reader jobs compute the same selection on both routes. The numerical
+job runs the selected `numerical-comparison` with the event, base and head
+of that selection. The other job runs all remaining selected readers.
+The local command runs both groups by default. The
+[numerical comparison](../runner/verification/README.md) gives separate
+results for preservation and engineering accuracy.
+
+The ordinary reader job also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
 discovery and lock trials. A structure change or an unclassified location
@@ -122,7 +129,7 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job and the readers. Only the workspace job
+route decision, the safety job and both reader jobs. Only the workspace job
 is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
