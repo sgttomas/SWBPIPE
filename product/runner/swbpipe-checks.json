@@ -40,8 +40,7 @@
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
-        "product/runner/verification/**",
-        "product/runner/bindings/**",
+        "product/runner/**",
         "product/Cargo.toml",
         "product/reference/**",
         "product/checks/changeset.py",

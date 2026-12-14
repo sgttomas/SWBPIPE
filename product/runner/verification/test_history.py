@@ -1,5 +1,7 @@
-"""Contrast a true move with identical end files that lack a continuous history."""
+"""Check continuous history, relocated symbols and live inspection of moved runner sources."""
+import os
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -8,6 +10,40 @@ from .history import LOAD_MAPPING, history, trace_mapping
 
 
 class HistoryTests(unittest.TestCase):
+    def test_runner_inspection_reaches_every_nested_source(self):
+        runner = Path(__file__).resolve().parents[1]
+        text = (runner / "tests/preview_physics_admission.rs").read_text()
+        name = "no_headless_path_binds_solver_rows_to_rules"
+        start = text.index(f"#[test]\nfn {name}()")
+        end = text.index("\n}", start) + 2
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            shutil.copytree(runner / "src", root / "src")
+            shutil.copyfile(runner / "Cargo.toml", root / "Cargo.toml")
+            probe, binary = root / "inspection.rs", root / "inspection"
+            probe.write_text("use std::path::Path;\n" + text[start:end])
+            subprocess.run(["rustc", "--edition=2021", "--test", probe, "-o", binary], check=True,
+                           env=dict(os.environ, CARGO_MANIFEST_DIR=str(root)))
+
+            def inspect():
+                return subprocess.run([binary, "--exact", name], capture_output=True, text=True)
+
+            clean = inspect()
+            self.assertEqual(clean.returncode, 0, clean.stdout)
+            self.assertIn("1 passed", clean.stdout)
+            extra = root / "src/level_one/level_two/level_three/extra.rs"
+            extra.parent.mkdir(parents=True)
+            extra.write_text("")
+            for source in (root / "src").rglob("*.rs"):
+                with self.subTest(path=source.relative_to(root)):
+                    original = source.read_bytes()
+                    source.write_bytes(original + b'\nconst _: &str = "solver_result_ref";\n')
+                    result = inspect()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"{source}: solver_result_ref", result.stdout + result.stderr)
+                    source.write_bytes(original)
+            self.assertEqual(inspect().returncode, 0)
+
     def test_mapping_relocates_only_the_original_functions_and_tests(self):
         kept = b"fn retained() { assert!(true); }\n"
         moved = b"".join(
