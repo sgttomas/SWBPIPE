@@ -29,6 +29,7 @@ def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[s
 def native_graph(product: Path) -> dict[str, set[str]]:
     data = query(product, "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
     roots = {}
+    tested = set(data["workspace_members"])
     for p in data["packages"]:
         path = Path(p["manifest_path"]).resolve().parent
         if p["id"] in data["workspace_members"]:
@@ -38,8 +39,11 @@ def native_graph(product: Path) -> dict[str, set[str]]:
             roots[p["id"]] = order.ENGINE
         elif path.is_relative_to(product.resolve()):
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
+            # Why: Cargo can test a resolved runner binding by package even outside workspace membership.
+            if path.is_relative_to(product.resolve() / "runner/bindings"):
+                tested.add(p["id"])
     return {roots[node["id"]]: {roots[d] for d in node["dependencies"] if d in roots}
-            for node in data["resolve"]["nodes"] if node["id"] in data["workspace_members"]}
+            for node in data["resolve"]["nodes"] if node["id"] in tested}
 
 
 # Why: Explicit settings override any inherited profile; debug symbols only lengthen linking.

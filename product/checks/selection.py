@@ -188,8 +188,10 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
 def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None,
            *, locations: set[str] | None = None) -> Plan:
     # Unit paths in both build graphs are relative to product/.
+    units = sorted(graph, key=len, reverse=True)
+
     def owner(path):
-        return next((unit for unit in graph if path.startswith(f"product/{unit}/")), None)
+        return next((unit for unit in units if path.startswith(f"product/{unit}/")), None)
 
     if paths is None:
         return Plan(set(graph), tuple(checks), True, ())

@@ -62,8 +62,9 @@ needs:
     gating: false
   - from: DEL-02-02
     condition: >-
-      Only the carried packages' translated reference models are committed
-      in `product/reference/`. For each solved package, these are exactly
+      The carried packages' translated models in `product/reference/`
+      are distinct from original inputs such as the 34 annular frames
+      (DEL-02-02 OUT-004). For each solved package, the translations are
       the models DEL-02-01's translator generates from its captured
       requests, one for each except the nonfinite refusal controls
       described above. Those have no model. No model is written by hand
@@ -71,6 +72,13 @@ needs:
       generator comparison holds against the translator's output (this
       scope's CLM-004, AC-006). It does not stop this piece starting; it stops
       AC-006 for the translated reference models until they are committed.
+    gating: false
+  - from: DEL-02-02
+    condition: >-
+      Keep the mechanics benchmark's user-loads support separate from
+      product parts (AC-006 and VER-006). When its runner binding lands,
+      select its tests from the resolved graph, without admitting it to
+      workspace membership (REQ-002, AC-002 and VER-002 here).
     gating: false
   - from: DEL-02-01
     condition: >-
