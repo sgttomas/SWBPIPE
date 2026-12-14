@@ -636,7 +636,8 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
         ("push", "HEAD^"), ("schedule", ""), ("workflow_dispatch", ""), ("local", ""))
     monkeypatch.setattr(selection, "candidate", lambda *args: ("HEAD^", paths))
     parts, locations = structure.read(ROOT)
-    parts["MOD-03"] = replace(parts["MOD-03"], planned=True)
+    for name in ("MOD-03", "MOD-07"):
+        parts[name] = replace(parts[name], planned=True)
     monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], paths or set()))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)

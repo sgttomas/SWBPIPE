@@ -17,10 +17,19 @@ NUMERICAL_PARTS = ("MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "
                    "MOD-08", "MOD-13", "MOD-14", "MOD-18")
 
 
-def require_numerical_reader(parts, checks):
+def populated_solver(root, parts, tracked):
+    for name in ("MOD-03", "MOD-07"):
+        part = parts[name]
+        entry = f"product/{part.path}/src/lib.rs"
+        if not part.planned or (entry in tracked and (root / entry).stat().st_size):
+            return True
+    return False
+
+
+def require_numerical_reader(parts, checks, *, populated):
     reader = next((c for c in checks if c.id == NUMERICAL), None)
     if reader is None:
-        if not parts["MOD-03"].planned:
+        if populated:
             raise ValueError("missing numerical comparison declaration")
         return
     if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output or reader.requirements
@@ -45,7 +54,7 @@ def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
     parts, locations = structure.read(root)
-    require_numerical_reader(parts, checks)
+    require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked))
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     selection.report(selected, checks)
     return selected
@@ -126,6 +135,7 @@ def main():
         base = changeset.commit(root, head + "^1")
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
     assigned = partition(selected, args.group, args.event, base, head)
+    print(f"Assigned to {args.group}:", *(c.id for c in assigned.checks))
     if args.group == "numerical" and not assigned.checks:
         print("No numerical comparison selected for this change")
     external(root, assigned, trials=required)

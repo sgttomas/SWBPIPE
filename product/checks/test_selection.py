@@ -94,7 +94,8 @@ def generated(tmp_path, monkeypatch):
     git(tmp_path, "init", "-q")
     # The disposable repository contains only the generator and its data.
     parts, locations = structure.read(ROOT)
-    parts["MOD-03"] = replace(parts["MOD-03"], planned=True)
+    for name in ("MOD-03", "MOD-07"):
+        parts[name] = replace(parts[name], planned=True)
     monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
@@ -257,15 +258,25 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
         assert controls.matches(path.relative_to(ROOT).as_posix())
 
 
-def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypatch):
-    monkeypatch.setattr(selection, "inventory", lambda *args: ([], set()))
+@pytest.mark.parametrize("unit", ["MOD-03", "MOD-07"])
+def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypatch, unit):
+    parts = {name: Namespace(planned=True, path=path)
+             for name, path in (("MOD-03", "crates/solver-kernel"), ("MOD-07", "crates/case-solving"))}
+    entry = f"product/{parts[unit].path}/src/lib.rs"
+    file = tmp_path / entry
+    file.parent.mkdir(parents=True)
+    file.touch()
+    monkeypatch.setattr(selection, "inventory", lambda *args: ([], {entry}))
+    monkeypatch.setattr(structure, "read", lambda root: (parts, set()))
     args = Namespace(group="numerical")
-    part = Namespace(planned=True)
-    monkeypatch.setattr(structure, "read", lambda root: ({"MOD-03": part}, set()))
     assert change.plan(tmp_path, args, {}, {}, candidate=("base", set())).checks == ()
-    part.planned = False
+    parts[unit].planned = False
     with pytest.raises(ValueError, match="missing numerical"):
         change.plan(tmp_path, args, {}, {}, candidate=("base", {"product/runner/src/lib.rs"}))
+    parts[unit].planned = True
+    file.write_text("pub fn solve() {}")
+    with pytest.raises(ValueError, match="missing numerical"):
+        change.plan(tmp_path, args, {}, {}, candidate=("base", {"docs/note.md"}))
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push", "workflow_dispatch", "schedule", "local"])
@@ -316,21 +327,22 @@ def numerical_project():
 def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_command(numerical_project):
     live, locations, reader, census = numerical_project
     checks = [reader]
-    change.require_numerical_reader(live, checks)
+    change.require_numerical_reader(live, checks, populated=True)
     for path in reader.inputs:
         narrowed = replace(reader, inputs=tuple(item for item in reader.inputs if item != path))
         with pytest.raises(ValueError, match="missing numerical comparison inputs"):
-            change.require_numerical_reader(live, [narrowed])
+            change.require_numerical_reader(live, [narrowed], populated=True)
         concrete = path.replace("**", "src/lib.rs")
         selected = selection.select({}, checks, {concrete}, {concrete}, locations=locations)
         assert selected.checks == (reader,)
         if concrete not in ("product/Cargo.toml", "product/Cargo.lock") and not concrete.startswith("fixtures/"):
             assert not selected.fallback
     for invalid in (replace(reader, argv=("python3", "wrong.py")),
+                    replace(reader, argv=(*reader.argv, "--extra")),
                     replace(reader, declaration=DECL), replace(reader, output=OUTPUT),
                     replace(reader, requirements="product/runner/extra-reqs.txt")):
         with pytest.raises(ValueError, match="invalid numerical comparison"):
-            change.require_numerical_reader(live, [invalid])
+            change.require_numerical_reader(live, [invalid], populated=True)
     document, = [path for path in census.inputs if path.endswith("/DECOMPOSITION.md")]
     for path in ("docs/notes.md", document):
         assert not selection.select({}, checks, set(), {path}, locations=locations).checks
@@ -374,8 +386,8 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
     monkeypatch.setattr(change.rust_inputs, "sources", lambda *args: None)
     calls = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: calls.append((kind, argv)))
-    monkeypatch.setattr(gate_trials, "drill", lambda root: None)
-    monkeypatch.setattr(gate_trials, "controls", lambda root: None)
+    monkeypatch.setattr(gate_trials, "drill", lambda root: calls.append(("gate", "drill")))
+    monkeypatch.setattr(gate_trials, "controls", lambda root: calls.append(("gate", "controls")))
     declaration = tmp_path / reader.declaration
     declaration.parent.mkdir(parents=True)
     declaration.write_text(json.dumps(dict(checks=[
@@ -388,6 +400,8 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         monkeypatch.setattr(sys, "argv", ["change", "--external", "--group", group, *options])
         calls.clear()
         change.main()
+        if group == "numerical":
+            assert all(mode == "external" for mode, _ in calls)
         return [cmd for mode, cmd in calls if mode == "external"], capsys.readouterr().out
 
     for path in ("docs/note.md", "product/crates/solver-kernel/src/lib.rs", "product/reference/data.txt"):
@@ -395,7 +409,8 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("change")
         head = commit(tmp_path)
-        args = ("--event", "pull_request", "--base", base, "--head", head)
+        tip = git(tmp_path, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "other branch")
+        args = ("--event", "pull_request", "--base", tip, "--head", "HEAD")
         numeric, output = execute("numerical", *args)
         readers, _ = execute("readers", *args)
         both, _ = execute("all", *args)
@@ -403,7 +418,7 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         if path.startswith("docs/"):
             assert not both and "No numerical comparison selected for this change" in output
         else:
-            assert numeric == [[*reader.argv, *args]]
+            assert numeric == [[*reader.argv, "--event", "pull_request", "--base", base, "--head", head]]
             assert "No numerical comparison" not in output
             assert readers == ([["python3", "independent.py"]] if path.endswith("data.txt") else [])
         base = head

@@ -74,7 +74,7 @@ job executes the registered `numerical-comparison` with the event, base and
 head used for selection. The ordinary reader job executes the remaining
 selected readers. Both must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
-registers the numerical command in the runner. Once MOD-03 is built,
+registers the numerical command in the runner. Once the kernel or case solving is populated,
 selection rejects a missing declaration, a replaced command or omitted
 inputs. Cover the built numerical parts, the runner, reference data,
 fixtures, classification and Cargo workspace files. Until registration,
