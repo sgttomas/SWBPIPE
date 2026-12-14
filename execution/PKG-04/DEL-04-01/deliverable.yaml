@@ -201,14 +201,21 @@ needs:
     condition: >-
       Every carried package and benchmark the moved solver solves, run by its
       own entry point against the moved parts and held to PRD/CON-02's rule
-      through DEL-02-01's one comparison, the set fixed before the move and
-      each of the seven never-solved packages named with the piece that first
-      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece's scope gives
+      through DEL-02-01's one comparison. Preserve the original set and
+      the available operands of the seven packages without recorded solves
+      (DEL-03-01 REQ-004, AC-005 and VER-015). This piece's scope gives
       running each package to the piece that first makes it solvable, DEL-03-01
       for every package the moved solver solves and this piece for one first
       given values here (CLM-004, REQ-013); its AC-016 and VER-006 fix the
       list solvable at the base commit by running them there, and hold them
       after the change.
+  - from: DEL-03-02
+    condition: >-
+      The comparison of the two W8 wind inputs before removal, with and
+      without the machinery (DEL-03-02 VER-016). Use the separate input,
+      generation and publication readings for W8’s signed displacement
+      difference in AC-022 and VER-006 here. Only combinations of solved
+      cases of one model under PRD/REQ-018 are published here.
   - from: DEL-02-02
     condition: >-
       The carried package `op1b_difference_basis` in `product/reference/`,
@@ -306,6 +313,9 @@ needs:
       D-2 closed, verifiers and callers removed and MOD-08 → MOD-04 restored
       together. IF-05 declarations can now be used in MOD-08. P-14c gates
       still withholding combinations are removed here (AC-020, AC-024).
+      Compare the ordinary W8 operands across step (c) (DEL-03-12
+      AC-007 and VER-003) with the first product difference here
+      (AC-022 and VER-006).
   - from: DEL-10-01
     condition: >-
       Native post-solve dispatch and solve-bound reads through IF-22. Extend

@@ -167,8 +167,8 @@ needs:
       The carried reference packages and benchmark models in
       `product/reference/`, moved with their history, with no expected value
       and no stated criterion edited, each solved package's models those
-      DEL-02-01's translator generates, and the inputs of the never-solved
-      packages and the direct-kernel benchmarks kept as their own (DEL-02-02:
+      DEL-02-01's translator generates, and the inputs of the packages
+      without recorded solves and the direct-kernel benchmarks kept as their own (DEL-02-02:
       AC-001, AC-003, AC-005, AC-006). Their expected values are among the
       carried expected values runnable when the work lands (this piece's
       REQ-011, AC-012, VER-014). DEL-02-02 runs nothing: the runs are

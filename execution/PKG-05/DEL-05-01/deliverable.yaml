@@ -82,7 +82,7 @@ needs:
       The carried reference packages and benchmark models in
       `product/reference/`: each solved package's models those the
       translator generates from its captured requests, and the inputs of the
-      never-solved packages and the direct-kernel benchmarks kept as their
+      packages without recorded solves and the direct-kernel benchmarks kept as their
       own (DEL-02-02: AC-005, AC-006), each carried set read for the
       criterion it states for solved results (DEL-02-02: AC-012). Every one
       solvable at this piece's base commit is solved through the changed
