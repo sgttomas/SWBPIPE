@@ -348,7 +348,7 @@ impl SelectedSourceRecovery {
                     exact::ForceBasis::IdentifiedContributions(&source.force_terms),
                     &source.congruence,
                     &source.descriptors,
-                    Some(&|index| source.hint(index)),
+                    Some(source.hint_rule()),
                     &[],
                     RELATIVE_LIMIT,
                     &mut self.budget,
@@ -394,13 +394,11 @@ impl Sources {
     /// component. Every other row has none. The kernel charges the rule before it
     /// builds the hints, in the plan and in the replay, and verifies every hint before
     /// use, so a wrong one takes the long path.
-    fn hint(&self, index: usize) -> Option<u32> {
-        const MEMBER_ROWS: usize = 12 + 6 * STATIONS.len();
-        let row = index % MEMBER_ROWS;
-        if index >= self.nodal_start || row < 12 {
-            return None;
+    fn hint_rule(&self) -> exact::functionals::HintRule<'_> {
+        exact::functionals::HintRule::MemberRows {
+            nodal_start: self.nodal_start,
+            stations: &STATIONS,
         }
-        u32::try_from(index - row + (row - 12) % 6).ok()
     }
 }
 fn failure(stage: &'static str, error: RecoveryError, budget: &AttemptBudget) -> RecoveryFailure {
@@ -1893,7 +1891,7 @@ pub(super) fn solve(
         stage = "exact source solve";
         let response = context.solve_with_budget(&mut budget).result?;
         stage = "complete affine plan";
-        let plan = FunctionalPlan::new_with_hints(&context, &source.descriptors, &|index| source.hint(index), &mut budget).result?;
+        let plan = FunctionalPlan::new_with_hints(&context, &source.descriptors, source.hint_rule(), &mut budget).result?;
         stage = "unprojected affine recovery";
         let functionals = response.evaluate_functionals(&plan, &mut budget).result?;
         // No projected displacement participates in any member/device recovery.

@@ -325,12 +325,33 @@ pub struct FunctionalPlan<'a> {
 }
 /// R-A's B1 hint rule: the caller's map from a descriptor's index to its candidate
 /// source row. The kernel charges it before it builds the hints from it.
-pub type HintRule<'h> = &'h dyn Fn(usize) -> Option<u32>;
+#[derive(Clone, Copy)]
+pub enum HintRule<'h> {
+    MemberRows { nodal_start: usize, stations: &'h [f64; 5] },
+    #[cfg(test)]
+    Explicit(&'h [Option<u32>]),
+}
+impl HintRule<'_> {
+    fn hint(self, index: usize) -> Option<u32> {
+        match self {
+            Self::MemberRows { nodal_start, stations } => {
+                let member_rows = 12 + 6 * stations.len();
+                let row = index % member_rows;
+                if index >= nodal_start || row < 12 {
+                    return None;
+                }
+                u32::try_from(index - row + (row - 12) % 6).ok()
+            }
+            #[cfg(test)]
+            Self::Explicit(hints) => hints[index],
+        }
+    }
+}
 /// The hints a rule gives for `count` descriptors, charged before they are built:
 /// one unit per descriptor for the rule's evaluation and one for its store.
 fn build_hints(rule: HintRule<'_>, count: usize, w: &mut Work) -> Result<Vec<Option<u32>>, Error> {
     w.charge(count.saturating_mul(2))?;
-    Ok((0..count).map(rule).collect())
+    Ok((0..count).map(|index| rule.hint(index)).collect())
 }
 impl<'a> FunctionalPlan<'a> {
     pub fn new(

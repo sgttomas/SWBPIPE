@@ -1017,8 +1017,7 @@ fn functional_chain(
     check.stage("Context::solve_with_budget", t, &mut last, budget.report(), a.result.is_ok());
     let r = a.result?;
     let entry = if hints.is_empty() { "FunctionalPlan::new" } else { "FunctionalPlan::new_with_hints" };
-    let rule = |i: usize| hints[i];
-    let rule: Option<HintRule<'_>> = (!hints.is_empty()).then_some(&rule);
+    let rule = (!hints.is_empty()).then_some(HintRule::Explicit(hints));
     let (a, t) = traced(|| match rule {
         Some(rule) => FunctionalPlan::new_with_hints(&c, ds, rule, &mut budget),
         None => FunctionalPlan::new(&c, ds, &mut budget),

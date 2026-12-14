@@ -132,7 +132,7 @@ fn b1_compare(
     assert!(r.displacement[1].numerator.terms.len() > 1);
     // Without a hint per descriptor the plan takes no rule, so B1 is off.
     let p = if hints.len() == ds.len() {
-        FunctionalPlan::new_with_hints(&c, ds, &|i| hints[i], &mut budget)
+        FunctionalPlan::new_with_hints(&c, ds, HintRule::Explicit(hints), &mut budget)
     } else {
         FunctionalPlan::new(&c, ds, &mut budget)
     }
