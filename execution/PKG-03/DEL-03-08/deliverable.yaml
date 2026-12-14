@@ -14,8 +14,8 @@ needs:
       recorded case of the bound set passing DEL-02-01's comparison with no
       release named (DEL-03-03: AC-008, AC-012). This piece is next in the
       solver kernel's order (DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 >
-      DEL-03-09 > DEL-03-03 > DEL-03-08 > ...) and moves the greatest stress
-      along a bend out of the kernel (REQ-006, CLM-004).
+      DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > ...) and moves the
+      greatest stress along a bend out of the kernel (REQ-006, CLM-004).
   - from: DEL-03-07
     when: Before this piece's change to case solving.
     condition: >-

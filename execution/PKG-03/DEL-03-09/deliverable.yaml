@@ -13,12 +13,14 @@ needs:
       the confirmation of converged states and the exact gap check taken out,
       apart from the bend arithmetic retained for DEL-03-08, with every recorded
       case passing DEL-02-01's comparison at its head (DEL-03-12: AC-001,
-      AC-002, AC-004). This piece is next in MOD-03's order (... > DEL-03-12 >
-      DEL-03-09 > DEL-03-03 > ...); it changes the kernel's diagnostics as
-      DEL-03-12 leaves them, turning the solver's findings into the three
-      outcomes without the placeholder kinds (CLM-002, CLM-003; REQ-003,
-      AC-004), and its comparison at its base is the one DEL-03-12 left
-      passing (REQ-010, AC-012).
+      AC-002, AC-004). The removals remain in force through DEL-03-15.
+  - from: DEL-03-15
+    condition: >-
+      The short-span and bend decisions (AC-001 and AC-004) and the
+      recorded comparison at the kernel head (AC-005). This piece is next
+      in MOD-03's order. Check the same geometries at admission and solve
+      (REQ-003, AC-004, VER-018) and hold the recorded comparison through
+      this change (REQ-010 and AC-012).
   - from: DEL-03-12
     condition: >-
       Case solving (MOD-07) as DEL-03-12 leaves it: the certified publication
