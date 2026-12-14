@@ -1571,6 +1571,8 @@ mod tests;
 #[cfg(test)]
 mod shortcut_tests;
 #[cfg(test)]
+mod hint_rows;
+#[cfg(test)]
 mod block_order_tests;
 #[cfg(test)]
 pub(super) mod congruence_tests;
