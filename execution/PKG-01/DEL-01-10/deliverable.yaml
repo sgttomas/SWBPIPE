@@ -26,7 +26,7 @@ needs:
   - from: DEL-01-03
     condition: >-
       Use the order check's assignment of build units and sources under live and
-      closed departures, including D-5 and D-8, to verify AC-002.
+      closed departures, including D-5 and the closed D-8 record, to verify AC-002.
   - from: DEL-01-08
     gating: false
     when: Completing the report after both OUT-001 and OUT-003 are available.

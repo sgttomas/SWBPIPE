@@ -29,8 +29,8 @@ needs:
       AC-003), including the checks of the checks when applicable.
   - from: DEL-01-03
     condition: >-
-      Respect the recorded joint and separate units in the checked build (AC-003
-      to AC-006). Use the same source assignments to locate product code.
+      Locate product code by the independent roots and the separate
+      self-weight unit while active (AC-003 to AC-006).
   - from: doc:execution/PRODUCT_STRUCTURE.md#13
     condition: >-
       The authoritative parts, roots, outside locations and active departures

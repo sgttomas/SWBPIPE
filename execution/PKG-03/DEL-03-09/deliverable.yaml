@@ -34,28 +34,17 @@ needs:
       every case from the case loop as DEL-03-12 leaves it (REQ-002).
   - from: DEL-03-01
     condition: >-
-      The interim unit and departure D-8 as DEL-03-01 records them: the solver
-      kernel (MOD-03) and the load records (MOD-05) moved as one build unit at
-      the root the record states; D-8 in the record of departures in
-      `execution/PRODUCT_STRUCTURE.md`, naming the paths it covers and this
-      piece as the one that removes it; and DEL-03-01's statement of which
-      part each source file of the interim unit belongs to (DEL-03-01:
-      REQ-008, AC-002, AC-010). This piece removes D-8: it moves the
-      translation of load findings into case solving, separates the unit into
-      two build units, the kernel's depending on no part but Units and the
-      load records' on the kernel, removes the per-file statement with the
-      unit, and removes D-8's record together with the paths it names
-      (REQ-009, AC-011, VER-010).
+      The solver kernel (MOD-03) and loads (MOD-05) at distinct roots,
+      with the P-05a load mapping and four tests traced into MOD-05
+      (DEL-03-01 REQ-002, REQ-008, AC-002, AC-010). Keep that direction
+      while turning findings into case outcomes (REQ-009, AC-011, VER-010).
   - from: DEL-01-01
     condition: >-
       For each part with a location under `product/`, the solver kernel's and
       the load records' among them, one build unit made at that location,
       empty, declaring as its dependencies the parts its "Depends on" entry
-      names and no other (DEL-01-01: REQ-003, AC-004). When this piece
-      separates the interim unit, the separated part's code goes into the
-      build unit DEL-01-01 made, empty, at its location, and the location
-      whose unit first receives code of its part here is marked built
-      (REQ-009, AC-011).
+      names and no other (DEL-01-01 REQ-003, AC-004). DEL-03-01 has
+      populated the separate units before this work (REQ-009, AC-011).
   - from: DEL-03-01
     condition: >-
       The solver's diagnostics (P-05a), the mechanics adapter with its case
@@ -121,20 +110,17 @@ needs:
       The build-order check reading the record of departures in
       `execution/PRODUCT_STRUCTURE.md`: a dependency against the order fails
       the build; one a live departure records passes until that departure is
-      removed from the record; and with D-8 in the record one build unit
-      holding the kernel and the load records passes, failing once D-8 is
-      deleted (DEL-01-03: AC-001, AC-004, AC-005, AC-007). With D-8 removed by
-      this piece the check passes on the two separated units and fails with a
-      dependency of the kernel's unit on the load records' planted as a
-      control (REQ-009, AC-011, VER-010).
+      removed from the record. Keep D-8 closed (DEL-01-03 AC-001,
+      AC-004, AC-005, AC-007). Require failure with a kernel dependency
+      on loads planted as a control (REQ-009, AC-011, VER-010).
   - from: DEL-01-03
     condition: >-
       The check on departure records and their paths: a change that removes
       a departure's record while a path it names still exists fails, and so
       does a live record whose paths are gone, a path kept in the repository
       out of the build counting as existing (DEL-01-03: REQ-009, AC-010).
-      This piece removes D-8's record together with the paths it names, and
-      DEL-01-03's check must pass on that change (REQ-009, AC-011, VER-010).
+      Preserve the records through the outcome change (REQ-009, AC-011,
+      VER-010).
   - from: DEL-02-01
     condition: >-
       The earlier version's recorded results for the bound set (G1 to G3), one
@@ -275,9 +261,9 @@ needs:
       directed support frame, gravity and elevation (REQ-005, AC-007).
   - from: DEL-03-12
     condition: >-
-      MOD-05’s ordinary pushes in the interim unit and the interior
-      span load are available for the split and the real IF-06 data
-      check. The self-weight plan remains separate under D-5 (AC-011).
+      MOD-05’s ordinary pushes and interior span load are available for
+      the real IF-06 check. The self-weight plan remains separate under D-5
+      (AC-011).
   - from: DEL-10-01
     condition: >-
       IF-23 executes IF-06 on one revision and publishes its results for

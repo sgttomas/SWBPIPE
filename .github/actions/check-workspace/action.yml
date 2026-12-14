@@ -3,7 +3,7 @@ description: Build and test the product workspace on Apple silicon
 runs:
   using: composite
   steps:
-    # Warrant: CON-08: Hold the native workspace build and compiler probes to macOS on Apple silicon.
+    # Warrant: CON-08: Hold the native workspace build to macOS on Apple silicon.
     - name: Check runner platform
       shell: bash
       run: |
@@ -18,12 +18,16 @@ runs:
     - name: Check changed paths
       shell: bash
       run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+    # Warrant: CON-04: Distinguish test data reads from foreign compiler inputs with the pinned Rust parser.
+    - name: Install source parsers
+      shell: bash
+      run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
     # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
     - uses: actions/setup-node@v6
       with:
         node-version: '24'
         package-manager-cache: false
-    # Warrant: CON-04: Use the compiler version matching the workspace and typed call checker.
+    # Warrant: CON-04: Build the workspace and inspect compiler inputs with the pinned Rust toolchain.
     - uses: dtolnay/rust-toolchain@1.97.1
     # Warrant: CON-04: Build every unit and enforce dependency order and selected test results.
     - name: Build and test workspace

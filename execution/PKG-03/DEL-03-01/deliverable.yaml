@@ -32,8 +32,8 @@ needs:
       route and runs the tests of the units selected by DEL-01-02 on macOS
       on Apple silicon
       (DEL-01-01: REQ-003, AC-002, AC-004, AC-006); its check of one unit per
-      location, run later, admits D-8's joint unit at the root this piece
-      settles and D-5's self-weight unit at the paths its record names
+      location requires separate roots for kernel and loads and admits the
+      separate D-5 self-weight unit at its recorded location
       (DEL-01-01: REQ-003, VER-004). This piece moves code into those units
       (ontology; CLM-001); its AC-002 and VER-002 have the moved units, the
       runner's and the self-weight plan's own unit among them, built and
@@ -45,31 +45,21 @@ needs:
       allows only the reversed D-2 edge after the move. It reads the record of departures and fails a
       dependency against the order of section 13 unless a live departure
       records it, fails it once the departure is deleted from the record,
-      allows the one build unit holding the solver kernel and the load records
-      at the root the record gives while D-8 is live, and admits a unit at a
+      requires distinct kernel and loads roots and admits a unit at a
       path a live D-5 record names (DEL-01-03: REQ-001, REQ-002, REQ-003,
       REQ-004, AC-003, AC-004, AC-005, AC-007). This piece records the
       departures its moved code makes, each with the paths it covers (D-1 to
-      D-6, D-8, D-9's self-weight test, D-10’s model checks that only warn or
+      D-6, D-9's self-weight test, D-10’s model checks that only warn or
       inform in case solving with DEL-05-05, and D-11’s load pushes of
       `certified_loads.rs` in case solving with DEL-03-12; REQ-008); its
       AC-009, AC-010 and VER-010 have the check pass on the moved units with
-      them, and fail with D-2, then D-3, then D-5, then D-8 removed from the
+      them, and fail with D-2, then D-3, then D-5 removed from the
       record.
   - from: DEL-01-03
     condition: >-
-      The path-restricted D-8 call check inside the interim unit, which applies each
-      part's own permissions to every call the solver kernel's code and the
-      load records' code make, and fails a source file this piece's statement
-      assigns to no part (DEL-01-03: REQ-005, AC-006). This piece states which
-      part each source file of the interim unit belongs to, from section 13's
-      "Built from" column and the account's locations (CLM-005; REQ-008); its
-      AC-009 and AC-010 have DEL-01-03's checks pass with that statement, and
-      VER-010 has the check fail on a copy with one file left out of it.
-      Apply that same check to X-02 at both plan and replay (VER-007).
-      Reject an unresolved target and a call back from MOD-03 to MOD-07.
-      For DL-57 check both pressure maps independently against the same
-      call permissions, including the reversed-call controls (VER-007).
+      Use the graph and Rust input checks for the separate kernel and
+      loads units (DEL-01-03 AC-005 and AC-006, this piece’s AC-009,
+      AC-010 and VER-010). Keep D-8 closed.
   - from: DEL-01-03
     condition: >-
       The check that a departure's record and its paths go together: removing
@@ -163,6 +153,10 @@ needs:
       For DL-57 compare the original pressure wrapper and its callers,
       including the thermal path, against the moved entries. Use the
       original kernel accumulator for the reference behaviour (VER-007).
+      DEL-03-01 checks the data boundary on both X-02 calls and both
+      pressure maps against the original, including reversed-call controls.
+      Compare the four P-05a functions and four tests by symbol and hunk
+      and exercise the direct benchmark binding (DL-62, VER-007).
   - from: doc:execution/_Decomposition/EarlierVersionAccount.csv
     condition: >-
       The accepted account of the earlier version's parts: the rows whose

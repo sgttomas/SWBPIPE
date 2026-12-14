@@ -277,70 +277,50 @@ sources and Node test files.
 Unreachable scripts, mutable aliases, runtime-computed names and custom
 loaders need separate examination.
 
-D-8 requires the Rust 1.97.1 toolchain and its matching `rustc-dev` component
-on Apple silicon. The hosted product job installs the component when it
-runs the synthetic trials or examines a live joint unit. To run the trials
-alone with that component present, use
+D-8 closed before use. Loads can use the kernel. The kernel cannot
+depend on loads or on model records. Each Cargo unit has one owner.
+The separate self-weight unit remains subject to D-5. A closed departure
+cannot be made live again.
+
+In the workspace job Cargo metadata bounds each native target to its
+package. Product crates under `crates/` cannot supply procedural macros
+or custom build commands. The application can use its own
+build script, but cannot be a procedural macro. The non-product runner
+keeps its build scripts. Only the application may embed its own generated
+assets from the build output directory Cargo reports for that package.
+The allowance excludes Rust source and files from other packages. Tracked
+links under native roots are refused, including directory links. The locked workspace build
+uses a fresh target directory. Compare its normal library and binary
+artifacts with rustc dependency files, including embedded files. A
+missing inventory or a production read from another product root fails.
+Stage the desktop’s built web assets inside its app package before
+embedding them. The check does not grant a reverse dependency on a
+window source tree or another package’s output.
+
+The readers job also checks explicit Rust source inclusion in native
+parts with the existing parser, including test files and inactive branches.
+Use file-level literal module paths to Rust source files with the `.rs`
+extension. Keep directory overrides off inline modules. Native product parts may not splice
+source with `include!`. Keep shared test code in the reference tree or
+under `tests/support/` of a declared dependency. Tests can read source as
+data, including the inspections required by DL-56. The workspace job
+checks each test executable’s own compiler input record. A foreign source
+file needs a direct literal `include_str!` or `include_bytes!` in that
+target’s own source, unless it is declared test support or reference code.
+A dependency file alone cannot distinguish simultaneous use as code and
+data. The syntax check independently rejects indirect module attributes
+and macro-selected source inclusion, even in inactive branches.
+
+These checks cover the resolved graph, explicit source paths and the
+production targets built by the workspace command. They do not infer
+who calls a callback or prove the meaning of an operation. Check the
+actual X-02 and pressure-wrapper sites and their negative controls under
+DEL-03-01/VER-007. Check the mapped functions and four tests by symbol,
+hunk and behaviour at that move. Other feature combinations or generated
+code still need examination when introduced.
+
+To exercise the build boundaries in disposable workspaces, run
 
 ```sh
-python3 -m product.checks.joint_fixtures -v
+python3 -B -m pytest -q product/checks/test_order.py product/checks/test_departures.py product/checks/test_rust_inputs.py
 ```
-
-Only the direct compilation of the checker uses the compiler-private API
-opt-in, scoped to the checker crate. The wrapper reads typed calls in the
-joint unit and follows concrete generic instantiations in its consumers.
-It checks the source part a consumer actually calls in the joint unit,
-including functions taken as values. Library callbacks, implicit drops
-and trait implementations are attributed to the originating call site.
-The check examines conversions to function pointers and trait objects
-before they erase the concrete type. It conservatively checks the
-implementations exposed for dynamic dispatch, even if only one method
-will run. An inert function item without such a conversion adds no call.
-A local closure can dispatch a borrowed callback if all uses of the
-closure are direct calls with concrete targets. An erased public callback
-without that proof fails. A consumer-owned callback needs permission
-from the part that invokes it, even when passed through a generic.
-
-For a Rust thread-local key, the check follows the accessor generated
-by `thread_local!` as well as the code that initializes or uses the value.
-It identifies the standard library's `LocalKey` methods through rustc,
-follows the receiver across those methods and resolves the stored function
-pointer from the key constant. The recorded caller still needs permission
-to reach the accessor's source. Naming a key also uses its accessor
-for the ownership check, even if the caller only passes or returns a
-reference. This includes joint code and consumers importing joint
-keys. A thread-exit destructor is checked even when the standard
-library closure keeps the stored type only in its generic arguments.
-This includes a consumer's local wrapper around a joint value that
-has a destructor.
-
-For a generic function compiled in another crate, the checker can
-recover a direct borrow of the key constant from the compiler's
-intermediate representation. The receiver must have a single assignment
-to that borrow, even when evaluating another argument crosses several
-basic blocks. An unplaced receiver in the joint unit fails.
-
-The checker uses the resolved trait implementation when examining
-a returned key. It checks associated types on opaque results, such as
-an iterator's item type. Within the joint unit a library conversion
-or downcast that recovers a key from an erased input is unplaced.
-The check can reject a key passed through an alias,
-pointer, container, helper or returned value when it cannot identify
-the accessor.
-
-Cargo builds in fresh target directories. The check reconciles compiler
-reports with the targets and assigned source files. Rust also records
-files embedded as data by `include_str!` and `include_bytes!` in its
-source map. Resolving imports and expanding formatting macros can
-load a supplier's source snippet even when there is no warning.
-At the end of macro expansion the wrapper discounts one matching
-text read per imported snippet that rustc confirms it loaded.
-Later diagnostic reads do not affect that decision. A data read alone
-cannot satisfy a source assignment. If the same file is parsed as code,
-it still needs an owner and its calls are checked.
-
-An unplaced call, missing compiler report or
-unsupported conditional fails the check. The fixtures cover normal and
-test builds and the operation-count feature of the retained code.
-The joint unit, its root choice and its source assignments first
-arrive at DEL-03-01.

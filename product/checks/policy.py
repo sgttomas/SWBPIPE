@@ -100,10 +100,7 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
     parts, locations, high, publishers = _locations(text, extra)
     rows = departures.check({}, departures.parse(text), paths)
     units = order.roots(parts, rows)
-    modules = {f"product/{p.path}/": name for name, p in parts.items()}
-    for unit, owners in units.items():
-        if len(owners) == 1:
-            modules["product/" + unit + "/"] = next(iter(owners))
+    modules = {f"product/{unit}/": owner for unit, owner in units.items()}
     for prefix in modules:
         selection.path_field(prefix[:-1])
         others = (modules.keys() - {prefix}) | locations.keys()
@@ -116,18 +113,7 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
         if not owner:
             raise ValueError(f"unclassified path {path!r}")
         owners[path] = owner
-    sensitive = set()
-    for row in rows:
-        sensitive.update(row.paths)
-        if row.owners:
-            sensitive.add(row.owners)
-            assigned = json.loads(_read(root, rev, row.owners), object_pairs_hook=selection.unique)
-            sources = {p for p in paths if p.startswith(row.unit + "/") and p.endswith(".rs")}
-            if (not isinstance(assigned, dict) or assigned.keys() != sources
-                    or set(assigned.values()) != {row.caller, row.target}
-                    or any(assigned.get(p) != row.caller for p in row.paths)):
-                raise ValueError("incomplete or invalid joint source ownership")
-            owners.update(assigned)
+    sensitive = {path for row in rows for path in row.paths}
     checks = tuple(check for p in paths if p.startswith("product/") and p.endswith("/" + selection.DECLARATION)
                    for check in selection.parse(p, _read(root, rev, p).decode("utf-8")))
     built = {f"product/{p.path}": name for name, p in parts.items() if not p.planned}

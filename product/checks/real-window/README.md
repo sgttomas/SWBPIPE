@@ -7,6 +7,35 @@ no provider. The runner's own check uses a small window built for the
 purpose (`window/`) and a stub tool. The product's window gets the same
 hook when the native side carries it into the product.
 
+## Phase 2 cantilever
+
+[The integrated path](../../../execution/_Decomposition/DECOMPOSITION.md#16-how-each-piece-of-work-will-be-known-done-and-the-thin-path)
+uses one example with two unequal, oppositely signed transverse components.
+The properties file supplies no geometry, restraint, case or force. Keep
+the independent calculation separate from the model and the program.
+DEL-10-03 can include it as metadata in the step document. Discovery
+requires a nonempty step list in every file under a step folder. It does
+not check the calculation. Compare the actual observations explicitly.
+
+The current purpose-built counter and stub exercise the runner only.
+DEL-01-04 supplies new driver actions and observations before product
+steps use them. DEL-10-01 supplies the product hook and DEL-11-01 connects
+the same scripted client to the actual session. Running without the stub
+is a failure control. It does not connect the product endpoint.
+
+1. Exercise the solve and then the native session headlessly as each
+   becomes available. Check the model records, solve identity and signed
+   components against the calculation. Repeat through the real tool
+   endpoint and check undo. Identify every interim entry or stub.
+2. Drive the product window with the runner and check its observations.
+   A purpose-built window proves only what it actually exercises. Neither
+   that window nor a headless run clears product coverage.
+3. On the same integration commit, use the application directly without
+   the hook. Enter the geometry, anchor, case and force with the keyboard
+   and pointer. Check the selected case, visible table, units and drawn
+   directions, then save, quit and reopen. Record the observed result
+   and any missing step on the integration pull request.
+
 ## Run it
 
 ```sh

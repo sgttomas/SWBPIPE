@@ -58,10 +58,9 @@ needs:
     condition: >-
       The loads part (MOD-05) as DEL-03-01 moves it: the load records and
       generation (P-14a) in the new structure unchanged, each file with its
-      history reaching its path at `a47e75ffc9`, as part of the interim unit
-      with the solver kernel (DEL-03-01: AC-001, AC-002, AC-007). Move
-      the plain pushes into MOD-05’s portion of this interim unit until
-      DEL-03-09 splits it. Update D-8’s paths and source assignments.
+      history reaching its path at `a47e75ffc9`, in a distinct unit from
+      the kernel (DEL-03-01 AC-001, AC-002, AC-007). Move the plain pushes
+      into that MOD-05 unit and close D-11 with its paths.
   - from: DEL-03-01
     condition: >-
       Case solving (MOD-07), as DEL-03-01 moves it, holding the load pushes,

@@ -62,6 +62,18 @@ def test_resolved_reverse_edge_even_if_renamed_or_test_only(tmp_path, kind):
     order.graph_check(updated, outside, changed, [])
 
 
+def test_distinct_kernel_and_load_permissions(tmp_path):
+    parts, outside, graph, _ = seed()
+    kernel, loads, results = "crates/solver-kernel", "crates/loads", "crates/results"
+    assert "crates/model-records" in graph[loads] and kernel in graph[loads]
+    assert graph[kernel] == {"crates/units"}
+    order.graph_check(parts, outside, resolve(tmp_path / "allowed", graph), [])
+    for src, dst in [(kernel, loads), (kernel, "crates/model-records"), (results, loads)]:
+        changed = {**graph, dst: set(), src: graph[src] | {dst}}
+        with pytest.raises(ValueError, match="may not depend on " + dst):
+            order.graph_check(parts, outside, resolve(tmp_path / f"edge-{Path(src).name}-{Path(dst).name}", changed), [])
+
+
 def test_order_and_engine_from_the_record():
     parts, outside, graph, _ = seed()
     graph["crates/solver-kernel"].add("crates/model-records")
@@ -80,41 +92,29 @@ def test_order_and_engine_from_the_record():
     assert order.is_engine("chirality_engine_embedded", None)
 
 
-@pytest.mark.parametrize("joint", ["crates/solver-kernel", "crates/loads"])
-def test_transitions(joint, tmp_path, monkeypatch):
+def test_transitions(tmp_path, monkeypatch):
     parts, outside, graph, rules = seed()
     plan = "crates/weight-plan"
     result, combo, solve = ("crates/" + name for name in ("results", "combinations", "case-solving"))
     kernel, loads = "crates/solver-kernel", "crates/loads"
-    other = loads if joint == kernel else kernel
     order.graph_check(parts, outside, resolve(tmp_path / "seed", graph), [])
-    rows = [rules["add"], rules["reverse"], replace(rules["separate"], unit="product/" + plan),
-            replace(rules["joint"], unit="product/" + joint)]
-    original = {key: deps.copy() for key, deps in graph.items()}
+    rows = [rules["add"], rules["reverse"], replace(rules["separate"], unit="product/" + plan)]
     graph[combo].remove(result)
     graph[result].add(combo)
     graph[solve].add(combo)
     graph[plan] = {solve}
-    graph[joint] = {"crates/model-records", "crates/units"}
-    # Only the first eight parts take part in the move. In particular
-    # operations, model audit and the application keep their own seeds.
-    moved = {parts[f"MOD-{index:02}"].path for index in range(1, 9)} - {other}
-    for key in moved:
-        if other in graph[key]:
-            graph[key].remove(other)
-            graph[key].add(joint)
+    moved = {parts[f"MOD-{index:02}"].path for index in range(1, 9)}
     actual = resolve(tmp_path / "product", graph)
     order.graph_check(parts, outside, actual, rows)
     verify_planned_consumers(tmp_path, actual, rows, moved, parts, monkeypatch)
     for row in rows:
         with pytest.raises(ValueError):
             order.graph_check(parts, outside, graph, [x for x in rows if x != row])
-    alternate = [*rows[:-1], replace(rows[-1], unit="product/crates/operations")]
-    with pytest.raises(ValueError, match="Joint unit"):
-        order.graph_check(parts, outside, graph, alternate)
-    with pytest.raises(ValueError, match="missing unit"):
-        order.graph_check(parts, outside, {k: v for k, v in graph.items() if k != other}, rows)
-    for src, dst in ((combo, result), (combo, solve), (solve, plan), (joint, solve),
+    for unit in (kernel, loads):
+        with pytest.raises(ValueError, match="missing unit"):
+            order.graph_check(parts, outside, {k: v for k, v in graph.items() if k != unit}, rows)
+    for src, dst in ((combo, result), (combo, solve), (solve, plan), (kernel, solve),
+                     (kernel, loads), (kernel, "crates/model-records"), (result, loads),
                      ("app", "crates/assistant-tools"), ("app", "crates/assistant-host")):
         graph[src].add(dst)
         with pytest.raises(ValueError):
@@ -125,11 +125,6 @@ def test_transitions(joint, tmp_path, monkeypatch):
     graph[result].remove(combo)
     graph[combo].add(result)
     order.graph_check(parts, outside, resolve(tmp_path / "restore-forward", graph), rows)
-    rows.pop()  # split the joint unit
-    graph = original
-    graph[solve].add(combo)
-    graph[plan] = {solve}
-    order.graph_check(parts, outside, resolve(tmp_path / "split", graph), rows)
     for src, dst in ((kernel, loads), (solve, plan), (loads, solve)):
         graph[src].add(dst)
         with pytest.raises(ValueError):
@@ -153,13 +148,11 @@ def verify_planned_consumers(root, graph, rows, moved, parts, monkeypatch):
         elif line.startswith("| D-"):
             column = line.split("|")[-3].strip().split()[0]
             row = next((row for row in rows if row.operation == column), None)
-            state = "planned"
+            state = "closed" if column == "joint" else "planned"
             if row:
                 data = {"paths": [f"product/{column}.rs"]}
                 if row.unit:
                     data["unit"] = row.unit
-                if column == "joint":
-                    data["owners"] = "product/owners.json"
                 state = json.dumps(data)
             record = record.replace(line, line.rsplit("|", 2)[0] + f"| {state} |")
     monkeypatch.setattr(structure, "source", lambda _: record)
