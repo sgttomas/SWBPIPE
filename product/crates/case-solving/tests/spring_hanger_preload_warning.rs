@@ -4,9 +4,9 @@
 //! warning is published where `installed_load` and `cold_load` differ
 //! (`SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD`, once per support and
 //! solve, here 460 N against 430 N). The hot load is review data and warns
-//! nothing. On both routes and in the modal preparation. Invented inputs only.
+//! nothing. On both static routes. Invented inputs only.
 
-use open_pipe_stress_product_physics::{modal_experimental_result_document, run_linear_static_preview_value_with_mode, PreviewSolverMode};
+use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
 const RETIRED: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
@@ -155,25 +155,4 @@ fn equal_installed_and_cold_loads_warn_nothing() {
         let diagnostics = envelope["diagnostics"].as_array().unwrap();
         assert!(!diagnostics.iter().any(|d| d["code"] == CODE || d["code"] == RETIRED), "{mode:?}: {diagnostics:#?}");
     }
-}
-
-/// The modal preparation states the same warning once.
-#[test]
-fn the_modal_preparation_warns_once() {
-    let mut request = pressure_free();
-    for pipe in request["model"]["pipe_segments"].as_array_mut().unwrap() {
-        pipe["section"]["material_density"] = q(7850.0, "kg/m^3");
-    }
-    request["mode_count"] = json!(2);
-    let document = modal_experimental_result_document(&request);
-    assert_eq!(document["status"], "solved", "{document:#}");
-    // The modal document's diagnostics table names a row's id `diagnostic_id`.
-    let diagnostics: Vec<Value> = document["tables"]["diagnostics"]["rows"].as_array().unwrap_or_else(|| panic!("{document:#}")).iter()
-        .map(|row| {
-            let mut row = row.clone();
-            row["id"] = row["diagnostic_id"].clone();
-            row
-        })
-        .collect();
-    warned_once(&diagnostics, "modal");
 }

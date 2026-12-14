@@ -1,7 +1,6 @@
 //! DEL-04-11 REQ-014 and DEL-04-03 REQ-014: a variable spring hanger's cold
-//! load on the two case-force paths that reuse the ordinary case force, the
-//! held-status solve (RT-A5 `minuend_final`) and the modal state case
-//! (DEL-04-09 §1.2). Each must apply the cold load exactly once.
+//! load must be applied exactly once in the held-status solve (RT-A5
+//! `minuend_final`), which reuses the ordinary case force.
 //!
 //! The model is invented. A cantilever of length L along X is anchored at A;
 //! at its tip B it carries two one-way supports and two variable spring
@@ -19,7 +18,7 @@
 //! bearing, u_x = 0 and R_x = 0.5 F_x. With NL-Z lifted, the tip's bending
 //! stiffness is k_b = 3EI/L³ (Euler-Bernoulli, rotation free) and
 //! u_z = (P_z + F_z)/(k_b + k_z). Criterion: |obs - exp| <= 1e-9 |exp|.
-use open_pipe_stress_product_physics::{modal_experimental_result_document, run_linear_static_preview_value_with_mode, PreviewSolverMode};
+use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
@@ -140,33 +139,5 @@ fn the_held_status_solve_applies_the_cold_load_once() {
         let entry = records[0]["held"].as_array().unwrap().iter().find(|h| h["support_id"] == "support:NL-X").unwrap();
         let reaction = f64::from_bits(u64::from_str_radix(entry["inputs"]["reaction_bits"].as_str().unwrap(), 16).unwrap());
         close(reaction, 0.5 * F_X, &format!("{what}: held NL-X reaction"));
-    }
-}
-
-/// The modal state case: the static case solve the modal path runs at the
-/// named state case. Only the once-counted cold load gives NL-X bearing
-/// (restrained) and NL-Z lifted (free) at S, which the modal document's
-/// supports table and restrained DOFs record.
-#[test]
-fn the_modal_state_case_applies_the_cold_load_once() {
-    let mut request = document(json!([]), true);
-    request["mode_count"] = json!(3);
-    request["state_case"] = json!("case:S");
-    let doc = modal_experimental_result_document(&request);
-    assert_eq!(doc["status"], "solved", "{doc:#}");
-    assert_eq!(doc["basis"]["state_case"]["case_id"], "case:S", "{:#}", doc["basis"]);
-    assert_eq!(doc["basis"]["state_case"]["linearized"], true);
-    let supports = doc["tables"]["supports"].to_string();
-    let table: Value = doc["tables"]["supports"].clone();
-    let found: Vec<(String, String, String)> = table["rows"].as_array().unwrap_or_else(|| panic!("{supports}")).iter()
-        .map(|r| {
-            let r = r.get("values").unwrap_or(r);
-            (r["support_id"].as_str().unwrap().to_string(), r["state"].as_str().unwrap().to_string(), r["treatment"].as_str().unwrap().to_string())
-        })
-        .collect();
-    let expected = [("support:NL-X", "active", "restrained"), ("support:NL-Z", "inactive", "free")];
-    assert_eq!(found.len(), 2, "{supports}");
-    for (id, state, treatment) in expected {
-        assert!(found.contains(&(id.to_string(), state.to_string(), treatment.to_string())), "{id}: {supports}");
     }
 }

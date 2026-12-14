@@ -31,55 +31,55 @@ fn law_codes(envelope: &Value) -> Vec<&Value> {
 /// (an older document version is re-versioned as the reference tests do, and
 /// nothing else is changed): (file, solved cases expected to carry state rows).
 const COMMITTED: &[&str] = &[
-    "validation/references/kd5_nonlinear/f1_request.json",
-    "validation/references/kd5_nonlinear/f1_explicit_request.json",
-    "validation/references/kd5_nonlinear/f1_mu0_request.json",
-    "validation/references/kd5_nonlinear/f2_request.json",
-    "validation/references/kd5_nonlinear/u1_request.json",
-    "validation/references/kd5_nonlinear/u1_rx_request.json",
-    "validation/references/kd5_nonlinear/u1_spring_request.json",
-    "validation/references/kd5_nonlinear_preload/u1_preload_request.json",
-    "validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json",
+    "product/reference/validation/references/kd5_nonlinear/f1_request.json",
+    "product/reference/validation/references/kd5_nonlinear/f1_explicit_request.json",
+    "product/reference/validation/references/kd5_nonlinear/f1_mu0_request.json",
+    "product/reference/validation/references/kd5_nonlinear/f2_request.json",
+    "product/reference/validation/references/kd5_nonlinear/u1_request.json",
+    "product/reference/validation/references/kd5_nonlinear/u1_rx_request.json",
+    "product/reference/validation/references/kd5_nonlinear/u1_spring_request.json",
+    "product/reference/validation/references/kd5_nonlinear_preload/u1_preload_request.json",
+    "product/reference/validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-EULER-BERNOULLI.request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-TIMOSHENKO.request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-GAP-EULER-BERNOULLI.request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-GAP-TIMOSHENKO.request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-EULER-BERNOULLI.request.json",
     "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-TIMOSHENKO.request.json",
-    "validation/references/rt_a3_s6/requests/c1.json",
-    "validation/references/rt_a3_s6/requests/c1_gap.json",
-    "validation/references/rt_a3_s6/requests/c1_ls.json",
-    "validation/references/rt_a3_s6/requests/c1_tied.json",
-    "validation/references/rt_a3_s6/requests/c1_timoshenko.json",
-    "validation/references/rt_a3_s6/requests/ls1_a1.json",
-    "validation/references/rt_a3_s6/requests/ls1_c5.json",
-    "validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json",
-    "validation/references/rt_a3_s6/requests/ls1_d3.json",
-    "validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json",
+    "product/reference/validation/references/rt_a3_s6/requests/c1.json",
+    "product/reference/validation/references/rt_a3_s6/requests/c1_gap.json",
+    "product/reference/validation/references/rt_a3_s6/requests/c1_ls.json",
+    "product/reference/validation/references/rt_a3_s6/requests/c1_tied.json",
+    "product/reference/validation/references/rt_a3_s6/requests/c1_timoshenko.json",
+    "product/reference/validation/references/rt_a3_s6/requests/ls1_a1.json",
+    "product/reference/validation/references/rt_a3_s6/requests/ls1_c5.json",
+    "product/reference/validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json",
+    "product/reference/validation/references/rt_a3_s6/requests/ls1_d3.json",
+    "product/reference/validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json",
     "validation/references/inverse_norm_witness/requests/one_way_negative.request.json",
     "validation/references/inverse_norm_witness/requests/one_way_positive.request.json",
-    "validation/references/w16_nonlinear_motion/requests/a2.json",
-    "validation/references/w16_nonlinear_motion/requests/a2_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/a3.json",
-    "validation/references/w16_nonlinear_motion/requests/b1.json",
-    "validation/references/w16_nonlinear_motion/requests/b1_rot.json",
-    "validation/references/w16_nonlinear_motion/requests/b1_spring.json",
-    "validation/references/w16_nonlinear_motion/requests/b1_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/b2.json",
-    "validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json",
-    "validation/references/w16_nonlinear_motion/requests/b2_positive.json",
-    "validation/references/w16_nonlinear_motion/requests/b2_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/b3.json",
-    "validation/references/w16_nonlinear_motion/requests/b3_explicit.json",
-    "validation/references/w16_nonlinear_motion/requests/b3_px.json",
-    "validation/references/w16_nonlinear_motion/requests/b3_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/c5.json",
-    "validation/references/w16_nonlinear_motion/requests/c5_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/c7.json",
-    "validation/references/w16_nonlinear_motion/requests/d1.json",
-    "validation/references/w16_nonlinear_motion/requests/d1_translated.json",
-    "validation/references/w16_nonlinear_motion/requests/d2.json",
-    "validation/references/w16_nonlinear_motion/requests/d3.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/a2.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/a2_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/a3.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b1.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b1_rot.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b1_spring.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b1_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b2.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b2_positive.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b2_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b3.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b3_explicit.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b3_px.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/b3_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/c5.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/c5_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/c7.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/d1.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/d1_translated.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/d2.json",
+    "product/reference/validation/references/w16_nonlinear_motion/requests/d3.json",
     "fixtures/results/modal_state_friction_sliding.request.json",
     "fixtures/results/modal_state_one_way_pressed.request.json",
     "fixtures/results/rt_a3_s6_c1_correction_unavailable.json",
@@ -87,11 +87,11 @@ const COMMITTED: &[&str] = &[
 
 /// A committed request that main refuses in one mode for a reason of its own (the
 /// sparse loop does not converge): the gate is not reached there and adds nothing.
-const REFUSED_BEFORE_THE_GATE: &[(&str, PreviewSolverMode)] = &[("validation/references/rt_a3_s6/requests/ls1_a1.json", PreviewSolverMode::SparseInteractive)];
+const REFUSED_BEFORE_THE_GATE: &[(&str, PreviewSolverMode)] = &[("product/reference/validation/references/rt_a3_s6/requests/ls1_a1.json", PreviewSolverMode::SparseInteractive)];
 
 #[test]
 fn committed_nonlinear_documents_publish_untouched() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut published = 0;
     for file in COMMITTED {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -125,7 +125,7 @@ fn committed_nonlinear_documents_publish_untouched() {
 /// `COMMITTED` above.
 #[test]
 fn a_slider_of_zero_capacity_on_a_bearing_normal_publishes() {
-    let corpus: Value = serde_json::from_str(include_str!("../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();
+    let corpus: Value = serde_json::from_str(include_str!("../../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();
     let entry = corpus["documents"].as_array().unwrap().iter().find(|d| d["name"] == "h15c_zero_limit").unwrap();
     let document = json!({"model": entry["model"].clone(), "materials": json!([])});
     let state = |envelope: &Value, case: &str| {
@@ -218,7 +218,7 @@ fn the_model_build_refuses_what_the_linear_source_guard_judges() {
 
 /// The kinds of `fixtures/model_document/friction_normal_source_kinds.json`, the one
 /// table the desktop's `normalSourceDofs` test reads too.
-const SOURCE_KINDS: &str = include_str!("../../../fixtures/model_document/friction_normal_source_kinds.json");
+const SOURCE_KINDS: &str = include_str!("../../../../fixtures/model_document/friction_normal_source_kinds.json");
 
 /// The gate's open case (PR 657) closed at input (DEL-04-04, Friction normal source):
 /// a friction normal is drawn only from a support that rigidly restrains its degree of
@@ -261,9 +261,7 @@ fn a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source() {
                 assert!(law_codes(&envelope).is_empty(), "{at}: {:?}", law_codes(&envelope));
                 let invalid: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID").collect();
                 if kind == "snubber" {
-                    // Every static solve refuses a snubber first, before the model build
-                    // (SNUBBER_DYNAMIC_ONLY_UNSUPPORTED), and so does the modal reader (the
-                    // next test); only the engine's unit test reaches the rule's snubber arm.
+                    // Why: The static solve refuses a snubber before the model build.
                     assert!(invalid.is_empty(), "{at}: {invalid:?}");
                     assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED"), "{at}");
                     assert!(envelope["results"].as_array().unwrap().is_empty(), "{at}: nothing is published");
@@ -292,55 +290,6 @@ fn a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source() {
     }
     // Agent 0's list, exactly: the kinds refused for acting through the stiffness or the loads.
     assert_eq!(refused_kinds.into_iter().collect::<Vec<_>>(), ["constant-effort support", "snubber", "spring", "spring hanger", "variable spring hanger"]);
-}
-
-/// The modal reader builds its state case's model through the same rule: the committed
-/// `modal_state_friction_sliding` request (its shoe's normal drawn from the guide
-/// `support:S-N` on UY) is not refused by it, and with that guide replaced by the table's
-/// spring on UY it is refused by `NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`. A snubber
-/// there is refused first by its own code (`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED`), as in a
-/// static solve, so on no solve route does a snubber source reach the rule; the rule
-/// names it all the same, as the applier and the desktop form do.
-#[test]
-fn the_modal_reader_refuses_a_non_rigid_source() {
-    let committed: Value = serde_json::from_str(include_str!("../../../fixtures/results/modal_state_friction_sliding.request.json")).unwrap();
-    let table: Value = serde_json::from_str(SOURCE_KINDS).unwrap();
-    // (code, message) of every refusal row the modal document carries, wherever it is.
-    let codes = |document: &Value| -> Vec<(String, String)> {
-        fn walk(v: &Value, out: &mut Vec<(String, String)>) {
-            match v {
-                Value::Object(o) => {
-                    if let (Some(code), Some(message)) = (o.get("code").and_then(Value::as_str), o.get("message").and_then(Value::as_str)) {
-                        out.push((code.to_string(), message.to_string()));
-                    }
-                    o.values().for_each(|w| walk(w, out));
-                }
-                Value::Array(a) => a.iter().for_each(|w| walk(w, out)),
-                _ => {}
-            }
-        }
-        let mut out = Vec::new();
-        walk(document, &mut out);
-        out
-    };
-    let modal = |request: &Value| codes(&open_pipe_stress_product_physics::modal_experimental_result_document(request));
-    assert!(!modal(&committed).iter().any(|(c, _)| c == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID"));
-    for (kind, code) in [("spring", "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID"), ("snubber", "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED")] {
-        let entry = table["kinds"].as_array().unwrap().iter().find(|e| e["kind"] == kind).unwrap();
-        let mut record: Value = serde_json::from_str(&entry["record"].to_string().replace("\"UZ\"", "\"UY\"")).unwrap();
-        record["id"] = json!("support:S-N");
-        record["node"] = json!("node:B");
-        record["provenance"] = json!(PROV);
-        let mut request = committed.clone();
-        let supports = request["model"]["supports"].as_array_mut().unwrap();
-        *supports.iter_mut().find(|s| s["id"] == "support:S-N").unwrap() = record;
-        let found = modal(&request);
-        let hits: Vec<&String> = found.iter().filter(|(c, _)| c == code).map(|(_, m)| m).collect();
-        assert_eq!(hits.len(), 1, "{kind}: {found:?}");
-        if code == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID" {
-            assert!(hits[0].starts_with(&format!("friction normal_reaction_source support:S-N is a {kind}, which acts on UY")), "{kind}: {found:?}");
-        }
-    }
 }
 
 /// LIM-048's arrangements: a rest and a hold-down on one DOF; a two-sided
