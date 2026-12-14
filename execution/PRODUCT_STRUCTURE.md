@@ -576,12 +576,15 @@ record; it is held to expected values only. No result is released in advance.
   only where needed. Bring any uncovered value or changed support state
   to the owner. The check stays unmet meanwhile. No state is released.
 
-Two pieces of work produce results the earlier version did not give, so
-nothing recorded is released and the new results are held to expected values:
-DEL-03-09 (cases once withheld when another failed) and DEL-03-12 (a point
-load inside a span, once refused, with its expected values from DEL-02-04). DEL-03-03 releases nothing: a support held
-in a test case already gave no movement and no cold load in the earlier
-version, as a locked support does, so its recorded values stay held.
+Hold newly available results to their independent expected values. This
+releases nothing recorded. DEL-03-09 returns cases once withheld when another
+failed and applies the kernel's geometry at the public entry. DEL-03-12
+admits a point load inside a span, once refused, with its expected values
+from DEL-02-04. DEL-03-15 supplies the missing ordinary results on the
+sixteen direct inputs named in DEL-03-01 VER-005. DEL-03-03 also releases
+nothing. A support held in a test case already gave no movement and no cold
+load in the earlier version, as a locked support does, so its recorded
+values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
 change, then the comparison for moved source, including the planned

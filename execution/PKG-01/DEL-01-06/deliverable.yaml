@@ -265,7 +265,7 @@ needs:
   - from: DEL-03-12
     when: Before retirement of the corresponding sources.
     condition: >-
-      P-01a, P-02a, P-06, P-14c, P-19a, X-01, P-35a. The retained kernel,
+      P-01a, P-02a, P-04c, P-06, P-14c, P-19a, X-01, P-35a. The retained kernel,
       case-solving and runner code and plain load pushes retain ancestry to
       their sources including certified_loads.rs. Result verifiers and their
       callers leave together, combination identities remain readable and the
@@ -301,6 +301,13 @@ needs:
       history reaches, so it passes only once every piece of work the
       account names for a carried part has landed (this scope's CLM-002;
       REQ-003; AC-007; VER-003).
+  - from: DEL-03-15
+    when: Before retirement of the corresponding sources.
+    condition: >-
+      The formation, bend, sparse solution and force-scaling changes retain
+      Git history to the carried sources in P-01a, P-02b, P-03 and P-04c
+      at a47e75ffc9 (DEL-03-15 AC-007 and VER-007). Trace those locations
+      through the move and the later changes (AC-007 and VER-003 here).
   - from: DEL-04-01
     when: Before retirement of the corresponding sources.
     condition: >-
