@@ -5,7 +5,7 @@ ARC = "validation/references/t4_i9/arc_load_references.txt"
 NEAR_PI = "near pi 1-s^2~1e-19"
 RF = "validation/benchmarks/numerical_robustness"
 
-# Each key is an input in the carried direct inventory. No numerical answer is supplied here.
+# Why: Identify unavailable inputs without storing or inferring a numerical answer.
 LENGTHS = {f"RF-RANGE-{model}-{scale}": count
            for model, count in (("CHAIN", 79), ("SKEW", 31), ("CONT", 157))
            for scale in ("L-240", "LEF-small", "SIM-a")}

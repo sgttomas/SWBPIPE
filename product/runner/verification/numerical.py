@@ -15,8 +15,7 @@ from .expected.population import freeze, require
 from .expected.runtime import Build
 from .preservation import assess
 
-# Hash only the carried input addresses and expected quantity names, kinds, units and roles.
-# The same omission on both sides must not erase a reference obligation.
+# Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "e2a9ffcd7c5b7dbacdba9237c9dadd715ee7df60dc6cec6b3ee8d8fce2d87c15"
 
 
@@ -27,8 +26,7 @@ def comparison(root, event, base, head):
     if not prior["MOD-03"].planned:
         return old, new, False
 
-    # The first move has no product solver at the merge base. Only that transition
-    # uses the first complete moved build, separately compared to the stopped line.
+    # Why: The first product build needs a separate local comparison because the base has no solver.
     for name in ("MOD-03", "MOD-07"):
         file = f"product/{prior[name].path}/src/lib.rs"
         require(prior[name].planned and not changeset.git(root, "cat-file", "blob", f"{old}:{file}"),
@@ -64,7 +62,6 @@ def verify(root, folder, old, new, transfer, census):
         profile = prepare.compile_runner(source, folder / (label + "-build"))
         tools.append(Build(source, profile, False))
     separate(*tools)
-    # Both sides get the same candidate readers and independent reference obligations.
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
         first, second = [pool.submit(observe, tool, index == 1) for index, tool in enumerate(tools)]
@@ -96,7 +93,7 @@ def main():
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
-    # Count the recorded comparison and the preservation check, never their individual misses as passes.
+    # Why: Count two change checks without crediting an unmet accuracy requirement.
     print(json.dumps(dict(passed=2, failed=0, skipped=0)))
 
 
