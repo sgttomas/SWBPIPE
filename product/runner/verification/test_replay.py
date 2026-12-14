@@ -11,7 +11,7 @@ from product.reference.raw.sources import MODES
 from product.reference.translator import weight
 from . import recovery
 from .prepare import features
-from .replay import STANDING, check_case, document, negative_controls, raw_refusals
+from .replay import STANDING, check_case, document, negative_controls, publications, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
@@ -107,6 +107,47 @@ class PublicationTests(unittest.TestCase):
         for changed in (publication(source="solve-B"), publication(result="doc-B")):
             with self.assertRaises(ValueError):
                 document("A", publication(), changed)
+        for invalid in (publication(result=None), publication(source=None), publication(reason="refused")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                document("A", invalid, invalid)
+
+    def test_each_mode_preserves_its_own_documents_and_source_refusals(self):
+        requests = [({"id": key}, {"case": key}) for key in ("A", "B")]
+        sparse, dense = "sparse_interactive", "dense_scrutiny"
+        withheld = publication(reason=STANDING, result=None)
+        refusal = publication(request="B", reason="SOURCE_MODEL_IDENTITY_MISMATCH", result=None)
+        pool = Mock(map=map)
+
+        def run(fault=None):
+            def response(original, entry, data, mode):
+                self.assertEqual(entry, "documents")
+                self.assertEqual([json.loads(line)[0] for line in data.splitlines()], ["A", "B"])
+                a = withheld if original else publication()
+                b = refusal if mode == dense else publication(request="B")
+                if mode == dense and not original:
+                    if fault == "wrong mode":
+                        mode = sparse
+                    if fault == "lost refusal":
+                        b = publication(request="B")
+                    if fault == "changed source":
+                        a = publication(source="solve-B")
+                if mode == dense and fault == "no restored document":
+                    a = publication()
+                return b"".join(mode.encode() + b" " + row + b"\n" for row in (a, b))
+
+            old, new = Mock(), Mock()
+            old.call.side_effect = lambda *args: response(True, *args)
+            new.call.side_effect = lambda *args: response(False, *args)
+            with patch("builtins.print"):
+                counts = publications(requests, (old, new), {}, pool)
+            for caller in old, new:
+                self.assertEqual([c.args[-1] for c in caller.call.call_args_list], [sparse, dense])
+            return counts
+
+        self.assertEqual(run(), dict(documents=2, restored=1, dense_documents=1, dense_restored=1, dense_refusals=1))
+        for fault in ("wrong mode", "lost refusal", "changed source", "no restored document"):
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                run(fault)
 
     def test_a_case_cannot_be_replaced_by_a_numerically_equal_neighbor(self):
         record = dict(request="A", case="dead", solved=True, states={"rest": "open"}, rcond=1.0,

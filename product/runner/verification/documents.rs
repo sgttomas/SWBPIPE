@@ -6,10 +6,11 @@ use sha2::{Digest, Sha256};
 use std::io::{self, BufRead};
 
 fn main() {
+    let mode = PreviewSolverMode::from_wire(&std::env::args().nth(1).expect("solver mode"))
+        .expect("unknown solver mode");
     for raw in io::stdin().lock().lines() {
         let (key, meta, request): (String, RunnerRequest, Value) =
             serde_json::from_str(&raw.unwrap()).unwrap();
-        let mode = PreviewSolverMode::SparseInteractive;
         let output = match run_preview_model_value_with_mode(meta, request, mode) {
             Err(error) => json!([key, "input refusal", error, null, null]),
             Ok(reply) => {
@@ -35,6 +36,6 @@ fn main() {
                 ])
             }
         };
-        println!("{output}");
+        println!("{} {output}", mode.as_str());
     }
 }

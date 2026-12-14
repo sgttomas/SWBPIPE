@@ -133,6 +133,12 @@ Use `--transfer` on the admission command for the separate unchanged-move
 check, and keep the default coverage report. An unchanged gap earns no
 credit toward complete admission.
 
+The local replay checks publication for every finite request in each
+solver mode. It records the mode and the source and document identities
+for every case that the earlier numerical-use gate alone held back.
+The summary gives the original sparse totals and separate counts prefixed
+with `dense_`. A refusal specific to the source must remain a refusal.
+
 Replay checks result bytes, the case inventory, the held solve and
 publication. It also sends all 195 calls refused before typed capture
 through admission and solve in their original modes. The transfer job

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from itertools import batched
 import json
 from pathlib import Path
@@ -229,7 +230,10 @@ def solve(row, request, builds, metadata, cases):
 
 def document(key, old, new):
     before, after = json.loads(old), json.loads(new)
-    same(before[0], key, "document identity")
+    for request, status, reason, source, digest in (before, after):
+        same(request, key, "document identity")
+        if bool(digest) == bool(reason) or (digest and (not source or status != "MECHANICS_SOLVED")):
+            raise ValueError(f"{key} needs a document bound to a solved source or an explicit refusal")
     if before[2] != STANDING:
         same(old, new, f"{key} document or refusal")
     else:
@@ -240,17 +244,34 @@ def document(key, old, new):
     return None
 
 
-def documents(batch, builds, metadata):
+def documents(batch, builds, metadata, mode):
     """Compare ordinary publications and each request withheld solely by the earlier gate."""
     data = b"".join(encode([key, metadata, request]) + b"\n" for key, request in batch)
-    left, right = [b.call("documents", data).splitlines() for b in builds]
+    left, right = [b.call("documents", data, mode).splitlines() for b in builds]
     counts = Counter()
-    for (key, _), old, new in zip(batch, left, right, strict=True):
+    for (key, _), previous, current in zip(batch, left, right, strict=True):
+        prior_mode, _, old = previous.partition(b" ")
+        actual_mode, _, new = current.partition(b" ")
+        same((prior_mode, actual_mode), (mode.encode(), mode.encode()), f"{key} document mode")
         restored = document(key, old, new)
         if restored:
-            print(json.dumps(restored))
+            print(json.dumps(dict(restored, mode=mode)))
             counts["restored"] += 1
         counts["documents" if json.loads(new)[4] else "refusals"] += 1
+    return counts
+
+
+def publications(wire, builds, metadata, pool):
+    counts = Counter()
+    for mode, prefix in (("sparse_interactive", ""), ("dense_scrutiny", "dense_")):
+        requests = ((row["id"], model) for row, model in wire)
+        run = partial(documents, builds=builds, metadata=metadata, mode=mode)
+        totals = Counter()
+        for result in pool.map(run, batched(requests, 32)):
+            totals.update(result)
+        if not totals["restored"] or totals["documents"] + totals["refusals"] != len(wire):
+            raise ValueError(f"incomplete document comparison in {mode}")
+        counts.update({prefix + key: count for key, count in totals.items()})
     return counts
 
 
@@ -295,11 +316,7 @@ def compare(old, new, jobs):
         if counts["json_requests"] != len(wire) or not counts["stale"]:
             raise ValueError("missing wire request or stale-generation control")
         print("solve", dict(counts), flush=True)
-        requests = ((row["id"], model) for row, model in wire)
-        for result in pool.map(lambda batch: documents(batch, builds, metadata), batched(requests, 32)):
-            counts.update(result)
-    if not counts["restored"] or counts["documents"] + counts["refusals"] != len(wire):
-        raise ValueError("incomplete document comparison")
+        counts.update(publications(wire, builds, metadata, pool))
     return counts
 
 
