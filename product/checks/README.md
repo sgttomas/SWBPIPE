@@ -69,6 +69,13 @@ command and check the temporary files before and after it. They discard
 any inherited value. Running Cargo directly with no override walks the
 current directories and can exercise a different set of files.
 
+The numerical job installs the annular reference's pinned dependencies
+for the independent frame calculation. Use the same environment locally.
+
+```sh
+python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
+```
+
 Both reader jobs make the same selection on both routes. The numerical
 job executes the registered `numerical-comparison` with the event, base and
 head used for selection. The ordinary reader job executes the remaining

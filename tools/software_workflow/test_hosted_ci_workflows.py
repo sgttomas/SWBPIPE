@@ -381,13 +381,18 @@ def verify_numerical_job(job, workflow):
     assert job["runs-on"] == "macos-26" and "if" not in job
     assert job.get("needs") == ("changes" if workflow == HARNESS else None)
     steps = job["steps"]
-    assert len(steps) == 8
+    assert len(steps) == 9
     assert_toolchain(steps)
     assert steps[1]["name"] == "Check comparison platform"
     assert steps[1]["shell"] == "bash"
     assert steps[1]["run"].splitlines() == ['test "$RUNNER_OS" = macOS', 'test "$RUNNER_ARCH" = ARM64']
     assert steps[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
-    assert steps[-2]["run"] == PARSERS
+    assert steps[-3]["run"] == PARSERS
+    assert steps[-2] == {
+        "name": "Install frame reference dependencies",
+        "run": "python3 -m pip install --only-binary=:all: -r "
+               "product/reference/validation/references/annular_bend_elasticity/requirements.txt",
+    }
     assert steps[-1] == {"name": "Verify the numerical change", "run": (
         'python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" '
         '--base "$BASE_SHA" --head "$HEAD_SHA"')}
