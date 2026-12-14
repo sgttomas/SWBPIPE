@@ -2,7 +2,7 @@ ScopeItemID,InOutStatus,ScopeItemStatement,SourceRef,PackageID,DeliverableIDs,Ob
 SOW-001,IN,"SWBPIPE is a desktop application in which a piping engineer models a piping system and solves it for stresses, displacements and support loads.",PRD 1,PKG-10,DEL-10-01;DEL-10-06,OBJ-001,,FALSE,
 SOW-002,IN,"SWBPIPE does not certify, approve or establish compliance with any code, and it never says that it does.",PRD 2; REQ-052; REQ-082,PKG-07,DEL-07-03;DEL-08-01,OBJ-011,,FALSE,
 SOW-003,IN,"The person reads the results in tables, sorting any table by any column to bring the largest values first, and on the 3D model. Beyond the greatest and least support loads of REQ-045, SWBPIPE gives no separate summary of the largest values.",PRD 3 A step 4; REQ-040,PKG-07,DEL-07-02,OBJ-001,DL-12,FALSE,"The owner's resolution of F-03, 2026-12-09, now in the PRD (pull request 735)."
-SOW-004,IN,The person can model a piping system as nodes joined by straight pipes and bends.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,
+SOW-004,IN,The person can model a piping system as nodes joined by straight pipes and bends.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02;DEL-03-15,OBJ-001,,FALSE,
 SOW-005,IN,The person can model tees and branches.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,
 SOW-006,IN,The person can model reducers.,REQ-001,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,
 SOW-007,IN,The person can model valves and flanges.,REQ-001; REQ-044,PKG-03,DEL-03-01;DEL-05-01;DEL-10-02,OBJ-001,,FALSE,Whether a valve or flange is given a pipe section is the person's choice where it is made (REQ-044).
@@ -43,7 +43,7 @@ SOW-041,IN,"Each finding names what it concerns and takes the person there. The 
 SOW-042,IN,"SWBPIPE shows the weight of the system and its centre of gravity, empty and with the contents of each operating condition and of the test.",REQ-094,PKG-05,DEL-05-05;DEL-03-07,OBJ-001,,FALSE,
 SOW-043,IN,"For each solved case SWBPIPE shows the sum of the support loads beside the sum of the loads applied, as forces along the model's axes and as moments about one stated point.",REQ-094,PKG-07,DEL-07-02;DEL-03-07;DEL-03-09,OBJ-001,,FALSE,
 SOW-044,IN,"The person can list what is in the model by kind (such as all bends, supports, valves, materials, sections and loads), change an entry there, and go from it to its place in the layout table and the 3D view.",REQ-095,PKG-10,DEL-10-04,OBJ-001,,FALSE,
-SOW-045,IN,"Weight loads: the weight of pipe, contents, insulation, lining, coating and components.",REQ-010,PKG-03,DEL-03-07,OBJ-001,,FALSE,
+SOW-045,IN,"Weight loads: the weight of pipe, contents, insulation, lining, coating and components.",REQ-010,PKG-03,DEL-03-07;DEL-03-15,OBJ-001,,FALSE,
 SOW-046,IN,"Internal pressure, with the pressure's lengthening of the pipe as an option.",REQ-010,PKG-03,DEL-03-01,OBJ-001,,FALSE,
 SOW-047,IN,Temperature load.,REQ-010,PKG-03,DEL-03-01,OBJ-001,,FALSE,
 SOW-048,IN,Forces and moments applied at a point.,REQ-010,PKG-03,DEL-03-01,OBJ-001,,FALSE,
@@ -88,7 +88,7 @@ SOW-086,IN,"Where a library holds hanger hardware, a selection can be made from 
 SOW-087,IN,"The outcome of hanger sizing is a hanger schedule, which names the cases used and which the person can read, save as a table and put in a report.",REQ-022,PKG-03,DEL-03-10,OBJ-001; OBJ-006,,FALSE,
 SOW-088,IN,"Every result says, for each solved case, the state in which each support that can change state ended: a rest resting or lifted off, a gap open or closed, a friction support holding, sliding or out of contact.",REQ-023,PKG-03,DEL-03-09,OBJ-001,,FALSE,
 SOW-089,IN,"A support locked or left out in a case is shown as such, and not as one that carried no load.",REQ-023,PKG-03,DEL-03-09,OBJ-001,,FALSE,
-SOW-090,IN,"SWBPIPE solves the model statically for every case the person asks for, and forms every combination asked for from those solves.",REQ-030,PKG-03,DEL-03-01,OBJ-001,,FALSE,
+SOW-090,IN,"SWBPIPE solves the model statically for every case the person asks for, and forms every combination asked for from those solves.",REQ-030,PKG-03,DEL-03-01;DEL-03-15,OBJ-001,,FALSE,
 SOW-091,IN,"A combination is formed only when it meets REQ-018, every case in it solved and every combination in it was formed. Otherwise it is not formed, and SWBPIPE says why: which rule it breaks, which case did not solve, or which combination was not formed.",REQ-030,PKG-04,DEL-04-01,OBJ-001,,FALSE,
 SOW-092,IN,A case that does not solve does not withhold the results of the cases that did.,REQ-030,PKG-03,DEL-03-09,OBJ-001,,FALSE,
 SOW-093,IN,"Each solve ends in one of three outcomes, stated plainly: solved; solved, with a named warning; or not solved, with the reason and where in the model it lies.",REQ-031,PKG-03,DEL-03-09,OBJ-001,,FALSE,
@@ -209,7 +209,7 @@ SOW-207,IN,"Where the earlier version refused something a requirement asks for, 
 SOW-208,IN,"Beyond the solver, the rebuild adapts and keeps improving what the earlier version built that works and serves a requirement: its mechanics, the operations that change a model, the native side of the desktop, the 3D view, the tables, the layout table, the one selection shared by every view, the reading of results, the content of the report, the rule packs and libraries, the exchange with CAEPIPE, and SWBPIPE's side of the assistant (its tools, the keeping of the key, the limits on a harness and the conversation panel).",CON-10,PKG-10,DEL-03-01;DEL-05-02;DEL-07-01;DEL-10-01;DEL-10-06;DEL-10-09,OBJ-017,,FALSE,Where these parts are: DECOMPOSITION.md section 5.
 SOW-209,IN,The interface is improved from what works in it and is not begun again.,CON-10,PKG-10,DEL-10-06;DEL-10-08,OBJ-017,,FALSE,
 SOW-210,IN,"For each area, the decomposition says which working parts are moved with their history, which are adapted or written again, which are left, and the requirement each serves, and the owner accepts that account.",CON-10,PKG-01,,OBJ-017,,FALSE,"Met by the decomposition itself at group 2, not by building."
-SOW-211,IN,"Carrying a part carries none of the earlier version's limits: CON-03, CON-06, CON-09 and section 5 still hold.",CON-10,PKG-03,DEL-03-01,OBJ-017; OBJ-016,,FALSE,
+SOW-211,IN,"Carrying a part carries none of the earlier version's limits: CON-03, CON-06, CON-09 and section 5 still hold.",CON-10,PKG-03,DEL-03-01;DEL-03-15,OBJ-017; OBJ-016,,FALSE,
 SOW-212,OUT,The second copy of the core made for a browser.,CON-10,PKG-10,,,,FALSE,Excluded outright: the PRD names no later release.
 SOW-213,OUT,The queue in which a person approved each of the assistant's changes.,CON-10,PKG-11,,,,FALSE,Excluded outright: the PRD names no later release. REQ-070: the assistant acts directly.
 SOW-214,OUT,Anything of the earlier version that supplies a value silently.,CON-10; REQ-003,PKG-05,,,,FALSE,Excluded outright: the PRD names no later release.

@@ -1,0 +1,48 @@
+id: DEL-03-15
+name: Ordinary kernel results at the limits of representation
+code_paths:
+  - product/crates/solver-kernel/**
+  - product/runner/verification/**
+needs:
+  - from: DEL-03-12
+    condition: >-
+      The ordinary solver kernel after the second removal, including the
+      retained bend arithmetic, and all recorded cases passing the comparison
+      at its head (AC-001, AC-002 and AC-004). In MOD-03 this work follows
+      that removal and precedes DEL-03-09.
+  - from: DEL-03-13
+    condition: >-
+      The comparison at every direct entry and the reasons for any remaining
+      deferrals, including every generated model (VER-002). Recheck the full
+      population even where an earlier change restored a value.
+  - from: DEL-03-02
+    condition: >-
+      The comparison with the excluded machinery disabled, the causes
+      brought to the owner and the first-availability obligations for any
+      result still unavailable (AC-015 and VER-016). Repeat the applicable
+      measurement as soon as the result is available.
+  - from: DEL-03-01
+    condition: >-
+      The moved kernel, IF-03 and the external reference runner including
+      direct entry identities, attempts and unmeasured quantities under
+      AC-005 and VER-005. Recover each original input independently of
+      the outcomes at this piece's base.
+  - from: DEL-02-02
+    condition: >-
+      The carried numerical_robustness fixtures, generated large models,
+      T4-I9 words, independent expectations and original criteria, with
+      all data and original selectors preserved.
+  - from: DEL-02-01
+    condition: >-
+      Apply the single comparison to every recorded case and to all
+      applicable independent quantities in SI. Preserve unmet values
+      separately from the change verdict under section 15 and AC-020.
+  - from: DEL-01-02
+    condition: >-
+      Run the selected unit tests, downstream tests and external numerical
+      comparison on each exact candidate, including changes to the reader.
+  - from: doc:execution/PRODUCT_STRUCTURE.md#15
+    condition: >-
+      The MOD-03 order and the comparison rules for changes to values,
+      states and interpretation. The independent comparison cannot
+      release a recorded result.
