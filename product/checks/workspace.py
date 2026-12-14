@@ -63,7 +63,7 @@ def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[st
     profile = [*CHECKED, *(OPTIMISED if optimised else ())]
     command = ["cargo", "test", "--locked", "-p", package["name"], *profile]
     commands = [command]
-    # Cargo skips targets with required features in a default build.
+    # Why: Cargo skips targets with required features in a default build.
     sets = {tuple(sorted(target["required-features"]))
             for kind in ("bin", "example", "test", "bench")
             for target in manifest.get(kind, []) if target.get("required-features")}

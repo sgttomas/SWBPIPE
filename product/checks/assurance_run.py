@@ -123,7 +123,6 @@ def count(result, kind, phase="clean", admitted=None, *, complete=True):
 
 
 def _excluded(result, admitted, ignored):
-    """A failing harness may report only its own inherited exclusions as ignored."""
     launches = re.findall(rb"(?m)^ +(?:Running|Doc-tests) .*$", result.stderr)
     harness = verdict._harness(launches[-1].strip().decode()) if launches else None
     expected = {name: reason for (where, name), reason in (admitted or {}).items() if where == harness}
@@ -286,7 +285,6 @@ _LIBRARY = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
 
 
 def _targets(metadata):
-    """The Cargo selection flags for each package's test harness, keyed by its package-relative source."""
     flags = {}
     for package in metadata["packages"]:
         root = Path(package["manifest_path"]).parent

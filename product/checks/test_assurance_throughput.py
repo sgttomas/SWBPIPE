@@ -25,7 +25,6 @@ def product(tmp_path):
         "Cargo.toml": '[workspace]\nmembers = ["crates/a", "crates/b"]\nresolver = "2"\n',
         "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
         "crates/a/src/lib.rs": LIB,
-        # The quick target sees only the sign; the slow one pins the value.
         "crates/a/tests/quick.rs": "#[test] fn sign() { assert!(a::value() > 0); }\n",
         "crates/a/tests/slow.rs": SLOW + "assert_eq!(a::value(), 1); }\n",
         "crates/b/Cargo.toml": ('[package]\nname = "b"\nversion = "0.0.0"\nedition = "2021"\n'
@@ -88,13 +87,11 @@ def test_mutant_tries_fast_targets_first_then_the_whole_plan(product, monkeypatc
     assert "quick" in first[0] and "slow" not in first[0] and first[1][4] == "b"
     lib = product / "crates/a/src/lib.rs"
 
-    # A quick target detects a sign change; nothing else runs.
     lib.write_text(LIB.replace("1 }", "-1 }"))
     commands.calls.clear()
     assert suite.run("mutant", origin=origin) is True
     assert cargo_runs(commands) == [[*first[0], "--no-run"], first[0]]
 
-    # Only the slow target detects this change: the first stops miss, the whole plan runs.
     lib.write_text(LIB.replace("1 }", "2 }"))
     commands.calls.clear()
     assert suite.run("mutant", origin=origin) is True
@@ -102,7 +99,6 @@ def test_mutant_tries_fast_targets_first_then_the_whole_plan(product, monkeypatc
     assert ran[:4] == [[*first[0], "--no-run"], first[0], [*first[1], "--no-run"], first[1]]
     assert ran[4:] == [[*suite.tests[0][1], "--no-run"], suite.tests[0][1]]
 
-    # No target detects this change: every first stop and the whole plan run before a survivor.
     lib.write_text(LIB.replace("1 }", "1 + 0 }"))
     commands.calls.clear()
     assert suite.run("mutant", origin=origin) is False
@@ -146,7 +142,6 @@ def test_first_stop_caps_each_unit_in_total(product, monkeypatch):
     suite.timings = {("a", "src/lib.rs"): 0.0, ("a", "tests/quick.rs"): 6.0, ("a", "tests/slow.rs"): 9.0,
                      ("b", "tests/next.rs"): 25.0}
     monkeypatch.setattr(assurance_run, "FIRST_STOP", 10.0)
-    # Each of quick and slow fits alone; together they exceed the cap, so only the quicker runs. b has none.
     [(_, argv)] = suite.stops("product/crates/a/src/lib.rs")
     assert argv[-3:] == ["--lib", "--test", "quick"] and "slow" not in argv
     monkeypatch.setattr(assurance_run, "FIRST_STOP", 15.0)

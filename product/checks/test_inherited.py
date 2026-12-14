@@ -120,15 +120,13 @@ def test_entry_must_match_baseline_and_harness(history, change, message):
 
 
 @pytest.mark.parametrize("edit,message", [
-    # A new or moved exclusion, or any spelling of one, is not inherited.
     (lambda s: s + '\n#[test]\n#[cfg_attr(not(feature = "x"), ignore)]\nfn hidden() {}\n', "unregistered ignore"),
     (lambda s: s + "\n#[test]\n#[ignore]\nfn hidden() {}\n", "unregistered ignore"),
     (lambda s: s + "\n  #[ignore = \"other\"]\n", "unregistered ignore"),
     (lambda s: s + f'\n#[test]\n#[ignore="{REASON}"]\nfn copied() {{}}\n', "expected one ignore attribute"),
-    # The registered attribute must still mark the same test under its baseline signature.
     (lambda s: s.replace("fn long_census()", "fn long_census(_: ())"), "differs from its baseline"),
     (lambda s: s.replace("#[test]\n#[ignore", "#[tokio::test]\n#[ignore"), "does not mark test"),
-])
+], ids=["conditional", "bare", "unattached", "copied-reason", "changed-signature", "other-harness-macro"])
 def test_moved_source_cannot_add_or_alter_an_exclusion(history, edit, message):
     repo, baseline = history
     path = repo / ENTRY["file"]
@@ -191,18 +189,16 @@ def test_registered_exclusion_passes_nothing():
 
 
 @pytest.mark.parametrize("suites,doc", [
-    # Same name in another harness, another reason, no reason, or reported twice.
     ([("tests/census.rs", LIB_SUITE[1]), TESTS_SUITE], False),
     ([("unittests src/lib.rs", [("census::ordinary", "ok"), ("census::long_census", "ignored, other")])], False),
     ([("unittests src/lib.rs", [("census::ordinary", "ok"), ("census::long_census", "ignored")])], False),
     ([("unittests src/lib.rs", [*LIB_SUITE[1], ("census::long_census", f"ignored, {REASON}")])], False),
-    # An unregistered exclusion beside the registered one, or in a doctest.
     ([("unittests src/lib.rs", [*LIB_SUITE[1], ("census::new", f"ignored, {REASON}")])], False),
     ([LIB_SUITE], True),
-    # The registered test ran as an ordinary test, or its harness never reported.
     ([("unittests src/lib.rs", [("census::ordinary", "ok"), ("census::long_census", "ok")])], False),
     ([TESTS_SUITE], False),
-])
+], ids=["other-harness", "other-reason", "no-reason", "reported-twice", "unregistered", "in-doctest",
+        "ran-as-ordinary", "harness-unreported"])
 def test_exclusion_must_be_the_registered_one(suites, doc):
     with pytest.raises(ValueError):
         parse(*libtest(*suites, doc=doc))
@@ -245,7 +241,6 @@ def test_real_cargo_run(tmp_path, monkeypatch):
     cargo_crate(crate, PASSING)
     command = ["cargo", "test", "--offline", "--locked", "-p", "example"]
     verdict.run(command, crate, "cargo")
-    # Another package's exclusion, or one whose moved declaration is not in this tree, admits nothing.
     for entry in ({**live, "package": "other"}, {**live, "file": "product/src/absent.rs"}):
         registry.write_text(json.dumps([entry]))
         with pytest.raises(ValueError, match="missing or unsuccessful"):

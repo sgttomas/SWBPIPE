@@ -56,7 +56,6 @@ def package(argv: list[str]) -> str | None:
 
 
 class _Tree:
-    """Read a revision's regular files by path, batching blob reads."""
 
     def __init__(self, root: Path, revision: str, *paths: str):
         self.root = root
@@ -115,8 +114,7 @@ def _harness(relative: str, target: str, test: str) -> None:
         raise ValueError(f"{relative}: does not hold {test} in harness {target}")
 
 
-def _unit(parts, file: str) -> bool:
-    """Whether the unit holding a moved source is built; a planned unit has not received it yet."""
+def _built(parts, file: str) -> bool:
     units = [part for part in parts.values() if file.startswith(f"product/{part.path}/")]
     if len(units) != 1:
         raise ValueError(f"{file}: not in one product unit")
@@ -139,7 +137,7 @@ def check(root: Path, registry: list[dict[str, str]] | None = None, head: str = 
         _, before = _manifest(original, source)
         declared = _site(original.read(source)[0], source, entry["test"], entry["reason"])
         if file not in current.ids:
-            if not file.startswith("product/") or _unit(parts, file):
+            if not file.startswith("product/") or _built(parts, file):
                 raise ValueError(f"{file}: missing from its built unit")
             # Why: Until the move lands, the exclusion stays exactly where the baseline declared it.
             if source in current.ids and _site(current.read(source)[0], source, entry["test"],
