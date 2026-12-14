@@ -105,6 +105,8 @@ def verify(earlier, moved, scratch, details, transfer):
                     run(request, f"neighbor {name}", mode)
                 run(request, f"neighbor {name}", mode, True)
         adverse(seeds, moved, scratch, new, codes)
+        inherited.parse_controls(seeds, old, new)
+        print("Missing and null member-end fields rejected at parse in both modes")
         inherited.defects(seeds, old, new)
         print("Inherited unknown hanger dispatch equals the explicit guide in both modes and entries")
 

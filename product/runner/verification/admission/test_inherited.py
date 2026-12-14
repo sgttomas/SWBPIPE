@@ -41,6 +41,20 @@ def caller(change=None):
 
 
 class InheritedTests(unittest.TestCase):
+    def test_malformed_fields_must_not_count_as_silent_stops(self):
+        def earlier(entry, mode, request):
+            pipe = request["model"]["pipe_segments"][0]
+            for end in ("from", "to"):
+                if end not in pipe:
+                    return [encode({"Err": f"request: missing field `{end}`"})] * 2
+                if pipe[end] is None:
+                    return [encode({"Err": "request: invalid type: null, expected a string"})] * 2
+            self.fail("valid input used as a parse control")
+
+        inherited.parse_controls(samples(), earlier, earlier)
+        with self.assertRaisesRegex(ValueError, "parse refusal changed"):
+            inherited.parse_controls(samples(), earlier, caller())
+
     def test_guide_and_both_endpoints_require_the_original_complete_response(self):
         inherited.defects(samples(), caller(), caller())
         for change in ("diagnostic", "silent", "guide", "hanger", "check"):

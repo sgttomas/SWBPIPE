@@ -1,4 +1,5 @@
 """Check the earlier defects at the actual entries without scoring them as refusals."""
+from copy import deepcopy
 import json
 
 from product.reference.archive import identity
@@ -24,6 +25,25 @@ def endpoints(seeds):
 def expected_stops(seeds):
     return {(identity(request), entry, mode)
             for request in endpoints(seeds) for entry in ("value", "typed") for mode in MODES.values()}
+
+
+def parse_controls(seeds, earlier, moved):
+    """A dangling node ID reaches formation. A missing or null field fails parsing."""
+    for end in ("from", "to"):
+        for absent in (False, True):
+            request = deepcopy(seeds["d0388608699c"])
+            pipe = request["model"]["pipe_segments"][0]
+            if absent:
+                del pipe[end]
+                reason = f"request: missing field `{end}`"
+            else:
+                pipe[end] = None
+                reason = "request: invalid type: null, expected a string"
+            for mode in MODES.values():
+                original = earlier("full", mode, request)
+                if (original != moved("full", mode, request) or original[0] != original[1]
+                        or json.loads(original[0]) != {"Err": reason}):
+                    raise ValueError(f"parse refusal changed for {end} at {mode}")
 
 
 def outcome(caller, request, mode, entry):

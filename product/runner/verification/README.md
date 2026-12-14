@@ -51,6 +51,14 @@ and review of the changed input census. It cannot inherit an error.
 
 ## Local transfer evidence
 
+Run `python3 -B -m product.runner.verification.history --patches` in a
+full clone at the exact candidate head. It enumerates the original files
+from Git, names every file left at the old location, follows each exact
+rename and prints the later source edits for independent examination.
+Review every hunk and every exclusion against the original and the
+scope. The history check rejects an intervening stand-in even if it was
+removed before the actual move.
+
 Choose two new directories outside the repository. The first comparison
 uses the first product build. The second uses the checked-out commit.
 

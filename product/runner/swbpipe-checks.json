@@ -17,6 +17,7 @@
         "product/crates/case-solving/**",
         "product/crates/combinations/**",
         "product/checks/changeset.py",
+        "product/checks/lineage.py",
         "product/checks/structure.py",
         "execution/PRODUCT_STRUCTURE.md",
         "execution/_Decomposition/ReferenceClassification.csv",
@@ -28,6 +29,7 @@
       "argv": [
         "python3", "-B", "-m", "unittest",
         "product.runner.verification.test_replay",
+        "product.runner.verification.test_history",
         "product.runner.verification.admission.test_inherited",
         "product.runner.verification.test_preservation",
         "product.runner.verification.expected.test_expected",
@@ -37,6 +39,7 @@
         "product/runner/verification/**",
         "product/reference/**",
         "product/checks/changeset.py",
+        "product/checks/lineage.py",
         "product/checks/structure.py"
       ]
     }
