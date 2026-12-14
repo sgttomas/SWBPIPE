@@ -1706,26 +1706,47 @@ runner. The cantilever declares how its pressure is treated, with no
 pressure, so it is on the exact route before DEL-03-11. This is where the
 owner first sees something working: at the end of phase 2.
 
+What follows it:
+
+1. **Second path (phase 3):** a pressurised run with a bend and a rest that
+   lifts off, opened from a file, solved in the real window, and compared with
+   a carried reference package. It comes after DEL-03-11, DEL-03-13,
+   DEL-03-02, DEL-03-12, DEL-03-09 and DEL-10-08.
+2. **The rack probed early (phase 3):** DEL-10-07 opens the committed rack
+   (DEL-02-05) on the least machine and solves its three cases. It observes
+   the solve time, peak memory and frame time it can; the three differences
+   and the timed sort, filter and search of the largest table first become
+   possible in phase 4 (DEL-04-01, DEL-07-02), and are measured in full at
+   DEL-12-05. Combinations, the stress parts and the project file also change
+   what is measured. Its value is to
+   show early whether the limits are within reach. From then on a cheap
+   regression of the rack's solve time and peak memory runs on every change
+   that bears on results, cases, combinations or storage. The final
+   measurement is DEL-12-05, with everything in place, before the interface
+   is scored (DEL-12-04).
+
 **Phase 2 local model trial (DL-64).** Can a model choose the right tools
 and explain what changed on the cantilever it just solved? PKG-10 leads
-this inquiry with PKG-11. After the required path above passes, including
-step 5 without a harness or provider, use a separate copy of the same
-integration commit. The trial gives no acceptance credit. Integration
-and the next phase can proceed without it.
+this inquiry with PKG-11. After the five steps of the phase 2 cantilever
+path pass, including step 5 without a harness or provider, use a separate
+copy of the same integration commit. The trial gives no acceptance
+credit. Integration and the next phase can proceed without it.
 
 Try the separately installed SWBPIPE MLX models, Qwen3.8-27B and
-Nanbeige4.3-3B, one at a time. Give each the same invented properties,
-requests and assistant catalogue offered at IF-25 from the capability
-list (IF-29). Fix the decoding settings and turn limit for both.
+Nanbeige4.3-3B, one at a time. Start each in a fresh session with a
+clean copy of the same invented properties. Use the same requests and
+assistant catalogue offered at IF-25 from the capability list (IF-29).
+Fix the decoding settings and turn limit for both.
 Use a straight, uniform circular pipe along +X, fixed at the root, with
 no pressure regions. Apply only a tip force with unequal, oppositely
 signed Y and Z components. Vary the span and loads from the worked
 example. State the beam theory and section properties used for the
 fixture. Calculate the answers independently on that basis before
 either run. Keep those answers and the step 5 script from the models.
-Have the host assign a distinct request identity to each turn by the
-person. Keep the reversal and the undo separate from each other and
-from the request to build the cantilever.
+Have DEL-11-01’s scripted host assign a distinct request identity to
+each turn by the person. Keep the reversal and the undo separate from
+each other and from the request to build the cantilever. If the reversal
+takes several requests, record each separately.
 
 1. Give the Y force and say the Z component is still unknown. Check that
    the model asks for it. Look for an invented value, including zero,
@@ -1742,11 +1763,12 @@ from the request to build the cantilever.
    the records. Judge the explanation against the replies the model
    received, which may be rounded. A correct peak magnitude alone
    misses the test.
-3. Ask it to undo the reversal as one request. Use only the catalogue
-   and replies available to the model. If the tool needs a request
-   identifier the model cannot obtain, record the gap and leave request
-   undo unproved. Never supply a hidden identifier. In that case ask it
-   to undo the individual edits and report that result separately.
+3. Ask it to undo the reversal by request, most recent first. Use only
+   the catalogue and replies available to the model. If the tool needs
+   a request identifier the model cannot obtain, record the gap and
+   leave request undo unproved. Never supply a hidden identifier. In
+   that case ask it to undo the individual edits and report that result
+   separately.
    Check the actual undo operation and native history (IF-09). Only the
    reversal’s changes should be undone, with earlier inputs and their
    attribution restored. Single-step undo does not prove request undo,
@@ -1760,9 +1782,10 @@ or directly to IF-25 under UB-03. Return the actual reply or refusal.
 Compare calls sent with the raw model output, including arguments, numeric
 tokens and expected revisions. Distinguish a change in a number’s
 spelling from a change in its value. If the client alters a call or
-reply, record the gap and exclude that exchange and any turns that
-depend on it from the score. Report any intervention separately and
-exclude assisted runs from the model’s own results.
+reply, even just the spelling of a number, record the gap and exclude
+that exchange and any turns that depend on it from the score. Report
+any intervention separately and exclude assisted runs from the model’s
+own results.
 A training patch has no authority to change the piping model. Keep the
 tool descriptions, limits, direct action and person-only file operations
 unchanged.
@@ -1785,25 +1808,6 @@ return confirmed defects to the responsible deliverable.
 Recommend whether to pursue a local provider in phase 4. That would still
 require per-harness compatibility and containment checks (DEL-11-02 and
 DEL-11-03, UB-01 and UB-09) and the resource checks of UB-10 and REQ-033.
-
-**After the thin path**
-
-1. **Second path (phase 3):** a pressurised run with a bend and a rest that
-   lifts off, opened from a file, solved in the real window, and compared with
-   a carried reference package. It comes after DEL-03-11, DEL-03-13,
-   DEL-03-02, DEL-03-12, DEL-03-09 and DEL-10-08.
-2. **The rack probed early (phase 3):** DEL-10-07 opens the committed rack
-   (DEL-02-05) on the least machine and solves its three cases. It observes
-   the solve time, peak memory and frame time it can; the three differences
-   and the timed sort, filter and search of the largest table first become
-   possible in phase 4 (DEL-04-01, DEL-07-02), and are measured in full at
-   DEL-12-05. Combinations, the stress parts and the project file also change
-   what is measured. Its value is to
-   show early whether the limits are within reach. From then on a cheap
-   regression of the rack's solve time and peak memory runs on every change
-   that bears on results, cases, combinations or storage. The final
-   measurement is DEL-12-05, with everything in place, before the interface
-   is scored (DEL-12-04).
 
 **Coupled core.** None. DEL-11-02's containment is first shown on a stand-in
 process, so it does not wait on DEL-11-03's harnesses.
