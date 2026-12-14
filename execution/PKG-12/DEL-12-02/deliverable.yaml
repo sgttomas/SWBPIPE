@@ -168,9 +168,8 @@ needs:
       providers, installation and update through IF-29. The person starts the
       session from the conversation panel. The chosen harness completes a
       request through the Engine with SWBPIPE's tools and provider relay and
-      no file access of its own. The Engine hold on DEL-11-03 and the
-      per-harness limits of DEL-11-02 stands (§§16, 19, OI-07). A scripted
-      client alone cannot establish E.
+      no file access of its own. Demonstrate DEL-11-02’s limits in the live
+      session. A scripted client alone cannot establish E.
   - from: DEL-11-04
     when: Walking activity E (AC-001, VER-001).
     gating: false
@@ -186,8 +185,7 @@ needs:
     condition: >-
       Only the person configures provider and key through IF-29. The key
       stays in the system keychain and SWBPIPE supplies it to the provider
-      connection. The harness runs under its contained-session limits (§§16,
-      19, DEL-11-02, OI-07).
+      connection. The harness runs under DEL-11-02’s containment limits.
   - from: DEL-06-01
     condition: >-
       The person saves the project including the assistant’s edits and

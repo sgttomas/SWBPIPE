@@ -117,6 +117,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
         "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
+        "test_ordinary_requires_one_established_module_and_no_other_change",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
         "test_run_record_leaks.py", "test_resolved_reverse_edge_even_if_renamed_or_test_only",
         "test_combined_graph_checks_declared_and_undeclared_imports",
@@ -479,6 +480,7 @@ def test_review_report_on_committed_changes(candidate):
     clean = json.loads(result.stdout)
     assert_triggers(clean, base, head, set())
     assert clean["triggers"] == []
+    assert clean["ordinary_candidate"] is None
 
     scope = "execution/PKG-01/DEL-01-02/ScopeOfWork.md"
     kernel = "product/crates/solver-kernel/src/lib.rs"
@@ -501,6 +503,7 @@ def test_review_report_on_committed_changes(candidate):
         report = json.loads(result.stdout)
         required = [(number, path, reason) for number, reason in expected]
         assert_triggers(report, base, head, required)
+        assert report["ordinary_candidate"] is None
         for number, reason in expected:
             remaining = [entry for entry in report["triggers"]
                          if not (entry["trigger"] == number and reason in entry["reason"])]

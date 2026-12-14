@@ -21,6 +21,7 @@ MAP = "product/checks/outside.json"
 class Inventory:
     owners: dict[str, str]
     roots: dict[str, str]
+    built: dict[str, str]
     high: set[str]
     publishers: set[str]
     departures: set[str]
@@ -129,7 +130,8 @@ def inventory(root: Path, rev: str, *, initial_map: bytes | None = None) -> Inve
             owners.update(assigned)
     checks = tuple(check for p in paths if p.startswith("product/") and p.endswith("/" + selection.DECLARATION)
                    for check in selection.parse(p, _read(root, rev, p).decode("utf-8")))
-    return Inventory(owners, roots, high, publishers, sensitive, checks)
+    built = {f"product/{p.path}": name for name, p in parts.items() if not p.planned}
+    return Inventory(owners, roots, built, high, publishers, sensitive, checks)
 
 
 _DEPENDENCY = {"Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "pnpm-lock.yaml",
@@ -144,7 +146,40 @@ _CONFIG = re.compile(r"eslint|clippy|rustfmt|tsconfig|prettier|ruff|pytest|vites
                      r"deno\.json|^build\.rs$|^deny\.toml$|^config\.toml$", re.I)
 
 
-def _check_input(path, change, checks):
+def _inline(file, data):
+    if not _INLINE.search(data):
+        return False
+    if file.suffix not in {".ts", ".tsx"}:
+        return True
+    root = hygiene.parse_source(str(file), data).root_node
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.named_children)
+        if node.type in {"import_statement", "export_statement"}:
+            source = node.child_by_field_name("source")
+            if source and _INLINE.search(source.text):
+                return True
+        if node.type == "call_expression":
+            fn = node.child_by_field_name("function")
+            if fn and fn.text in {b"import", b"require"} and _INLINE.search(node.text):
+                return True
+        if node.type == "subscript_expression" and _INLINE.search(node.text):
+            return True
+        if not node.type.endswith("identifier") and node.type != "shorthand_property_identifier_pattern":
+            continue
+        if node.text in {b"data-testid", b"testId", b"testIdPrefix"}:
+            continue
+        if node.text == b"test" and node.parent.type == "member_expression":
+            receiver = node.parent.child_by_field_name("object")
+            if receiver and receiver.type == "regex":
+                continue
+        if _INLINE.fullmatch(node.text):
+            return True
+    return False
+
+
+def _check_input(path, change, checks, *, new_test=False):
     file = PurePosixPath(path)
     name, suffix = file.name, file.suffix.lower()
     return (path.startswith(("api/", "apps/", "core/", "product/checks/", "product/reference/",
@@ -158,9 +193,88 @@ def _check_input(path, change, checks):
             or name in _DEPENDENCY | {"software-workflow.json", ".gitignore", ".gitattributes",
                                      "requirements-dev.txt", selection.DECLARATION}
             or any(path in c.argv or c.matches(path) for c in checks)
-            or _CHECK.search(path) or _CONFIG.search(name)
-            or any(_INLINE.search(blob) for blob in (change.old, change.new)
-                   if blob and suffix in hygiene.SOURCE_SUFFIXES))
+            or _CONFIG.search(name)
+            or (not new_test and (_CHECK.search(path) or any(
+                _inline(file, blob) for blob in (change.old, change.new)
+                if blob and suffix in hygiene.SOURCE_SUFFIXES))))
+
+
+_WINDOW_SOURCE = re.compile(
+    r"(product/window/[^/]+)/src/((?:[\w-]+/)*[\w-]+(?:\.[\w-]+)*?)((?:\.test)?\.tsx?)", re.ASCII)
+_SOURCE_INSPECTION = re.compile(
+    rb"\b(?:toString|toLocaleString|Function|eval|readFile\w*|createReadStream|fs|import\s*\.\s*meta)\b")
+
+
+def _direct_test(path, data):
+    if _SOURCE_INSPECTION.search(data):
+        return False
+    root = hygiene.parse_source(path, data).root_node
+    bindings = set()
+    for statement in root.named_children:
+        if statement.type != "import_statement":
+            continue
+        source = statement.child_by_field_name("source")
+        if not source:
+            return False
+        module = source.text[1:-1]
+        if module in {b"node:test", b"node:assert", b"node:assert/strict"}:
+            continue
+        if not module.startswith((b"./", b"../")):
+            return False
+        for node in hygiene._walk(statement):
+            if node.type == "namespace_import":
+                return False
+            if node.type == "import_specifier":
+                binding = node.child_by_field_name("alias") or node.child_by_field_name("name")
+                bindings.add(binding.text)
+            elif node.type == "identifier" and node.parent.type == "import_clause":
+                bindings.add(node.text)
+
+    # Why: Converting a function to text can detect a mutation without observing its result.
+    called = set()
+    for statement in root.named_children:
+        if statement.type == "import_statement":
+            continue
+        for node in hygiene._walk(statement):
+            if node.type == "import" or (node.type == "identifier" and node.text == b"require"):
+                return False
+            if node.type in {"identifier", "shorthand_property_identifier"} and node.text in bindings:
+                if node.parent.type != "call_expression" or node.parent.child_by_field_name("function") != node:
+                    return False
+                called.add(node.text)
+    return bool(called) and called == bindings
+
+
+def _ordinary(changes, previous, current):
+    module = None
+    implementation, tests = [], []
+    for change in changes:
+        match = _WINDOW_SOURCE.fullmatch(change.path or "")
+        if (not match or change.mode != "100644" or not change.new or not change.added or change.shortened_hunk
+                or b"\0" in change.new or b"\0" in (change.old or b"")):
+            return None
+        root, stem, suffix = match.groups()
+        module = module or current.built.get(root)
+        if (not module or any(tree.built.get(root) != module or module in tree.high or module in tree.publishers
+                              for tree in (previous, current))
+                or _CHECK.search(stem) or stem.endswith(".d")
+                or re.search(r"(^|[/.])(index|config|dist|node_modules)($|[/.])", stem, re.I)):
+            return None
+        if change.old_path is None:
+            if change.old_mode != "000000" or change.old is not None:
+                return None
+        elif (change.old_path != change.path or change.old_mode != change.mode
+              or change.old is None or suffix.startswith(".test.")):
+            return None
+        if suffix.startswith(".test."):
+            if not _direct_test(change.path, change.new):
+                return None
+            tests.append(change.path)
+        else:
+            implementation.append(change.path)
+    if implementation:
+        return dict(module=module, implementation=sorted(implementation), new_tests=sorted(tests))
+    return None
 
 
 def _factual(change):
@@ -180,7 +294,13 @@ def _factual(change):
     return bool(before.get("id") and before.get("name")) and before == after
 
 
-def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) -> dict:
+def comparison(root, event, base, head):
+    target = changeset.commit(root, base) if base and event in ("pull_request", "merge_group") else None
+    common, current = changeset.revisions(root, event, target or base, head)
+    return common, current, target
+
+
+def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change], *, target=None) -> dict:
     current = inventory(root, head)
     previous = inventory(root, base, initial_map=_read(root, head, MAP))
     reasons = set()
@@ -188,11 +308,13 @@ def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) 
     high = previous.high | current.high
     publishers = previous.publishers | current.publishers
     departures = previous.departures | current.departures
+    candidate = _ordinary(changes, previous, current) if target == base else None
+    new_tests = set(candidate["new_tests"]) if candidate else set()
     for change in changes:
         for path in {change.old_path, change.path} - {None}:
             owners = {tree.owners.get(path) or _owner(path, tree.roots) for tree in (previous, current)}
             name = PurePosixPath(path).name
-            if _check_input(path, change, checks):
+            if _check_input(path, change, checks, new_test=path in new_tests):
                 reasons.add((1, path, "check, evidence or configuration"))
             if (path in {structure.RECORD, MAP} or path in departures or name in _DEPENDENCY
                     or "engine" in name.lower() or name.endswith((".lock", ".lockb"))):
@@ -209,10 +331,12 @@ def evaluate(root: Path, base: str, head: str, changes: list[changeset.Change]) 
             elif (path.startswith(("execution/", "docs/", ".github/", "workflows/", "_harness/"))
                   or name.endswith((".md", ".mdx", ".rst")) or name in {"LICENSE", "software-workflow.json"}):
                 reasons.add((5, path, "governing document or workflow"))
-    for finding in hygiene.inspect_changes(changes).review:
+    report = hygiene.inspect_changes(changes)
+    for finding in report.review:
         reasons.add((1, finding.path, f"{finding.rule} at line {finding.line}"))
-    return {"base": base, "head": head, "tracked": len(current.owners),
+    return {"base": base, "head": head, "target": target, "tracked": len(current.owners),
             "owners": dict(Counter(current.owners.values())), "review_required": True,
+            "ordinary_candidate": candidate if not reasons and not report.findings else None,
             "triggers": [{"trigger": n, "path": p, "reason": r} for n, p, r in sorted(reasons)]}
 
 
@@ -224,8 +348,8 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     try:
-        base, head = changeset.revisions(root, args.event, args.base, args.head)
-        report = evaluate(root, base, head, changeset.between(root, base, head))
+        base, head, target = comparison(root, args.event, args.base, args.head)
+        report = evaluate(root, base, head, changeset.between(root, base, head), target=target)
     except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError, yaml.YAMLError) as error:
         print(json.dumps({"error": str(error) if isinstance(error, ValueError) else type(error).__name__}))
         return 2

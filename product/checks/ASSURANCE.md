@@ -6,6 +6,7 @@ the shared parsers in a virtual environment. From the repository root,
 before submitting a committed change run
 
 ```sh
+python3 -m pip install pyyaml==6.0.3
 python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 python3 -B -m product.checks.assurance --event local --base "$(git merge-base origin/main HEAD)" --head HEAD
 ```
@@ -28,7 +29,7 @@ assurance still stages just `product/`.
 
 | Event | Effective comparison | Checks |
 | --- | --- | --- |
-| `pull_request`, `merge_group` | Unique merge base of the supplied base and head to head | Line and branch coverage |
+| `pull_request`, `merge_group` | Unique merge base of the supplied base and head to head | Line and branch coverage, plus mutation for eligible ordinary changes |
 | `local`, `push` | Exact supplied commits, including the whole push from its previous tip | Coverage and mutation |
 | `schedule`, `workflow_dispatch` | Supplied base or first parent to head | Coverage and mutation |
 
@@ -135,6 +136,18 @@ probes do not impose new typing or narrowing rules on product code. A probe
 records its source identity, head and site. Empty, stale, incomplete and
 unexpected observations fail. An uncalled changed file cannot disappear
 from the denominator.
+
+## Evidence for independent review
+
+For the [ordinary code exception](POLICY.md) assurance uses the policy
+classifier on the full committed change. The candidate head must contain
+the supplied target commit. A newer target requires fresh evidence.
+After TypeScript analysis each
+implementation file must have coverage probes and at least one ordinary
+mutation. Without these sites the usual coverage run still applies and
+`ordinary_review_gate` stays null. Otherwise the job runs all applicable
+mutations and reports the qualifying module and files only on success.
+A failed run cannot fall back to coverage alone.
 
 ## Mutation results
 

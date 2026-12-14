@@ -148,7 +148,7 @@ needs:
       real-window checks VER-001 to VER-011.
   - from: DEL-11-01
     gating: false
-    when: Using the scripted client for external edits or integrated steps under the Engine hold and UB-03 fallback
+    when: Using the scripted client for external edits or integrated steps with the UB-03 fallback
     condition: >-
       The assistant's tools at the tool endpoint (IF-25), served from the one
       capability list, which a scripted client calls with no harness and no

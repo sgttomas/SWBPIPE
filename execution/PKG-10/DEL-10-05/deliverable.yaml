@@ -184,5 +184,5 @@ needs:
     gating: false
     when: Reading back through the scripted client
     condition: >-
-      Read the same model through IF-25 under the Engine hold and UB-03.
+      Read the same model through IF-25 under UB-03.
       IF-22 provides direct observations for window entry checks.

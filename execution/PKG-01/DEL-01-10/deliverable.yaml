@@ -42,5 +42,6 @@ needs:
       AC-006. A historical move still requires DEL-03-01/VER-007 where applicable.
   - from: doc:AGENTS.md
     condition: >-
-      Review stays mandatory. Use the standing boundaries when identifying changes
-      to governing prose and checking that the report confers no merge authority.
+      Follow product/checks/POLICY.md for the ordinary code exception. Apply
+      the standing boundaries to governing prose. The report confers no merge
+      authority.

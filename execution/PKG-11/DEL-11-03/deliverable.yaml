@@ -10,10 +10,10 @@ needs:
     condition: >-
       The pinned revision of the Chirality Engine (MOD-20, IF-24) as DEL-11-01
       leaves it: one revision, a full commit named in its pull request, newer
-      than the earlier version's (DEL-11-01: AC-010). This piece changes it
-      after, to a revision at which the Engine has a contained session for
-      each of the three harnesses (section 15, "MOD-20 order: DEL-11-01 >
-      DEL-11-03"; this piece's REQ-007, AC-013, VER-013).
+      than the earlier version's (DEL-11-01: AC-010). Recheck that pin for
+      all three contained sessions. Change it only if needed and repeat the
+      affected checks (section 15, "MOD-20 order: DEL-11-01 > DEL-11-03",
+      this piece's REQ-007, AC-013, VER-013).
   - from: DEL-11-01
     condition: >-
       IF-25, the tool endpoint, offering every capability the assistant may
@@ -50,7 +50,7 @@ needs:
   - from: DEL-11-02
     condition: >-
       IF-27, one sandbox profile for each harness, set by SWBPIPE and handed
-      to the Engine's launch wrapper, under which a stand-in process has no
+      through the host wrapper in the Engine’s verified launch, under which a stand-in process has no
       network but the relay, no file access outside its own program, the
       operating system's libraries and the session's private directory, and
       no shell (DEL-11-02: AC-007, AC-008, AC-009, AC-010). Each harness's tool
@@ -58,8 +58,7 @@ needs:
       harness is held to it in VER-009 (this piece's AC-003, AC-009, VER-003,
       VER-009). Section 15 has DEL-11-02 add MOD-22 and this piece change it,
       with no order between them; these criteria can be examined only once
-      DEL-11-02's profiles exist (this piece's CLM-002). DEL-11-02's profiles
-      for Claude Code and Antigravity are themselves held by OI-07.
+      DEL-11-02's profiles exist (this piece's CLM-002).
   - from: DEL-11-02
     condition: >-
       IF-26, the connection to the provider: the key held in the keychain,
@@ -88,7 +87,7 @@ needs:
       documentation that shows it, a pair that cannot being held marked as
       one SWBPIPE cannot use and not selectable, with the reason in words
       (DEL-11-02: REQ-005, AC-005; its CLM-009). VER-004 reads that statement
-      as a second reference rechecked for the new Engine pin. Where
+      as a second reference rechecked for the chosen Engine pin. Where
       the person chooses a harness, the window
       shows every provider it supports, each the relay cannot carry marked as
       one SWBPIPE cannot use, with the reason in words, and not selectable,
@@ -185,17 +184,11 @@ needs:
       only when the person saves it (this piece's AC-010, VER-010).
   - from: external:chirality-engine
     condition: >-
-      The external hold on the Chirality Engine (decomposition section 19,
-      OI-07), accepted by the owner: the Engine has a contained session (a
-      harness run inside limits for one host) for Codex only, Claude Code's
-      and Antigravity's are not built, and its port of the Codex session is
-      not merged; "DEL-11-03, and the per-harness limits of DEL-11-02, are
-      held until the Engine has them". This
-      piece needs a revision of the Engine at which it has a contained
-      session for each of Codex, Claude Code and Antigravity, to pin (this
-      piece's CLM-002, REQ-005, REQ-007, AC-003, AC-013, VER-003, VER-013) and
-      to run every per-harness criterion on. Placing or lifting the hold is
-      the owner's.
+      The pinned Engine must supply contained sessions for Codex, Claude Code
+      and Antigravity. Supply the host frame transport its public interface
+      requires (CLM-002). Run every per-harness criterion with that same pin
+      (CLM-002, REQ-005, REQ-007, AC-003, AC-013, VER-003, VER-013).
+      Supplier availability alone satisfies none of them (section 19, DL-59).
   - from: external:chirality-engine
     condition: >-
       NI-09, the Chirality Engine at the pinned revision: its installation,
@@ -278,7 +271,7 @@ needs:
       AC-018 (DEL-11-02 AC-015 and AC-016).
   - from: DEL-08-01
     gating: false
-    when: When pack capabilities are available and OI-07 permits live checks
+    when: When pack capabilities are available and the live harnesses can be exercised
     condition: >-
       Open pack operations and evaluation with an independent revision for the
       real harness parity and session checks in AC-007 and AC-018.

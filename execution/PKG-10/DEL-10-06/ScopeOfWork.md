@@ -109,7 +109,7 @@ reopen. From equivalent inputs made available by the person, DEL-01-04's
 client builds and solves the same model with DEL-11-01's tools, compares
 the outcomes and undoes one change. Use the Engine path without a harness
 or provider, directly calling IF-25 only if UB-03 fails. In that case
-DEL-11-03 first proves the Engine path, subject to OI-07. PKG-10 repeats
+DEL-11-03 first proves the Engine path. PKG-10 repeats
 from empty after DEL-10-08 and DEL-10-05. DEL-10-09's earlier reading of
 supplied results proves none of the entry steps.
 

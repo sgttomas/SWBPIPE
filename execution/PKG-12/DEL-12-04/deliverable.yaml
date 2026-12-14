@@ -84,8 +84,7 @@ needs:
       harnesses completing a request with a tool call through the Engine's
       tool path, inside its limits (DEL-11-03: AC-003, AC-007, AC-011).
       VER-008 reads its result on the build put before the owner (this
-      piece's AC-007, VER-008). DEL-11-03 is held until the Engine has a
-      contained session for each harness (section 19, OI-07).
+      piece's AC-007, VER-008).
   - from: DEL-07-03
     when: Preparing the owner's trial on the scored build
     gating: false

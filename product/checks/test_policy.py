@@ -509,3 +509,135 @@ def test_removed_outside_location_uses_its_own_revision(repo):
     put(root, policy.MAP, original)
     (root / "manuals/guide.md").unlink()
     assert route(root, base)["manuals/guide.md"] == {5}
+
+
+def test_ordinary_requires_one_established_module_and_no_other_change(repo, monkeypatch):
+    root, planned = repo
+    prefix = "product/window/tables/src/"
+    source = prefix + "format.ts"
+    companion = prefix + "format.test.ts"
+    other = "product/window/view3d/src/scale.ts"
+    shell = "product/window/shell/src/label.ts"
+    spec = "product/window/tables/swbpipe-checks.json"
+    existing = prefix + "position.test.ts"
+    code = ('// Why: Clamp the label so it remains visible at the minimum scale.\n'
+            'export function f(x: number) { return x + 1; }\n'
+            'export function hydro(kind: string) { return kind === "test" || /^hydro/.test(kind); }\n')
+    check = 'import { test } from "node:test";\ntest("f", () => {});\n'
+
+    def classify(base, head):
+        return policy.evaluate(root, base, head, changeset.between(root, base, head), target=base)
+
+    put(root, source, code)
+    assert classify(planned, commit(root))["ordinary_candidate"] is None
+    record = structure.source(root)
+    for directory in ("tables", "view3d", "shell"):
+        record = record.replace(f"`product/window/{directory}/` | planned",
+                                f"`product/window/{directory}/` | built")
+    put(root, structure.RECORD, record)
+    put(root, existing, check)
+    put(root, spec, json.dumps({"checks": [{"id": "values", "argv": ["probe"],
+                                           "inputs": [prefix + "selected.test.ts"]}]}))
+    base = commit(root)
+    assert classify(base, base)["ordinary_candidate"] is None
+    put(root, source, code.replace("+", "-"))
+    head = commit(root)
+    assert classify(base, head)["ordinary_candidate"] == {
+        "module": "MOD-24", "implementation": [source], "new_tests": []}
+    assert policy.evaluate(root, base, head, changeset.between(root, base, head))["ordinary_candidate"] is None
+    assert classify(planned, head)["ordinary_candidate"] is None
+
+    def require_review(before, after):
+        report = classify(before, after)
+        assert report["ordinary_candidate"] is None
+        return report
+
+    imports = ('import { test } from "node:test";\nimport { strictEqual } from "node:assert";\n'
+               'import { f as fee } from "./format.js";\n')
+    put(root, companion, imports + 'test("value", () => { strictEqual(String(fee(0)), "-1"); });\n')
+    assert classify(base, commit(root))["ordinary_candidate"]["new_tests"] == [companion]
+    for expr in ("String(fee)", "`${fee}`", 'fee + ""', "fee.toString()", "({ fee }).fee"):
+        put(root, companion, imports + 'test("value", () => { fee(1); fee(0); '
+            + f'const text = {expr}; strictEqual(String(text).includes("x - 1"), true); }});\n')
+        inspecting = commit(root)
+        report = require_review(base, inspecting)
+        assert any(t["trigger"] == 1 and t["path"] == companion for t in report["triggers"])
+        with monkeypatch.context() as altered:
+            altered.setattr(policy, "_direct_test", lambda *args: True)
+            with pytest.raises(AssertionError):
+                require_review(base, inspecting)
+    (root / companion).unlink()
+
+    for snippet in ['it("label", () => {});', 'test("label", () => {});',
+                    'import {test as verify} from "node:test";', 'require("node:assert");',
+                    'runner.test("label", f);', 'runner["test"]("label", f);', 'expect(f(0)).toBe(0);']:
+        put(root, source, code + snippet)
+        with_test = commit(root)
+        report = require_review(base, with_test)
+        assert any(t["trigger"] == 1 and t["path"] == source for t in report["triggers"])
+        require_review(with_test, head)
+        with monkeypatch.context() as altered:
+            altered.setattr(policy, "_inline", lambda *args: False)
+            with pytest.raises(AssertionError):
+                require_review(base, with_test)
+    put(root, source, code.replace("+", "-"))
+    panel = prefix + "case.label.tsx"
+    put(root, panel, 'export const Label = (testId: string) => <div data-testid={testId}>test</div>;')
+    view = commit(root)
+    assert classify(head, view)["ordinary_candidate"]["implementation"] == [panel]
+    (root / panel).unlink()
+    guarded = ("export function fee(x: number) {\n"
+               "    if (x < 0) throw new RangeError('negative');\n"
+               "    return x + 1;\n}\n")
+    put(root, source, guarded)
+    before = commit(root)
+    put(root, source, guarded.replace("    if (x < 0) throw new RangeError('negative');\n", "")
+        .replace("x + 1", "x + 2") + "export const label = 'row';\n")
+    after = commit(root)
+    require_review(before, after)
+    with monkeypatch.context() as altered:
+        original = changeset._line_changes
+        altered.setattr(changeset, "_line_changes", lambda *args: (original(*args)[0], False))
+        with pytest.raises(AssertionError):
+            require_review(before, after)
+    put(root, source, code.replace("+", "-"))
+    for path, text in [
+        (TABLE, code), (prefix + "index.ts", code), (prefix + "types.d.ts", "export type T = string;"),
+        (prefix + "generated/a.ts", code), (prefix + "fixture.ts", code), (prefix + "helper.ts", code),
+        (prefix + "config.ts", code), (prefix + "theme.css", "div {}"), (prefix + "notes", "text"),
+        (prefix + "selected.test.ts", check), (companion, check.replace("test(", "test.skip(")),
+        (companion, check + "const text = f.toString();"),
+        (companion, check + 'import { readFileSync } from "node:fs";'),
+        (companion, check + "const here = import.meta.url;"),
+        (companion, "// eslint-disable-next-line no-console -- Records the input.\n" + check),
+        (existing, check + check.splitlines(keepends=True)[1]), (other, code), (shell, code),
+        (NEEDS, DECLARATION.replace("needs: []", "needs: [{from: DEL-01-01, condition: Build}]")),
+    ]:
+        put(root, path, text)
+        changed = commit(root)
+        report = require_review(base, changed)
+        if not report["triggers"]:
+            with monkeypatch.context() as altered:
+                altered.setattr(policy, "_ordinary", lambda *args: dict(module="MOD-24", implementation=[source], new_tests=[]))
+                with pytest.raises(AssertionError):
+                    require_review(base, changed)
+        if path.endswith(".test.ts"):
+            assert any(t["trigger"] == 1 and t["path"] == path for t in report["triggers"])
+        if path == other:
+            assert classify(head, changed)["ordinary_candidate"]["module"] == "MOD-23"
+        if path == shell:
+            assert classify(head, changed)["ordinary_candidate"] is None
+        if path in {existing, NEEDS, TABLE}:
+            put(root, path, changeset.git(root, "show", f"{head}:{path}").decode())
+        else:
+            (root / path).unlink()
+    put(root, companion, check)
+    assert classify(head, commit(root))["ordinary_candidate"] is None
+    (root / companion).unlink()
+    (root / source).chmod(0o755)
+    assert classify(base, commit(root))["ordinary_candidate"] is None
+    (root / source).rename(root / other)
+    assert classify(base, commit(root))["ordinary_candidate"] is None
+    (root / other).unlink()
+    (root / source).symlink_to("elsewhere.ts")
+    assert classify(base, commit(root))["ordinary_candidate"] is None

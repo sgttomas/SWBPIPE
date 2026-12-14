@@ -7,13 +7,15 @@ metadata:
 ---
 # SWBPIPE repository instructions
 
-This repository owns SWBPIPE. The product is defined by `docs/PRD.md`, the PRD
-the owner accepted; agents do not amend it. The owner's accepted decomposition
-of it is `execution/_Decomposition/DECOMPOSITION.md`. The structure of the
-product (its parts, what each publishes and where each deliverable lands) is
-kept in `execution/PRODUCT_STRUCTURE.md`; read it before choosing work. Prefer a check to a rule: when an
-instruction here can be enforced by a test, a lint or the hosted check, make
-the check and delete the instruction.
+This repository owns SWBPIPE. The owner controls `docs/PRD.md`. Agents do
+not amend it. Sections 3–9 define the first release. Sections 10–11 guide
+inquiry and confer no authority to build a capability. Check the PRD
+revision in the accepted decomposition
+(`execution/_Decomposition/DECOMPOSITION.md` §1) before planning new work.
+Read `execution/PRODUCT_STRUCTURE.md` before choosing work. It names the
+parts, what each publishes and where each deliverable lands. Prefer a check
+to a rule. When a test, a lint or the hosted check can enforce an instruction
+here, make the check and delete the instruction.
 
 ## How the work is organised
 
@@ -112,15 +114,31 @@ hold or required check, and does not replace independent review.
 
 ## The selected Library and methods
 
-Edition 3.8.0 of `https://github.com/sgttomas/chirality-library`: tag
-`library-v3.8.0`, commit `535a3b299f499eb42656f482530d97f18b4eafb2`, archive
-SHA-256 `2534577f35b5d8ceb78ed9c069ec287c31ccd137f4a20e5446754688b3b41e28`.
-Read it from `~/dev/chirality-library-releases/library-v3.8.0` on the shared
-development host, or from a checkout of that tag elsewhere. Select methods
+Use `sgttomas/chirality-library` edition 3.11.0, tag `library-v3.11.0`,
+commit `ba23c9108b9ddb267ea1fc6ea1c12d5e4368740f`. On the shared host use
+`~/dev/chirality-library-releases/library-v3.11.0`, extracted from
+`chirality-library-3.11.0-source.tar.gz` with its top directory stripped.
+Check the archive against SHA-256
+`4876de4bad733b43143376970a60d2639d7cff3aeb0829e0b46635455defd367`
+and its commit with `gzip -dc "$archive" | git get-tar-commit-id`. Check
+the files used against the archive, or use a clean checkout at the named
+commit. Report an unavailable edition without substituting another. Select methods
 from its `workflows/index.json`. Its own grants and work locations do not
 transfer here.
 
 ## Verification
+
+Use `product/checks/POLICY.md` for the ordinary code exception. Agent 0
+checks the hosted policy and assurance results for the exact comparison,
+the actual scope of the change and the author's trial before using it.
+The exception takes effect only after the owner accepts the implemented
+gate and consequence flags and the permanent adverse trials pass. Until
+then review every pull request. For the standing Git grant, review is
+complete when all required examinations are complete. The exception
+removes only the separate diff examination of a qualifying change.
+An empty trigger list alone never suffices. Keep independent examination
+at deliverable activation and completion. Missing or uncertain evidence
+requires review. A failed check always blocks merge.
 
 Before a pull request merges, its author uses the product the way the change
 bears on, at the head commit, and records in the pull request what was run and

@@ -143,7 +143,7 @@ jobs:
       # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
       - name: Install source parsers
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
-      # Warrant: CON-04: Require changed line and branch coverage and reject surviving mutations on full runs.
+      # Warrant: CON-04: Check changed lines and branches and reject surviving mutations on full runs and ordinary candidates.
       - name: Check changed code and tests
         env:
           EVENT: ${{ github.event_name }}

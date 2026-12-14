@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from . import assurance_rust, changeset, departures, hash_corpus, lineage, order, structure
+from . import assurance_rust, changeset, departures, hash_corpus, lineage, order, policy, structure
 from .assurance_run import Commands, Suite, export
 from .assurance_source import Source
 
@@ -149,17 +149,19 @@ def require_success(issues):
 
 
 def assess(root, event, base, head, *, changes=None):
-    base, head = changeset.revisions(root, event, base, head)
+    base, head, target = policy.comparison(root, event, base, head)
+    raw = None
     if changes is None:
-        changes = lineage.for_source_checks(root, base, head, changeset.between(root, base, head))
+        raw = changeset.between(root, base, head)
+        changes = lineage.for_source_checks(root, base, head, raw)
     record = structure.source(root, head)
     parts, outside = structure.parse(record)
     units = order.roots(parts, [r for r in departures.parse(record).values() if r.state == "live"])
     planned = {p.path for p in parts.values() if p.planned}
     mutation = event not in ("pull_request", "merge_group")
-    summary = dict(head=head, base=base, event=event, mode="coverage+mutation" if mutation else "coverage",
+    summary = dict(head=head, base=base, target=target, event=event, mode="coverage+mutation" if mutation else "coverage",
                    files=0, lines=0, branches=0, mutants=0, killed=0, interruptions=0, interrupted=0,
-                   coverage={}, results=[], lineage=lineage.report(changes))
+                   coverage={}, results=[], lineage=lineage.report(changes), ordinary_review_gate=None)
     with TemporaryDirectory(prefix="assurance-") as scratch:
         folder = Path(scratch).resolve() / "candidate"
         groups = {True: [], False: []}
@@ -191,6 +193,7 @@ def assess(root, event, base, head, *, changes=None):
         commands = Commands()
         issues = []
         suites = []
+        candidate = None
         for native, entries in groups.items():
             if not entries:
                 continue
@@ -202,6 +205,16 @@ def assess(root, event, base, head, *, changes=None):
                 commands.corpus = hash_corpus.prepare(root, head, suite.units, folder.parent)
             else:
                 suite.types(entries)
+                # Why: Type refinement can add or remove mutation sites.
+                if (not mutation and raw and not groups[True]
+                        and all(unit not in planned for unit, _ in entries)):
+                    route = policy.evaluate(root, base, head, raw, target=target)["ordinary_candidate"]
+                    measured = sorted(s.path for _, s in entries
+                                      if s.probes and any(not m.interruption for m in s.mutants))
+                    if route and measured == route["implementation"]:
+                        candidate = route
+                        mutation = True
+                        summary["mode"] = "coverage+mutation"
             for _, source in entries:
                 summary["branches"] += sum(p.kind == "branch" for p in source.probes)
                 summary["coverage"][source.path] = {
@@ -218,6 +231,9 @@ def assess(root, event, base, head, *, changes=None):
             raise ValueError("incomplete mutation results")
         summary["killed"] = sum(r["outcome"] == "killed" for r in summary["results"])
         summary["interrupted"] = sum(r["outcome"] == "interrupted" for r in summary["results"])
+        if (candidate and not issues and summary["mutants"] == summary["killed"] > 0
+                and summary["interruptions"] == summary["interrupted"]):
+            summary["ordinary_review_gate"] = candidate
         return summary, issues
 
 

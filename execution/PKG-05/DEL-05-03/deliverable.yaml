@@ -85,7 +85,7 @@ needs:
       AC-009). VER-008's scripted client reaches undo and redo on the list
       as the assistant by that path (AC-008; the matrix gives the route to
       the client and the tool path). Use direct calls to the tool endpoint only
-      under UB-03. Keep the Engine hold. Run this part when DEL-11-01 first
+      under UB-03. Run this part when DEL-11-01 first
       supplies the path, without delaying native history implementation.
   - from: DEL-08-01
     gating: false

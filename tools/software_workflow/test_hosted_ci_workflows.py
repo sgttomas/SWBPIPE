@@ -299,6 +299,15 @@ PARSERS = "python3 -m pip install --require-hashes -r product/checks/hygiene-req
 CANDIDATE = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
 
 
+def test_review_instructions_locate_the_hosted_assurance_step():
+    jobs = workflow(HARNESS)["jobs"]
+    job, step = next((name, step) for name, job in jobs.items() for step in job["steps"]
+                     if "product.checks.assurance " in step.get("run", ""))
+    instructions = (ROOT / "product/checks/POLICY.md").read_text()
+    assert f"[`{job}` job](../../.github/workflows/{HARNESS}.yml)" in instructions
+    assert f"**{step['name']}**" in instructions
+
+
 @pytest.mark.parametrize("name,reader,route", [
     (HARNESS, "readers", "${{ needs.changes.outputs.mode }}"),
     (NIGHTLY, "repository-regressions", "product"),
@@ -458,16 +467,7 @@ def require_event_report(report, event, base, head, mode):
         assert report["mutants"] == report["killed"] > 0
 
 
-@pytest.mark.parametrize("name,event,mode", [
-    (HARNESS, "pull_request", "coverage"),
-    (HARNESS, "merge_group", "coverage"),
-    (HARNESS, "push", "coverage+mutation"),
-    (HARNESS, "workflow_dispatch", "coverage+mutation"),
-    (NIGHTLY, "schedule", "coverage+mutation"),
-    (NIGHTLY, "workflow_dispatch", "coverage+mutation"),
-])
-def test_hosted_assurance_modes(assurance_history, name, event, mode):
-    root, base, parent, head = assurance_history
+def run_assurance_step(name, event, root, base, parent, head):
     config = workflow(name)
     assert event in config["on"]
     reader = "readers" if name == HARNESS else "repository-regressions"
@@ -497,7 +497,21 @@ def test_hosted_assurance_modes(assurance_history, name, event, mode):
                HEAD_SHA=resolve(config["env"]["HEAD_SHA"]), BASE_SHA=resolve(config["env"]["BASE_SHA"]))
     first_parent = event in {"schedule", "workflow_dispatch"}
     assert env["HEAD_SHA"] == head and env["BASE_SHA"] == ("" if first_parent else base)
-    result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, text=True, capture_output=True)
+    return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, text=True, capture_output=True)
+
+
+@pytest.mark.parametrize("name,event,mode", [
+    (HARNESS, "pull_request", "coverage"),
+    (HARNESS, "merge_group", "coverage"),
+    (HARNESS, "push", "coverage+mutation"),
+    (HARNESS, "workflow_dispatch", "coverage+mutation"),
+    (NIGHTLY, "schedule", "coverage+mutation"),
+    (NIGHTLY, "workflow_dispatch", "coverage+mutation"),
+])
+def test_hosted_assurance_modes(assurance_history, name, event, mode):
+    root, base, parent, head = assurance_history
+    result = run_assurance_step(name, event, root, base, parent, head)
+    first_parent = event in {"schedule", "workflow_dispatch"}
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     expected = (event, parent if first_parent else base, head, mode)
@@ -509,6 +523,105 @@ def test_hosted_assurance_modes(assurance_history, name, event, mode):
     del report["mode"]
     with pytest.raises(AssertionError):
         require_event_report(report, *expected)
+
+
+def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monkeypatch):
+    import shutil
+    import sys
+    from product.checks import assurance, changeset, policy, structure
+    from product.checks.test_assurance_trials import WINDOW, commit, seed
+
+    seed(ROOT, tmp_path)
+    shutil.copytree(ROOT / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
+    config = tmp_path / "product/tsconfig.json"
+    options = json.loads(config.read_bytes())
+    options["compilerOptions"]["jsx"] = "react-jsx"
+    config.write_text(json.dumps(options))
+    record = tmp_path / structure.RECORD
+    record.write_text(record.read_text().replace("`product/window/tables/` | planned",
+                                                 "`product/window/tables/` | built"))
+    base = commit(tmp_path)
+    row = next(line for line in record.read_text().splitlines() if line.startswith("| IF-28 |"))
+    record.write_text(record.read_text().replace(row, row + "\n" + row.replace("IF-28 | MOD-25", "IF-99 | MOD-24")))
+    advanced = commit(tmp_path)
+    assert "MOD-24" in policy.inventory(tmp_path, advanced).publishers
+    changeset.git(tmp_path, "switch", "--quiet", "--detach", base)
+    source = "product/window/tables/src/fee.tsx"
+    test = "product/window/tables/src/fee.boundary.test.tsx"
+    (tmp_path / source).parent.mkdir()
+    (tmp_path / source).write_text(WINDOW)
+    checks = ('import { test } from "node:test";\nimport { strictEqual } from "node:assert";\n'
+              'import { fee } from "./fee.js";\n'
+              'test("fee", () => { strictEqual(fee(1), 2); strictEqual(fee(0), 0); });\n')
+    (tmp_path / test).write_text(checks)
+    strong = commit(tmp_path)
+    route = policy.evaluate(tmp_path, base, strong, changeset.between(tmp_path, base, strong), target=base)
+    expected = dict(module="MOD-24", implementation=[source], new_tests=[test])
+    assert route["review_required"] and (route["base"], route["head"]) == (base, strong)
+    assert route["triggers"] == [] and route["ordinary_candidate"] == expected
+    result = run_assurance_step(HARNESS, "pull_request", tmp_path, base, base, strong)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert (report["base"], report["head"]) == (base, strong)
+    assert report["mode"] == "coverage+mutation" and report["mutants"] == report["killed"] == 5
+    assert report["ordinary_review_gate"] == expected
+    assert route["target"] == report["target"] == base
+
+    stale = run_assurance_step(HARNESS, "pull_request", tmp_path, advanced, base, strong)
+    assert stale.returncode == 0, stale.stderr
+    stale_report = json.loads(stale.stdout)
+    assert (stale_report["target"], stale_report["base"], stale_report["head"]) == (advanced, base, strong)
+    assert stale_report["ordinary_review_gate"] is None and stale_report["mode"] == "coverage"
+    static = subprocess.check_output([sys.executable, "-B", "-m", "product.checks.policy",
+                                      "--event", "pull_request", "--head", strong, "--base", advanced], cwd=tmp_path)
+    assert json.loads(static)["ordinary_candidate"] is None
+
+    # Why: Both arms still run, but the change from a strict to an inclusive comparison now survives.
+    (tmp_path / test).write_text(checks.replace("fee(0)", "fee(-1)"))
+    weak = commit(tmp_path)
+    def reject_survivor():
+        failed = run_assurance_step(HARNESS, "pull_request", tmp_path, base, strong, weak)
+        observed = json.loads(failed.stdout)
+        assert failed.returncode != 0 and "survivor" in failed.stderr
+        assert observed["ordinary_review_gate"] is None
+        assert {m["outcome"] for m in observed["results"]} == {"killed", "survivor"}
+
+    reject_survivor()
+    script = tmp_path / "product/checks/assurance.py"
+    original = script.read_text()
+    try:
+        script.write_text(original.replace("        require_success(issues)", "        require_success([])"))
+        with pytest.raises(AssertionError):
+            reject_survivor()
+    finally:
+        script.write_text(original)
+    report = assurance.run(tmp_path, "pull_request", strong, weak)
+    assert report["ordinary_review_gate"] is None and report["mode"] == "not-applicable"
+    (tmp_path / test).write_text(checks.replace("strictEqual(fee(0), 0);", ""))
+    missed = commit(tmp_path)
+
+    def reject_missed_branch():
+        report, issues = assurance.assess(tmp_path, "merge_group", base, missed)
+        assert report["ordinary_review_gate"] is None and any(i.kind == "branch" for i in issues)
+
+    reject_missed_branch()
+    with monkeypatch.context() as altered:
+        altered.setattr(assurance, "coverage", lambda source: [])
+        with pytest.raises(AssertionError):
+            reject_missed_branch()
+    (tmp_path / test).write_text(checks)
+    (tmp_path / source).with_name("label.ts").write_text("export type Label = string;\n")
+    partial = commit(tmp_path)
+
+    def require_review():
+        report = assurance.run(tmp_path, "pull_request", base, partial)
+        assert report["ordinary_review_gate"] is None and report["mode"] == "coverage"
+
+    require_review()
+    monkeypatch.setattr(policy, "evaluate", lambda *args, **kwargs: route)
+    with pytest.raises(AssertionError):
+        require_review()
 
 
 def test_analysis_needs_base_blobs_without_fetching(assurance_history, tmp_path):

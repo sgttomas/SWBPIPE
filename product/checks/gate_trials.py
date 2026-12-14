@@ -12,6 +12,7 @@ TRIALS = (
     "product/checks/test_safeguards.py",
     "product/checks/test_safeguards_wording.py",
     "product/checks/test_gate_trials.py",
+    "product/checks/test_policy.py::test_ordinary_requires_one_established_module_and_no_other_change",
     "product/checks/test_lineage.py",
     "product/checks/test_planned_moves.py",
     "product/checks/test_thin_trial.py",

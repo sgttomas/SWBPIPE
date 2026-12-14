@@ -2,7 +2,7 @@
 
 This document breaks the accepted PRD (`docs/PRD.md`) into the pieces of
 work the rebuild will be done in. It follows the Library's
-`software-decomp` workflow (edition 3.8.0, see `AGENTS.md`), which goes in
+`software-decomp` workflow (edition 3.8.0 at decomposition), which goes in
 three checkpoints, each decided by the owner:
 
 1. **What the PRD asks for**: every requirement as a separate item, the words
@@ -40,13 +40,22 @@ proposal first should start at section 9.
 
 | | |
 | --- | --- |
-| The PRD | `docs/PRD.md`, SHA-256 `7b835848b095ca263237709d5e4864f520b6bd8806438627afacbefd4900c010`, the value pinned in `docs/PRD.sha256` |
-| Its text last changed by | pull request 740, merged to `main` as `8f9c7dfdccea1c6195bb234d2fbfc8fb861c1e80`, which wrote into CON-02 the rule by which a solved result agrees with its expected value, and the measurement before any of the machinery CON-03 excludes is taken out, with one clause of CON-03 pointing to it; CON-01 is unchanged; the items it bears on are reconciled with its words (DL-50). Before it, pull request 737, merged to `main` as `0ce8e398d6ae4037e07067b9b14bdf7cf9facae5`, which rewrote REQ-066 and settled OQ-6 (one sentence of section 7 and section 8 with it); the items it bears on are reconciled with its words (DL-48). Before it, pull request 735, merged as `592eb3829b8b78c3b7c20f0a0b99260d9cf73dc9`, wrote in what the owner decided at the first two checkpoints of this decomposition. Part one was prepared and accepted on the text before it (pull request 733, `64bc61573b`, SHA-256 `7c045bcb…4e80`); the items it changed are reconciled with the new words (DL-38). |
-| The owner's acceptance | Pull request 740: the owner accepted the exact text at `b71e5002dd` on 2026-12-10. Pull request 737: the owner accepted the exact text at `8a1e7286bb` on 2026-12-10. Pull request 735: the owner accepted its text at `fe5b8377ff` on 2026-12-09. Pull requests 717, 719, 723 and 733 record the acceptance of the earlier text. |
+| The PRD | `docs/PRD.md`, SHA-256 `f8b6deffae8c0bdb02ea5b42fcf92ecc01ee90acf32d3aa68af3c877f20650a1`, the value pinned in `docs/PRD.sha256` |
+| Its text last changed by | pull request 790, merged as `93998bf1165e10e310a3878f3adc5ad8608020b6`, which clarifies the product’s purpose, the division of responsibility and the questions beyond the first release (DL-58). Before it, pull request 740, merged to `main` as `8f9c7dfdccea1c6195bb234d2fbfc8fb861c1e80`, which wrote into CON-02 the rule by which a solved result agrees with its expected value, and the measurement before any of the machinery CON-03 excludes is taken out, with one clause of CON-03 pointing to it; CON-01 is unchanged; the items it bears on are reconciled with its words (DL-50). Before it, pull request 737, merged to `main` as `0ce8e398d6ae4037e07067b9b14bdf7cf9facae5`, which rewrote REQ-066 and settled OQ-6 (one sentence of section 7 and section 8 with it); the items it bears on are reconciled with its words (DL-48). Before it, pull request 735, merged as `592eb3829b8b78c3b7c20f0a0b99260d9cf73dc9`, wrote in what the owner decided at the first two checkpoints of this decomposition. Part one was prepared and accepted on the text before it (pull request 733, `64bc61573b`, SHA-256 `7c045bcb…4e80`); the items it changed are reconciled with the new words (DL-38). |
+| The owner's acceptance | The owner accepted the exact text of pull request 790 at `2bf6fb1ccca1ef8e157378489d4ac0338df74ce5` on 2026-12-13. Pull request 740: the owner accepted the exact text at `b71e5002dd` on 2026-12-10. Pull request 737: the owner accepted the exact text at `8a1e7286bb` on 2026-12-10. Pull request 735: the owner accepted its text at `fe5b8377ff` on 2026-12-09. Pull requests 717, 719, 723 and 733 record the acceptance of the earlier text. |
 | What is accepted | The whole document. Nothing is excluded. |
 | Binding on everything | The exclusions of section 5 and the conditions of section 6 (CON-01 to CON-10). |
 | Open questions | None. OQ-6 is settled in REQ-066 and OQ-5 in REQ-080. |
 | The owner's direction beside the PRD | The rebuild goes by decomposition, then project setup with the development environment, then the build. Each stage starts on the owner's word. Until the build starts, no product work starts or merges, except the repair of a failing `main`. The earlier version's code, reference data, `execution/` and documents are evidence of what was built and why. No one works toward them. |
+
+Sections 1 and 2 give the purpose and limits of the work. Sections 3–9
+still define the same first release. The intentions and inquiries in
+sections 10 and 11 add no scope item, dependency or acceptance test.
+SWBPIPE owns the piping meanings, model and solve identities, rule outcomes,
+and the effects permitted on open work. A person decides what to export.
+Trying a general technique here commits no project to supplying it.
+A later proposal must identify who supplies the capability, what crosses
+the interface and who controls its use. No other project’s PRD governs this work.
 
 **The earlier version of SWBPIPE** means the code and documents as they stood
 at commit `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1` (PRD, "The earlier
@@ -393,7 +402,7 @@ owner can see it.
 | F-03 | Settled | PRD 3 A, step 4 | Reading the largest values first. | **The owner, 2026-12-09:** "Sorting is enough." There is no summary of largest values. SOW-003 is met by sorting any table of results, largest first, under REQ-040 (DL-12). No item is added. |
 | F-04 | Placed | CON-01; CON-03 | CON-01's recorded results are not in the repository. | DEL-02-01 records them first, ahead of any change to the solver. See also OI-04 (section 19). |
 | F-05 | Placed | PRD 7; SOW-099 | The 1,000-node rack is not committed. | DEL-02-05 commits it in the rebuilt format, with its property check. |
-| F-06 | Placed | REQ-073; REQ-074; REQ-078; CON-06 | What nobody has shown for the three harnesses. | Listed in section 18 (UB-01 to UB-10); external hold OI-07. |
+| F-06 | Placed | REQ-073; REQ-074; REQ-078; CON-06 | What nobody has shown for the three harnesses. | Listed in section 18 (UB-01 to UB-10); supplier availability settled separately (DL-59). |
 | F-07 | Owner (OQ-6) | REQ-066; OQ-6 | The PRD's own open question on PCF import. | Settled: REQ-066, as rewritten by pull request 737; DEL-09-04 follows it (DL-48). |
 | F-08 | Owner | CON-05; CON-07 | At `a47e75ffc9` the repository holds material that, by its own descriptions, compares SWBPIPE with CAEPIPE or prepares that comparison: `validation/caepipe_benchmark/`, `validation/caepipe_correlation/`, `validation/caepipe_sitting_pack/`, `validation/caepipe_sitting_pack_identity.txt`, `tools/caepipe_correlation/`, and the `benchmark`, `correlation` and `harness` modules of `core/handoff/caepipe_external/`. Whether any of it evaluates CAEPIPE in CON-05's sense is not judged here, and none of it is an item. | Decided by the owner on 2026-12-10, "Leave to phase 5 (Recommended)": it is removed with the earlier version in phase 5 (DEL-01-06, P-43c), after the piece of work that takes inputs from it has moved them (DEL-02-02, the 34 model documents `annular_bend_elasticity`'s generator reads; the files the MBF parity vectors were generated from are left, DL-50). |
 
@@ -412,7 +421,7 @@ piece of work that uses each.
 | NI-06 | The reference packages, benchmark models, and the earlier version's code that gives the recorded results | This repository at `a47e75ffc9` | DEL-02-01; DEL-02-02 | Classified in `ReferenceClassification.csv`. |
 | NI-07 | Unreviewed reference results for gap, friction and lift-off supports | The unmerged local branch `claude/confirmation-references` on the shared development host | none | Not used: its one new package is a portal frame, not the inclined friction the PRD needs; whether its revisions of three carried packages matter is not assumed. |
 | NI-08 | The least machine (MacBook Air, Apple M3, 16 GB) | Linked to the development host | DEL-10-07; DEL-12-05 | Available. |
-| NI-09 | The Chirality Engine at a pinned revision | The Engine project | DEL-11-01; DEL-11-03 | Revision chosen when DEL-11-01 starts; contained sessions for Claude Code and Antigravity not yet built (OI-07). |
+| NI-09 | The Chirality Engine at a pinned revision | The Engine project | DEL-11-01; DEL-11-03 | Choose one commit at DEL-11-01. Recheck all three contained sessions at DEL-11-03 (DL-59). |
 | NI-10 | Signing and notarization credentials | The owner | DEL-12-01 | The owner's. Never in Git. |
 | NI-11 | A real system for the owner's fitness trial | The owner | DEL-12-04 | The owner's. Private. |
 | NI-12 | Clean macOS 15 on Apple silicon | The owner | DEL-12-01 | A clean virtual machine on Apple silicon qualifies if the full launch and Gatekeeper checks run there. Provision, signing and costs are the owner's. Performance still needs NI-08. |
@@ -1117,7 +1126,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views, selection keys and details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
 | IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
 | IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | accepted |
-| IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The pinned Engine revision (TBD, OI-07) | in step | exists |
+| IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The Engine commit chosen at DEL-11-01 and rechecked at DEL-11-03 | in step | exists |
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
 | IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
 | IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | accepted |
@@ -1204,7 +1213,7 @@ code land in none.
 | DEL-10-10 | MOD-25 adds (through IF-28) |
 | DEL-11-01 | MOD-21 adds, defines IF-25; MOD-20 changes (the pinned revision) |
 | DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 adds (through IF-29, configure provider and key) |
-| DEL-11-03 | MOD-22 changes; MOD-20 changes (the pinned revision); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the starting of a session in the conversation panel) |
+| DEL-11-03 | MOD-22 changes; MOD-20 rechecks the pinned revision and changes it if needed; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the starting of a session in the conversation panel) |
 | DEL-11-04 | MOD-21 changes (calls refused after Stop, and a session's ending with its reason); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-12-01 | MOD-19 changes (packaging, signing and notarization) |
 | DEL-12-02 | none (documentation) |
@@ -1546,8 +1555,8 @@ residual fails the rule. The original ten alone cannot show that.
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location; what the account gives this piece to remove is gone, code, data, schemas and tools of the earlier version among it, while the repository's own tooling, and every file `AGENTS.md` or `harness` uses, stays; README current, live checks and their inputs preserved. Account for every earlier queue caller and its real-window check before retiring its files | build and history check | yes |
 | DEL-01-07 | Each required step has a warrant. Both routes reject an unsafe candidate. A clean change passes and each planted defect fails at the intended check or produces its required review reason. Removing that control breaks the trial. The representative client rejects stale evidence and stale generated bindings fail | hosted verdict, selected checks, review reasons and head of the evidence | bounded trials on relevant changes and full runs |
 | DEL-01-08 | Distinguish source comments from literals. A clean change passes, each forbidden change fails, and even a justified suppression reaches review | paths, lines, rules and review reasons | yes |
-| DEL-01-09 | Real Rust and TypeScript changes with effective tests pass. A missed line or branch fails. An exercised but unchecked result leaves a surviving mutation. Missing or incomplete evidence fails | changed lines and branches, mutations tried and detected | coverage on changes, mutation locally before submission and on main |
-| DEL-01-10 | Compare coverage of the tree with Git. Missing or ambiguous ownership fails. Each of five triggers names its path and reason, including overlapping triggers. Review stays mandatory with no trigger | revisions, tracked paths, owners and review reasons | yes |
+| DEL-01-09 | Real Rust and TypeScript changes with effective tests pass. A missed line or branch fails. An exercised but unchecked result leaves a surviving mutation. Missing or incomplete evidence fails | changed lines and branches, mutations tried and detected | coverage on changes, mutation locally before submission, on main and for the ordinary code exception |
+| DEL-01-10 | Compare coverage of the tree with Git. Missing or ambiguous ownership fails. Each of five triggers names its path and reason, including overlapping triggers. Only a positively identified ordinary change can proceed to the review exception check | revisions, tracked paths, owners and review reasons | yes |
 | DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; inventory every raw attempt in the named suites at `a47e75ffc9`, write out every captured typed request with the serializer, retain incidental calls separately and sort each sparse value-entry solve into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; no other request has a CON-01 record. List G4 and undeclared sparse solves as expected only. List dense-only solves and refusals by outcome and original entry, with typed replay as in section 11; the comparison reads the list of misses the owner has let stand: an inherited miss on it that grows no larger passes, one that grows fails, and one not on it fails; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved with its history and its checksums hold; where the earlier version solved a request for it, its model is translated from the captured request; its generator reproduces its values; the carried references credited with showing an effect are named, each by a case meeting CON-02's hundred-times test; the never-solved packages and the direct-kernel benchmarks keep their own inputs; the sets whose stated criterion is the certifying machinery's own bound are named (those known today: `kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`, `w16_nonlinear_motion_preload`), and a further one found is added. Nothing here runs against product parts: each package is run, held to CON-02's rule, by the piece of work that first makes it solvable; current manifests verify the current files, including archived bytes. Historical digests such as the three in t3_r1 revision 1 describe their own revision | generator output; checksums; translation | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code; each physical effect a package shows is shown by a case in which leaving the effect out changes at least one compared response by at least a hundred times the error CON-02 allows for it; same-kind springs set differently, a single friction override, an acting snubber with a distinguishing moment, and independently resolved support axes including inclined directions. Supply section 15's friction evidence as needed | generator output | yes |
@@ -1745,12 +1754,12 @@ has observed at the version in use, and the two since tried:
 | --- | --- | --- | --- | --- |
 | UB-01 | Each harness works against a real provider with the key added by SWBPIPE's connection, with no sign-in of its own | MOD-22; DEL-11-02, DEL-11-03 | No: needs a key and the harness installed | Untried. If false for a harness, it goes back to the owner as pull request 723 says |
 | UB-02 | What each harness can read on the machine under SWBPIPE's sandbox | MOD-22 | No for the harness; the existing probe tests only SWBPIPE's own profile | Untried |
-| UB-03 | A scripted client can call SWBPIPE's tools through the Engine's tool path (a session-bound loopback endpoint with a bearer secret), with no harness and no provider | the thin path; MOD-21; DEL-11-01 | No: needs the Engine built at a chosen revision | Untried. **It would change the thin path if false**: then the scripted client calls SWBPIPE's tool endpoint directly, and the Engine's path is first shown at DEL-11-03 (section 16) |
+| UB-03 | A scripted client can call SWBPIPE's tools through the Engine's tool path (a session-bound loopback endpoint with a bearer secret), with no harness and no provider | the thin path; MOD-21; DEL-11-01 | No: needs the Engine built at a chosen revision | Open. A stub handler behind the contained bridge exercised tool calls without a provider. The scripted client must still reach the real SWBPIPE endpoint on the selected pin. If it cannot, the scripted client calls SWBPIPE's tool endpoint directly, and the Engine's path is first shown at DEL-11-03 (section 16) |
 | UB-04 | Codex 0.174.0's tool offer passes SWBPIPE's offer check, written for 0.171.0 | MOD-22 | Possibly, by replaying a recorded request from the Engine's conformance recordings | Not tried; the check is rewritten per harness anyway (P-59) |
 | UB-05 | Claude Code's restricted launch through a relay for its own provider protocol | MOD-22 | No | Untried |
 | UB-06 | Antigravity's telemetry is stopped by SWBPIPE's sandbox | MOD-22 | No | Untried |
 | UB-07 | Antigravity's session secret, written to its database, is revoked and removed under SWBPIPE's session lifecycle | MOD-22 | No | Untried |
-| UB-08 | How each harness behaves when Stop revokes a call in the middle, and how it reports why a session ended | REQ-072, REQ-075; DEL-11-04 | Partly, in the Engine's own replay tests | Untried here |
+| UB-08 | How each harness behaves when Stop revokes a call in the middle, and how it reports why a session ended | REQ-072, REQ-075; DEL-11-04 | Partly, in the Engine's own replay tests | Open. A bridge trial returned the same cancellation with and without an effect. Check the actual operation history and late calls for each harness |
 | UB-09 | Which providers each harness accepts at a loopback address | DEL-11-02 | A reading of each supplier's documentation, not a trial | Untried |
 | UB-10 | A harness's memory counted with SWBPIPE's stays within 8 GiB | REQ-033 | No | Untried; measured at DEL-10-07 if a harness is present |
 | UB-11 | One SQLite file holds a recorded solve's results compactly and serves a page without reading the whole | OQ-5; MOD-14 | Yes | **Tried** on the development machine (SQLite 3.53.1). Six cases of about 74,000 numbers each, the count estimated for the 1,000-node rack, took 3.6 MB. A page of 1,000 values was read without loading the rest, and the process peaked at 24 MB. These are estimated counts, not product output |
@@ -1781,15 +1790,31 @@ proposal was accepted at `56415a202a`, with these answers:
 | OI-04 | CON-01 for carried models that declared no pressure treatment | "Expected values only": they are left out of CON-01's comparison and held only to their independent expected values; nothing is recorded for them (DL-35). This differs from the recommendation, which was to record them on the exact route. Asked again with the counts and R-1 known, the owner answered "Expected values only stands". CON-01 now says it (pull request 735). |
 | OI-05 | The technology | Accepted as proposed. |
 | OI-06 | The parts of the product, their treatments, the departures D-1 to D-7, and the cost of case solving's long order | Accepted as proposed. |
-| OI-07 | The external hold on the Chirality Engine | Accepted as stated. |
+| OI-07 | The external hold on the Chirality Engine | Accepted as stated. The owner subsequently lifted the supplier-availability hold only on 2026-12-13 (DL-59). |
 | OI-08 | Seventeen pieces of work of size L, kept whole | Accepted as stated. |
 | OI-09 | DEL-09-04 waits on OQ-6 | Accepted. |
 | OI-10 | The earlier version stops building from the first move; `harness` checks the new structure from phase 1 under its present name | "Yes, accept that (Recommended)" (DL-36). |
 | P-37b | The earlier version's largest-value summaries | "Leave them out", as the account has it (DL-37). |
 
-**What OI-07 and OI-10 said, as the owner accepted them:**
+**Original decisions on OI-07 and OI-10. DL-59 supersedes the hold in OI-07.**
 
 - **OI-07, the external hold on the Chirality Engine.** The Engine has managed install, verified launch and a tool path for all three harnesses. It has a contained session (a harness run inside limits for one host) for Codex only. Claude Code and Antigravity's are not built (the Engine's DEL-06-02), and its port of the Codex session (DEL-06-01) is not merged. DEL-11-03, and the per-harness limits of DEL-11-02, are held until the Engine has them. The tools (DEL-11-01) and the scripted client are not held. SWBPIPE pins an Engine revision 94 commits behind the Engine's `main`. The revision to pin is chosen when DEL-11-01 starts.
+
+**Current basis for IF-24 (DL-59).** The Engine supplies contained adapters
+for Codex, Claude Code and Antigravity in v0.5.0, commit
+`c453129dd3ef078bbe10ebc1a93c69133d566558` (its `docs/embedding.md`).
+That commit is a candidate. Choose the actual pin at DEL-11-01. Use the
+Engine’s installation, update, verified launch, contained adapter and tool
+bridge. SWBPIPE supplies the launch configuration, sandbox, transport,
+provider relay, session and tool admission, and accounts for every effect.
+A standard session cannot stand in for a contained one.
+
+DEL-11-03 qualifies the chosen commit with all three harnesses. Change
+the pin deliberately if necessary and repeat every affected check on the
+one resolved commit, including DEL-11-01’s tools and DEL-11-02’s limits.
+The owner lifted only the supplier-availability hold on DEL-11-03 and
+the per-harness parts of DEL-11-02. Both stay in phase 4. No privacy,
+qualification or release check is discharged by the supplier’s work.
 - **OI-10, the earlier version stops building from the first move.** Moving a kept part with its history takes it out of the place the earlier version's crates expect, and CON-07 forbids editing them to compensate. So in phase 1 the hosted check, under its present name `harness`, is pointed at the new structure, and the earlier version's own build and tests are retired before the first move (DEL-01-01). The earlier version then runs only at `a47e75ffc9`: that is where the results are recorded (DEL-02-01) and where the browser copy's answers are captured (DEL-10-09). Keeping the check's name means branch protection needs no change; any change to which checks it requires is the owner's (repository settings).
 
 **A risk the owner's answer to OI-04 brings (R-1).** Where a model is held to
@@ -2143,14 +2168,20 @@ main invokes the standing repair rule.
 The phase 1 client proves only that the check detects a broken path or
 wrong evidence. DEL-01-04 brings the same examination to the real-window
 runner in phase 2. The product path still requires its own demonstration.
-Every pull request still receives independent review.
+Independent review remains the default. Under the owner’s direction (DL-60)
+use the exception in `product/checks/POLICY.md` only after the permanent
+adverse trials pass and the owner explicitly accepts the implemented gate
+and the consequence flags. Implementation alone grants no exception. DEL-01-10 identifies the part and paths.
+DEL-01-09 must confirm coverage and mutation on the same comparison.
+Keep the independent examination of the checks before reliance and of
+the exercised product at completion, recording each on its pull request.
 
 **Open issues the work carries** (no decision asked now):
 
-- **OI-07:** the external hold on the Chirality Engine (above). IF-24's pinned revision is chosen when DEL-11-01 starts.
-- **UB-01 to UB-10, UB-12:** behaviours of outside programs nobody has tried (section 18). UB-14, the hosted runner opening the real window, has been tried and holds, with what it did not establish stated there.
+- **IF-24:** pin the Engine at DEL-11-01 and qualify it at DEL-11-03 (DL-59).
+- **UB-01 to UB-10, UB-12:** behaviours still to establish in SWBPIPE (section 18). UB-14, the hosted runner opening the real window, has been tried and holds, with what it did not establish stated there.
 
-- **UB-03:** the scripted client through the Engine's tool path is untried. DEL-11-01's first check tries it, and section 18 gives the fallback.
+- **UB-03:** the scripted client still has to reach the real endpoint through the Engine. DEL-11-01's first check tries it, and section 18 gives the fallback.
 - **UB-13:** frame time on the least machine is untried and close to the limit. It is probed at DEL-10-07, before phase 4, and measured at DEL-12-05.
 - **The risks in removing the certifying machinery** (section 11): moderately ill-conditioned cases, and a gap closing exactly at its clearance. They are held case by case to CON-01 where CON-01 covers them, and to expected values alone where it does not (R-1).
 - **Expensive checks:** the pieces of work whose check is not cheap to run on every change (section 16). In each case the expensive run is made once at the end of the work, and a small model is used for every change.
@@ -2176,7 +2207,7 @@ Every pull request still receives independent review.
 | Recorded departures from the order | 11 (D-1 to D-11), each with the piece of work that removes it |
 | Earlier version's parts accounted for | 136: 12 moved, 72 adapted, 14 written again, 33 left, 5 left for later |
 | Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
-| Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External hold: 1 (OI-07, the Chirality Engine; DEL-11-03, part of DEL-11-02). Risk carried: 1 (R-1). Untried outside behaviours: 12 untried and 2 tried (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). The convention for deliberately left-out supports remains open for discussion outside DL-52. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
+| Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External holds: none (DL-59). Risk carried: 1 (R-1). Untried outside behaviours: 12 open and 2 established to the extent stated (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). The convention for deliberately left-out supports remains open for discussion outside DL-52. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
 | DL-54 decision | The owner’s delegation to Agent 0 requires independent review and passing checks (pull request 762). |
 
 ## 21. Decisions taken in preparing this
@@ -2240,6 +2271,10 @@ Every pull request still receives independent review.
 | DL-55 | In DEL-03-01 only, relocate X-02’s section-to-source row rule from case solving to the solver kernel. Supply plain data for planning and replay. Preserve calculations, work charges, refusals, replay and result bytes. Review every hunk and trace the rule from X-02 into MOD-03. At step (b) DEL-03-02 must remove the rule with source recovery. Its VER-006 and VER-007 must follow the move’s symbol and hunk trace beyond the six historical locations and verify the rule is absent from MOD-03 and MOD-07. The independent reviewer must check for renamed or inlined remnants. A planted surviving rule must fail. Preserve the original P-01b checks and tests for DEL-03-12. | Agent 0 under the owner’s delegation, subject to independent review and passing checks | The erased callback cannot be resolved. Resolving it would make MOD-03 call MOD-07 against §13 (pull request 758). No new edge, departure, published promise or other permission to edit moved code. |
 | DL-56 | In DEL-03-01 only, require retained tests inspecting moved Rust code to read the corresponding live source with verified history and only the edits REQ-002 already allows. Keep all assertions, traversal coverage and data bytes, including embedded inputs. | Owner authorized this narrow amendment for independent review | An authorized import or module edit changes the inspected source’s bytes. A stale copy could satisfy the old byte check while hiding a defect in the moved code. No other read-path exception or permission to edit. |
 | DL-57 | Only the moved MOD-07 pressure sum wrapper may drive its iterator locally using MOD-03’s existing accumulator, with the single documentation reference correction in DEL-03-01/REQ-002. Keep every operand, operation, result bit, error and consumption step unchanged. | Owner authorized this narrow amendment for independent review | Two pressure maps otherwise make the kernel invoke case-solving code against §13. No caller, kernel, formula, dependency or other move permission changes. |
+| DL-58 | Reconcile the PRD accepted in pull request 790 and use Library 3.11.0 for current work. | Owner directed bounded reconciliation | Keep the accepted checkpoints and all first-release commitments. The later questions confer no development mandate. |
+| DL-59 | Lift only OI-07’s supplier-availability hold. Choose one Engine pin at DEL-11-01 and qualify it at DEL-11-03, changing it if needed. | Owner lifted the hold on 2026-12-13 | Engine v0.5.0 supplies all three contained adapters. A second pin change serves no purpose if the first pin qualifies. All SWBPIPE checks and phase order stand. |
+| DL-60 | Reduce independent review only for ordinary code changes within one built part under the standing verification rules. | Owner directed implementation of reduced review for ordinary changes | Combine the existing five triggers and accepted consequence flags with positive evidence from the affected tests. Preserve independent examination at activation and completion, the Git grant, protections and required checks. |
+| DL-61 | Keep P-60 adapted. SWBPIPE may supply only the Codex containment and relay settings left to the host by the selected Engine. Trace and verify each. | Owner authorized this limited P-60 amendment on 2026-12-13 | The contained interface at v0.5.0 expects host settings. Standard-session settings do not establish containment. The Engine retains verified launch and the session. P-61 stays in the earlier version. |
 
 ## 22. Files of this decomposition
 

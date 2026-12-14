@@ -82,8 +82,7 @@ needs:
     gating: false
     condition: >-
       IF-27, the limits on a harness: SWBPIPE's sandbox profile for each
-      harness, handed to the Chirality Engine's launch wrapper when that
-      harness is launched, MOD-22 starting no harness by any other path, and
+      harness, given to the host wrapper at the Engine’s verified launch, MOD-22 starting no harness by any other path, and
       under it file access outside the harness's own program, the operating
       system's libraries and the session's private directory denied, and no
       network but the relay (section 14; DEL-11-02: AC-007, AC-008, AC-009).
@@ -91,8 +90,7 @@ needs:
       those limits, and a probe outside the sandbox must find a read of a
       document in the test account's home and a connection off the machine
       both denied for the harness's process (this piece's REQ-003, AC-004,
-      VER-004). The per-harness limits of DEL-11-02 are held until the Engine
-      has them (section 19, OI-07).
+      VER-004).
   - from: DEL-11-03
     when: Starting a contained harness from the owner’s signed bundle (VER-004).
     gating: false
@@ -104,8 +102,7 @@ needs:
       AC-003, AC-005, AC-006). The owner's signed build, on the clean
       machine, starts at least one harness installed that way; until a
       harness is available to the build, AC-004 is not passed (this piece's
-      REQ-003, AC-004, VER-004). DEL-11-03 is held until the Engine has a
-      contained session for each harness (section 19, OI-07).
+      REQ-003, AC-004, VER-004).
   - from: DEL-01-02
     condition: >-
       The change check's selection of the tests a change bears on: `harness`

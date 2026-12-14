@@ -121,7 +121,7 @@ needs:
       the rounds of changes outside the window that every surface must then
       show (this piece's AC-001, VER-001), and the assistant's change undone
       from the window (AC-005, VER-007). Include source notes, labels and confirmation
-      through tools in VER-016 and VER-017, with the Engine hold and UB-03
+      through tools in VER-016 and VER-017, with the UB-03
       fallback retained.
   - from: DEL-01-04
     condition: >-

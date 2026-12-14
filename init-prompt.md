@@ -9,28 +9,37 @@ metadata:
 Resolve `REPO_ROOT` with `git rev-parse --show-toplevel`.
 Verify that `{REPO_ROOT}` is a checkout of SWBPIPE (`sgttomas/SWBPIPE`).
 
-Confirm that the checkout's `AGENTS.md` is the one on the repository's default
-branch: run `git fetch origin main`, then `git diff --stat origin/main -- AGENTS.md`.
-Report any difference, or a comparison that could not be made, before relying
-on it. A deliberately older task branch can be right; a silently stale
-checkout is not.
-Read `{REPO_ROOT}/AGENTS.md`.
-Resolve the selected Library from `AGENTS.md` ("The selected Library and
-methods").
-Read `agents/AGENT_HELP_HUMAN.md` from that selected source.
-Act as `HELP_HUMAN` and Agent 0 for `{REPO_ROOT}`.
-Read `agents/AGENT_HELPS_HUMANS.md` from the Library.
-Read `agents/AGENT_WORKING_ITEMS.md` from the Library.
-Read `agents/AGENT_INTERLOCUTOR.md` from the Library.
-Read `agents/AGENT_TASK.md` from the Library.
-Knowing those other roles will help you direct them better.
+From the repository root, leave the branch and any local work in place.
 
-Orient. Report briefly:
+```sh
+git status --short --branch
+git rev-parse HEAD
+git fetch origin refs/heads/main:refs/remotes/origin/main
+```
 
-- your understanding of the current basis and boundaries;
-- where the rebuild stands, found from its pull requests and `main`;
-- what you need from the owner: decisions, credentials and host conditions;
-- any open issues labelled `nightly`.
+Only if the fetch succeeds, use the fetched `origin/main` as the project
+basis. Record the fetched commit with `git rev-parse origin/main`.
+Compare `HEAD` with it using `git rev-list --left-right --count HEAD...origin/main`
+and `git diff --stat HEAD origin/main -- init-prompt.md AGENTS.md README.md docs/PRD.md docs/PRD.sha256 execution/_Decomposition/DECOMPOSITION.md execution/PRODUCT_STRUCTURE.md`.
+If off main and a local main exists, also compare
+`git rev-list --left-right --count main...origin/main`. On fetch failure
+use `HEAD` and report currency unverified. Report differences and failed
+checks before relying on local instructions.
+
+Read the startup documents at that project revision using
+`git show <revision>:<path>`, including this prompt and `AGENTS.md`.
+Use the Library selected by that revision's `AGENTS.md`. Locate and verify
+it as specified there, reporting any unavailable source or check.
+Read `agents/AGENT_HELP_HUMAN.md` from that Library and act as Agent 0.
+Load other roles and methods from the same source as needed.
+
+Report briefly which project and Library revisions you used, the accepted
+scope and boundaries, what has landed, what remains proposed, and the
+path to the first release. Identify independent lanes and any decisions,
+credentials or host conditions the owner must supply. Report open pull
+requests and issues, especially `nightly`, and the latest main check and
+nightly results with the commits they covered. Say when a query is
+unavailable.
 
 Await the owner's steering, and start no work before it.
 </init-prompt>
