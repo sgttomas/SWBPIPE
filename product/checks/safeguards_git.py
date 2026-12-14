@@ -167,7 +167,7 @@ def _side_origins(parent: str, published: str) -> dict[str, set[str]]:
             for path, sources in current.items():
                 origins.setdefault(path, set()).update(sources)
         moves[commit] = origins
-    return moves[parent]
+    return moves.get(parent, {})
 
 
 def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Blobs) -> Iterator[Entry]:
@@ -188,6 +188,7 @@ def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Bl
 def _published_inputs(commit, parents, base, origins, blobs, resolved, published, crossed):
     anchor = None
     changed = set()
+    published_moves = {}
     for parent in parents:
         forks = _common_ancestors(parent, published)
         if published in forks:
@@ -197,6 +198,8 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
         if crossed:
             for path, sources in _side_origins(parent, published).items():
                 origins[path] = origins.get(path, set()) | sources
+            for path, sources in _side_origins(published, parent).items():
+                published_moves.setdefault(path, set()).update(sources)
         for fork in forks:
             paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
                         "-z", fork, published, "--")
@@ -205,7 +208,7 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
         raise ValueError
 
     # Why: A previously exact rename can restore a deleted file, or become a copy at a merge.
-    relevant = set(origins).union(*origins.values())
+    relevant = set(origins).union(published_moves, *origins.values())
     merged = _entries(commit, relevant)
     inherited = _entries(published, relevant)
     restored = set()
@@ -215,7 +218,12 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
         if sources.intersection(changed) or sources.intersection(merged):
             restored.add(destination)
     for entry in _files(commit, anchor, blobs, base):
-        if entry.path not in restored and (entry.path in resolved or entry.path in changed):
+        # Why: Choosing one of two names for the same unchanged file is still a move. Keeping both is a copy.
+        if (entry.path in restored and entry.moved and merged[entry.path] == inherited.get(entry.source)
+                and origins[entry.path].intersection(published_moves.get(entry.source, ()))):
+            restored.remove(entry.path)
+            yield entry
+        elif entry.path not in restored and (entry.path in resolved or entry.path in changed):
             yield entry
     for path in sorted(restored):
         oid = merged[path].split()[-1]

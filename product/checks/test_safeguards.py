@@ -452,13 +452,13 @@ def test_crossed_history_scans_every_published_side_and_fork(repo, reverse, reso
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("change", ["delete", "edit", "copy", "unchanged", "discard", "continued", "footer"])
+@pytest.mark.parametrize("change", ["delete", "edit", "copy", "single", "unchanged", "discard", "continued", "footer"])
 def test_crossed_history_traces_a_move_already_on_the_published_side(repo, change, reverse):
     root, _ = repo
     marker = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE"
     content = b"first\n" + marker
     fork = save(root, "original", content)
-    if change == "copy":
+    if change in ("copy", "single"):
         git(root, "mv", "original", "sibling")
     elif change == "edit":
         (root / "original").write_bytes(b"first\n")
@@ -488,7 +488,7 @@ def test_crossed_history_traces_a_move_already_on_the_published_side(repo, chang
     merge_tree(root, crossing, base, base)
     assert set(git(root, "merge-base", "--all", crossing, base).splitlines()) == {left, right}
     assert git(root, "rev-parse", "HEAD^{tree}") == git(root, "rev-parse", base + "^{tree}")
-    expected = set() if change in ("unchanged", "discard") else {(crossing, 2, "protected-standards")}
+    expected = set() if change in ("unchanged", "discard", "single") else {(crossing, 2, "protected-standards")}
     for event in ("local", "pull_request"):
         status, report = run(root, base, event, hidden=[marker])
         assert status == int(bool(expected)) and observed(report) == expected

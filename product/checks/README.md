@@ -81,8 +81,9 @@ paths changed on that base with the merge result. Taking an older
 parent's copy can restore a file or line that the base had removed.
 The comparison still needs a unique merge base for a pull request or
 merge group. Inside that history an earlier merge can share several
-best common ancestors with the published base. The check inspects each
-one and includes paths changed since any shared fork of its parents.
+best common ancestors with the published base. For each ancestor, the
+check includes paths changed since every fork it shares with each
+parent of that earlier merge.
 It traces moves on both sides, including those already in published
 history, to distinguish copies and restorations from unchanged moves.
 An exact move preserves existing text, but moving material into published
