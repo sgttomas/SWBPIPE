@@ -83,7 +83,8 @@ needs:
   - from: DEL-03-01
     condition: >-
       The kept solver moved unchanged, with its history: every file of the
-      kernel (P-01a, P-01b), the straight pipe element (P-02a), the nonlinear
+      kernel (P-01a, P-01b), the straight pipe element (P-02a), the sparse
+      ordering and formation-checked wrapper (P-03), the nonlinear
       loop's force-scaling retry (P-04c), confirmation and exact gap check
       (P-04d) and case solving at the
       locations DEL-03-01's CLM-002 lists, in the new structure with history
@@ -91,7 +92,7 @@ needs:
       computed, a refusal or a test's assertion (DEL-03-01: AC-001, AC-006,
       AC-007). This piece rests on that move ("DEL-03-01 moves these into the
       new structure unchanged", CLM-001): it takes steps (c) to (e) out of the
-      code as moved, and the history check of P-01a, P-02a and P-04c reads the
+      code as moved, and the history check of P-01a, P-02a, P-03 and P-04c reads the
       history the move gives (REQ-012, AC-012, VER-010).
   - from: DEL-03-01
     condition: >-

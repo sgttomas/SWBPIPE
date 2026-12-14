@@ -583,14 +583,16 @@ admits a point load inside a span, once refused, with its expected values
 from DEL-02-04. Of the sixteen direct inputs named in DEL-03-01 VER-005,
 DEL-03-02 resolves the eleven RF-RANGE inputs before step (b). The 29
 requests behind the number gate exercise the same ordinary calculations.
-Land both independent DEL-02-04 cancellation controls first. After D-4
-removal and step (a), correct short spans, range, skew and formation of
-uniform loads in separate changes. Keep each change subject to both
-comparisons. DEL-03-15 rechecks the eleven and completes the four large
+After D-4 removal and step (a), correct short spans, range, skew and
+formation of uniform loads in separate changes. Land both independent
+DEL-02-04 cancellation controls before changing either calculation.
+Keep each change subject to both comparisons. Measure every case that
+used source recovery with all remaining certifying contributions
+disabled. Compare step (b) itself bit for bit against the ordinary
+typed result immediately before removal. DEL-03-15 rechecks the eleven and completes the four large
 systems and the bend. Its additional controls distinguish a diameter
 with a defined plane and side from an overlong chord. DEL-03-03 also
-releases nothing. A support held in a
-test case already gave no movement and no cold load in the earlier
+releases nothing. A support held in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed

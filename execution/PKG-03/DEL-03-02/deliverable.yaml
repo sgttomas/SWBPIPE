@@ -64,7 +64,9 @@ needs:
       recorded case (AC-004, VER-001), every published value before and after
       step (a), and every case published otherwise than by source recovery
       before and after step (b) (AC-001, AC-002, VER-002), the cases source
-      recovery publishes before and after step (b) (AC-002, VER-003, VER-010),
+      recovery publishes at the base or through the last revision before
+      (b), with their ordinary typed publications held bit for bit across
+      (b) itself (AC-002, VER-003, VER-010 and VER-021),
       the enabled baseline and disabled driver run of the pre-removal
       measurement (REQ-014, AC-015, VER-016), and the model with an undeclared
       field (AC-017, VER-018). This piece adapts the affected bindings and
@@ -132,7 +134,9 @@ needs:
       listed by name, with how they differ (values, rows, or whether the case
       solves) (DEL-02-01: OUT-006, REQ-013, AC-016). This piece's REQ-012,
       AC-013 and VER-014 read it before step (b) and bring each bound request
-      on it to the owner.
+      on it to the owner. Include both bound skew cases regardless of
+      later corrections. Keep the base trials and check both entries
+      again on the revision immediately before (b) (VER-003, VER-021).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models moved with their
@@ -200,8 +204,9 @@ needs:
       the certifying machinery for the measurement, X-02, X-01's
       certification, P-01a's formation check and bound records, P-01b, P-02a's
       load wrapper that carries bounds, P-04d, D-4 and all certifying
-      callers including bounds using Dyadic (VER-016). Trace the ordinary
-      changes in P-01a, P-02a, P-03 and P-04c through the move (REQ-016,
+      callers including bounds using Dyadic (VER-016). Trace P-01a’s formation and
+      structural solve, P-02a’s end actions, P-03’s ordering and skyline
+      handoff and P-04c’s force scaling through the move (REQ-016,
       AC-007, VER-008 and VER-021).
   - from: doc:docs/PRD.md#CON-02
     condition: >-
@@ -240,12 +245,13 @@ needs:
       factors, exact validation of integer fields from original tokens and
       shared-domain canonical bytes and hashes (P-24, §15).
   - from: DEL-02-04
-    when: Before the ordinary corrections of REQ-016. Measurement, D-4 removal and (a) proceed independently.
+    when: Before the first REQ-016 correction affecting cancellation and before step (b).
     condition: >-
       The independently derived and reproduced 1e80 cancellation comparisons
       with detectable nonzero residuals from both concentrated and distributed
-      loads (DEL-02-04/AC-015 and DEL-02-04/AC-018). Land these before
-      the ordinary corrections between (a) and (b) (AC-020 and VER-021).
+      loads (DEL-02-04/AC-015 and DEL-02-04/AC-018). Land both before
+      the uniform-load correction and any earlier change affecting
+      either calculation (AC-020 and VER-021). Unrelated changes proceed.
       Neither the 29 originals nor the separate large combination replaces
       these comparisons. No other subject must finish for this step.
   - from: DEL-10-09

@@ -56,7 +56,9 @@ cannot replace the direct fixture.
   carries the geometry decision through the product entry and reports
   outcomes. The order of changes to case solving stays unchanged.
   Follow P-01a, P-02b, P-03 and P-04c in the earlier-version account.
-  P-06 stays with case solving. DEL-03-13 and DEL-03-02 re-examine the
+  P-01a performs the structural factorization and solution. P-03
+  supplies the order and skyline. P-06 stays with case solving.
+  DEL-03-13 and DEL-03-02 re-examine the
   direct cases. DEL-03-02 measures and identifies causes before removal.
   `DEL-03-02/REQ-016` corrects short spans, range loss and the unscaled
   `RF-SKEW-T-CANT-OFF-122-r1e-08` with its scaled siblings. Apply the
@@ -132,7 +134,8 @@ cannot replace the direct fixture.
   inputs remain available and meet their criteria after DEL-03-12. Verified by VER-001.
 - **AC-002** — Both range inputs still yield all 62 requested quantities and
   meet their criteria. The skew parent and all its RF-RANGE scalings
-  meet theirs as well. Verified by VER-002.
+  meet theirs as well. The direct fixture controls also pass.
+  Verified by VER-002.
 - **AC-003** — All 594 requested quantities of the four large inputs
   are available and meet their criteria, as do the smaller RF-LARGE
   CHAIN and TREE controls. Required mechanism refusals are preserved. Verified by VER-003.
@@ -172,15 +175,22 @@ Use the named original and independently generated neighboring cases.
   original load ledgers. Run first at `DEL-03-02/VER-021` and repeat
   here. Check the required sparse and dense readings,
   the skew parent and every RF-RANGE case. Compare the small rotations
-  and the zero reactions under PRD/CON-02. Separately report the
-  fixture’s own check of absolute error against 1e-9 times the larger
-  of the expected magnitude and its stated scale. PRD/CON-02 governs
-  the solved values. Omit a load and leave
-  a reaction in scaled units in separate controls. Detect the omission
+  and the zero reactions under the original rules. Apply PRD/CON-02
+  for agreement of solved values. Separately require the direct
+  fixture’s check of representation at the original scale. Compare
+  absolute error to 1e-9 times the larger of the expected magnitude
+  and the fixture’s stated scale. Keep the original controls on all eleven
+  inputs. Any failed fixture check fails VER-002. Name the quantity
+  and bring the cause to the owner before reliance.
+  On the two range retries independently zero, halve and double the
+  nonzero results. Require detection of all 26 substitutions in each
+  trial, including where PRD/CON-02 alone would admit them. Omit a
+  load and leave a reaction in scaled units in separate controls. Detect the omission
   by load identity and contribution even where a zero answer falls
   within the absolute allowance. Each control must fail.
 - **VER-003** — Executable check of the generated systems. Regenerate
-  all twelve large inputs and check their original hashes. Exercise the
+  all twelve large inputs and check their original hashes. Trace the
+  ordering and first columns in P-03 into P-01a’s `ProfileFactor`. Exercise the
   four 10,000-member inputs in sparse mode with independent R1 readings
   where applicable. Check the smaller chains and trees at every supplied
   size. Run the separate parity cases and required refusals.
