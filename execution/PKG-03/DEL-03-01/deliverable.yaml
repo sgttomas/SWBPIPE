@@ -190,5 +190,15 @@ needs:
       decision beside each entry (DEL-02-01/AC-020). Only the owner changes
       it. The list stays empty. The reference comparison reports each miss
       as unmet. The transfer requires §15’s independent proof of identical
-      missed sets, states and bit-exact values under DL-66. Any new, lost
+      missed sets, states, original published bits and units, and SI values
+      under DL-66. Any new, lost
       or changed miss fails. Missing results receive no such allowance.
+  - from: DEL-01-02
+    condition: >-
+      Run selected external comparisons on the resolved event, base and head
+      (REQ-001 to REQ-004, AC-003 and AC-004). Forward those revisions to
+      the numerical reader and require its job alongside the other readers.
+      Show an inactive selection only while the solver units are planned or
+      the change bears on no numerical inputs. The runner supplies the
+      registration and tests, including DEL-02-01 VER-022.
+    when: Before relying on the hosted numerical comparison for VER-005.

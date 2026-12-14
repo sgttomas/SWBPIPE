@@ -1487,29 +1487,43 @@ many pieces of work touch them:
   - Compare fresh executions on the same platform, compiler and profile,
     with separate sources and targets. Match reference, request, case or
     combination, entry, quantity, SI unit and criterion. Require the same
-    final support state and identical measured value, bit for bit for
-    binary64, including signed zero. An unchanged error or a smaller error
-    that still misses gives no such proof. A new or larger miss, a lost
+    final support state. Require identical values at publication, in
+    their original units, before rounding or conversion to SI. Compare
+    each contributing quantity for a derived reading. Also require the
+    same SI value used to judge the criterion. Compare binary64 values
+    bit for bit, including signed zero. Two different publications may
+    round to the same SI value. A missing source, an unchanged error alone
+    or a smaller error that still misses gives no such proof. A new or larger miss, a lost
     result or case, a failed CON-01 check or missing evidence always stops
     the change. Publish both values in the comparison and keep the product
     verdict separate. No earlier answers are added to the repository.
   - The change check runs the independent comparisons on the actual change
     base and head and CON-01 on the candidate. Bind the input and quantity
     population independently of success on either side. On the initial
-    transfer alone, the base has empty solver units. Compare the first
-    complete moved build in that change and the candidate in the hosted
-    check. Both author and reviewer also compare each of those two builds
-    locally to a fresh `a47e75ffc9` build. The initial transfer must keep
-    the complete missed set identical. Later changes may resolve a miss by
-    meeting its criterion. An absent quantity never qualifies as a miss
-    preserved by exact equality.
+    transfer alone, the base has empty solver units. The hosted check
+    detects regressions since the first moved build with the kernel and
+    load bindings, data-only hint rule, pressure accumulator and pinned
+    dependencies in place, `4fb5dfe376ca6f7349e9b274016225e30ce38912`.
+    This commit must be in the change. Never use it once the base has
+    a populated solver. It cannot establish fidelity to the earlier
+    version. For that proof the author and independent reviewer must each
+    compare both that commit and the proposed head directly with a fresh
+    `a47e75ffc9` build locally. Any divergence in a missed set or
+    publication on either leg stops the transfer. No author-selected
+    replacement or single build can earn credit. Later changes may
+    resolve a miss by meeting its criterion. Exact preservation cannot
+    discharge an assigned repair, release duty or first measurement.
   - Try each direct input at its own entry, including existing applicable
-    alternate entries. A direct input never formed on either side remains
-    an unmeasured obligation under CON-02. Name its input, attempts, cause,
-    unavailable quantities and the first responsible work. Require matching
-    outcomes and reasons for this deferral. Test every newly obtainable
-    quantity when first available. A miss on it is new. No earlier refusal
-    establishes a product limit.
+    alternate entries. Missing results of a solved case always fail.
+    A direct fixture which cannot form on either side has no numerical
+    result to compare. It earns no exception or accuracy credit. Only
+    the sixteen direct inputs named by DEL-03-01 VER-005 can carry this
+    status. Compare every attempted entry, original input, unavailable
+    quantity, unit and refusal detail. Require a named next examination
+    and an assigned correction in the kernel order before completing the
+    move. An examination alone is no repair. Test every newly obtainable
+    quantity on first availability. A miss on it is new. A changed stop
+    requires renewed examination. No earlier refusal establishes a limit.
 - **The command-line runner:** a piece of work that removes or changes what
   the runner binds or tests changes the runner's bindings and tests in the
   same pull request. DEL-03-02 puts its test driver in `product/runner/`.
@@ -1597,7 +1611,7 @@ residual fails the rule. The original ten alone cannot show that.
 | DEL-01-08 | Distinguish source comments from literals. A clean change passes, each forbidden change fails, and even a justified suppression reaches review | paths, lines, rules and review reasons | yes |
 | DEL-01-09 | Real Rust and TypeScript changes with effective tests pass. A missed line or branch fails. An exercised but unchecked result leaves a surviving mutation. Missing or incomplete evidence fails | changed lines and branches, mutations tried and detected | coverage on changes, mutation locally before submission, on main and for the ordinary code exception |
 | DEL-01-10 | Compare coverage of the tree with Git. Missing or ambiguous ownership fails. Each of five triggers names its path and reason, including overlapping triggers. Only a positively identified ordinary change can proceed to the review exception check | revisions, tracked paths, owners and review reasons | yes |
-| DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; inventory every raw attempt in the named suites at `a47e75ffc9`, write out every captured typed request with the serializer, retain incidental calls separately and sort each sparse value-entry solve into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; no other request has a CON-01 record. List G4 and undeclared sparse solves as expected only. List dense-only solves and refusals by outcome and original entry, with typed replay as in section 11; the comparison reads the list of misses the owner has let stand: an inherited miss on it that grows no larger passes, one that grows fails, and one not on it fails; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
+| DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; inventory every raw attempt in the named suites at `a47e75ffc9`, write out every captured typed request with the serializer, retain incidental calls separately and sort each sparse value-entry solve into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; no other request has a CON-01 record. List G4 and undeclared sparse solves as expected only. List dense-only solves and refusals by outcome and original entry, with typed replay as in section 11; the comparison tests the owner’s list separately from §15’s exact-preservation proof. An unlisted miss earns no list decision. New or larger misses fail. Keep each unmet result visible under DL-66; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved with its history and its checksums hold; where the earlier version solved a request for it, its model is translated from the captured request; its generator reproduces its values; the carried references credited with showing an effect are named, each by a case meeting CON-02's hundred-times test; the never-solved packages and the direct-kernel benchmarks keep their own inputs; the sets whose stated criterion is the certifying machinery's own bound are named (those known today: `kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`, `w16_nonlinear_motion_preload`), and a further one found is added. Nothing here runs against product parts: each package is run, held to CON-02's rule, by the piece of work that first makes it solvable; current manifests verify the current files, including archived bytes. Historical digests such as the three in t3_r1 revision 1 describe their own revision | generator output; checksums; translation | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code; each physical effect a package shows is shown by a case in which leaving the effect out changes at least one compared response by at least a hundred times the error CON-02 allows for it; same-kind springs set differently, a single friction override, an acting snubber with a distinguishing moment, and independently resolved support axes including inclined directions. Supply section 15's friction evidence as needed | generator output | yes |
 | DEL-02-04 | As DEL-02-03. Distinguish test pressure and contents separately by omission and substitution of operating values. Include a combination with the test, each quantity REQ-018 covers, envelopes, a nonzero large-factor combination and a separate 1e80 solve with detectable cancellation, a peak between sample stations away from either operand's peak with location checked, a point load inside a shear-deformable span, and independent weights and balances including eccentric forces and applied couples | as DEL-02-03 | yes |

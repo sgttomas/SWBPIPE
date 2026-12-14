@@ -73,6 +73,7 @@ needs:
     condition: >-
       Only the owner adds or removes a miss on this piece's list and supplies
       the decision beside each entry. Without a matching decision the
-      comparison stops on an inherited miss (AC-020).
+      list grants nothing. The independent proof of exact preservation in
+      section 15 supplies no list entry or product credit (AC-020).
     when: The owner changes the list of misses allowed to stand.
     gating: false
