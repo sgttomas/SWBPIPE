@@ -145,8 +145,10 @@ needs:
       The comparison reads the inherited-miss list kept with the reference
       data under section 15. Only the owner adds or removes entries, with
       the decision beside each. For AC-017 report inherited misses by name
-      with both values. Fail any new, larger or unlisted miss. A listed
-      miss remains unmet for the product and never waives CON-01.
+      with both values. New and larger misses fail. The list grants nothing
+      to an unlisted miss. Require the separate exact-preservation proof
+      in §15 for any unlisted miss carried through a change. A product
+      failure remains visible. CON-01 stays in force.
   - from: DEL-03-01
     condition: >-
       Runnable pressure-free path with original readers, held solve and

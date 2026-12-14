@@ -611,12 +611,54 @@ many pieces of work touch them:
   data (`AGENTS.md`, Verification). The packages the earlier version never
   solved, and the benchmarks that call the solver's parts directly, keep
   their own inputs (DEL-02-02).
-- **Misses the owner has let stand:** a piece of work is stopped by a miss of
-  an expected value that it causes or makes larger, and by a miss it inherits
-  unless that miss is on the list the owner has let stand. DEL-02-01 keeps
-  the list with the reference data, each entry with the owner's decision
-  beside it, and its one comparison reads it. Only the owner adds to it or
-  takes from it; until then it is empty.
+- **Unmet independent expectations (DL-66).** Apply DEL-02-01’s comparison
+  in full. An unmet expectation stays unmet for the product. A change may
+  proceed with an inherited miss only on proof that it preserves the exact
+  answer, or under an explicit owner decision recorded in DEL-02-01’s list.
+  Only the owner adds or removes a standing entry. The list remains empty.
+  The following rule governs the change verdict where an earlier scope
+  refers to that list. All specific duties to correct a result, satisfy a
+  reference, report a cause or demonstrate release readiness still apply.
+  - Compare fresh executions on the same platform, compiler and profile,
+    with separate sources and targets. Match reference, request, case or
+    combination, entry, quantity, SI unit and criterion. Require the same
+    final support state. Require identical values at publication, in
+    their original units, before rounding or conversion to SI. Compare
+    each contributing quantity for a derived reading. Also require the
+    same SI value used to judge the criterion. Compare binary64 values
+    bit for bit, including signed zero. Two different publications may
+    round to the same SI value. A missing source, an unchanged error alone
+    or a smaller error that still misses gives no such proof. A new or larger miss, a lost
+    result or case, a failed CON-01 check or missing evidence always stops
+    the change. Publish both values in the comparison and keep the product
+    verdict separate. No earlier answers are added to the repository.
+  - The change check runs the independent comparisons on the actual change
+    base and head and CON-01 on the candidate. Bind the input and quantity
+    population independently of success on either side. On the initial
+    transfer alone, the base has empty solver units. The hosted check
+    detects regressions since the first moved build with the kernel and
+    load bindings, data-only hint rule, pressure accumulator and pinned
+    dependencies in place, `4fb5dfe376ca6f7349e9b274016225e30ce38912`.
+    This commit must be in the change. Never use it once the base has
+    a populated solver. It cannot establish fidelity to the earlier
+    version. For that proof the author and independent reviewer must each
+    compare both that commit and the proposed head directly with a fresh
+    `a47e75ffc9` build locally. Any divergence in a missed set or
+    publication on either leg stops the transfer. No author-selected
+    replacement or single build can earn credit. Later changes may
+    resolve a miss by meeting its criterion. Exact preservation cannot
+    discharge an assigned repair, release duty or first measurement.
+  - Try each direct input at its own entry, including existing applicable
+    alternate entries. Missing results of a solved case always fail.
+    A direct fixture which cannot form on either side has no numerical
+    result to compare. It earns no exception or accuracy credit. Only
+    the sixteen direct inputs named by DEL-03-01 VER-005 can carry this
+    status. Compare every attempted entry, original input, unavailable
+    quantity, unit and refusal detail. Require a named next examination
+    and an assigned correction in the kernel order before completing the
+    move. An examination alone is no repair. Test every newly obtainable
+    quantity on first availability. A miss on it is new. A changed stop
+    requires renewed examination. No earlier refusal establishes a limit.
 - **The command-line runner:** a piece of work that removes or changes what
   the runner binds or tests changes the runner's bindings and tests in the
   same pull request. DEL-03-02 puts its test driver in `product/runner/`.
