@@ -254,5 +254,8 @@ def test_every_target_and_required_feature_sets(product):
     commands = crate_check.builds(["app"])
     commands.extend(cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {"app"}, {"crates/probe"}))
     assert ["cargo", "build", "--locked", "--workspace", "--all-targets"] in commands
-    assert ["cargo", "test", "--locked", "-p", "probe"] in commands
-    assert ["cargo", "test", "--locked", "-p", "probe", "--all-targets", "--features", "cli"] in commands
+    # The workspace job runs the same optimised, assertion-checked commands as assurance.
+    test = ["cargo", "test", "--locked", "-p", "probe", *workspace.CHECKED, *workspace.OPTIMISED]
+    assert test in commands
+    assert [*test, "--all-targets", "--features", "cli"] in commands
+    assert not any("--all-features" in command for command in commands)
