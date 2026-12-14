@@ -2,10 +2,11 @@ from dataclasses import replace
 from itertools import permutations
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from product.checks import departures, structure
+from product.checks import departures, order, structure
 
 
 def policy():
@@ -20,7 +21,7 @@ def live(rows, key, *paths):
 
 
 def close(rows, key):
-    return {**rows, key: replace(rows[key], state="closed", paths=frozenset())}
+    return {**rows, key: replace(rows[key], state="closed", paths=frozenset(), shared=frozenset())}
 
 
 def test_path_only_and_trim():
@@ -123,3 +124,175 @@ def test_sparse_checkout_reads_the_base_and_relocated_path(tmp_path):
         departures.check(before, before, tracked)
     with pytest.raises(ValueError, match="surviving"):
         departures.check(before, after, tracked | {original})
+
+
+ROOT = "product/crates/example/src/lib.rs"
+NEXT = "product/crates/example/src/moved.rs"
+KEY = ("D-1", "DEL-05-01")
+
+
+def record(value, name="D-1"):
+    text = policy()
+    row = next(line for line in text.splitlines() if line.startswith(f"| {name} "))
+    return departures.parse(text.replace(row, row.replace("planned", json.dumps(value))))
+
+
+def shared(*markers, file=ROOT):
+    return record({"paths": [file], "shared": {file: markers}})
+
+
+def trial(before, after, source):
+    return departures.check(before, after, set(source), read=source.__getitem__)
+
+
+@pytest.mark.parametrize("declaration, marker", [
+    (b"pub struct Model {}", "item:Model"),
+    (b"enum Model { Value }", "item:Model"),
+    (b"pub(crate) type Model = u32;", "item:Model"),
+    (b"fn r#build() {}", "item:build"),
+    (b"mod route;", "item:route"),
+    (b'fn inspect() { emit("item", "ITEM_MOVED", "warning", "msg"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(ITEM_MOVED, /* reason */ "info"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(crate::ITEM_MOVED, r#"warning"#); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit(r"ITEM_MOVED", "info"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit("ITEM_MOVED", #[cfg(all())] "warning"); }', "diagnostic:ITEM_MOVED"),
+    (b'fn inspect() { emit((ITEM_MOVED), #[cfg(all())] (("info"))); }', "diagnostic:ITEM_MOVED"),
+])
+def test_remove_only_the_named_code_in_a_shared_file(declaration, marker):
+    empty = departures.parse(policy())
+    active = shared(marker)
+    gone = close(empty, KEY)
+    retained = b'// struct Model {}\nconst LABEL: &str = "fn build() {}";\nuse api::Model;\n'
+    other = "product/crates/owner/src/lib.rs"
+    assert trial(empty, active, {ROOT: declaration}) == [active[KEY]]
+    with pytest.raises(ValueError, match="missing"):
+        trial(active, active, {ROOT: retained})
+    assert trial(active, gone, {ROOT: retained, other: declaration}) == []
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {ROOT: declaration})
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {NEXT: declaration})
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, gone, {ROOT: retained, "product/crates/example/tests/detached.rs": declaration})
+    relocated = shared(marker, file=NEXT)
+    assert trial(active, relocated, {ROOT: retained, NEXT: declaration}) == [relocated[KEY]]
+    with pytest.raises(ValueError, match="surviving"):
+        trial(active, relocated, {ROOT: declaration, NEXT: declaration})
+
+
+def test_no_silent_narrowing_or_disappearance():
+    both = shared("item:A", "item:B")
+    one = shared("item:B")
+    whole = record({"paths": [ROOT]})
+    source = {ROOT: b"struct A; struct B;"}
+    with pytest.raises(ValueError, match="surviving"):
+        trial(whole, both, source)
+    with pytest.raises(ValueError, match="surviving"):
+        trial(both, one, source)
+    with pytest.raises(ValueError, match="missing"):
+        trial(both, both, {ROOT: b"struct B;"})
+    with pytest.raises(ValueError, match="reader"):
+        departures.check({}, both, {ROOT})
+    with pytest.raises(ValueError, match="parse"):
+        trial(both, close(whole, KEY), {ROOT: b"fn syntax("})
+    assert trial(both, one, {ROOT: b"struct B;"}) == [one[KEY]]
+    assert trial(both, close(whole, KEY), {ROOT: b"use records::{A, B};"}) == []
+
+
+def test_mixed_record_keeps_whole_files_and_unchanged_permissions():
+    mixed = record({"paths": [ROOT, NEXT], "shared": {ROOT: ["item:Plan"]}})
+    target = close(departures.parse(policy()), KEY)
+    with pytest.raises(ValueError, match="surviving"):
+        trial(mixed, target, {ROOT: b"", NEXT: b""})
+    assert trial(mixed, target, {ROOT: b""}) == []
+    assert mixed[KEY].paths == {ROOT, NEXT}
+    assert mixed[KEY].whole == {NEXT}
+    assert not mixed[KEY].operation
+
+
+@pytest.mark.parametrize("bad", [
+    {}, [], {ROOT: []}, {ROOT: "item:R"}, {NEXT: ["item:R"]}, {ROOT: ["item:R", "item:R"]},
+    {ROOT: ["item:*"]}, {ROOT: ["diagnostic:lower"]}, {ROOT: [None]}, {ROOT: ["item:"]},
+])
+def test_invalid_shared_record(bad):
+    with pytest.raises(ValueError):
+        record({"paths": [ROOT], "shared": bad})
+
+
+@pytest.mark.parametrize("file, name", [
+    (ROOT, "D-9"), ("product/crates/example/src/data.json", "D-1"),
+    ("product/crates/example/tests/case.rs", "D-1"), ("product/reference/src/model.rs", "D-1"),
+])
+def test_detached_and_non_source_paths_are_whole(file, name):
+    with pytest.raises(ValueError):
+        record({"paths": [file], "shared": {file: ["item:Model"]}}, name)
+
+
+def test_shared_definition_can_gain_whole_file_coverage():
+    initial = shared("item:Model")
+    mixed = record({"paths": [ROOT, NEXT], "shared": {ROOT: ["item:Model"]}})
+    whole = record({"paths": [NEXT]})
+    code = b"struct Model;"
+    for previous in (initial, mixed):
+        assert trial(previous, whole, {ROOT: b"use api::Model;", NEXT: code}) == [whole[KEY]]
+        with pytest.raises(ValueError, match="surviving"):
+            trial(previous, whole, {ROOT: code, NEXT: code})
+    wider = record({"paths": [ROOT]})
+    assert trial(initial, wider, {ROOT: code}) == [wider[KEY]]
+    unrelated = record({"paths": [NEXT]}, name="D-4")
+    with pytest.raises(ValueError, match="surviving"):
+        trial(initial, {**unrelated, KEY: close(initial, KEY)[KEY]}, {ROOT: b"", NEXT: code})
+
+
+@pytest.mark.parametrize("change", [
+    "narrow", "close", "retain", "shared", "app", "window", "runner", "extract", "cross-narrow",
+])
+def test_order_follows_renamed_whole_files_in_sparse_checkout(tmp_path, change):
+    import subprocess
+
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                        "-c", "commit.gpgsign=false", *args], cwd=tmp_path, text=True).strip()
+
+    def commit(entry):
+        record.write_text(text.replace(row, row.replace("planned", entry)))
+        git("add", "-A")
+        git("commit", "-qm", "trial")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    record = tmp_path / structure.RECORD
+    record.parent.mkdir()
+    text = policy()
+    parts, _ = structure.parse(text)
+    graph = {p.path: {parts[dep].path for dep in p.dependencies} for p in parts.values()}
+    row = next(r for r in text.splitlines() if r.startswith("| D-1 "))
+    source = {"app": "app", "window": "window/tables", "runner": "runner"}.get(change, "crates/case-solving")
+    destination = "crates/model-records" if change in {"extract", "cross-narrow"} else source
+    old = f"product/{source}/src/records.rs"
+    new = f"product/{destination}/src/dir/renamed.rs"
+    (tmp_path / old).parent.mkdir(parents=True)
+    (tmp_path / new).parent.mkdir(parents=True)
+    (tmp_path / old).write_text("pub struct Model;\npub struct Element;\n")
+    initial = {"paths": [old]}
+    if change == "shared":
+        initial["shared"] = {old: ["item:Model"]}
+    base = commit(json.dumps(initial))
+    (tmp_path / old).rename(tmp_path / new)
+    data = {"paths": [new]}
+    if change in {"narrow", "shared", "cross-narrow"}:
+        data["shared"] = {new: ["item:Model"]}
+    head = commit("closed" if change in {"close", "extract", "app", "window", "runner"} else json.dumps(data))
+    git("sparse-checkout", "set", "--no-cone", "/*", "!/execution/")
+    assert not record.exists()
+    args = SimpleNamespace(event="pull_request", base=base, head=head)
+    if change in {"retain", "shared", "extract"}:
+        order.check(tmp_path, graph, args)
+        if change == "shared":
+            (tmp_path / new).rename(tmp_path / old)
+            (tmp_path / new).symlink_to(tmp_path / old)
+            with pytest.raises(ValueError, match="regular file"):
+                order.check(tmp_path, graph, args)
+    else:
+        with pytest.raises(ValueError, match="narrowed|surviving"):
+            order.check(tmp_path, graph, args)
