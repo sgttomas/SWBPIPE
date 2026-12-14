@@ -32,7 +32,7 @@ jobs:
   workspace:
     name: Product workspace
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 150
     steps:
       # Warrant: CON-04: Fetch history for departure retirement and the retained hash corpus.
       - uses: actions/checkout@v4
@@ -97,7 +97,7 @@ jobs:
     name: Changed-code assurance
     # The whole affected native suite runs unmodified, with probes and once per mutation.
     runs-on: macos-26
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4

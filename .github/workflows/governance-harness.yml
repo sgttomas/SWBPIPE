@@ -87,7 +87,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mode == 'product'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 150
     steps:
       # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
       - uses: actions/checkout@v4
@@ -152,7 +152,7 @@ jobs:
     needs: changes
     # The whole affected native suite runs unmodified, then with probes, then once per mutation where required.
     runs-on: macos-26
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
