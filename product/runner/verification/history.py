@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from product.checks import changeset
+from product.checks import changeset, hygiene
 from product.checks.lineage import BASELINE
 from product.reference.capture.suites import ROOT
 
@@ -90,8 +90,46 @@ def tree(root, rev):
             for header, path in [item.split("\t", 1)]}
 
 
+LOAD_MAPPING = {
+    "diagnostic_from_primitive_load_error", "diagnostic_from_primitive_load_finding",
+    "load_finding_diagnostic_code", "load_finding_affected_ref",
+    "maps_primitive_load_finding_to_blocking_model_validation_diagnostic",
+    "maps_missing_load_id_to_topology_diagnostic_with_stable_reference",
+    "maps_axial_effect_missing_property_findings_to_topology_diagnostics",
+    "maps_axial_effect_invalid_property_findings_to_numeric_diagnostics",
+}
+
+
+def diagnostic_items(source):
+    tree = hygiene.parse_source("diagnostics.rs", source)
+    for node in hygiene._walk(tree.root_node):
+        if node.type == "function_item":
+            name = node.child_by_field_name("name").text.decode()
+            test = node.prev_named_sibling
+            yield name, node.text, bool(test and test.text == b"#[test]"), node.start_point.row + 1
+
+
+def trace_mapping(original, kernel, loads):
+    before, kept, moved = (list(diagnostic_items(code)) for code in (original, kernel, loads))
+    if {name for name, *_ in moved} != LOAD_MAPPING or len(moved) != len(LOAD_MAPPING):
+        raise ValueError("wrong load diagnostic symbols")
+    if any(name in LOAD_MAPPING for name, *_ in kept):
+        raise ValueError("duplicate load diagnostic in the kernel")
+    if Counter(item[:3] for item in before) != Counter(item[:3] for item in kept + moved):
+        raise ValueError("changed diagnostic function or test")
+    lines = {name: line for name, _, _, line in before}
+    return [(name, lines[name], line) for name, _, _, line in moved]
+
+
 def audit(root, head, *, patches=False):
     base, candidate = tree(root, BASELINE), tree(root, head)
+    mapping_rows = trace_mapping(
+        changeset.git(root, "cat-file", "blob", f"{BASELINE}:core/solver/diagnostics/src/lib.rs"),
+        changeset.git(root, "cat-file", "blob", f"{head}:product/crates/solver-kernel/src/diagnostics/lib.rs"),
+        changeset.git(root, "cat-file", "blob", f"{head}:product/crates/loads/src/load_diagnostics.rs"),
+    )
+    for symbol, before, after in mapping_rows:
+        print(f"{symbol} diagnostics/src/lib.rs:{before} -> loads/src/load_diagnostics.rs:{after}", file=sys.stderr)
     files = {}
     targets = set()
     for crate in UNITS:

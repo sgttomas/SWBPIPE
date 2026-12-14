@@ -4,10 +4,25 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from .history import history
+from .history import LOAD_MAPPING, history, trace_mapping
 
 
 class HistoryTests(unittest.TestCase):
+    def test_mapping_relocates_only_the_original_functions_and_tests(self):
+        kept = b"fn retained() { assert!(true); }\n"
+        moved = b"".join(
+            (b"#[test]\n" if name.startswith("maps_") else b"") + f"fn {name}() {{ assert!(true); }}\n".encode()
+            for name in sorted(LOAD_MAPPING))
+        original = kept + moved
+        self.assertEqual(len(trace_mapping(original, kept, moved)), 8)
+        for kernel, loads in (
+            (kept + moved, moved), (kept, moved + kept), (kept.replace(b"true", b"false"), moved),
+            (kept, moved.replace(b"#[test]", b"", 1)), (kept, moved.replace(b"true", b"false")),
+        ):
+            with self.assertRaises(ValueError):
+                trace_mapping(original, kernel, loads)
+
+
     def test_detection_needs_more_than_equal_final_bytes(self):
         for change in ("move", "write", "placeholder", "remove-placeholder"):
             with self.subTest(change=change), TemporaryDirectory() as folder:

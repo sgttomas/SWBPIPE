@@ -65,7 +65,16 @@ from Git, names every file left at the old location, follows each exact
 rename and prints the later source edits for independent examination.
 Review every hunk and every exclusion against the original and the
 scope. The history check rejects an intervening stand-in even if it was
-removed before the actual move.
+removed before the actual move. It also compares each original diagnostic
+function and test in the two destination modules and prints the eight
+relocated symbols with their old and new line numbers. Run the four
+relocated tests and the independent mechanics fixture against those
+modules.
+
+```sh
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_primitive_loads --lib load_diagnostics::tests
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_mechanics_benchmarks --lib tp_phys_002_integrated_fixture_solves_recovers_and_maps_diagnostics
+```
 
 Choose two new directories outside the repository. The first comparison
 uses the first product build. The second uses the checked-out commit.
