@@ -75,8 +75,9 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
             gate_trials.controls(root)
     elif trials:
         gate_trials.drill(root)
-    if selected.workspace_target:
-        verdict.run([sys.executable, "-m", "pytest", "-q", selected.workspace_target], root, "pytest")
+    focused = ([selected.workspace_target] if selected.workspace_target else []) + list(selected.register_targets)
+    if focused:
+        verdict.run([sys.executable, "-m", "pytest", "-q", *focused], root, "pytest")
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
         for check in selected.checks:

@@ -70,6 +70,22 @@ class Plan:
     regressions: bool
     fallback: tuple[str, ...]
     workspace_target: str | None = None
+    register_targets: tuple[str, ...] = ()
+
+
+def register_tests(paths):
+    """Run the register cross-checks when either of the checked documents changes."""
+    tests = []
+    prefix = "tools/deliverables/test_cli.py::test_"
+    decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
+    if decomposition or "execution/_Decomposition/Deliverables.csv" in paths:
+        tests.append(prefix + "objectives_and_deliverables_agree_in_both_directions")
+    if decomposition or "execution/_Decomposition/EarlierVersionAccount.csv" in paths:
+        tests.append(prefix + "mechanics_and_total_dispositions_match_the_earlier_version_account")
+    if decomposition or any(re.fullmatch(r"execution/PKG-\d+/DEL-\d+-\d+/(?:ScopeOfWork\.md|deliverable\.yaml)", path)
+                            for path in paths):
+        tests.append(prefix + "solver_kernel_order_in_scopes_and_needs_matches_structure")
+    return tuple(tests)
 
 
 def git(root: Path, *args: str) -> str:
@@ -219,7 +235,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         workspace_target = "tools/software_workflow/test_crate_check.py"
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
-    return Plan(affected, selected, regressions or bool(touched), (), workspace_target)
+    registers = () if regressions else register_tests(paths)
+    return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 
 def report(plan: Plan, checks: list[Check]) -> None:
@@ -228,6 +245,8 @@ def report(plan: Plan, checks: list[Check]) -> None:
     print("Test units:", *sorted(plan.units))
     print("External checks:", *(c.id for c in plan.checks))
     print("Repository regressions:", plan.workspace_target or plan.regressions)
+    if plan.register_targets:
+        print("Register checks:", *plan.register_targets)
     for key, kind in KINDS.items():
         if not any(c.id == key or (key != NUMERICAL and c.id.startswith(key + ".")) for c in checks):
             print(f"No check yet for {kind} ({key})")

@@ -430,3 +430,26 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
     commit(tmp_path)
     with pytest.raises(ValueError, match="missing numerical"):
         execute("numerical")
+
+
+def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
+    tracked = set(git(ROOT, "ls-files", "-z").split("\0"))
+    records = {Path(p).name: p for p in tracked if p.startswith("execution/")}
+    expected = {"Deliverables.csv": "objectives_and_deliverables", "EarlierVersionAccount.csv": "dispositions",
+                "ScopeOfWork.md": "solver_kernel_order", "deliverable.yaml": "solver_kernel_order"}
+    commands = []
+    monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
+    for name, fragment in expected.items():
+        paths = {records[name]}
+        selected = selection.select({}, [], set(), paths, locations=set())
+        target, = selected.register_targets
+        assert fragment in target and not selected.regressions
+        change.external(ROOT, selected)
+        assert commands.pop() == ([sys.executable, "-m", "pytest", "-q", target], "pytest")
+        assert not change.partition(selected, "numerical", "pull_request", "base", "head").register_targets
+        full = selection.select({}, [], set(), paths | {"product/checks/change.py"}, locations=set())
+        assert full.regressions and not full.register_targets
+    all_three = selection.select({}, [], set(), {records["DECOMPOSITION.md"]}, locations=set())
+    assert len(set(all_three.register_targets)) == 3
+    change.external(ROOT, all_three)
+    assert commands == [([sys.executable, "-m", "pytest", "-q", *all_three.register_targets], "pytest")]
