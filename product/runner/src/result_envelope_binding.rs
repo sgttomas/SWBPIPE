@@ -7,6 +7,7 @@ use open_pipe_stress_product_physics::{
     Diagnostic as MechanicsDiagnostic, MechanicsEnvelope,
 };
 use open_pipe_stress_result_export as export;
+mod source_contract;
 use serde_json::Value;
 
 use crate::{
@@ -254,33 +255,18 @@ pub fn build_result_export_document_with_evidence(request: &RunnerRequest, runne
             case["id"].as_str().filter(|id| !id.is_empty())
                 .map(|id| reference("load_case", id)).ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")
         }).collect::<Result<_, _>>()?;
-        export::semantic_contract::for_source(&source)?;
-        let receipt = match source["producer"]["semantic_contract_id"].as_str() {
-            Some(export::semantic_contract::PRESSURE_SOURCE_ID) => {
-                export::physics_source::validate(&source, Some(&evidence.actual_invocation))?;
-                Some(&source["source_block_recovery"]["body"]["cases"])
-            }
-            Some(export::semantic_contract::PREVIEW_PHYSICS_RETAINED_ID | export::semantic_contract::PHYSICS_RETAINED_ID) => {
-                export::retained_precision::validate(&source, Some(&evidence.actual_invocation))
-                    .map_err(|error| error.code)?;
-                Some(&source["retained_precision"]["body"]["cases"])
-            }
-            _ => {
-                let rows = source["numerical_quality"]["cases"].as_array()
-                    .ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")?;
-                if requested.len() != rows.len() || requested.iter().enumerate().any(|(index, basis)| {
-                    requested[..index].contains(basis)
-                        || rows.iter().filter(|row| &row["basis_ref"] == basis).count() != 1
-                }) {
-                    return Err("SOLVED_SOURCE_BINDING_MISMATCH".into());
-                }
-                None
-            }
-        };
-        if let Some(rows) = receipt {
-            let cases = rows.as_array().ok_or("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE")?;
-            if cases.iter().map(|row| &row["basis_ref"]).ne(requested.iter()) {
+        source_contract::validate(&source, &requested, &evidence.actual_invocation)?;
+        let mut ids = std::collections::HashSet::new();
+        for id in mechanics.results.iter().map(|row| &row.id)
+            .chain(mechanics.diagnostics.iter().map(|row| &row.id))
+        {
+            if id.is_empty() || !ids.insert(id) {
                 return Err("SOLVED_SOURCE_BINDING_MISMATCH".into());
+            }
+        }
+        for case in &mechanics.numerical_quality.cases {
+            if case.evidence_refs.is_empty() || case.evidence_refs.iter().any(|id| !ids.contains(id)) {
+                return Err("SOLVED_SOURCE_EVIDENCE_MISMATCH".into());
             }
         }
         let payload_ref=reference("attested_headless_producer",envelope_id);
@@ -430,6 +416,7 @@ fn build_base_result_export_document(
 
 #[cfg(test)]
 mod tests {
+ mod source_identity;
  use super::*;
  use crate::{run_preview_model_value,run_preview_in_memory,JobStateKind,PrivacyContext,ProfessionalBoundary,RunnerOperation,TbdDecisions};
  use open_pipe_stress_product_physics::LinearStaticPreviewRequest;
