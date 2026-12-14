@@ -42,23 +42,25 @@ def test_members_and_locked_build(product):
     with (detached / "Cargo.toml").open("a") as stream:
         stream.write('[dependencies]\nmissing = { path = "../missing" }\n')
     assert workspace.native_graph(product) == before
-    native_unit(product / "runner")
+    assert ("runner" in before) == (product / "runner/Cargo.toml").is_file()
+    extra = "runner-probe" if "runner" in before else "runner"
+    native_unit(product / extra)
     probe = product / "crates/native-probe"
     native_unit(probe)
     original = (product / "Cargo.lock").read_bytes()
     run(product, "cargo", "build", "--locked", "--workspace", fails=True)
     assert (product / "Cargo.lock").read_bytes() == original
     run(product, "cargo", "generate-lockfile")
-    assert workspace.native_graph(product).keys() == before.keys() | {"runner", "crates/native-probe"}
+    assert workspace.native_graph(product).keys() == before.keys() | {extra, "crates/native-probe"}
     lock = product / "Cargo.lock"
     original = lock.read_bytes()
     with (probe / "Cargo.toml").open("a") as stream:
-        stream.write('[dependencies]\nrunner = { path = "../../runner" }\n')
+        stream.write(f'[dependencies]\n{extra} = {{ path = "../../{extra}" }}\n')
     with pytest.raises(subprocess.CalledProcessError):
         workspace.native_graph(product)
     assert lock.read_bytes() == original
     run(product, "cargo", "generate-lockfile")
-    assert workspace.native_graph(product)["crates/native-probe"] == {"runner"}
+    assert workspace.native_graph(product)["crates/native-probe"] == {extra}
     cargo = ["cargo", "test", "--locked", "-p", "native-probe"]
     assert "native_probe ... ok" in run(product, *cargo)
     (probe / "src/lib.rs").write_text("#[test] fn native_probe() { panic!() }")
