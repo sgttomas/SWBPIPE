@@ -108,7 +108,9 @@ def reconcile(before, after, transfer):
     for key, current in wind[1].items():
         if transfer or not current["met"]:
             require(encode(wind[0][key]) == encode(current), "new or changed test-side wind discrepancy")
-    return {k: v for k, v in after.items() if k != "runs"}
+    summary = {k: v for k, v in after.items() if k != "runs"}
+    summary["witnesses"] = {k: v for k, v in after["witnesses"].items() if k != "readings"}
+    return summary
 
 
 def check():

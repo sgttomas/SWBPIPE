@@ -131,6 +131,21 @@ class WitnessTests(TestCase):
         with self.assertRaisesRegex(ValueError, "free-strain"):
             witnesses.calculate(changed, "free strain increment", "1", {}, {})
 
+    def test_original_inputs_and_solved_alternatives_are_counted_separately(self):
+        inputs, alternatives = set(), set()
+        for name, item in self.items.items():
+            for key, row in witnesses.targets(item).items():
+                source = witnesses.origin(name, key)
+                if source == "input":
+                    inputs.add((name, key))
+                    self.assertEqual(witnesses.calculate(item, key, row["unit"], self.bodies(name), {}), row["value"])
+                elif source == "alternative":
+                    alternatives.add((name, key))
+        self.assertEqual(inputs, {("W8", witnesses.RECIPE), ("F2", witnesses.STRAIN),
+                                  ("F2b", witnesses.STRAIN), ("X4", witnesses.STRAIN)})
+        self.assertEqual(alternatives, {("K1", "axial/AB/N_mech"), ("K1", "reaction/C/FX"),
+                                        ("K1", "u/B/UX"), ("X4", witnesses.FIXED)})
+
     def test_an_alternative_does_not_discharge_the_original_refusal(self):
         for name, label in witnesses.REFUSALS:
             bodies = self.bodies(name)

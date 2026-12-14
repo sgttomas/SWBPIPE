@@ -157,9 +157,10 @@ Keep these trials outside the captured population and its measured misses.
 * Build the 16 added cases and five builder witnesses of
   `exact_difference_basis_completed`. Preserve member materials, pressure
   terminals, signed motions, support identities and source factors.
-  Keep W6, W7a, W7b, X3 and X6 as separate model trials. Compare 119
-  readings per mode. The five remaining readings per mode are available
-  only in alternatives. Preserve K1's original endpoint refusal and both
+  Keep W6, W7a, W7b, X3 and X6 as separate model trials. Per mode check
+  116 readings from operands, four from the inputs and four from
+  alternative trials. The X4 strain follows from the inputs before any
+  solve. Preserve K1's original endpoint refusal and both
   X4 standalone refusals. Label the K1 member selections and X4 companion
   trials separately. Calculate the F2, F2b and X4 free strains from their
   inputs and compare the axial actions independently. The F2 fit strain

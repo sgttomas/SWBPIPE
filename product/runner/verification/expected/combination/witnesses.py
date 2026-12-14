@@ -15,6 +15,7 @@ from .witness_model import PACKAGE, SIDES, cases, requests
 
 CONTROL = "EA*u/B/UX (formed loads)"
 RECIPE = "consistent force at B, exact recipe difference"
+STRAIN = "free strain increment"
 FIXED = "axial/AB/N on a fixed-fixed bar of the shared W section"
 REFUSALS = {("K1", "O"): "MODULUS_BASIS_UNRESOLVED", ("X4", "O"): "LOAD_INPUT_MISSING",
             ("X4", "S"): "LOAD_INPUT_MISSING"}
@@ -143,7 +144,7 @@ def calculate(item, key, unit, bodies, observed):
         require(name == "W8" and delta == Fraction(item["mechanical"]["values"][key]["exact"]),
                 "wrong signed W8 recipe force")
         return float(delta)
-    if key == "free strain increment":
+    if key == STRAIN:
         delta = strain(item["operating"]) - strain(item["sustained"])
         require(delta == Fraction(item["mechanical"]["values"][key]["exact"]), "wrong free-strain increment")
         return float(delta)
@@ -166,9 +167,18 @@ def calculate(item, key, unit, bodies, observed):
     return a - b
 
 
-def compare(item, bodies, observed):
-    name, mechanical = item["id"], item["mechanical"]
-    wanted = mechanical["rows" if name == "W11" else "values"]
+def targets(item):
+    return item["mechanical"]["rows" if item["id"] == "W11" else "values"]
+
+
+def origin(name, key):
+    if key in (STRAIN, RECIPE):
+        return "input"
+    return "alternative" if name in ("K1", "X4") else "operand"
+
+
+def compare(item, bodies, observed, inputs):
+    name, wanted = item["id"], targets(item)
     if name == "W11":
         require(observed["O"].keys() == observed["S"].keys() == wanted.keys() and len(wanted) == 84,
                 "incomplete W11 frame")
@@ -179,7 +189,8 @@ def compare(item, bodies, observed):
         kind = "energy" if key.startswith("EA*") else ("strain" if unit == "1" else KIND[unit])
         common = dict(id=key, unit=None if unit == "1" else unit, kind=kind)
         expected.append(dict(**common, value=record["value"]))
-        actual.append(dict(**common, value=calculate(item, key, unit, bodies, observed)))
+        amount = inputs[key] if key in (STRAIN, RECIPE) else calculate(item, key, unit, bodies, observed)
+        actual.append(dict(**common, value=amount))
     result = compare_expected(dict(**address, values=expected), dict(**address, values=actual))
     require(not result.issues and len(result.measurements) == len(wanted), name + " incomplete witness comparison")
     for measurement in result.measurements:
@@ -190,16 +201,26 @@ def compare(item, bodies, observed):
 
 def check(trials):
     items = cases()
-    counts, unavailable, wind = Counter(), [], []
+    counts, unavailable, wind, readings = Counter(), [], [], []
     for name, item in items.items():
         bodies = dict(requests(item, items))
+        wanted = targets(item)
+        inputs = {key: calculate(item, key, row["unit"], bodies, {})
+                  for key, row in wanted.items() if key in (STRAIN, RECIPE)}
         for mode in MODES:
             observed, refused = operands(trials, item, bodies, mode)
-            measurements = compare(item, bodies, observed)
+            measurements = compare(item, bodies, observed, inputs)
             if refused:
-                targets = item["mechanical"]["values"]
-                unavailable.append(dict(name=name, mode=mode, refusals=refused, targets=targets))
-            counts["alternative" if refused else "direct"] += len(measurements)
+                missing = {key: row for key, row in wanted.items() if key not in inputs}
+                unavailable.append(dict(name=name, mode=mode, refusals=refused, targets=missing))
+            for measurement in measurements:
+                key = measurement.result
+                source = origin(name, key)
+                counts[source] += 1
+                readings.append(dict(name=name, mode=mode, key=key, source=source, unit=wanted[key]["unit"],
+                                     expected=wanted[key]["value"], observed=measurement.actual,
+                                     error=str(measurement.error), allowance=str(measurement.allowance),
+                                     met=measurement.passed))
             if name in ("W5", "W8"):
                 a, b = (observed[s]["u/B/UX"] for s in ("O", "S"))
                 key = CONTROL if name == "W8" else "EA*u/B/UX"
@@ -207,7 +228,7 @@ def check(trials):
                 wind.append(dict(name=name, mode=mode, displacement_m=a["value"] - b["value"],
                                  publications=[a["published"], b["published"]], scaled_N_m=scaled.actual,
                                  expected_N_m=item["mechanical"]["values"][key]["value"], met=scaled.passed))
-    require(counts == {"direct": 238, "alternative": 10} and len(unavailable) == len(wind) == 4,
+    require(counts == {"operand": 232, "input": 8, "alternative": 8} and len(unavailable) == len(wind) == 4,
             "incomplete additional witness population")
-    return dict(witnesses=len(items), controls=dict(counts), unavailable=unavailable, wind=wind,
+    return dict(witnesses=len(items), controls=dict(counts), readings=readings, unavailable=unavailable, wind=wind,
                 product_subtraction="DEL-04-01", fit_strain="outside first release")

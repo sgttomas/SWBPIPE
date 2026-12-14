@@ -107,9 +107,10 @@ def main():
                   "This checks the change only.", file=out)
             witnesses = extra["witnesses"]
             out.write(f"\n{witnesses['witnesses']} additional witnesses. "
-                      f"{witnesses['controls']['direct']} test-side readings and "
+                      f"{witnesses['controls']['operand']} readings from operands, "
+                      f"{witnesses['controls']['input']} calculated from inputs and "
                       f"{witnesses['controls']['alternative']} alternate readings. "
-                      "K1 and X4 remain unavailable at their original entries. "
+                      "K1's operating entry and both standalone X4 cases still refuse. "
                       "None establishes product subtraction.\n")
             for trial in witnesses["wind"]:
                 if not trial["met"]:
