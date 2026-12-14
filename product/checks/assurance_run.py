@@ -14,7 +14,7 @@ import time
 from . import changeset, hash_corpus, inherited, selection, verdict, workspace
 
 
-# Why: A harness this quick in the clean run costs little to try before the whole plan.
+# Why: Targets this quick in total in the clean run cost little to try before the whole plan.
 FIRST_STOP = 20
 
 
@@ -225,14 +225,19 @@ class Suite:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
     def stops(self, origin):
-        """Fast whole test targets from the clean run, the changed unit's first, as a mutant's first stop."""
+        """Each unit's quickest whole test targets, within FIRST_STOP seconds of clean run in total, as a mutant's
+        first stop, the changed unit's first."""
         own = [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
         for unit in own + [unit for unit in self.units if unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
-            flags = [flag for (name, harness), seconds in sorted(self.timings.items())
-                     if name == package and seconds <= FIRST_STOP
-                     for flag in self.targets.get((name, harness), ())]
+            flags, spent = [], 0.0
+            for seconds, harness in sorted((seconds, harness) for (name, harness), seconds in self.timings.items()
+                                           if name == package and (name, harness) in self.targets):
+                if spent + seconds > FIRST_STOP:
+                    break
+                flags += self.targets[package, harness]
+                spent += seconds
             if flags:
                 yield self.product, [*argv, *flags]
 

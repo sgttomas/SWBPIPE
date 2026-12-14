@@ -212,10 +212,10 @@ It tests each occurrence individually, starting from the original bytes.
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
-- A Rust mutant first runs, as whole targets, the test targets that took
-  at most 20 seconds in the unmodified run, the mutated unit's first. If
-  none detects it, the whole plan runs. Only the whole plan can leave a
-  survivor.
+- A Rust mutant first runs, as whole targets, each unit's quickest test
+  targets, up to 20 seconds in total in the unmodified run, the mutated
+  unit's first. If none detects it, the whole plan runs. Only the whole
+  plan can leave a survivor.
 
 The two languages share a 20-minute command budget, with ceilings of 180
 seconds per build or control and 90 seconds per mutant test command.
