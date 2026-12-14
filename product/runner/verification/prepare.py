@@ -87,11 +87,19 @@ def check_locks(earlier, moved):
         print(f"{name} {version} -> {resolved}")
 
 
+def features(profile, crate):
+    """Cargo names the directory for the package and the file for its library."""
+    rlib = library(profile, crate)
+    digest = rlib.stem.removeprefix(f"lib{crate}-")
+    paths = list((profile / ".fingerprint").glob(f"*-{digest}/lib-{crate}.json"))
+    if len(paths) != 1:
+        raise ValueError(f"expected one fingerprint for {rlib}, got {paths}")
+    return json.loads(json.loads(paths[0].read_bytes())["features"])
+
+
 def probes(profile):
     for crate in ("open_pipe_stress_frame_kernel", PHYSICS):
-        rlib = library(profile, crate)
-        settings = profile / ".fingerprint" / rlib.stem[3:] / f"lib-{crate}.json"
-        if json.loads(json.loads(settings.read_bytes())["features"]):
+        if features(profile, crate):
             raise ValueError(f"non-default features in the reference build of {crate}")
     for source, extra in (
         (HERE / "value.rs", ()),

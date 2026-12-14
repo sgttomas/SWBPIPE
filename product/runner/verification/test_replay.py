@@ -1,14 +1,42 @@
 """Exercise adverse cases at the solver and report boundaries."""
 from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from product.reference.archive import encode
 from product.reference.translator import weight
+from .prepare import features
 from .replay import STANDING, check_case, document, negative_controls
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
     return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class ProfileTests(unittest.TestCase):
+    def test_feature_set_follows_compiled_library_even_when_package_name_differs(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "deps").mkdir()
+            (root / "deps/libkernel-abc.rlib").touch()
+            for name in ("kernel-stale", "different-abc"):
+                path = root / ".fingerprint" / name / "lib-kernel.json"
+                path.parent.mkdir(parents=True)
+                path.write_text('{"features":"[]"}')
+            self.assertEqual(features(root, "kernel"), [])
+            path.write_text(json.dumps({"features": json.dumps(["counter"])}))
+            self.assertEqual(features(root, "kernel"), ["counter"])
+            path.unlink()
+            with self.assertRaises(ValueError):
+                features(root, "kernel")
+            path.write_text('{"features":"[]"}')
+            other = root / ".fingerprint/kernel-abc/lib-kernel.json"
+            other.parent.mkdir()
+            other.write_text('{"features":"[]"}')
+            with self.assertRaises(ValueError):
+                features(root, "kernel")
 
 
 class PublicationTests(unittest.TestCase):
