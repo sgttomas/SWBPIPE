@@ -52,7 +52,9 @@ Direct inputs that cannot form a result have no measured error. Keep them
 separate. Require the same input, expected quantities, attempted entries
 and refusal details on both sides. The next examination of the range and
 conditioning inputs is DEL-03-13. DEL-03-02 checks the near-semicircle
-input before removal. A newly available quantity requires measurement
+input before removal. Each record names that examination separately
+from the correction in DEL-03-15. DEL-03-09 tests the public geometry
+for the short spans and the bend. A newly available quantity requires measurement
 and review of the changed input census. It cannot inherit an error.
 
 ## Local transfer evidence

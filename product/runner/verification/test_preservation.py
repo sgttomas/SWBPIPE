@@ -57,7 +57,8 @@ class PreservationTests(unittest.TestCase):
         a["passed"] = False
         quantities = [dict(id=str(i), kind="force", unit="N", value=0.0) for i in range(12)]
         a["unpublished"] = [dict(reference=deferred.ARC, request=deferred.ARC + "#930", case=deferred.NEAR_PI,
-                                 first_responsible_piece="DEL-03-02", expected=quantities,
+                                 next_examination="DEL-03-02", first_responsible_piece="DEL-03-15",
+                                 public_geometry_piece="DEL-03-09", expected=quantities,
                                  current={"Err": "IncludedAngleOutOfRange { angle }"})]
         from .expected.accounting import population
         census = population(a["cases"], a["unpublished"])
@@ -66,10 +67,22 @@ class PreservationTests(unittest.TestCase):
         self.assertEqual(result["unchanged_misses"], 0)
         self.assertFalse(result["numerical_objective_met"])
         for change in (dict(current={"Err": "other"}), dict(case="unassigned"),
-                       dict(first_responsible_piece=None), dict(expected=quantities[1:])):
+                       dict(first_responsible_piece=None), dict(first_responsible_piece="DEL-03-02"),
+                       dict(next_examination="DEL-03-15"), dict(public_geometry_piece=None),
+                       dict(expected=quantities[1:])):
             invalid = dict(a, unpublished=[dict(a["unpublished"][0], **change)])
             with self.assertRaises(ValueError):
                 assess(a, invalid, census, transfer=False)
+
+    def test_direct_assignment_preserves_each_distinct_obligation(self):
+        for group in (deferred.LENGTHS, deferred.SCALES, deferred.LARGE):
+            for name in group:
+                self.assertEqual(deferred.assignment(deferred.RF, name), dict(
+                    next_examination="DEL-03-13", first_responsible_piece="DEL-03-15",
+                    public_geometry_piece="DEL-03-09" if group is deferred.LENGTHS else None))
+                self.assertFalse(deferred.assignment(deferred.ARC, name))
+        self.assertFalse(deferred.assignment(deferred.RF, deferred.NEAR_PI))
+        self.assertFalse(deferred.assignment(deferred.RF, "unknown"))
 
 
 class BuildTests(unittest.TestCase):

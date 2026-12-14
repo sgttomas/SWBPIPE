@@ -15,19 +15,24 @@ LARGE = {f"RF-LARGE-{model}-n10000-{load}": count
          for model, count in (("CHAIN", 103), ("TREE", 194)) for load in ("AX", "ROT")}
 
 
-def first(source, case):
+def assignment(source, case):
+    """Name only the sixteen original inputs and keep investigation separate from correction."""
     if source == RF and case in LENGTHS.keys() | SCALES.keys() | LARGE.keys():
-        return "DEL-03-13"
-    if source == ARC and case == NEAR_PI:
-        return "DEL-03-02"
-    return None
+        examination = "DEL-03-13"
+    elif source == ARC and case == NEAR_PI:
+        examination = "DEL-03-02"
+    else:
+        return {}
+    return dict(next_examination=examination, first_responsible_piece="DEL-03-15",
+                public_geometry_piece="DEL-03-09" if case in LENGTHS or case == NEAR_PI else None)
 
 
 def validate(row, outcome):
     """A missing observation at any other input or stage cannot inherit this disposition."""
     case = row["case"]
-    piece = first(row["reference"], case)
-    require(piece and row["first_responsible_piece"] == piece, f"unassigned direct input {case}")
+    required = assignment(row["reference"], case)
+    require(required and all(key in row and row[key] == value for key, value in required.items()),
+            f"unassigned direct input {case}")
     if case == NEAR_PI:
         require(row["request"] == ARC + "#930" and list(outcome) == ["Err"]
                 and outcome["Err"].startswith("IncludedAngleOutOfRange {"), "different near-pi stop")

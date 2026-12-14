@@ -38,7 +38,7 @@ class Report:
     def absent(self, source, request, case, values, earlier, moved):
         self.unpublished.append(
             dict(
-                first_responsible_piece=deferred.first(source, case),
+                **deferred.assignment(source, case),
                 reference=source,
                 request=request,
                 case=case,

@@ -186,7 +186,7 @@ def check(report, tools, fixtures, target):
             )
             summary["result"] = "required refusal"
         elif any(r["status"] != "solved" for r in pair):
-            summary.update(result="unresolved", first_responsible_piece=deferred.first(str(SUITE), name))
+            summary.update(result="unresolved", **deferred.assignment(str(SUITE), name))
             report.absent(str(SUITE), case["k4src_sha256"], name, convert(case)["values"], *pair)
         else:
             change = report.compare(entry, convert(case), *(convert(case, r) for r in pair))

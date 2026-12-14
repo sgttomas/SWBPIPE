@@ -36,7 +36,7 @@ class CurrentReport(Report):
                 case=case,
                 expected=values,
                 current=observation,
-                first_responsible_piece=deferred.first(source, case),
+                **deferred.assignment(source, case),
             )
         )
 
