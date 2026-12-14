@@ -265,7 +265,7 @@ needs:
   - from: DEL-03-12
     when: Before retirement of the corresponding sources.
     condition: >-
-      P-01a, P-02a, P-04c, P-06, P-14c, P-19a, X-01, P-35a. The retained kernel,
+      P-01a, P-02a, P-03, P-04c, P-06, P-14c, P-19a, X-01, P-35a. The retained kernel,
       case-solving and runner code and plain load pushes retain ancestry to
       their sources including certified_loads.rs. Result verifiers and their
       callers leave together, combination identities remain readable and the
@@ -304,7 +304,7 @@ needs:
   - from: DEL-03-15
     when: Before retirement of the corresponding sources.
     condition: >-
-      The formation, bend, sparse solution and force-scaling changes retain
+      The formation, bend, sparse solve, ordering and scaling changes retain
       Git history to the carried sources in P-01a, P-02b, P-03 and P-04c
       at a47e75ffc9 (DEL-03-15 AC-007 and VER-007). Trace those locations
       through the move and the later changes (AC-007 and VER-003 here).
@@ -641,6 +641,9 @@ needs:
   - from: DEL-03-02
     when: Before checking the history of carried files.
     condition: >-
+      Trace the frame solve in P-01a, uniform end actions in P-02a,
+      ordering and skyline handoff in P-03 and scaling in P-04c
+      through the solver move to a47e75ffc9 (DEL-03-02 AC-007 and VER-008).
       For P-06, P-07a, P-19a, P-21b and P-24, trace carried code only
       through the measured removals and entry changes, preserving the
       original ancestry of the retained solver, readers, numerical

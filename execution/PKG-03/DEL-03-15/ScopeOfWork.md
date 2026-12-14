@@ -12,10 +12,11 @@ package_objective_refs: [OBJ-001, OBJ-008, OBJ-016, OBJ-017]
 ## Purpose and Objective Traceability
 
 The solver move exposes sixteen direct inputs for which the earlier kernel
-supplies no ordinary answer. This work takes responsibility for obtaining
-the missing quantities on the original inputs. It also resolves the
-diameter boundary for the same bend calculation. It gives no authority to
-choose a new product limit or to change a reference.
+supplies no ordinary answer. DEL-03-02 corrects the eleven range and
+short-span inputs before replacing the number gate. This piece rechecks
+them after DEL-03-12 and obtains the remaining large-system and bend
+results on the original inputs. It also resolves the diameter boundary.
+It gives no authority to choose a new product limit or to change a reference.
 
 | Scope item | Contribution | Objective | PRD |
 |---|---|---|---|
@@ -55,11 +56,16 @@ cannot replace the direct fixture.
   carries the geometry decision through the product entry and reports
   outcomes. The order of changes to case solving stays unchanged.
   Follow P-01a, P-02b, P-03 and P-04c in the earlier-version account.
-  P-06 stays with case solving. DEL-03-13 and DEL-03-02 re-examine the
+  P-01a performs the structural factorization and solution. P-03
+  supplies the order and skyline. P-06 stays with case solving.
+  DEL-03-13 and DEL-03-02 re-examine the
   direct cases. DEL-03-02 measures and identifies causes before removal.
-  This piece also corrects the shared kernel causes on the unscaled
-  `RF-SKEW-T-CANT-OFF-122-r1e-08`, its scaled siblings and the smaller
-  CHAIN and TREE controls. Other corrections belong with the parts
+  `DEL-03-02/REQ-016` corrects short spans, range loss and the unscaled
+  `RF-SKEW-T-CANT-OFF-122-r1e-08` with its scaled siblings. Apply the
+  same REQ-001 and REQ-002 controls here after removal of the machinery.
+  Complete the sparse condition-estimate work on the four large cases
+  and any related smaller CHAIN and TREE controls. A shared cause is
+  corrected once at its first use. Other corrections belong with the parts
   responsible for the identified causes. Assign them before the first
   change that would disturb a miss. Section 15 applies at every step,
   even when a later piece will repair a miss.
@@ -75,20 +81,22 @@ cannot replace the direct fixture.
 
 ## Completion and Reliance Basis — Epistemology
 
-- **REQ-001** — Form the original straight elements wherever their represented
+- **REQ-001** — Recheck the correction made at DEL-03-02. Form the
+  original straight elements wherever their represented
   endpoints define a nonzero span. Retain rejection of coincident endpoints
-  and invalid reference directions. Replace the absolute length cutoff
-  with the nonzero-span test. A nonzero span can still lose stiffness
+  and invalid reference directions. Require the nonzero-span
+  test in place of the absolute length cutoff. A nonzero span can still lose stiffness
   if (2E)I underflows before division by length, as on LEF-small.
   Apply REQ-002 in formation as well. Keep the physical dimensions,
   stiffness, support laws and applied actions. Source: PRD/REQ-001,
   PRD/REQ-030, PRD/CON-09, CLM-001.
-- **REQ-002** — Carry the two range retries through assembly, solution and
+- **REQ-002** — Preserve the DEL-03-02 correction. Carry the two range
+  retries through assembly, solution and
   recovery. Scaling the stiffness and load together leaves the movement
   unchanged. Protect the range of the right-hand side and the solution
   independently where necessary. Preserve every contribution and return
-  actions and movements in the original physical scale. Correct loss in
-  the skew parent and scaled family together. Source: PRD/REQ-030,
+  actions and movements in the original physical scale. Recheck the skew
+  parent and scaled family together. Source: PRD/REQ-030,
   PRD/CON-02, CLM-002 and CLM-003.
 - **REQ-003** — Resolve the condition-estimate stops on the four generated
   sparse systems. Preserve the connectivity, degrees of freedom, constraints
@@ -123,10 +131,11 @@ cannot replace the direct fixture.
   PRD/CON-03, PRD/CON-07, PRD/CON-10, CLM-002 and CLM-003.
 
 - **AC-001** — All 801 requested quantities of the nine short-span
-  inputs are available and meet their criteria. Verified by VER-001.
-- **AC-002** — Both range inputs yield all 62 requested quantities and
+  inputs remain available and meet their criteria after DEL-03-12. Verified by VER-001.
+- **AC-002** — Both range inputs still yield all 62 requested quantities and
   meet their criteria. The skew parent and all its RF-RANGE scalings
-  meet theirs as well. Verified by VER-002.
+  meet theirs as well. The direct fixture controls also pass.
+  Verified by VER-002.
 - **AC-003** — All 594 requested quantities of the four large inputs
   are available and meet their criteria, as do the smaller RF-LARGE
   CHAIN and TREE controls. Required mechanism refusals are preserved. Verified by VER-003.
@@ -156,20 +165,32 @@ first loss occurs. Measure the time and memory cost of changes to arithmetic.
 Use the named original and independently generated neighboring cases.
 
 - **VER-001** — Executable check of the original nine direct inputs.
+  Run first at `DEL-03-02/VER-021` and repeat here.
   Check each member’s endpoints, local frame and length, then every
   requested result by identity and SI unit. Check the stiffness terms
   of LEF-small against independently scaled calculations. Force a
   premature underflow and require detection. Collapse the span and make the
   reference direction parallel in separate controls. Both must be refused.
 - **VER-002** — Executable check of both range inputs with their
-  original load ledgers. Check the required sparse and dense readings,
+  original load ledgers. Run first at `DEL-03-02/VER-021` and repeat
+  here. Check the required sparse and dense readings,
   the skew parent and every RF-RANGE case. Compare the small rotations
-  and the zero reactions under the original rules. Omit a load and leave
-  a reaction in scaled units in separate controls. Detect the omission
+  and the zero reactions under the original rules. Apply PRD/CON-02
+  for agreement of solved values. Separately require the direct
+  fixture’s check of representation at the original scale. Compare
+  absolute error to 1e-9 times the larger of the expected magnitude
+  and the fixture’s stated scale. Keep the original controls on all eleven
+  inputs. Any failed fixture check fails VER-002. Name the quantity
+  and bring the cause to the owner before reliance.
+  On the two range retries independently zero, halve and double the
+  nonzero results. Require detection of all 26 substitutions in each
+  trial, including where PRD/CON-02 alone would admit them. Omit a
+  load and leave a reaction in scaled units in separate controls. Detect the omission
   by load identity and contribution even where a zero answer falls
   within the absolute allowance. Each control must fail.
 - **VER-003** — Executable check of the generated systems. Regenerate
-  all twelve large inputs and check their original hashes. Exercise the
+  all twelve large inputs and check their original hashes. Trace the
+  ordering and first columns in P-03 into P-01a’s `ProfileFactor`. Exercise the
   four 10,000-member inputs in sparse mode with independent R1 readings
   where applicable. Check the smaller chains and trees at every supplied
   size. Run the separate parity cases and required refusals.
@@ -230,8 +251,8 @@ Use the named original and independently generated neighboring cases.
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | OBJ-001, OBJ-008 | REQ-001, CLM-001 | AC-001 | VER-001 | Distinct spans give all requested values. Coincidence and a parallel axis fail. |
-| OUT-001 | OBJ-001, OBJ-008 | REQ-002, CLM-001 | AC-002 | VER-002 | Each physical action returns at the original scale. |
+| OUT-001 | OBJ-001, OBJ-008 | REQ-001, CLM-001 | AC-001 | VER-001 | After both removals distinct spans still give all requested values. Coincidence and a parallel axis fail. |
+| OUT-001 | OBJ-001, OBJ-008 | REQ-002, CLM-001 | AC-002 | VER-002 | The range and skew controls still return each physical action at its original scale. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-003, CLM-001 | AC-003 | VER-003 | Generated systems retain their hashes, solve sparsely and agree with independent readings. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-004, CLM-001 | AC-004 | VER-004 | The original arc and the diameter form and the nodal actions balance. A negative margin fails even when the rounded chord equals the diameter. |
 | OUT-002 | OBJ-008, OBJ-016 | REQ-005, CLM-001 | AC-005 | VER-005 | Every identity and first measurement is accounted for on the checked revision. |
