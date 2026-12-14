@@ -286,7 +286,9 @@ For a shared Rust file, list its path as usual and also name its items in
 `shared` (section 13). The check parses definitions and pairs of arguments
 giving a diagnostic code and a literal `"warning"` or `"info"` severity.
 It checks the named file while live and searches the whole crate on removal.
-A definition imported from another part is a use. Independent review checks
+A definition imported from another part is a use. Whole-file coverage
+follows renames Git detects in the crate. A named item may move into
+a file the same record covers in full. Independent review checks
 the classification and completeness of the list and follows changes of name,
 indirection or macro generation. The entire file still triggers review.
 

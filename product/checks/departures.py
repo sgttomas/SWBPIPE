@@ -57,6 +57,19 @@ def shared_paths(name, data, paths):
     return frozenset(markers)
 
 
+def _arguments(node):
+    return [n for n in node.named_children if n.type not in {"line_comment", "block_comment", "attribute_item"}]
+
+
+def _argument(node):
+    while node.type == "parenthesized_expression":
+        inner = _arguments(node)
+        if len(inner) != 1:
+            break
+        node = inner[0]
+    return node
+
+
 def _literal(node):
     if node.type in {"string_literal", "raw_string_literal"} and node.named_child_count == 1:
         return node.named_children[0].text
@@ -73,7 +86,7 @@ def rust_items(file, source):
             if name:
                 yield "item:" + name.text.decode().removeprefix("r#")
         elif node.type == "arguments":
-            args = [n for n in node.named_children if n.type not in {"line_comment", "block_comment"}]
+            args = [_argument(n) for n in _arguments(node)]
             for code, level in zip(args, args[1:]):
                 if _literal(level) not in {b"warning", b"info"}:
                     continue
@@ -124,7 +137,7 @@ def parse(text: str, *, base=False) -> dict[tuple[str, str], Row]:
     return rows
 
 
-def check(before: dict, after: dict, files: set[str], *, read=None) -> list[Row]:
+def check(before: dict, after: dict, files: set[str], *, read=None, renames=None) -> list[Row]:
     """A closed sibling cannot be revived, even if another with the same ID is live."""
     @cache
     def items(file):
@@ -145,13 +158,21 @@ def check(before: dict, after: dict, files: set[str], *, read=None) -> list[Row]
             if old.state == "live" and row.state == "planned":
                 raise ValueError(f"{key}: live departure returned to planned")
             stale = (old.whole - row.whole) & files
+            for path in old.whole - row.whole:
+                moved = (renames or {}).get(path)
+                if moved and moved in row.paths and moved not in row.whole:
+                    raise ValueError(f"{key}: narrowed whole-file path {path} on rename to {moved}")
+                if (moved and path.startswith("product/crates/")
+                        and moved.startswith("/".join(path.split("/")[:3]) + "/") and moved not in row.whole):
+                    raise ValueError(f"{key}: surviving whole file at {moved}")
             if stale:
                 raise ValueError(f"{key}: surviving paths dropped from record: {sorted(stale)}")
             for file, marker in old.shared - row.shared:
                 unit = "/".join(file.split("/")[:3]) + "/"
                 for candidate in sorted(files):
                     if (candidate.startswith(unit) and candidate.endswith(".rs")
-                            and (candidate, marker) not in row.shared and marker in items(candidate)):
+                            and candidate not in row.whole and (candidate, marker) not in row.shared
+                            and marker in items(candidate)):
                         raise ValueError(f"{key}: surviving {marker} dropped from record at {candidate}")
         if row.state != "live":
             continue

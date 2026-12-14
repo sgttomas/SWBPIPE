@@ -5,7 +5,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 import subprocess
 
-from . import departures, selection, structure
+from . import changeset, departures, selection, structure
 
 ENGINE = "MOD-20"
 
@@ -82,6 +82,16 @@ def graph_check(parts, outside, graph, rows):
                 raise ValueError(f"Missing reversed dependency {row.caller} -> {row.target}")
 
 
+def _renames(root, previous):
+    """Use Git's comparison of the actual base and checked-out head, including edits."""
+    raw = changeset.git(root, "diff", "--no-ext-diff", "--find-renames", "--diff-filter=R",
+                        "--name-status", "-z", previous, "HEAD", "--", "product")
+    if not raw:
+        return {}
+    entries = iter(raw.decode("utf-8").removesuffix("\0").split("\0"))
+    return {old: new for _, old, new in zip(entries, entries, entries, strict=True)}
+
+
 def check(root: Path, graph: dict[str, set[str]], args):
     def read(file):
         source = root / file
@@ -98,7 +108,8 @@ def check(root: Path, graph: dict[str, set[str]], args):
     before = departures.parse(structure.source(root, previous), base=True)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product"], cwd=root)
     files = set(tracked.decode("utf-8").split("\0")) - {""}
-    rows = departures.check(before, current, files, read=read)
+    moved = _renames(root, previous) if any(row.whole - files for row in before.values()) else {}
+    rows = departures.check(before, current, files, read=read, renames=moved)
     graph_check(parts, outside, graph, rows)
     for row in rows:
         for path in row.paths:
