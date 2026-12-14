@@ -1,0 +1,33 @@
+# Independent solver comparison
+
+Run from the candidate repository root with Python 3.13. Before measuring, inspect the inventory independently of any candidate output.
+
+```sh
+python3 -B -m product.runner.verification.expected --inventory
+python3 -B -m unittest product.runner.verification.expected.test_expected
+```
+
+Use the shared verification builds. Set `EARLIER` to the clean historical clone at `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. Set `MOVED` to the corresponding isolated export of the candidate with neither `core/` nor `validation/benchmarks/`. Keep the carried files under `product/reference/`. Use independent, fresh target directories and the project's pinned Rust toolchain. `EARLIER_BIN` and `MOVED_BIN` point to their respective release directories. Each must retain the Cargo dependency artifacts and fingerprints, the headless runner and its matching `value`, `typed` and `weight` verification executables. The command assumes the caller has built each from its stated revision. Do not reuse a target directory across revisions.
+
+```sh
+python3 -B -m product.runner.verification.expected \
+  --earlier "$EARLIER" --earlier-bin "$EARLIER_BIN" \
+  --moved "$MOVED" --moved-bin "$MOVED_BIN"
+```
+
+Standard output is one JSON document. Progress goes to standard error. Exit 0 means the selected obligations all ran and passed the change comparison. Exit 1 reports failed comparisons or required but unpublished quantities. Exit 2 reports incomplete coverage or unavailable analysis. Adding `--only robustness` or another family from `--help` permits focused diagnostics. A partial run cannot return an overall pass. Neither mode saves results in the checkout.
+
+## Reading the comparison
+
+* `population.py` fixes the archive identities and direct selectors. Duplicate, omitted, replaced and reassigned inputs are errors. The inventory distinguishes original caller affiliations, direct fixtures, generated RF models, historical parity coverage, typed and dense alternatives, and controls with no applicable independent answer. Family-specific population checks use the frozen reference files, selectors and required counts before considering the comparison result. The historical capture contains calls with no carried use. The obligation here covers carried solves and the five direct benchmarks. The broader check of all entries and refusals belongs to the separate parity and admission runs.
+* `binding.py` checks the normalized quantity, SI unit and request, case or combination identity. Each reader extracts values from the selected result basis before invoking the project comparator. Use the per-reading reference when checking a complete state tuple with its own loads. `criteria` lists the retired certified bounds and standing clauses, keyed to the governing classification. Prescribed inputs, unsolved quantities, stress locations and supplied-case arithmetic retain their own applicable criteria. The exact no-accuracy passage is carried with each affected case.
+* `cases` identifies groups. Measurements count evaluated limits. Both ends of a range, multiple readings or modes, and lower and upper oracle neighbors can give multiple checks. A state-only group or an exact predicate need not yield a numerical tolerance. `misses` preserves earlier and moved values, exact rational errors and allowances, and the comparison's owner disposition. `unpublished` preserves requested quantities for which a case could not produce an observation. Null responsibility identifies an unresolved assignment. `omitted_fields`, `issues` and `coverage_gaps` are separate from numerical disagreement. An exception in one family leaves it incomplete and allows other families to run.
+* `details` preserves per-family scope, adverse cases, unscored variants, named controls, direct entry refusals and reference-only arithmetic. A passed whole-suite comparison cannot replace the independent criteria. A repeatability-only result is never credited with independent accuracy. The seven packages without a historical capture remain separately named. Their first available operands and the work that first provides a product combination are distinct.
+
+## Direct entries and observations
+
+The robustness reader regenerates inputs in temporary storage and checks both input hashes for the twelve generated models. It joins all ten files by source, selector, identifier and model identity. It exercises the original adapter before invoking a separate directional-spring binding on the cases that adapter rejects. The binding uses the kernel spring blocks and reaction functions. The parity subset, ledger controls and independent R1 comparisons are distinct. Only declared mechanism refusals are credited. A range flag, conditioning refusal or earlier unresolved list grants no accuracy exception.
+
+The curved-element reader checks stiffness matrices, translations, rigid motions, equivalent loads and direct displacement witnesses. It runs the retained seeded Rust checks on both builds and separately binds the five undeclared requests. Suite probes use the actual mechanics and nonlinear fixtures, plus the stress counterparts available outside the runner. The supplied force constants and two private interpolation examples are reference-side checks. They do not constitute additional published solver values.
+
+The nonlinear motion reader observes the existing displacement and member recovery sites in temporary copies of the two case-solving sources. It checks their serialized public replies against each uninstrumented binary before using those readings. All other observers use the release dependency directories. Missing probes, missing source bindings and failed compilations cannot supply credit. The earlier source, carried reference inputs and owner list are read only.

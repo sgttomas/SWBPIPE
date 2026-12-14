@@ -1,0 +1,170 @@
+"""Exercise the boundary between the independent readers and the SI comparator."""
+
+import struct
+import unittest
+from copy import deepcopy
+from dataclasses import replace
+
+from product.reference.comparison import compare_expected
+from product.reference.direct.inventory import inventory
+
+from .binding import readings, validate
+from .population import direct_inventory
+from .report import Report
+from .robustness import convert
+
+
+def value(name, amount, kind="force", unit="N", **identity):
+    return dict(id=name, value=amount, kind=kind, unit=unit, **identity)
+
+
+def case(*values, name="A", combination=False):
+    return dict(
+        request="R",
+        case=name,
+        combination=combination,
+        reference="example",
+        values=list(values),
+        solved=True,
+        states={},
+    )
+
+
+class CallerTests(unittest.TestCase):
+    def test_si_required_even_when_both_sides_agree_on_label(self):
+        expected = case(value("membrane", 100, "stress", "MPa"))
+        actual = case(value("membrane", 100.05, "stress", "MPa"))
+        self.assertTrue(compare_expected(expected, actual).passed)
+        with self.assertRaisesRegex(ValueError, "non-SI"):
+            validate(expected, expected, actual)
+        expected = case(value("membrane", 100_000_000, "stress", "Pa"))
+        actual = case(value("membrane", 100_050_000, "stress", "Pa"))
+        result = Report().compare("example", expected, expected, actual)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.head.measurements[0].error, 50_000)
+
+    def test_other_case_cannot_supply_scale(self):
+        for combined in (False, True):
+            expected = case(value("small", 10), combination=combined)
+            observed = case(value("small", 10.3), combination=combined)
+            self.assertFalse(compare_expected(expected, observed).passed)
+            for record in (expected, observed):
+                record["values"].append(value("unrelated", 50_000_000, case="B"))
+            self.assertTrue(compare_expected(expected, observed).passed)
+            with self.assertRaisesRegex(ValueError, "another case"):
+                validate(expected, expected, observed)
+            row = {"basis_ref": {"ref_type": "combination" if combined else "load_case", "ref_id": "A"}}
+            self.assertEqual(readings("R", "A", combined, [row]), [row])
+            with self.assertRaisesRegex(ValueError, "different case"):
+                readings("R", "B", combined, [row])
+            with self.assertRaisesRegex(ValueError, "different case"):
+                readings("R", "A", not combined, [row])
+
+    def test_wrong_request_or_combination(self):
+        expected = case(value("left", 21))
+        for change in [dict(request="wrong"), dict(case="B"), dict(combination=True)]:
+            with self.assertRaisesRegex(ValueError, "mixed"):
+                validate(expected, expected, dict(expected, **change))
+
+    def test_omission_differs_from_unlisted_inherited_miss(self):
+        expected = case(value("first", 10), value("second", 11))
+        report = Report()
+        report.compare("missing", expected, expected, case(value("first", 10)))
+        self.assertTrue(report.issues)
+        self.assertFalse(report.misses)
+        report = Report()
+        actual = case(value("first", 12), value("second", 11))
+        change = report.compare("inherited", expected, actual, actual)
+        self.assertFalse(change.passed)
+        self.assertEqual(report.misses[0]["classification"], "inherited")
+        self.assertIsNone(report.misses[0]["decision"])
+        self.assertFalse(report.result()["passed"])
+
+    def test_perturbed_expected_and_joint_state(self):
+        expected = case(value("x", 100))
+        actual = deepcopy(expected)
+        expected["states"] = actual["states"] = {"a": "open", "b": "closed"}
+        self.assertTrue(Report().compare("group", expected, actual, actual).passed)
+        bad = deepcopy(expected)
+        bad["values"][0]["value"] += 1
+        self.assertFalse(Report().compare("group", bad, actual, actual).passed)
+        flip = dict(actual, states={"a": "closed", "b": "closed"})
+        self.assertFalse(Report().compare("group", expected, actual, flip).passed)
+
+    def test_ranges_require_one_complete_reading(self):
+        expected = case()
+        expected["readings"] = [
+            dict(states={"a": s, "b": t}, values=[dict(id="force", kind="force", unit="N", range=interval)])
+            for s, t, interval in [("open", "closed", [0, 1]), ("closed", "open", [3, 4])]
+        ]
+        actual = dict(case(value("force", 0.5)), states={"a": "open", "b": "closed"})
+        self.assertTrue(Report().compare("joint", expected, actual, actual).passed)
+        other = dict(actual, states={"a": "closed", "b": "open"})
+        self.assertFalse(Report().compare("joint", expected, other, other).passed)
+
+
+class PopulationTests(unittest.TestCase):
+    def test_omission_and_same_count_substitution(self):
+        all_rows = list(inventory())
+        direct_inventory(all_rows)
+        for subset in [
+            all_rows[1:],
+            all_rows[1:] + [all_rows[1]],
+            [replace(all_rows[0], k4src_sha256="0" * 64), *all_rows[1:]],
+        ]:
+            with self.assertRaises(ValueError):
+                direct_inventory(subset)
+
+    def test_rf_keys_units_and_missing_values(self):
+        source = {
+            "id": "fixture",
+            "units": "mm",
+            "k4src_sha256": "key",
+            "rows": [["x", "500", "translation", 0], ["r", "4000", "moment", 0]],
+        }
+        data = {
+            "id": "fixture",
+            "status": "solved",
+            "missing": {},
+            "observed": {k: struct.pack(">d", n).hex() for k, n in [("x", 500.0), ("r", 4000.0)]},
+        }
+        truth, actual = convert(source), convert(source, data)
+        validate(truth, actual)
+        self.assertEqual([r["value"] for r in actual["values"]], [0.5, 4.0])
+        self.assertTrue(compare_expected(truth, actual).passed)
+        for edits in [
+            {"id": "other"},
+            {"status": "refusal"},
+            {"observed": {"x": "0", "s": "0"}},
+            {"observed": {"r": "0"}},
+            {"missing": {"x": "absent"}},
+        ]:
+            with self.assertRaises(ValueError):
+                convert(source, dict(data, **edits))
+
+
+class VectorTests(unittest.TestCase):
+    def test_lower_terms_retained_beyond_leading_component(self):
+        from fractions import Fraction
+
+        from .geometry import vector_component
+
+        words = [struct.pack(">d", value).hex() for value in (1.0, 2**-60, 2**-120, 0.0, 2**-160)]
+        first, value, bound = vector_component(words)
+        self.assertEqual(first, 1.0)
+        self.assertEqual(value, 1 + Fraction(1, 2**60) + Fraction(1, 2**120))
+        self.assertEqual(bound, Fraction(1, 2**160))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            vector_component(words[:-1])
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            vector_component([words[0], words[0], *words[2:]])
+
+    def test_reference_error_can_invalidate_an_apparent_pass(self):
+        from fractions import Fraction
+
+        from .curved import check_terms, load
+
+        rows = [load(0, 0.0)]
+        check_terms("vector", "case", [(Fraction(0), Fraction(1, 100000))], None, rows, [rows, rows])
+        with self.assertRaisesRegex(ValueError, "reference precision"):
+            check_terms("vector", "case", [(Fraction(0), Fraction(1, 1000))], None, rows, [rows, rows])

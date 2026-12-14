@@ -1,0 +1,213 @@
+"""Compare every independent robustness row against fresh sparse kernel observations."""
+
+import json
+import struct
+from copy import deepcopy
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+
+from product.reference.comparison import compare_change
+from product.reference.direct.inventory import REFERENCE, ROBUST, SOLVE
+
+from .generate import generate
+from .population import require
+from .runtime import HERE
+
+SUITE = Path(ROBUST).parent
+UNITS = {
+    "translation": ("displacement", "m"),
+    "extension": ("displacement", "m"),
+    "rotation": ("rotation", "rad"),
+    "twist": ("rotation", "rad"),
+    "force": ("force", "N"),
+    "moment": ("moment", "N·m"),
+}
+
+
+def build(tool, target):
+    root = (tool.root if tool.earlier else tool.root / "product/reference") / SUITE
+    folder = target / ("historical" if tool.earlier else "candidate")
+    folder.mkdir()
+    names = ["serde_json", "open_pipe_stress_frame_kernel"]
+    bindings = "use crate::cases;\n"
+    if tool.earlier:
+        names.append("open_pipe_stress_sparse_direct")
+    else:
+        bindings += "use open_pipe_stress_frame_kernel::open_pipe_stress_sparse_direct;\n"
+    main = []
+    for module in ("sha256", "exact", "cases", "parity"):
+        rel = Path("src") / (module + ".rs")
+        source = root / rel
+        require(source.read_bytes() == (REFERENCE / SUITE / rel).read_bytes(), f"changed RF reader {module}")
+        if module == "parity":
+            # Why: the frozen input builder is private to the parity module.
+            original = source.read_text()
+            source = folder / "parity.rs"
+            source.write_text(
+                original + "\n" + bindings + "include!(" + json.dumps(str(HERE / "robustness.rs")) + ");\n"
+            )
+        main.append(f"#[path={json.dumps(str(source))}] mod {module};")
+    driver = folder / "observe.rs"
+    driver.write_text("\n".join(main) + "\nfn main(){ parity::drive() }\n")
+    return tool.probe(driver, names, folder / "observe", root)
+
+
+def inputs(fixtures, earlier, moved):
+    selected = {f["name"]: f for f in fixtures if f["entry"] == SOLVE}
+    seen = set()
+    for source in sorted({f["source"] for f in selected.values()}):
+        data = (REFERENCE / source).read_bytes()
+        for root in (earlier.root, moved.root / "product/reference"):
+            require((root / source).read_bytes() == data, f"{source} changed")
+        for line, raw in enumerate(data.splitlines(), 1):
+            case = json.loads(raw)
+            name = case["id"]
+            fixture = selected[name]
+            require(
+                name not in seen
+                and (source, str(line), case["k4src_sha256"])
+                == (fixture["source"], fixture["selector"], fixture["k4src_sha256"]),
+                f"RF identity {name}",
+            )
+            seen.add(name)
+            yield fixture, case, raw
+    require(seen == selected.keys() and len(seen) == 213, "RF identities missing")
+
+
+def convert(case, reading=None):
+    require(case["units"] in ("m", "mm"), "unrecognized RF units")
+    keys = [r[0] for r in case["rows"]]
+    require(len(keys) == len(set(keys)), "duplicate quantity " + case["id"])
+    if reading is not None:
+        require(reading["id"] == case["id"] and reading["status"] == "solved", "wrong RF solve")
+        require(
+            not reading["missing"] and set(keys) == reading["observed"].keys(),
+            "incomplete RF observations " + case["id"],
+        )
+    values = []
+    for key, decimal, tag, _ in case["rows"]:
+        kind, unit = UNITS[tag.split("@")[0]]
+        scale = 1000 if case["units"] == "mm" and kind in ("displacement", "moment") else 1
+        if reading is None:
+            value = Fraction(Decimal(decimal)) / scale
+        else:
+            value = struct.unpack(">d", bytes.fromhex(reading["observed"][key]))[0] / scale
+        values.append(dict(id=key, kind=kind, unit=unit, value=value))
+    return dict(
+        reference=SUITE.as_posix(),
+        request=case["k4src_sha256"],
+        case=case["id"],
+        states={},
+        values=values,
+        solved=True,
+    )
+
+
+def run_pair(tools, programs, large, raw, mode, parity):
+    values = [
+        json.loads(tool.invoke(program, large, mode, "parity" if parity else "single", data=raw))
+        for program, tool in zip(programs, tools, strict=True)
+    ]
+    for observation in values:
+        require(
+            observation["id"] == json.loads(raw)["id"] and ("parity" in observation) == parity,
+            "RF probe returned a different case or parity set",
+        )
+    return values
+
+
+def check(report, tools, fixtures, target):
+    programs = [build(t, target) for t in tools]
+    large = generate(target)
+    outcomes = []
+    outside = json.loads((REFERENCE / ROBUST / "absolute_range_rows.json").read_bytes())
+    legacy = json.loads((REFERENCE / ROBUST / "expected_unresolved.json").read_bytes())["entries"]
+    for f, case, raw in inputs(fixtures, *tools):
+        name = case["id"]
+        pair = run_pair(tools, programs, large, raw, "actual", f["parity_only"])
+        entry = "RF direct sparse"
+        summary = dict(
+            case=name,
+            source=f["source"],
+            line=f["selector"],
+            request=f["k4src_sha256"],
+            generated=case["model"] is None,
+            basis=case["basis"],
+            quantities=len(case["rows"]),
+            original_adapter=[r.get("reason", r.get("quality")) for r in pair],
+            parity=pair[0].get("parity"),
+            outside_range=[r["key"] for r in outside if r["case"] == name],
+            historical_unresolved=any(r["case"] == name for r in legacy),
+        )
+        outcomes.append(summary)
+        if f["directional_springs"]:
+            require(all(r.get("reason") == "a directional spring has no binary64 form" for r in pair), name)
+            pair = run_pair(tools, programs, large, raw, "directional", False)
+            entry = "RF supplemental directional"
+        summary["entry"] = entry
+        summary["outcomes"] = [
+            {k: v for k, v in r.items() if k not in ("observed", "id", "parity")} for r in pair
+        ]
+        if pair[0] != pair[1]:
+            report.issues.append(dict(entry=entry, case=name, reason="direct responses differ"))
+        if case["refuse"]:
+            require(
+                not case["rows"] and all(r["status"] == "refusal" for r in pair), name + " required refusal"
+            )
+            summary["result"] = "required refusal"
+        elif any(r["status"] != "solved" for r in pair):
+            summary.update(result="unresolved", first_responsible_piece=None)
+            report.absent(str(SUITE), case["k4src_sha256"], name, convert(case)["values"], *pair)
+        else:
+            change = report.compare(entry, convert(case), *(convert(case, r) for r in pair))
+            summary.update(result="measured", misses=len(change.head.failures))
+            if name == "RF-CHAIN-T-n03-r1e-04":
+                controls(case, pair, report)
+            if case["family"] == "RF-CANCEL":
+                joined = run_pair(tools, programs, large, raw, "ledger", False)
+                require(joined[0] == joined[1], name + " changed ledger control")
+                changes = compare_change(convert(case), *(convert(case, r) for r in joined))
+                summary["ledger_control"] = dict(
+                    distinct_assembly=pair[0]["force_rounding_difference"],
+                    compared=len(changes.head.measurements),
+                    passed=changes.passed,
+                )
+                if not changes.passed:
+                    report.issues.append(dict(case=name, reason="ledger control failed"))
+    require(
+        len(outcomes) == 213 and sum(bool(r["parity"]) for r in outcomes) == 18,
+        "RF fixture or parity omission",
+    )
+    return outcomes
+
+
+def controls(case, pair, report):
+    expected = convert(case)
+    before, after = [convert(case, r) for r in pair]
+    require(compare_change(expected, before, after).passed, "RF control must start with agreement")
+    subject = "th.N0.RX"
+    broken = deepcopy(pair[1])
+    del broken["observed"][subject]
+    try:
+        convert(case, broken)
+    except ValueError as exc:
+        require("incomplete RF observations" in str(exc), "wrong omission diagnostic")
+    else:
+        raise ValueError("RF observation omission accepted")
+    for field in ("expected", "observation"):
+        changed = deepcopy(expected if field == "expected" else after)
+        (item,) = [r for r in changed["values"] if r["id"] == subject]
+        item["value"] += 1
+        test = (
+            compare_change(changed, before, after)
+            if field == "expected"
+            else compare_change(expected, before, changed)
+        )
+        require(
+            not test.passed and {m.result for m in test.head.failures} == {subject},
+            "RF perturbation accepted",
+        )
+    report.controls.append(
+        dict(entry="RF", case=case["id"], checks=["omission", "perturbed expectation", "perturbed result"])
+    )
