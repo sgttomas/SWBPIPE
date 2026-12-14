@@ -153,7 +153,8 @@ needs:
   - from: DEL-02-01
     condition: >-
       The comparison reads the owner’s list in product/reference/ (DEL-02-01/AC-020).
-      An inherited miss passes only if listed with the owner’s decision and
-      no larger at the head. New and larger misses fail. Only the owner
+      A list decision requires that entry and an error no larger at the head.
+      An unlisted miss requires the independent exact proof of §15 for a
+      change to proceed. New and larger misses fail. Only the owner
       changes the list. Report inherited misses with both values (AC-010,
       VER-009). No entry relaxes CON-01.
