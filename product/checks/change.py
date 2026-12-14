@@ -2,13 +2,47 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import venv
 
-from . import gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
+from . import changeset, gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
+
+
+NUMERICAL = selection.NUMERICAL
+NUMERICAL_PARTS = ("MOD-01", "MOD-02", "MOD-03", "MOD-04", "MOD-05", "MOD-06", "MOD-07",
+                   "MOD-08", "MOD-13", "MOD-14", "MOD-18")
+
+
+def populated_solver(root, parts, tracked) -> set[str]:
+    populated = set()
+    for name in ("MOD-03", "MOD-07"):
+        part = parts[name]
+        entry = f"product/{part.path}/src/lib.rs"
+        if not part.planned or (entry in tracked and (root / entry).stat().st_size):
+            populated.add(name)
+    return populated
+
+
+def require_numerical_reader(parts, checks, *, populated):
+    reader = next((c for c in checks if c.id == NUMERICAL), None)
+    if reader is None:
+        if populated:
+            raise ValueError("missing numerical comparison declaration")
+        return
+    if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output or reader.requirements
+            or reader.argv != ("python3", "-B", "-m", "product.runner.verification.numerical")):
+        raise ValueError("invalid numerical comparison command")
+    if "execution/_Decomposition/ReferenceClassification.csv" not in reader.inputs:
+        raise ValueError("missing numerical comparison inputs for the reference classification")
+    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**"}
+    required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS
+                    if name in populated or not parts[name].planned)
+    if missing := required.difference(reader.inputs):
+        raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
 
 
 def arguments(parser: argparse.ArgumentParser):
@@ -21,7 +55,8 @@ def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     graph = workspace.combined(native, window)
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
-    _, locations = structure.read(root)
+    parts, locations = structure.read(root)
+    require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked))
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     selection.report(selected, checks)
     return selected
@@ -42,8 +77,9 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
             gate_trials.controls(root)
     elif trials:
         gate_trials.drill(root)
-    if selected.workspace_target:
-        verdict.run([sys.executable, "-m", "pytest", "-q", selected.workspace_target], root, "pytest")
+    focused = ([selected.workspace_target] if selected.workspace_target else []) + list(selected.register_targets)
+    if focused:
+        verdict.run([sys.executable, "-m", "pytest", "-q", *focused], root, "pytest")
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
         for check in selected.checks:
@@ -61,10 +97,29 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
                 verdict.run(argv, root, "external")
 
 
+def partition(selected: selection.Plan, group, event, base, head):
+    """Assign the selected numerical comparison to its own job. Local runs include both groups."""
+    checks = []
+    for check in selected.checks:
+        numerical = check.id == NUMERICAL
+        if group != "all" and numerical != (group == "numerical"):
+            continue
+        if numerical:
+            if not base or not head:
+                raise ValueError("numerical comparison requires both revisions")
+            revisions = ("--event", event, "--base", base, "--head", head)
+            check = replace(check, argv=check.argv + revisions)
+        checks.append(check)
+    if group == "numerical":
+        return selection.Plan(set(), tuple(checks), False, ())
+    return replace(selected, checks=tuple(checks))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
     parser.add_argument("--external", action="store_true", required=True)
+    parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
@@ -78,9 +133,15 @@ def main():
         rust_inputs.sources(product, native)
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
-    _, paths = candidate
-    required = gate_trials.selected(paths) or bool(selected.fallback)
-    external(root, selected, trials=required)
+    base, paths = candidate
+    if event is None and args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks):
+        base = changeset.commit(root, head + "^1")
+    required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
+    assigned = partition(selected, args.group, args.event, base, head)
+    print(f"Assigned to {args.group}:", *(c.id for c in assigned.checks))
+    if args.group == "numerical" and not assigned.checks:
+        print("No numerical comparison selected for this change")
+    external(root, assigned, trials=required)
     if required:
         print(f"Gate trials passed at {head}")
 

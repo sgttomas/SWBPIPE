@@ -1,4 +1,5 @@
 """Compare the real checks on paired inputs, then remove the evidence each pair depends on."""
+from dataclasses import replace
 import gzip
 import json
 import os
@@ -635,6 +636,10 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
     events = (("pull_request", "HEAD^"), ("merge_group", "HEAD^")) if path else (
         ("push", "HEAD^"), ("schedule", ""), ("workflow_dispatch", ""), ("local", ""))
     monkeypatch.setattr(selection, "candidate", lambda *args: ("HEAD^", paths))
+    parts, locations = structure.read(ROOT)
+    for name in ("MOD-03", "MOD-07"):
+        parts[name] = replace(parts[name], planned=True)
+    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], paths or set()))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)

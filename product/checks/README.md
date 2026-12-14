@@ -72,11 +72,42 @@ command and check the temporary files before and after it. They discard
 any inherited value. Running Cargo directly with no override walks the
 current directories and can exercise a different set of files.
 
-The reader job runs on both routes. It also runs the repository regressions
+The numerical job installs the annular reference's pinned dependencies
+for the independent frame calculation. Use the same environment locally.
+
+```sh
+python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
+```
+
+Both reader jobs make the same selection on both routes. The numerical
+job executes the registered `numerical-comparison` with the event, base and
+head used for selection. The ordinary reader job executes the remaining
+selected readers. Both must pass. Local runs include both groups unless
+`--group numerical` or `--group readers` is specified. The solver move
+registers the numerical command in the runner. Once the kernel or case solving is populated,
+selection rejects a missing declaration, a replaced command or omitted
+inputs. Cover the built numerical parts, the runner, reference data,
+fixtures, classification and Cargo workspace files. Until registration,
+the plan names the missing comparison. The numerical job reports when
+there is no comparison to run. Neither case proves numerical agreement.
+
+For a pull request or merge group, the reader receives the resolved
+merge base. A push uses its before commit. A scheduled or manual run
+uses the first parent when no base was supplied. The local full run
+also resolves that parent before dispatch. In all cases the head must
+be checked out. The runner handles the initial empty solver base
+under section 15. The earlier source stays out of the hosted comparison.
+
+The ordinary reader job also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
-discovery and lock trials. A structure change or an unclassified location
-selects all suites. Scheduled runs and pushes to main always run all suites.
+discovery and lock trials. Changes to the structure record, workspace manifests,
+locks, shared fixtures and unclassified locations select all suites.
+A registered comparison never narrows that selection. The numerical
+command uses the installed interpreter without a reader-specific
+requirements file. Changes to the decomposition, objectives, earlier-version
+account, scope ledger, scopes or needs select the matching register checks unless the
+full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
 ## Before publishing commits
 
@@ -144,7 +175,7 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job, the readers and the assurance job. Only
+route decision, the safety job, both reader jobs and the assurance job. Only
 the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
@@ -152,7 +183,7 @@ source hygiene, checks inherited exclusions against their sources on
 every head, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
-Safety, reader and assurance jobs fetch full history and file contents
+Safety, both reader jobs and assurance fetch full history and file contents
 during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The

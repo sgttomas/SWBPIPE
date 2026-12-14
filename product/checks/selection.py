@@ -12,6 +12,10 @@ import subprocess
 from . import structure
 
 DECLARATION = "swbpipe-checks.json"
+NUMERICAL = "numerical-comparison"
+SHARED = {"product/Cargo.toml", "product/Cargo.lock", "product/package.json",
+          "product/package-lock.json", "product/tsconfig.json"}
+FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/", "product/reference/validation/")
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
 KINDS = {
@@ -66,6 +70,32 @@ class Plan:
     regressions: bool
     fallback: tuple[str, ...]
     workspace_target: str | None = None
+    register_targets: tuple[str, ...] = ()
+
+
+def register_tests(paths):
+    """Run each register check when a document it reads changes."""
+    tests = []
+    prefix = "tools/deliverables/test_cli.py::test_"
+    decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
+    if decomposition or "execution/_Decomposition/Deliverables.csv" in paths:
+        tests.append(prefix + "objectives_and_deliverables_agree_in_both_directions")
+    if decomposition or "execution/_Decomposition/EarlierVersionAccount.csv" in paths:
+        tests.append(prefix + "mechanics_and_total_dispositions_match_the_earlier_version_account")
+    if decomposition or any(re.fullmatch(r"execution/PKG-\d+/DEL-\d+-\d+/(?:ScopeOfWork\.md|deliverable\.yaml)", path)
+                            for path in paths):
+        tests.append(prefix + "solver_kernel_order_in_scopes_and_needs_matches_structure")
+    if paths & {"execution/_Decomposition/Deliverables.csv", "execution/_Decomposition/EarlierVersionAccount.csv",
+                "execution/_Decomposition/ScopeLedger.csv", "execution/PKG-03/DEL-03-02/ScopeOfWork.md",
+                "execution/PKG-03/DEL-03-02/deliverable.yaml"}:
+        tests.append(prefix + "ordinary_kernel_corrections_precede_the_number_gate_change")
+    if decomposition or paths & {
+        "execution/PKG-03/DEL-03-02/ScopeOfWork.md", "execution/PKG-03/DEL-03-15/ScopeOfWork.md",
+        "execution/PKG-03/DEL-03-09/deliverable.yaml", "execution/PKG-03/DEL-03-12/deliverable.yaml",
+        "execution/PKG-03/DEL-03-15/deliverable.yaml",
+    }:
+        tests.append(prefix + "direct_input_handoffs_agree_with_the_solver_order")
+    return tuple(tests)
 
 
 def git(root: Path, *args: str) -> str:
@@ -168,8 +198,10 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
 def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None,
            *, locations: set[str] | None = None) -> Plan:
     # Unit paths in both build graphs are relative to product/.
+    units = sorted(graph, key=len, reverse=True)
+
     def owner(path):
-        return next((unit for unit in graph if path.startswith(f"product/{unit}/")), None)
+        return next((unit for unit in units if path.startswith(f"product/{unit}/")), None)
 
     if paths is None:
         return Plan(set(graph), tuple(checks), True, ())
@@ -183,8 +215,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     special = tuple(f"product/{p}/" for p in locations if p.startswith("checks/"))
     for path in paths:
         unit = owner(path)
-        if path == structure.RECORD:
-            # The record determines both unit membership and whether zero tests are legitimate.
+        if path == structure.RECORD or path in SHARED or path.startswith(FIXTURES):
+            # Why: A registered reader cannot identify all consumers of a shared build file or fixture.
             unknown.add(path)
         elif path.startswith(special) and not any(c.matches(path) for c in checks):
             unknown.add(path)
@@ -215,7 +247,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         workspace_target = "tools/software_workflow/test_crate_check.py"
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
-    return Plan(affected, selected, regressions or bool(touched), (), workspace_target)
+    registers = () if regressions else register_tests(paths)
+    return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 
 def report(plan: Plan, checks: list[Check]) -> None:
@@ -224,6 +257,8 @@ def report(plan: Plan, checks: list[Check]) -> None:
     print("Test units:", *sorted(plan.units))
     print("External checks:", *(c.id for c in plan.checks))
     print("Repository regressions:", plan.workspace_target or plan.regressions)
+    if plan.register_targets:
+        print("Register checks:", *plan.register_targets)
     for key, kind in KINDS.items():
-        if not any(c.id == key or c.id.startswith(key + ".") for c in checks):
+        if not any(c.id == key or (key != NUMERICAL and c.id.startswith(key + ".")) for c in checks):
             print(f"No check yet for {kind} ({key})")
