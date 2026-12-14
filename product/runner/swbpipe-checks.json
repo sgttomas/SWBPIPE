@@ -33,11 +33,14 @@
         "product.runner.verification.test_history",
         "product.runner.verification.admission.test_inherited",
         "product.runner.verification.test_preservation",
+        "product.runner.verification.expected.test_annular",
         "product.runner.verification.expected.test_expected",
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
         "product/runner/verification/**",
+        "product/runner/bindings/**",
+        "product/Cargo.toml",
         "product/reference/**",
         "product/checks/changeset.py",
         "product/checks/lineage.py",

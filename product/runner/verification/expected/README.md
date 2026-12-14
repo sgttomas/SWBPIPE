@@ -1,10 +1,11 @@
 # Independent solver comparison
 
-Run from the candidate repository root with Python 3.13. Before measuring, inspect the inventory independently of any candidate output.
+Run from the candidate repository root with Python 3.13 and the annular reference dependencies in the parent README. Inspect the inventory independently of any candidate output before measuring.
 
 ```sh
 python3 -B -m product.runner.verification.expected --inventory
-python3 -B -m unittest product.runner.verification.expected.test_expected \
+python3 -B -m unittest product.runner.verification.expected.test_annular \
+  product.runner.verification.expected.test_expected \
   product.runner.verification.expected.test_current
 ```
 
@@ -64,7 +65,11 @@ reference's original standing. The observed cases and the weak boundary
 provide no claim that the solver established a state. In each group test
 a wrong state, a missing result and a changed value separately.
 
-There are 19 distinct contact inputs with 672 distinct quantities.
+There are 19 distinct contact inputs and 672 quantities when selecting
+one complete reading per case. The two weak alternatives at
+`G2-M-TOUCH-BOUNDARY` share 28 common values and the force at T.
+The open margin at M and the contact force at M are distinct, giving
+673 case and quantity keys across both alternatives.
 The modes and applicable routes yield 2,238 observations. Of these,
 392 belong to eight runs labeled observed and four with no established
 boundary state. They remain visible with the original status and give
@@ -84,4 +89,22 @@ mechanical readings in the successor against the original by key.
 These comparisons cover the operands alone. The six undeclared
 subtractions and the withheld hypothetical pair stay distinct from
 the ten declared examples. DEL-04-01 must exercise the actual product
-subtraction, including its precision rules and the additional witnesses.
+subtraction for eligible combinations of solved cases of one model,
+including the displacement difference on W8. Keep the exact wind
+recipe and EA scaling separate from that published difference.
+
+## Original annular frames
+
+Read only the 34 public frame documents listed by the annular reference.
+Check their original bytes and all 68 load cases. Run the unmodified
+models with Euler–Bernoulli legs. Separately set the Timoshenko shear
+model. Compare both modes through the value entry and the runner.
+Check the route, mode, support, global axes, component and unit. Require
+identical admission and solve bytes during transfer.
+
+For each case, calculate all twelve support reaction components with the
+reference's independent `frame_solver.py` using the thin arc and the same
+leg theory. Report the 3,264 comparisons under `details.annular` with the
+largest fraction of the agreement allowance for each run. These new
+calculations are supplemental. They leave the stored elasticity figures,
+captured requests and count of carried expected values unchanged.

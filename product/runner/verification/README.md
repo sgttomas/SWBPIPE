@@ -2,7 +2,12 @@
 
 Run these commands from a clean project root. Use Python 3.13 and the same
 Rust toolchain for both builds. Each command that prepares a comparison
-builds in new directories.
+builds in new directories. Install the annular reference's pinned
+calculation dependencies in the Python environment used for the checks.
+
+```sh
+python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
+```
 
 ## What the change check proves
 
@@ -26,8 +31,9 @@ dependency edges and reject build scripts and extra targets. Check each
 compiled library's source list against its binding and the original
 reference source after compilation. Local transfer builds also check
 the original bytes in the fresh historical checkout.
-The candidate also runs every bound case
-through the public runner and the recorded comparison.
+The candidate also runs every bound case through the public runner
+and the recorded comparison. The mechanics benchmark's user-loads
+helper is tested by package outside Cargo workspace membership.
 
 For the first transfer the base has empty solver units. Only then can
 the first complete product build at `4fb5dfe376` serve as the other build.

@@ -12,12 +12,15 @@ from .classification import carried
 
 DIRECT = {"t4_i6": 171, "t4_i9": 79, "mechanics": 24, "nonlinear": 28, "numerical_robustness": 213}
 FIRST = {
-    "annular_bend_elasticity": "DEL-03-01 thin bend inputs; no identified exact semicircle remedy",
+    "annular_bend_elasticity": (
+        "DEL-03-01 thin element, 34 original frames and L trials. DEL-03-11 public unequal factors. "
+        "DEL-03-15 diameter boundary. DEL-03-09 public geometry."
+    ),
     "friction_lift_off_normal": "DEL-03-01 direct support cases",
     "kd5_gap": "DEL-03-01 direct gap cases",
     "rt_a3_friction_pressure": "DEL-03-01 direct pressure and friction cases",
-    "exact_difference_basis": "DEL-03-01 operands; DEL-04-01 AC-022 product subtraction",
-    "exact_difference_basis_completed": "DEL-03-01 operands; DEL-04-01 AC-022 product subtraction",
+    "exact_difference_basis": "DEL-03-01 operands. DEL-04-01 AC-022 single-model combinations.",
+    "exact_difference_basis_completed": "DEL-03-01 operands. DEL-04-01 AC-022 single-model combinations.",
     "snubber_static": "DEL-03-05 AC-001, VER-001",
 }
 REQUESTS = "e9b68afce66a8b1cdb62888d46791050c36146f2950c4c243eecbc6624ef5767"
@@ -108,7 +111,7 @@ def freeze():
 
 def obligations():
     """Count fixed reference sites independently of measurements or published responses."""
-    from . import components, hanger, loads
+    from . import annular, components, hanger, loads
     from .combination import check as combination, operands
     from .fittings.check import FAMILIES, SITES
     from .support import check as support
@@ -133,6 +136,7 @@ def obligations():
         },
         systems=blocks(systems.OBLIGATIONS),
         contact=contact.inventory(),
+        annular=annular.inventory(),
         hanger=blocks(hanger.OBLIGATIONS),
         direct=DIRECT,
         undeclared_elbows=dict(requests=5, values=45),

@@ -26,6 +26,7 @@ FAMILIES = (
     "fittings",
     "support",
     "contact",
+    "annular",
     "systems",
     "combination",
     "operands",
@@ -74,6 +75,10 @@ def dispatch(name, report, tools, inputs, work):
         from .support.check import execute
 
         return execute()
+    if name == "annular":
+        from .annular import check
+
+        return check(inputs["obligations"]["annular"])
     if name == "contact":
         from .support.contact import check
 

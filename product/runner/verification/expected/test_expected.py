@@ -172,6 +172,32 @@ class ContactTests(unittest.TestCase):
         self.assertEqual(sum(r["assertion"] == "asserted not established" for r in rows), 4)
         self.assertEqual(population(rows, []), "5ccc5cb54f7d26f2762ae2fa0dbcc4b8ece6655e4a8bedc59341a7983c906e66")
 
+    def test_contact_quantities_stay_with_their_complete_reading(self):
+        from .support.contact import COUNTS, coverage, measurements, read, request
+
+        targets = []
+        for name in COUNTS:
+            fixture = read(name)
+            for case in fixture["cases"]:
+                body = request(name, fixture, case, True)
+                target, _ = measurements(name, case, body, [])
+                targets.append(target)
+        self.assertEqual(coverage(targets), dict(distinct_cases=19, quantities_per_reading=672,
+                                                 distinct_quantities=673))
+        weak, = (target for target in targets if "readings" in target)
+        left, right = weak["readings"]
+        self.assertEqual(len(weak["values"]), 28)
+        self.assertEqual(len({v["id"] for r in weak["readings"] for v in r["values"]}), 3)
+        with self.assertRaisesRegex(ValueError, "changed contact"):
+            coverage(targets[:-1])
+        left["states"], right["states"] = right["states"], left["states"]
+        with self.assertRaisesRegex(ValueError, "state assignment"):
+            coverage(targets)
+        left["states"], right["states"] = right["states"], left["states"]
+        left["values"][0]["id"] = "substituted"
+        with self.assertRaisesRegex(ValueError, "changed contact"):
+            coverage(targets)
+
 
 class OperandTests(unittest.TestCase):
     def test_original_pairs_keep_their_own_inputs_and_no_published_combination(self):

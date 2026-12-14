@@ -9,7 +9,7 @@ import tempfile
 
 from product.checks import changeset, structure
 from . import prepare, replay
-from .expected import live
+from .expected import annular, live
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
@@ -69,7 +69,9 @@ def verify(root, folder, old, new, transfer, census):
         after, recorded = second.result()
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
-    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer)
+    supplemental = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
+    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
+                supplemental_reactions=supplemental)
 
 
 def main():
@@ -89,7 +91,8 @@ def main():
         with Path(summary).open("a") as out:
             print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
                   f"{result['recorded']['cases']:,} recorded cases checked. "
-                  f"{result['measured']:,} independent measurements.\n\n"
+                  f"{result['measured']:,} independent measurements. "
+                  f"Separately checked {result['supplemental_reactions']:,} calculated frame reactions.\n\n"
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)

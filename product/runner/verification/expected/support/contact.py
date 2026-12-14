@@ -15,6 +15,7 @@ from .base import FINAL, NORMAL, SUP, Rows, displacement, read, tag, value
 from .contact_model import ANCHOR, CASE, DOFS, GAP, LIFT, PRESSURE, REST, SHOE, request, support_id
 
 COUNTS = {LIFT: (3, 98, 6), GAP: (11, 349, 27), PRESSURE: (5, 225, 10)}
+READING_KEYS = "e6e13dcbcec483d2f3b2dc75414ae0fdb4a6b2f59483406ebdbbf5a355da31ac"
 STROKE = "nonlinear_support_final_displacement"
 
 
@@ -141,9 +142,32 @@ def controls(expected, actual):
     require(not compare_expected(expected, wrong).passed, "wrong contact quantity accepted")
 
 
+def coverage(targets):
+    """Count a complete reading and the union across admissible readings separately."""
+    cases = {}
+    selected = distinct = 0
+    for target in targets:
+        name = target["reference"]
+        require(name not in cases, "duplicate contact case")
+        choices = {}
+        for reading in target.get("readings", [target]):
+            state = encode(reading["states"]).decode()
+            common = target["values"] if "readings" in target else []
+            keys = [v["id"] for v in common + reading["values"]]
+            require(state not in choices and len(keys) == len(set(keys)), "duplicate contact reading or key")
+            choices[state] = sorted(keys)
+        sizes = {len(keys) for keys in choices.values()}
+        require(len(sizes) == 1, "incomplete contact reading")
+        selected += sizes.pop()
+        distinct += len(set().union(*choices.values()))
+        cases[name] = choices
+    require(identity(cases) == READING_KEYS, "changed contact quantities or state assignment")
+    return dict(distinct_cases=len(cases), quantities_per_reading=selected, distinct_quantities=distinct)
+
+
 def inventory():
     """Enumerate every individual measurement group without invoking the product."""
-    groups = []
+    groups, targets = [], []
     for name, (cases, _, _) in COUNTS.items():
         fixture = read(name)
         require(len({c["id"] for c in fixture["cases"]}) == len(fixture["cases"]) == cases, "contact count")
@@ -151,17 +175,21 @@ def inventory():
             for exact in (True,) if name == PRESSURE else (True, False):
                 body = request(name, fixture, case, exact)
                 target, _ = measurements(name, case, body, [])
+                if exact:
+                    targets.append(target)
                 for mode in ("sparse_interactive", "dense_scrutiny"):
                     groups.append(dict(
                         entry="contact " + ("declared " if exact else "undeclared ") + mode,
                         reference=target["reference"], request=target["request"], case=CASE, combination=False,
                         obligation=accounting.obligation(target), assertion=case["assertion"]))
+    coverage(targets)
     return groups
 
 
 def check():
     summary = {}
     totals = Counter()
+    targets = []
     for name, (cases, values, states) in COUNTS.items():
         fixture = read(name)
         require(len({c["id"] for c in fixture["cases"]}) == len(fixture["cases"]) == cases, "contact count")
@@ -174,6 +202,8 @@ def check():
                     body = request(name, fixture, case, exact)
                     rows = answers(body, mode, exact)
                     expected, actual = measurements(name, case, body, rows)
+                    if exact and mode == "sparse_interactive":
+                        targets.append(expected)
                     result = live.compare(entry, expected, *actual)
                     count = len(result.head.measurements)
                     counts.update(cases=1, values=count, states=len(rows[-1].states))
@@ -189,5 +219,4 @@ def check():
                 summary[name + " " + entry] = dict(counts, observations=observations)
     require(totals == {"asserted": 54, "observed": 8, "asserted not established": 4,
                        "measurements": 2238, "without_state_claim": 392}, "incorrect contact standing")
-    return dict(distinct_cases=sum(v[0] for v in COUNTS.values()),
-                distinct_quantities=sum(v[1] for v in COUNTS.values()), runs=summary, totals=dict(totals))
+    return dict(**coverage(targets), runs=summary, totals=dict(totals))
