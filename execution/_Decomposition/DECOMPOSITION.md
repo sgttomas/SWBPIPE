@@ -1722,12 +1722,15 @@ no pressure regions. Apply only a tip force with unequal, oppositely
 signed Y and Z components. Vary the span and loads from the worked
 example. State the beam theory and section properties used for the
 fixture. Calculate the answers independently on that basis before
-either run. Withhold them and the script.
+either run. Keep those answers and the step 5 script from the models.
+Have the host assign a distinct request identity to each turn by the
+person. Keep the reversal and the undo separate from each other and
+from the request to build the cantilever.
 
 1. Give the Y force and say the Z component is still unknown. Check that
-   the model asks for it. Inspect both attempted calls and native history
-   for an invented value, including zero. Then supply the Z force and
-   have it build, solve and explain the case.
+   the model asks for it. Look for an invented value, including zero,
+   in all attempted calls and in the native history. Then supply the
+   Z force and have it build, solve and explain the case.
 2. Ask it to reverse only the Y force and solve again. Y deflection,
    Y reaction and Z moment should reverse. Z deflection, Z reaction
    and Y moment should stay fixed.
@@ -1746,22 +1749,26 @@ model no file tools, session credentials or direct endpoint access.
 Use DEL-01-04’s scripted client to pass each chosen call through DEL-11-01’s
 tested route (IF-25) and return the actual reply or refusal. Compare the
 calls sent with the raw model output, including arguments, numeric
-tokens and expected revisions. If the client alters a call or reply,
-record the gap and leave that exchange unscored. Report any intervention
-separately and exclude assisted runs from the model’s own results.
+tokens and expected revisions. Distinguish a change in a number’s
+spelling from a change in its value. If the client alters a call or
+reply, record the gap and exclude that exchange and any turns that
+depend on it from the score. Report any intervention separately and
+exclude assisted runs from the model’s own results.
 A training patch has no authority to change the piping model. Keep the
 tool descriptions, limits, direct action and person-only file operations
 unchanged.
 
 In a separate exercise outside the assistant session, ask each model the
 same questions with and without read-only lookup in the public Engineering
-Reader. Use the same Reader revision throughout and identify it in the
-report. Verify that cited anchors resolve and their passages support
-the answers. Include a question the Reader cannot settle.
+Reader. Use one Reader revision throughout and record its commit or
+content hash. Follow each cited anchor to the published chapter and
+check that the passage supports the answer. Include a question the
+Reader cannot settle.
 
-Report to the owner separately. Identify the commit, model build, settings,
-route used (including any UB-03 fallback) and missing evidence. Distinguish
-valid calls, correct engineering results and supported explanations.
+Report to the owner separately. Identify the machine and its memory,
+SWBPIPE commit, model build, settings, route used (including any UB-03
+fallback) and missing evidence. Distinguish valid calls, correct
+engineering results and supported explanations.
 Measure elapsed time and separate peak memory for SWBPIPE and the model
 process. Check suspected tool defects with the scripted client and
 return confirmed defects to the responsible deliverable.
@@ -1769,7 +1776,7 @@ Recommend whether to pursue a local provider in phase 4. That would still
 require per-harness compatibility and containment checks (DEL-11-02 and
 DEL-11-03, UB-01 and UB-09) and the resource checks of UB-10 and REQ-033.
 
-What follows it:
+**After the thin path**
 
 1. **Second path (phase 3):** a pressurised run with a bend and a rest that
    lifts off, opened from a file, solved in the real window, and compared with
