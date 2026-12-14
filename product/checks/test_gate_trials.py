@@ -116,6 +116,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
 
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
+        "test_inherited.py", "test_assurance_throughput.py",
         "test_rust_inputs.py", "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
         "test_ordinary_requires_one_established_module_and_no_other_change",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",

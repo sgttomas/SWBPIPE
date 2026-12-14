@@ -10,25 +10,30 @@ import re
 import signal
 import subprocess
 import time
-import tomllib
 
-from . import changeset, hash_corpus, selection, verdict, workspace
+from . import changeset, hash_corpus, inherited, selection, verdict, workspace
+
+
+# Why: Targets this quick in total in the clean run cost little to try before the whole plan.
+FIRST_STOP = 20
 
 
 class Commands:
-    def __init__(self, budget=1200):
+    def __init__(self, budget=18000, *, build=1800, test=1800, mutant=1800):
         self.deadline = time.monotonic() + budget
+        self.build, self.test, self.mutant = build, test, mutant
         self.corpus = None
 
-    def run(self, cwd, argv, *, limit=180):
+    def run(self, cwd, argv, *, limit=None):
+        limit = self.test if limit is None else limit
         budget = self.deadline - time.monotonic()
         remaining = min(limit, budget)
         if remaining <= 0:
             raise ValueError("assurance time budget exhausted")
-        env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never", CARGO_INCREMENTAL="1")
-        for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "RUSTC_WRAPPER",
-                    "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "NODE_OPTIONS"):
+        env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never")
+        for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "NODE_OPTIONS"):
             env.pop(key, None)
+        verdict.isolate_cargo(env, argv)
         with (hash_corpus.bind(env, argv, self.corpus),
               subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env=env, start_new_session=True) as process):
@@ -42,13 +47,15 @@ class Commands:
                 process.communicate()
                 if isinstance(error, KeyboardInterrupt):
                     raise
+                command = " ".join(str(arg) for arg in argv if not str(arg).startswith("profile.")
+                                   and arg != "--config" and "wrapper" not in str(arg))
                 if budget <= limit:
-                    raise ValueError(f"assurance time budget exhausted during {argv[0]}") from None
-                raise ValueError(f"{argv[0]} timed out after {remaining:g}s") from None
+                    raise ValueError(f"assurance time budget exhausted during {command}") from None
+                raise ValueError(f"{command} timed out after {remaining:g}s") from None
             return subprocess.CompletedProcess(argv, process.returncode, out, err)
 
     def require(self, cwd, argv):
-        result = self.run(cwd, argv)
+        result = self.run(cwd, argv, limit=self.build)
         if result.returncode:
             raise ValueError(f"{argv[0]} failed with exit {result.returncode}")
         return result.stdout
@@ -104,31 +111,39 @@ def compilation_error(result):
                 bool(re.search(rb"(?m)^error(?:\[E\d+\])?: ", result.stdout))))
 
 
-def count(result, kind, phase="clean"):
+def count(result, kind, phase="clean", admitted=None, *, complete=True):
     if kind == "cargo" and compilation_error(result):
         if phase == "instrumented" and b"error[E0015]" in result.stderr:
             raise ValueError("Rust instrumented build failed: runtime probe required in a const context")
         raise ValueError(f"Rust {phase} build failed (exit {result.returncode})")
     if result.returncode:
         raise ValueError(f"{kind} {phase} test failed (exit {result.returncode})")
-    return verdict._result(kind, verdict._lines(io.BytesIO(result.stdout)), verdict._lines(io.BytesIO(result.stderr)))
+    return verdict._result(kind, verdict._lines(io.BytesIO(result.stdout)), verdict._lines(io.BytesIO(result.stderr)),
+                           admitted, complete=complete)
 
 
-def killed(result, kind):
+def outcome(result, admitted=None, *, complete=True, failure=False):
+    return verdict.cargo_outcome(list(verdict._lines(io.BytesIO(result.stdout))),
+                                 list(verdict._lines(io.BytesIO(result.stderr))), admitted,
+                                 complete=complete, failure=failure)
+
+
+def killed(result, kind, admitted=None, *, complete=True):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
     if kind == "cargo" and compilation_error(result):
         raise ValueError(f"Rust mutant build failed (exit {result.returncode})")
     if not result.stdout.strip():
         raise ValueError(f"{kind}: empty mutation report")
-    if kind == "cargo":
-        failure = re.search(rb"(?m)^test result: FAILED\. \d+ passed; ([1-9]\d*) failed; 0 ignored; "
-                            rb"0 measured; 0 filtered out;", result.stdout)
-        if result.returncode == 101 and failure:
-            failed = re.findall(rb"(?m)^test .+ \.\.\. FAILED$", result.stdout)
-            if len(failed) == int(failure[1]):
-                return True
-        if not result.returncode and count(result, kind):
+    if kind == "cargo" and result.returncode in (0, 101):
+        try:
+            report = outcome(result, admitted, complete=complete, failure=bool(result.returncode))
+        except ValueError:
+            report = None
+        if report and result.returncode and report.failed:
+            return True
+        # Why: A first stop is a shortcut, not a verdict; one that passes nothing falls back to the whole plan.
+        if report and not result.returncode and (report.passed or not complete):
             return False
     else:
         tap = result.stdout
@@ -170,18 +185,17 @@ class Suite:
             raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
         self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
         self.tests = []
+        self.defaults = {}
+        self.timings = {}
+        self.excluded = set()
+        self.durations = {}
         if native:
             for unit in self.units:
-                manifest = tomllib.loads((product / unit / "Cargo.toml").read_text())
-                argv = ["cargo", "test", "--locked", "-p", manifest["package"]["name"]]
-                self.tests.append((product, argv))
-                feature_sets = {tuple(sorted(t["required-features"]))
-                                for kind in ("bin", "example", "test", "bench")
-                                for t in manifest.get(kind, []) if t.get("required-features")}
-                for features in sorted(feature_sets):
-                    self.tests.append((product, [*argv, "--all-targets", "--features", ",".join(features)]))
-                if set(manifest.get("features", {})) - {"default"}:
-                    self.tests.append((product, [*argv, "--all-features", "--all-targets"]))
+                plan = workspace.cargo_tests(product, unit, all_features=True)
+                self.defaults[unit] = plan[0]
+                self.tests.extend((product, argv) for argv in plan)
+            self.targets = _targets(json.loads(commands.require(
+                product, ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"])))
         else:
             for unit in self.units:
                 script = json.loads((product / unit / "package.json").read_bytes())["scripts"]["test"]
@@ -205,31 +219,97 @@ class Suite:
 
     def build(self, mode):
         extra = ["--noCheck"] if mode == "instrumented" else []
-        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
+        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units],
+                                  limit=self.commands.build)
         if build.returncode:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
-    def run(self, mode):
-        counts = []
+    def stops(self, origin):
+        """Each unit's quickest whole test targets, within FIRST_STOP seconds of clean run in total, as a mutant's
+        first stop, the changed unit's first."""
+        own = [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
+        for unit in own + [unit for unit in self.units if unit not in own]:
+            argv = self.defaults[unit]
+            package = inherited.package(argv)
+            flags, spent = [], 0.0
+            for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
+                                           in self.timings.items()
+                                           if name == package and ran and (name, harness) in self.targets):
+                if spent + seconds > FIRST_STOP:
+                    break
+                flags += self.targets[package, harness]
+                spent += seconds
+            if flags:
+                yield self.product, [*argv, *flags]
+
+    def execute(self, cwd, test, mode, *, complete=True):
+        argv = test
+        if self.native:
+            # Why: A cold build of many test targets must not consume the limit for running them.
+            build = self.commands.run(cwd, [*test, "--no-run"], limit=self.commands.build)
+            if build.returncode:
+                if mode == "instrumented" and b"error[E0015]" in build.stderr:
+                    raise ValueError("Rust instrumented build failed: runtime probe required in a const context")
+                raise ValueError(f"Rust {mode} build failed (exit {build.returncode})")
+        else:
+            reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
+            argv = [*test, "--test-reporter=" + reporter]
+        started = time.monotonic()
+        result = self.commands.run(cwd, argv, limit=self.commands.mutant if mode == "mutant" else self.commands.test)
+        if mode == "clean":
+            command = " ".join(str(arg) for arg in test)
+            if not self.native:
+                command = f"{cwd.relative_to(self.product)} {command}"
+            self.durations[command] = time.monotonic() - started
+        admitted = inherited.admitted(argv, self.product) if self.native else None
+        if mode == "mutant":
+            return killed(result, self.kind, admitted, complete=complete)
+        passed = count(result, self.kind, mode, admitted)
+        if not passed:
+            unit = test[test.index("-p") + 1] if self.native else cwd.name
+            raise ValueError(f"{self.kind}: no tests passed for {unit}")
+        if mode == "clean" and self.native:
+            report = outcome(result, admitted)
+            self.excluded.update((inherited.package(test), *key) for key in report.excluded)
+            if test in self.defaults.values():
+                for harness, seconds, ran in report.harnesses:
+                    self.timings[inherited.package(test), harness] = seconds, ran
+        return passed
+
+    def require_margin(self):
+        """A mutant that is not detected must be able to finish: its timeout is a check failure, never a kill."""
+        for command, seconds in self.durations.items():
+            if 2 * seconds > self.commands.mutant:
+                raise ValueError(f"{command}: an unmodified run of {seconds:.0f}s leaves no margin within the "
+                                 f"{self.commands.mutant:g}s mutant limit")
+
+    def run(self, mode, *, origin=None):
+        """Run the whole plan; a mutant stops at its first detection, trying fast first stops before the plan."""
         if not self.native:
             self.build(mode)
-        for cwd, test in self.tests:
-            argv = test
-            if not self.native:
-                reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
-                argv = [*test, "--test-reporter=" + reporter]
-            result = self.commands.run(cwd, argv, limit=90 if mode == "mutant" else 180)
-            if mode == "mutant":
-                if killed(result, self.kind):
-                    return True
-            else:
-                passed = count(result, self.kind, mode)
-                if not passed:
-                    unit = test[test.index("-p") + 1] if self.native else cwd.name
-                    raise ValueError(f"{self.kind}: no tests passed for {unit}")
-                counts.append(passed)
         if mode == "mutant":
-            return False
+            if self.native and origin:
+                for cwd, test in self.stops(origin):
+                    if self.execute(cwd, test, mode, complete=False):
+                        return True
+            return any(self.execute(cwd, test, mode) for cwd, test in self.tests)
+        counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")
         return counts
+
+
+_LIBRARY = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
+
+
+def _targets(metadata):
+    flags = {}
+    for package in metadata["packages"]:
+        root = Path(package["manifest_path"]).parent
+        for target in package["targets"]:
+            kind = "lib" if _LIBRARY & set(target["kind"]) else target["kind"][0]
+            if kind not in {"lib", "bin", "test", "bench", "example"}:
+                continue
+            source = Path(target["src_path"]).relative_to(root).as_posix()
+            flags[package["name"], source] = ["--lib"] if kind == "lib" else [f"--{kind}", target["name"]]
+    return flags

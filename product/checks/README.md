@@ -20,6 +20,7 @@ includes mutation testing and takes the merge base explicitly.
   git fetch origin main
   base=$(git merge-base origin/main HEAD)
   python3 -B -m product.checks.safeguards --event local --base "$base" --head HEAD
+  python3 -B -m product.checks.inherited --head HEAD
   plan=$(mktemp)
   trap 'rm -f "$plan"' EXIT
   python3 tools/software_workflow/documentation_ci.py plan --event pull_request --base origin/main --head HEAD --output "$plan"
@@ -45,6 +46,18 @@ tests the affected units. A part's consumers include its indirect consumers.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
+
+An ignored Rust test passes nothing. A run admits one only as an inherited
+exclusion in `inherited-ignored.json`, reported by its registered harness
+with its registered reason. A complete package run reports every one.
+A focused run or a run stopped by a failing test reports the exclusions
+of every harness it launched. Each row names a test ignored at `a47e75ffc9`.
+The original file and test identify the attributes at that revision.
+While its unit is planned, the original declaration must be unchanged.
+Once the unit is built, the moved file must hold the same `#[test]`,
+attribute and signature lines in the same package-relative harness. No
+other ignore attribute may appear in the product. A change that removes
+such a test removes its row and is reviewed as a check change.
 
 When the results unit is built and selected, the workspace and assurance
 commands supply its retained hash test with the JSON and JSONL files
@@ -122,15 +135,16 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job and the readers. Only the workspace job
-is skipped on the document route. A cancelled, failed or missing job
+route decision, the safety job, the readers and the assurance job. Only
+the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
-source hygiene, and runs the repository scans. An empty trigger list alone cannot
+source hygiene, checks inherited exclusions against their sources on
+every head, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
-Safety and reader jobs fetch full history and file contents during
-checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
+Safety, reader and assurance jobs fetch full history and file contents
+during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The
 route classifier and isolated workspace keep their narrower checkouts.
@@ -172,8 +186,8 @@ The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
 Dispatches and schedules compare to the first parent. Coverage includes
 changed lines and branches. Mutation runs locally before a pull request,
-on each push to main, on dispatch and on schedule. The hosted `readers` job
-also runs mutation for ordinary candidates with applicable sites in every
+on each push to main, on dispatch and on schedule. The hosted `assurance`
+job also runs mutation for ordinary candidates with applicable sites in every
 changed implementation file. A failed run of main
 goes to the existing nightly reporter. The main-first check blocks other
 pull requests while its issue is open. Follow the standing disarm rule.

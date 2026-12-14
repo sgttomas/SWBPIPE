@@ -154,7 +154,10 @@ def test_cargo_progress_does_not_replace_a_terminal_result(tmp_path):
     notice = "test slow_pass has been running for over 60 seconds"
     summary = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.01s"
     prefix = f"running 2 tests\n{notice}\ntest short ... ok\n"
-    run(emit(prefix + "test slow_pass ... ok\n" + summary), tmp_path, "cargo")
+    launch = "     Running unittests src/lib.rs (target/debug/deps/example-0)"
+    run(emit(prefix + "test slow_pass ... ok\n" + summary, launch), tmp_path, "cargo")
     for result in ("", notice, "test slow_pass ... ignored", "test slow_pass ... FAILED"):
         with pytest.raises(ValueError):
-            run(emit(prefix + result + "\n" + summary), tmp_path, "cargo")
+            run(emit(prefix + result + "\n" + summary, launch), tmp_path, "cargo")
+    with pytest.raises(ValueError, match="without a launched harness"):
+        run(emit(prefix + "test slow_pass ... ok\n" + summary), tmp_path, "cargo")
