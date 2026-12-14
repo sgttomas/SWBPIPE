@@ -98,6 +98,9 @@ cannot replace the direct fixture.
   radius and plane. Replace the inherited exclusion just below π with
   a test of the represented geometry. Resolve the sign of the span
   margin 4R² − |d|² even where the rounded half chord equals the radius.
+  Where the chord is exactly a diameter, the supplied plane and side
+  determine the semicircle. Admit it when both are defined. A negative
+  margin is impossible even if the computed chord length rounds to 2R.
   Retain the checks on the plane, on zero length and on impossible spans.
   Give all twelve equivalent nodal actions for the specified intensity.
   Source: PRD/REQ-001, PRD/REQ-010, PRD/CON-02.
@@ -121,8 +124,9 @@ cannot replace the direct fixture.
   are available and meet their criteria, as do the smaller RF-LARGE
   CHAIN and TREE controls. Required mechanism refusals are preserved. Verified by VER-003.
 - **AC-004** — The original near-π vector is formed and all twelve
-  components meet the applicable criterion. An impossible span still
-  fails. Verified by VER-004.
+  components meet the applicable criterion. The separate diametric
+  control forms the specified semicircle. An impossible span or an
+  undefined bend plane still fails. Verified by VER-004.
 - **AC-005** — Every recorded case passes the unchanged PRD/CON-01
   comparison. All applicable independent values are checked. No new
   miss or lost result, substituted input or unreported first measurement
@@ -152,7 +156,9 @@ Use the named original and independently generated neighboring cases.
   original load ledgers. Check the required sparse and dense readings,
   the skew parent and every RF-RANGE case. Compare the small rotations
   and the zero reactions under the original rules. Omit a load and leave
-  a reaction in scaled units in separate controls. Each must fail.
+  a reaction in scaled units in separate controls. Detect the omission
+  by load identity and contribution even where a zero answer falls
+  within the absolute allowance. Each control must fail.
 - **VER-003** — Executable check of the generated systems. Regenerate
   all twelve large inputs and check their original hashes. Exercise the
   four 10,000-member inputs in sparse mode with independent R1 readings
@@ -169,6 +175,15 @@ Use the named original and independently generated neighboring cases.
   can still be within tolerance. Reject its substitution by comparing all
   twenty input words bit for bit. Also detect a changed plane and an
   omitted end moment. Give DEL-03-09 the same geometry test.
+  Also exercise the isolated 180-degree inputs in the annular bend
+  reference. Its generator uses R sin(π) as a coordinate. On the
+  represented endpoints that nonzero term makes the margin negative.
+  Reject the overlong chords. Separately supply the endpoints (R, 0, 0)
+  and (−R, 0, 0), with the arc bowing toward +Y. Require angle π, the
+  specified side, midpoint (0, R, 0) and the corresponding end tangents.
+  Reverse the side and check the reflection. A parallel reference
+  direction must fail. These are geometry controls outside the sixteen
+  missing inputs.
 - **VER-005** — Comparison with a named reference. Run DEL-02-01’s
   comparison on every recorded case and the independent references on
   the full affected population, including both modes where required,
@@ -206,7 +221,7 @@ Use the named original and independently generated neighboring cases.
 | OUT-001 | OBJ-001, OBJ-008 | REQ-001, CLM-001 | AC-001 | VER-001 | Distinct spans give all requested values. Coincidence and a parallel axis fail. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-002, CLM-001 | AC-002 | VER-002 | Each physical action returns at the original scale. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-003, CLM-001 | AC-003 | VER-003 | Generated systems retain their hashes, solve sparsely and agree with independent readings. |
-| OUT-001 | OBJ-001, OBJ-008 | REQ-004, CLM-001 | AC-004 | VER-004 | The original span and the impossible neighbor have different outcomes. |
+| OUT-001 | OBJ-001, OBJ-008 | REQ-004, CLM-001 | AC-004 | VER-004 | The original arc and the diameter form. A negative margin fails even when the rounded chord equals the diameter. |
 | OUT-002 | OBJ-008, OBJ-016 | REQ-005, CLM-001 | AC-005 | VER-005 | Every identity and first measurement is accounted for on the checked revision. |
 | OUT-001 | OBJ-016, OBJ-017 | REQ-006, CLM-002, CLM-003 | AC-006 | VER-006 | The build and review find no reverse call or change to the references. |
 | OUT-001 | OBJ-017 | REQ-006, CLM-002 | AC-007 | VER-007 | The complete carried population traces to the earlier tree. |

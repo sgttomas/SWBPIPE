@@ -50,6 +50,12 @@ needs:
       at the same stages or show refusal at construction without publication.
   - from: DEL-03-01
     condition: >-
+      The independent inputs and capability assignments for the seven
+      packages without recorded solves (AC-005 and VER-015). Measure
+      their available cases and operands, including W8, before taking
+      anything out (REQ-014, AC-015 and VER-016).
+  - from: DEL-03-01
+    condition: >-
       The command-line runner moved and adapted to `product/runner/`, its
       `solve` calling the earlier version's value entry, the captured entry
       through which source recovery is reached and through which DEL-02-01

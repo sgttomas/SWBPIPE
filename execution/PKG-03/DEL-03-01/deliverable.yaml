@@ -83,8 +83,8 @@ needs:
       (DEL-02-01: OUT-001, AC-001, AC-003, AC-005, AC-009, AC-019).
       The exact-route models and additional typed controls are taken from
       that inventory, not from what the moved code solves (ontology;
-      VER-003, VER-014), and REQ-004's set of carried
-      packages is fixed from it before the move (VER-005). The earlier
+      VER-003, VER-014), and REQ-004's captured
+      population is fixed from it before the move (VER-005). The earlier
       version's results are recorded before any piece of work that changes
       solver code (decomposition DL-14; this scope's CLM-004).
     when: Before the move, to fix the populations.
@@ -118,8 +118,8 @@ needs:
       reference-system models with explicit weight generation instructions
       and no captured loads, and the two test inputs already moved with
       DEL-02-02 (CLM-006, REQ-002, VER-003); the
-      seven never-solved packages and the five direct-kernel benchmarks with
-      their own inputs, and the user-loads crate the mechanics benchmark keeps,
+      seven packages without a recorded solve and the five direct-kernel
+      benchmarks with their own inputs (VER-005 and VER-015), and the user-loads crate the mechanics benchmark keeps,
       outside the product; the 201 robustness fixtures and 12 generated models distinguished from 12 plus 6 parity runs, and the named sets, giving the sets whose stated
       criterion was the certifying machinery's own bound and the clauses that
       rest on that machinery (DEL-02-02: AC-001, AC-002, AC-003, AC-005,
