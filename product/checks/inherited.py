@@ -1,19 +1,19 @@
 """Admit an ignored Rust test only as an exclusion carried unchanged from the historical baseline."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
+import sys
 import tomllib
 
 from . import changeset, structure
 from .lineage import BASELINE
 
-REGISTRY = Path(__file__).with_name("inherited-ignored.json")
+REGISTRY = "checks/inherited-ignored.json"
 FIELDS = {"package", "target", "test", "file", "from", "reason"}
 _ATTRIBUTE = re.compile(r'#\[ignore\s*=\s*"([^"\\]+)"\]')
-# Why: Any spelling of an ignore attribute, including a conditional one, must be a registered exclusion.
-_ANY = re.compile(r"^[ \t]*#!?\[\s*(?:ignore\b|cfg_attr\s*\([^\]]*\bignore\b)", re.MULTILINE)
 
 
 def _object(pairs):
@@ -23,8 +23,8 @@ def _object(pairs):
     return result
 
 
-def entries(path: Path | None = None) -> list[dict[str, str]]:
-    data = json.loads((path or REGISTRY).read_text(encoding="utf-8"), object_pairs_hook=_object)
+def parse(text: str) -> list[dict[str, str]]:
+    data = json.loads(text, object_pairs_hook=_object)
     if not isinstance(data, list):
         raise ValueError("inherited ignored tests must be a list")
     seen = set()
@@ -39,13 +39,19 @@ def entries(path: Path | None = None) -> list[dict[str, str]]:
     return data
 
 
-def admitted(argv: list[str], product: Path, path: Path | None = None) -> dict[tuple[str, str], str]:
+def entries(product: Path) -> list[dict[str, str]]:
+    """The registry held by the product tree under test, never one from another checkout. Without one, none."""
+    path = product / REGISTRY
+    return parse(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+
+def admitted(argv: list[str], product: Path) -> dict[tuple[str, str], str]:
     """The exclusions a Cargo command over this product tree owes, keyed by harness source and libtest name.
 
     Only a moved declaration present in the tree counts; one still awaiting its move admits nothing.
     """
     name = package(argv)
-    return {(entry["target"], entry["test"]): entry["reason"] for entry in entries(path)
+    return {(entry["target"], entry["test"]): entry["reason"] for entry in entries(product)
             if entry["package"] == name and (product.parent / entry["file"]).is_file()}
 
 
@@ -69,21 +75,24 @@ class _Tree:
                     self.ids[name] = oid
         self.cache = {}
 
-    def read(self, *names: str) -> list[str]:
+    def read(self, *names: str) -> list[bytes]:
         missing = {self.ids[name] for name in names if name in self.ids} - self.cache.keys()
         self.cache.update(changeset._blobs(self.root, missing))
-        return [self.cache[self.ids[name]].decode("utf-8") for name in names]
+        return [self.cache[self.ids[name]] for name in names]
+
+    def text(self, name: str) -> str:
+        return self.read(name)[0].decode("utf-8")
 
 
 def _manifest(tree: _Tree, file: str) -> tuple[str, str]:
     for parent in PurePosixPath(file).parents:
         manifest = f"{parent}/Cargo.toml"
         if manifest in tree.ids:
-            return tomllib.loads(tree.read(manifest)[0])["package"]["name"], str(parent)
+            return tomllib.loads(tree.text(manifest))["package"]["name"], str(parent)
     raise ValueError(f"{file}: no Cargo package")
 
 
-def _site(text: str, file: str, test: str, reason: str) -> tuple[str, str, str]:
+def _site(text: str, file: str, test: str, reason: str) -> tuple[int, tuple[str, str, str]]:
     lines = text.splitlines()
     found = [i for i, line in enumerate(lines)
              if (match := _ATTRIBUTE.fullmatch(line.strip())) and match[1] == reason]
@@ -94,7 +103,7 @@ def _site(text: str, file: str, test: str, reason: str) -> tuple[str, str, str]:
     before, attribute, after = lines[at - 1], lines[at], lines[at + 1]
     if before.strip() != "#[test]" or not re.match(rf"(?:pub\s+)?fn {re.escape(leaf)}\(", after.strip()):
         raise ValueError(f"{file}: the registered attribute does not mark test {leaf}")
-    return before, attribute, after
+    return at + 1, (before, attribute, after)
 
 
 def _relative(file: str, directory: str) -> str:
@@ -121,27 +130,46 @@ def _built(parts, file: str) -> bool:
     return not units[0].planned
 
 
-def check(root: Path, registry: list[dict[str, str]] | None = None, head: str = "HEAD",
-          baseline: str = BASELINE) -> int:
+def ignores(file: str, data: bytes) -> list[tuple[int, str, str | None]]:
+    """Every ignore attribute the Rust grammar finds, with its line, path and literal reason, in any spelling."""
+    from . import hygiene
+
+    found = []
+    for node in hygiene._walk(hygiene.parse_source(file, data).root_node):
+        if hygiene._attribute(node):
+            for item, name, args in hygiene._rust_attributes(node):
+                if name.split("::")[-1] == "ignore":
+                    reason = None
+                    if args is not None and args.type == "string_literal":
+                        reason = hygiene._text(args)[1:-1]
+                    found.append((item.start_point.row + 1, name, reason))
+    return found
+
+
+def check(root: Path, head: str = "HEAD", baseline: str = BASELINE,
+          registry: list[dict[str, str]] | None = None) -> int:
     """Each registered test keeps its baseline declaration: at its original source until its unit is built,
     then in its moved harness. No other ignore attribute is admitted in the product."""
-    registry = entries() if registry is None else registry
     current = _Tree(root, head)
+    if registry is None:
+        location = f"product/{REGISTRY}"
+        registry = parse(current.text(location)) if location in current.ids else []
     original = _Tree(root, baseline) if registry else None
     parts, _ = structure.parse(structure.source(root, head)) if registry else ({}, set())
-    sites = set()
+    sites = {}
     for entry in registry:
         file, source = entry["file"], entry["from"]
         if source not in original.ids:
             raise ValueError(f"{source}: absent at {baseline[:10]}")
         _, before = _manifest(original, source)
-        declared = _site(original.read(source)[0], source, entry["test"], entry["reason"])
+        _, declared = _site(original.text(source), source, entry["test"], entry["reason"])
         if file not in current.ids:
             if not file.startswith("product/") or _built(parts, file):
                 raise ValueError(f"{file}: missing from its built unit")
             # Why: Until the move lands, the exclusion stays exactly where the baseline declared it.
-            if source in current.ids and _site(current.read(source)[0], source, entry["test"],
-                                               entry["reason"]) != declared:
+            if source not in current.ids:
+                raise ValueError(f"{source}: removed before its unit is built")
+            if _site(current.text(source), source, entry["test"], entry["reason"])[1] != declared:
                 raise ValueError(f"{source}: {entry['test']} differs from its baseline declaration")
             continue
         name, directory = _manifest(current, file)
@@ -151,18 +179,34 @@ def check(root: Path, registry: list[dict[str, str]] | None = None, head: str = 
         _harness(relative, entry["target"], entry["test"])
         if _relative(source, before) != relative:
             raise ValueError(f"{file}: harness source differs from {source}")
-        moved = _site(current.read(file)[0], file, entry["test"], entry["reason"])
+        line, moved = _site(current.text(file), file, entry["test"], entry["reason"])
         if moved != declared:
             raise ValueError(f"{file}: {entry['test']} differs from its baseline declaration")
-        sites.add((file, moved[1].strip()))
+        sites[file, line] = entry["reason"]
+    seen = set()
     sources = sorted(name for name in current.ids if name.startswith("product/") and name.endswith(".rs"))
-    for file, text in zip(sources, current.read(*sources)):
-        for match in _ANY.finditer(text):
-            line = text[text.rfind("\n", 0, match.start()) + 1:].split("\n", 1)[0].strip()
-            if (file, line) not in sites:
-                raise ValueError(f"{file}: unregistered ignore attribute {line[:120]}")
+    for file, data in zip(sources, current.read(*sources)):
+        for line, name, reason in ignores(file, data):
+            if name != "ignore" or (file, line) not in sites or sites[file, line] != reason or (file, line) in seen:
+                raise ValueError(f"{file}:{line}: unregistered ignore attribute")
+            seen.add((file, line))
+    if missing := sorted(sites.keys() - seen):
+        raise ValueError(f"{missing[0][0]}:{missing[0][1]}: registered attribute is not a Rust ignore attribute")
     return len(registry)
 
 
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--head", default="HEAD")
+    args = parser.parse_args()
+    try:
+        count = check(Path(__file__).resolve().parents[2], args.head)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"inherited test exclusions: {error}", file=sys.stderr)
+        return 1
+    print(f"inherited test exclusions: {count} registered, no other ignore attribute")
+    return 0
+
+
 if __name__ == "__main__":
-    print(f"{check(Path(__file__).resolve().parents[2])} inherited ignored tests")
+    sys.exit(main())

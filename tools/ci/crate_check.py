@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -66,7 +67,8 @@ def main() -> int:
             cargo = command[0] == "cargo"
             print("==", *command, flush=True)
             if cargo:
-                output = subprocess.check_output([*command, *target, "--message-format=json-render-diagnostics"], cwd=product)
+                output = subprocess.check_output([*command, *target, "--message-format=json-render-diagnostics"],
+                                                 cwd=product, env=verdict.isolate_cargo(dict(os.environ)))
                 rust_inputs.compiled(product, Path(scratch) / "target", native, output)
             else:
                 subprocess.run(command, cwd=stage, check=True)

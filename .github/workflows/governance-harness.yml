@@ -135,7 +135,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      # Warrant: CON-04: Resolve the Rust workspace and run changed-code assurance with the pinned compiler.
+      # Warrant: CON-04: Resolve the Rust workspace for the gate trials and readers with the pinned compiler.
       - uses: dtolnay/rust-toolchain@1.97.1
       # Warrant: CON-04: Run regression and declaration checks with their required parsers.
       - name: Install check dependencies
@@ -159,6 +159,13 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
+      # Warrant: Defect: Run the native suite's binary64 references on their original Apple silicon platform.
+      - name: Check test platform
+        shell: bash
+        run: |
+          echo "Runner $RUNNER_OS $RUNNER_ARCH"
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
       # Warrant: CON-04: Use the Python version required by the check APIs.
       - uses: actions/setup-python@v6
         with:

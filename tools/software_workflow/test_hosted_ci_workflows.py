@@ -402,6 +402,7 @@ def require_protections(config, action, name, reader, route):
         "python3 -B -m product.checks.warrants",
         f"python3 -B -m product.checks.policy {CANDIDATE}",
         f"python3 -B -m product.checks.hygiene {CANDIDATE}",
+        'python3 -B -m product.checks.inherited --head "$HEAD_SHA"',
         f'python3 tools/ci/repository_checks.py --route "$ROUTE" {CANDIDATE}',
     ]
     steps = jobs[reader]["steps"]
@@ -416,8 +417,10 @@ def require_protections(config, action, name, reader, route):
     assert assurance.get("needs") == ("changes" if name == HARNESS else None)
     checks = assurance["steps"]
     assert_toolchain(checks)
+    assert checks[1].get("name") == "Check test platform"
+    assert_apple_silicon(checks[1])
     if name == NIGHTLY:
-        assert checks[1:3] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
+        assert checks[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
     assert checks[-3].get("run") == "python3 -m pip install pyyaml==6.0.3"
     assert checks[-2].get("run") == PARSERS
     assert checks[-1] == {"name": checks[-1]["name"], "env": ANALYSIS,

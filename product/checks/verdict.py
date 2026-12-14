@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,22 @@ from typing import BinaryIO
 
 from . import hash_corpus, inherited
 
-RUST_FLAGS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS")
+_INHERITED = ("RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTDOCFLAGS", "CARGO_BUILD_RUSTDOCFLAGS", "RUSTC_WRAPPER",
+              "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "RUSTC", "RUSTDOC", "CARGO_BUILD_RUSTC",
+              "CARGO_BUILD_RUSTDOC", "CARGO_BUILD_TARGET")
+
+
+def isolate_cargo(env: dict[str, str]) -> dict[str, str]:
+    """Drop inherited settings that would change what a Cargo test command compiles or runs."""
+    for key in list(env):
+        if (key in _INHERITED or key.startswith("CARGO_PROFILE_")
+                or (key.startswith("CARGO_TARGET_") and key != "CARGO_TARGET_DIR")):
+            env.pop(key)
+    # Why: Empty encoded flags take precedence over every environment and configuration source of compiler flags.
+    env["CARGO_ENCODED_RUSTFLAGS"] = env["CARGO_ENCODED_RUSTDOCFLAGS"] = ""
+    # Why: An empty wrapper setting in the environment overrides any configured compiler wrapper.
+    env["CARGO_BUILD_RUSTC_WRAPPER"] = env["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"] = ""
+    return env
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -55,34 +71,63 @@ def _harness(line: str) -> str | None:
     return launch[1] if launch else None
 
 
-def _cargo(out: Iterator[str], err: Iterator[str], admitted=None, *, complete: bool = True) -> int:
-    """One package can run several harnesses, including merged doctests."""
+@dataclass
+class Outcome:
+    passed: int = 0
+    failed: int = 0
+    excluded: list[tuple[str, str]] = field(default_factory=list)
+    harnesses: list[tuple[str, float, int]] = field(default_factory=list)
+
+
+_NOTICE = re.compile(r"test .+ has been running for over [0-9]+ seconds")
+_DOCTESTS_END = re.compile(r"all doctests ran in \d+\.\d+s; merged doctests compilation took \d+\.\d+s")
+
+
+def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bool = True,
+                  failure: bool = False) -> Outcome:
+    """Pair each result block with the harness Cargo launched for it and check every block in full.
+
+    An ignored test passes nothing. It is admitted only as an inherited exclusion registered for the
+    harness that reports it, with its registered reason, and every registered one must be reported.
+    With `failure`, the last block may fail; Cargo runs nothing after a failing harness.
+    """
     admitted = admitted or {}
     harnesses = []
     for line in err:
-        _diagnostic(line)
+        if not failure:
+            _diagnostic(line)
         if line.startswith(("Running ", "Doc-tests ")):
             harnesses.append(_harness(line) if line.startswith("Running ") else None)
-    total = suites = 0
+    outcome = Outcome()
     seen = set()
-    for line in out:
-        if suites and re.fullmatch(r"all doctests ran in \d+\.\d+s; merged doctests compilation took \d+\.\d+s", line):
-            if next(out, None) is not None:
+    index = suites = 0
+    while index < len(out):
+        line = out[index]
+        if suites and harnesses and harnesses[-1] is None and _DOCTESTS_END.fullmatch(line):
+            if index != len(out) - 1:
                 raise ValueError("unexpected output after doctests")
             break
         start = re.fullmatch(r"running (\d+) tests?", line)
-        if not start:
+        if not start or outcome.failed:
             raise ValueError(f"expected Cargo test count, got {line[:160]}")
-        harness = harnesses[suites] if suites < len(harnesses) else None
-        count = int(start[1])
-        ignored = 0
-        for _ in range(count):
-            result = next(out, "")
-            # libtest emits progress notices for long-running tests. A
-            # notice does not complete the test or satisfy the count.
-            while re.fullmatch(r"test .+ has been running for over [0-9]+ seconds", result):
-                result = next(out, "")
+        if suites < len(harnesses):
+            harness = harnesses[suites]
+        elif harnesses and harnesses[-1] is None:
+            harness = None
+        else:
+            raise ValueError("Cargo test result without a launched harness")
+        index += 1
+        ok = ignored = failed = 0
+        for _ in range(int(start[1])):
+            while index < len(out) and _NOTICE.fullmatch(out[index]):
+                index += 1
+            result = out[index] if index < len(out) else ""
+            index += 1
             if re.fullmatch(r"test .+ \.\.\. ok", result):
+                ok += 1
+                continue
+            if failure and re.fullmatch(r"test .+ \.\.\. FAILED", result):
+                failed += 1
                 continue
             exclusion = re.fullmatch(r"test (\S+) \.\.\. ignored, (.+)", result)
             key = (harness, exclusion[1]) if exclusion else None
@@ -90,27 +135,36 @@ def _cargo(out: Iterator[str], err: Iterator[str], admitted=None, *, complete: b
                 raise ValueError(f"missing or unsuccessful Cargo test: {result[:160]}")
             seen.add(key)
             ignored += 1
-        summary = next(out, "")
-        if not re.fullmatch(rf"test result: ok\. {count - ignored} passed; 0 failed; {ignored} ignored; "
-                            r"0 measured; 0 filtered out; finished in \d+\.\d+s", summary):
+        if failed:
+            # Why: Captured output of failed tests precedes the summary; the summary is the run's last line.
+            summary, index = out[-1], len(out)
+            expected = rf"test result: FAILED\. {ok} passed; {failed} failed; {ignored} ignored; "
+        else:
+            summary = out[index] if index < len(out) else ""
+            index += 1
+            expected = rf"test result: ok\. {ok} passed; 0 failed; {ignored} ignored; "
+        match = re.fullmatch(expected + r"0 measured; 0 filtered out; finished in (\d+\.\d+)s", summary)
+        if not match:
             raise ValueError(f"missing or inconsistent Cargo summary: {summary[:160]}")
+        if harness is not None:
+            outcome.harnesses.append((harness, float(match[1]), ok))
+        outcome.passed += ok
+        outcome.failed += failed
         suites += 1
-        total += count - ignored
+    launched = harnesses[:suites]
     if not suites or suites < len(harnesses):
         raise ValueError("missing Cargo test result")
     # Why: A focused run reports only the harnesses it selected; each launched one still owes its whole set.
-    expected = {key for key in admitted if complete or key[0] in harnesses[:suites]}
+    expected = {key for key in admitted if complete or key[0] in launched}
     if missing := sorted(expected - seen):
         raise ValueError(f"inherited ignored test not reported as ignored: {missing[0][0]} {missing[0][1]}")
-    return total
+    outcome.excluded = sorted(seen)
+    return outcome
 
 
-def durations(stdout: bytes, stderr: bytes) -> list[tuple[str, float]]:
-    """Each named harness's reported time, from a Cargo result already accepted by the reader."""
-    launches = [_harness(line.strip()) for line in stderr.decode("utf-8").splitlines()
-                if line.strip().startswith(("Running ", "Doc-tests "))]
-    seconds = re.findall(r"(?m)^test result: ok\. .* finished in (\d+\.\d+)s$", stdout.decode("utf-8"))
-    return [(harness, float(time)) for harness, time in zip(launches, seconds) if harness]
+def _cargo(out: Iterator[str], err: Iterator[str], admitted=None, *, complete: bool = True) -> int:
+    """One package can run several harnesses, including merged doctests."""
+    return cargo_outcome(list(out), list(err), admitted, complete=complete).passed
 
 
 def _unique(pairs):
@@ -182,9 +236,7 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
     if not argv or kind not in {"cargo", "node", "external", "pytest"}:
         raise ValueError(f"missing test command or unknown runner {kind!r}")
     if kind == "cargo":
-        # Why: The test command chooses the profile; an inherited override would change what runs.
-        for key in [k for k in env if k.startswith("CARGO_PROFILE_") or k in RUST_FLAGS]:
-            env.pop(key)
+        isolate_cargo(env)
     elif kind == "node":
         env["npm_config_loglevel"] = "silent"
         reporter = Path(__file__).resolve().with_name("node-reporter.mjs")
@@ -202,10 +254,16 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
             result = subprocess.run(command, cwd=cwd, env=env, stdout=out, stderr=err)
             if result.returncode:
                 raise ValueError(f"exit status {result.returncode}")
-            admitted = inherited.admitted(argv, Path(cwd)) if kind == "cargo" else None
-            passed = _result(kind, _lines(out), _lines(err), admitted)
+            excluded = []
+            if kind == "cargo":
+                report = cargo_outcome(list(_lines(out)), list(_lines(err)), inherited.admitted(argv, Path(cwd)))
+                passed, excluded = report.passed, report.excluded
+            else:
+                passed = _result(kind, _lines(out), _lines(err))
             if not passed and not (empty_ok and kind in {"node", "cargo"}):
                 raise ValueError("no tests passed")
         except (OSError, ValueError, RecursionError) as error:
             raise ValueError(f"{' '.join(argv)}: {error}\n{_tail(out)}\n{_tail(err)}") from error
     print(f"{' '.join(argv)}: {passed} passed", flush=True)
+    for harness, test in excluded:
+        print(f"  inherited exclusion, not run and not counted: {harness} {test}", flush=True)

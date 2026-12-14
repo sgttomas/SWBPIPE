@@ -24,18 +24,16 @@ class Commands:
         self.build, self.test, self.mutant = build, test, mutant
         self.corpus = None
 
-    def run(self, cwd, argv, *, limit=180):
+    def run(self, cwd, argv, *, limit=None):
+        limit = self.test if limit is None else limit
         budget = self.deadline - time.monotonic()
         remaining = min(limit, budget)
         if remaining <= 0:
             raise ValueError("assurance time budget exhausted")
         env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never", CARGO_INCREMENTAL="1")
-        for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "RUSTC_WRAPPER",
-                    "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "NODE_OPTIONS", *verdict.RUST_FLAGS):
+        for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "NODE_OPTIONS"):
             env.pop(key, None)
-        # Why: The test commands choose the profile; an inherited override would change what runs.
-        for key in [key for key in env if key.startswith("CARGO_PROFILE_")]:
-            env.pop(key)
+        verdict.isolate_cargo(env)
         with (hash_corpus.bind(env, argv, self.corpus),
               subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env=env, start_new_session=True) as process):
@@ -55,7 +53,7 @@ class Commands:
             return subprocess.CompletedProcess(argv, process.returncode, out, err)
 
     def require(self, cwd, argv):
-        result = self.run(cwd, argv)
+        result = self.run(cwd, argv, limit=self.build)
         if result.returncode:
             raise ValueError(f"{argv[0]} failed with exit {result.returncode}")
         return result.stdout
@@ -122,13 +120,10 @@ def count(result, kind, phase="clean", admitted=None, *, complete=True):
                            admitted, complete=complete)
 
 
-def _excluded(result, admitted, ignored):
-    launches = re.findall(rb"(?m)^ +(?:Running|Doc-tests) .*$", result.stderr)
-    harness = verdict._harness(launches[-1].strip().decode()) if launches else None
-    expected = {name: reason for (where, name), reason in (admitted or {}).items() if where == harness}
-    return ignored == len(expected) and all(
-        re.search(rb"(?m)^test " + re.escape(f"{name} ... ignored, {reason}".encode()) + rb"$", result.stdout)
-        for name, reason in expected.items())
+def outcome(result, admitted=None, *, complete=True, failure=False):
+    return verdict.cargo_outcome(list(verdict._lines(io.BytesIO(result.stdout))),
+                                 list(verdict._lines(io.BytesIO(result.stderr))), admitted,
+                                 complete=complete, failure=failure)
 
 
 def killed(result, kind, admitted=None, *, complete=True):
@@ -138,14 +133,15 @@ def killed(result, kind, admitted=None, *, complete=True):
         raise ValueError(f"Rust mutant build failed (exit {result.returncode})")
     if not result.stdout.strip():
         raise ValueError(f"{kind}: empty mutation report")
-    if kind == "cargo":
-        failure = re.search(rb"(?m)^test result: FAILED\. \d+ passed; ([1-9]\d*) failed; (\d+) ignored; "
-                            rb"0 measured; 0 filtered out;", result.stdout)
-        if result.returncode == 101 and failure:
-            failed = re.findall(rb"(?m)^test .+ \.\.\. FAILED$", result.stdout)
-            if len(failed) == int(failure[1]) and _excluded(result, admitted, int(failure[2])):
-                return True
-        if not result.returncode and count(result, kind, "mutant", admitted, complete=complete):
+    if kind == "cargo" and result.returncode in (0, 101):
+        try:
+            report = outcome(result, admitted, complete=complete, failure=bool(result.returncode))
+        except ValueError:
+            report = None
+        if report and result.returncode and report.failed:
+            return True
+        # Why: A first stop is a shortcut, not a verdict; one that passes nothing falls back to the whole plan.
+        if report and not result.returncode and (report.passed or not complete):
             return False
     else:
         tap = result.stdout
@@ -189,6 +185,7 @@ class Suite:
         self.tests = []
         self.defaults = {}
         self.timings = {}
+        self.excluded = set()
         if native:
             for unit in self.units:
                 plan = workspace.cargo_tests(product, unit, all_features=True)
@@ -219,7 +216,8 @@ class Suite:
 
     def build(self, mode):
         extra = ["--noCheck"] if mode == "instrumented" else []
-        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units])
+        build = self.commands.run(self.product, [*self.tsc, "--build", *extra, *self.units],
+                                  limit=self.commands.build)
         if build.returncode:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
@@ -231,8 +229,9 @@ class Suite:
             argv = self.defaults[unit]
             package = inherited.package(argv)
             flags, spent = [], 0.0
-            for seconds, harness in sorted((seconds, harness) for (name, harness), seconds in self.timings.items()
-                                           if name == package and (name, harness) in self.targets):
+            for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
+                                           in self.timings.items()
+                                           if name == package and ran and (name, harness) in self.targets):
                 if spent + seconds > FIRST_STOP:
                     break
                 flags += self.targets[package, harness]
@@ -260,9 +259,12 @@ class Suite:
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
             raise ValueError(f"{self.kind}: no tests passed for {unit}")
-        if mode == "clean" and self.native and test in self.defaults.values():
-            for harness, seconds in verdict.durations(result.stdout, result.stderr):
-                self.timings[inherited.package(test), harness] = seconds
+        if mode == "clean" and self.native:
+            report = outcome(result, admitted)
+            self.excluded.update((inherited.package(test), *key) for key in report.excluded)
+            if test in self.defaults.values():
+                for harness, seconds, ran in report.harnesses:
+                    self.timings[inherited.package(test), harness] = seconds, ran
         return passed
 
     def run(self, mode, *, origin=None):
