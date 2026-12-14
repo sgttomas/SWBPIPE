@@ -13,7 +13,7 @@ REASON = "measured only on request"
 
 
 def test_repository_registry_matches_its_sources():
-    assert inherited.check(ROOT) == len(inherited.entries())
+    assert inherited.check(ROOT) == len(inherited.entries(ROOT / "product"))
 
 
 def git(repo, *args):
@@ -81,14 +81,14 @@ def history(pending, tmp_path):
 
 def test_pending_exclusion_stays_at_its_original_declaration(pending):
     repo, baseline = pending
-    assert inherited.check(repo, [ENTRY], baseline=baseline) == 1
+    assert inherited.check(repo, baseline=baseline, registry=[ENTRY]) == 1
     with pytest.raises(ValueError, match="absent at"):
-        inherited.check(repo, [{**ENTRY, "from": "core/old/src/absent.rs"}], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[{**ENTRY, "from": "core/old/src/absent.rs"}])
     with pytest.raises(ValueError, match="expected one ignore attribute"):
-        inherited.check(repo, [{**ENTRY, "reason": "not the original"}], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[{**ENTRY, "reason": "not the original"}])
     commit(repo, {"core/old/src/census.rs": CENSUS.replace("fn long_census()", "fn long_census(_: ())")}, "edit")
     with pytest.raises(ValueError, match="differs from its baseline"):
-        inherited.check(repo, [ENTRY], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
 
 
 def test_built_unit_must_hold_the_moved_declaration(pending, tmp_path):
@@ -96,12 +96,12 @@ def test_built_unit_must_hold_the_moved_declaration(pending, tmp_path):
     record(tmp_path, "built")
     commit(repo, {}, "built without the declaration")
     with pytest.raises(ValueError, match="missing from its built unit"):
-        inherited.check(repo, [ENTRY], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
 
 
 def test_carried_exclusion_is_admitted(history):
     repo, baseline = history
-    assert inherited.check(repo, [ENTRY], baseline=baseline) == 1
+    assert inherited.check(repo, baseline=baseline, registry=[ENTRY]) == 1
 
 
 @pytest.mark.parametrize("change,message", [
@@ -116,7 +116,7 @@ def test_carried_exclusion_is_admitted(history):
 def test_entry_must_match_baseline_and_harness(history, change, message):
     repo, baseline = history
     with pytest.raises(ValueError, match=message):
-        inherited.check(repo, [{**ENTRY, **change}], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[{**ENTRY, **change}])
 
 
 @pytest.mark.parametrize("edit,message", [
@@ -132,28 +132,25 @@ def test_moved_source_cannot_add_or_alter_an_exclusion(history, edit, message):
     path = repo / ENTRY["file"]
     commit(repo, {ENTRY["file"]: edit(path.read_text())}, "edit")
     with pytest.raises(ValueError, match=message):
-        inherited.check(repo, [ENTRY], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
 
 
 def test_unregistered_ignore_anywhere_in_product_fails(history):
     repo, baseline = history
     commit(repo, {"product/crates/moved/tests/slow.rs": "#[test]\n#[ignore = \"slow\"]\nfn slow() {}\n"}, "new")
-    with pytest.raises(ValueError, match="tests/slow.rs: unregistered ignore"):
-        inherited.check(repo, [ENTRY], baseline=baseline)
+    with pytest.raises(ValueError, match="tests/slow.rs:2: unregistered ignore"):
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
     with pytest.raises(ValueError, match="unregistered ignore"):
-        inherited.check(repo, [], baseline=baseline)
+        inherited.check(repo, baseline=baseline, registry=[])
 
 
 def test_registry_shape(tmp_path):
-    path = tmp_path / "registry.json"
     for data in ({}, [{**ENTRY, "extra": "x"}], [{**ENTRY, "reason": ""}], [{**ENTRY, "reason": " r"}],
                  [ENTRY, ENTRY]):
-        path.write_text(json.dumps(data))
         with pytest.raises(ValueError):
-            inherited.entries(path)
-    path.write_text('[{"package": "a", "package": "b"}]')
+            inherited.parse(json.dumps(data))
     with pytest.raises(ValueError, match="duplicate"):
-        inherited.entries(path)
+        inherited.parse('[{"package": "a", "package": "b"}]')
 
 
 def libtest(*suites, doc=False):
@@ -232,12 +229,11 @@ def cargo_crate(tmp_path, body):
 
 
 def test_real_cargo_run(tmp_path, monkeypatch):
-    registry = tmp_path / "registry.json"
+    crate = tmp_path / "product"
+    registry = crate / inherited.REGISTRY
+    registry.parent.mkdir(parents=True)
     live = {**ENTRY, "package": "example", "test": "long_census", "file": "product/src/lib.rs"}
     registry.write_text(json.dumps([live]))
-    monkeypatch.setattr(inherited, "REGISTRY", registry)
-    crate = tmp_path / "product"
-    crate.mkdir()
     cargo_crate(crate, PASSING)
     command = ["cargo", "test", "--offline", "--locked", "-p", "example"]
     verdict.run(command, crate, "cargo")
@@ -268,3 +264,81 @@ def test_command_package_is_unambiguous():
     assert inherited.package(["cargo", "test", "-p", "a"]) == "a"
     assert inherited.package(["cargo", "test", "-p", "a", "-p", "b"]) is None
     assert inherited.package(["cargo", "test"]) is None
+
+
+def mutant_report(tmp_path, lib, integration):
+    crate = tmp_path / "crate"
+    crate.mkdir()
+    cargo_crate(crate, lib)
+    (crate / "tests").mkdir()
+    (crate / "tests/t.rs").write_text(integration)
+    result = Commands().run(crate, ["cargo", "test", "--offline"])
+    assert result.returncode == 101
+    return result
+
+
+def test_a_detection_still_requires_every_earlier_harness_in_full(tmp_path):
+    failing = "#[test] fn fails() { assert_eq!(1, 2); }\n"
+    result = mutant_report(tmp_path, '#[test] fn ok() {}\n#[test] #[ignore = "unregistered"] fn sneaky() {}\n', failing)
+    with pytest.raises(ValueError, match="no valid test outcome"):
+        killed(result, "cargo", {})
+    assert killed(result, "cargo", {("src/lib.rs", "sneaky"): "unregistered"})
+    with pytest.raises(ValueError, match="no valid test outcome"):
+        killed(result, "cargo", {("src/lib.rs", "sneaky"): "unregistered", ("src/lib.rs", "absent"): "r"})
+
+
+def test_a_failing_harness_cannot_borrow_another_harness_s_exclusion(tmp_path):
+    shared = f'#[test]\n#[ignore = "{REASON}"]\nfn shared_name() {{}}\n'
+    result = mutant_report(tmp_path, shared, '#[test] fn fails() { assert_eq!(1, 2); }\n'
+                                             '#[test] #[ignore = "wrong"] fn other() {}\n')
+    admitted = {("src/lib.rs", "shared_name"): REASON, ("tests/t.rs", "shared_name"): REASON}
+    with pytest.raises(ValueError, match="no valid test outcome"):
+        killed(result, "cargo", admitted)
+    assert killed(result, "cargo", {("src/lib.rs", "shared_name"): REASON, ("tests/t.rs", "other"): "wrong"})
+
+
+@pytest.mark.parametrize("extra", [
+    '#[test] #[ignore = "hidden"] fn same_line() {}\n',
+    "#[test]\n#[core::prelude::v1::ignore]\nfn qualified() {}\n",
+    "#[test]\n#[cfg_attr(all(), /* ] */ ignore)]\nfn bracket_in_comment() {}\n",
+    '#[test]\n#[cfg_attr(feature = "a]b", ignore)]\nfn bracket_in_string() {}\n',
+    "mod inner {\n    #![ignore]\n}\n",
+    "macro_rules! generated { () => { #[test] #[ignore] fn hidden() {} }; }\n",
+], ids=["same-line", "qualified", "bracket-in-comment", "bracket-in-string", "inner", "macro-body"])
+def test_every_spelling_of_an_ignore_is_found(history, extra):
+    repo, baseline = history
+    commit(repo, {"product/crates/moved/src/other.rs": extra}, "add")
+    with pytest.raises(ValueError, match="other.rs:.*unregistered ignore"):
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
+
+
+def test_literal_text_is_not_an_attribute(history):
+    repo, baseline = history
+    commit(repo, {"product/crates/moved/src/other.rs": 'const S: &str = r#"\n#[ignore]\n"#;\n'}, "add")
+    assert inherited.check(repo, baseline=baseline, registry=[ENTRY]) == 1
+    moved = (repo / ENTRY["file"]).read_text()
+    declaration = f'#[test]\n#[ignore = "{REASON}"]\nfn long_census() {{}}\n'
+    commit(repo, {ENTRY["file"]: moved.replace(declaration, f'const S: &str = r#"\n{declaration}"#;\n')}, "hide")
+    with pytest.raises(ValueError, match="not a Rust ignore attribute"):
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
+
+
+def test_a_pending_original_cannot_be_removed(pending):
+    repo, baseline = pending
+    commit(repo, {"core/old/src/census.rs": None}, "remove")
+    with pytest.raises(ValueError, match="removed before its unit is built"):
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
+
+
+def test_the_committed_registry_governs(history, tmp_path):
+    repo, baseline = history
+    registry = tmp_path / "repo" / "product" / inherited.REGISTRY
+    with pytest.raises(ValueError, match="unregistered ignore"):
+        inherited.check(repo, baseline=baseline)
+    commit(repo, {f"product/{inherited.REGISTRY}": json.dumps([ENTRY])}, "register")
+    registry.write_text("[]")
+    assert inherited.check(repo, baseline=baseline) == 1
+    commit(repo, {f"product/{inherited.REGISTRY}": "[]"}, "unregister")
+    registry.write_text(json.dumps([ENTRY]))
+    with pytest.raises(ValueError, match="unregistered ignore"):
+        inherited.check(repo, baseline=baseline)

@@ -26,7 +26,10 @@ needs:
   - from: DEL-01-02
     condition: >-
       Run the tests selected for the changed units and consumers (AC-001 to
-      AC-003), including the checks of the checks when applicable.
+      AC-003), including the checks of the checks when applicable, through
+      its shared Cargo test commands and result reader, which give the same
+      profile to every run and admit no ignored test but its registered
+      inherited exclusions (REQ-001).
   - from: DEL-01-03
     condition: >-
       Locate product code by the independent roots and the separate

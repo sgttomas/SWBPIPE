@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,7 +23,7 @@ from product.checks import change, hash_corpus, order, rust_inputs, structure, v
 
 def builds(window: list[str]) -> list[list[str]]:
     return [
-        ["cargo", "build", "--locked", "--workspace", "--all-targets"],
+        ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"],
         ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
     ]
 
@@ -66,8 +68,13 @@ def main() -> int:
             cargo = command[0] == "cargo"
             print("==", *command, flush=True)
             if cargo:
-                output = subprocess.check_output([*command, *target, "--message-format=json-render-diagnostics"], cwd=product)
-                rust_inputs.compiled(product, Path(scratch) / "target", native, output)
+                # Why: The whole-workspace build is a separate profile; dropping it keeps one target on the runner's disk.
+                built = Path(scratch) / "build"
+                output = subprocess.check_output([*command, "--target-dir", str(built),
+                                                  "--message-format=json-render-diagnostics"],
+                                                 cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
+                rust_inputs.compiled(product, built, native, output)
+                shutil.rmtree(built)
             else:
                 subprocess.run(command, cwd=stage, check=True)
         corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))

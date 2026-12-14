@@ -282,7 +282,7 @@ def test_every_target_and_required_feature_sets(product):
         stream.write('[[bin]]\nname="probe"\nrequired-features=["cli"]\n')
     commands = crate_check.builds(["app"])
     commands.extend(cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {"app"}, {"crates/probe"}))
-    assert ["cargo", "build", "--locked", "--workspace", "--all-targets"] in commands
+    assert ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"] in commands
     test = ["cargo", "test", "--locked", "-p", "probe", *workspace.CHECKED, *workspace.OPTIMISED]
     assert test in commands
     assert [*test, "--all-targets", "--features", "cli"] in commands
