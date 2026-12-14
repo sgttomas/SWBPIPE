@@ -144,20 +144,48 @@ def _common_ancestors(left: str, right: str) -> list[str]:
     return commits
 
 
+def _side_origins(parent: str, published: str) -> dict[str, set[str]]:
+    # Why: A move can precede both tips of a crossed history, outside the commits under examination.
+    rows = git("rev-list", "--reverse", "--topo-order", "--parents", parent, "^" + published)
+    moves = {}
+    for row in rows.decode("ascii").splitlines():
+        commit, *parents = row.split()
+        origins = {}
+        for previous in parents:
+            prior = moves.get(previous, {})
+            current = prior.copy()
+            data = git("diff-tree", "-r", "--no-commit-id", "--name-status", "-z", "--find-renames=100%",
+                       "--diff-filter=ADR", previous, commit, "--")
+            fields = iter(data.decode().split("\0")[:-1])
+            for status in fields:
+                source = next(fields)
+                current.pop(source, None)
+                if status == "R100":
+                    current[next(fields)] = prior.get(source, {source})
+                elif status not in ("A", "D"):
+                    raise ValueError
+            for path, sources in current.items():
+                origins.setdefault(path, set()).update(sources)
+        moves[commit] = origins
+    return moves[parent]
+
+
 def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Blobs) -> Iterator[Entry]:
     names = git("diff-tree", "-r", "-c", "--name-only", "--no-commit-id", "--no-renames",
                 "--ignore-submodules=none", "-z", commit, "--")
     resolved = set(names.decode().split("\0")[:-1])
     # Why: An earlier merge can share several independent ancestors with the published base.
     seen = set()
-    for published in _common_ancestors(commit, base):
-        for entry in _published_inputs(commit, parents, base, origins, blobs, resolved, published):
+    ancestors = _common_ancestors(commit, base)
+    for published in ancestors:
+        for entry in _published_inputs(commit, parents, base, origins.copy(), blobs, resolved, published,
+                                       len(ancestors) > 1):
             if entry not in seen:
                 seen.add(entry)
                 yield entry
 
 
-def _published_inputs(commit, parents, base, origins, blobs, resolved, published):
+def _published_inputs(commit, parents, base, origins, blobs, resolved, published, crossed):
     anchor = None
     changed = set()
     for parent in parents:
@@ -166,6 +194,9 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
             if anchor is None or parent == published:
                 anchor = parent
             continue
+        if crossed:
+            for path, sources in _side_origins(parent, published).items():
+                origins[path] = origins.get(path, set()) | sources
         for fork in forks:
             paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
                         "-z", fork, published, "--")
@@ -220,7 +251,8 @@ def introduced(base: str, head: str, blobs: Blobs) -> Iterator[Entry]:
             elif entry.old is None:
                 origins.pop(entry.path, None)
             yield entry
-        origins.update(renamed)
+        for path, sources in renamed.items():
+            origins[path] = origins.get(path, set()) | sources
         moves[commit] = origins
 
 

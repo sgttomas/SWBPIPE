@@ -451,6 +451,70 @@ def test_crossed_history_scans_every_published_side_and_fork(repo, reverse, reso
         assert status == int(bool(expected)) and observed(report) == expected
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("change", ["delete", "edit", "copy", "unchanged", "discard", "continued", "footer"])
+def test_crossed_history_traces_a_move_already_on_the_published_side(repo, change, reverse):
+    root, _ = repo
+    marker = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE"
+    content = b"first\n" + marker
+    fork = save(root, "original", content)
+    if change == "copy":
+        git(root, "mv", "original", "sibling")
+    elif change == "edit":
+        (root / "original").write_bytes(b"first\n")
+    elif change != "unchanged":
+        (root / "original").unlink()
+    left = save(root, "left", b"ordinary")
+    git(root, "switch", "-q", "--detach", fork)
+    git(root, "mv", "original", "relocated")
+    right = save(root)
+    if change in ("continued", "footer"):
+        right = save(root, "relocated", content + b"\nfooter")
+    if change == "continued":
+        git(root, "mv", "relocated", "final")
+        branch = save(root)
+    else:
+        branch = save(root, "ordinary", b"other")
+    base = merge_tree(root, left, right, left)
+    if change == "discard":
+        tree = left
+    else:
+        git(root, "switch", "-q", "--detach", branch)
+        if change in ("edit", "copy"):
+            git(root, "restore", "--source", left, "--", "sibling" if change == "copy" else "original")
+        tree = save(root)
+    parents = (branch, left) if reverse else (left, branch)
+    crossing = merge_tree(root, *parents, tree)
+    merge_tree(root, crossing, base, base)
+    assert set(git(root, "merge-base", "--all", crossing, base).splitlines()) == {left, right}
+    assert git(root, "rev-parse", "HEAD^{tree}") == git(root, "rev-parse", base + "^{tree}")
+    expected = set() if change in ("unchanged", "discard") else {(crossing, 2, "protected-standards")}
+    for event in ("local", "pull_request"):
+        status, report = run(root, base, event, hidden=[marker])
+        assert status == int(bool(expected)) and observed(report) == expected
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_crossed_resolution_keeps_a_move_even_when_the_other_parent_sees_an_addition(repo, reverse):
+    root, _ = repo
+    marker = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE"
+    fork = save(root, "original", marker)
+    (root / "original").unlink()
+    left = save(root)
+    git(root, "switch", "-q", "--detach", fork)
+    right = save(root)
+    git(root, "mv", "original", "relocated")
+    tree = save(root)
+    base = merge_tree(root, left, right, left)
+    parents = (left, right) if reverse else (right, left)
+    crossing = merge_tree(root, *parents, tree)
+    joined = merge_tree(root, crossing, base, crossing)
+    with history.Blobs() as blobs:
+        entries = list(history.introduced(base, joined, blobs))
+    assert {e.source for e in entries if e.commit == crossing and e.path == "relocated"} == {"original", None}
+    assert [(e.path, e.source) for e in entries if e.commit == joined and e.path] == [("relocated", None)]
+
+
 def test_crossed_resolution_is_checked_once_against_identical_inputs(repo, binary):
     root, start = repo
     left = save(root, "left", b"one")
