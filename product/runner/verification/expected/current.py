@@ -7,6 +7,7 @@ from fractions import Fraction
 from product.reference.comparison import Report as Reading
 from product.reference.comparison import compare_expected
 
+from . import accounting, deferred
 from .binding import validate
 from .population import require
 from .report import Report
@@ -35,7 +36,7 @@ class CurrentReport(Report):
                 case=case,
                 expected=values,
                 current=observation,
-                first_responsible_piece=None,
+                first_responsible_piece=deferred.first(source, case),
             )
         )
 
@@ -60,6 +61,8 @@ class CurrentReport(Report):
             entry=entry,
             **address,
             combination=combination,
+            obligation=accounting.obligation(expected),
+            compared=accounting.measured(reading),
             expected_values=len(expected["values"]),
             states=actual.get("states", {}),
             alternatives=[
@@ -112,6 +115,7 @@ class CurrentReport(Report):
         return dict(
             mode="current",
             passed=passed,
+            input_census=accounting.population(self.cases, self.unpublished),
             measurements=dict(self.counts),
             cases=self.cases,
             misses=self.misses,

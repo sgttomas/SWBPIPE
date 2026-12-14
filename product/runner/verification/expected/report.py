@@ -6,6 +6,7 @@ import struct
 
 from product.reference.comparison import compare_change
 
+from . import accounting, deferred
 from .binding import validate
 from .population import require
 
@@ -37,7 +38,7 @@ class Report:
     def absent(self, source, request, case, values, earlier, moved):
         self.unpublished.append(
             dict(
-                first_responsible_piece=None,
+                first_responsible_piece=deferred.first(source, case),
                 reference=source,
                 request=request,
                 case=case,
@@ -67,6 +68,8 @@ class Report:
             "entry": entry,
             **address,
             "combination": expected.get("combination", False),
+            "obligation": accounting.obligation(expected),
+            "compared": accounting.measured(head),
             "expected_values": len(expected["values"]),
             "states": after.get("states", {}),
             "alternatives": [
@@ -156,6 +159,7 @@ class Report:
                 bool(self.misses) and not (self.gaps or self.omissions or self.issues)
                 and all(m["exactly_preserved"] for m in self.misses)
             ),
+            input_census=accounting.population(self.cases, self.unpublished),
             measurements=dict(self.counts),
             cases=self.cases,
             misses=self.misses,

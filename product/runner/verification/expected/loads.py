@@ -860,7 +860,7 @@ def summary():
         len(POSITIONS),
         Counter(((s[-2], s[-1]) for s in POSITIONS)).most_common(12),
     )
-    print("failed cases", len(MISS))
+    print("Load cases with discrepancies", len(MISS))
     for key, *failures in MISS[:14]:
         print(key, *(len(f) for f in failures), str(failures[-1][:1])[:260])
 

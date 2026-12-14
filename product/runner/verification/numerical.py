@@ -1,0 +1,104 @@
+"""Check the change on two fresh product builds. Keep unmet engineering results visible."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import tempfile
+
+from product.checks import changeset, structure
+from . import prepare, replay
+from .expected import live
+from .expected.__main__ import FAMILIES, run
+from .expected.population import freeze, require
+from .expected.runtime import Build
+from .preservation import assess
+
+# Hash only the carried input addresses and expected quantity names, kinds, units and roles.
+# The same omission on both sides must not erase a reference obligation.
+CENSUS = "e2a9ffcd7c5b7dbacdba9237c9dadd715ee7df60dc6cec6b3ee8d8fce2d87c15"
+
+
+def comparison(root, event, base, head):
+    old, new = changeset.revisions(root, event, base, head)
+    require(old != new, "need distinct product revisions")
+    prior, _ = structure.parse(structure.source(root, old))
+    if not prior["MOD-03"].planned:
+        return old, new, False
+
+    # The first move has no product solver at the merge base. Only that transition
+    # uses the first complete moved build, separately compared to the stopped line.
+    for name in ("MOD-03", "MOD-07"):
+        file = f"product/{prior[name].path}/src/lib.rs"
+        require(prior[name].planned and not changeset.git(root, "cat-file", "blob", f"{old}:{file}"),
+                f"{name} already has a solver")
+    first = prepare.FIRST_PRODUCT
+    changeset.git(root, "merge-base", "--is-ancestor", first, new)
+    require(first != new and changeset.git(root, "merge-base", first, old).decode().strip() != first,
+            "first product build is not part of this change")
+    return first, new, True
+
+
+def observe(tool, head):
+    """One fresh interpreter per build keeps each reader's process state private."""
+    os.chdir(tool.root)
+    quantities = None
+    if head:
+        quantities = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+    return run(freeze(), (tool,), FAMILIES), quantities
+
+
+def separate(left, right):
+    require(not left.earlier and not right.earlier and left.root != right.root and left.bin != right.bin,
+            "two product builds required")
+    for command in ("value", "typed", "weight", "openpipestress-runner"):
+        require(not (left.bin / command).samefile(right.bin / command), f"shared binary {command}")
+
+
+def verify(root, folder, old, new, transfer, census):
+    tools = []
+    for label, revision in (("base", old), ("head", new)):
+        source = folder / label
+        prepare.export(root, revision, source)
+        profile = prepare.compile_runner(source, folder / (label + "-build"))
+        tools.append(Build(source, profile, False))
+    separate(*tools)
+    # Both sides get the same candidate readers and independent reference obligations.
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
+        first, second = [pool.submit(observe, tool, index == 1) for index, tool in enumerate(tools)]
+        before, _ = first.result()
+        after, recorded = second.result()
+    require(recorded and recorded["cases"] > 0, "no recorded comparison")
+    counts = assess(before, after, census, transfer=transfer)
+    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", default="local")
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="HEAD")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("Python assertions must be enabled")
+    base = args.base or ("HEAD^1" if args.event == "local" else "")
+    old, new, transfer = comparison(prepare.ROOT, args.event, base, args.head)
+    with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
+        result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, transfer, CENSUS)
+    print("Numerical change", json.dumps(result, sort_keys=True))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a") as out:
+            print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
+                  f"{result['recorded']['cases']:,} recorded cases checked. "
+                  f"{result['measured']:,} independent measurements.\n\n"
+                  f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
+                  f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
+                  "This checks the change only.", file=out)
+    # Count the recorded comparison and the preservation check, never their individual misses as passes.
+    print(json.dumps(dict(passed=2, failed=0, skipped=0)))
+
+
+if __name__ == "__main__":
+    main()

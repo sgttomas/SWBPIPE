@@ -133,6 +133,48 @@ def negative_controls(record):
         raise ValueError("perturbed result went undetected")
 
 
+def bound_records(root, rows):
+    records = defaultdict(dict)
+    for record in recorded_cases(data=root / "product/reference/baseline"):
+        cases = records[record["request"]]
+        if record["case"] in cases or record.get("combination"):
+            raise ValueError(f'duplicate or non-case record {record["case"]}')
+        cases[record["case"]] = record
+    same(set(records), {r["id"] for r in rows if r.get("group") in BOUND}, "bound requests")
+    negative_controls(next(c for cases in records.values() for c in cases.values()
+                           if any(v["required"] for v in c["values"]) and c["rcond"] >= 1.0))
+    return records
+
+
+def check_bound(build, key, request, metadata, cases, *, solved=None):
+    body = {"request": metadata, "solve": {"preview_model": request}}
+    envelope = build.command("solve", body)[1]["mechanics_envelope"]
+    if solved is not None:
+        same(encode(envelope), encode(solved), "runner and value entry")
+    actual = extract(key, request, envelope)
+    same(Counter(c["case"] for c in actual), Counter(cases.keys()), f"{key} recorded cases")
+    for case in actual:
+        check_case(cases[case["case"]], case)
+    return Counter(cases=len(actual), values=sum(len(r["values"]) for r in actual))
+
+
+def recorded(build, metadata, jobs):
+    """Exercise the current public runner for all recorded cases, without an earlier executable."""
+    rows = list(population(build.root))
+    translated = models(build.root, rows, build)
+    records = bound_records(build.root, rows)
+
+    def run(key):
+        return check_bound(build, key, translated[key], metadata, records[key])
+
+    counts = Counter(requests=len(records))
+    with ThreadPoolExecutor(jobs) as pool:
+        for result in pool.map(run, records):
+            counts.update(result)
+    same(dict(counts), {"requests": 1839, "cases": 2155, "values": 1194056}, "bound population")
+    return counts
+
+
 def solve(row, request, builds, metadata, cases):
     old, new = builds
     key, original = row["id"], row["request"]
@@ -161,13 +203,7 @@ def solve(row, request, builds, metadata, cases):
         same(right["status"]["mechanics"], row["dense"], "dense status")
         counts["dense_alternatives"] += 1
     if row.get("group") in BOUND:
-        envelope = new.command("solve", body)[1]["mechanics_envelope"]
-        same(encode(envelope), encode(solved["Ok"]), "runner and value entry")
-        actual = extract(key, request, envelope)
-        same(Counter(c["case"] for c in actual), Counter(cases.keys()), "recorded cases")
-        for case in actual:
-            check_case(cases[case["case"]], case)
-            counts.update(cases=1, values=len(case["values"]))
+        counts.update(check_bound(new, key, request, metadata, cases, solved=solved["Ok"]))
     return counts
 
 
@@ -206,15 +242,7 @@ def compare(old, new, jobs):
     metadata = Runner(old.root).metadata
     rows = list(population(new.root))
     translated = models(new.root, rows, new)
-    records = defaultdict(dict)
-    for record in recorded_cases(data=new.root / "product/reference/baseline"):
-        cases = records[record["request"]]
-        if record["case"] in cases or record.get("combination"):
-            raise ValueError(f'duplicate or non-case record {record["case"]}')
-        cases[record["case"]] = record
-    same(set(records), {r["id"] for r in rows if r.get("group") in BOUND}, "bound requests")
-    negative_controls(next(c for cases in records.values() for c in cases.values()
-                           if any(v["required"] for v in c["values"]) and c["rcond"] >= 1.0))
+    records = bound_records(new.root, rows)
     builds = old, new
     suites(builds, metadata)
     held.verify(rows, builds)

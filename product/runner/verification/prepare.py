@@ -5,34 +5,48 @@ from pathlib import Path
 import subprocess
 import tomllib
 
+from product.checks import changeset
 from product.reference.capture.suites import REVISION, ROOT
 from .admission.probes import PHYSICS, compile_rust, inputs, library
 
 HERE = Path(__file__).resolve().parent
 REFERENCE = ROOT / "product/reference"
+FIRST_PRODUCT = "4fb5dfe376ca6f7349e9b274016225e30ce38912"
 
 
-def prepare(folder):
+def export(root, revision, destination):
+    destination.mkdir()
+    with subprocess.Popen(["git", "--no-replace-objects", "archive", revision, "--", ".",
+                           ":(exclude)core/", ":(exclude)validation/benchmarks/"],
+                          cwd=root, stdout=subprocess.PIPE) as archive:
+        subprocess.run(["tar", "-xf", "-", "-C", destination], stdin=archive.stdout, check=True)
+        if archive.wait():
+            raise ValueError("could not export the moved tree")
+    if any((destination / path).exists() for path in ("core", "validation/benchmarks")):
+        raise ValueError("earlier sources in product checkout")
+
+
+def compile_runner(root, target, path="product/runner"):
+    target.mkdir()
+    subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
+                    root / path / "Cargo.toml", "--target-dir", target], cwd=root, check=True)
+    probes(target / "release")
+    return target / "release"
+
+
+def prepare(folder, *, first_product=False):
     if folder.is_relative_to(ROOT):
         raise ValueError("choose a new directory outside the repository")
     folder.mkdir()
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    head = changeset.commit(ROOT, FIRST_PRODUCT if first_product else "HEAD")
     print(f"Earlier {REVISION}, moved {head}", flush=True)
     earlier, moved = folder / "earlier", folder / "moved"
     subprocess.run(["git", "clone", "--local", "--no-checkout", ROOT, earlier], check=True)
     subprocess.run(["git", "checkout", "--detach", REVISION], cwd=earlier, check=True)
-    moved.mkdir()
-    with subprocess.Popen(["git", "archive", head, "--", ".", ":(exclude)core/",
-                           ":(exclude)validation/benchmarks/"], cwd=ROOT, stdout=subprocess.PIPE) as archive:
-        subprocess.run(["tar", "-xf", "-", "-C", moved], stdin=archive.stdout, check=True)
-        if archive.wait():
-            raise ValueError("could not export the moved tree")
+    export(ROOT, head, moved)
     inputs(earlier, moved)
     for root, path in ((earlier, "core/runner/headless"), (moved, "product/runner")):
-        target = folder / f"{root.name}-build"
-        subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
-                        root / path / "Cargo.toml", "--target-dir", target], cwd=root, check=True)
-        probes(target / "release")
+        compile_runner(root, folder / f"{root.name}-build", path)
     check_locks(earlier, moved)
     check_bindings(earlier, moved / "product", folder / "moved-build/release")
 
@@ -114,4 +128,7 @@ def probes(profile):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    prepare(parser.parse_args().directory.resolve())
+    parser.add_argument("--first-product", action="store_true",
+                        help="verify the first moved solver used by the initial hosted comparison")
+    args = parser.parse_args()
+    prepare(args.directory.resolve(), first_product=args.first_product)

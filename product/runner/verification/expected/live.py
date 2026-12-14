@@ -101,6 +101,10 @@ def metadata():
 
         return Runner(builds[0].root).metadata
 
+    return present_metadata()
+
+
+def present_metadata():
     def ref(kind, name):
         return dict(ref_type=kind, ref_id=name)
 
