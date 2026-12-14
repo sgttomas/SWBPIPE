@@ -28,9 +28,12 @@ release targets and reader processes. Both builds run against the same
 independent reference obligations. Before building, check the four
 benchmark bindings against the carried manifests, resolve the normal
 dependency edges and reject build scripts and extra targets. Check each
-compiled library's source list against its binding and the original
-reference source after compilation. Local transfer builds also check
-the original bytes in the fresh historical checkout.
+compiled library's input list against its binding and the original
+reference source after compilation. Mechanics also embeds the two
+README files for the benchmark and the hand calculation, and
+`tp_phys_014_canonical_analytical_payload.json`. Check all three
+paths and contents. Local transfer builds also check the original
+bytes in the fresh historical checkout.
 The candidate also runs every bound case through the public runner
 and the recorded comparison. The mechanics benchmark's user-loads
 helper is tested by package outside Cargo workspace membership.
@@ -82,6 +85,9 @@ Run `python3 -B -m product.runner.verification.history --patches` in a
 full clone at the exact candidate head. It enumerates the original files
 from Git, names every file left at the old location, follows each exact
 rename and prints the later source edits for independent examination.
+The units entry `core/units/_run_records/TASK_RUN_2026-06-12_0136.md`
+is a historical run record. It stays unchanged at its earlier path
+because it is neither solver code nor an input the build consumes.
 Review every hunk and every exclusion against the original and the
 scope. The history check rejects an intervening stand-in even if it was
 removed before the actual move. It also compares each original diagnostic
@@ -138,6 +144,11 @@ solver mode. It records the mode and the source and document identities
 for every case that the earlier numerical-use gate alone held back.
 The summary gives the original sparse totals and separate counts prefixed
 with `dense_`. A refusal specific to the source must remain a refusal.
+
+The same replay enumerates the unit catalogue of each compiled build.
+For all 78 units at `a47e75ffc9` it checks the identity, dimension,
+SI target and every conversion bit for eight inputs in each direction,
+including both signs of zero.
 
 Replay checks result bytes, the case inventory, the held solve and
 publication. It also sends all 195 calls refused before typed capture

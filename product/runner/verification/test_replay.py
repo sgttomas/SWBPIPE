@@ -11,7 +11,7 @@ from product.reference.raw.sources import MODES
 from product.reference.translator import weight
 from . import recovery
 from .prepare import features
-from .replay import STANDING, check_case, document, negative_controls, publications, raw_refusals
+from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
@@ -19,6 +19,32 @@ def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
 
 
 class ProfileTests(unittest.TestCase):
+    def test_units_preserve_identities_targets_and_bits_in_both_directions(self):
+        meter = ["meter", "Length", "meter", [[0, 0] for _ in range(8)]]
+        inch = ["inch", "Length", "meter", [[1, 2] for _ in range(8)]]
+
+        def build(*rows):
+            result = Mock()
+            rest = [[f"unit-{n}", *meter[1:]] for n in range(76)]
+            result.call.return_value = b"\n".join(map(encode, [*rows, *rest]))
+            return result
+
+        earlier = build(meter, inch)
+        self.assertEqual(conversions((earlier, build(inch, meter))), dict(units=78, conversions_per_direction=624))
+        self.assertEqual(json.loads(earlier.call.call_args.args[1])[:2], [2**63, 0])
+        with self.assertRaisesRegex(ValueError, "earlier unit catalogue size"):
+            conversions((build(meter), build(meter)))
+        for changed in (build(meter), build(meter, inch, inch), build(inch), build(),
+                        build(meter, [*inch[:3], inch[3][:-1]]),
+                        build(meter, [*inch[:2], "inch", inch[3]])):
+            with self.assertRaises(ValueError):
+                conversions((earlier, changed))
+        for direction in (0, 1):
+            changed = deepcopy(inch)
+            changed[3][0][direction] ^= 1
+            with self.assertRaisesRegex(ValueError, "inch.*conversion bits"):
+                conversions((earlier, build(meter, changed)))
+
     def test_feature_set_follows_compiled_library_even_when_package_name_differs(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

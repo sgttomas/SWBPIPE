@@ -95,13 +95,21 @@ def check_bindings(original, product, profile):
         source = product / "reference" / origin / "src/lib.rs"
         if source.resolve() != source or source.read_bytes() != (original / origin / "src/lib.rs").read_bytes():
             raise ValueError(f"changed reference source {name}")
+        expected = {source, root}
+        if name == "mechanics":
+            for path in (origin / "README.md", Path("validation/hand_calcs/mechanics/README.md"),
+                         origin / "fixtures/tp_phys_014_canonical_analytical_payload.json"):
+                data = product / "reference" / path
+                if data.resolve() != data or not data.is_file() or data.read_bytes() != (original / path).read_bytes():
+                    raise ValueError(f"changed reference input {path}")
+                expected.add(data)
         if profile is None:
             continue
         artifact = library(profile, crate)
         report = artifact.with_name(artifact.stem[3:] + ".d")
         sources = {(product / line[:-1].replace("\\ ", " ")).resolve()
-                   for line in report.read_text().splitlines() if line.endswith(".rs:")}
-        if sources != {source, root}:
+                   for line in report.read_text().splitlines() if line.endswith(":") and not line.startswith("#")}
+        if sources != expected:
             raise ValueError(f"unexpected compiled benchmark sources {sources}")
     pending = ["runner/bindings/mechanics"]
     visited = set()
@@ -147,6 +155,8 @@ def probes(profile):
     ):
         crates = {c: library(profile, c) for c in (PHYSICS, "serde_json", *extra)}
         compile_rust(profile, source, profile / source.stem, crates)
+    crates = {c: library(profile, c) for c in ("open_pipe_stress_units", "serde_json")}
+    compile_rust(profile, HERE / "units.rs", profile / "units", crates)
 
 
 if __name__ == "__main__":

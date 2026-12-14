@@ -26,13 +26,23 @@ class BindingTests(unittest.TestCase):
         for name in ("mechanics", "stress", "nonlinear", "user_loads"):
             origin = Path("core/loads" if name == "user_loads" else "validation/benchmarks") / name
             self.package(name, self.original / origin)
-            shutil.copytree(self.original / origin, self.product / "reference" / origin)
+            if name == "mechanics":
+                self.mechanics = origin
+                self.data = ("../README.md", "../../../hand_calcs/mechanics/README.md",
+                             "../fixtures/tp_phys_014_canonical_analytical_payload.json")
+                with (self.original / origin / "src/lib.rs").open("a") as stream:
+                    for path in self.data:
+                        file = self.original / origin / "src" / path
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_text("{}")
+                        stream.write(f'const _: &str = include_str!("{path}");\n')
             extra = 'user_loads = { path = "../user_loads" }' if name == "mechanics" else ""
             self.package(name, self.bindings / name, extra)
             (self.bindings / name / "src/lib.rs").write_text(
                 f'#[path = "../../../../reference/{origin}/src/lib.rs"]\nmod suite;\npub use suite::*;\n')
             if name != "user_loads":
                 dependencies += f'{name} = {{ path = "bindings/{name}" }}\n'
+        shutil.copytree(self.original, self.product / "reference")
         self.package("runner", self.runner, dependencies)
         self.cargo("build", "--target-dir", str(self.profile.parent), "-p", "runner")
         self.verify()
@@ -95,4 +105,24 @@ class BindingTests(unittest.TestCase):
     def test_extra_package_outside_the_resolved_graph_fails(self):
         self.package("stray", self.bindings / "stray")
         with self.assertRaisesRegex(ValueError, "binding packages"):
+            self.verify()
+
+    def test_compiled_data_must_match_its_original_path_and_bytes(self):
+        for path in self.data:
+            with self.subTest(path=path):
+                file = self.product / "reference" / self.mechanics / "src" / path
+                original = file.read_bytes()
+                file.write_bytes(original + b"\n")
+                with self.assertRaisesRegex(ValueError, "reference input"):
+                    prepare.check_bindings(self.original, self.product, None)
+                file.write_bytes(original)
+        self.verify()
+
+    def test_an_extra_embedded_file_fails_even_when_the_bytes_match(self):
+        root = self.bindings / "mechanics/src"
+        (root / "copy.json").write_text("{}")
+        with (root / "lib.rs").open("a") as stream:
+            stream.write('const _: &str = include_str!("copy.json");\n')
+        self.cargo("build", "--target-dir", str(self.profile.parent), "-p", "runner")
+        with self.assertRaisesRegex(ValueError, "compiled benchmark sources"):
             self.verify()

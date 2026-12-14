@@ -150,18 +150,34 @@ cannot establish a witness at the first formation.
   `timoshenko_product_tests.rs:177–193` removes nu after material
   resolution in a helper test. That state cannot be supplied at the entry.
 
-For the numerical arm of the last guard, write R for outer radius, t for
-wall and r for inner radius. Distinct represented positive radii imply
-`t >= 2^-55 R` by the half-spacing below R.
+For the numerical arm of the last guard, the member uses the nominal
+wall area (`lib.rs:8677,8730`). Write R for half the outside diameter,
+t for the wall and r for the inner radius. The section routines in
 `pressure_exact/source_geometry.rs:18–62` and `annulus_geometry.rs:24–38`
-form scaled area `A = pi t (2R - t)` and inertia `I = A (R² + r²) / 4`.
-Allowing for rounding, `2^-60 R² < A < 8 R²` and
-`A R² / 8 < I < A R²`. Positive finite conversion requires
-`2^-1076 < I < 2^1025`, hence `2^-580 < A < 2^530`.
-In `core/solver/frame_kernel/src/shear.rs:93–134,236–251`,
-`1 + nu >= 2^-53`. The quadratic coefficient has minimum 7/8 before
-rounding. For squared radius ratio at most 1/2, the first denominator
-term exceeds 0.2. Otherwise the second is at least
-`24 (1 + nu)²` before rounding. The denominator is below 256.
-The resulting loose bounds `2^-120 < kappa < 2^12` leave both the
-factor and its product with area positive and normal.
+form `A = pi t (2R - t)` and `I = A (R² + r²) / 4` with scaled
+mantissas. The powers of two are exact. Each product of normalized
+mantissas is in range, and `2R - t` is at least R. Even allowing a
+factor of two for rounding, `A < 8 R²` and `A R² / 8 < I < A R²`.
+Converting I to a finite positive value requires
+`2^-1076 < I < 2^1025` (`pressure_exact.rs:131–145`).
+Thus `I < 8 R⁴` gives `R > 2^-270`, so R is normal. For the represented
+inner radius to be strictly smaller, t must reach at least half the
+spacing below R. Hence `t >= 2^-55 R` and `A > 2^-60 R²`.
+Eliminating R gives `A² / 64 < I < 2^60 A²`. In particular, the
+converted A is between `2^-580` and `2^530`.
+
+In `core/solver/frame_kernel/src/shear.rs:93–134,236–251`, put
+`n = 1 + nu` and let q be the rounded squared radius ratio.
+Then `2^-53 <= n <= 1.5` and `0 <= q <= 1`. Completing the square
+gives `c = 8(nu + 7/8)² + 7/8`. In the implemented evaluation
+`(8 nu + 14) nu + 7`, the multiplication by eight is exact and
+the absolute rounding error of the three remaining operations together
+is below `2^-46`. Thus `0.8 < c < 17`.
+The denominator `c (1 - q)² + 48 q n²` is below 256. For
+`q <= 1/2` its first term exceeds 0.2 and the numerator is at most
+54. Otherwise the second term exceeds `16 n²` and the numerator
+`6 n² (1 + q)²` is below `32 n²`, including rounding. The numerator
+is at least `6 × 2^-106` in both cases. These give the loose bounds
+`2^-120 < kappa < 2^12`, so both kappa and the single product
+`kappa × A` are positive and normal. This argument supplies no
+additional entry witness.

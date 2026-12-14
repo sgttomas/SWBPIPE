@@ -26,6 +26,15 @@ fn ordinary() -> crate::PreviewRunnerOutput {
     output
 }
 
+fn requested_cases(invocation: &Value) -> Vec<Value> {
+    invocation["request"]["model"]["load_cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| json!({"ref_type":"load_case","ref_id":row["id"]}))
+        .collect()
+}
+
 #[test]
 fn a_solved_document_cannot_carry_an_inspection_only_diagnostic() {
     let output = ordinary();
@@ -40,6 +49,41 @@ fn a_solved_document_cannot_carry_an_inspection_only_diagnostic() {
         &evidence,
     );
     assert!(result.is_err());
+}
+
+#[test]
+fn a_recomputed_digest_cannot_authorize_an_unknown_version_or_an_unsolved_source() {
+    let output = ordinary();
+    let original = output.mechanics_envelope.unwrap();
+    let mut proof = output.qualified_preview_evidence.unwrap();
+    let requested = requested_cases(&proof.actual_invocation);
+    for (field, reason) in [
+        ("schema", "SOURCE_SCHEMA_VERSION_UNSUPPORTED"),
+        ("producer", "SOURCE_PRODUCER_CONTRACT_UNSUPPORTED"),
+        ("status", "SOURCE_PREVIEW_PHYSICS_BLOCKED_ENVELOPE"),
+    ] {
+        let mut source = original.clone();
+        match field {
+            "schema" => source.schema_version = "unknown".into(),
+            "producer" => source.producer.component_version = "unknown".into(),
+            "status" => source.status.mechanics = "MODEL_INCOMPLETE".into(),
+            _ => unreachable!(),
+        }
+        let raw = serde_json::to_value(&source).unwrap();
+        assert_eq!(
+            source_contract::validate(&raw, &requested, &proof.actual_invocation).unwrap_err(),
+            reason
+        );
+        proof.mechanics_digest = digest(&raw).unwrap();
+        let refusal = build_result_export_document_with_evidence(
+            &request(),
+            &output.runner_result,
+            &source,
+            &proof,
+        )
+        .unwrap_err();
+        assert!(refusal.message.contains(reason), "{field}: {refusal:?}");
+    }
 }
 
 #[test]
@@ -106,12 +150,7 @@ fn ordinary_sources_require_the_requested_cases() {
     let proof = output.qualified_preview_evidence.unwrap();
     let raw = serde_json::to_value(output.mechanics_envelope.unwrap()).unwrap();
     let invocation = &proof.actual_invocation;
-    let requested: Vec<_> = invocation["request"]["model"]["load_cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| json!({"ref_type":"load_case","ref_id":row["id"]}))
-        .collect();
+    let requested = requested_cases(invocation);
     source_contract::validate(&raw, &requested, invocation).unwrap();
     let mut wrong = requested.clone();
     wrong[0]["ref_id"] = json!("case:absent");

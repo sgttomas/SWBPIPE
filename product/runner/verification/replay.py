@@ -8,6 +8,7 @@ from functools import partial
 from itertools import batched
 import json
 from pathlib import Path
+import struct
 import subprocess
 
 from product.reference.archive import BOUND, attempts, encode, identity, recorded_cases
@@ -59,6 +60,33 @@ class Build:
 def same(left, right, what):
     if left != right:
         raise ValueError(f"{what} changed")
+
+
+def conversions(builds):
+    """Compare the entire original catalogue on identical binary64 inputs in each direction."""
+    samples = (-0.0, 0.0, 1.0, -1.0, 1 / 3, 15.625, 1e-20, 1e10)
+    data = encode([int.from_bytes(struct.pack(">d", value), "big") for value in samples])
+    tables = []
+    for build in builds:
+        table = {}
+        for line in build.call("units", data).splitlines():
+            name, dimension, si, pairs = json.loads(line)
+            if (name in table or not name or not dimension or not si or len(pairs) != len(samples)
+                    or any(len(pair) != 2 or any(type(n) is not int or not 0 <= n < 2**64 for n in pair)
+                           for pair in pairs)):
+                raise ValueError(f"incomplete or duplicate unit {name}")
+            table[name] = dimension, si, pairs
+        if not table or not all(si in table for _, si, _ in table.values()):
+            raise ValueError("missing unit catalogue or SI target")
+        tables.append(table)
+    original, candidate = tables
+    # A truncated probe can drop the same rows from both builds.
+    same(len(original), 78, "earlier unit catalogue size")
+    if changed := original.keys() ^ candidate.keys():
+        raise ValueError(f"unit catalogue changed: {sorted(changed)}")
+    for key, entry in original.items():
+        same(entry, candidate[key], f"{key} unit or conversion bits")
+    return Counter(units=len(original), conversions_per_direction=len(samples) * len(original))
 
 
 def raw_refusals(builds):
@@ -277,7 +305,7 @@ def publications(wire, builds, metadata, pool):
 
 def compare(old, new, jobs):
     inputs(old.root, new.root)
-    for name in ("openpipestress-runner", "value", "typed", "weight", "documents"):
+    for name in ("openpipestress-runner", "value", "typed", "weight", "documents", "units"):
         if (old.profile / name).samefile(new.profile / name):
             raise ValueError(f"shared runner or probe: {name}")
     metadata = Runner(old.root).metadata
@@ -287,7 +315,8 @@ def compare(old, new, jobs):
     builds = old, new
     suites(builds, metadata)
     held.verify(rows, builds)
-    counts = Counter(raw_refusals=raw_refusals(builds))
+    counts = conversions(builds)
+    counts["raw_refusals"] = raw_refusals(builds)
     for trial in recovery.compare(builds):
         print("Source-recovery comparison", json.dumps(trial, sort_keys=True))
         counts["recovery_pairs"] += 1
