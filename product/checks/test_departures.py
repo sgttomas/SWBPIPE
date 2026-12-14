@@ -244,7 +244,9 @@ def test_shared_definition_can_gain_whole_file_coverage():
         trial(initial, {**unrelated, KEY: close(initial, KEY)[KEY]}, {ROOT: b"", NEXT: code})
 
 
-@pytest.mark.parametrize("change", ["narrow", "close", "retain", "shared"])
+@pytest.mark.parametrize("change", [
+    "narrow", "close", "retain", "shared", "app", "window", "runner", "extract", "cross-narrow",
+])
 def test_order_follows_renamed_whole_files_in_sparse_checkout(tmp_path, change):
     import subprocess
 
@@ -265,9 +267,12 @@ def test_order_follows_renamed_whole_files_in_sparse_checkout(tmp_path, change):
     parts, _ = structure.parse(text)
     graph = {p.path: {parts[dep].path for dep in p.dependencies} for p in parts.values()}
     row = next(r for r in text.splitlines() if r.startswith("| D-1 "))
-    old = "product/crates/case-solving/src/records.rs"
-    new = "product/crates/case-solving/src/renamed.rs"
+    source = {"app": "app", "window": "window/tables", "runner": "runner"}.get(change, "crates/case-solving")
+    destination = "crates/model-records" if change in {"extract", "cross-narrow"} else source
+    old = f"product/{source}/src/records.rs"
+    new = f"product/{destination}/src/dir/renamed.rs"
     (tmp_path / old).parent.mkdir(parents=True)
+    (tmp_path / new).parent.mkdir(parents=True)
     (tmp_path / old).write_text("pub struct Model;\npub struct Element;\n")
     initial = {"paths": [old]}
     if change == "shared":
@@ -275,13 +280,13 @@ def test_order_follows_renamed_whole_files_in_sparse_checkout(tmp_path, change):
     base = commit(json.dumps(initial))
     (tmp_path / old).rename(tmp_path / new)
     data = {"paths": [new]}
-    if change in {"narrow", "shared"}:
+    if change in {"narrow", "shared", "cross-narrow"}:
         data["shared"] = {new: ["item:Model"]}
-    head = commit("closed" if change == "close" else json.dumps(data))
+    head = commit("closed" if change in {"close", "extract", "app", "window", "runner"} else json.dumps(data))
     git("sparse-checkout", "set", "--no-cone", "/*", "!/execution/")
     assert not record.exists()
     args = SimpleNamespace(event="pull_request", base=base, head=head)
-    if change in {"retain", "shared"}:
+    if change in {"retain", "shared", "extract"}:
         order.check(tmp_path, graph, args)
         if change == "shared":
             (tmp_path / new).rename(tmp_path / old)

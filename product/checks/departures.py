@@ -159,11 +159,10 @@ def check(before: dict, after: dict, files: set[str], *, read=None, renames=None
                 raise ValueError(f"{key}: live departure returned to planned")
             stale = (old.whole - row.whole) & files
             for path in old.whole - row.whole:
-                moved = (renames or {}).get(path)
-                if moved and moved in row.paths and moved not in row.whole:
+                moved, same_location = (renames or {}).get(path, (None, False))
+                if moved in row.paths and moved not in row.whole:
                     raise ValueError(f"{key}: narrowed whole-file path {path} on rename to {moved}")
-                if (moved and path.startswith("product/crates/")
-                        and moved.startswith("/".join(path.split("/")[:3]) + "/") and moved not in row.whole):
+                if same_location and moved not in row.whole:
                     raise ValueError(f"{key}: surviving whole file at {moved}")
             if stale:
                 raise ValueError(f"{key}: surviving paths dropped from record: {sorted(stale)}")
