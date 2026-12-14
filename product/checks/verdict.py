@@ -21,14 +21,15 @@ _INHERITED = ("RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTDOCFLAGS", "CARGO_BUILD
 def isolate_cargo(env: dict[str, str], argv: list[str] = ()) -> dict[str, str]:
     """Drop inherited settings that would change what a Cargo command compiles or runs, and enforce its profile.
 
-    Every compilation keeps debug assertions and overflow checks, and a test command runs at the optimisation
-    level it declares, whatever a manifest, a package override or any Cargo configuration says.
+    Every compilation keeps debug assertions and overflow checks without debug information, and a test command
+    runs at the optimisation level it declares, whatever a manifest, a package override or any Cargo
+    configuration says.
     """
     for key in list(env):
         if (key in _INHERITED or key.startswith("CARGO_PROFILE_")
                 or (key.startswith("CARGO_TARGET_") and key != "CARGO_TARGET_DIR")):
             env.pop(key)
-    flags = ["-Cdebug-assertions=on", "-Coverflow-checks=on"]
+    flags = ["-Cdebug-assertions=on", "-Coverflow-checks=on", "-Cdebuginfo=0"]
     levels = [str(arg).removeprefix("profile.test.opt-level=") for arg in argv
               if str(arg).startswith("profile.test.opt-level=")]
     if len(levels) > 1 or not set(levels) <= {"0", "2"}:

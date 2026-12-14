@@ -81,9 +81,11 @@ def inherit_overrides(product, monkeypatch):
                        "RUSTC_WRAPPER": "/usr/bin/false", "RUSTC_WORKSPACE_WRAPPER": "/usr/bin/false"}.items():
         monkeypatch.setenv(key, value)
     write(product.parent, {".cargo/config.toml": '[build]\nrustflags = ["-C", "overflow-checks=off"]\n'
-                                                   '[profile.test.package.b]\noverflow-checks = false\n'})
+                                                   '[profile.test.package.b]\noverflow-checks = false\ndebug = 2\n'
+                                                   'opt-level = 3\n'})
     with (product / "Cargo.toml").open("a") as manifest:
-        manifest.write("[profile.test.package.a]\ndebug-assertions = false\noverflow-checks = false\nopt-level = 3\n")
+        manifest.write("[profile.test.package.a]\ndebug-assertions = false\noverflow-checks = false\nopt-level = 3\n"
+                       "debug = 2\n")
     write(product, {".cargo/config.toml": (
         '[build]\nrustflags = ["--cfg", "inherited_flag"]\nrustdocflags = ["--cfg", "inherited_flag"]\n'
         'rustc-wrapper = "/usr/bin/false"\nrustc-workspace-wrapper = "/usr/bin/false"\n'
@@ -226,9 +228,10 @@ def test_each_command_compiles_at_its_declared_level_over_any_override(product, 
         log = subprocess.run([*argv, "--no-run", "-v"], cwd=product, env=env, capture_output=True, text=True).stderr
         crate = unit.rsplit("/", 1)[-1]
         [line] = [line for line in log.splitlines() if f"--crate-name {crate} " in line and "--test" in line]
-        assert line.rstrip("`").endswith(f"-Cdebug-assertions=on -Coverflow-checks=on -Copt-level={level}")
+        assert "-C debuginfo=2" in line
+        assert line.rstrip("`").endswith(f"-Cdebug-assertions=on -Coverflow-checks=on -Cdebuginfo=0 -Copt-level={level}")
     assert assurance_run.verdict.isolate_cargo({}, ["node", Path("helper.mjs")])["CARGO_ENCODED_RUSTFLAGS"] == (
-        "-Cdebug-assertions=on\x1f-Coverflow-checks=on")
+        "-Cdebug-assertions=on\x1f-Coverflow-checks=on\x1f-Cdebuginfo=0")
     with pytest.raises(ValueError, match="ambiguous"):
         assurance_run.verdict.isolate_cargo({}, ["--config", "profile.test.opt-level=2", "profile.test.opt-level=0"])
 
