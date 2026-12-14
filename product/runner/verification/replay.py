@@ -16,7 +16,7 @@ from product.reference.raw.sources import MODES
 from product.reference.records import extract
 from product.reference.translator import translate, weight
 from product.reference.translator.__main__ import STALE
-from . import held
+from . import held, recovery
 from .admission.cases import population
 from .admission.probes import inputs, typed_refusal
 
@@ -267,6 +267,10 @@ def compare(old, new, jobs):
     suites(builds, metadata)
     held.verify(rows, builds)
     counts = Counter(raw_refusals=raw_refusals(builds))
+    for trial in recovery.compare(builds):
+        print("Source-recovery comparison", json.dumps(trial, sort_keys=True))
+        counts["recovery_pairs"] += 1
+        counts["typed_misses_before_removal"] += len(trial["typed"]["misses"])
     wire = []
     for row in rows:
         if row.get("reason") == "typed only":

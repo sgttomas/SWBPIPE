@@ -6,9 +6,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from product.reference.archive import attempts, encode
+from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
+from . import recovery
 from .prepare import features
 from .replay import STANDING, check_case, document, negative_controls, raw_refusals
 
@@ -42,6 +43,27 @@ class ProfileTests(unittest.TestCase):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_an_inaccurate_typed_rotation_is_visible_even_if_the_public_case_passes(self):
+        table = recovery.ref("t3_r1/REFERENCES")["cases"]
+        names = {row["request"]["model"]["project"]["id"].split(":")[-1]
+                 for row in recovery.requests(DATA)}
+        self.assertEqual(names, {"RF-SKEW-T-PIN-OFF-345-r1e-08", "RF-SKEW-T-PIN-OFF-345-r1e-12"})
+        name = "RF-SKEW-T-PIN-OFF-345-r1e-12"
+        expected = dict(reference="t3_r1", request="input", case=name, states={}, solved=True,
+                        values=list(recovery.t3.expected(table[name])))
+        values = [dict(row, value=float(row["value"])) for row in expected["values"]]
+        actual = dict(expected, values=values)
+        self.assertFalse(recovery.reading(expected, actual)["misses"])
+        rotations = {"th.N0.RX", "th.N0.RY", "th.N1.RX", "th.N1.RY"}
+        for row in values:
+            if row["id"] in rotations:
+                row["value"] *= 0.999
+        trial = recovery.reading(expected, actual)
+        self.assertEqual(set(trial["misses"]), rotations)
+        self.assertGreater(trial["largest_use"], 1)
+        with self.assertRaisesRegex(ValueError, "incomplete comparison"):
+            recovery.reading(expected, dict(actual, values=values[:-1]))
+
     def test_early_refusals_keep_the_callers_original_input_and_mode(self):
         calls = [row for row in attempts() if row["request"] is None]
         keys = [(row["entry"], encode(row["input"]), MODES[row["mode"]]) for row in calls]

@@ -136,6 +136,14 @@ through admission and solve in their original modes. The transfer job
 checks the same calls. Both builds must give the original refusal on
 each call. A separate typed test cannot replace it. Later changes use
 the checks assigned to the parser and the affected calculations.
+
+For the two recorded source-recovery requests, replay and the initial
+transfer job compare both entries in both modes. The typed trial
+shows what the ordinary calculation gives before the rewrite. Its
+misses are listed separately from the public comparison. It does not
+disable all the remaining certifying contributions. DEL-03-02 must
+repeat the measurement with them disabled before removing anything.
+
 [Admission](admission/README.md) observes where the solve
 stops. A named refusal, an unexercised guard and a stop with no code
 remain distinct. Hints and pressure test ordering, work limits, fallback

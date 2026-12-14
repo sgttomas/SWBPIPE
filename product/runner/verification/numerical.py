@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import prepare, replay
+from . import prepare, recovery, replay
 from .expected import annular, live
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -70,8 +70,9 @@ def verify(root, folder, old, new, transfer, census):
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
     if transfer:
-        counts["raw_refusals"] = replay.raw_refusals(
-            tuple(replay.Build(tool.root, tool.bin, False) for tool in tools))
+        builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
+        counts["raw_refusals"] = replay.raw_refusals(builds)
+        counts["source_recovery"] = recovery.compare(builds)
     supplemental = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
                 supplemental_reactions=supplemental)
@@ -99,6 +100,14 @@ def main():
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
+            if result["first_move"]:
+                out.write(f"\nBoth builds reproduced {result['raw_refusals']} original refusals before typed capture.\n")
+                for trial in result["source_recovery"]:
+                    misses = trial["typed"]["misses"]
+                    out.write(f"\n`{trial['reference']}` in {trial['mode']} has {len(misses)} typed misses "
+                              f"before removal of source recovery. The largest typed error uses "
+                              f"{trial['typed']['largest_use']:.4g} times the allowance. "
+                              "The public answer meets all 28 values.\n")
     # Why: Count two change checks without crediting an unmet accuracy requirement.
     print(json.dumps(dict(passed=2, failed=0, skipped=0)))
 
