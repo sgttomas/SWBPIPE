@@ -3,12 +3,11 @@
 import json
 import math
 from collections import defaultdict
-from copy import copy
 from pathlib import Path
 
 from product.reference.archive import identity, inventory
 
-from ..binding import published, readings
+from ..binding import capture, readings, source
 
 ROOT = Path("product/reference")
 REF = ROOT / "validation/references"
@@ -52,7 +51,7 @@ def si(row, kind):
     unit, factor = POWER[row["unit"]]
     require(unit == UNITS.get(kind, kind), f"unit mismatch for {row['id']}")
     require(type(row["value"]) in (int, float) and math.isfinite(row["value"]), f"bad row {row['id']}")
-    return row["value"] * factor
+    return source(row)["value"] * factor
 
 
 def one(values, context):
@@ -69,7 +68,6 @@ class Observations:
     def __init__(self, env):
         require(env["status"]["mechanics"] == "MECHANICS_SOLVED", "published outcome changed")
         self.env = env
-        self.sources = None
         self.cases = defaultdict(list)
         self.bykey = defaultdict(list)
         self.states = defaultdict(dict)
@@ -100,16 +98,13 @@ class Observations:
         ]
 
     def observed(self, key, kind, read):
-        probe = copy(self)
-        probe.sources = []
-        value = read(probe)
-        require(probe.sources, "missing source quantities for " + key)
-        return quantity(key, kind, value, published=probe.sources)
+        with capture() as sources:
+            value = read(self)
+        require(sources, "missing source quantities for " + key)
+        return quantity(key, kind, value, published=sources)
 
     def read(self, case, kind, entity, unit, **meta):
         row = one(self.select(case, kind, entity, **meta), (case, kind, entity, meta))
-        if self.sources is not None:
-            self.sources.append(published(row))
         return si(row, unit)
 
     def reaction(self, case, entity, comp):

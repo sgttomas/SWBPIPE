@@ -1,6 +1,7 @@
 """Fresh observations for one or two builds, using the captured inputs as the census."""
 
 import json
+from hashlib import sha256
 
 from product.reference.archive import encode, identity, inventory
 from product.reference.comparison import compare_change, compare_expected
@@ -14,7 +15,7 @@ from .population import require
 roots = []
 bins = []
 builds = []
-observed = set()
+observed = {}
 
 
 def start(tools, result, folder):
@@ -73,6 +74,12 @@ def regenerate(item, side=-1):
     return request if builds[side].earlier else translate(request)
 
 
+def record_response(key, raw):
+    """Keep the complete original response for comparison across independent reader processes."""
+    digest = sha256(raw).hexdigest()
+    require(observed.setdefault(key, digest) == digest, key + " changed public response")
+
+
 def lookup(item):
     results = []
     for side, tool in enumerate(builds):
@@ -85,7 +92,7 @@ def lookup(item):
         all(r["status"]["mechanics"] == "MECHANICS_SOLVED" for r in readings),
         item["id"] + " no longer solves",
     )
-    observed.add(item["id"])
+    record_response(item["id"], results[-1])
     return readings
 
 

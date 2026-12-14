@@ -2,6 +2,7 @@
 
 import math
 
+from .. import binding
 from .common import (
     BASIS,
     FAMILIES,
@@ -155,14 +156,16 @@ def inverse_force(output, pipe):
         if q["pipe_id"] == pipe
     ]
     require(applied["thermal_included"] is False, pipe)
-    return (
-        output.scalar(("pipe_wall_axial_force_v2", pipe, "end_i"), "N") - applied["eigenload_pair_local_n"][0]
+    return output.scalar(("pipe_wall_axial_force_v2", pipe, "end_i"), "N") - binding.field(
+        pipe + "/eigenload/i", "N", applied["eigenload_pair_local_n"][0]
     )
 
 
 def cap_at(o, node):
     actions = [
-        terminal["pipe_cap_transfer_global_n"][0]
+        binding.field(
+            region["region_id"] + "/" + node + "/cap/x", "N", terminal["pipe_cap_transfer_global_n"][0]
+        )
         for region in o.env["contract_evidence"]["pressure"]
         if region["load_case_id"] == o.case
         for terminal in region["terminals"]
@@ -182,7 +185,7 @@ def endpoint(o, p, b):
         if e["result_id"] == maximum["id"]
     ]
     require(record["section_basis"] == b and record["pipe_id"] == p, p, b)
-    return record["station_fraction"]
+    return binding.field(maximum["id"] + "/station", "1", record["station_fraction"])
 
 
 def reducer_a(c, ref, case, model):

@@ -6,12 +6,12 @@ from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
-from product.reference.archive import encode
+from product.reference.archive import encode, identity
 from product.reference.carriage.history import transform
 from product.reference.comparison import compare_expected
 from product.reference.direct.inventory import REFERENCE, benchmarks
 
-from . import live
+from . import binding, live
 from .runtime import HERE
 
 PORTAL = "MECH-PORTAL-SWAY-ORIGINAL"
@@ -165,6 +165,10 @@ def item(name, unit, value, kind=None):
     return dict(id=name, kind=kind or DIMENSIONS[unit], value=value, unit=unit)
 
 
+def reading(name, unit, value, kind=None):
+    return binding.direct(item(name, unit, value, kind))
+
+
 def non_solve(row, allowance):
     return dict(row, origin="without_solve", criterion=allowance)
 
@@ -260,7 +264,12 @@ def pressure(out, data, expected):
                 require(x["unit"] == unit == expected[label][1], (case, label, x["unit"]))
                 used.add(label)
                 name = f"{case}/{location}/{basis}/{component}"
-                rows.append((item(name, unit, expected[label][0]), item(name, unit, float(x["value"]))))
+                rows.append(
+                    (
+                        item(name, unit, expected[label][0]),
+                        dict(item(name, unit, float(x["value"])), published=[binding.published(x)]),
+                    )
+                )
 
             for loc in ("end_i", "quarter_1", "midspan", "quarter_3", "end_j"):
                 if prefix != "zero":
@@ -315,7 +324,7 @@ def pressure(out, data, expected):
         [
             (
                 non_solve(item(name, "Pa", expected[name][0]), 1e-9 * max(abs(expected[name][0]), 4e6)),
-                item(name, "Pa", data["blocked"]["crown"]),
+                reading(name, "Pa", data["blocked"]["crown"]),
             )
         ],
     )
@@ -339,7 +348,7 @@ def free_tips(out, fid, text, data):
             comparisons = []
             for i, value in zip(indices, values, strict=True):
                 unit = "m" if i < 3 else "rad"
-                comparisons.append((item(axes[i], unit, value), item(axes[i], unit, tip[i])))
+                comparisons.append((item(axes[i], unit, value), reading(axes[i], unit, tip[i])))
             add(out, "mechanics", fid, f"free-tip/{plane}/k{k}", comparisons)
 
 
@@ -365,7 +374,7 @@ def expansion_cases(out, fid, text, data, comparisons):
             if unit == "m" and k == 1:
                 rows.append(ux)
             else:
-                rows.append((item(name, unit, expected[name][k]), item(name, unit, value)))
+                rows.append((item(name, unit, expected[name][k]), reading(name, unit, value)))
         add(out, "mechanics", fid, f"k{k}", rows)
     require(not source, "unused expansion-loop observation")
 
@@ -465,7 +474,7 @@ def quantities(old, out, suite, data, report, original):
                 observed = data["thermal"]
             kind = dim if unit == "N/m" else None
             expected_row = criterion(fid, name, item(name, unit, ref, kind), suite)
-            comparisons.append((expected_row, item(name, unit, observed, kind)))
+            comparisons.append((expected_row, reading(name, unit, observed, kind)))
         if suite == "mechanics" and fid.startswith(("MECH-TP-PHYS-008-", "MECH-TP-PHYS-009-")):
             number = "8" if "-008-" in fid else "9"
             stations = []
@@ -483,17 +492,17 @@ def quantities(old, out, suite, data, report, original):
                     expectation = item(name, unit, ref)
                     if number == "8" or j == 0:
                         expectation = non_solve(expectation, 1e-9)
-                    comparisons.append((expectation, item(name, unit, actual)))
+                    comparisons.append((expectation, reading(name, unit, actual)))
             if number == "8":
                 for end, ref, actual in zip(("i", "j"), (3.0, -3.0), data["ends8"], strict=True):
                     name = f"end_{end}_axial_force"
-                    comparisons.append((non_solve(item(name, "N", ref), 1e-9), item(name, "N", actual)))
+                    comparisons.append((non_solve(item(name, "N", ref), 1e-9), reading(name, "N", actual)))
         if fid.startswith("MECH-TP-PHYS-014-"):
             for component, unit, ref, actual in zip(
                 ("uy", "rz"), ("N", "N-m"), (12.0, 24.0), data["reactions14"], strict=True
             ):
                 name = f"support_reaction_node_0_{component}"
-                comparisons.append((item(name, unit, ref), item(name, unit, actual)))
+                comparisons.append((item(name, unit, ref), reading(name, unit, actual)))
         if fid == T8:
             require(len(data["blocked"]["sweep"]) == 3, "TP008 station sweep count")
             for i, (fraction, stress_fraction, force, sigma) in enumerate(data["blocked"]["sweep"]):
@@ -504,7 +513,7 @@ def quantities(old, out, suite, data, report, original):
                     ("axial_normal", "Pa", 40.0, sigma),
                 ]:
                     row = f"sweep/{i}/{name}"
-                    comparisons.append((non_solve(item(row, unit, ref), 1e-9), item(row, unit, obs)))
+                    comparisons.append((non_solve(item(row, unit, ref), 1e-9), reading(row, unit, obs)))
         if "015a_" in path:
             table = {
                 k.strip("`"): (float(v), u)
@@ -523,7 +532,7 @@ def quantities(old, out, suite, data, report, original):
                 expected_row = item(k, u, wanted)
                 if "load-vector" in k:
                     expected_row = non_solve(expected_row, 1e-9)
-                comparisons.append((expected_row, item(k, u, v)))
+                comparisons.append((expected_row, reading(k, u, v)))
         if fid == "MECH-CURVED-BEND-DISTRIBUTED-FIXED-END":
             free_tips(out, fid, text, data)
         if fid == "MECH-EXPANSION-LOOP-CURVED-BEND-THERMAL":
@@ -587,7 +596,8 @@ def observations(fixture, text):
         ref = item(name, u, v * scale)
         if u == "count":
             require(actual == v, (name, actual, v))
-        rows.append((ref, item(name, u, actual * scale)))
+        raw = binding.published(dict(id=name, value=actual, unit=unit))
+        rows.append((ref, dict(item(name, u, actual * scale), published=[raw])))
     return rows
 
 
@@ -622,7 +632,7 @@ def nonlinear(old, out, data, report, original):
         require(len(states) == len(f["states"]) and len(expected) == len(fixture["expected"]), fid)
         require(f["matched"] and f["converged"] == fixture["expected_converged"], ("outcome", fid))
         residual = item("residual_norm", "count", fixture["expected_residual"])
-        rows = [(residual, item("residual_norm", "count", f["residual"]))]
+        rows = [(residual, reading("residual_norm", "count", f["residual"]))]
         if fid in direct:
             detail = direct[fid]["regression_detail"]
             require(
@@ -696,10 +706,12 @@ def check(report, tools, target):
     programs = ["open_pipe_stress_" + p + "_benchmarks" for p in ["mechanics", "stress", "nonlinear"]]
     programs += ["open_pipe_stress_stress_recovery", "open_pipe_stress_frame_kernel", "serde_json"]
     results = []
+    probes = []
     first = None
     for i, tool in enumerate(tools):
         probe = tool.probe(HERE / "suites.rs", programs, target / f"suites{i}")
         observed = json.loads(tool.invoke(probe))
+        probes.append(identity(observed))
         for item, *envs in stress:
             envelope = envs[i]
             cases = {r["id"] for r in item["request"]["model"]["load_cases"]}
@@ -720,6 +732,7 @@ def check(report, tools, target):
             require(encode(original) == encode(replies), "different suite replies")
         results.append(translate(old, observed, replies, first if not tool.earlier else None))
     current = results[-1]
+    require(live.agreed(probes), "changed raw benchmark response")
     require(live.agreed([r.keys() for r in results]), "different benchmark population")
     for k, (expected, _) in current.items():
         records = [s[k] for s in results]
@@ -735,6 +748,7 @@ def check(report, tools, target):
             if c["status"] == "blocked"
         ],
         reference_only=CONTEXT,
+        probe_digest=probes[-1],
         repeatability_only=[PORTAL],
         export_diagnostic_count="zero blocking diagnostics",
     )

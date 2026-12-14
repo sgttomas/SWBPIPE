@@ -14,7 +14,7 @@ from pathlib import Path
 
 from product.reference.archive import encode, identity, inventory
 
-from .. import live
+from .. import binding, live
 from ..live import bins
 
 ROOT = Path("product/reference/validation/references")
@@ -64,7 +64,7 @@ def reference(package, path="references.json"):
 
 
 def as_si(row, unit):
-    observed = row["value"]
+    observed = binding.source(row)["value"]
     if unit == row["unit"]:
         return observed
     if row["unit"] == "mm" and unit == "m":
@@ -156,7 +156,9 @@ class Run:
         for label, unit, answer, query, criterion in values:
             row = dict(id=label, kind=KIND[unit], unit=unit)
             for observed, output in zip(actual, outputs, strict=True):
-                observed["values"].append(dict(row, value=query(output)))
+                with binding.capture() as sources:
+                    observed_value = query(output)
+                observed["values"].append(dict(row, value=observed_value, published=sources))
             exp = dict(row, value=answer)
             if criterion:
                 exp.update(origin="supplied_cases" if combination else "without_solve", criterion=criterion)
@@ -280,7 +282,7 @@ def unsigned(run):
                 dict(attrs, value=parse(target), origin="supplied_cases", criterion=equal_bits)
             )
             for row, x in zip(rows, actual, strict=True):
-                row["values"].append(dict(attrs, value=parse(x[j])))
+                row["values"].append(binding.direct(dict(attrs, value=parse(x[j]))))
         if record["values"]:
             run.compare(record, rows)
         run.stats[A4 + "/direct"]["vectors"] += 1
@@ -456,17 +458,19 @@ def generated(run, n, r, envs):
                 if key == "LO-EQZ-SEATED":
                     k = float(Fraction(ref["inputs"]["LO_k_seated"]["exact"]))
                     for o, env in zip(paired, envs, strict=True):
-                        r0 = Output(env, "LO-SUS", False).get(
-                            "support:lo-b", "nonlinear_support_final_reaction", "N"
-                        )
-                        r1 = (o.get("support:lo-b", "nonlinear_support_final_reaction", "N") - r0) / k
-                        o.threshold = -r0 / r1
+                        o.sustained = Output(env, "LO-SUS", False)
+
+                    def threshold(o):
+                        args = ("support:lo-b", "nonlinear_support_final_reaction", "N")
+                        r0 = o.sustained.get(*args)
+                        return -r0 / ((o.get(*args) - r0) / k)
+
                     values.append(
                         (
                             "lift-off threshold",
                             None,
                             ref["lift_off_threshold"]["g_factor_z"]["value"],
-                            lambda o: o.threshold,
+                            threshold,
                             None,
                         )
                     )
@@ -484,14 +488,10 @@ def generated(run, n, r, envs):
                         key,
                         "component reference",
                     )
-                    o.generated = {
-                        detail["axis"]: struct.unpack(">d", bytes.fromhex(detail["force"]["value_N"]))[0]
-                    }
+                    o.generated = {detail["axis"]: binding.generated_load(detail["force"], "N")}
                     for moment in detail["moments"]:
                         need(moment["axis"] not in o.generated, key, "duplicate moment")
-                        o.generated[moment["axis"]] = struct.unpack(">d", bytes.fromhex(moment["value_N_m"]))[
-                            0
-                        ]
+                        o.generated[moment["axis"]] = binding.generated_load(moment, "N*m")
                     need(len(o.generated) == 3, key, "missing generated force or couple")
                 for axis, force, moment in zip(
                     "xyz", load["force_N"], load["moment_about_node_N_m"], strict=True
@@ -503,7 +503,7 @@ def generated(run, n, r, envs):
                             "generated/" + axis,
                             "N" if f else "N*m",
                             (force if f else moment)["value"],
-                            lambda o, a=axis: o.generated["global_" + a],
+                            lambda o, a=axis: binding.source(o.generated["global_" + a])["value"],
                             lambda exp, got: abs(exp - got) <= abs(exp) * 1e-9,
                         )
                     )
@@ -646,7 +646,7 @@ def w16(run, r, envs, base):
                             "recovery/" + str(witness),
                             row["unit"],
                             row["value"],
-                            lambda o, w=witness: o.recoveries[w],
+                            lambda o, w=witness, u=row["unit"]: binding.field(str(w), u, o.recoveries[w]),
                         )
                     )
                 run.stats[W16]["recovered_operands"] += len(ids[0])
@@ -836,7 +836,7 @@ def group_point(member, place, kind, bound, gap):
         "group/" + "/".join(code),
         unit,
         middle(bound),
-        lambda o: physical_group(o, code) if gap else o.groups[code],
+        lambda o: physical_group(o, code) if gap else binding.field("/".join(code), unit, o.groups[code]),
     )
 
 
@@ -892,7 +892,9 @@ def measure_motion(run, r, envs, observations):
                         f"{attr}/{label}",
                         unit,
                         bound[0],
-                        lambda o, attr=attr, i=i: getattr(o, attr)[i],
+                        lambda o, attr=attr, i=i, u=unit, label=label: binding.field(
+                            f"{attr}/{label}", u, getattr(o, attr)[i]
+                        ),
                         equal_bits,
                     )
                 )
@@ -1080,10 +1082,12 @@ def preload_difference(run, twins):
                 key,
                 "spring applied force",
             )
-            o.delta = o.reaction("support:K", "Fx") - twin.reaction("support:K", "Fx")
-        run.check(
-            PRELOAD, rid, key, [point("preload difference", "N", answer, lambda o: o.delta)], {}, holder
-        )
+            o.spring = twin
+
+        def delta(o):
+            return o.reaction("support:K", "Fx") - o.spring.reaction("support:K", "Fx")
+
+        run.check(PRELOAD, rid, key, [point("preload difference", "N", answer, delta)], {}, holder)
 
 
 def membership(n, r):

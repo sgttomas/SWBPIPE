@@ -37,6 +37,16 @@ Standard output is one JSON document. Progress goes to standard error. Exit 0 me
 
 ## Reading the comparison
 
+Every numerical observation must identify its original publications.
+An unchanged scalar carries its own value and unit. A converted reading
+retains the original signed binary64 word, or the exact integer for a
+count. A derived reading retains the contributing rows separately, even
+if their sum or magnitude is unchanged. The paired reader checks these
+sources directly. The two independent processes compare the same group
+digests at transfer. The digests include the SI readings as well.
+The tests exercise adjacent numbers that round to the same SI value
+through the readers themselves.
+
 * `population.py` fixes the archive identities and direct selectors. Duplicate, omitted, replaced and reassigned inputs are errors. The inventory distinguishes original caller affiliations, direct fixtures, generated RF models, historical parity coverage, typed and dense alternatives, and controls with no applicable independent answer. Family-specific population checks use the frozen reference files, selectors and required counts before considering the comparison result. The historical capture contains calls with no carried use. The obligation here covers carried solves and the five direct benchmarks. The broader check of all entries and refusals belongs to the separate parity and admission runs.
 * `binding.py` checks the normalized quantity, SI unit and request, case or combination identity. Each reader extracts values from the selected result basis before invoking the project comparator. Use the per-reading reference when checking a complete state tuple with its own loads. `criteria` lists the retired certified bounds and standing clauses, keyed to the governing classification. Prescribed inputs, unsolved quantities, stress locations and supplied-case arithmetic retain their own applicable criteria. The exact no-accuracy passage is carried with each affected case.
 * `cases` identifies groups. Measurements count evaluated limits. Both ends of a range, multiple readings or modes, and lower and upper oracle neighbors can give multiple checks. A state-only group or an exact predicate need not yield a numerical tolerance. `misses` preserves earlier and moved values, exact rational errors and allowances, and the comparison's owner disposition. `unpublished` preserves requested quantities for which a case could not produce an observation. Null responsibility identifies an unresolved assignment. `omitted_fields`, `issues` and `coverage_gaps` are separate from numerical disagreement. An exception in one family leaves it incomplete and allows other families to run.

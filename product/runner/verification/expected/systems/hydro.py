@@ -179,7 +179,7 @@ def cases(item, envs, table):
                 cid,
                 expected,
                 lambda e: [
-                    quantity(q["id"], q["kind"], get(e)) for q, get in zip(expected, readers, strict=True)
+                    e.observed(q["id"], q["kind"], get) for q, get in zip(expected, readers, strict=True)
                 ],
                 states,
                 envs,

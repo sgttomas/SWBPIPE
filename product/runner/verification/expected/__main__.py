@@ -8,6 +8,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from product.reference.archive import identity
+
 from . import live
 from .current import CurrentReport
 from .population import FIRST, freeze, require
@@ -147,6 +149,7 @@ def run(inputs, tools, selected):
     return dict(
         **report.result(),
         observed_requests=len(live.observed),
+        response_digest=identity(sorted(live.observed.items())),
         details=details,
         obligations=inputs["obligations"],
         criteria=inputs["criteria"],

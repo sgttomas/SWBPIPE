@@ -12,7 +12,7 @@ from functools import lru_cache
 
 from product.reference.archive import DATA, encode, identity, inventory, lines
 
-from . import live
+from . import binding, live
 from .live import bins, pairs, roots
 
 BASE = DATA.parent / "validation/references"
@@ -173,7 +173,7 @@ def row_index(env, cid, combo):
         require(len(found) == 1, cid, kind, entity, component, station, section, len(found))
         r = found[0]
         require(r["unit"] == u, kind, r["unit"], u)
-        return r if raw else r["value"]
+        return r if raw else binding.source(r)["value"]
 
     return read
 
@@ -362,10 +362,11 @@ def body(
             if p == MOTION and "motion_on_a_different_dof_of_the_same_node_is_allowed" in CALLS[rid]:
                 if r["entity"] == "support:d" and r["component"] == "Fz":
                     mapped = dict(r, entity="support:d-z")
-            value = scw_value(read, r, case) if p == SCW else observed(read, mapped)
-            if difference:
-                value -= observed(minus, r)
-            actual.append(quantity(tag(r), unit(r), value))
+            with binding.capture() as sources:
+                value = scw_value(read, r, case) if p == SCW else observed(read, mapped)
+                if difference:
+                    value -= observed(minus, r)
+            actual.append(quantity(tag(r), unit(r), value, published=sources))
             if "governing_fraction" in r:
                 selected = read(
                     "pipe_elastic_normal_stress_maximum_v2",
@@ -470,6 +471,7 @@ def generated_forces(item, envs):
         require(len(set(ids)) == len(ids), "repeated generated ID", name)
         forces = {}
         moments = dict.fromkeys("xyz", 0.0)
+        sources = {part + axis: [] for part in "FM" for axis in "xyz"}
         seen = set()
         for axis, entry in zip("xyz", record["component_forces"], strict=True):
             require(
@@ -483,7 +485,9 @@ def generated_forces(item, envs):
                 "weight and identity",
             )
             seen.add(entry["force"]["load_id"])
-            forces[axis] = number(entry["force"]["value_N"])
+            force = binding.generated_load(entry["force"], "N")
+            forces[axis] = force["value"]
+            sources["F" + axis].append(binding.published(force))
             require(
                 {v["axis"] for v in entry["moments"]} == {"global_" + a for a in "xyz" if a != axis}
                 and len(entry["moments"]) == 2,
@@ -491,17 +495,26 @@ def generated_forces(item, envs):
             )
             for moment in entry["moments"]:
                 seen.add(moment["load_id"])
-                moments[moment["axis"][-1]] += number(moment["value_N_m"])
+                direction = moment["axis"][-1]
+                raw = binding.generated_load(moment, "N*m")
+                sources["M" + direction].append(binding.published(raw))
+                moments[direction] += raw["value"]
         require(len(seen) == 9 and seen <= set(ids), "weight components not linked")
         measured.append(
             [
-                quantity("load/C/" + component + axis, u, f[axis])
+                quantity("load/C/" + component + axis, u, f[axis], published=sources[component + axis])
                 for component, u, f in [("F", "N", forces), ("M", "N*m", moments)]
                 for axis in "xyz"
             ]
         )
     expected = [
-        dict(r, value=reference[r["id"]], origin="without_solve", criterion=1e-09 * abs(reference[r["id"]]))
+        quantity(
+            r["id"],
+            r["unit"],
+            reference[r["id"]],
+            origin="without_solve",
+            criterion=1e-09 * abs(reference[r["id"]]),
+        )
         for r in measured[0]
     ]
     check_values(SCW, name + "/direct", item["id"], "case:s", expected, *measured)
@@ -903,7 +916,7 @@ def wrench(name, case, request, loads):
             )
         )
         for vals, value in zip(observed, observed_pair):
-            vals.append(quantity(key, u, value))
+            vals.append(binding.direct(quantity(key, u, value)))
 
     for old_or_new in loads:
         require(len(old_or_new) == len(case["primitives"]) > 0, request, "primitive count")

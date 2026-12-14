@@ -37,6 +37,7 @@
         "product.runner.verification.expected.test_supplemental",
         "product.runner.verification.expected.test_expected",
         "product.runner.verification.expected.test_formation",
+        "product.runner.verification.expected.test_publications",
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [

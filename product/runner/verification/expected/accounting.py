@@ -1,5 +1,6 @@
 """Separate expected quantity identities from values produced by any solver."""
 from product.reference.archive import identity
+from .binding import publication
 
 
 def quantities(rows):
@@ -24,8 +25,12 @@ def measured(reading):
 
 def answers(observation):
     """Bind all observed SI values and their original publications for the initial transfer."""
-    return identity(sorted((row["id"], row["kind"], row["unit"], row.get("value"), row.get("published"))
-                           for row in observation["values"]))
+    return identity(
+        sorted(
+            (row["id"], row["kind"], row["unit"], row.get("value"), publication(row))
+            for row in observation["values"]
+        )
+    )
 
 
 def population(cases, unavailable):

@@ -9,7 +9,7 @@ from pathlib import Path
 from product.reference.archive import encode, identity
 from product.reference.translator.weight import materialize
 
-from .. import live
+from .. import binding, live
 from ..live import bins
 from .system_common import ROOT, one, quantity, require
 
@@ -156,7 +156,8 @@ def check(item, envs, refs):
                         + str(i),
                         key,
                     )
-                    values.append(quantity(r["target"], "intensity", val, unit="N/m"))
+                    original = binding.published(dict(id=key, unit="N/m", value=val))
+                    values.append(quantity(r["target"], "intensity", val, unit="N/m", published=[original]))
                 else:
                     c = components[r["component"]]
                     require(
@@ -175,12 +176,19 @@ def check(item, envs, refs):
                             cid + " omitted nonzero",
                         )
                         val = 0
+                        # Why: An omitted zero has no row. Retain the actual component loads that establish absence.
+                        sources = [binding.published(binding.generated_load(c["force"], "N"))]
+                        sources.extend(
+                            binding.published(binding.generated_load(row, "N*m")) for row in c["moments"]
+                        )
                     else:
                         keys.append(rec["load_id"])
-                        val = struct.unpack(
-                            ">d", bytes.fromhex(rec["value_N" if kind == "force" else "value_N_m"])
-                        )[0]
-                    values.append(quantity(r["component"] + "/" + r.get("axis", "force"), kind, val))
+                        raw = binding.generated_load(rec, "N" if kind == "force" else "N*m")
+                        val = raw["value"]
+                        sources = [binding.published(raw)]
+                    values.append(
+                        quantity(r["component"] + "/" + r.get("axis", "force"), kind, val, published=sources)
+                    )
             require(Counter(keys) == Counter(generated["generated_load_ids"]), cid + " identity mismatch")
             return dict(request=item["id"], case=cid, solved=True, states={}, values=values)
 

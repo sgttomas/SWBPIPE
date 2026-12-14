@@ -1,6 +1,9 @@
 """Keep scale and identity checks outside the generic numerical comparator."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import math
+import re
 import struct
 
 from .population import require
@@ -89,6 +92,8 @@ def readings(request, case, combination, rows):
 
 def published(row):
     """Capture the entry's own numeric representation before any conversion or arithmetic."""
+    require(isinstance(row.get("id"), str) and row["id"], "missing publication identity")
+    require("unit" in row, f"{row['id']}: missing published unit")
     value = row["value"]
     if type(value) is float and math.isfinite(value):
         representation = {"binary64": struct.pack(">d", value).hex()}
@@ -97,6 +102,81 @@ def published(row):
     else:
         raise ValueError(f"{row['id']}: expected a finite published number")
     return dict(id=row["id"], unit=row["unit"], **representation)
+
+
+def direct(row):
+    """Use only for quantities read unchanged in the entry's own unit."""
+    return dict(row, published=[published(row)])
+
+
+def generated_load(record, unit):
+    """Read the stored force or couple at its original load identity."""
+    field = {"N": "value_N", "N*m": "value_N_m"}[unit]
+    require({"value_N", "value_N_m"}.intersection(record) == {field}, "wrong generated load quantity")
+    (number,) = struct.unpack(">d", bytes.fromhex(record[field]))
+    return dict(id=record["load_id"], unit=unit, value=number)
+
+
+def publication(row):
+    """A digest of missing evidence on both sides cannot prove exact preservation."""
+    raw = row.get("published")
+    require(isinstance(raw, list) and raw, f"{row['id']}: missing publication")
+    for item in raw:
+        require(
+            isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip(),
+            f"{row['id']}: missing publication identity",
+        )
+        unit = item.get("unit")
+        unitless = unit is None and row["unit"] is None
+        require(
+            "unit" in item and (unitless or isinstance(unit, str) and unit.strip()),
+            f"{row['id']}: missing published unit",
+        )
+        if "binary64" in item:
+            bits = item["binary64"]
+            require(
+                set(item) == {"id", "unit", "binary64"}
+                and isinstance(bits, str)
+                and re.fullmatch("[0-9a-f]{16}", bits)
+                and math.isfinite(struct.unpack(">d", bytes.fromhex(bits))[0]),
+                f"{row['id']}: invalid published bits",
+            )
+        else:
+            require(
+                set(item) == {"id", "unit", "integer"}
+                and isinstance(item["integer"], str)
+                and re.fullmatch(r"0|-?[1-9][0-9]*", item["integer"]),
+                f"{row['id']}: invalid integer",
+            )
+    return raw
+
+
+# Why: One derived value can read several rows across multiple load cases or models.
+_sources = ContextVar("publication_sources", default=None)
+
+
+@contextmanager
+def capture():
+    """Collect source rows for exactly one reading, restoring the caller even on refusal."""
+    rows = []
+    token = _sources.set(rows)
+    try:
+        yield rows
+    finally:
+        _sources.reset(token)
+
+
+def source(row):
+    """Record the original number while selecting it, before the reader transforms it."""
+    active = _sources.get()
+    if active is not None:
+        active.append(published(row))
+    return row
+
+
+def field(key, unit, value):
+    """Capture a scalar identified by its field in a structured publication."""
+    return source(dict(id=key, unit=unit, value=value))["value"]
 
 
 def sources(observation, result):

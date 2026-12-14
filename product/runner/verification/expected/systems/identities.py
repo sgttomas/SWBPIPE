@@ -10,7 +10,7 @@ from product.reference.archive import identity, recorded_cases
 from product.reference.comparison import compare_recorded
 from product.reference.records import extract
 
-from ..binding import published, readings
+from ..binding import direct, published, readings
 from .system_common import POWER, UNITS, one, quantity, require, si
 
 MAGNITUDES = {
@@ -77,7 +77,7 @@ def material(item, envs, refs):
                     )
                 )
                 for out, obs in zip(outs, actual):
-                    obs.append(quantity(pipe + "/" + field, kind, read(out), unit=unit))
+                    obs.append(direct(quantity(pipe + "/" + field, kind, read(out), unit=unit)))
 
             for member in outs:
                 require(

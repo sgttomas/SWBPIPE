@@ -52,11 +52,12 @@ def check_all():
         seen.add(name)
         envs = []
         for tool, base in zip(bins, roots):
-            env = json.loads(sp.check_output([tool / "value"], input=encode(request), cwd=base))[1]["Ok"]
+            raw = sp.check_output([tool / "value"], input=encode(request), cwd=base)
+            live.record_response(ident, raw)
+            env = json.loads(raw)[1]["Ok"]
             assert env["status"]["mechanics"] == "MECHANICS_SOLVED"
             envs.append(env)
         assert live.agreed(list(map(encode, envs)))
-        live.observed.add(ident)
         loads = case["primitive_loads"]
         if name == "N03":
             assert data["N"][name]["extra_root_RX"]["inertia"] == [5, 0, 0]

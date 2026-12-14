@@ -10,7 +10,7 @@ from hashlib import sha256
 
 from product.reference.archive import DATA, identity, inventory, lines
 
-from . import live
+from . import binding, live
 
 PACKAGE = "hanger_sizing"
 REFERENCE = DATA.parent / "validation/references" / PACKAGE
@@ -97,7 +97,7 @@ def find(rows, kind, entity, component=None):
     factors = {"m": 1, "mm": 1e-3} if kind.startswith(DISP) else {"N": 1, "kN": 1e3}
     require(row["unit"] in factors, f"{row['id']} unit mismatch")
     require(type(row["value"]) in (float, int) and math.isfinite(row["value"]), "invalid quantity")
-    return row["value"] * factors[row["unit"]]
+    return binding.source(row)["value"] * factors[row["unit"]]
 
 
 def states(rows):
@@ -135,8 +135,9 @@ class Trial:
 
     def measure(self, key, target, getter, **options):
         for rows, observed in zip(self.rows, self.observed, strict=True):
-            expected, actual = quantity(key, target, getter(rows), **options)
-            observed.append(actual)
+            with binding.capture() as sources:
+                expected, actual = quantity(key, target, getter(rows), **options)
+            observed.append(dict(actual, published=sources))
         self.expected.append(expected)
 
     def position(self, node, target, axis="z"):

@@ -7,7 +7,7 @@ from fractions import Fraction
 
 from product.reference.archive import DATA, lines
 
-from .. import live
+from .. import binding, live
 
 FAMILIES = (
     "rt_a3_reducer",
@@ -110,7 +110,7 @@ class Output:
 
         rows = [r for r in self.rows[kind, entity] if match(r.get("metadata", {}))]
         require(len(rows) == 1, self.case, kind, entity, loc, component, basis, len(rows))
-        return rows[0]
+        return binding.source(rows[0])
 
     def scalar(self, selector, unit):
         r = self.row(*selector)
@@ -141,9 +141,10 @@ class Compare:
         spec = {"id": id, "kind": kind, "unit": si}
         self.expected["values"].append(dict(spec, value=val(value), **extra))
         for actual, o in zip(self.actual, self.outputs, strict=True):
-            observed = read(o) if read else o.scalar(selector, unit)
+            with binding.capture() as sources:
+                observed = read(o) if read else o.scalar(selector, unit)
             require(math.isfinite(observed), id, unit)
-            actual["values"].append(dict(spec, value=observed))
+            actual["values"].append(dict(spec, value=observed, published=sources))
 
     def motion(self, node, values):
         for j, (kind, v) in enumerate(zip(MOTION, values, strict=True)):

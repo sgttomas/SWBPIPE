@@ -9,6 +9,7 @@ from product.reference import comparison
 from product.reference.archive import encode, identity
 
 from . import live
+from .binding import direct
 from .current import CurrentReport
 from .report import Report
 
@@ -20,7 +21,7 @@ def reading(request, value):
         reference="invented",
         solved=True,
         states={"support": "active"},
-        values=[dict(id="tip", kind="force", unit="N", value=value)],
+        values=[direct(dict(id="tip", kind="force", unit="N", value=value))],
     )
 
 
@@ -94,7 +95,7 @@ class CurrentTests(unittest.TestCase):
 
         with (
             patch.object(live, "builds", [Tool()]),
-            patch.object(live, "observed", set()),
+            patch.object(live, "observed", {}),
             patch.object(live, "translate", side_effect=lambda raw: raw),
             patch.object(live, "report", CurrentReport(), create=True),
         ):

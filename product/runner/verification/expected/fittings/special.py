@@ -8,6 +8,7 @@ from copy import deepcopy
 from product.reference.archive import DATA, identity, lines
 from product.reference.capture.groups import _single_cases
 
+from .. import binding
 from .common import LOCAL, MOTION, ROOT, Compare, reference, require, val
 
 
@@ -86,7 +87,7 @@ def support_values(c, row, item):
                     if q["id"].endswith(":tie_rod:" + name.replace(":", "-") + ":t_r")
                 ]
                 require(r["unit"] == "N", name)
-                return r["value"]
+                return binding.source(r)["value"]
 
             c.add(expected, "N", key="tie-rod/" + name, read=observe)
         c.add(
@@ -102,7 +103,9 @@ def support_values(c, row, item):
 
         def delta_force(o):
             joint_force = o.scalar(("connector_generalized_force_v1", "component:JOINT", None, "gt_x"), "N")
-            rod_force = sum(q["value"] for q in o.rows["connector_tie_rod_force_v1", "component:JOINT"])
+            rod_force = sum(
+                binding.source(q)["value"] for q in o.rows["connector_tie_rod_force_v1", "component:JOINT"]
+            )
             left = o.scalar(("pipe_wall_axial_force_v2", "pipe:L", "end_j"), "N")
             return joint_force + rod_force - left
 

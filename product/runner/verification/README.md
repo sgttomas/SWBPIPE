@@ -52,14 +52,22 @@ were exercised and the complete support state. A remaining numerical miss
 must have the same identity and identical published units and original
 values, including the sign of binary64 zero. Check each contributing
 publication before SI conversion and the resulting SI quantity. A
-conversion can round two adjacent published values to the same number. A smaller error alone earns no exception. At the initial
+conversion can round two adjacent published values to the same number.
+A smaller error alone earns no exception. At the initial
 transfer the complete miss sets must agree. The ordinary comparator still
 reports each unmet value. The change check counts only two checks, the
 recorded comparison and preservation of the independent observations.
 
-For the initial transfer compare the passing observations too. A one-bit
+For the initial transfer compare the passing observations too. Each
+reader keeps the source identity, original unit and signed number before
+conversion, taking a magnitude or combining contributions. A one-bit
 change still fails when the two original values convert to the same SI
-number. For later work the reference system's EQ-3 and EQ-4 check algebra
+number. Missing evidence fails even when both builds omit it. The two
+processes also compare digests of the complete solved responses and the
+direct benchmark observations, including the repeatability-only portal.
+This gives the portal no independent accuracy credit.
+
+For later work the reference system's EQ-3 and EQ-4 check algebra
 on the solved operands of each build. Hold the cases to their records
 and check all intermediate signed differences first. Only that calculation
 can acquire a new numerical target from changed operands. The rule, row

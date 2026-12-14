@@ -17,7 +17,7 @@ from math import hypot, sqrt
 
 from product.reference import archive
 
-from . import live
+from . import binding, live
 from .live import pairs
 
 ROOT = archive.DATA.parent / "validation/references"
@@ -165,7 +165,7 @@ class Index:
         ]
         if len(rows) != 1:
             raise ValueError((k, e, loc, comp, basis, len(rows)))
-        return rows[0]
+        return binding.source(rows[0])
 
     def val(self, *args):
         return self.get(*args)["value"]
@@ -202,7 +202,12 @@ class Case:
             common["unit"] = None if unit in ("unitless", "direction", "1") else unit
         self.expected["values"].append(dict(common, value=number(value) * factor, **extra))
         for o, v in zip(self.obs, self.views):
-            o["values"].append(dict(common, value=number(observed(v)) * factor))
+            with binding.capture() as sources:
+                unscaled = observed(v)
+            o["values"].append(dict(common, value=number(unscaled) * factor, published=sources))
+
+    def field(self, name, unit, value, read, **extra):
+        self.add(name, unit, value, lambda v: binding.field(name, unit, read(v)), **extra)
 
     def row(self, k, e, loc, comp, basis, unit, value, **extra):
         key = (k, e, loc, comp, basis)
@@ -384,7 +389,7 @@ def i7(p, r, envs):
                 for i, axis in enumerate("xyz"):
                     expected = number(terminal[key]["F" + axis])
                     floor = number(owner["zero_scale"]["remote_closure_force"]["zero_scale"])
-                    c.add(
+                    c.field(
                         node + "/" + key + "/" + axis,
                         "N",
                         expected,
@@ -449,7 +454,7 @@ def u6_evidence(case, label, load, doc):
         if isinstance(target, dict):
             if "exact" in target and "value" in target:
                 expected = number(target)
-                case.add(
+                case.field(
                     "section/" + "/".join(path),
                     target["unit"],
                     expected,
@@ -485,7 +490,7 @@ def u6_evidence(case, label, load, doc):
 
         val = number(load["expected"][row["expected"]])
         crit = row["criterion"]
-        case.add(
+        case.field(
             "/".join(["terminal", row["key"]["node_ref"], row["field"], row["component"]]),
             row["unit"],
             val,
@@ -734,7 +739,7 @@ def u4b(p, r, envs):
 
                 loc = expected["location"]
                 end = {"end_i": 0, "end_j": 1}.get(loc["kind"])
-                c.add(
+                c.field(
                     pipe + "/" + tag + "/" + field + "/place",
                     "unitless",
                     end if end is not None else n(loc["fraction"]),
@@ -751,7 +756,7 @@ def u4b(p, r, envs):
                 raise ValueError("wrong headline")
             return h["value"]
 
-        c.add("headline/" + tag, "Pa", n(target["value"]), headline)
+        c.field("headline/" + tag, "Pa", n(target["value"]), headline)
     return [c]
 
 
@@ -903,7 +908,7 @@ def joints(p, r, envs):
             name = (
                 f"result:connector:{ent.replace(':', '-')}:tie-rod-force:tie_rod:{rod.replace(':', '-')}:t_r"
             )
-            return one(
+            row = one(
                 (
                     r
                     for r in v.env["results"]
@@ -912,7 +917,8 @@ def joints(p, r, envs):
                     and (r["entity_ref"] == ent)
                     and (r["unit"] == "N")
                 )
-            )["value"]
+            )
+            return binding.source(row)["value"]
 
         for v in c.views:
             if len(connector(v, ent)["tie_rods"]) != len(d["rods"]) or len(
@@ -925,7 +931,7 @@ def joints(p, r, envs):
                 return one((x for x in connector(v, ent)["tie_rods"] if x["id"] == rod))
 
             c.add(rod + "/tension", "N", f["tension_n"], lambda v: rod_row(v, rod))
-            c.add(
+            c.field(
                 rod + "/axial",
                 "direction",
                 f["direction_dot_connector_x"],
@@ -934,7 +940,7 @@ def joints(p, r, envs):
                 criterion=1e-09,
             )
             for i, a in enumerate("xyz"):
-                c.add(
+                c.field(
                     rod + "/direction/" + a,
                     "direction",
                     f["direction_global"][i],
@@ -954,7 +960,12 @@ def joints(p, r, envs):
                 raise ValueError("nonzero padding")
         s = d["scalars"]
         qt = lambda v: v.val("connector_generalized_translation_v1", ent, "connector_local", "qt_x")
-        c.add("q", "m", s["q_m"], lambda v: qt(v) + connector(v, ent)["q_ref"][0])
+        c.add(
+            "q",
+            "m",
+            s["q_m"],
+            lambda v: qt(v) + binding.field(ent + "/q_ref/x", "m", connector(v, ent)["q_ref"][0]),
+        )
         c.add("q-qref", "m", s["qt_x_minus_q_ref_m"], qt)
         c.add(
             "Tb",
@@ -979,7 +990,7 @@ def joints(p, r, envs):
                 def details(v, what):
                     return one((x for x in region(v)[what] if x["pipe_id"] == pipe))
 
-                c.add(
+                c.field(
                     pipe + "/bore",
                     "m2",
                     s["Ai_m2"],
@@ -992,7 +1003,7 @@ def joints(p, r, envs):
                     ("eigenload_pair_local_n", number(s["h_2nuPi_n"])),
                 ]:
                     for i in range(2):
-                        c.add(
+                        c.field(
                             f"{pipe}/{pair}/{i}",
                             "N",
                             value * (-1) ** i,
@@ -1012,7 +1023,7 @@ def joints(p, r, envs):
                     )
                 )
 
-            c.add(
+            c.field(
                 "joint/load",
                 "N",
                 s["Pe_n"],
@@ -1021,7 +1032,7 @@ def joints(p, r, envs):
                 criterion=1e-09 * max(1, abs(number(s["Pe_n"]))),
             )
             for i in range(2):
-                c.add(
+                c.field(
                     "joint/difference/" + str(i),
                     "N",
                     s["joint_area_difference_force_n"],
@@ -1119,7 +1130,7 @@ def joints(p, r, envs):
             raise ValueError("RHS moment")
     for node, vec in rhs.items():
         for i, a in enumerate("xyz"):
-            c.add(
+            c.field(
                 f"rhs/{node}/{a}",
                 "N",
                 vec[i],
@@ -1186,7 +1197,7 @@ def i8(p, r, envs):
         ("Ai_m2", "Ai_m2"),
     ]:
         value = d[key]["f64"]
-        c.add(
+        c.field(
             "geometry/" + key,
             key.split("_")[1],
             value,

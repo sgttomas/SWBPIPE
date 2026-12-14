@@ -9,7 +9,7 @@ from pathlib import Path
 
 from product.reference.archive import inventory
 
-from .. import live
+from .. import binding, live
 
 ROOT = Path("product/reference/validation/references")
 NAMES = "shared_dof_supports skew_restraints rt_a3_nonlinear kd5_nonlinear kd5_nonlinear_preload friction_one_way_normal demo_friction_reversal_preload".split()
@@ -104,7 +104,7 @@ class Rows:
             rows = [r for r in rows if "section_basis=reduced_section" not in r["metadata"]["basis"]]
         if len(rows) != 1:
             raise ValueError(("missing or duplicate", len(rows), kind, entity, component, location, basis))
-        return rows[0]
+        return binding.source(rows[0])
 
     def get(self, u, *args):
         r = self.row(*args)
@@ -158,8 +158,9 @@ class Case:
             return
         self.seen.add(key)
         for rows, observed in zip(self.rows, self.actual):
-            got = locator(rows) if callable(locator) else rows.get(u, *locator)
-            observed["values"].append(value(key, u, got))
+            with binding.capture() as sources:
+                got = locator(rows) if callable(locator) else rows.get(u, *locator)
+            observed["values"].append(value(key, u, got, published=sources))
 
     def reading(self, states):
         record = dict(states=states, values=[])

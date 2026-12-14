@@ -11,6 +11,7 @@ from pathlib import Path
 from product.reference.archive import DATA, encode, identity, inventory, lines
 
 from . import live
+from .binding import published
 from .classification import carried
 
 NAME = "physics_audit_regression"
@@ -327,18 +328,26 @@ def actual(reference, key, case, combo, specs, rows):
         r = one(rows, spec)
         kind, unit, scale = SCALE[spec.unit]
         value = abs(r["value"]) if spec.magnitude else r["value"]
-        observations.append(row(r["id"], kind, unit, value * scale))
+        observations.append(dict(row(r["id"], kind, unit, value * scale), published=[published(r)]))
         required.append(row(r["id"], kind, unit, spec.expected))
     if case == "S":
         end = one(rows, station(SHEAR, "N", 0.0, "end_j"))
         observations.append(
-            row("equilibrium:tip:FY", "force", "N", 350.0 - end["value"] - 1.0e6 * specs[0].expected)
+            dict(
+                row("equilibrium:tip:FY", "force", "N", 350.0 - end["value"] - 1.0e6 * specs[0].expected),
+                published=[published(end)],
+            )
         )
         required.append(row("equilibrium:tip:FY", "force", "N", 0.0))
     if case == "G":
         end = one(rows, station(AXIAL, "N", 0.0, "end_j"))
         reaction = one(rows, Target(G, "nonlinear_support_final_reaction", "N", 0.0))
-        observations.append(row("equilibrium:tip:FX", "force", "N", 350.0 + reaction["value"] - end["value"]))
+        observations.append(
+            dict(
+                row("equilibrium:tip:FX", "force", "N", 350.0 + reaction["value"] - end["value"]),
+                published=[published(reaction), published(end)],
+            )
+        )
         required.append(row("equilibrium:tip:FX", "force", "N", 0.0))
     require(len(required) == EXPECTED_COUNT[case], "incomplete reference mapping")
     shared = dict(request=key, case=case, reference=reference, combination=combo)

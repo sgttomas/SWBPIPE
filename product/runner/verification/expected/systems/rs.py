@@ -5,7 +5,7 @@ from decimal import Decimal
 from fractions import Fraction
 from math import fsum
 
-from ..binding import readings
+from ..binding import direct, readings
 from .hydro import PLACES
 from .system_common import one, quantity, ref, require, si
 
@@ -20,11 +20,8 @@ RS = frozenset(
 )
 
 
-def cross(x, y):
-    return [x[i] * y[j] - x[j] * y[i] for i, j in ((1, 2), (2, 0), (0, 1))]
-
-
-def total(e, m, cid, exclude=None):
+def total(e, m, cid, component, exclude=None):
+    """Read just the reactions used by one force or one moment about the origin."""
     require(m["project"]["units"]["length"] == "m", cid)
     positions = {n["id"]: [n["position"][i] for i in "xyz"] for n in m["nodes"]}
     locations = {s["id"]: positions[s["node"]] for s in m["supports"]}
@@ -33,13 +30,16 @@ def total(e, m, cid, exclude=None):
         == locations.keys(),
         cid + " support coverage",
     )
-    rows = []
+    terms = []
     for key, xyz in locations.items():
         if key == exclude:
             continue
-        row = [e.reaction(cid, key, a) for a in FORCES + MOMENTS]
-        rows.append(row[:3] + [a + b for a, b in zip(row[3:], cross(xyz, row[:3]))])
-    return [fsum(parts) for parts in zip(*rows)]
+        value = e.reaction(cid, key, component)
+        if component in MOMENTS:
+            i, j = ((1, 2), (2, 0), (0, 1))[MOMENTS.index(component)]
+            value += xyz[i] * e.reaction(cid, key, FORCES[j]) - xyz[j] * e.reaction(cid, key, FORCES[i])
+        terms.append(value)
+    return fsum(terms)
 
 
 def force_moment(record):
@@ -157,15 +157,14 @@ def measure(item, envs, refs):
         expected = []
         columns = [[] for _ in envs]
 
-        def add(key, kind, nom, values, **extra):
-            expected.append(quantity(key, kind, nom, **extra))
-            for out, val in zip(columns, values, strict=True):
-                out.append(quantity(key, kind, val, **({"unit": extra["unit"]} if "unit" in extra else {})))
+        def add(key, kind, nom, read):
+            expected.append(quantity(key, kind, nom))
+            for out, e in zip(columns, envs, strict=True):
+                out.append(e.observed(key, kind, read))
 
         initial = vector_expectation(cid, ordinary, refs)
-        vectors = [total(e, m, cid) for e in envs]
         for i, (k, nom) in enumerate(zip(FORCES + MOMENTS, initial, strict=True)):
-            add("equilibrium/" + k, "force" if i < 3 else "moment", nom, [v[i] for v in vectors])
+            add("equilibrium/" + k, "force" if i < 3 else "moment", nom, lambda e: total(e, m, cid, k))
         if not combination:
             for e in envs:
                 require(e.states[cid].keys() == nonlinear, (cid, "incomplete nonlinear states"))
@@ -176,42 +175,40 @@ def measure(item, envs, refs):
             if cid != HYD:
                 if not ordinary and force == 9300:
                     others = full["constant_effort"]["other_supports"][cid]
-                    rest = [total(e, m, cid, exclude=CE) for e in envs]
                     for i, w in enumerate(others["force_N"] + others["reaction_moment_about_origin_N_m"]):
                         add(
                             "without-CE/" + (FORCES + MOMENTS)[i],
                             "force" if i < 3 else "moment",
                             Decimal(w["decimal"]),
-                            [z[i] for z in rest],
+                            lambda e: total(e, m, cid, (FORCES + MOMENTS)[i], exclude=CE),
                         )
                 if force == 9000:
                     ce_data = refs["ce"]["constant_effort"]
-                    rest = [total(e, m, cid, exclude=CE) for e in envs]
                     add(
                         "without-CE/Fz",
                         "force",
                         ce_data["other_supports_sum_Fz_N"]["value"],
-                        [z[2] for z in rest],
+                        lambda e: total(e, m, cid, "Fz", exclude=CE),
                     )
                     for i, w in enumerate(ce_data["other_supports_reaction_moment_about_origin_N_m"]):
                         add(
                             "without-CE/" + MOMENTS[i],
                             "moment",
                             Decimal(w["decimal"]),
-                            [z[i + 3] for z in rest],
+                            lambda e: total(e, m, cid, MOMENTS[i], exclude=CE),
                         )
                 for comp in FORCES + MOMENTS:
                     add(
                         CE + "/" + comp,
                         "force" if comp in FORCES else "moment",
                         force if comp == "Fz" else 0,
-                        [e.reaction(cid, CE, comp) for e in envs],
+                        lambda e: e.reaction(cid, CE, comp),
                     )
                 add(
                     CE + "/applied",
                     "force",
                     force,
-                    [e.read(cid, "constant_effort_support_applied_load", CE, "force") for e in envs],
+                    lambda e: e.read(cid, "constant_effort_support_applied_load", CE, "force"),
                 )
             else:
                 held = full["held_supports"][cid]
@@ -228,16 +225,15 @@ def measure(item, envs, refs):
                     require(not e.select(cid, "constant_effort_support_applied_load", CE), cid + " CE held")
                 for support in held["held_support_refs"]:
                     node = one((s["node"] for s in m["supports"] if s["id"] == support), support)
-                    add(support + "/held", "displacement", 0, [e.disp(cid, node, "UZ") for e in envs])
+                    add(support + "/held", "displacement", 0, lambda e: e.disp(cid, node, "UZ"))
             joint = full["joint_pressure"]
             add(
                 "joint/pAe",
                 "force",
                 Fraction(joint["cases"][cid]["joint_pressure_force_N"]),
-                [
-                    e.read(cid, "connector_pressure_force_v1", joint["component"], "force", component="pe_x")
-                    for e in envs
-                ],
+                lambda e: e.read(
+                    cid, "connector_pressure_force_v1", joint["component"], "force", component="pe_x"
+                ),
             )
             p = full["pressure_evidence"]
             members = {k for r in p["regions"].values() for k in r["members"]}
@@ -275,19 +271,17 @@ def measure(item, envs, refs):
                                     "stress",
                                 )
 
-                            add(key, "stress", wanted, [pressure(e) for e in envs])
+                            add(key, "stress", wanted, pressure)
             wanted = weight_expectation(cid, ordinary, refs)
             actual = [weights(e, cid, wanted) for e in envs]
             for k, (kind, unit, value) in wanted.items():
-                add(
-                    k,
-                    kind,
-                    value,
-                    [v[k] for v in actual],
-                    origin="without_solve",
-                    criterion=abs(value) * RELATIVE,
-                    unit=unit,
+                expected.append(
+                    quantity(
+                        k, kind, value, origin="without_solve", criterion=abs(value) * RELATIVE, unit=unit
+                    )
                 )
+                for out, readings_by_id in zip(columns, actual, strict=True):
+                    out.append(direct(quantity(k, kind, readings_by_id[k], unit=unit)))
         # Why: These references give no independent state answers. State parity is checked separately.
         nominal = dict(
             reference="reference_system" if ordinary else "reference_system_full",

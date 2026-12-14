@@ -54,6 +54,16 @@ def separate(left, right):
         require(not (left.bin / command).samefile(right.bin / command), f"shared binary {command}")
 
 
+def check_publications(before, after):
+    """At transfer also compare raw responses, including the repeatability-only portal."""
+    require(
+        before.get("response_digest") and before["response_digest"] == after.get("response_digest"),
+        "changed or missing solve response at transfer",
+    )
+    original, candidate = (report["details"]["suites"].get("probe_digest") for report in (before, after))
+    require(original and original == candidate, "changed or missing raw benchmark at transfer")
+
+
 def verify(root, folder, old, new, transfer, census):
     tools = []
     for label, revision in (("base", old), ("head", new)):
@@ -70,6 +80,7 @@ def verify(root, folder, old, new, transfer, census):
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
     if transfer:
+        check_publications(before, after)
         builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         counts["raw_refusals"] = replay.raw_refusals(builds)
         counts["source_recovery"] = recovery.compare(builds)

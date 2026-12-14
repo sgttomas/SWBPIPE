@@ -9,14 +9,14 @@ from dataclasses import replace
 from product.reference.comparison import compare_expected
 from product.reference.direct.inventory import inventory
 
-from .binding import published, readings, validate
+from .binding import direct, published, readings, validate
 from .population import direct_inventory
 from .report import Report
 from .robustness import convert
 
 
 def value(name, amount, kind="force", unit="N", **identity):
-    return dict(id=name, value=amount, kind=kind, unit=unit, **identity)
+    return direct(dict(id=name, value=amount, kind=kind, unit=unit, **identity))
 
 
 def case(*values, name="A", combination=False):

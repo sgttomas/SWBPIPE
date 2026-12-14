@@ -11,8 +11,7 @@ from product.reference.archive import encode
 from product.reference.comparison import compare_expected
 from product.reference.direct import inventory as direct
 
-from . import geometry, live
-from .binding import published
+from . import binding, geometry, live
 from .geometry import T6
 from .runtime import HERE
 
@@ -58,7 +57,13 @@ def from_envelope(values, targets, case):
         require(r["entity_ref"] == t["id"].split(":")[2], t["id"])
         require(r["kind"] == "global_nodal_" + quantity + "_" + t["id"][-1], t["id"])
         require(r["unit"] == ("mm" if quantity == "displacement" else "rad"), t["id"])
-        result.append(dict(t, value=r["value"] / 1000 if quantity == "displacement" else r["value"]))
+        result.append(
+            dict(
+                t,
+                value=r["value"] / 1000 if quantity == "displacement" else r["value"],
+                published=[binding.published(r)],
+            )
+        )
     return result
 
 
@@ -190,7 +195,7 @@ def compare(ms, vs, ws, es, outputs, values, report, read):
                 request,
                 name + "@" + x,
                 target,
-                list(map(flatten, matrices)),
+                [[binding.direct(row) for row in flatten(k)] for k in matrices],
             )
         if "P2" in item.criterion:
             permute = lambda i: 3 * (i // 3) + (i % 3 + 1) % 3
@@ -228,7 +233,7 @@ def compare(ms, vs, ws, es, outputs, values, report, read):
         actual = [[load(i, v) for i, v in enumerate(value["Ok"])] for value in pair]
         for components in actual:
             for component in components:
-                component["published"] = [published(component)]
+                component["published"] = [binding.published(component)]
         divisor = None if limit is None else 10 ** (13 if "1e-13" in item.criterion else 12)
         check_terms(key, name, exact, divisor, target, actual)
         results.totals["four-term vector components"] += len(exact)
@@ -242,7 +247,7 @@ def compare(ms, vs, ws, es, outputs, values, report, read):
             for mode in ["dense"] if args["entry"] == "solve_structural_dense" else ["sparse", "dense"]:
                 case = name + "@" + x + ":" + mode
                 key = request + "@" + x + ":" + mode
-                actual = [[dof(i, out[key]["Ok"][i]) for i in ref] for out in outputs]
+                actual = [[binding.direct(dof(i, out[key]["Ok"][i])) for i in ref] for out in outputs]
                 results.compare(
                     "direct solve", path, request, case, [dof(i, v) for i, v in ref.items()], actual
                 )
@@ -305,7 +310,9 @@ def read_outputs(jobs, tool, target):
 def solve_elbows(es, tool):
     outputs = {}
     for key, name, case, expected, data in es:
-        check, solved = json.loads(tool.invoke("value", data=encode(data)))
+        raw = tool.invoke("value", data=encode(data))
+        live.record_response(key, raw)
+        check, solved = json.loads(raw)
         actual = solved["Ok"]
         assert actual["status"]["mechanics"] == "MECHANICS_SOLVED" and "Ok" in check
         results = {}
@@ -350,7 +357,6 @@ def check(report, tools, target):
     outputs = [read_outputs(jobs, t, target / f"curved{i}") for i, t in enumerate(tools)]
     values = [solve_elbows(es, t) for t in tools]
 
-    live.observed.update(values[0])
     if not live.agreed(outputs) or not live.agreed(values):
         report.issues.append(dict(entry="elbows", reason="changed solver response"))
     controls = compare(ms, vs, ws, es, outputs, values, report, read)
