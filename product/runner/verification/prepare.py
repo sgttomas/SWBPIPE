@@ -26,10 +26,14 @@ def export(root, revision, destination):
         raise ValueError("earlier sources in product checkout")
 
 
-def compile_runner(root, target, path="product/runner"):
+def compile_runner(root, target, path="product/runner", *, original=REFERENCE):
+    if path == "product/runner":
+        check_bindings(original, root / "product", None)
     target.mkdir()
     subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
                     root / path / "Cargo.toml", "--target-dir", target], cwd=root, check=True)
+    if path == "product/runner":
+        check_bindings(original, root / "product", target / "release")
     probes(target / "release")
     return target / "release"
 
@@ -46,39 +50,55 @@ def prepare(folder, *, first_product=False):
     export(ROOT, head, moved)
     inputs(earlier, moved)
     for root, path in ((earlier, "core/runner/headless"), (moved, "product/runner")):
-        compile_runner(root, folder / f"{root.name}-build", path)
+        compile_runner(root, folder / f"{root.name}-build", path, original=earlier)
     check_locks(earlier, moved)
-    check_bindings(earlier, moved / "product", folder / "moved-build/release")
 
 
-def check_bindings(earlier, product, profile):
-    """Require the runtime dependency, the compiled source and its original bytes together."""
+def check_bindings(original, product, profile):
+    """Validate the targets before building and inspect the compiler inputs afterwards."""
+    product = product.resolve()
+    bindings = product / "runner/bindings"
+    names = {"mechanics", "stress", "nonlinear", "user_loads"}
+    manifests = set(bindings.rglob("Cargo.toml"))
+    if manifests != {bindings / name / "Cargo.toml" for name in names}:
+        raise ValueError("expected exactly four binding packages")
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--all-features", "--format-version=1"], cwd=product))
-    local = {p["id"]: Path(p["manifest_path"]).resolve().parent.relative_to(product).as_posix()
-             for p in metadata["packages"] if p["source"] is None}
-    graph = {local[p["id"]]: {local[d] for d in p["dependencies"] if d in local}
-             for p in metadata["resolve"]["nodes"] if p["id"] in local}
-    for name in ("mechanics", "stress", "nonlinear", "user_loads"):
+    packages = {p["id"]: p for p in metadata["packages"] if p["source"] is None}
+    local = {key: Path(p["manifest_path"]).resolve().parent.relative_to(product).as_posix()
+             for key, p in packages.items()}
+    nodes = {local[p["id"]]: p for p in metadata["resolve"]["nodes"] if p["id"] in local}
+    graph = {unit: {local[d] for d in node["dependencies"] if d in local} for unit, node in nodes.items()}
+    for name in sorted(names):
         consumer = "runner/bindings/mechanics" if name == "user_loads" else "runner"
         binding = f"runner/bindings/{name}"
-        if binding not in graph[consumer]:
-            raise ValueError(f"{consumer} lacks {binding}")
+        edges = [(unit, dep) for unit, node in nodes.items() for dep in node["deps"]
+                 if local.get(dep["pkg"]) == binding]
+        if (len(edges) != 1 or edges[0][0] != consumer
+                or edges[0][1]["dep_kinds"] != [dict(kind=None, target=None)]):
+            raise ValueError(f"expected a single runtime edge from {consumer} to {binding}")
+        package = packages[edges[0][1]["pkg"]]
         origin = Path("core/loads" if name == "user_loads" else "validation/benchmarks") / name
-        manifest = tomllib.loads((earlier / origin / "Cargo.toml").read_text())
+        manifest = tomllib.loads((original / origin / "Cargo.toml").read_text())
         crate = manifest["package"]["name"]
-        binding_name = tomllib.loads((product / binding / "Cargo.toml").read_text())["package"]["name"]
-        if binding_name != crate:
+        if package["name"] != crate:
             raise ValueError(f"changed benchmark identity {crate}")
+        root = product / binding / "src/lib.rs"
+        targets = package["targets"]
+        if (len(targets) != 1 or targets[0]["kind"] != ["lib"] or targets[0]["crate_types"] != ["lib"]
+                or targets[0]["name"] != crate or Path(targets[0]["src_path"]).resolve() != root):
+            raise ValueError(f"unexpected target or build script in {binding}")
+        source = product / "reference" / origin / "src/lib.rs"
+        if source.resolve() != source or source.read_bytes() != (original / origin / "src/lib.rs").read_bytes():
+            raise ValueError(f"changed reference source {name}")
+        if profile is None:
+            continue
         artifact = library(profile, crate)
         report = artifact.with_name(artifact.stem[3:] + ".d")
         sources = {(product / line[:-1].replace("\\ ", " ")).resolve()
                    for line in report.read_text().splitlines() if line.endswith(".rs:")}
-        source = product / "reference" / origin / "src/lib.rs"
-        if sources != {source, product / binding / "src/lib.rs"}:
+        if sources != {source, root}:
             raise ValueError(f"unexpected compiled benchmark sources {sources}")
-        if source.read_bytes() != (earlier / origin / "src/lib.rs").read_bytes():
-            raise ValueError(f"changed reference source {name}")
     pending = ["runner/bindings/mechanics"]
     visited = set()
     while pending:

@@ -20,7 +20,13 @@ The job builds only product code. It resolves the merge base for a pull
 request or merge group, the preceding push revision on main and the first
 parent for a scheduled or dispatched run. It uses separate exports,
 release targets and reader processes. Both builds run against the same
-independent reference obligations. The candidate also runs every bound case
+independent reference obligations. Before building, check the four
+benchmark bindings against the carried manifests, resolve the normal
+dependency edges and reject build scripts and extra targets. Check each
+compiled library's source list against its binding and the original
+reference source after compilation. Local transfer builds also check
+the original bytes in the fresh historical checkout.
+The candidate also runs every bound case
 through the public runner and the recorded comparison.
 
 For the first transfer the base has empty solver units. Only then can
