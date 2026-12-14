@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
 
-from . import cases, probes
+from . import cases, inherited, probes
 from .comparison import catalogue, compare, same_bytes, verify_json, verify_typed
 
 
@@ -41,7 +41,7 @@ def adverse(seeds, moved, scratch, ordinary, codes):
         raise ValueError(f"{fault} escaped byte comparison")
 
 
-def verify(earlier, moved, scratch, details):
+def verify(earlier, moved, scratch, details, transfer):
     codes = catalogue(earlier)
     witnesses = {}
     counts = Counter()
@@ -71,7 +71,11 @@ def verify(earlier, moved, scratch, details):
             status = result["Ok"][0] if "Ok" in result else "parse refusal"
             counts[source.split()[0], entry, status] += 1
             if ["blocked", []] in trace:
-                silent.add(key)
+                if trace != [["blocked", []]] or result != {"Ok": ["MODEL_INCOMPLETE", 0, []]}:
+                    raise ValueError(f"unexpected unnamed stop at {label}")
+                if (key, entry, mode) in silent:
+                    raise ValueError(f"duplicate unnamed stop at {label}")
+                silent.add((key, entry, mode))
                 print(f"UNNAMED STOP before first stiffness {label} {status}")
             if details or source == "neighbor hanger 'other'":
                 rows = result.get("Ok", [None, 0])[1]
@@ -101,6 +105,8 @@ def verify(earlier, moved, scratch, details):
                     run(request, f"neighbor {name}", mode)
                 run(request, f"neighbor {name}", mode, True)
         adverse(seeds, moved, scratch, new, codes)
+        inherited.defects(seeds, old, new)
+        print("Inherited unknown hanger dispatch equals the explicit guide in both modes and entries")
 
     if details:
         for code in sorted(witnesses):
@@ -114,7 +120,11 @@ def verify(earlier, moved, scratch, details):
         for missing in sorted(listed - witnesses.keys()):
             print("UNEXERCISED", stage, missing)
     if silent:
-        print(len(silent), "distinct pre-formation stops without a refusal code")
+        print(len({k for k, _, _ in silent}), "distinct pre-formation stops without a refusal code")
+    if transfer:
+        inherited.transfer(codes, witnesses.keys(), silent, seeds)
+        print("Transfer observations unchanged. Admission remains incomplete. Independent guard review required.")
+        return 0
     if silent or codes.keys() - witnesses.keys():
         print("VER-014 incomplete")
         return 2
@@ -128,6 +138,7 @@ def main():
     parser.add_argument("--earlier-bin", type=Path)
     parser.add_argument("--moved-bin", type=Path)
     parser.add_argument("--details", action="store_true", help="print every solve trace and first witness per code")
+    parser.add_argument("--transfer", action="store_true", help="require the exact earlier defects and exposed codes")
     args = parser.parse_args()
     earlier, moved = args.earlier.resolve(), args.moved.resolve()
     probes.inputs(earlier, moved)
@@ -136,7 +147,7 @@ def main():
         old = args.earlier_bin or probes.build(earlier, "core/runner/headless/Cargo.toml", scratch / "old-target")
         new = args.moved_bin or probes.build(moved, "product/Cargo.toml", scratch / "new-target")
         probes.programs(moved, old.resolve(), new.resolve(), scratch)
-        return verify(earlier, moved, scratch, args.details)
+        return verify(earlier, moved, scratch, args.details, args.transfer)
 
 
 if __name__ == "__main__":

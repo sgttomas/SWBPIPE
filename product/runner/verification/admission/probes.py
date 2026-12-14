@@ -132,6 +132,8 @@ def observe(moved, profile, scratch):
 
 
 def programs(moved, earlier_bin, moved_bin, scratch):
+    if library(earlier_bin, PHYSICS).samefile(library(moved_bin, PHYSICS)):
+        raise ValueError("shared case-solving library")
     shutil.copyfile(HERE / "probe.rs", scratch / "probe.rs")
     shutil.copyfile(moved / CAPTURE / "number.rs", scratch / "number.rs")
     for side, profile in (("earlier", earlier_bin), ("moved", moved_bin)):

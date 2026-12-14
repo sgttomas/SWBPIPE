@@ -1,0 +1,66 @@
+"""Check the earlier defects at the actual entries without scoring them as refusals."""
+import json
+
+from product.reference.archive import identity
+from product.reference.raw.sources import MODES
+
+from .cases import alter
+
+
+UNWITNESSED = {
+    "NODE_INPUT_INVALID",
+    "PRESSURE_REGION_PRESSURE_INVALID",
+    "EXACT_PRESSURE_SHEAR_FACTOR_UNAVAILABLE",
+    "SPRING_HANGER_TYPE_INVALID",
+    "LOAD_STATE_MEMBER_MATERIAL_MISSING",
+}
+
+
+def endpoints(seeds):
+    for end in ("from", "to"):
+        yield alter(seeds["d0388608699c"], {f"model.pipe_segments.0.{end}": "node:absent"})
+
+
+def expected_stops(seeds):
+    return {(identity(request), entry, mode)
+            for request in endpoints(seeds) for entry in ("value", "typed") for mode in MODES.values()}
+
+
+def outcome(caller, request, mode, entry):
+    if entry == "typed":
+        (data,) = caller("raw", mode, request)
+        return data, json.loads(data)
+    check, data = caller("full", mode, request)
+    if json.loads(check) != {"Ok": [[], []]}:
+        raise ValueError("earlier empty admission lists changed")
+    return data, json.loads(data)["Ok"]
+
+
+def defects(seeds, earlier, moved):
+    hanger = alter(seeds["f989b4980985"], {"model.supports.1.hanger.hanger_type": "other"})
+    guide = alter(hanger, {"model.supports.1.family": "guide", "model.supports.1.hanger": None})
+    if hanger == guide:
+        raise ValueError("missing independent guide input")
+    for mode in MODES.values():
+        for entry in ("value", "typed"):
+            for request in endpoints(seeds):
+                original, result = outcome(earlier, request, mode, entry)
+                if (original != outcome(moved, request, mode, entry)[0]
+                        or result["status"]["mechanics"] != "MODEL_INCOMPLETE"
+                        or result["results"] or result["diagnostics"]):
+                    raise ValueError(f"unnamed endpoint stop changed at {identity(request)} {entry} {mode}")
+            expected, result = outcome(earlier, guide, mode, entry)
+            if result["status"]["mechanics"] != "MECHANICS_SOLVED" or len(result["results"]) != 109:
+                raise ValueError("explicit guide did not produce its earlier rows")
+            for caller in (earlier, moved):
+                for model in (hanger, guide):
+                    if outcome(caller, model, mode, entry)[0] != expected:
+                        raise ValueError(f"unknown hanger and explicit guide differ at {entry} {mode}")
+
+
+def transfer(codes, witnessed, silent, seeds):
+    missing = codes.keys() - witnessed
+    if missing != UNWITNESSED or any(codes[code] != "formation" for code in missing):
+        raise ValueError(f"changed unwitnessed codes {sorted(missing)}")
+    if silent != expected_stops(seeds):
+        raise ValueError("missing, extra or misplaced unnamed stop")

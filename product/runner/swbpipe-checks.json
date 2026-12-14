@@ -28,6 +28,7 @@
       "argv": [
         "python3", "-B", "-m", "unittest",
         "product.runner.verification.test_replay",
+        "product.runner.verification.admission.test_inherited",
         "product.runner.verification.test_preservation",
         "product.runner.verification.expected.test_expected",
         "product.runner.verification.expected.test_current"

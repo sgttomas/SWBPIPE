@@ -83,6 +83,10 @@ for check in hints pressure; do
 done
 ```
 
+Use `--transfer` on the admission command for the separate unchanged-move
+check, and keep the default coverage report. An unchanged gap earns no
+credit toward complete admission.
+
 Replay checks result bytes, the case inventory, the held solve and
 publication. [Admission](admission/README.md) observes where the solve
 stops. A named refusal, an unexercised guard and a stop with no code

@@ -15,13 +15,27 @@ for these same trees, add `--earlier-bin "$OLD_TARGET/release"` and
 `.fingerprint/` alongside the binaries. Use one build of each dependency
 per profile. The caller owns the provenance of supplied builds.
 
-Exit 1 reports a failed check or setup error. Exit 2 reports incomplete
-coverage after comparison. Every code in `sites.tsv` needs a solve witness
-at its listed stage. A blocked formation without a blocking code is reported
-separately and also leaves the comparison incomplete. No code is exempted.
-`--details` prints request identity, entry, mode, outcome, row count, ordered
-stage events and first witness per code. Without it the summary still names
-unexercised codes and silent stops.
+Exit 1 reports a failed check or setup error. By default exit 2 reports
+incomplete coverage, including an unnamed stop. The full catalogue and the
+list of every unwitnessed code are always reported. Each code earns
+coverage only from a solve at the listed stage.
+
+For the unchanged move, add `--transfer`. This also requires exactly the five
+unwitnessed formation guards discussed below and the two missing endpoint
+identities in both modes at both entries. Require the same full responses,
+including empty diagnostics and check lists. Compare the unknown hanger
+with an explicit guide using both ordinary libraries and both entries.
+A new stop, a different code, a changed guide response, an altered endpoint
+or sharing the case-solving library fails. A zero transfer status proves
+only those comparisons. It still reports incomplete admission. Independent
+source review of each guard remains mandatory. No guard earns a witness
+from the source argument, and neither defect counts as a refusal by code.
+
+`--details` prints request identity, entry, mode, outcome, row count,
+ordered stage events and first witness per code. The malformed type is a
+model validation control for DEL-05-01. DEL-03-14 checks admission for the
+missing endpoints and checks that product input cannot select a guide
+through an invalid hanger type.
 
 ## What to check independently
 
