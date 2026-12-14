@@ -51,17 +51,12 @@ def _terminal(lines: Iterator[str]) -> str:
 
 
 def _harness(line: str) -> str | None:
-    """Name the harness source a launch line runs; doctests and unrecognised launches admit no exclusion."""
     launch = re.fullmatch(r"Running (?:unittests )?(\S+) \(.+\)", line)
     return launch[1] if launch else None
 
 
 def _cargo(out: Iterator[str], err: Iterator[str], admitted=None, *, complete: bool = True) -> int:
-    """One package can run several harnesses, including merged doctests.
-
-    An ignored test passes nothing. It is admitted only as an inherited exclusion registered for the
-    harness that reports it, with its registered reason, and every registered one must be reported.
-    """
+    """One package can run several harnesses, including merged doctests."""
     admitted = admitted or {}
     harnesses = []
     for line in err:
