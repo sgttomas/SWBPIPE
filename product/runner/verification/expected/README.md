@@ -6,6 +6,7 @@ Run from the candidate repository root with Python 3.13 and the annular referenc
 python3 -B -m product.runner.verification.expected --inventory
 python3 -B -m unittest product.runner.verification.expected.test_annular \
   product.runner.verification.expected.test_expected \
+  product.runner.verification.expected.test_formation \
   product.runner.verification.expected.test_current
 ```
 
