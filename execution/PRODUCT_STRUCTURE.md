@@ -321,12 +321,13 @@ code land in none.
 | DEL-03-06 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08) |
 | DEL-03-07 | MOD-05 changes, defines IF-31; MOD-07 changes (load generation moves out); MOD-09 adds (through IF-08); MOD-19 adds (the self-weight plan's test, D-9) |
 | DEL-03-08 | MOD-06 changes, defines IF-30; MOD-03 changes (the bend maximum moves out), removes (the arc certificate's arithmetic the bend maximum used); MOD-07 changes (stress quantities move out); MOD-04 adds (through IF-05) |
-| DEL-03-09 | MOD-07 changes; MOD-03 changes (diagnostics); MOD-05 changes (load findings); MOD-04 adds (through IF-05) |
+| DEL-03-09 | MOD-07 changes (including the ordinary geometry findings at the public entry); MOD-03 changes (diagnostics); MOD-05 changes (load findings); MOD-04 adds (through IF-05) |
 | DEL-03-10 | MOD-13 adds, defines IF-14; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-03-11 | MOD-07 changes; MOD-02 changes (pressure-free route and readers isolated for tests) |
 | DEL-03-12 | MOD-03 removes; MOD-07 removes; MOD-05 changes (the load pushes become plain); MOD-04 removes (P-35a's verifiers); MOD-08 changes (restore the dependency, D-2) |
 | DEL-03-13 | MOD-03 changes (the gate that refuses an inclined direction on the exact route, `restraint_basis.rs:456`); MOD-07 changes |
 | DEL-03-14 | MOD-07 changes (the admission check: it refuses a model with an unclassified component or an undefined support, and run alone gives every refusal a solve makes from the model and its cases) |
+| DEL-03-15 | MOD-03 changes (ordinary geometry, scaling and conditioning at the direct entries) |
 | DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-09 adds (through IF-08); MOD-19 changes (after a solve, dispatch through IF-07 for the three sums and their reasons for refusal) |
 | DEL-04-02 | MOD-08 changes; MOD-04 adds (through IF-05); MOD-09 adds (through IF-08); MOD-19 changes (dispatch and read envelopes) |
 | DEL-04-03 | MOD-08 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
@@ -427,7 +428,7 @@ same code. Treatments:
   wrong by a later piece of work is changed by it, after DEL-05-01, one such
   change at a time in the order of the phases, each carrying CON-01 and the
   expected values. The order is given at the head of this item.
-- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
+- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). DEL-03-11 separates the second route. DEL-03-02 takes it out after measurement, before the first of the five steps on the kept route. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
@@ -575,12 +576,15 @@ record; it is held to expected values only. No result is released in advance.
   only where needed. Bring any uncovered value or changed support state
   to the owner. The check stays unmet meanwhile. No state is released.
 
-Two pieces of work produce results the earlier version did not give, so
-nothing recorded is released and the new results are held to expected values:
-DEL-03-09 (cases once withheld when another failed) and DEL-03-12 (a point
-load inside a span, once refused, with its expected values from DEL-02-04). DEL-03-03 releases nothing: a support held
-in a test case already gave no movement and no cold load in the earlier
-version, as a locked support does, so its recorded values stay held.
+Hold newly available results to their independent expected values. This
+releases nothing recorded. DEL-03-09 returns cases once withheld when another
+failed and applies the kernel's geometry at the public entry. DEL-03-12
+admits a point load inside a span, once refused, with its expected values
+from DEL-02-04. DEL-03-15 supplies the missing ordinary results on the
+sixteen direct inputs named in DEL-03-01 VER-005. DEL-03-03 also releases
+nothing. A support held in a test case already gave no movement and no cold
+load in the earlier version, as a locked support does, so its recorded
+values stay held.
 
 **Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
 change, then the comparison for moved source, including the planned
@@ -611,12 +615,54 @@ many pieces of work touch them:
   data (`AGENTS.md`, Verification). The packages the earlier version never
   solved, and the benchmarks that call the solver's parts directly, keep
   their own inputs (DEL-02-02).
-- **Misses the owner has let stand:** a piece of work is stopped by a miss of
-  an expected value that it causes or makes larger, and by a miss it inherits
-  unless that miss is on the list the owner has let stand. DEL-02-01 keeps
-  the list with the reference data, each entry with the owner's decision
-  beside it, and its one comparison reads it. Only the owner adds to it or
-  takes from it; until then it is empty.
+- **Unmet independent expectations (DL-66).** Apply DEL-02-01’s comparison
+  in full. An unmet expectation stays unmet for the product. A change may
+  proceed with an inherited miss only on proof that it preserves the exact
+  answer, or under an explicit owner decision recorded in DEL-02-01’s list.
+  Only the owner adds or removes a standing entry. The list remains empty.
+  The following rule governs the change verdict where an earlier scope
+  refers to that list. All specific duties to correct a result, satisfy a
+  reference, report a cause or demonstrate release readiness still apply.
+  - Compare fresh executions on the same platform, compiler and profile,
+    with separate sources and targets. Match reference, request, case or
+    combination, entry, quantity, SI unit and criterion. Require the same
+    final support state. Require identical values at publication, in
+    their original units, before rounding or conversion to SI. Compare
+    each contributing quantity for a derived reading. Also require the
+    same SI value used to judge the criterion. Compare binary64 values
+    bit for bit, including signed zero. Two different publications may
+    round to the same SI value. A missing source, an unchanged error alone
+    or a smaller error that still misses gives no such proof. A new or larger miss, a lost
+    result or case, a failed CON-01 check or missing evidence always stops
+    the change. Publish both values in the comparison and keep the product
+    verdict separate. No earlier answers are added to the repository.
+  - The change check runs the independent comparisons on the actual change
+    base and head and CON-01 on the candidate. Bind the input and quantity
+    population independently of success on either side. On the initial
+    transfer alone, the base has empty solver units. The hosted check
+    detects regressions since the first moved build with the kernel and
+    load bindings, data-only hint rule, pressure accumulator and pinned
+    dependencies in place, `4fb5dfe376ca6f7349e9b274016225e30ce38912`.
+    This commit must be in the change. Never use it once the base has
+    a populated solver. It cannot establish fidelity to the earlier
+    version. For that proof the author and independent reviewer must each
+    compare both that commit and the proposed head directly with a fresh
+    `a47e75ffc9` build locally. Any divergence in a missed set or
+    publication on either leg stops the transfer. No author-selected
+    replacement or single build can earn credit. Later changes may
+    resolve a miss by meeting its criterion. Exact preservation cannot
+    discharge an assigned repair, release duty or first measurement.
+  - Try each direct input at its own entry, including existing applicable
+    alternate entries. Missing results of a solved case always fail.
+    A direct fixture which cannot form on either side has no numerical
+    result to compare. It earns no exception or accuracy credit. Only
+    the sixteen direct inputs named by DEL-03-01 VER-005 can carry this
+    status. Compare every attempted entry, original input, unavailable
+    quantity, unit and refusal detail. Require a named next examination
+    and an assigned correction in the kernel order before completing the
+    move. An examination alone is no repair. Test every newly obtainable
+    quantity on first availability. A miss on it is new. A changed stop
+    requires renewed examination. No earlier refusal establishes a limit.
 - **The command-line runner:** a piece of work that removes or changes what
   the runner binds or tests changes the runner's bindings and tests in the
   same pull request. DEL-03-02 puts its test driver in `product/runner/`.

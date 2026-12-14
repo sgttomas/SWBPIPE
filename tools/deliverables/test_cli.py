@@ -1,7 +1,10 @@
 """Behavioral tests of dependency queries and their observation boundaries."""
+from collections import Counter, defaultdict
+import csv
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -294,3 +297,55 @@ def test_touches_single_revision_ranges_and_root_commit_ignore_worktree(repo):
     assert cli.changed_paths(repo, first)[0] == ['first.txt']
     assert cli.changed_paths(repo, 'HEAD')[0] == ['second.txt']
     assert cli.changed_paths(repo, initial + '..HEAD')[0] == ['first.txt', 'second.txt']
+
+
+EXECUTION = Path(__file__).resolve().parents[2] / 'execution'
+REGISTERS = EXECUTION / '_Decomposition'
+
+
+def test_objectives_and_deliverables_agree_in_both_directions():
+    expected = defaultdict(set)
+    with (REGISTERS / 'Deliverables.csv').open(newline='') as source:
+        for row in csv.DictReader(source):
+            for objective in row['SupportsObjectives'].split(';'):
+                expected[objective].add(row['DeliverableID'])
+    text = (REGISTERS / 'DECOMPOSITION.md').read_text()
+    table = text.split('## 4. Objectives\n', 1)[1].split('\n## ', 1)[0]
+    actual = {}
+    for line in table.splitlines():
+        if line.startswith('| OBJ-'):
+            cells = [field.strip() for field in line.strip('|').split('|')]
+            assert cells[0] not in actual
+            actual[cells[0]] = set(cells[-1].split(', '))
+    assert actual == dict(expected)
+
+
+def test_mechanics_and_total_dispositions_match_the_earlier_version_account():
+    text = (REGISTERS / 'DECOMPOSITION.md').read_text()
+    with (REGISTERS / 'EarlierVersionAccount.csv').open(newline='') as source:
+        rows = list(csv.DictReader(source))
+    for label, parts in [('Mechanics', [row for row in rows if row['Area'] == 'Mechanics']),
+                         ('**Total**', rows)]:
+        counts = Counter(row['Disposition'] for row in parts)
+        columns = ['moved', 'adapted', 'written again', 'left', 'left (later)']
+        assert set(counts) <= set(columns)
+        table = text.split('## 11. ', 1)[1].split('\n## ', 1)[0]
+        line, = [line for line in table.splitlines() if line.startswith(f'| {label} |')]
+        assert [int(value.strip(' *')) for value in line.split('|')[2:-1]] == [
+            *(counts[key] for key in columns), len(parts)]
+
+
+def test_solver_kernel_order_in_scopes_and_needs_matches_structure():
+    structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
+    order, = re.findall(r'MOD-03 order: (DEL-.*)$', structure, re.MULTILINE)
+    first, second, *_ = order.split(' > ')
+    kernel_prefix = re.escape(f'{first} > {second}')
+    sequence = re.compile(kernel_prefix + r'(?: > DEL-\d{2}-\d{2})*')
+    documents = [REGISTERS / 'DECOMPOSITION.md', *EXECUTION.glob('PKG-*/DEL-*/ScopeOfWork.md'),
+                 *EXECUTION.glob('PKG-*/DEL-*/deliverable.yaml')]
+    for document in documents:
+        text = ' '.join(document.read_text().split())
+        for match in sequence.finditer(text):
+            assert order.startswith(match.group()), (document, match.group(), order)
+        if document.name == 'DECOMPOSITION.md':
+            assert f'MOD-03 order: {order}' in text
