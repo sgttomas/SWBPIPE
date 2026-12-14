@@ -63,6 +63,7 @@ def test_declared_profile_and_feature_runs(product):
 
 
 ASSERTIONS = ("#[test] fn on() { assert!(cfg!(debug_assertions)); assert!(!cfg!(inherited_flag)); }\n"
+              "#[test] #[should_panic] fn overflow() { let _ = std::hint::black_box(i32::MAX) + 1; }\n"
               "/// ```\n/// assert!(!cfg!(inherited_flag));\n/// ```\npub fn documented() {}\n")
 
 
@@ -79,6 +80,10 @@ def inherit_overrides(product, monkeypatch):
                        "RUSTDOCFLAGS": "--cfg inherited_flag", "CARGO_BUILD_RUSTDOCFLAGS": "--cfg inherited_flag",
                        "RUSTC_WRAPPER": "/usr/bin/false", "RUSTC_WORKSPACE_WRAPPER": "/usr/bin/false"}.items():
         monkeypatch.setenv(key, value)
+    write(product.parent, {".cargo/config.toml": '[build]\nrustflags = ["-C", "overflow-checks=off"]\n'
+                                                   '[profile.test.package.b]\noverflow-checks = false\n'})
+    with (product / "Cargo.toml").open("a") as manifest:
+        manifest.write("[profile.test.package.a]\ndebug-assertions = false\noverflow-checks = false\nopt-level = 3\n")
     write(product, {".cargo/config.toml": (
         '[build]\nrustflags = ["--cfg", "inherited_flag"]\nrustdocflags = ["--cfg", "inherited_flag"]\n'
         'rustc-wrapper = "/usr/bin/false"\nrustc-workspace-wrapper = "/usr/bin/false"\n'
@@ -91,7 +96,7 @@ def test_prebuild_has_its_own_limit_and_inherited_overrides_are_dropped(product,
     inherit_overrides(product, monkeypatch)
     commands = Recorder(build=170, test=60, mutant=30)
     suite = Suite(product, commands, True, {"crates/a"}, set())
-    assert suite.run("clean") == [4, 3]
+    assert suite.run("clean") == [5, 4]
     assert {limit for argv, limit in commands.calls if argv[:2] != ["cargo", "test"]} == {170}
     runs = [(argv, limit) for argv, limit in commands.calls if argv[:2] == ["cargo", "test"]]
     assert [limit for _, limit in runs] == [170, 60, 170, 60]
@@ -211,3 +216,63 @@ def test_every_command_takes_its_declared_limit(tmp_path):
     suite.commands, suite.product, suite.tsc, suite.units = Fake(), tmp_path, ["node", "tsc"], ["window/a"]
     suite.build("clean")
     assert suite.commands.limits == [170]
+
+
+def test_each_command_compiles_at_its_declared_level_over_any_override(product, monkeypatch):
+    inherit_overrides(product, monkeypatch)
+    for unit, level in (("crates/a", "2"), ("crates/b", "0")):
+        [argv] = workspace.cargo_tests(product, unit, all_features=False)
+        env = assurance_run.verdict.isolate_cargo(dict(__import__("os").environ), argv)
+        log = subprocess.run([*argv, "--no-run", "-v"], cwd=product, env=env, capture_output=True, text=True).stderr
+        crate = unit.rsplit("/", 1)[-1]
+        [line] = [line for line in log.splitlines() if f"--crate-name {crate} " in line and "--test" in line]
+        assert line.rstrip("`").endswith(f"-Cdebug-assertions=on -Coverflow-checks=on -Copt-level={level}")
+    assert assurance_run.verdict.isolate_cargo({}, ["node", Path("helper.mjs")])["CARGO_ENCODED_RUSTFLAGS"] == (
+        "-Cdebug-assertions=on\x1f-Coverflow-checks=on")
+    with pytest.raises(ValueError, match="ambiguous"):
+        assurance_run.verdict.isolate_cargo({}, ["--config", "profile.test.opt-level=2", "profile.test.opt-level=0"])
+
+
+@pytest.mark.parametrize("metadata", ["[package.metadata]\nswbpipe = 1\n", "[package]\nmetadata = 1\n"])
+def test_malformed_metadata_is_a_named_failure(product, metadata):
+    manifest = product / "crates/a/Cargo.toml"
+    text = manifest.read_text()
+    manifest.write_text(text.replace('edition = "2021"\n', 'edition = "2021"\nmetadata = 1\n')
+                        if metadata.startswith("[package]") else text + metadata)
+    with pytest.raises(ValueError, match="unknown package.metadata.swbpipe"):
+        workspace.cargo_tests(product, "crates/a", all_features=False)
+
+
+def test_a_mutant_must_be_able_to_finish_every_command(product):
+    suite = Suite(product, Commands(mutant=10), True, {"crates/a"}, set())
+    suite.durations = {"cargo test -p a": 4.0}
+    suite.require_margin()
+    suite.durations["cargo test -p b"] = 6.0
+    with pytest.raises(ValueError, match="cargo test -p b: an unmodified run of 6s leaves no margin"):
+        suite.require_margin()
+
+
+def test_two_units_with_no_quick_tests_in_the_consumer_fall_back_to_the_whole_plan(tmp_path, monkeypatch):
+    product = tmp_path / "export" / "product"
+    write(product, {"Cargo.toml": '[workspace]\nmembers = ["crates/a", "crates/b"]\nresolver = "2"\n',
+                    "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
+                    "crates/a/src/lib.rs": LIB,
+                    "crates/a/tests/quick.rs": "#[test] fn sign() { assert!(a::value() > 0); }\n",
+                    "crates/b/Cargo.toml": ('[package]\nname = "b"\nversion = "0.0.0"\nedition = "2021"\n'
+                                            '[dependencies]\na = { path = "../a" }\n'),
+                    "crates/b/src/lib.rs": "",
+                    "crates/b/tests/slow.rs": SLOW.replace("1500", "1200") + "assert_eq!(a::value(), 1); }\n"})
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1.0)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set())
+    assert suite.run("clean") == [1, 1]
+    origin, lib = "product/crates/a/src/lib.rs", product / "crates/a/src/lib.rs"
+    [(_, first)] = suite.stops(origin)
+    assert first[4] == "a" and first[-2:] == ["--test", "quick"] and "--lib" not in first
+    plan = [test for _, test in suite.tests]
+    for value, detected, ran in (("-1", True, [first]), ("2", True, [first, *plan]), ("1 + 0", False, [first, *plan])):
+        lib.write_text(LIB.replace("1 }", value + " }"))
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is detected
+        assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == ran

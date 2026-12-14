@@ -271,6 +271,9 @@ def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, fail
     class Silent:
         product = tmp_path / "product"
 
+        def require_margin(self):
+            pass
+
         def run(self, mode, **_):
             if mode == "instrumented":
                 for p in program.probes:
@@ -357,6 +360,9 @@ def test_trial_report_prevents_a_partial_run(tmp_path):
     class Interrupted:
         product = tmp_path / "product"
         attempted = 0
+
+        def require_margin(self):
+            pass
 
         def run(self, mode, **_):
             if mode == "instrumented":

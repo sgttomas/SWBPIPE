@@ -30,10 +30,10 @@ class Commands:
         remaining = min(limit, budget)
         if remaining <= 0:
             raise ValueError("assurance time budget exhausted")
-        env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never", CARGO_INCREMENTAL="1")
+        env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never")
         for key in ("FORCE_COLOR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "NODE_OPTIONS"):
             env.pop(key, None)
-        verdict.isolate_cargo(env)
+        verdict.isolate_cargo(env, argv)
         with (hash_corpus.bind(env, argv, self.corpus),
               subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env=env, start_new_session=True) as process):
@@ -47,9 +47,11 @@ class Commands:
                 process.communicate()
                 if isinstance(error, KeyboardInterrupt):
                     raise
+                command = " ".join(str(arg) for arg in argv if not str(arg).startswith("profile.")
+                                   and arg != "--config" and "wrapper" not in str(arg))
                 if budget <= limit:
-                    raise ValueError(f"assurance time budget exhausted during {argv[0]}") from None
-                raise ValueError(f"{argv[0]} timed out after {remaining:g}s") from None
+                    raise ValueError(f"assurance time budget exhausted during {command}") from None
+                raise ValueError(f"{command} timed out after {remaining:g}s") from None
             return subprocess.CompletedProcess(argv, process.returncode, out, err)
 
     def require(self, cwd, argv):
@@ -186,6 +188,7 @@ class Suite:
         self.defaults = {}
         self.timings = {}
         self.excluded = set()
+        self.durations = {}
         if native:
             for unit in self.units:
                 plan = workspace.cargo_tests(product, unit, all_features=True)
@@ -251,7 +254,10 @@ class Suite:
         else:
             reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
             argv = [*test, "--test-reporter=" + reporter]
+        started = time.monotonic()
         result = self.commands.run(cwd, argv, limit=self.commands.mutant if mode == "mutant" else self.commands.test)
+        if mode == "clean":
+            self.durations[" ".join(str(arg) for arg in test)] = time.monotonic() - started
         admitted = inherited.admitted(argv, self.product) if self.native else None
         if mode == "mutant":
             return killed(result, self.kind, admitted, complete=complete)
@@ -266,6 +272,13 @@ class Suite:
                 for harness, seconds, ran in report.harnesses:
                     self.timings[inherited.package(test), harness] = seconds, ran
         return passed
+
+    def require_margin(self):
+        """A mutant that is not detected must be able to finish: its timeout is a check failure, never a kill."""
+        for command, seconds in self.durations.items():
+            if 2 * seconds > self.commands.mutant:
+                raise ValueError(f"{command}: an unmodified run of {seconds:.0f}s leaves no margin within the "
+                                 f"{self.commands.mutant:g}s mutant limit")
 
     def run(self, mode, *, origin=None):
         """Run the whole plan; a mutant stops at its first detection, trying fast first stops before the plan."""

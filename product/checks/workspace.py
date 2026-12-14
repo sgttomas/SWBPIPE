@@ -19,7 +19,7 @@ def npm() -> str:
 
 
 def query(product: Path, *command: str):
-    env = verdict.isolate_cargo(dict(os.environ)) if command[0] == "cargo" else None
+    env = verdict.isolate_cargo(dict(os.environ), list(command)) if command[0] == "cargo" else None
     return json.loads(subprocess.check_output(command, cwd=product, env=env))
 
 
@@ -60,9 +60,10 @@ def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[st
     """
     manifest = tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8"))
     package = manifest["package"]
-    declared = package.get("metadata", {}).get("swbpipe", {})
-    optimised = declared.get("test-optimised", True)
-    if set(declared) - {"test-optimised"} or type(optimised) is not bool:
+    metadata = package.get("metadata", {})
+    declared = metadata.get("swbpipe", {}) if isinstance(metadata, dict) else None
+    optimised = declared.get("test-optimised", True) if isinstance(declared, dict) else None
+    if not isinstance(declared, dict) or set(declared) - {"test-optimised"} or type(optimised) is not bool:
         raise ValueError(f"{unit}: unknown package.metadata.swbpipe setting {declared!r}")
     profile = [*CHECKED, *(OPTIMISED if optimised else ORDINARY)]
     command = ["cargo", "test", "--locked", "-p", package["name"], *profile]

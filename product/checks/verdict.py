@@ -15,17 +15,30 @@ from . import hash_corpus, inherited
 
 _INHERITED = ("RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTDOCFLAGS", "CARGO_BUILD_RUSTDOCFLAGS", "RUSTC_WRAPPER",
               "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "RUSTC", "RUSTDOC", "CARGO_BUILD_RUSTC",
-              "CARGO_BUILD_RUSTDOC", "CARGO_BUILD_TARGET")
+              "CARGO_BUILD_RUSTDOC", "CARGO_BUILD_TARGET", "CARGO_INCREMENTAL")
 
 
-def isolate_cargo(env: dict[str, str]) -> dict[str, str]:
-    """Drop inherited settings that would change what a Cargo test command compiles or runs."""
+def isolate_cargo(env: dict[str, str], argv: list[str] = ()) -> dict[str, str]:
+    """Drop inherited settings that would change what a Cargo command compiles or runs, and enforce its profile.
+
+    Every compilation keeps debug assertions and overflow checks, and a test command runs at the optimisation
+    level it declares, whatever a manifest, a package override or any Cargo configuration says.
+    """
     for key in list(env):
         if (key in _INHERITED or key.startswith("CARGO_PROFILE_")
                 or (key.startswith("CARGO_TARGET_") and key != "CARGO_TARGET_DIR")):
             env.pop(key)
-    # Why: Empty encoded flags take precedence over every environment and configuration source of compiler flags.
-    env["CARGO_ENCODED_RUSTFLAGS"] = env["CARGO_ENCODED_RUSTDOCFLAGS"] = ""
+    flags = ["-Cdebug-assertions=on", "-Coverflow-checks=on"]
+    levels = [str(arg).removeprefix("profile.test.opt-level=") for arg in argv
+              if str(arg).startswith("profile.test.opt-level=")]
+    if len(levels) > 1 or not set(levels) <= {"0", "2"}:
+        raise ValueError(f"ambiguous test optimisation level in {' '.join(argv)}")
+    flags += [f"-Copt-level={level}" for level in levels]
+    # Why: Encoded flags come after every profile setting and take precedence over all other flag sources.
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+    env["CARGO_ENCODED_RUSTDOCFLAGS"] = ""
+    # Why: Incremental caches of the whole suite exceed a standard runner's disk; one build of each target suffices.
+    env["CARGO_INCREMENTAL"] = "0"
     # Why: An empty wrapper setting in the environment overrides any configured compiler wrapper.
     env["CARGO_BUILD_RUSTC_WRAPPER"] = env["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"] = ""
     return env
@@ -235,7 +248,7 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
     if not argv or kind not in {"cargo", "node", "external", "pytest"}:
         raise ValueError(f"missing test command or unknown runner {kind!r}")
     if kind == "cargo":
-        isolate_cargo(env)
+        isolate_cargo(env, argv)
     elif kind == "node":
         env["npm_config_loglevel"] = "silent"
         reporter = Path(__file__).resolve().with_name("node-reporter.mjs")
