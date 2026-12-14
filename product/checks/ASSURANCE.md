@@ -220,10 +220,13 @@ It tests each occurrence individually, starting from the original bytes.
   unit's first. If none detects it, the whole plan runs. Only the whole
   plan can leave a survivor.
 
-The two languages share a 20-minute command budget, with ceilings of 180
-seconds per build or control and 90 seconds per mutant test command.
-Exhaustion fails the run. No subset can stand for the whole change. The
-limits apply to cold builds too.
+The two languages share a 300-minute command budget. Each build,
+including a mutant's rebuild, and each test command, including a mutant's,
+has a 30-minute ceiling. When mutation runs, a command whose unmodified
+run takes more than half the mutant ceiling fails before any mutant, so
+a timeout is never a detection. Exhaustion fails the run. No subset can
+stand for the whole change. The limits apply to cold builds too. The
+hosted assurance job allows 330 minutes.
 
 The JSON result includes effective revisions, mode, coverage sites, counts
 and per-mutation location, change and verdict. Locations use a one-based
