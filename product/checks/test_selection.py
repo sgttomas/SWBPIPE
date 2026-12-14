@@ -239,8 +239,9 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
     for name in ("units", "model-records", "solver-kernel", "loads", "case-solving", "results",
                  "combinations", "stress-recovery"):
         assert reader.matches(f"product/crates/{name}/src/lib.rs")
+    assert "execution/_Decomposition/ReferenceClassification.csv" in reader.inputs
     for name in ("product/reference/models/generated/example.jsonl", "product/Cargo.lock",
-                 "execution/_Decomposition/ReferenceClassification.csv", "product/runner/src/lib.rs",
+                 "product/runner/src/lib.rs",
                  "product/runner/verification/expected/suites.rs", "fixtures/results/input.json"):
         assert reader.matches(name)
     assert not reader.matches("product/window/shell/src/view.ts")
