@@ -137,23 +137,39 @@ def _entries(commit: str, paths: set[str]) -> dict[str, bytes]:
     return {name.decode(): entry for row in raw.split(b"\0")[:-1] for entry, name in [row.split(b"\t", 1)]}
 
 
+def _common_ancestors(left: str, right: str) -> list[str]:
+    commits = git("merge-base", "--all", left, right).decode("ascii").splitlines()
+    if not commits:
+        raise ValueError
+    return commits
+
+
 def _merge_inputs(commit: str, parents: list[str], base: str, origins, blobs: Blobs) -> Iterator[Entry]:
     names = git("diff-tree", "-r", "-c", "--name-only", "--no-commit-id", "--no-renames",
                 "--ignore-submodules=none", "-z", commit, "--")
     resolved = set(names.decode().split("\0")[:-1])
-    # Why: An earlier merge may incorporate only an ancestor of the eventual comparison base.
-    published, = git("merge-base", "--all", commit, base).decode("ascii").splitlines()
+    # Why: An earlier merge can share several independent ancestors with the published base.
+    seen = set()
+    for published in _common_ancestors(commit, base):
+        for entry in _published_inputs(commit, parents, base, origins, blobs, resolved, published):
+            if entry not in seen:
+                seen.add(entry)
+                yield entry
+
+
+def _published_inputs(commit, parents, base, origins, blobs, resolved, published):
     anchor = None
     changed = set()
     for parent in parents:
-        fork, = git("merge-base", "--all", parent, published).decode("ascii").splitlines()
-        if fork == published:
+        forks = _common_ancestors(parent, published)
+        if published in forks:
             if anchor is None or parent == published:
                 anchor = parent
             continue
-        paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
-                    "-z", fork, published, "--")
-        changed.update(paths.decode().split("\0")[:-1])
+        for fork in forks:
+            paths = git("diff", "--name-only", "--no-renames", "--ignore-submodules=none",
+                        "-z", fork, published, "--")
+            changed.update(paths.decode().split("\0")[:-1])
     if anchor is None:
         raise ValueError
 
@@ -195,13 +211,16 @@ def introduced(base: str, head: str, blobs: Blobs) -> Iterator[Entry]:
             entries = _merge_inputs(commit, parents, base, inherited, blobs)
         else:
             entries = _files(commit, parents[0] if parents else None, blobs, base)
+        # Why: One resolution can be an addition against one parent and an exact rename against another.
+        renamed = {}
         for entry in entries:
             if entry.moved:
-                origins[entry.path] = inherited.get(entry.source, {entry.source})
+                renamed.setdefault(entry.path, set()).update(inherited.get(entry.source, {entry.source}))
                 origins.pop(entry.source, None)
             elif entry.old is None:
                 origins.pop(entry.path, None)
             yield entry
+        origins.update(renamed)
         moves[commit] = origins
 
 
