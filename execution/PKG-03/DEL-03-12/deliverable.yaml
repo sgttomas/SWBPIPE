@@ -47,7 +47,10 @@ needs:
       per-step switches for this piece's sites kept compiling at DEL-03-02's
       head and runnable over every recorded case of DEL-02-01's record with
       step (c)'s machinery switched off independently of steps (d) and (e)
-      (DEL-03-02: OUT-004, REQ-014, AC-015). This piece's pull request cites
+      (DEL-03-02: OUT-004, REQ-014, AC-015 and VER-016). Reconcile the
+      W8 wind publications across step (c) and kd5_gap boundary states
+      across step (d) (AC-007, AC-018, VER-003 and VER-015 here).
+      This piece's pull request cites
       that measurement as made and reported before its first step (REQ-016,
       AC-018, VER-015), runs the retained driver at its base with step (c)'s
       machinery switched off to give the values step (c)'s published values are
@@ -103,8 +106,8 @@ needs:
       Every carried package and benchmark the moved solver solves, run by its
       own entry point against the moved parts and held to PRD/CON-02's rule
       through DEL-02-01's one comparison, the set fixed before the move and
-      each of the seven never-solved packages named with the piece that first
-      makes it solvable (DEL-03-01: REQ-004, AC-005). This piece's scope gives
+      each capability of the seven packages without recorded solves
+      assigned to its first piece (DEL-03-01 REQ-004, AC-005 and VER-015). This piece's scope gives
       running them to DEL-03-01 (CLM-007); it runs each that solves at its
       base by its own entry point at the base and at the head of each step
       (REQ-010, AC-007, VER-003).
