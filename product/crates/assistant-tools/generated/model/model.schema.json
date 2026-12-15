@@ -646,6 +646,35 @@
         }
       ]
     },
+    "Field_axes_ref": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "joint_axes"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_axis": {
       "additionalProperties": false,
       "properties": {
@@ -1934,6 +1963,225 @@
       ],
       "type": "object"
     },
+    "Field_joint_calibration": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "constant_structural_elasticity_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "untied",
+                "explicit_axial_rods_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_motion": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "symmetric_midpoint_small_rotation_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "constant_effective_area_reference_v1",
+                "unpressurized"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_reference": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "stress_free",
+                "prestressed"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_stiffness": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "scaled_work_coefficients_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_temperature": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "fixed_installed_parameters_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_joint_thrust_basis": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "internal_differential_zero_external_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_length": {
       "additionalProperties": false,
       "properties": {
@@ -2614,6 +2862,35 @@
       ],
       "type": "object"
     },
+    "Field_replaced_span": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "pipe"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_response": {
       "oneOf": [
         {
@@ -2715,6 +2992,66 @@
                 "combination",
                 "envelope"
               ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_rod_law": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "bilateral_linear"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_rod_list": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "items": {
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string",
+                "x-record-kinds": [
+                  "tie_rod"
+                ]
+              },
+              "type": "array",
+              "uniqueItems": true
             }
           },
           "required": [
@@ -3892,6 +4229,9 @@
           "$ref": "#/$defs/Record_intensification"
         },
         {
+          "$ref": "#/$defs/Record_joint_axes"
+        },
+        {
           "$ref": "#/$defs/Record_line"
         },
         {
@@ -3965,6 +4305,9 @@
         },
         {
           "$ref": "#/$defs/Record_test_values"
+        },
+        {
+          "$ref": "#/$defs/Record_tie_rod"
         },
         {
           "$ref": "#/$defs/Record_unclassified"
@@ -4968,6 +5311,12 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
+            "basis_transform_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "calibration": {
+              "$ref": "#/$defs/Field_joint_calibration"
+            },
             "centre_of_gravity_x": {
               "$ref": "#/$defs/Field_length"
             },
@@ -4995,6 +5344,30 @@
             "effective_area": {
               "$ref": "#/$defs/Field_area"
             },
+            "end_i_axes": {
+              "$ref": "#/$defs/Field_axes_ref"
+            },
+            "end_i_offset_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "end_i_offset_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "end_i_offset_z": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "end_j_axes": {
+              "$ref": "#/$defs/Field_axes_ref"
+            },
+            "end_j_offset_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "end_j_offset_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "end_j_offset_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "ends": {
               "$ref": "#/$defs/Field_ends"
             },
@@ -5010,13 +5383,25 @@
             "geometry_source": {
               "$ref": "#/$defs/Field_text"
             },
+            "hardware": {
+              "$ref": "#/$defs/Field_joint_hardware"
+            },
             "hardware_reference": {
               "$ref": "#/$defs/Field_text"
             },
             "imported_weight": {
               "$ref": "#/$defs/Field_linear_weight"
             },
+            "includes_pressure_dependent_tangent": {
+              "$ref": "#/$defs/Field_switch"
+            },
             "installation_temperature": {
+              "$ref": "#/$defs/Field_temperature"
+            },
+            "installed_geometry": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "installed_reference_temperature": {
               "$ref": "#/$defs/Field_temperature"
             },
             "insulation_density": {
@@ -5024,6 +5409,9 @@
             },
             "insulation_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "joint_axes": {
+              "$ref": "#/$defs/Field_axes_ref"
             },
             "lateral_y": {
               "$ref": "#/$defs/Field_linear_stiffness"
@@ -5055,6 +5443,12 @@
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
+            "measurement_restraints": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "motion_basis": {
+              "$ref": "#/$defs/Field_joint_motion"
+            },
             "movement_limit": {
               "$ref": "#/$defs/Field_length"
             },
@@ -5076,8 +5470,41 @@
             "offset_z": {
               "$ref": "#/$defs/Field_length"
             },
+            "pressure_model": {
+              "$ref": "#/$defs/Field_joint_pressure"
+            },
             "pressure_thrust_reference": {
               "$ref": "#/$defs/Field_text"
+            },
+            "reference_rotation_x": {
+              "$ref": "#/$defs/Field_angle"
+            },
+            "reference_rotation_y": {
+              "$ref": "#/$defs/Field_angle"
+            },
+            "reference_rotation_z": {
+              "$ref": "#/$defs/Field_angle"
+            },
+            "reference_state": {
+              "$ref": "#/$defs/Field_joint_reference"
+            },
+            "reference_translation_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "reference_translation_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "reference_translation_z": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "replaces_span": {
+              "$ref": "#/$defs/Field_replaced_span"
+            },
+            "rods": {
+              "$ref": "#/$defs/Field_rod_list"
+            },
+            "rotation_scale": {
+              "$ref": "#/$defs/Field_angle"
             },
             "section": {
               "$ref": "#/$defs/Field_section_ref"
@@ -5085,14 +5512,104 @@
             "section_weight": {
               "$ref": "#/$defs/Field_linear_weight"
             },
+            "source_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "stiffness_basis_transform_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "stiffness_measurement_restraints": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "stiffness_representation": {
+              "$ref": "#/$defs/Field_joint_stiffness"
+            },
+            "stiffness_source_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
             "tags": {
               "$ref": "#/$defs/Field_tags"
+            },
+            "temperature_applicability": {
+              "$ref": "#/$defs/Field_joint_temperature"
+            },
+            "thrust_basis": {
+              "$ref": "#/$defs/Field_joint_thrust_basis"
             },
             "to_node": {
               "$ref": "#/$defs/Field_node_ref"
             },
             "torsional": {
               "$ref": "#/$defs/Field_rotational_stiffness"
+            },
+            "translation_scale": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "validity_statement": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "work_rx_rx": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_rx_ry": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_rx_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ry_ry": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ry_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_rz_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_rx": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_ry": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_tx": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_ty": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tx_tz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ty_rx": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ty_ry": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ty_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ty_ty": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_ty_tz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tz_rx": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tz_ry": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tz_rz": {
+              "$ref": "#/$defs/Field_moment"
+            },
+            "work_tz_tz": {
+              "$ref": "#/$defs/Field_moment"
             }
           },
           "required": [],
@@ -5246,6 +5763,9 @@
             },
             "section_weight": {
               "$ref": "#/$defs/Field_linear_weight"
+            },
+            "stiffness_behaviour_reference": {
+              "$ref": "#/$defs/Field_text"
             },
             "stiffness_scale": {
               "$ref": "#/$defs/Field_dimensionless"
@@ -5700,6 +6220,71 @@
         },
         "kind": {
           "const": "intensification"
+        },
+        "source": {
+          "$ref": "#/$defs/Attribution"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "Record_joint_axes": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "notes": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "tags": {
+              "$ref": "#/$defs/Field_tags"
+            },
+            "xx": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "xy": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "xz": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "yx": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "yy": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "yz": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "zx": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "zy": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "zz": {
+              "$ref": "#/$defs/Field_dimensionless"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "kind": {
+          "const": "joint_axes"
         },
         "source": {
           "$ref": "#/$defs/Attribution"
@@ -6849,6 +7434,9 @@
             "section_weight": {
               "$ref": "#/$defs/Field_linear_weight"
             },
+            "stiffness_behaviour_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
             "stiffness_scale": {
               "$ref": "#/$defs/Field_dimensionless"
             },
@@ -7010,6 +7598,9 @@
             },
             "section_weight": {
               "$ref": "#/$defs/Field_linear_weight"
+            },
+            "stiffness_behaviour_reference": {
+              "$ref": "#/$defs/Field_text"
             },
             "stiffness_scale": {
               "$ref": "#/$defs/Field_dimensionless"
@@ -7872,6 +8463,74 @@
       ],
       "type": "object"
     },
+    "Record_tie_rod": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": false,
+          "properties": {
+            "law": {
+              "$ref": "#/$defs/Field_rod_law"
+            },
+            "name": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "notes": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "offset_i_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "offset_i_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "offset_i_z": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "offset_j_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "offset_j_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "offset_j_z": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "reference_extension": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "source_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "stiffness": {
+              "$ref": "#/$defs/Field_linear_stiffness"
+            },
+            "tags": {
+              "$ref": "#/$defs/Field_tags"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "kind": {
+          "const": "tie_rod"
+        },
+        "source": {
+          "$ref": "#/$defs/Attribution"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
     "Record_unclassified": {
       "additionalProperties": false,
       "properties": {
@@ -8135,6 +8794,9 @@
             },
             "section_weight": {
               "$ref": "#/$defs/Field_linear_weight"
+            },
+            "stiffness_behaviour_reference": {
+              "$ref": "#/$defs/Field_text"
             },
             "stiffness_scale": {
               "$ref": "#/$defs/Field_dimensionless"

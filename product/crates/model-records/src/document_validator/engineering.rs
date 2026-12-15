@@ -281,6 +281,18 @@ impl Validator {
         }
         self.weight_basis(record);
         match record.kind.as_str() {
+            "expansion_joint" => {
+                if record.text("hardware") == Some("untied")
+                    && record.list("rods").is_some_and(|ids| !ids.is_empty())
+                {
+                    self.problem(
+                        record,
+                        "rods",
+                        "MODEL-RODS",
+                        "An untied joint cannot specify tie rods".into(),
+                    );
+                }
+            }
             "olet" => {
                 if record.entered("open_connection") == Some(&Datum::Flag(false))
                     && record.list("ends").unwrap_or_default().iter().any(|id| {

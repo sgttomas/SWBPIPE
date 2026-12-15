@@ -228,6 +228,12 @@ Choices that define the product:
   temperature for interpolation. This is separate from a thermal load.
   At a branch, the header and the branch can have distinct intensification
   factors (P-21a and P-22).
+- Preserve the expansion joint's two end frames, joint axes, reference
+  state, translation and rotation scales and all 21 entries of its
+  symmetric work matrix. Six individual rates cannot describe the
+  coupling between motions. Keep the pressure model and each tie rod
+  with its identity, attachment offsets and source (P-08 and P-21a).
+  Recording these inputs supplies no missing coefficient.
 - An offered hanger setting is still unanswered. The straight static
   entry can use the existing hanger law only when each applicable case
   explicitly selects it for that hanger. DEL-03-03 owns the other

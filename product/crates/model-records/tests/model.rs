@@ -136,6 +136,7 @@ fn full() -> Draft {
             let value = match (kind.as_str(), name.as_str()) {
                 ("point_load" | "occasional_load", "distance" | "element") => continue,
                 ("support", "family") => text("variable_spring_hanger"),
+                ("expansion_joint", "hardware") => text("explicit_axial_rods_v1"),
                 ("wind_span", "start_fraction") => q(0.1, "1"),
                 ("wind_span", "end_fraction") => q(0.7, "1"),
                 ("wind_load", "elements") => list(&["valve"]),
@@ -1893,6 +1894,25 @@ fn condition_selection_applies_to_the_named_quantity_only() {
     );
     put(&mut data.records[0], "condition", text("hot"));
     refuses(data, "MODEL-FIELD", "case[service].condition");
+}
+
+#[test]
+fn an_untied_joint_cannot_claim_an_active_rod() {
+    let mut joint = record("expansion_joint", "joint");
+    put(&mut joint, "hardware", text("untied"));
+    let mut data = draft(vec![joint, record("tie_rod", "rod")]);
+    round_trip(&data);
+    put(&mut data.records[0], "rods", list(&[]));
+    round_trip(&data);
+    put(&mut data.records[0], "rods", list(&["rod"]));
+    let issue = refuses(data.clone(), "MODEL-RODS", "expansion_joint[joint].rods");
+    assert!(issue.message.contains("untied"));
+    put(
+        &mut data.records[0],
+        "hardware",
+        text("explicit_axial_rods_v1"),
+    );
+    round_trip(&data);
 }
 
 #[test]

@@ -124,6 +124,46 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
 }
 
 #[test]
+fn expansion_joints_retain_the_coupled_work_matrix_end_frames_and_explicit_hardware() {
+    domain("replaced_span", Form::Reference, "pipe");
+    domain("axes_ref", Form::Reference, "joint_axes");
+    domain("rod_list", Form::References, "tie_rod");
+    domain(
+        "joint_hardware",
+        Form::Choice,
+        "untied explicit_axial_rods_v1",
+    );
+    domain(
+        "joint_pressure",
+        Form::Choice,
+        "constant_effective_area_reference_v1 unpressurized",
+    );
+    domain("joint_reference", Form::Choice, "stress_free prestressed");
+    fields("expansion_joint", "replaces_span:replaced_span joint_axes:axes_ref end_i_axes:axes_ref end_j_axes:axes_ref installed_reference_temperature:temperature reference_state:joint_reference");
+    fields("expansion_joint", "translation_scale:length rotation_scale:angle hardware:joint_hardware rods:rod_list pressure_model:joint_pressure effective_area:area");
+    fields(
+        "tie_rod",
+        "law:rod_law stiffness:linear_stiffness reference_extension:length source_reference:text",
+    );
+    for axis in ["x", "y", "z"] {
+        fields("expansion_joint", &format!("reference_translation_{axis}:length reference_rotation_{axis}:angle end_i_offset_{axis}:length end_j_offset_{axis}:length"));
+        fields(
+            "tie_rod",
+            &format!("offset_i_{axis}:length offset_j_{axis}:length"),
+        );
+        for column in ["x", "y", "z"] {
+            fields("joint_axes", &format!("{axis}{column}:dimensionless"));
+        }
+    }
+    let order = ["tx", "ty", "tz", "rx", "ry", "rz"];
+    for (i, row) in order.iter().enumerate() {
+        for col in &order[i..] {
+            fields("expansion_joint", &format!("work_{row}_{col}:moment"));
+        }
+    }
+}
+
+#[test]
 fn supports_and_each_case_have_distinct_parameters_and_overrides() {
     fields("support","cold_load:force hot_load:force constant_load:force stiffness_axis:translation movement_limit:length travel:length source_reference:text load_side_review_reference:text");
     domain("translation", Form::Choice, "UX UY UZ");
@@ -287,7 +327,7 @@ fn the_library_component_edits_have_places_for_geometry_stiffness_and_source() {
     for kind in ["valve", "flange", "reducer", "rigid"] {
         fields(
             kind,
-            "rigid_body_length:length end_a_size:length end_b_size:length",
+            "rigid_body_length:length end_a_size:length end_b_size:length stiffness_behaviour_reference:text",
         );
         fields(kind, "stiffness_scale:dimensionless linear_stiffness:linear_stiffness rotational_stiffness:rotational_stiffness");
         fields(

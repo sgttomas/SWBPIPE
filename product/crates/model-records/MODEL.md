@@ -16,6 +16,15 @@ value identifies its file, version, content digest and entry. A reference
 the engineer gives for a component modifier is a separate entered value.
 It can have a source and note of its own.
 
+A case can select either a named material basis or an interpolation
+temperature, independently of the temperature load. Each point in a
+named basis belongs to one material. The joint axes use row-major
+entries with the three axes as columns. For an expansion joint the
+21 work coefficients follow the upper triangle in the order
+`tx ty tz rx ry rz`. For example, `work_tx_rz` couples translation
+along x and rotation about z. The original joint input uses N·m,
+with length and angle scales recorded separately.
+
 `Model::stored` gives the canonical model text. `Model::state_id` is the
 SHA-256 of those UTF-8 bytes. Both use `binary64::engineering::Canonical`.
 The model preserves signed zero and accepts finite binary64 quantities

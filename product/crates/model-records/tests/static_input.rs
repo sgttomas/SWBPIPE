@@ -1,6 +1,8 @@
 //! Check model contents independently of any solver result.
 #[path = "support/cantilever.rs"]
 mod cantilever;
+#[path = "support/connector.rs"]
+mod connector;
 use cantilever::*;
 use open_pipe_stress_canonical_json::model::*;
 use serde_json::{json, Value};
