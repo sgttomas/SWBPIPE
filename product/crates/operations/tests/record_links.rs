@@ -330,3 +330,21 @@ fn pack_references_hold_the_actual_identity_and_have_no_content_or_evaluation() 
         assert_eq!(editor.model().stored(), initial);
     }
 }
+
+#[test]
+fn an_unanswered_member_list_is_distinct_from_an_explicit_empty_line() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let unanswered = create("create_line", "L", 0, json!({"name":"Empty"}));
+        assert_eq!(
+            reject(&mut editor, actor, &unanswered),
+            "Missing L.elements"
+        );
+        apply(&mut editor, actor, &line("L", &[]));
+        assert_eq!(
+            editor.model().get("L").unwrap().list("elements"),
+            Some(&[] as &[String])
+        );
+    }
+}
