@@ -214,7 +214,11 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
-            let mut shifted_end = false;
+            let mut shifted_end = None;
+            let metres = |q: &Quantity| {
+                crate::quantity_value_in_unit(q, "m", open_pipe_stress_units::Dimension::Length)
+                    .unwrap()
+            };
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
                     let original = creation::distance(a, b, &q.unit)?;
@@ -226,15 +230,20 @@ impl Run {
                     // Why: Moving the far bound alone could collapse or invert a narrow interval.
                     if q.value == original
                         || q.value > length
-                        || (shifted_end && q.value > original / 2.)
+                        || shifted_end.is_some_and(|limit| metres(q) >= limit)
                     {
                         let value = length - (original - q.value);
-                        shifted_end = key == "end" && value != q.value;
-                        let adjusted = Datum::Quantity(Quantity {
+                        let adjusted = Quantity {
                             value,
                             unit: q.unit.clone(),
-                        });
-                        corrections.push((index, Values::from([(key.into(), adjusted)])));
+                        };
+                        if key == "end" {
+                            shifted_end = Some(metres(&adjusted));
+                        }
+                        corrections.push((
+                            index,
+                            Values::from([(key.into(), Datum::Quantity(adjusted))]),
+                        ));
                     }
                 }
             }
