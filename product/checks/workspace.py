@@ -146,6 +146,8 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
     active = [r for r in departures.parse(structure.source(root)).values() if r.state == "live"]
     units = order.roots(parts, active)
     permissions = order.permissions(parts, active)
+    if audit:
+        model_projections.audit(root)
     for name, part in parts.items():
         path = part.path
         needs_native = not path.startswith("window/")

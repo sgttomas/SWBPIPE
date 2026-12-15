@@ -12,7 +12,7 @@ fn main() {
         Some("model-types") => ("model.d.ts", window_types(&schema)),
         Some("tool-schemas") => (
             "model.schema.json",
-            serde_json::to_string_pretty(&schema).unwrap() + "\n",
+            format!("{}\n", serde_json::to_string_pretty(&schema).unwrap()),
         ),
         _ => panic!("unknown model projection"),
     };

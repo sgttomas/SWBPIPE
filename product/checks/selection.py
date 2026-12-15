@@ -249,6 +249,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
     registers = () if regressions else register_tests(paths)
+    if not regressions and any(c.id in model_projections.OUTPUTS for c in selected):
+        registers += ("product/checks/test_model_projections.py",)
     return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 
