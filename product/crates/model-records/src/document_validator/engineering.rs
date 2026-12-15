@@ -127,7 +127,7 @@ impl Domain {
             return false;
         }
         match (self.offer, data) {
-            (Some(Offer::NextNumber), _) => true,
+            (Some(Offer::NextNumber | Offer::AuditLength), _) => true,
             (Some(Offer::ProposedCategory), Datum::Text(name)) => {
                 ["sustained", "operating", "expansion", "occasional", "test"]
                     .contains(&name.as_str())

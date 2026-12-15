@@ -118,7 +118,7 @@ fn field_schema(domain: &Domain) -> Value {
         return given;
     };
     let offered = match offer {
-        Offer::NextNumber | Offer::OccasionalLoads => item,
+        Offer::NextNumber | Offer::AuditLength | Offer::OccasionalLoads => item,
         Offer::AsDesigned => constant("as_designed"),
         Offer::ProposedCategory => {
             choices(["sustained", "operating", "expansion", "occasional", "test"])

@@ -280,6 +280,10 @@ fn offers_attribution_and_import_custody_are_explicit() {
     let offered = |kind: &str| &defs[format!("Field_{kind}")]["oneOf"][1]["properties"]["offered"];
     assert_eq!(*offered("response"), json!({"const":"as_designed"}));
     assert_eq!(
+        offered("audit_length"),
+        &defs["Field_length"]["properties"]["entered"]["properties"]["value"]
+    );
+    assert_eq!(
         offered("factor")["properties"]["value"]["enum"],
         json!([-1, 1])
     );

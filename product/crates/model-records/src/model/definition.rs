@@ -25,6 +25,7 @@ pub enum Form {
 #[serde(rename_all = "snake_case")]
 pub enum Offer {
     NextNumber,
+    AuditLength,
     ProposedCategory,
     ProposedFactor,
     AsDesigned,

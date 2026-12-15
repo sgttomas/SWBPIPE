@@ -539,6 +539,113 @@
       ],
       "type": "object"
     },
+    "Field_audit_length": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "entered": {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "$ref": "#/$defs/Attribution"
+                },
+                "value": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "unit": {
+                      "enum": [
+                        "ft",
+                        "in",
+                        "m",
+                        "mm"
+                      ]
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "type": "object",
+                  "x-dimensions": [
+                    "length"
+                  ]
+                }
+              },
+              "required": [
+                "value",
+                "source"
+              ],
+              "type": "object"
+            },
+            "offered": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "ft",
+                    "in",
+                    "m",
+                    "mm"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "length"
+              ]
+            }
+          },
+          "required": [
+            "entered"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "offered": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "ft",
+                    "in",
+                    "m",
+                    "mm"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "length"
+              ]
+            }
+          },
+          "required": [
+            "offered"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Field_axis": {
       "additionalProperties": false,
       "properties": {
@@ -6424,7 +6531,7 @@
               "$ref": "#/$defs/Field_text"
             },
             "near_node_distance": {
-              "$ref": "#/$defs/Field_length"
+              "$ref": "#/$defs/Field_audit_length"
             },
             "notes": {
               "$ref": "#/$defs/Field_text"
@@ -6436,7 +6543,7 @@
               "$ref": "#/$defs/Field_shear"
             },
             "short_element_length": {
-              "$ref": "#/$defs/Field_length"
+              "$ref": "#/$defs/Field_audit_length"
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"

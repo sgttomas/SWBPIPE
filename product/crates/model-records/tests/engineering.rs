@@ -10,6 +10,19 @@ fn canonical(text: &str) -> Canonical {
 }
 
 #[test]
+fn model_text_preserves_unicode_scalars_outside_the_earlier_receipt_domain() {
+    for ch in ['\u{fdd0}', '\u{fdef}', '\u{fffe}', '\u{ffff}', '\u{10ffff}'] {
+        let raw = format!(r#"{{"{ch}":"prefix{ch}"}}"#);
+        assert_eq!(canonical(&raw).text(), raw);
+        assert_eq!(
+            canonical_json_binary64_v1_text(&raw).unwrap_err(),
+            "BINARY64-JSON-NONCHARACTER"
+        );
+    }
+    assert_eq!(canonical(r#""\ufdd0""#), canonical("\"\u{fdd0}\""));
+}
+
+#[test]
 fn signed_zero_and_large_factors_have_stable_bytes_and_hashes() {
     let raw = r#" { "z" : 2.0, "a" : [ 0e999 , -0 , 1e20 , 1.0e80 ] } "#;
     let parsed = canonical(raw);

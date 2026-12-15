@@ -375,6 +375,7 @@ fn offered_values_are_never_read_as_answers() {
             if let Some(offer) = domain.offer {
                 let default = match offer {
                     Offer::NextNumber => text("015"),
+                    Offer::AuditLength => q(3.5, "mm"),
                     Offer::ProposedCategory => text("sustained"),
                     Offer::AsDesigned => text("as_designed"),
                     Offer::ProposedFactor => q(-1., "1"),
@@ -388,6 +389,8 @@ fn offered_values_are_never_read_as_answers() {
     }
     for (id, key) in [
         ("node", "number"),
+        ("project", "near_node_distance"),
+        ("project", "short_element_length"),
         ("case", "resisted_loads"),
         ("support_choice", "behaviour"),
         ("term", "factor"),

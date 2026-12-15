@@ -31,7 +31,8 @@ fn domain(name: &str, form: Form, tokens: &str) {
 
 #[test]
 fn project_orientation_and_source_are_independent_of_import_and_geometry() {
-    fields("project","up:axis pressure_treatment:treatment shear_model:shear gravity:acceleration near_node_distance:length short_element_length:length invented_values_statement:text");
+    fields("project","up:axis pressure_treatment:treatment shear_model:shear gravity:acceleration near_node_distance:audit_length short_element_length:audit_length invented_values_statement:text");
+    domain("audit_length", Form::Quantity, "length");
     fields(
         "import_frame",
         "file:text source_up:axis mapped_x:axis mapped_y:axis mapped_z:axis transformed:switch",
@@ -206,6 +207,7 @@ fn combinations_name_each_operand_and_a_factor_while_envelopes_have_no_factor() 
     assert!(!MODEL.records["envelope"].fields.contains_key("factor"));
     for (domain, expected) in [
         ("factor", Offer::ProposedFactor),
+        ("audit_length", Offer::AuditLength),
         ("node_number", Offer::NextNumber),
         ("category", Offer::ProposedCategory),
         ("response", Offer::AsDesigned),
@@ -239,11 +241,23 @@ fn import_preserves_end_details_and_unclassified_geometry_without_inventing_sect
     for kind in ["line", "support", "unclassified"] {
         assert!(MODEL.records[kind].kept);
     }
-    for (domain, definition) in &MODEL.types {
-        if definition.form == Form::Quantity && domain != "factor" {
-            assert!(definition.offer.is_none(), "default {domain}");
+    let mut offers = BTreeSet::new();
+    for (kind, layout) in &MODEL.records {
+        for (name, domain) in &layout.fields {
+            let definition = &MODEL.types[domain];
+            if definition.form == Form::Quantity && definition.offer.is_some() {
+                offers.insert((kind.as_str(), name.as_str()));
+            }
         }
     }
+    assert_eq!(
+        offers,
+        BTreeSet::from([
+            ("term", "factor"),
+            ("project", "near_node_distance"),
+            ("project", "short_element_length"),
+        ])
+    );
 }
 
 #[test]
