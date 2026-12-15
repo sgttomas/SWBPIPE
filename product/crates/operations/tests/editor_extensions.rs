@@ -853,3 +853,26 @@ fn a_provider_can_offer_a_closed_choice_of_record_kinds_for_creation_or_deletion
         }
     }
 }
+
+#[test]
+fn a_new_record_choice_cannot_place_a_component_without_a_placement_rule() {
+    let folder = Resources::new();
+    let spec = json!({"name":"extra_component","description":"Try an unsupported component",
+        "effect":{"action":"create","record":["cap","bend"]},
+        "example":{"target":"new-cap","record":"cap","position":0,
+        "values":{"from_node":"origin","to_node":"end"}}});
+    folder.write("extension.json", &spec);
+    let list = folder.open().unwrap();
+    let request = example(&spec).to_string();
+    for who in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        let before = editor.model().stored().to_owned();
+        let message = editor.check(who, "try", &request).unwrap_err();
+        assert!(
+            message.contains("No component placement for cap"),
+            "{message}"
+        );
+        assert_eq!(editor.apply(who, "try", &request).unwrap_err(), message);
+        assert_eq!(editor.model().stored(), before);
+    }
+}

@@ -14,7 +14,7 @@ pub(super) fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, Strin
     row.text(name).ok_or_else(|| missing(row, name))
 }
 
-pub(super) fn length(row: &Record, name: &str) -> Result<f64, String> {
+fn length(row: &Record, name: &str) -> Result<f64, String> {
     let q = row.quantity(name).ok_or_else(|| missing(row, name))?;
     let metres = convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)?;
     if metres == 0.0 && q.value != 0.0 {

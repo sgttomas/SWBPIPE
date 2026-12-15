@@ -78,9 +78,10 @@ fn rigid(row: &Record) -> Result<(), String> {
         if row.entered("outlet_wall_thickness").is_some()
             || row.entered("outlet_outside_diameter").is_some()
         {
-            lengths(row, &["outlet_outside_diameter", "outlet_wall_thickness"])?;
-            let diameter = super::creation::length(row, "outlet_outside_diameter")?;
-            let wall = super::creation::length(row, "outlet_wall_thickness")?;
+            let length =
+                |key| super::creation::normalized(row, key, Dimension::Length, Range::Positive);
+            let diameter = length("outlet_outside_diameter")?;
+            let wall = length("outlet_wall_thickness")?;
             if wall >= diameter / 2. {
                 return Err(format!("{} has no positive outlet bore", row.id));
             }

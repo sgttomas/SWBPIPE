@@ -761,3 +761,28 @@ pub(crate) fn insert_at_corner(model: &Value, intent: &Value) -> Result<Geometry
         .collect(),
     })
 }
+
+#[cfg(test)]
+mod factor_tests {
+    use super::*;
+
+    #[test]
+    fn the_earlier_flexibility_and_pair_readers_share_the_native_factor_limits() {
+        for invalid in [f64::NEG_INFINITY, -1., -0., 0., f64::NAN, f64::INFINITY] {
+            assert!(!admissible_factor(invalid));
+        }
+        for n in [f64::from_bits(1), 0.6, 1., 1e80, f64::MAX] {
+            assert!(admissible_factor(n));
+            let k = json!({"value":n,"unit":"none"});
+            assert_eq!(flexibility(Some(&k)).unwrap(), k);
+            let ip = json!({"value":n,"unit":"1"});
+            let pair = json!({(SIF_IN_PLANE):ip,(SIF_OUT_OF_PLANE):k});
+            assert_eq!(directional_pair(pair.as_object().unwrap()).unwrap(), Some((ip, k)));
+        }
+        for bad in [json!({"value":0.,"unit":"none"}), json!({"value":-1.,"unit":"none"})] {
+            assert!(flexibility(Some(&bad)).is_err());
+            let pair = json!({(SIF_IN_PLANE):bad,(SIF_OUT_OF_PLANE):{"value":1.,"unit":"1"}});
+            assert!(directional_pair(pair.as_object().unwrap()).is_err());
+        }
+    }
+}

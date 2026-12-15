@@ -542,3 +542,31 @@ fn deleting_an_imported_component_keeps_its_bytes_in_the_receipt_and_removes_onl
         assert!(editor.model().get("fitting").unwrap().kept.is_empty());
     }
 }
+
+#[test]
+fn required_branch_and_factor_inputs_are_never_filled_by_the_editor() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        for key in [
+            "branch_node",
+            "connection_type",
+            "connection_angle",
+            "run_size",
+            "header_size",
+            "geometry_source",
+        ] {
+            let mut fields = branch();
+            fields.as_object_mut().unwrap().remove(key);
+            reject(&mut editor, actor, &insert("tee", "new-tee", fields));
+        }
+        for key in ["element", "place", "in_plane", "out_of_plane"] {
+            let mut step = factors("pair", "fitting", "end");
+            step["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            reject(&mut editor, actor, &step);
+        }
+    }
+}

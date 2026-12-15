@@ -364,3 +364,46 @@ fn a_joint_checks_changes_to_its_axes_rod_endpoints_and_reference_force() {
         assert_eq!(row.text("reference_state"), Some("prestressed"));
     }
 }
+
+#[test]
+fn changing_a_linked_frame_checks_the_open_drafts_actual_end_and_axis_records() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut original = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(&mut original, actor, &json!([span(), frame(), joint()]));
+        for (target, key) in [
+            ("origin", "x"),
+            ("end", "z"),
+            ("spare-frame", "zz"),
+            ("local", "xx"),
+            ("joint", "from_node"),
+            ("joint", "to_node"),
+        ] {
+            let mut raw: Value = serde_json::from_str(original.model().stored()).unwrap();
+            let records = raw["records"].as_array_mut().unwrap();
+            for row in records {
+                if row["id"] == target || (target == "joint" && row["id"] == "span") {
+                    row["fields"].as_object_mut().unwrap().remove(key);
+                }
+            }
+            let draft =
+                open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, draft, ()).unwrap();
+            let frame = if target == "local" {
+                "spare-frame"
+            } else {
+                "local"
+            };
+            let error = reject(
+                &mut editor,
+                actor,
+                &edit(
+                    "joint_axes",
+                    frame,
+                    json!({"yy":q(-1.,"1"),"zz":q(-1.,"1")}),
+                ),
+            );
+            assert!(error.contains(key), "{target}.{key}: {error}");
+        }
+    }
+}
