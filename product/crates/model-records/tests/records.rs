@@ -379,6 +379,8 @@ fn snubber_stiffness_belongs_to_the_single_acted_translation() {
 
 #[test]
 fn combination_edges_use_the_declared_basis_and_report_each_cycle_once() {
+    let no_basis = json!({"combinations":[{"id":"A","terms":[{"combination":"bad"}]}]});
+    assert!(findings(&no_basis).is_empty());
     let rows = json!([
         {"id":"range","basis":"range_envelope","operand_ids":["B","C","A"]},
         {"id":"B","basis":"absolute_sum","terms":[{"factor":2,"combination":"C"},{"factor":-1,"combination":"C"}]},
@@ -689,5 +691,56 @@ fn malformed_member_shapes_are_attributed_to_their_record() {
         assert_eq!(path, at);
         assert_eq!(&refs, names);
         assert!(message.contains(path));
+    }
+}
+
+#[test]
+fn names_of_malformed_records_stay_with_their_findings() {
+    for id in [None, Some("id:example")] {
+        let label = id.unwrap_or("");
+        let mut pipe = json!({"condition_set_ref":"missing"});
+        let mut case = json!({"condition_use":{}});
+        let mut combo = json!({"basis":"mechanics","terms":[{"combination":"missing"}]});
+        let mut support = json!({"direction":null,"hanger":{"stiffness":{"dof":"UZ","value":{"value":4,"unit":"N/m"}}}});
+        if let Some(id) = id {
+            for row in [&mut pipe, &mut case, &mut combo, &mut support] {
+                row["id"] = json!(id);
+            }
+        }
+        let wire = dm::json_support_view(&support, 0, &mut vec![]);
+        assert_eq!(wire.id, label);
+        assert_eq!(wire.stiffness, Some(("UZ", 4.0, "N/m")));
+        support["stiffness"] = json!({"dof":"UY","value":{"value":2,"unit":"N/mm"}});
+        assert_eq!(
+            dm::json_support_view(&support, 0, &mut vec![]).stiffness,
+            Some(("UY", 2.0, "N/mm"))
+        );
+        for (record, path, refs) in [
+            (
+                json!({"pipe_segments":[pipe]}),
+                "pipe_segments[0].condition_set_ref",
+                vec![label, "missing"],
+            ),
+            (
+                json!({"load_cases":[case]}),
+                "load_cases[0].condition_use",
+                vec![label],
+            ),
+            (
+                json!({"combinations":[combo]}),
+                "combinations[0].terms[0].combination",
+                vec![label, "missing"],
+            ),
+            (
+                json!({"supports":[support]}),
+                "supports[0].direction",
+                vec![label],
+            ),
+        ] {
+            let issues = findings(&record);
+            assert_eq!(issues.len(), 1);
+            assert_eq!(issues[0].path, path);
+            assert_eq!(issues[0].refs, refs);
+        }
     }
 }

@@ -5,6 +5,9 @@ edition = "2021"
 description = "RFC 8785 (JCS) canonical JSON serialization shared by every OpenPipeStress hash seam"
 publish = false
 
+[package.metadata.swbpipe]
+test-optimised = false
+
 [features]
 checked-cli = []
 

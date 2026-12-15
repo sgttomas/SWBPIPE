@@ -625,7 +625,7 @@ pub fn json_support_view<'a>(support: &'a Value, index: usize, shapes: &mut Vec<
         Some((text(stiffness, "dof")?, stiffness.pointer("/value/value")?.as_f64()?, stiffness.pointer("/value/unit")?.as_str()?))
     });
     SupportView {
-        id: text(support, "id").unwrap_or(""),
+        id: text(support, "id").unwrap_or_default(),
         family: text(support, "family"),
         restraints: support.get("restraints").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect(),
         stiffness,
@@ -678,7 +678,7 @@ pub fn json_findings(root: &Map<String, Value>) -> Vec<JsonFinding> {
                 None
             }
         };
-        pipes.push((text(pipe, "id").unwrap_or(""), reference));
+        pipes.push((text(pipe, "id").unwrap_or_default(), reference));
     }
     let mut uses: Vec<Option<ConditionUseInput>> = Vec::new();
     for (index, case) in array(root, "load_cases").iter().enumerate() {
@@ -687,7 +687,7 @@ pub fn json_findings(root: &Map<String, Value>) -> Vec<JsonFinding> {
             decoded::<TestConditionInput>(value, &format!("load_cases[{index}].test_condition"), id_refs(case), &mut shapes);
         }
     }
-    let cases: Vec<_> = array(root, "load_cases").iter().zip(&uses).map(|(case, using)| (text(case, "id").unwrap_or(""), using.as_ref())).collect();
+    let cases: Vec<_> = array(root, "load_cases").iter().zip(&uses).map(|(case, using)| (text(case, "id").unwrap_or_default(), using.as_ref())).collect();
     let mut supports = Vec::new();
     for (index, support) in array(root, "supports").iter().enumerate() {
         supports.push(json_support_view(support, index, &mut shapes));
@@ -695,8 +695,8 @@ pub fn json_findings(root: &Map<String, Value>) -> Vec<JsonFinding> {
     let mut combinations = Vec::new();
     for combination in array(root, "combinations") {
         combinations.push(CombinationView {
-            id: text(combination, "id").unwrap_or(""),
-            basis: text(combination, "basis").unwrap_or(""),
+            id: text(combination, "id").unwrap_or_default(),
+            basis: text(combination, "basis").unwrap_or_default(),
             terms: combination
                 .get("terms")
                 .and_then(Value::as_array)
