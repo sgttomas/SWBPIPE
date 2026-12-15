@@ -527,14 +527,33 @@ mod tests {
         let c = [0.; 3];
         let b = [0., 8., 0.];
         let huge = [f64::MAX, 0., 0.];
-        assert!(turn(huge, c, b, 1.).is_err());
-        assert!(turn(a, c, [0., f64::MAX, 0.], 1.).is_err());
+        assert_eq!(
+            turn(huge, c, b, 1.).err().as_deref(),
+            Some("No incoming direction")
+        );
+        assert_eq!(
+            turn(a, c, [0., f64::MAX, 0.], 1.).err().as_deref(),
+            Some("No outgoing direction")
+        );
         assert!(turn(a, c, [-2., 1., 0.], f64::MAX).is_err());
+        for (left, right) in [(5., 8.), (8., 5.), (6., 5.), (5., 6.)] {
+            let boundary = turn([-left, 0., 0.], c, [0., right, 0.], 5.);
+            assert_eq!(
+                boundary.err().as_deref(),
+                Some("The requested radius consumes a straight leg")
+            );
+        }
+        let near = turn(a, c, b, f64::from_bits(5f64.to_bits() - 1)).unwrap();
+        assert!(near.start[0] > -5.);
         let mut t = turn(a, c, b, 0.5).unwrap();
         assert_eq!(t.start, [-0.5, 0., 0.]);
         assert_eq!(t.finish, [0., 0.5, 0.]);
         let corner = position("turn", c, "mm");
         let actor = Author::Person;
+        let metre = position("scale", c, "m");
+        let exact = point("one", &metre, [1., 0., 0.], "m", actor).unwrap();
+        assert_eq!(exact.quantity("x").unwrap().value, 1.);
+        assert!(point("bad", &metre, [1., 0., 0.], "kPa", actor).is_err());
         assert!(point(
             "tiny",
             &position("turn", c, "m"),

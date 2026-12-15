@@ -345,6 +345,32 @@ the original records and positions. A remaining reference, for example
 an attached point action, blocks the deletion. To delete a straight
 pipe that still has factors, remove those factors first.
 
+## Reconnecting a pipe and inserting a corner bend
+
+`reconnect_pipe_run` names the pipe, the end to move, its expected node
+and the destination node. The other end stays fixed. A replacement
+`local_y` is optional. The editor checks the chord and any entered
+orientation and rechecks absolute stations. Supports and actions on a
+node stay with the node. Resolve a replacement joint, pressure-region
+membership or a terminal at the departing end before moving it.
+
+`insert_bend_at_corner` identifies the incoming and outgoing straight
+legs and their shared node. Give two new tangent node identities,
+the radius and geometry source, both flexibility factors and their
+source. Choose `new` for a new bend or `convert` to retain a single-ended
+bend marker at that node. A marker keeps its identity, original file
+attributes and a compatible stated angle. A new bend has no imported
+attributes.
+
+The editor trims each leg by the radius times the tangent of half the
+turn angle. It checks the stored tangent points against the frame
+kernel. The two legs keep their own identities and the arc joins their
+line between them. The legs must agree on the properties the bend
+inherits. Release attachments on the corner or the legs that would
+need to be located again before trimming them. The receipt includes
+the retired corner, both tangents, both edited legs, the bend and any
+changed line.
+
 ## Expansion joints
 
 Create the straight span and the frames the joint uses. A frame or tie

@@ -468,6 +468,17 @@ fn invalid_turn_inputs_leave_the_corner_and_both_legs_untouched() {
         let mut duplicate = corner();
         duplicate["arguments"]["target"] = json!("A");
         reject(&mut editor, actor, &duplicate);
+        for (key, value, detail) in [
+            ("tangent_in", "C", "distinct unpadded corner identities"),
+            ("tangent_out", " T2", "distinct unpadded corner identities"),
+            ("geometry_source", " ", "geometry and modifier sources"),
+            ("modifier_source", "", "geometry and modifier sources"),
+        ] {
+            let mut bad = corner();
+            bad["arguments"]["corner"][key] = json!(value);
+            let reason = reject(&mut editor, actor, &bad);
+            assert!(reason.contains(detail), "{reason}");
+        }
         let later = call("delete_node", "T1");
         reject(&mut editor, actor, &json!([corner(), later]));
     }
