@@ -9,7 +9,6 @@ def _arguments(tree):
 
 
 def _text(items, directory):
-    """Resolve string literals and literal concatenation without executing the macro."""
     if len(items) == 1 and items[0].type in {"string_literal", "raw_string_literal"}:
         parts = items[0].named_children
         if not parts:
@@ -55,7 +54,6 @@ def _includes(file, directory):
 
 
 def _runtime(root, native, tracked, paths, parts, live):
-    """Match the retained kernel and results tests' directory walks and original model inputs."""
     found = set()
     if "MOD-03" in parts and "MOD-07" in parts:
         kernel = parts["MOD-03"].path
@@ -83,18 +81,20 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
     detached = {path for (name, _), row in live.items() if name == "D-9" for path in row.paths}
     active = tracked - detached
     found = _runtime(root, native, active, paths, parts, live)
+    unresolved = set()
     changed = {(root / path).resolve() for path in paths}
     owners = sorted(native, key=len, reverse=True)
+    product = root.resolve() / "product"
     for name in active:
         if not name.endswith(".rs"):
             continue
         owner = next((unit for unit in owners if name.startswith(f"product/{unit}/")), None)
         if owner is None or owner in selected or owner in found:
             continue
-        for path in _includes(root / name, root / "product" / owner):
+        for path in _includes(root / name, product / owner):
             if path is None:
-                return None
-            if path in changed:
+                unresolved.add(owner)
+            elif path in changed:
                 found.add(owner)
                 break
-    return found
+    return None if unresolved - found else found
