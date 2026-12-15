@@ -2205,6 +2205,9 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
         (10., 10000_f64, "mm", 10., "m"),
         (124., 10000., "mm", 10., "m"),
         (72., 10., "m", 10000., "mm"),
+        (10., 0.125 / 0.0254, "in", 0.125, "m"),
+        (26., 0.125 / 0.0254, "in", 0.125, "m"),
+        (7., 0.125 / 0.3048, "ft", 0.125, "m"),
         (253., 2. / 0.0254, "in", 2., "m"),
         (343., 2. / 0.0254, "in", 2., "m"),
         (309., 1. / 0.0254, "in", 1., "m"),
@@ -2215,6 +2218,7 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
         let si = |v: f64, u: &str| match u {
             "mm" => v * 0.001,
             "in" => v * 0.0254,
+            "ft" => v * 0.3048,
             "m" => v,
             _ => panic!("Unexpected unit {u}"),
         };
