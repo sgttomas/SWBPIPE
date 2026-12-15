@@ -2,7 +2,7 @@
 //! shear option is read solely for replay. A pressure document carries its
 //! shear choice on the pressure contract.
 use crate::records::{PreviewModel, Quantity};
-use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
+use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension, UnitId};
 use serde::Deserialize;
 
 /// The default near-duplicate node tolerance, 5 mm, in metres.
@@ -138,48 +138,7 @@ impl ShearModelSetting {
 
 // Why: Explicit null and a missing shear choice produce different diagnostics.
 fn deserialize_shear_model<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<ShearModelSetting>, D::Error> {
-    struct ShearModelVisitor;
-    impl<'de> serde::de::Visitor<'de> for ShearModelVisitor {
-        type Value = ShearModelSetting;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-            formatter.write_str("any JSON value")
-        }
-        fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-            Ok(match value {
-                SHEAR_MODEL_EULER_BERNOULLI => ShearModelSetting::EulerBernoulli,
-                SHEAR_MODEL_TIMOSHENKO => ShearModelSetting::TimoshenkoAnnulusEnergyV1,
-                _ => ShearModelSetting::Unknown,
-            })
-        }
-        fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            while map.next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?.is_some() {}
-            Ok(ShearModelSetting::Unknown)
-        }
-    }
-    deserializer.deserialize_any(ShearModelVisitor).map(Some)
+    serde_json::Value::deserialize(deserializer).map(|v| Some(ShearModelSetting::of(&v)))
 }
 
 /// The refusal message for a value that is not one of the two names.
@@ -274,13 +233,16 @@ pub fn node_proximity_tolerance_m(quantity: &Quantity) -> Result<f64, ModelSetti
             message: tolerance_not_positive_message(quantity.value),
         });
     }
-    let not_length = || ModelSettingError {
-        code: MODEL_SETTING_TOLERANCE_UNIT_NOT_LENGTH,
-        message: tolerance_unit_not_length_message(&quantity.unit),
-    };
-    let from = unit_by_symbol(&quantity.unit, Dimension::Length).map_err(|_| not_length())?;
-    let to = canonical_unit(Dimension::Length).ok_or_else(not_length)?;
-    let metres = convert_for_dimension(quantity.value, Dimension::Length, from, to).map_err(|_| not_length())?;
+    let metres = unit_by_symbol(&quantity.unit, Dimension::Length)
+        .and_then(|unit| convert_for_dimension(quantity.value, Dimension::Length, unit, UnitId::Meter))
+        .map_err(|_| ModelSettingError {
+            code: MODEL_SETTING_TOLERANCE_UNIT_NOT_LENGTH,
+            message: tolerance_unit_not_length_message(&quantity.unit),
+        })?;
+    converted_tolerance(quantity, metres)
+}
+
+fn converted_tolerance(quantity: &Quantity, metres: f64) -> Result<f64, ModelSettingError> {
     if !metres.is_finite() {
         return Err(ModelSettingError {
             code: MODEL_SETTING_TOLERANCE_NOT_FINITE,
@@ -339,6 +301,16 @@ mod tests {
             }
         }
         serde_json::from_value(document)
+    }
+
+    #[test]
+    fn overflow_in_a_converted_length_names_the_authored_quantity() {
+        let entered = quantity(f64::MAX, "m");
+        assert_eq!(node_proximity_tolerance_m(&entered).unwrap(), f64::MAX);
+        let failure = converted_tolerance(&entered, f64::INFINITY).unwrap_err();
+        assert_eq!(failure.code, MODEL_SETTING_TOLERANCE_NOT_FINITE);
+        assert!(failure.message.contains("not finite in metres"));
+        assert!(failure.message.contains(&format!("{:?} m", f64::MAX)));
     }
 
     fn quantity(value: f64, unit: &str) -> Quantity {

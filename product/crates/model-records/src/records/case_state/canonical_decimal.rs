@@ -51,7 +51,7 @@ pub fn canonical_decimal(value: f64) -> Result<CanonicalDecimal, CanonicalError>
 /// in an absolute-temperature unit's exact affine definition; `None` for a unit
 /// without one.
 pub fn kelvin_numerator(decimal: CanonicalDecimal, unit: UnitId) -> Option<i128> {
-    // M = m·10^(e+24); the domain keeps e + 24 >= 0 and |M| <= 10^30.
+    // Why: Scaling by the smallest decimal place gives integer arithmetic even at the range boundary.
     let magnitude = decimal.digits as i128 * 10i128.pow((decimal.exponent + 24) as u32);
     let m = if decimal.negative {
         -magnitude
@@ -72,7 +72,6 @@ pub fn kelvin_numerator(decimal: CanonicalDecimal, unit: UnitId) -> Option<i128>
 mod tests {
     use super::*;
 
-    /// (negative, digits, exponent) of a decimal text, trailing zeros stripped.
     fn parse(text: &str) -> CanonicalDecimal {
         let (negative, text) = match text.strip_prefix('-') {
             Some(rest) => (true, rest),
@@ -102,12 +101,12 @@ mod tests {
 
     #[test]
     fn w17_ties_and_the_power_of_two_lower_end_take_the_canonical_decimal() {
-        // Rust's `{:e}` prints ...813e-3, ...1563e-3 and ...7313e-8 for the first three.
+        // Why: The language's standard scientific formatter breaks the first three ties differently.
         for (bits, canonical) in [
             (0x3f80010000000000u64, "0.007814407348632812"),
             (0x3f50640000000000, "0.0010004043579101562"),
             (0x3e60000000000000, "2.9802322387695312e-08"),
-            // 2^-24: B = 2^52, so the lower half gap is half the upper.
+
             (0x3e70000000000000, "5.960464477539063e-08"),
         ] {
             let value = f64::from_bits(bits);
@@ -136,7 +135,7 @@ mod tests {
         assert_eq!(canonical_decimal(-above), range);
         assert_eq!(canonical_decimal(2f64.powi(20)), range);
         assert_eq!(canonical_decimal(1e300), range);
-        // e = -24 is inside; e = -25 is outside, at any magnitude.
+
         assert_eq!(canonical_decimal(1e-24), Ok(parse("1e-24")));
         assert_eq!(canonical_decimal(9.99e-22), Ok(parse("9.99e-22")));
         assert_eq!(canonical_decimal(1e-25), range);
@@ -172,12 +171,10 @@ mod tests {
         assert_eq!(kelvin_numerator(parse("1"), UnitId::Meter), None);
     }
 
-    /// §1.5.1's rounding step at its named rows: exact zero is +0.0, the width
-    /// regression (N = 9, shifted numerator 9·2^132, above `i128`), a ratio whose
-    /// first quotient reaches 2^53, and the round-up that carries into the next
-    /// binade.
-    /// Python `repr` of tie binaries and random binary64 values in the domain,
-    /// written by `tools/fixtures/temperature_canonical_decimal_corpus.py`.
+
+
+    // Why: Independent Python representations cover decimal ties and randomly selected binary64 values.
+
     #[test]
     fn corpus_matches_python_repr() {
         let corpus = include_str!(
