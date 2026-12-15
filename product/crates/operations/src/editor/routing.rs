@@ -142,7 +142,9 @@ fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> Re
         let span = member.text("replaces_span").map_or(member, |span| {
             data.records.iter().find(|r| r.id == span).unwrap()
         });
-        span.text("from_node") == Some(node) || span.text("to_node") == Some(node)
+        ["from_node", "to_node", "branch_node", "run_node"]
+            .iter()
+            .any(|key| span.text(key) == Some(node))
     });
     if touches {
         for id in region.list("terminals").unwrap_or_default() {
@@ -404,6 +406,7 @@ impl Corner {
         check_terminals(data, outgoing, &self.node)?;
         let geometry = turn(a, creation::position(corner)?, b, radius)?;
         let mut bend = self.bend(data, id, author)?;
+        check_terminals(data, &bend, &self.node)?;
         check_angle(&bend, geometry.angle)?;
         let line = owner(data, incoming);
         if line != owner(data, outgoing) {

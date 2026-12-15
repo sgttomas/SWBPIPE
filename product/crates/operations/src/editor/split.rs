@@ -312,10 +312,13 @@ impl Cut<'_> {
             .ok_or_else(|| creation::missing(row, key))?;
         let cut = creation::distance(self.from, self.node, &q.unit)?;
         let total = creation::distance(self.from, self.to, &q.unit)?;
-        let after = if q.value == total {
-            creation::distance(self.node, self.to, &q.unit)?
+        // Why: On a sloping run the two measured lengths need not add to the rounded original length.
+        let from_cut = q.value - cut;
+        let remaining = total - q.value;
+        let after = if from_cut >= remaining {
+            creation::distance(self.node, self.to, &q.unit)? - remaining
         } else {
-            q.value - cut
+            from_cut
         };
         Ok(Measure {
             cut: quantity(cut, &q.unit),

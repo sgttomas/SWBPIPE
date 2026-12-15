@@ -7,7 +7,9 @@ inputs. A validated record can still need an answer before a solve.
 project identity and the original attributes on surviving records.
 These ordinary edits reject kept attributes on newly added records.
 `changed_after_pipe_split` first applies those same checks. It requires
-the two pipes to join at a fresh node between the same outer nodes.
+the two pipes to join at a fresh interior point of the original straight
+span, between the same outer nodes. It recovers the fraction from the
+largest coordinate difference and checks all three coordinates.
 It then derives the second segment's original attributes from the first,
 changing only their model identities, and validates the complete state.
 The editor checks the geometry and the positions of attachments.

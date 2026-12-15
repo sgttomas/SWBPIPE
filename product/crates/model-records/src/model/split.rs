@@ -2,6 +2,7 @@
 //! imported part. Its attributes come only from the last validated state.
 use super::{Draft, Model, Record};
 use crate::document_validator::{DocumentDiagnostic, SEVERITY_BLOCKING};
+use open_pipe_stress_units::{convert, unit_by_symbol, Dimension, UnitId};
 use std::collections::BTreeSet;
 
 impl Draft {
@@ -14,6 +15,41 @@ impl Draft {
             })
             .collect()
     }
+}
+
+fn coordinate(row: &Record, key: &str) -> Option<f64> {
+    let entered = row.quantity(key)?;
+    let unit = unit_by_symbol(&entered.unit, Dimension::Length).unwrap();
+    let value = convert(entered.value, unit, UnitId::Meter).unwrap();
+    if value == 0. && entered.value != 0. {
+        return None;
+    }
+    value.is_finite().then_some(value)
+}
+
+fn divides_span(a: &Record, join: &Record, b: &Record) -> Option<()> {
+    let mut components = Vec::new();
+    for key in ["x", "y", "z"] {
+        let start = coordinate(a, key)?;
+        let finish = coordinate(b, key)?;
+        let point = coordinate(join, key)?;
+        components.push((finish - start, point - start, start.abs().max(finish.abs())));
+    }
+    // Why: The largest displacement is least sensitive to rounding when recovering the cut fraction.
+    let (span, offset, _) = components
+        .iter()
+        .max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+        .unwrap();
+    let fraction = offset / span;
+    if !(fraction > 0. && fraction < 1.) {
+        return None;
+    }
+    components
+        .iter()
+        .all(|(length, distance, scale)| {
+            (length * fraction - distance).abs() <= 64. * f64::EPSILON * scale
+        })
+        .then_some(())
 }
 
 impl Model {
@@ -32,7 +68,7 @@ impl Model {
                 code: "MODEL-SPLIT",
                 severity: SEVERITY_BLOCKING,
                 path: format!("pipe[{first}]"),
-                message: format!("Expected {first} and new pipe {second} to split the original span at a new node"),
+                message: format!("Expected {first} and new pipe {second} to split the original chord at a new interior node"),
                 affected_refs: vec![first.into(), second.into()],
             }]
         })?;
@@ -70,6 +106,11 @@ impl Model {
         {
             return None;
         }
+        divides_span(
+            self.get(start).unwrap(),
+            next.get(join).unwrap(),
+            self.get(end).unwrap(),
+        )?;
         Some(old)
     }
 }
