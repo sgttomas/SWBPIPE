@@ -2,9 +2,9 @@
 use crate::geometry_operations::convert;
 use crate::pipe_reconnect::{kernel_orientation, OrientationFault};
 use crate::{pressure_authoring, rich_authoring};
-use open_pipe_stress_canonical_json::model::{Datum, Model, Record};
+use open_pipe_stress_canonical_json::model::{Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
-use serde_json::{json, Value};
+use serde_json::{to_value, Value};
 
 fn missing(row: &Record, name: &str) -> String {
     format!("Missing {}.{}", row.id, name)
@@ -25,7 +25,10 @@ pub(super) fn position(node: &Record) -> Result<[f64; 3], String> {
 
 fn inputs(row: &Record, keys: &[&str]) -> Value {
     keys.iter()
-        .filter_map(|&key| row.entered(key).map(|v| (key.to_owned(), json!(v))))
+        .filter_map(|&key| {
+            row.entered(key)
+                .map(|v| (key.to_owned(), to_value(v).unwrap()))
+        })
         .collect()
 }
 
@@ -46,7 +49,11 @@ fn section(row: &Record) -> Result<(), String> {
     );
     if let Some(tolerance) = row.quantity("mill_tolerance") {
         if tolerance.unit == "1" {
-            values["mill_tolerance"] = json!({"value": wall * tolerance.value, "unit":"m"});
+            values["mill_tolerance"] = to_value(Quantity {
+                value: wall * tolerance.value,
+                unit: "m".into(),
+            })
+            .unwrap();
         }
     }
     rich_authoring::validate_pipe_section_inputs(&values)
@@ -94,7 +101,7 @@ fn support(row: &Record) -> Result<(), String> {
     let restraints = row
         .list("restraints")
         .ok_or_else(|| missing(row, "restraints"))?;
-    if restraints.is_empty() && matches!(family, "anchor" | "guide" | "line_stop") {
+    if restraints.is_empty() && ["anchor", "guide", "line_stop"].contains(&family) {
         return Err(format!("Support {} needs an explicit restraint", row.id));
     }
     Ok(())
@@ -127,7 +134,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "material" => material(row),
         "support" => support(row),
         "point_load" => point(row),
-        "case" if matches!(row.entered("loads"), Some(Datum::List(loads)) if !loads.is_empty()) => {
+        "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())
         }
         _ => Ok(()),
