@@ -145,15 +145,17 @@ class OwnershipTests(unittest.TestCase):
         from . import record_move
 
         original = b"""
+            struct Component(Option<f64>);
             struct Pipe { pub from: Id, to: Id, section: Option<Section> }
             enum Member { Support { node: Id }, Pipe(Box<Pipe>) }
         """
         signatures = {key: {name} for name, key in record_move.definitions("original.rs", original)}
-        self.assertEqual(len(signatures), 2)
+        self.assertEqual(len(signatures), 3)
         file = "src/unrelated/extra.rs"
         record_move.copies(file, b"// struct Pipe { from: Id, to: Id, section: Option<Section> }", signatures)
         record_move.copies(file, b"struct Result { from: Id, to: Id, section: Number }", signatures)
-        for changed in (b"struct Other { section: Option<crate::Section>, r#to: Id, from: Id }",
+        for changed in (b"struct Other(pub(crate) Option<f64>);",
+                        b"struct Other { section: Option<crate::Section>, r#to: Id, from: Id }",
                         b"mod inner { enum Other { Pipe(Box<Pipe>), Support { node: Id } } }"):
             with self.assertRaisesRegex(ValueError, "Other repeats"):
                 record_move.copies(file, changed, signatures)
@@ -186,3 +188,43 @@ class OwnershipTests(unittest.TestCase):
                 record_move.vocabulary(rows, lambda file: read(file).replace(term, b"removed") + b"\n// " + term)
         with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
             record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";')
+
+    def test_each_pressure_free_reader_and_its_tests_remain_tracked(self):
+        from dataclasses import replace
+        from . import record_move
+
+        root = numerical.prepare.ROOT
+        prior, actual = (record_move.departures.parse(record_move.structure.source(root, rev))
+                         for rev in (record_move.BEFORE, "HEAD"))
+        key = "D-4", "DEL-03-02"
+        row = actual[key]
+        record_move.readers(prior, actual)
+        settings = {item for item in row.shared if item[0].endswith("/records/model_settings.rs")}
+        self.assertEqual(len(settings), 11)
+        for item in settings:
+            missing = replace(row, shared=row.shared - {item})
+            with self.subTest(item=item), self.assertRaisesRegex(ValueError, "pressure-free reader"):
+                record_move.readers(prior, {**actual, key: missing})
+        for leaf in ("resolution.rs", "resolution_tests.rs"):
+            file = record_move.SOLVER + "src/operating_conditions/" + leaf
+            self.assertIn(file, row.whole)
+            with self.assertRaisesRegex(ValueError, "pressure-free reader"):
+                record_move.readers(prior, {**actual, key: replace(row, paths=row.paths - {file})})
+
+    def test_the_ownership_scan_reads_git_blobs_even_with_a_dirty_checkout(self):
+        from tempfile import TemporaryDirectory
+        from . import record_move
+
+        files = ["product/crates/case-solving/src/deep/copy.rs", "product/app/src/alternate.rs",
+                 "product/runner/src/model.rs", "product/crates/self-weight-plan/src/other.rs"]
+        with TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            for file in files:
+                path = root / file
+                path.parent.mkdir(parents=True)
+                path.write_text("fn changes_after_commit() {}")
+            with patch.object(record_move.changeset, "_blobs", return_value={"given": b"struct Old;"}) as blobs:
+                paths = {file: ["100644", "blob", "given"] for file in files}
+                before = record_move.committed_sources(root, paths)
+                blobs.assert_called_once_with(root, {"given"})
+                self.assertEqual(before, dict.fromkeys(files, b"struct Old;"))

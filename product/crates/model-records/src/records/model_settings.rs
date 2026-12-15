@@ -270,7 +270,7 @@ impl PreviewModel {
 
     /// The effective shear-model choice: the authored `model_settings.shear_model`, else
     /// Euler–Bernoulli. An unknown value reads as Euler–Bernoulli here and is refused by
-    /// [`shear_model_refusal`]; `crate::records::pf_timoshenko::selects` consumes the choice.
+    /// [`shear_model_refusal`]. The pressure-free reader in case solving consumes this choice.
     pub fn shear_model(&self) -> ShearModelSetting {
         match self.model_settings.as_ref().and_then(|settings| settings.shear_model) {
             Some(ShearModelSetting::TimoshenkoAnnulusEnergyV1) => ShearModelSetting::TimoshenkoAnnulusEnergyV1,

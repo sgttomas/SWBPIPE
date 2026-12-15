@@ -101,14 +101,10 @@ def test_shared_test_support_needs_the_dependency(product):
     rust_inputs.sources(product, graph)
 
 
-@pytest.mark.parametrize("attribute", ["", "#[cfg(test)]"])
-def test_detached_vocabulary_cannot_be_compiled_even_in_a_local_test(product, tmp_path, attribute):
-    graph = workspace.native_graph(product)
-    unit = product / "crates/kernel"
-    path = unit / "tests/vocabularies/library.rs"
+def detached_example(product):
+    path = product / "crates/kernel/tests/vocabularies/library.rs"
     path.parent.mkdir(parents=True)
     path.write_text("#[test] fn check_library() {}")
-    target = tmp_path / "objects"
     record = structure.source(Path(__file__).resolve().parents[2])
     row = next(line for line in record.splitlines() if line.startswith("| D-9 ") and "| DEL-06-03 " in line)
     live = json.dumps({"paths": ["product/crates/kernel/tests/vocabularies/library.rs"]})
@@ -116,6 +112,43 @@ def test_detached_vocabulary_cannot_be_compiled_even_in_a_local_test(product, tm
     file = product.parent / structure.RECORD
     file.parent.mkdir()
     file.write_text(text)
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    return path
+
+
+@pytest.mark.parametrize("feature", ["", 'required-features = ["special"]'])
+def test_detached_test_never_becomes_a_cargo_target(product, feature):
+    detached_example(product)
+    with (product / "crates/kernel/Cargo.toml").open("a") as file:
+        file.write(f'\n[features]\nspecial = []\n[[test]]\nname="extra"\npath="tests/vocabularies/library.rs"\n{feature}\n')
+    with pytest.raises(ValueError, match="detached test is a Cargo target"):
+        workspace.native_graph(product)
+
+
+@pytest.mark.parametrize("guard", ['feature = "special"', "any()", "test"])
+def test_inactive_module_cannot_pull_in_a_detached_vocabulary(product, guard):
+    path = detached_example(product)
+    source = product / "crates/kernel/src/lib.rs"
+    with (product / "crates/kernel/Cargo.toml").open("a") as file:
+        file.write("\n[features]\nspecial = []\n")
+    graph = workspace.native_graph(product)
+    rust_inputs.sources(product, graph)
+    source.write_text(f'#[cfg({guard})]\n#[path="../tests/vocabularies/./library.rs"] mod other;')
+    with pytest.raises(ValueError, match="detached test"):
+        rust_inputs.sources(product, graph)
+    source.write_text(f'#[cfg({guard})]\n#[path="../tests/vocabularies/mod.rs"] mod vocabulary;')
+    path.with_name("mod.rs").write_text("mod library;")
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    with pytest.raises(ValueError, match="detached test"):
+        rust_inputs.sources(product, graph)
+
+
+@pytest.mark.parametrize("attribute", ["", "#[cfg(test)]"])
+def test_detached_vocabulary_cannot_be_compiled_even_in_a_local_test(product, tmp_path, attribute):
+    graph = workspace.native_graph(product)
+    unit = product / "crates/kernel"
+    path = detached_example(product)
+    target = tmp_path / "objects"
     detached = order.detached(product.parent)
     assert path.resolve() in detached
     for code in ("", f'{attribute}\n#[path="../tests/vocabularies/library.rs"] mod vocabulary;'):

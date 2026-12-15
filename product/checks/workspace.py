@@ -28,14 +28,16 @@ def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[s
     return {path: native.get(path, set()) | window.get(path, set()) for path in native.keys() | window.keys()}
 
 
-def native_graph(product: Path) -> dict[str, set[str]]:
+def native_graph(product: Path, *, detached=None) -> dict[str, set[str]]:
+    if detached is None:
+        detached = rust_inputs.detached_files(product)
     data = query(product, "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
     roots = {}
     tested = set(data["workspace_members"])
     for p in data["packages"]:
         path = Path(p["manifest_path"]).resolve().parent
         if p["id"] in data["workspace_members"]:
-            rust_inputs.targets(product.resolve(), path, p)
+            rust_inputs.targets(product.resolve(), path, p, detached=detached)
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
         elif order.is_engine(p["name"], p.get("source")):
             roots[p["id"]] = order.ENGINE
