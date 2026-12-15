@@ -93,7 +93,7 @@ pub enum Action {
     },
     Reconnect {},
     Corner {},
-    Library {},
+    SelectRecord {},
     Offer {},
     Carry {},
     AssignSection {},
@@ -149,9 +149,9 @@ pub enum Arguments {
         target: String,
         corner: super::routing::Corner,
     },
-    Library {
+    SelectRecord {
         target: String,
-        library: String,
+        provider: String,
         entry: String,
     },
     AssignSection {
@@ -221,7 +221,7 @@ impl Arguments {
             | Self::Modify { target, .. }
             | Self::Reconnect { target, .. }
             | Self::Corner { target, .. }
-            | Self::Library { target, .. }
+            | Self::SelectRecord { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
             | Self::Weight { target, .. }
@@ -439,13 +439,14 @@ impl Definition {
                 corner.check(target)?;
                 Ok(Edit::Model(ModelEdit::Corner(corner)))
             }
-            (Action::Library {}, Arguments::Library { library, entry, .. })
-                if identified(library) && identified(entry) =>
-            {
-                Ok(Edit::Selected(super::sources::Selection::Library(
-                    library, entry,
-                )))
-            }
+            (
+                Action::SelectRecord {},
+                Arguments::SelectRecord {
+                    provider, entry, ..
+                },
+            ) if identified(provider) && identified(entry) => Ok(Edit::Selected(
+                super::sources::Selection::Provided(provider, entry),
+            )),
             (Action::Offer {}, Arguments::Select { field, .. }) if identified(field) => {
                 Ok(Edit::Selected(super::sources::Selection::Offer(field)))
             }

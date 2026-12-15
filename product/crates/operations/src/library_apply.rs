@@ -529,7 +529,7 @@ mod tests {
 // Why: The native host opens files. The editor can only select an entry already supplied to it.
 pub(crate) mod native {
     use super::{check_value, Member, COMPONENT, MATERIAL, SECTION};
-    use crate::editor::{parse, Values};
+    use crate::editor::{parse, RecordProvider, Sources, Values};
     use open_pipe_stress_canonical_json::model::{definition::MODEL, Origin};
     use serde::{Deserialize, Serialize};
     use std::collections::BTreeMap;
@@ -555,6 +555,12 @@ pub(crate) mod native {
     }
 
     fn property(kind: &str, key: &str) -> Option<&'static Member> {
+        const SCALE: Member = super::m(
+            "modifiers.stiffness_scaling_user_value",
+            super::Kind::Ratio,
+            super::RIGID,
+            false,
+        );
         let (members, path) = match kind {
             "material" => (
                 MATERIAL,
@@ -603,6 +609,7 @@ pub(crate) mod native {
                     "rigid_body_length" => "geometry.rigid_body_length",
                     "end_a_size" => "geometry.end_a_size",
                     "end_b_size" => "geometry.end_b_size",
+                    "stiffness_scale" if super::RIGID.contains(&family) => return Some(&SCALE),
                     "component_weight" => "geometry.weight",
                     "linear_stiffness" => "modifiers.linear_stiffness_user_value",
                     "rotational_stiffness" => "modifiers.rotational_stiffness_user_value",
@@ -613,7 +620,12 @@ pub(crate) mod native {
             ),
             _ => return None,
         };
-        members.iter().find(|member| member.path == path)
+        members.iter().find(|member| {
+            member.path == path
+                && (member.families.is_empty()
+                    || member.families.contains(&kind)
+                    || kind == "intensification")
+        })
     }
 
     fn admissible(row: &Row) -> Result<(), String> {
@@ -625,6 +637,8 @@ pub(crate) mod native {
             return Err("An applied record must hold values".into());
         }
         for (field, value) in &row.values {
+            let member = property(&row.kind, field)
+                .ok_or_else(|| format!("A library cannot set {}.{field}", row.kind))?;
             let domain = kind
                 .fields
                 .get(field)
@@ -632,9 +646,42 @@ pub(crate) mod native {
             if !MODEL.types[domain].accepts_literal(value) {
                 return Err(format!("Invalid library value for {field}"));
             }
-            let member = property(&row.kind, field)
-                .ok_or_else(|| format!("A library cannot set {}.{field}", row.kind))?;
-            check_value(member, &serde_json::to_value(value).unwrap())?;
+            let raw = serde_json::to_value(value).unwrap();
+            if field == "component_weight"
+                && open_pipe_stress_units::unit_by_symbol(
+                    raw["unit"].as_str().unwrap(),
+                    super::Dimension::Mass,
+                )
+                .is_ok()
+            {
+                let mass = super::m(
+                    "geometry.weight",
+                    super::q(super::Dimension::Mass, true),
+                    super::RIGID,
+                    true,
+                );
+                check_value(&mass, &raw)?;
+            } else {
+                check_value(member, &raw)?;
+            }
+        }
+        let inside = row.values.contains_key("flexibility_in_plane");
+        let outside = row.values.contains_key("flexibility_out_of_plane");
+        if inside != outside {
+            return Err("Choose both bend flexibility factors together".into());
+        }
+        if (inside
+            || [
+                "flexibility_factor",
+                "linear_stiffness",
+                "rotational_stiffness",
+                "stiffness_scale",
+            ]
+            .iter()
+            .any(|key| row.values.contains_key(*key)))
+            && !row.values.contains_key("modifier_source")
+        {
+            return Err("Supply the source of the selected modifiers".into());
         }
         if row.kind == "intensification" && row.values.len() != 2 {
             return Err("Choose both intensification factors together".into());
@@ -661,8 +708,17 @@ pub(crate) mod native {
                 data,
             })
         }
+    }
 
-        pub(crate) fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String> {
+    impl Sources {
+        // Why: The editor gets the host's bytes without letting a call choose a file.
+        pub fn add_library(&mut self, key: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
+            self.add_provider(key, Library::read(file, bytes)?)
+        }
+    }
+
+    impl RecordProvider for Library {
+        fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String> {
             let row = self
                 .data
                 .records

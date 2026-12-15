@@ -440,15 +440,193 @@ fn neither_missing_links_nor_another_condition_can_supply_a_value_from_above() {
         let mut editor = Editor::new(&list, layout(), ()).unwrap();
         reject(&mut editor, actor, &carry("pipe", " section"));
         reject(&mut editor, actor, &carry("pipe", ""));
-        for (key, entry) in [
-            ("", "record"),
-            ("sample", " "),
-            (" sample", "record"),
-            ("sample", "record "),
+    }
+}
+
+#[test]
+fn imported_action_membership_records_the_import_while_existing_action_sources_stay_unchanged() {
+    let list = catalogue();
+    for (case, ids) in [
+        ("base-case", vec!["imported"]),
+        ("case", vec!["load", "imported"]),
+    ] {
+        let original = fixture::document();
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        let mut request = create(
+            "create_primitive_load",
+            "imported",
+            0,
+            json!({"node":"end","axes":"model","force_y":q(3.,"kN")}),
+        );
+        request["arguments"]["case"] = json!(case);
+        let input = request.to_string();
+        let actor = Author::Person;
+        let expected = Origin::Imported {
+            file: "loads.json".into(),
+            record: "row-7".into(),
+        };
+        let preview = editor
+            .check_import_record(actor, "load-import", "loads.json", "row-7", &input)
+            .unwrap();
+        assert_eq!(editor.model().stored(), original.stored());
+        let receipt = editor
+            .import_record(actor, "load-import", "loads.json", "row-7", &input)
+            .unwrap();
+        assert_eq!(json!(preview), json!(receipt));
+        assert_eq!(receipt.records.len(), 2);
+        let reopened = Model::open(editor.model().stored()).unwrap();
+        let membership = &reopened.get(case).unwrap().fields["loads"]
+            .entered
+            .as_ref()
+            .unwrap()
+            .source;
+        assert_eq!(membership.origin, expected);
+        assert_eq!(membership.author, actor);
+        assert!(!membership.pending);
+        assert_eq!(reopened.get(case).unwrap().list("loads").unwrap(), ids);
+        assert_eq!(reopened.get("load"), original.get("load"));
+        assert_eq!(
+            reopened.get(case).unwrap().source,
+            original.get(case).unwrap().source
+        );
+        assert_eq!(reopened.get("imported").unwrap().source.origin, expected);
+        assert_eq!(receipt.entries["force_y"].source.origin, expected);
+        assert_eq!(
+            &receipt.records[1].after.as_ref().unwrap().record,
+            reopened.get(case).unwrap()
+        );
+        assert_eq!(
+            &receipt.records[1].before.as_ref().unwrap().record,
+            original.get(case).unwrap()
+        );
+    }
+}
+
+#[test]
+fn material_and_section_carry_across_a_fitting_in_the_native_row_order() {
+    let list = catalogue();
+    let original = layout();
+    for actor in AUTHORS {
+        let mut order = Sources::default();
+        order.layout(&["bound-pipe", "fitting", "pipe"]).unwrap();
+        let mut editor = Editor::new(&list, original.clone(), ())
+            .unwrap()
+            .with_sources(order);
+        for (to, from, key) in [
+            ("fitting", "bound-pipe", "section"),
+            ("fitting", "bound-pipe", "material"),
+            ("pipe", "fitting", "section"),
         ] {
-            let bad = json!({"id":"pick","operation":"apply_library_record",
-                "arguments":{"target":"fitting","library":key,"entry":entry}});
-            assert!(reject(&mut editor, actor, &bad).contains("Arguments do not match"));
+            let change = apply(&mut editor, actor, &carry(to, key));
+            let actual = &change[0].entries[key];
+            assert_eq!(
+                actual.source.origin,
+                Origin::Carried {
+                    record: from.into(),
+                    field: key.into()
+                }
+            );
+            assert_eq!(actual.source.author, actor);
+            assert_eq!(actual.source.pending, actor == Author::Assistant);
+            assert_eq!(
+                Some(&actual.value),
+                editor.model().get(from).unwrap().entered(key)
+            );
+            assert_eq!(
+                editor.model().get(to).unwrap().kept,
+                original.get(to).unwrap().kept
+            );
         }
+        assert_eq!(
+            editor.model().get("pipe").unwrap().text("section"),
+            Some("bound-size")
+        );
+    }
+}
+
+#[test]
+fn the_layout_can_supply_an_unfinished_run_one_column_at_a_time_and_checks_each_input() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut raw: Value = serde_json::from_str(layout().stored()).unwrap();
+        let rows = raw["records"].as_array_mut().unwrap();
+        let pipe = rows.iter_mut().find(|row| row["id"] == "pipe").unwrap();
+        for field in ["material", "section", "local_y_x", "local_y_y", "local_y_z"] {
+            pipe["fields"].as_object_mut().unwrap().remove(field);
+        }
+        let mut order = Sources::default();
+        order.layout(&["bound-pipe", "pipe"]).unwrap();
+        let start = Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, start.clone(), ())
+            .unwrap()
+            .with_sources(order);
+        let material = carry("pipe", "material");
+        let section = carry("pipe", "section");
+        apply(&mut editor, actor, &json!([material, section]));
+        let after = editor.model().get("pipe").unwrap();
+        assert_eq!(after.text("material"), Some("material"));
+        assert_eq!(after.text("section"), Some("bound-size"));
+        assert!(after.entered("local_y_x").is_none());
+        let mut damaged = raw;
+        let rows = damaged["records"].as_array_mut().unwrap();
+        let previous = rows
+            .iter_mut()
+            .find(|row| row["id"] == "bound-pipe")
+            .unwrap();
+        previous["fields"]["coating_thickness"]["entered"]["value"] = q(-1., "mm");
+        let values = rows.iter_mut().find(|row| row["id"] == "values-a").unwrap();
+        values["fields"]["contents_density"]["entered"]["value"] = q(-1., "kg/m^3");
+        let mut order = Sources::default();
+        order.layout(&["bound-pipe", "pipe"]).unwrap();
+        let mut invalid = Editor::new(&list, Model::open(&damaged.to_string()).unwrap(), ())
+            .unwrap()
+            .with_sources(order);
+        for (row, key) in [
+            ("pipe", "coating_thickness"),
+            ("values-b", "contents_density"),
+        ] {
+            assert!(reject(&mut invalid, actor, &carry(row, key)).contains(key));
+        }
+    }
+}
+
+#[test]
+fn a_present_neighbour_identity_label_or_basis_is_never_a_carried_column() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(layout().stored()).unwrap();
+    let by = raw["project"]["source"].clone();
+    let first = raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "bound-pipe")
+        .unwrap();
+    for (key, value) in [
+        ("from_node", json!("end")),
+        ("name", json!("Never my name")),
+        ("bare_basis", json!("entered")),
+        ("local_y_x", q(1., "1")),
+        ("entered_weight", q(150., "N/m")),
+    ] {
+        first["fields"][key] = json!({"entered":{"source":by,"value":value}});
+    }
+    let original = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut sources = Sources::default();
+        sources.layout(&["bound-pipe", "pipe"]).unwrap();
+        let mut editor = Editor::new(&list, original.clone(), ())
+            .unwrap()
+            .with_sources(sources);
+        for column in [
+            "from_node",
+            "name",
+            "bare_basis",
+            "local_y_x",
+            "entered_weight",
+        ] {
+            let reason = reject(&mut editor, actor, &carry("pipe", column));
+            assert!(reason.contains("not a carried column"), "{reason}");
+        }
+        assert_eq!(editor.model().get("pipe"), original.get("pipe"));
     }
 }

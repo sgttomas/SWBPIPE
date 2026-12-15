@@ -20,6 +20,10 @@ LEFT = {"src/model_checks.rs", "src/retained_semantics_binding.rs"} | {
         "reader_verdict_binding", "report_readability_blocked", "retained_precision_reader",
         "retained_precision_semantics")}
 LIBRARY = frozenset(OPERATIONS + folder + "/library_apply.rs" for folder in ("src", "tests"))
+LIBRARY_INPUTS = frozenset(OPERATIONS + path for path in (
+    "declarations/apply_library_record.json", "tests/fixtures/opened-library.json",
+    "tests/support/opened_records.rs"))
+LIBRARY_MODULE = (OPERATIONS + "src/lib.rs", "item:library_apply")
 DEPARTURE = ("D-7", "DEL-06-03")
 CATALOG = "apps/desktop/src-tauri/resources/agent-capability-catalog.json"
 
@@ -188,11 +192,29 @@ class Transfer(unittest.TestCase):
         for missing in [{path} for path in LIBRARY] + [LIBRARY]:
             with self.assertRaisesRegex(ValueError, "missing paths"):
                 departures.check(live, live, files - missing)
+        expected = replace(after[DEPARTURE], paths=LIBRARY | LIBRARY_INPUTS | {LIBRARY_MODULE[0]},
+                           shared=frozenset({LIBRARY_MODULE}))
+        current = {DEPARTURE: now[DEPARTURE]}
+        present = set(self.present)
+
+        def read(file):
+            return blob(self.root, self.head, file)
+
         if now[DEPARTURE].state == "live":
-            self.assertEqual(now[DEPARTURE].whole, LIBRARY)
+            self.assertEqual(now[DEPARTURE], expected)
+            departures.check(live, current, present, read=read)
+            for path in expected.paths:
+                with self.assertRaisesRegex(ValueError, "missing paths"):
+                    departures.check(current, current, present - {path}, read=read)
+            with self.assertRaisesRegex(ValueError, "missing item:library_apply"):
+                departures.check(current, current, present, read=lambda _: b"")
+            with self.assertRaisesRegex(ValueError, "surviving paths"):
+                departures.check(current, live, present, read=read)
+            with self.assertRaisesRegex(ValueError, "surviving item:library_apply"):
+                departures.check(current, closed, present - expected.whole, read=read)
         else:
             self.assertEqual(now[DEPARTURE].state, "closed")
-        departures.check(live, {DEPARTURE: now[DEPARTURE]}, set(self.present))
+        departures.check({DEPARTURE: expected}, current, present, read=read)
 
     def test_actual_files(self):
         files = {path: entry[2] for path, entry in self.present.items() if path.startswith(OPERATIONS)}
