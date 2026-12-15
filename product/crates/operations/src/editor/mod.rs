@@ -8,7 +8,9 @@ mod creation;
 mod fields;
 mod joint;
 mod load;
+mod routing;
 mod sources;
+pub use routing::{Connection, Corner, CornerMode, PipeEnd};
 mod support;
 use catalogue::{Edit, ModelEdit};
 pub use sources::Sources;
@@ -261,6 +263,8 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Modify(_, values, remove) => {
                 fields::check(&next, next.get(target).unwrap(), values, remove)?
             }
+            ModelEdit::Reconnect(_) => routing::check_pipe(&next, target)?,
+            ModelEdit::Corner(corner) => corner.verify(&next, target)?,
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
             ModelEdit::Enter(kind, ..)

@@ -158,7 +158,7 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     check_stations(model, &incident)
 }
 
-fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
+pub(super) fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
     for action in &model.records().records {
         if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
             let limits: &[&str] = match action.kind.as_str() {

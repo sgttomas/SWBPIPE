@@ -84,7 +84,7 @@ fn quantity_in(value: Option<&Value>, target: &str, dimension: Dimension) -> Opt
     };
     quantity_value_in_unit(&entered, target, dimension).filter(|n| n.is_finite())
 }
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 fn dot(a: Vec3, b: Vec3) -> f64 {
@@ -93,12 +93,18 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
-fn norm(a: Vec3) -> f64 {
+pub(crate) fn norm(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
-fn unit(a: Vec3) -> Option<Vec3> {
+pub(crate) fn unit(a: Vec3) -> Option<Vec3> {
     let length = norm(a);
     (length.is_finite() && length > 0.0).then(|| a.map(|v| v / length))
+}
+pub(crate) fn tangent_slope(incoming: Vec3, outgoing: Vec3) -> f64 {
+    norm(cross(incoming, outgoing)) / (1.0 + dot(incoming, outgoing))
+}
+pub(crate) fn valid_turn(angle: f64) -> bool {
+    angle > TANGENCY_TOLERANCE_RAD && angle < std::f64::consts::PI - 1.0e-9
 }
 fn negate(a: Vec3) -> Vec3 {
     a.map(|v| -v)
@@ -545,7 +551,7 @@ pub(crate) fn insert_at_corner(model: &Value, intent: &Value) -> Result<Geometry
         unit(sub(x_out, c)).ok_or_else(|| invalid(format!("Pipe {out_id} has zero length")))?,
     );
     let phi = kink(u_in, u_out).map_err(|e| invalid(e.to_string()))?;
-    if phi <= TANGENCY_TOLERANCE_RAD || phi >= std::f64::consts::PI - 1.0e-9 {
+    if !valid_turn(phi) {
         return Err(corner_err("OP-BEND-CORNER-ANGLE-INVALID", format!("The direction change at {corner} is {phi:e} rad: a bend needs a turn above alpha_tan = {TANGENCY_TOLERANCE_RAD:e} rad and below pi"), vec![corner.into()]));
     }
     let radius_value = &payload["radius"];
@@ -553,7 +559,7 @@ pub(crate) fn insert_at_corner(model: &Value, intent: &Value) -> Result<Geometry
     let radius = quantity_in(Some(radius_value), length, Dimension::Length)
         .filter(|r| *r > 0.0)
         .ok_or_else(|| corner_err("OP-BEND-CORNER-RADIUS-INVALID", "Bend radius must be a finite positive length in an accepted unit", vec![corner.into()]))?;
-    let tan_half = norm(cross(u_in, u_out)) / (1.0 + dot(u_in, u_out));
+    let tan_half = tangent_slope(u_in, u_out);
     let tangent_length = radius * tan_half;
     if !(tangent_length.is_finite() && tangent_length < len_in && tangent_length < len_out) {
         return Err(corner_err(

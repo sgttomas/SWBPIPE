@@ -1,0 +1,32 @@
+{
+  "name": "insert_bend_at_corner",
+  "description": "Trim two straight legs at their common node and join their tangent points by a bend.",
+  "effect": {
+    "action": "corner"
+  },
+  "example": {
+    "target": "sweep",
+    "corner": {
+      "node": "turn",
+      "incoming": "leg-in",
+      "outgoing": "leg-out",
+      "tangent_in": "tangent-in",
+      "tangent_out": "tangent-out",
+      "mode": "new",
+      "radius": {
+        "value": 500,
+        "unit": "mm"
+      },
+      "geometry_source": "Invented radius",
+      "flexibility_in_plane": {
+        "value": 1.3,
+        "unit": "1"
+      },
+      "flexibility_out_of_plane": {
+        "value": 1.1,
+        "unit": "1"
+      },
+      "modifier_source": "Invented example"
+    }
+  }
+}
