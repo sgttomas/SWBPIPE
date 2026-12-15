@@ -4,6 +4,9 @@
 //!
 //! The old receipt describes a local edit. It conveys no professional approval.
 
+use open_pipe_stress_canonical_json::{
+    model::Quantity as EnteredQuantity, records::VectorQuantity as EnteredVectorQuantity,
+};
 use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension};
 use serde::Serialize;
 use serde_json::{Number, Value};
@@ -155,20 +158,6 @@ pub struct OperationOutcome {
     pub acceptance: AcceptanceRecord,
     pub audit_boundary: Value,
     pub professional_boundary: Value,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct EnteredQuantity {
-    value: f64,
-    unit: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct EnteredVectorQuantity {
-    x: f64,
-    y: f64,
-    z: f64,
-    unit: String,
 }
 
 fn parse_positive_quantity(value: &Value) -> Option<EnteredQuantity> {
@@ -2650,11 +2639,6 @@ struct ResolvedField {
     additional_writes: Vec<(Vec<String>, Value)>,
     /// Whether apply may create missing intermediate objects on the path.
     write_mode: WriteMode,
-}
-
-struct QuantityEdit {
-    value: f64,
-    unit: String,
 }
 
 fn check_intent_structure(intent: &Value, operation_id: &str, checker: &mut Checker) {
@@ -9362,7 +9346,7 @@ fn parse_quantity_edit(
     target_ref: &str,
     field_path: &str,
     checker: &mut Checker,
-) -> Option<Option<QuantityEdit>> {
+) -> Option<Option<EnteredQuantity>> {
     let trimmed = after.trim();
     if !trimmed.starts_with('{') {
         return Some(None);
@@ -9417,7 +9401,7 @@ fn parse_quantity_edit(
         );
         return None;
     }
-    Some(Some(QuantityEdit {
+    Some(Some(EnteredQuantity {
         value,
         unit: unit.to_string(),
     }))

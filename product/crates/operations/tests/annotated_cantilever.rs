@@ -79,6 +79,13 @@ fn labels_notes_and_confirmation_survive_reopening_without_altering_answers() {
             assert_eq!(source.origin, Origin::EnteredByAssistant {});
             assert_eq!(source.author, Author::Assistant);
             assert_eq!(source.pending, author == Author::Assistant);
+            assert_eq!(
+                source
+                    .confirmation
+                    .as_ref()
+                    .map(|c| (c.by, c.change.as_str())),
+                (author == Author::Person).then_some((Author::Person, "F"))
+            );
             assert_eq!(source.note.as_deref(), Some("Reversible component"));
             assert!(row.fields["force_z"]
                 .entered
