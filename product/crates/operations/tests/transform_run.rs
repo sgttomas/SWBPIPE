@@ -2040,25 +2040,34 @@ fn a_neighbouring_pressure_region_keeps_its_position_only_port_at_the_shared_nod
     ]);
     get(&mut d, "branch").fields.remove("line");
     let ops = catalogue();
-    let original = Model::from_records(d).unwrap();
-    let connect = json!({"id":"join","operation":"reconnect_pipe_run","arguments":{
-        "target":"branch","connection":{"end":"to","previous":"X","node":"J"}}});
-    for actor in AUTHORS {
-        for movement in [offset(0., 5., 0., "m"), turn()] {
-            let after = changed(&original, actor, &single("run", movement));
-            assert_eq!(coordinates(&after, "port-j"), coordinates(&after, "J"));
-            assert_eq!(after.get("port-x"), original.get("port-x"));
-            assert_eq!(after.get("neighbour"), original.get("neighbour"));
-            let mut editor = Editor::new(&ops, after, ()).unwrap();
-            apply(&mut editor, actor, &connect);
-            assert_eq!(
-                editor.model().get("branch").unwrap().text("to_node"),
-                Some("J")
-            );
+    for replaced in [false, true] {
+        let mut data = d.clone();
+        if replaced {
+            let mut joint = row("expansion_joint", "expansion");
+            text(&mut joint, "replaces_span", "outside");
+            data.records.push(joint);
+            list(get(&mut data, "neighbour"), "members", &["expansion"]);
         }
-        let copy = changed(&original, actor, &copy_run(turn(), "c"));
-        assert_eq!(copy.get("port-j"), original.get("port-j"));
-        assert!(copy.get("c-run:port-j").is_none());
+        let original = Model::from_records(data).unwrap();
+        let connect = json!({"id":"join","operation":"reconnect_pipe_run","arguments":{
+        "target":"branch","connection":{"end":"to","previous":"X","node":"J"}}});
+        for actor in AUTHORS {
+            for movement in [offset(0., 5., 0., "m"), turn()] {
+                let after = changed(&original, actor, &single("run", movement));
+                assert_eq!(coordinates(&after, "port-j"), coordinates(&after, "J"));
+                assert_eq!(after.get("port-x"), original.get("port-x"));
+                assert_eq!(after.get("neighbour"), original.get("neighbour"));
+                let mut editor = Editor::new(&ops, after, ()).unwrap();
+                apply(&mut editor, actor, &connect);
+                assert_eq!(
+                    editor.model().get("branch").unwrap().text("to_node"),
+                    Some("J")
+                );
+            }
+            let copy = changed(&original, actor, &copy_run(turn(), "c"));
+            assert_eq!(copy.get("port-j"), original.get("port-j"));
+            assert!(copy.get("c-run:port-j").is_none());
+        }
     }
 }
 
@@ -2196,11 +2205,21 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
         (10., 10000_f64, "mm", 10., "m"),
         (124., 10000., "mm", 10., "m"),
         (72., 10., "m", 10000., "mm"),
+        (253., 2. / 0.0254, "in", 2., "m"),
+        (343., 2. / 0.0254, "in", 2., "m"),
+        (309., 1. / 0.0254, "in", 1., "m"),
     ] {
         let mut d = layout();
-        d.records.retain(|v| v.kind != "support");
+        d.records.retain(|v| v.kind != "support" && v.id != "pull");
+        list(get(&mut d, "C"), "loads", &["edge"]);
+        let si = |v: f64, u: &str| match u {
+            "mm" => v * 0.001,
+            "in" => v * 0.0254,
+            "m" => v,
+            _ => panic!("Unexpected unit {u}"),
+        };
         vector(get(&mut d, "A"), "", [1., -2., 3.], "m");
-        vector(get(&mut d, "J"), "", [11., -2., 3.], "m");
+        vector(get(&mut d, "J"), "", [1. + si(end, other), -2., 3.], "m");
         let mut band = row("distributed_load", "edge");
         text(&mut band, "element", "run");
         text(&mut band, "axes", "model");
@@ -2221,7 +2240,6 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
             apply(&mut editor, actor, &edit);
             let after = changed(&original, actor, &single("run", rotate_at_origin(angle)));
             let new = after.get("edge").unwrap();
-            let si = |v: f64, u: &str| if u == "mm" { v * 0.001 } else { v };
             let width = si(num(new, "end", other), other) - si(num(new, "start", unit), unit);
             assert!(
                 width > 0. && width <= 8. * f64::EPSILON * 10.,
@@ -2231,4 +2249,25 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
             apply(&mut editor, actor, &edit);
         }
     }
+}
+
+#[test]
+fn an_unrepresentable_translation_cannot_leave_a_load_start_before_its_member() {
+    let mut d = layout();
+    d.records.retain(|r| r.id != "pull");
+    list(get(&mut d, "C"), "loads", &["band"]);
+    q(get(&mut d, "J"), "y", -1.5, "m");
+    let mut band = row("distributed_load", "band");
+    text(&mut band, "element", "run");
+    text(&mut band, "axes", "model");
+    q(&mut band, "x", 10., "N/m");
+    q(&mut band, "start", 6., "m");
+    q(&mut band, "end", 10., "m");
+    d.records.push(band);
+    let original = Model::from_records(d).unwrap();
+    refuses(
+        &original,
+        &single("run", offset(1e20, 0., 0., "m")),
+        "precedes the start",
+    );
 }

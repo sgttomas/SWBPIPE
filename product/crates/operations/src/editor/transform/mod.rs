@@ -7,6 +7,7 @@ use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
     Author, Datum, Draft, Entry, Model, Origin, Quantity, Record,
 };
+use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -218,10 +219,8 @@ impl Run {
                 super::load::interval(before, previous, row)?;
             }
             let mut shifted_end = None;
-            let metres = |q: &Quantity| {
-                crate::quantity_value_in_unit(q, "m", open_pipe_stress_units::Dimension::Length)
-                    .unwrap()
-            };
+            let metres =
+                |q: &Quantity| crate::quantity_value_in_unit(q, "m", Dimension::Length).unwrap();
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
                     let original = creation::distance(a, b, &q.unit)?;
@@ -245,14 +244,18 @@ impl Run {
                         } else if let Some(limit) = shifted_end {
                             // Why: Different units can round the two bounds of a valid interval onto one station.
                             if metres(&adjusted) >= limit {
-                                let inside = crate::geometry_operations::convert(
-                                    limit.next_down(),
-                                    "m",
+                                let bound = Quantity {
+                                    value: limit.next_down(),
+                                    unit: "m".into(),
+                                };
+                                let upper = crate::quantity_value_in_unit(
+                                    &bound,
                                     &q.unit,
-                                    open_pipe_stress_units::Dimension::Length,
+                                    Dimension::Length,
                                 )
-                                .map_err(|e| e.message)?;
-                                adjusted.value = inside.min(length);
+                                .unwrap_or(length);
+                                adjusted.value = upper.min(length);
+                                // Why: The nearest representable value in the start unit may still round to the end in metres.
                                 if metres(&adjusted) >= limit {
                                     adjusted.value = adjusted.value.next_down();
                                 }
