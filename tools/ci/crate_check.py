@@ -37,6 +37,14 @@ def tests(product: Path, native, window, selected: set[str]):
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
 
 
+def check_features(product, target, command, detached):
+    """A macro can emit a module that does not exist in the default build."""
+    if detached and ("--features" in command or "--all-features" in command):
+        build = [*command, "--target-dir", str(target), "--no-run"]
+        subprocess.run(build, cwd=product, env=verdict.isolate_cargo(dict(os.environ), build), check=True)
+        rust_inputs.feature_inputs(product, target, detached)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
@@ -44,7 +52,8 @@ def main() -> int:
     change.arguments(parser)
     args = parser.parse_args()
     product = ROOT / "product"
-    native = workspace.native_graph(product)
+    detached = order.detached(ROOT)
+    native = workspace.native_graph(product, detached=detached)
     if not args.run:
         packages = workspace.query(product, workspace.npm(), "query", ".workspace", "--package-lock-only")
         window = {p["location"] for p in packages}
@@ -52,6 +61,7 @@ def main() -> int:
         print(json.dumps([*builds(sorted(window)), *commands], indent=2))
         return 0
 
+    rust_inputs.sources(product, native, detached=detached)
     with tempfile.TemporaryDirectory(prefix="swbpipe-") as scratch:
         stage = Path(scratch) / "product"
         target = ["--target-dir", str(Path(scratch) / "target")]
@@ -73,13 +83,15 @@ def main() -> int:
                 output = subprocess.check_output([*command, "--target-dir", str(built),
                                                   "--message-format=json-render-diagnostics"],
                                                  cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
-                rust_inputs.compiled(product, built, native, output)
+                rust_inputs.compiled(product, built, native, output, detached=detached)
                 shutil.rmtree(built)
             else:
                 subprocess.run(command, cwd=stage, check=True)
         corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))
         for path, kind, command in tests(product, native, window, selected.units):
             cargo = kind == "cargo"
+            if cargo:
+                check_features(product, Path(scratch) / "target", command, detached)
             verdict.run(command + (target if cargo else []), product if cargo else stage, kind,
                         empty_ok=path in planned, corpus=corpus)
     return 0

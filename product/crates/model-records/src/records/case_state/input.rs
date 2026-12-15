@@ -5,11 +5,10 @@
 //! than disappearing. Field-free branches are empty struct variants: serde's
 //! internally tagged unit variants would otherwise ignore sibling keys. Reviewed branches that this first capability does not
 //! implement still parse and then block with a targeted diagnostic.
-use crate::Quantity;
+use crate::records::Quantity;
 use serde::{Deserialize, Deserializer};
 
-/// The shared `Quantity` stays open for pre-0.4 documents; every quantity in
-/// this namespace is closed, so an extra key is refused rather than dropped.
+// Why: State quantities reject extra keys even in earlier documents with open quantities.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ClosedQuantity {
@@ -47,16 +46,16 @@ impl<T> Authored<T> {
         }
     }
     pub fn is_authored(&self) -> bool {
-        !matches!(self, Self::Absent)
+        match self { Self::Absent => false, _ => true }
     }
     pub fn is_null(&self) -> bool {
-        matches!(self, Self::Null)
+        match self { Self::Null => true, _ => false }
     }
 }
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Authored<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // Reached only when the key is present; `#[serde(default)]` is Absent.
+        // Why: A missing member takes the default without invoking this reader.
         Ok(match Option::<T>::deserialize(deserializer)? {
             None => Self::Null,
             Some(value) => Self::Value(value),
@@ -154,7 +153,7 @@ pub enum ExpansionLawInput {
 }
 
 impl ExpansionLawInput {
-    pub(crate) fn id(&self) -> &str {
+    pub fn id(&self) -> &str {
         match self {
             Self::EngineeringSecant { id, .. }
             | Self::EngineeringDilation { id, .. }
@@ -162,7 +161,7 @@ impl ExpansionLawInput {
             | Self::LogarithmicPerCurrentLength { id, .. } => id,
         }
     }
-    pub(crate) fn provenance(&self) -> &str {
+    pub fn provenance(&self) -> &str {
         match self {
             Self::EngineeringSecant { provenance, .. }
             | Self::EngineeringDilation { provenance, .. }
@@ -325,7 +324,7 @@ pub enum ThermalStateInput {
     },
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnalysisBasisOverrideInput {
     pub reason: String,

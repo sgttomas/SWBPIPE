@@ -645,3 +645,6 @@ mod tests {
         assert_eq!(canonical_json(&json!(false)), "false");
     }
 }
+
+pub mod records;
+pub mod document_validator;

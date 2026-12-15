@@ -15,11 +15,10 @@ use super::pressure_exact::{ExactSectionBases, InternalDifferentialPressure, Iso
 use super::{
     diag, has_blocking, is_temperature_change_dimension,
     normalize_quantity, scalar_string, stable_suffix, BuiltModel, Diagnostic, LoadTargetInput, MaterialInput,
-    PreviewLoadCase, PreviewModel, Quantity, DOF_PER_NODE,
+    PreviewLoadCase, PreviewModel, DOF_PER_NODE,
 };
 use open_pipe_stress_correct_norm::norm3;
 use open_pipe_stress_units::Dimension;
-use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -52,35 +51,9 @@ pub(crate) fn selects_timoshenko(model: &PreviewModel) -> bool {
             == Some(TIMOSHENKO_ANNULUS_ENERGY)
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PressureContractInput {
-    pub version: Option<String>,
-    pub mode: Option<String>,
-    pub shear_model: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PressureRegionInput {
-    pub id: Option<String>,
-    pub member_pipe_ids: Option<Vec<String>>,
-    /// Optional current-format connector edges of the region chain.
-    #[serde(default, deserialize_with = "super::deserialize_present_value")]
-    pub member_connector_ids: Option<Vec<String>>,
-    pub pressure_basis: Option<String>,
-    pub pressure: Option<Quantity>,
-    pub terminals: Option<Vec<PressureTerminalInput>>,
-    pub provenance: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PressureTerminalInput {
-    pub node_ref: Option<String>,
-    pub closure_transfer: Option<String>,
-    pub provenance: Option<String>,
-}
+pub use open_pipe_stress_canonical_json::records::pressure_runtime::{
+    PressureContractInput, PressureRegionInput, PressureTerminalInput,
+};
 
 #[derive(Debug)]
 pub(crate) struct ExactPressureCase {

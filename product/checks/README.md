@@ -346,6 +346,23 @@ a file the same record covers in full. Independent review checks
 the classification and completeness of the list and follows changes of name,
 indirection or macro generation. The entire file still triggers review.
 
+D-1 closed when the model inputs moved to model records. The
+[numerical job](../runner/verification/README.md) also checks the
+original definitions by their fields and types and compares both
+solver entries during extraction. D-4 still names the readers that
+replay the historical pressure-free inputs. D-9 names each detached
+test separately. The workspace rejects a detached file in a declared
+target or source module even when the feature is off. It checks the
+compiler input lists as well. Before feature-enabled tests run, the
+workspace and assurance jobs check their builds for detached files
+pulled in by macros.
+
+The [unit vocabulary reader](../runner/verification/schema_vocabulary.py)
+now reads the [unit schema](../crates/model-records/schemas/units.schema.json).
+The comparison with the units crate's dimension names runs in model
+records, so a change on either side selects it. Units has no dependency
+on model records.
+
 In the workspace job Cargo metadata bounds each native target to its
 package. Product crates under `crates/` cannot supply procedural macros
 or custom build commands. The application can use its own

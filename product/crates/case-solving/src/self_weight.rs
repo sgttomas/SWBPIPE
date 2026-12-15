@@ -1956,7 +1956,7 @@ mod tests {
                 .value *= 2.0;
             match mode {
                 0 => model.nodes.clear(),
-                1 => model.nodes.push(model.nodes[0].clone()),
+                1 => model.record.nodes.push(model.record.nodes[0].clone()),
                 2 => model.nodes[1].position.x = f64::NAN,
                 3 => model.nodes[1].position = model.nodes[0].position,
                 _ => model.pipe_segments[0].to = model.pipe_segments[0].from.clone(),
@@ -2350,7 +2350,7 @@ mod tests {
         let (m, r) = fixture();
         for mode in 0..10 {
             let mut bad = m.clone();
-            match mode {0=>bad.pipe_segments.push(bad.pipe_segments[0].clone()),1=>bad.nodes.push(bad.nodes[0].clone()),2=>bad.nodes.clear(),3=>bad.nodes[1].position=bad.nodes[0].position,4=>bad.nodes[1].position.x=f64::NAN,5=>bad.pipe_segments[0].to="a".into(),6=>bad.pipe_segments[0].provenance=None,7=>bad.pipe_segments.clear(),8=>bad.load_cases=serde_json::from_value(json!([{"id":r.case_id}])).unwrap(),_=>bad.load_cases=serde_json::from_value(json!([{"id":"other","primitive_loads":[{"id":format!("load:self-weight:{}:{}:{}:{}",r.case_id.len(),r.case_id,r.pipe_refs[0].len(),r.pipe_refs[0]),"category":"distributed_force","target":{"type":"element","pipe":"pipe:é"},"direction":"global_y","magnitude":{"value":1,"unit":"N/m"},"dimension":"force_per_length"}]}])).unwrap()};
+            match mode {0=>bad.record.pipe_segments.push(bad.record.pipe_segments[0].clone()),1=>bad.record.nodes.push(bad.record.nodes[0].clone()),2=>bad.record.nodes.clear(),3=>bad.record.nodes[1].position=bad.record.nodes[0].position,4=>bad.record.nodes[1].position.x=f64::NAN,5=>bad.record.pipe_segments[0].to="a".into(),6=>bad.record.pipe_segments[0].provenance=None,7=>bad.record.pipe_segments.clear(),8=>bad.record.load_cases=serde_json::from_value(json!([{"id":r.case_id}])).unwrap(),_=>bad.record.load_cases=serde_json::from_value(json!([{"id":"other","primitive_loads":[{"id":format!("load:self-weight:{}:{}:{}:{}",r.case_id.len(),r.case_id,r.pipe_refs[0].len(),r.pipe_refs[0]),"category":"distributed_force","target":{"type":"element","pipe":"pipe:é"},"direction":"global_y","magnitude":{"value":1,"unit":"N/m"},"dimension":"force_per_length"}]}])).unwrap()};
             assert!(
                 generate_self_weight_operations(&bad, &r).is_err(),
                 "mode {mode}"
@@ -2397,7 +2397,7 @@ mod tests {
             let mut bad = m.clone();
             match mode {
                 0 => bad.sections.clear(),
-                1 => bad.sections.push(bad.sections[0].clone()),
+                1 => bad.record.sections.push(bad.record.sections[0].clone()),
                 2 => bad.sections[0].section_type = "other".into(),
                 3 => bad.pipe_segments[0].section.outside_diameter.value = 0.2,
                 4 => {

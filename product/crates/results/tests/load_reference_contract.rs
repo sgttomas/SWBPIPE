@@ -339,7 +339,7 @@ fn current_inputs_table_and_schema_are_pinned() {
         "c1aae90fe9626666f9e823045225d694e6aad961612c0f3e5df1e127acca8ff9"
     );
     assert_eq!(
-        sha(include_bytes!("../../../../schemas/load_reference_state.schema.json")),
+        sha(open_pipe_stress_canonical_json::records::LOAD_REFERENCE_SCHEMA.as_bytes()),
         lr::TRANSPORT_SCHEMA_SHA256
     );
 }

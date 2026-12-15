@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from product.checks import changeset, hygiene
+from product.checks import changeset, departures, hygiene, structure
 from product.checks.lineage import BASELINE
 from product.reference.capture.suites import ROOT
 
@@ -36,6 +36,18 @@ RUNNER = {
     "tests/refused_package_ids.rs": "report package identifiers", "tests/size_hangers_cli.rs": "hanger sizing",
     "tests/user_release_runner_refused.rs": "report package release control",
 }
+
+
+# Why: Some inputs moved a second time when D-1 closed. Verify both renames against their respective trees.
+BEFORE_RECORDS = "42e0bd9970aa6f8a10626aef10148bbedf56371f"
+MODEL = "product/crates/model-records/"
+SOLVER = "product/crates/case-solving/"
+CORPUS = "tests/fixtures/temperature_identity/canonical_decimal_repr_corpus.txt"
+SECOND = {SOLVER + "src/" + file: MODEL + "src/records/" + file.replace("temperature/", "")
+          for file in ("case_state/input.rs", "case_state/temperature/canonical_decimal.rs",
+                       "document_members.rs", "model_settings.rs", "operating_conditions.rs", "spectra.rs")}
+SECOND[SOLVER + CORPUS] = MODEL + CORPUS
+SECOND["product/crates/units/schema_vocabulary.py"] = "product/runner/verification/schema_vocabulary.py"
 
 
 def mapping(crate, rel):
@@ -130,6 +142,9 @@ def audit(root, head, *, patches=False):
     )
     for symbol, before, after in mapping_rows:
         print(f"{symbol} diagnostics/src/lib.rs:{before} -> loads/src/load_diagnostics.rs:{after}", file=sys.stderr)
+    moved = departures.parse(structure.source(root, head))["D-1", "DEL-05-01"].state == "closed"
+    second = SECOND if moved else {}
+    interim = tree(root, BEFORE_RECORDS) if moved else {}
     files = {}
     targets = set()
     for crate in UNITS:
@@ -137,7 +152,7 @@ def audit(root, head, *, patches=False):
         for source in sorted(path for path in base if path.startswith(prefix)):
             target, reason = mapping(crate, source[len(prefix):])
             if target:
-                if target in targets or source in candidate or target not in candidate:
+                if target in targets or source in candidate or second.get(target, target) not in candidate:
                     raise ValueError(f"ambiguous move {source} -> {target}")
                 targets.add(target)
             elif candidate.get(source) != base[source]:
@@ -151,11 +166,15 @@ def audit(root, head, *, patches=False):
         target, reason = files[source]
         if not target:
             return source, "-", reason, ""
-        stamp = history(root, BASELINE, head, source, target, base[source][2],
+        end = BEFORE_RECORDS if target in second else head
+        stamp = history(root, BASELINE, end, source, target, base[source][2],
                         seed=None if reason == "already carried" else SEED)
+        if target in second:
+            stamp = history(root, BEFORE_RECORDS, head, target, second[target], interim[target][2])
+            target = second[target]
         patch = ""
         if base[source] != candidate[target]:
-            if not source.endswith((".rs", "Cargo.toml")):
+            if not source.endswith((".rs", "Cargo.toml")) and source != "core/units/schema_vocabulary.py":
                 raise ValueError(f"changed data at {target}")
             if patches:
                 patch = changeset.git(root, "diff", "--no-ext-diff", base[source][2],

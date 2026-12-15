@@ -64,10 +64,15 @@ def parse(text: str) -> tuple[dict[str, Part], set[str]]:
     return parts, outside
 
 
+def checked_out(root: Path) -> bool:
+    """Only a full checkout supplies the record as a file. Isolated builds receive the resolved paths."""
+    return (root / RECORD).is_file()
+
+
 def source(root: Path, revision: str | None = None) -> str:
     path = root / RECORD
     # Only this reader needs the record in the sparse product checkout.
-    if revision is None and path.is_file():
+    if revision is None and checked_out(root):
         return path.read_text(encoding="utf-8")
     from . import changeset
     commit = changeset.commit(root, revision or "HEAD")

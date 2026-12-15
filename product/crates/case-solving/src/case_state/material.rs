@@ -3,6 +3,7 @@
 //! Inputs retain authored units; only consumed values are normalized through the
 //! existing units crate. This module neither clones material identities nor
 //! mutates a material map. Recorded G and alpha are never consumed as E/nu.
+pub(crate) use super::input::AnalysisBasisOverrideInput as AnalysisBasisOverride;
 use crate::{pressure_exact::IsotropicENu, MaterialInput, MaterialTemperaturePointInput, Quantity};
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use std::collections::HashSet;
@@ -23,11 +24,6 @@ pub(crate) enum MaterialSelection {
         material_ref: String,
         temperature: Quantity,
     },
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AnalysisBasisOverride {
-    pub reason: String,
-    pub provenance: String,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ConsumedMaterialPoint {

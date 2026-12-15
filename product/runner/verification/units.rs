@@ -22,7 +22,7 @@ fn main() {
             "{}",
             json!([
                 unit.catalog_id(),
-                format!("{dimension:?}"),
+                dimension.as_str(),
                 si.catalog_id(),
                 conversions
             ])

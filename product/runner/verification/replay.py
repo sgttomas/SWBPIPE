@@ -21,6 +21,7 @@ from product.reference.translator.__main__ import STALE
 from . import held, recovery
 from .admission.cases import population
 from .admission.probes import inputs, typed_refusal
+from .schema_vocabulary import canonical_dimension_ids
 
 STANDING = "result-envelope production failed structurally: CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE"
 # Why: Calls refused before a typed request exists do not appear in the request inventory.
@@ -67,11 +68,12 @@ def conversions(builds):
     samples = (-0.0, 0.0, 1.0, -1.0, 1 / 3, 15.625, 1e-20, 1e10)
     data = encode([int.from_bytes(struct.pack(">d", value), "big") for value in samples])
     tables = []
+    dimensions = canonical_dimension_ids() - {"TBD"}
     for build in builds:
         table = {}
         for line in build.call("units", data).splitlines():
             name, dimension, si, pairs = json.loads(line)
-            if (name in table or not name or not dimension or not si or len(pairs) != len(samples)
+            if (name in table or not name or dimension not in dimensions or not si or len(pairs) != len(samples)
                     or any(len(pair) != 2 or any(type(n) is not int or not 0 <= n < 2**64 for n in pair)
                            for pair in pairs)):
                 raise ValueError(f"incomplete or duplicate unit {name}")
@@ -303,6 +305,21 @@ def publications(wire, builds, metadata, pool):
     return counts
 
 
+def requests(rows, builds, translated):
+    """The nonfinite controls use original bits at the typed entry and cannot enter JSON."""
+    typed = 0
+    wire = []
+    for row in rows:
+        if row.get("reason") == "typed only":
+            for mode in row["replay"]:
+                typed_refusal(row, mode, [(b.root, b.profile / "typed") for b in builds])
+                typed += 1
+        else:
+            model = translated[row["id"]] if row["packages"] else translate(row["request"])
+            wire.append((row, model))
+    return typed, wire
+
+
 def compare(old, new, jobs):
     inputs(old.root, new.root)
     for name in ("openpipestress-runner", "value", "typed", "weight", "documents", "units"):
@@ -321,15 +338,7 @@ def compare(old, new, jobs):
         print("Source-recovery comparison", json.dumps(trial, sort_keys=True))
         counts["recovery_pairs"] += 1
         counts["typed_misses_before_removal"] += len(trial["typed"]["misses"])
-    wire = []
-    for row in rows:
-        if row.get("reason") == "typed only":
-            for mode in row["replay"]:
-                typed_refusal(row, mode, [(b.root, b.profile / "typed") for b in builds])
-                counts["typed_controls"] += 1
-        else:
-            model = translated[row["id"]] if row["packages"] else translate(row["request"])
-            wire.append((row, model))
+    counts["typed_controls"], wire = requests(rows, builds, translated)
 
     def replay(pair):
         row, request = pair

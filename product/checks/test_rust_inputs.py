@@ -101,6 +101,68 @@ def test_shared_test_support_needs_the_dependency(product):
     rust_inputs.sources(product, graph)
 
 
+def detached_example(product):
+    path = product / "crates/kernel/tests/vocabularies/library.rs"
+    path.parent.mkdir(parents=True)
+    path.write_text("#[test] fn check_library() {}")
+    record = structure.source(Path(__file__).resolve().parents[2])
+    row = next(line for line in record.splitlines() if line.startswith("| D-9 ") and "| DEL-06-03 " in line)
+    live = json.dumps({"paths": ["product/crates/kernel/tests/vocabularies/library.rs"]})
+    text = record.replace(row, row.rsplit("|", 2)[0] + f"| {live} |")
+    file = product.parent / structure.RECORD
+    file.parent.mkdir()
+    file.write_text(text)
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    return path
+
+
+@pytest.mark.parametrize("feature", ["", 'required-features = ["special"]'])
+def test_detached_test_never_becomes_a_cargo_target(product, feature):
+    detached_example(product)
+    with (product / "crates/kernel/Cargo.toml").open("a") as file:
+        file.write(f'\n[features]\nspecial = []\n[[test]]\nname="extra"\npath="tests/vocabularies/library.rs"\n{feature}\n')
+    with pytest.raises(ValueError, match="detached test is a Cargo target"):
+        workspace.native_graph(product)
+
+
+@pytest.mark.parametrize("guard", ['feature = "special"', "any()", "test"])
+def test_inactive_module_cannot_pull_in_a_detached_vocabulary(product, guard):
+    path = detached_example(product)
+    source = product / "crates/kernel/src/lib.rs"
+    with (product / "crates/kernel/Cargo.toml").open("a") as file:
+        file.write("\n[features]\nspecial = []\n")
+    graph = workspace.native_graph(product)
+    rust_inputs.sources(product, graph)
+    source.write_text(f'#[cfg({guard})]\n#[path="../tests/vocabularies/./library.rs"] mod other;')
+    with pytest.raises(ValueError, match="detached test"):
+        rust_inputs.sources(product, graph)
+    source.write_text(f'#[cfg({guard})]\n#[path="../tests/vocabularies/mod.rs"] mod vocabulary;')
+    path.with_name("mod.rs").write_text("mod library;")
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    with pytest.raises(ValueError, match="detached test"):
+        rust_inputs.sources(product, graph)
+
+
+@pytest.mark.parametrize("attribute", ["", "#[cfg(test)]"])
+def test_detached_vocabulary_cannot_be_compiled_even_in_a_local_test(product, tmp_path, attribute):
+    graph = workspace.native_graph(product)
+    unit = product / "crates/kernel"
+    path = detached_example(product)
+    target = tmp_path / "objects"
+    detached = order.detached(product.parent)
+    assert path.resolve() in detached
+    for code in ("", f'{attribute}\n#[path="../tests/vocabularies/library.rs"] mod vocabulary;'):
+        (unit / "src/lib.rs").write_text(code)
+        output = subprocess.check_output(
+            ["cargo", "build", "--offline", "--locked", "--workspace", "--all-targets",
+             "--message-format=json-render-diagnostics", "--target-dir", target], cwd=product)
+        if code:
+            with pytest.raises(ValueError, match="detached test reached the compiler"):
+                rust_inputs.compiled(product, target, graph, output, detached=detached)
+        else:
+            rust_inputs.compiled(product, target, graph, output, detached=detached)
+
+
 def test_production_inputs_and_test_data(product, tmp_path):
     graph = workspace.native_graph(product)
     source = product / "crates/kernel/src/lib.rs"
@@ -232,3 +294,31 @@ def test_test_input_evidence_belongs_to_the_compiled_target(product):
         file.write_text(lookalike)
         with pytest.raises(ValueError, match="foreign compiler input in test"):
             rust_inputs._test_inputs(product, owner, graph, [file, other])
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_feature_macro_cannot_execute_a_detached_test(product, tmp_path, nested):
+    from product.checks.assurance_run import Commands, Suite
+    from tools.ci import crate_check
+
+    detached = detached_example(product)
+    unit = product / "crates/kernel"
+    target = unit / ("tests/item.rs" if nested else "tests/vocabularies/main.rs")
+    body = "mod vocabularies { mod library; }" if nested else "mod library;"
+    target.write_text('macro_rules! emit { ($($t:tt)*) => { $($t)* }; }\n'
+                      f'#[cfg(feature="extra")] emit!({body});\n')
+    with (unit / "Cargo.toml").open("a") as file:
+        file.write(f'\n[features]\nextra = []\n[[test]]\nname="feature"\npath="{target.relative_to(unit)}"\n'
+                   'required-features = ["extra"]\n')
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    graph = workspace.native_graph(product)
+    rust_inputs.sources(product, graph)
+    blocked = order.detached(product.parent)
+    assert detached.resolve() in blocked
+    commands = workspace.cargo_tests(product, "crates/kernel", all_features=True)
+    for i, argv in enumerate(commands[1:]):
+        with pytest.raises(ValueError, match="detached test reached the compiler"):
+            crate_check.check_features(product, tmp_path / f"build-{i}", argv, blocked)
+    suite = Suite(product, Commands(), True, {"crates/kernel"}, set(), detached=blocked)
+    with pytest.raises(ValueError, match="detached test reached the compiler"):
+        suite.execute(product, commands[-1], "clean")

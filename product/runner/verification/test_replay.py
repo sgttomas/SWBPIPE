@@ -20,8 +20,8 @@ def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
 
 class ProfileTests(unittest.TestCase):
     def test_units_preserve_identities_targets_and_bits_in_both_directions(self):
-        meter = ["meter", "Length", "meter", [[0, 0] for _ in range(8)]]
-        inch = ["inch", "Length", "meter", [[1, 2] for _ in range(8)]]
+        meter = ["meter", "length", "meter", [[0, 0] for _ in range(8)]]
+        inch = ["inch", "length", "meter", [[1, 2] for _ in range(8)]]
 
         def build(*rows):
             result = Mock()
@@ -35,6 +35,7 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "earlier unit catalogue size"):
             conversions((build(meter), build(meter)))
         for changed in (build(meter), build(meter, inch, inch), build(inch), build(),
+                        build(meter, ["inch", "TBD", *inch[2:]]), build(meter, ["inch", "invented", *inch[2:]]),
                         build(meter, [*inch[:3], inch[3][:-1]]),
                         build(meter, [*inch[:2], "inch", inch[3]])):
             with self.assertRaises(ValueError):

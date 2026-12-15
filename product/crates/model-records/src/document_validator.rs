@@ -18,7 +18,7 @@
 //! disposition that the library-import policy quarantines.
 //!
 //! Physics validity and admission remain the solver's; the record shapes are
-//! the schema's (`schemas/model.schema.yaml`). No JSON Schema library is used.
+//! the schema's (`schemas/model.schema.json`). No JSON Schema library is used.
 //! Nothing here evaluates a constraint or an interface (OD-1): the records are
 //! data slots only.
 
@@ -108,18 +108,7 @@ pub const CONSTRAINT_STATES: [&str; 5] = [
     "blocked_by_missing_data",
 ];
 
-/// Every identity that operations or other records name, as a path from the
-/// document root: a member name, or `*` for each item of an array; the last
-/// segment is the member holding the id. These are the record identities of
-/// `schemas/model.schema.yaml` and `schemas/load_reference_state.schema.json`
-/// (those typed `Id`, the string-typed `id` of reference configurations and
-/// expansion laws, `rule_pack_id`, a boundary association's `boundary_id` and
-/// a connector rod's `id`). Not covered: `diagnostics[].id` and a component's
-/// `completeness[].finding_id`, labels of a finding that no operation, record
-/// or solve names. The desktop's panels look a diagnostic up by its id, with
-/// exact equality and never trimmed, so no trim can choose between two there.
-/// References (`from`, `node`, `minuend_id`, `library_id`, …) are not
-/// identities.
+// Why: Only record identities must be unique. References and finding labels may repeat.
 const IDENTITIES: [&[&str]; 24] = [
     &["project", "id"],
     &["nodes", "*", "id"],
@@ -414,7 +403,7 @@ impl Validator {
     /// `document_members`, which the solve applies with the same codes and messages.
     /// A malformed new member is `MODEL-SLOT-SHAPE`, as the solve refuses it at decode.
     fn members_0_9_0(&mut self, root: &Map<String, Value>) {
-        use open_pipe_stress_product_physics::document_members::{json_findings, JsonFinding};
+        use crate::records::document_members::{json_findings, JsonFinding};
         for finding in json_findings(root) {
             match finding {
                 JsonFinding::Rule(rule) => self.block(rule.code, &rule.path, rule.message, rule.refs),
@@ -859,7 +848,7 @@ impl Validator {
     /// closed-record path (`MODEL-SLOT-SHAPE`); the content takes product_physics'
     /// named refusals, which the solve and the applier also give.
     fn pressure_elongation(&mut self, root: &Map<String, Value>, value: &Value) {
-        use open_pipe_stress_product_physics::model_settings as ms;
+        use crate::records::model_settings as ms;
         let at = ms::PRESSURE_ELONGATION_PATH;
         let Some(record) = value.as_object() else {
             self.block(SLOT_SHAPE, at, format!("{at} is {}; a record {{operating_load_cases}} is required.", kind_name(value)), Vec::new());
@@ -899,7 +888,7 @@ impl Validator {
     /// The value checks run before the unit check, as in product_physics' accessor, and give
     /// its codes and messages.
     fn model_settings(&mut self, root: &Map<String, Value>) {
-        use open_pipe_stress_product_physics::model_settings as ms;
+        use crate::records::model_settings as ms;
         let Some(value) = root.get("model_settings") else { return };
         let Some(settings) = value.as_object() else {
             self.block(SLOT_SHAPE, "model_settings", format!("model_settings is {}; object required.", kind_name(value)), Vec::new());
@@ -961,7 +950,7 @@ impl Validator {
         // A value and unit each admitted can still be zero or non-finite in metres; the
         // accessor's own conversion decides, with its code and message.
         if let (true, Some(number), Some(unit)) = (admitted, number, unit) {
-            let quantity = open_pipe_stress_product_physics::Quantity { value: number, unit: unit.to_owned() };
+            let quantity = crate::records::Quantity { value: number, unit: unit.to_owned() };
             if let Err(error) = ms::node_proximity_tolerance_m(&quantity) {
                 self.block(error.code, at, error.message, Vec::new());
             }

@@ -5,18 +5,28 @@ import json
 from pathlib import Path
 import re
 
-from . import hygiene, selection
+from . import hygiene, order, selection, structure
 
 
 def part(path: str) -> bool:
     return path == "app" or path.startswith("crates/")
 
 
-def targets(product: Path, directory: Path, package: dict):
+def detached_files(product: Path):
+    """A staged build can lack the project record. Sparse workspace builds pass the Git result explicitly."""
+    root = product.resolve().parent
+    return order.detached(root) if structure.checked_out(root) else frozenset()
+
+
+def targets(product: Path, directory: Path, package: dict, *, detached=None):
     if not part(directory.relative_to(product).as_posix()):
         return
+    if detached is None:
+        detached = detached_files(product)
     for target in package["targets"]:
         source = Path(target["src_path"]).resolve()
+        if source in detached:
+            raise ValueError(f"{source}: detached test is a Cargo target")
         if source.suffix != ".rs" or not source.is_relative_to(directory):
             raise ValueError(f"{directory.name}: target outside its root")
         if "proc-macro" in target["kind"] or ("custom-build" in target["kind"] and directory != product / "app"):
@@ -30,12 +40,31 @@ def _next(node):
     return token
 
 
-def source_paths(product: Path, graph, file: Path, unit: str):
+def _implicit_module(file, node, detached):
+    # Why: Cargo can enable a module in a different feature set from the default build.
+    name = node.child_by_field_name("name").text.decode().removeprefix("r#")
+    parent = node.parent
+    path = Path(name)
+    while parent:
+        if parent.type == "mod_item":
+            path = parent.child_by_field_name("name").text.decode().removeprefix("r#") / path
+        parent = parent.parent
+    for directory in (file.parent, file.with_suffix("")):
+        base = directory / path
+        if base.with_suffix(".rs") in detached or base / "mod.rs" in detached:
+            raise ValueError(f"{file}: detached test is a source module {name}")
+
+
+def source_paths(product: Path, graph, file: Path, unit: str, *, detached=None):
     data = file.read_bytes()
-    if not any(token in data for token in (b"path", b"include", b"$")):
+    if detached is None:
+        detached = detached_files(product)
+    if not (detached and b"mod" in data) and not any(token in data for token in (b"path", b"include", b"$")):
         return
     root = hygiene.parse_source(str(file), data).root_node
     for node in hygiene._walk(root):
+        if detached and node.type == "mod_item" and not node.child_by_field_name("body"):
+            _implicit_module(file, node, detached)
         if node.type == "metavariable":
             token = _next(node)
             if token and token.type == "!":
@@ -78,6 +107,8 @@ def source_paths(product: Path, graph, file: Path, unit: str):
         if (source.suffix != ".rs" or attribute.parent.type != "source_file" or not target
                 or target.type != "mod_item" or target.child_by_field_name("body")):
             raise ValueError(f"{file}: require a file-level path to a Rust source module")
+        if source in detached:
+            raise ValueError(f"{file}: module path names a detached test {source}")
         if source.is_relative_to(product / unit):
             continue
         if source.is_relative_to(product / "reference"):
@@ -87,8 +118,10 @@ def source_paths(product: Path, graph, file: Path, unit: str):
         raise ValueError(f"{file}: module path outside {unit}")
 
 
-def sources(product: Path, graph):
+def sources(product: Path, graph, *, detached=None):
     product = product.resolve()
+    if detached is None:
+        detached = detached_files(product)
     roots = [path for path in graph if part(path)]
     for name in selection.git(product, "ls-files", "-z", "--", *roots).split("\0"):
         if not name:
@@ -101,7 +134,7 @@ def sources(product: Path, graph):
         unit = "app" if name.startswith("app/") else "/".join(name.split("/")[:2])
         if unit not in graph or not file.resolve().is_relative_to(product / unit):
             raise ValueError(f"{name}: indirect or unowned source")
-        source_paths(product, graph, file, unit)
+        source_paths(product, graph, file, unit, detached=detached)
 
 
 def _test_inputs(product, owner, graph, inputs):
@@ -132,7 +165,26 @@ def _test_inputs(product, owner, graph, inputs):
         raise ValueError(f"{owner}: foreign compiler input in test {sorted(foreign)}")
 
 
-def compiled(product: Path, target: Path, graph, output: bytes):
+def _dependencies(product, report):
+    # Why: rustc emits one empty rule per input, including data, after the output rules.
+    return [(product / line[:-1].replace("\\ ", " ")).resolve() for line in report.read_text().splitlines()
+            if line.endswith(":") and not line.startswith("#")]
+
+
+def feature_inputs(product: Path, target: Path, detached):
+    """Inspect actual compiler inputs before executing a feature-enabled test or example."""
+    if not detached:
+        return
+    names = {path.name.encode() for path in detached}
+    for area in ("deps", "examples"):
+        for report in (target / "debug" / area).glob("*.d"):
+            data = report.read_bytes()
+            if any(name in data for name in names):
+                if seen := detached.intersection(_dependencies(product, report)):
+                    raise ValueError(f"detached test reached the compiler: {sorted(seen)}")
+
+
+def compiled(product: Path, target: Path, graph, output: bytes, *, detached=frozenset()):
     product = product.resolve()
     expected, tests, outputs = {}, {}, {}
     target = target.resolve()
@@ -153,12 +205,11 @@ def compiled(product: Path, target: Path, graph, output: bytes):
         raise ValueError("Incomplete product artifact inventory")
     seen = set()
     for report in (target / "debug/deps").glob("*.d"):
-        # Why: rustc emits one empty rule per input, including data, after the output rules.
-        names = [line[:-1].replace("\\ ", " ") for line in report.read_text().splitlines()
-                 if line.endswith(":") and not line.startswith("#")]
-        if not names:
+        inputs = _dependencies(product, report)
+        if not inputs:
             continue
-        inputs = [(product / name).resolve() for name in names]
+        if forbidden := detached.intersection(inputs):
+            raise ValueError(f"detached test reached the compiler: {sorted(forbidden)}")
         if test_owner := tests.pop(report.resolve(), None):
             _test_inputs(product, test_owner, graph, inputs)
             continue

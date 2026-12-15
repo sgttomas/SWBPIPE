@@ -19,11 +19,11 @@ pub use case_state::input::{
 pub use case_state::{LOAD_REFERENCE_STATE_CONTRACT, LOAD_STATE_MODEL_VERSION, LOAD_STATE_PROFILE_ID};
 mod model_format;
 mod model_fields;
-pub mod model_settings;
+pub use open_pipe_stress_canonical_json::records::model_settings;
 // Model document 0.9.0's members (DEL-02-01 Design `model-document-0.9.0.md`).
 pub mod document_members;
 pub mod operating_conditions;
-pub mod spectra;
+pub use open_pipe_stress_canonical_json::records::spectra;
 pub use model_settings::{ModelSettingError, ModelSettings, DEFAULT_NODE_PROXIMITY_TOLERANCE_M};
 pub use model_format::{
     carries_load_reference_state, is_retired_model_schema_version, retired_model_schema_message, MODEL_SCHEMA_VERSION,
@@ -227,938 +227,43 @@ const DEC_070_CURVED_BEND_ANGLE_MATCH_TOLERANCE: f64 = 1.0e-6;
 // chord before the user bend plane is treated as undefined.
 const DEC_070_CURVED_BEND_PLANE_TOLERANCE: f64 = 1.0e-9;
 
-#[derive(Debug, Clone)]
-pub struct PreviewModel {
-    pub pressure_contract: Option<PressureContractInput>,
-    pub schema_version: String,
-    pub document_kind: String,
-    pub project: Project,
-    pub analysis_status: StatusEnvelope,
-    pub nodes: Vec<PreviewNode>,
-    pub pipe_segments: Vec<PreviewPipe>,
-    pub sections: Vec<PreviewSection>,
-    pub supports: Vec<PreviewSupport>,
-    pub components: Vec<PreviewComponent>,
-    pub materials: Vec<MaterialInput>,
-    pub load_cases: Vec<PreviewLoadCase>,
-    pub combinations: Vec<PreviewCombination>,
-    /// Optional connected load/reference-state group on the current exact document.
-    pub reference_configurations: Authored<Vec<ReferenceConfigurationInput>>,
-    /// Optional model-level settings (`model_settings`, W-13 Design §3.8); absent means the defaults.
-    pub model_settings: Option<ModelSettings>,
-    /// Material-owned `expansion_laws`, parallel to `materials` by index. The
-    /// authored key lives on each material record; `MaterialInput` is unchanged.
-    pub material_expansion_laws: Vec<Authored<Vec<ExpansionLawInput>>>,
-    /// Indices of request-level material records that authored an
-    /// `expansion_laws` key (any value, including null). Request materials
-    /// never own expansion laws; the resolver blocks rather than ignores them.
-    pub(crate) request_material_expansion_laws: Vec<usize>,
-    /// Model document 0.9.0's `condition_sets` (`operating_conditions`); absent means none.
-    /// The lowering removes them once their rules are judged.
-    pub condition_sets: Vec<operating_conditions::ConditionSetInput>,
-    /// Model document 0.9.0's `spectra` (`spectra`), read by no solve; the lowering removes them.
-    pub spectra: Vec<spectra::SpectrumInput>, #[doc(hidden)] pub(crate) test_contents: Vec<hydrostatic::ContentsResolution>, #[doc(hidden)] pub(crate) declared_test_contents: Vec<hydrostatic::DeclaredContents>, // DEL-05-01 REQ-014: the lowering's contents resolution, applied after the self-weight check; and each test case's declared contents, read from the model before the lowering clears its conditions, for the certificate (`certified_loads::intensity`).
+use open_pipe_stress_canonical_json::records::ClosedMaterialRecord;
+pub use open_pipe_stress_canonical_json::records::{
+    ComponentGeometryInput, ComponentMechanicsInterfaceInput, ComponentModifierInput,
+    EquivalentStaticGenerationInput, FrictionNormalReactionSourceInput, LoadTargetInput,
+    MaterialInput, MaterialTemperaturePointInput, NonlinearSupportInput, PipeSectionInput,
+    PreviewCombination, PreviewCombinationTerm, PreviewComponent, PreviewLoadCase, PreviewNode,
+    PreviewPipe, PreviewPrimitiveLoad, PreviewSection, PreviewSupport, Project, Quantity,
+    SeismicGenerationInput, SpringHangerInput, StatusEnvelope, SupportStiffnessInput, Vec3,
+    VectorQuantity, WindExposedSpanInput, WindGenerationInput,
+};
+
+/// Case-local resolution is separate from the supplied model. Reusing a record
+/// cannot carry the calculated test contents of an earlier solve into the next.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(transparent)]
+pub struct CaseInput {
+    pub record: open_pipe_stress_canonical_json::records::PreviewModel,
+    #[serde(skip)]
+    pub(crate) test_contents: Vec<hydrostatic::ContentsResolution>,
+    #[serde(skip)]
+    pub(crate) declared_test_contents: Vec<hydrostatic::DeclaredContents>,
 }
 
-/// One material record as authored: the unchanged `MaterialInput` fields
-/// (typed, so duplicate keys and positions keep their serde errors) and the
-/// material-owned `expansion_laws` key. Every other key is collected in
-/// `others` exactly as the flattened form buffers it; `ClosedMaterialRecord`
-/// accepts only model document 0.7.0's annotations there.
-#[derive(Deserialize)]
-struct MaterialRecordWire<L> {
-    #[serde(flatten)]
-    material: MaterialInput,
-    #[serde(default)]
-    expansion_laws: Authored<L>,
-    #[serde(flatten)]
-    others: BTreeMap<String, serde::de::IgnoredAny>,
-}
-
-/// The material record's declared members the solve never reads (model
-/// document 0.7.0), accepted unread as the flattened form always accepted them.
-const MATERIAL_ANNOTATIONS: [&str; 4] = ["label", "tags", "notes", "provenance_record"];
-
-/// Closed record (`model_fields`): a material record whose keys are
-/// `MaterialInput`'s, `expansion_laws` and the annotations. It reads exactly as
-/// the flattened `MaterialRecordWire` reads, and then refuses any other key.
-struct ClosedMaterialRecord<L> {
-    material: MaterialInput,
-    expansion_laws: Authored<L>,
-}
-
-impl<'de, L: Deserialize<'de> + Default> Deserialize<'de> for ClosedMaterialRecord<L> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let MaterialRecordWire { material, expansion_laws, others } = MaterialRecordWire::deserialize(deserializer)?;
-        if let Some(key) = others.keys().find(|key| !MATERIAL_ANNOTATIONS.contains(&key.as_str())) {
-            return Err(serde::de::Error::unknown_field(key, model_fields::MATERIAL_FIELDS));
-        }
-        Ok(Self { material, expansion_laws })
+impl std::ops::Deref for CaseInput {
+    type Target = open_pipe_stress_canonical_json::records::PreviewModel;
+    fn deref(&self) -> &Self::Target {
+        &self.record
     }
 }
 
-/// Wire form of `PreviewModel`; identical fields and defaults, except that each
-/// material record is split into its unchanged `MaterialInput` and its optional
-/// `expansion_laws`, so the new key is never silently discarded.
-///
-/// Closed record (`model_fields`): an undeclared key refuses by name instead of
-/// being dropped. `data_boundary` and `diagnostics`, and model document 0.7.0's
-/// `lines`, `unresolved_assumptions`, `constraints`, `equipment_interfaces` and
-/// `rule_pack_refs`, are declared document members the solve never reads
-/// (accepted and ignored).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PreviewModelWire {
-    #[serde(default, deserialize_with = "deserialize_present_object")]
-    pressure_contract: Option<PressureContractInput>,
-    // Rejection-only presence: never an accepted alias of the contract field.
-    #[serde(default, deserialize_with = "deserialize_rejected_presence")]
-    shear_model: bool,
-    schema_version: String,
-    document_kind: String,
-    project: Project,
-    analysis_status: StatusEnvelope,
-    nodes: Vec<PreviewNode>,
-    pipe_segments: Vec<PreviewPipe>,
-    #[serde(default)]
-    sections: Vec<PreviewSection>,
-    supports: Vec<PreviewSupport>,
-    #[serde(default)]
-    components: Vec<PreviewComponent>,
-    #[serde(default)]
-    materials: Vec<ClosedMaterialRecord<Vec<ExpansionLawInput>>>,
-    #[serde(default)]
-    load_cases: Vec<PreviewLoadCase>,
-    #[serde(default)]
-    combinations: Vec<PreviewCombination>,
-    #[serde(default)]
-    reference_configurations: Authored<Vec<ReferenceConfigurationInput>>,
-    #[serde(default, deserialize_with = "deserialize_present_object")]
-    model_settings: Option<ModelSettings>,
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    condition_sets: Option<Vec<operating_conditions::ConditionSetInput>>,
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    spectra: Option<Vec<spectra::SpectrumInput>>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    data_boundary: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    diagnostics: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    lines: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    unresolved_assumptions: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    constraints: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    equipment_interfaces: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    rule_pack_refs: serde::de::IgnoredAny,
-}
-
-impl<'de> Deserialize<'de> for PreviewModel {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = PreviewModelWire::deserialize(deserializer)?;
-        if wire.shear_model {
-            return Err(serde::de::Error::custom(if wire.pressure_contract.is_none() {
-                "SHEAR_MODEL_WITHOUT_PRESSURE_CONTRACT: shear_model is accepted only inside pressure_contract"
-            } else {
-                "unknown field `shear_model`: shear_model is accepted only inside pressure_contract"
-            }));
-        }
-        let (materials, material_expansion_laws) = wire
-            .materials
-            .into_iter()
-            .map(|record| (record.material, record.expansion_laws))
-            .unzip();
-        Ok(Self {
-            pressure_contract: wire.pressure_contract,
-            schema_version: wire.schema_version,
-            document_kind: wire.document_kind,
-            project: wire.project,
-            analysis_status: wire.analysis_status,
-            nodes: wire.nodes,
-            pipe_segments: wire.pipe_segments,
-            sections: wire.sections,
-            supports: wire.supports,
-            components: wire.components,
-            materials,
-            load_cases: wire.load_cases,
-            combinations: wire.combinations,
-            reference_configurations: wire.reference_configurations,
-            model_settings: wire.model_settings,
-            material_expansion_laws,
-            request_material_expansion_laws: Vec::new(),
-            condition_sets: wire.condition_sets.unwrap_or_default(), test_contents: Vec::new(), declared_test_contents: Vec::new(),
-            spectra: wire.spectra.unwrap_or_default(),
-        })
+impl std::ops::DerefMut for CaseInput {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.record
     }
 }
 
-/// Absence uses the field's default. A present optional object must be a map;
-/// null and serde's positional struct form are never interpreted as absence.
-fn deserialize_present_object<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    struct ObjectVisitor<T>(std::marker::PhantomData<T>);
-    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for ObjectVisitor<T> {
-        type Value = Option<T>;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-            formatter.write_str("an authored object")
-        }
-
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-            T::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(Some)
-        }
-    }
-    deserializer.deserialize_map(ObjectVisitor(std::marker::PhantomData))
-}
-
-fn deserialize_rejected_presence<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<bool, D::Error> {
-    serde::de::IgnoredAny::deserialize(deserializer).map(|_| true)
-}
-
-/// Optional-as-a-whole typed value: only an absent key gets the default None.
-fn deserialize_present_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct Project {
-    pub id: String,
-    // Retain authored metadata, including malformed/missing values, so the
-    // solver boundary can report a structured unit-input diagnostic.
-    #[serde(default)]
-    pub units: serde_json::Value,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-pub struct StatusEnvelope {
-    pub mechanics: String,
-    pub rule_check: String,
-    pub professional_acceptance: String,
-}
-
-/// Closed record (`model_fields`). Model document 0.7.0's `label`, `tags` and
-/// `notes` are declared document members the solve never reads (accepted and
-/// ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewNode {
-    pub id: String,
-    #[serde(deserialize_with = "model_fields::closed_vec3")]
-    pub position: Vec3,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    #[serde(default)]
-    pub label: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-pub struct Vec3 {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-}
-
-/// Closed record (`model_fields`), including its section and `y_reference`.
-/// Model document 0.7.0's `label`, `tags` and `notes` are declared document
-/// members the solve never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewPipe {
-    pub id: String,
-    pub from: String,
-    pub to: String,
-    pub section: PipeSectionInput,
-    #[serde(default)]
-    pub section_ref: Option<String>,
-    /// Model document 0.9.0 (§1.2, §1.4): the pipe's operating-condition set, stored
-    /// explicitly. An authored `null` is refused; the lowering removes the member.
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    pub condition_set_ref: Option<String>,
-    pub material: String,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_vec3")]
-    pub y_reference: Option<Vec3>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    #[serde(default)]
-    pub label: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-}
-
-/// Shared preview-section metadata. Only explicit pipe OD/wall are bindable.
-///
-/// Closed record (`model_fields`), including each property's quantity. Model
-/// document 0.7.0's `tags`, `notes` and `provenance_record` are declared
-/// document members the solve never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewSection {
-    pub id: String,
-    pub name: String,
-    pub section_type: String,
-    #[serde(deserialize_with = "model_fields::closed_quantity_map")]
-    pub properties: BTreeMap<String, Quantity>,
-    pub provenance: serde_json::Value,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub provenance_record: serde::de::IgnoredAny,
-}
-
-/// A pipe segment's section. Closed record (`model_fields`), with closed
-/// quantities; the self-weight evidence readers read it closed too.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PipeSectionInput {
-    #[serde(deserialize_with = "model_fields::closed_quantity")]
-    pub outside_diameter: Quantity,
-    #[serde(deserialize_with = "model_fields::closed_quantity")]
-    pub wall_thickness: Quantity,
-    /// User-entered absolute mill-tolerance thickness reduction (length).
-    /// Absence means no reduction; absence is not a default value of zero.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub mill_tolerance: Option<Quantity>,
-    /// Explicit user-owned length. Exact pressure requires an authored value;
-    /// neither omission nor a present null supplies zero.
-    #[serde(default, deserialize_with = "model_fields::closed_present_quantity")]
-    pub corrosion_allowance: Option<Quantity>,
-    /// User-entered pipe material density for the model's own computed mass
-    /// distribution. Optional; equivalent-static generation blocks when it
-    /// needs mass and this is absent (absence is not a default of zero).
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub material_density: Option<Quantity>,
-    /// User-entered contents density over the effective inside area.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub contents_density: Option<Quantity>,
-    /// User-entered insulation annulus thickness outside the pipe.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub insulation_thickness: Option<Quantity>,
-    /// User-entered insulation density over the insulation annulus.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub insulation_density: Option<Quantity>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct Quantity {
-    pub value: f64,
-    pub unit: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct VectorQuantity {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-    pub unit: String,
-}
-
-/// Closed record (`model_fields`), including its geometry, modifiers,
-/// mechanics interface and the objective connector's own members. Model
-/// document 0.7.0's `completeness`, `tags`, `notes` and `provenance_record` are
-/// declared document members the solve never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewComponent {
-    #[serde(default, deserialize_with = "model_fields::closed_connector")]
-    pub objective_connector: Option<serde_json::Value>,
-    pub id: String,
-    #[serde(default)]
-    pub label: Option<String>,
-    pub kind: String,
-    pub node: String,
-    #[serde(default)]
-    pub geometry: Option<ComponentGeometryInput>,
-    #[serde(default)]
-    pub modifiers: Option<ComponentModifierInput>,
-    #[serde(default)]
-    pub mechanics_interface: Option<ComponentMechanicsInterfaceInput>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    #[serde(default)]
-    pub completeness: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub provenance_record: serde::de::IgnoredAny,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ComponentGeometryInput {
-    #[serde(default)]
-    pub bend_pipe_ref: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub bend_radius: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub bend_angle: Option<Quantity>,
-    #[serde(default)]
-    pub bend_plane_orientation: Option<String>,
-    #[serde(default)]
-    pub bend_geometry_source_reference: Option<String>,
-    #[serde(default)]
-    pub branch_header_pipe_ref: Option<String>,
-    #[serde(default)]
-    pub branch_branch_pipe_ref: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_run_size: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_header_size: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_connection_angle: Option<Quantity>,
-    #[serde(default)]
-    pub branch_connection_type: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_reinforcement_area: Option<Quantity>,
-    #[serde(default)]
-    pub branch_reinforcement_reference: Option<String>,
-    #[serde(default)]
-    pub branch_geometry_source_reference: Option<String>,
-    #[serde(default)]
-    pub rigid_pipe_ref: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub rigid_body_length: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub end_a_size: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub end_b_size: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub weight: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_vector_quantity")]
-    pub center_of_gravity: Option<VectorQuantity>,
-    #[serde(default)]
-    pub connection_end_a_reference: Option<String>,
-    #[serde(default)]
-    pub connection_end_b_reference: Option<String>,
-    #[serde(default)]
-    pub stiffness_behavior_reference: Option<String>,
-    #[serde(default)]
-    pub rigid_component_source_reference: Option<String>,
-    #[serde(default)]
-    pub expansion_joint_pipe_ref: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub effective_area: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub movement_limit: Option<Quantity>,
-    #[serde(default)]
-    pub hardware_reference: Option<String>,
-    #[serde(default)]
-    pub manufacturer_reference: Option<String>,
-    #[serde(default)]
-    pub pressure_thrust_reference: Option<String>,
-    #[serde(default)]
-    pub expansion_joint_source_reference: Option<String>,
-    /// W-15 slice c (DEL-03-05 Design `eccentric-reducer-offset.md` §2): a
-    /// reducer's declared eccentric offset, a length vector in global axes
-    /// under the R-c1 convention (`rigid_component::eccentric_offset_ends`).
-    /// The solve checks it against the node geometry, which governs; it never
-    /// places, moves or re-forms anything.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_vector_quantity")]
-    pub eccentric_offset: Option<VectorQuantity>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ComponentModifierInput {
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub sif_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_header_sif_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub branch_branch_sif_user_value: Option<Quantity>,
-    /// T4-U4b (model 0.6.0, DEL-04-07 Design u4b-u5b-implementation.md §2.6):
-    /// the directional user SIF multiplying M_z of a realized arc's tangent
-    /// frame. Both of the pair or neither, with `source_reference`.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub sif_in_plane_user_value: Option<Quantity>,
-    /// T4-U4b: the directional user SIF multiplying M_y of the tangent frame.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub sif_out_of_plane_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub flexibility_factor_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub stiffness_scaling_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub linear_stiffness_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub rotational_stiffness_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub axial_stiffness_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub lateral_stiffness_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub angular_stiffness_user_value: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub torsional_stiffness_user_value: Option<Quantity>,
-    #[serde(default)]
-    pub source_reference: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ComponentMechanicsInterfaceInput {
-    #[serde(default)]
-    pub solver_consumption: Option<String>,
-    #[serde(default)]
-    pub rule_check_consumption: Option<String>,
-}
-
-/// Closed record (`model_fields`), including its stiffness, hanger and
-/// nonlinear inputs. Model document 0.7.0's `label`, `boundary_association`,
-/// `properties`, `tags`, `notes` and `provenance_record` are declared document
-/// members the solve never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewSupport {
-    pub id: String,
-    pub node: String,
-    pub restraints: Vec<String>,
-    #[serde(default)]
-    pub family: Option<String>,
-    #[serde(default)]
-    pub stiffness: Option<SupportStiffnessInput>,
-    #[serde(default)]
-    pub hanger: Option<SpringHangerInput>,
-    #[serde(default)]
-    pub nonlinear: Option<NonlinearSupportInput>,
-    /// Model document 0.9.0 (§2.1): the line of action of a single-DOF translational
-    /// record. Any present value, `null` included, decodes for its named rules
-    /// (`document_members`); an exactly axis-aligned one is lowered away.
-    #[serde(default, deserialize_with = "document_members::deserialize_direction")]
-    pub direction: Option<document_members::DirectionInput>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    #[serde(default)]
-    pub label: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub boundary_association: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub properties: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub provenance_record: serde::de::IgnoredAny,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SupportStiffnessInput {
-    pub dof: String,
-    #[serde(deserialize_with = "model_fields::closed_quantity")]
-    pub value: Quantity,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SpringHangerInput {
-    #[serde(default)]
-    pub hanger_type: Option<String>,
-    #[serde(default)]
-    pub stiffness: Option<SupportStiffnessInput>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub installed_load: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub cold_load: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub hot_load: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub constant_load: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub travel_range: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub movement_limit: Option<Quantity>,
-    #[serde(default)]
-    pub manufacturer_reference: Option<String>,
-    #[serde(default)]
-    pub source_reference: Option<String>,
-    #[serde(default)]
-    pub load_side_review_reference: Option<String>,
-    #[serde(default)]
-    pub mechanics_consumption: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NonlinearSupportInput {
-    pub behavior: String,
-    pub dof: String,
-    #[serde(default)]
-    pub initial_state: Option<String>,
-    #[serde(default)]
-    pub active_when: Option<String>,
-    #[serde(default)]
-    pub contact_when: Option<String>,
-    #[serde(default)]
-    pub closes_when: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub gap: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub friction_coefficient: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub normal_reaction: Option<Quantity>,
-    #[serde(default)]
-    pub normal_reaction_source: Option<FrictionNormalReactionSourceInput>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FrictionNormalReactionSourceInput {
-    pub support_ref: String,
-    pub dof: String,
-}
-
-/// Closed record (`model_fields`). `kind`, `label` and `status`, and model
-/// document 0.7.0's `tags` and `notes`, are declared document members the solve
-/// never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewLoadCase {
-    #[serde(default)]
-    pub pressure_regions: Option<Vec<PressureRegionInput>>,
-    pub id: String,
-    #[serde(default)]
-    pub primitive_loads: Vec<PreviewPrimitiveLoad>,
-    /// Optional user-entered static-equivalent generation inputs (DEC-068
-    /// item 2). When present, the preview synthesizes seismic/wind
-    /// distributed loads from these explicit inputs and the model's own
-    /// computed mass distribution; missing inputs are blocking.
-    #[serde(default)]
-    pub equivalent_static: Option<EquivalentStaticGenerationInput>,
-    /// Optional modulus basis (DEC-068 item 1): names the user-entered
-    /// material temperature-point id whose E, G, and alpha (when supplied on
-    /// the point) this load case solves with. Exact-id selection remains
-    /// available under DEC-077 and DEC-092; an unresolved reference or a
-    /// selected point without explicit E or G is blocking.
-    #[serde(default)]
-    pub modulus_basis_ref: Option<String>,
-    /// Optional user-entered solve temperature (DEC-077). When supplied
-    /// instead of `modulus_basis_ref`, E, G, and alpha are linearly
-    /// interpolated between the two adjacent user-entered temperature points.
-    /// Requests at or outside the stored range edges are blocking;
-    /// extrapolation and base-property fallback are never performed.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub modulus_basis_temperature: Option<Quantity>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    /// Closed `openpipestress.load_reference_state/1.0.0` case state (model
-    /// 0.4.0). It is the complete resolved-state and ordinary-source request.
-    #[serde(default)]
-    pub analysis_state: Authored<AnalysisStateInput>,
-    /// Model document 0.9.0 (§1.2): the case's use of its pipes' condition sets.
-    /// Refused at solve in S1 (`operating_conditions::lower`).
-    #[serde(default, deserialize_with = "deserialize_present_object")]
-    pub condition_use: Option<operating_conditions::ConditionUseInput>,
-    /// Model document 0.9.0 (§2.4; RT-A6): the hydrostatic test condition, refused
-    /// at solve until its slice.
-    #[serde(default, deserialize_with = "deserialize_present_object")]
-    pub test_condition: Option<operating_conditions::TestConditionInput>,
-    #[serde(default)]
-    pub kind: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub label: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub status: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EquivalentStaticGenerationInput {
-    #[serde(default)]
-    pub seismic: Option<SeismicGenerationInput>,
-    #[serde(default)]
-    pub wind: Option<WindGenerationInput>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SeismicGenerationInput {
-    /// User-entered gravity acceleration; an explicit input, not an
-    /// embedded physical-constant default.
-    #[serde(default)]
-    pub gravity_acceleration: Option<Quantity>,
-    #[serde(default)]
-    pub g_factor_x: Option<Quantity>,
-    #[serde(default)]
-    pub g_factor_y: Option<Quantity>,
-    #[serde(default)]
-    pub g_factor_z: Option<Quantity>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(from = "WindGenerationWire")]
-pub struct WindGenerationInput {
-    pub pressure: Option<Quantity>,
-    pub shape_factor: Option<Quantity>,
-    /// Global axis the projected wind intensity acts along
-    /// (`global_x` | `global_y` | `global_z`).
-    pub direction: Option<String>,
-    /// User-marked exposed spans by pipe id; wind is generated on these
-    /// spans only.
-    pub exposed_pipe_refs: Vec<String>,
-    /// User-marked partial-extent exposed spans. Each entry generates its
-    /// own wind load over the marked fraction range of one pipe span only;
-    /// multiple disjoint extents per pipe are allowed, overlapping extents
-    /// block, and a pipe named here must not also appear in
-    /// `exposed_pipe_refs`.
-    pub exposed_spans: Vec<WindExposedSpanInput>,
-    /// Whether the document authored `exposed_pipe_refs` (an empty list
-    /// included). Private presence only: never serialized, read by the
-    /// operating-condition wind-exposure conflict (DEL-02-01 Design
-    /// `model-document-0.9.0.md` §1.3, §1.7). A value built in code with this
-    /// false still counts as authored when its list is non-empty.
-    pub(crate) exposed_pipe_refs_authored: bool,
-    /// Whether the document authored `exposed_spans` (an empty list included).
-    pub(crate) exposed_spans_authored: bool,
-}
-
-impl WindGenerationInput {
-    /// Whether the case states its own exposed pipes: the member was authored,
-    /// even as `[]`, or the list is non-empty.
-    pub(crate) fn authors_exposed_pipe_refs(&self) -> bool {
-        self.exposed_pipe_refs_authored || !self.exposed_pipe_refs.is_empty()
-    }
-
-    /// Whether the case states its own exposed spans, as above.
-    pub(crate) fn authors_exposed_spans(&self) -> bool {
-        self.exposed_spans_authored || !self.exposed_spans.is_empty()
-    }
-}
-
-/// Closed wire form of `WindGenerationInput` (`model_fields` reads its keys):
-/// the same members and defaults, with each list's presence kept. A present
-/// list decodes exactly as the plain `Vec` did, so `null` and malformed values
-/// keep their errors.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WindGenerationWire {
-    #[serde(default)]
-    pressure: Option<Quantity>,
-    #[serde(default)]
-    shape_factor: Option<Quantity>,
-    #[serde(default)]
-    direction: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    exposed_pipe_refs: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    exposed_spans: Option<Vec<WindExposedSpanInput>>,
-}
-
-impl From<WindGenerationWire> for WindGenerationInput {
-    fn from(wire: WindGenerationWire) -> Self {
-        WindGenerationInput {
-            pressure: wire.pressure,
-            shape_factor: wire.shape_factor,
-            direction: wire.direction,
-            exposed_pipe_refs_authored: wire.exposed_pipe_refs.is_some(),
-            exposed_spans_authored: wire.exposed_spans.is_some(),
-            exposed_pipe_refs: wire.exposed_pipe_refs.unwrap_or_default(),
-            exposed_spans: wire.exposed_spans.unwrap_or_default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WindExposedSpanInput {
-    /// User-marked pipe id the partial extent applies to.
-    #[serde(default)]
-    pub pipe_ref: Option<String>,
-    /// User-entered dimensionless start fraction of the exposed extent.
-    #[serde(default)]
-    pub start_fraction: Option<Quantity>,
-    /// User-entered dimensionless end fraction of the exposed extent.
-    #[serde(default)]
-    pub end_fraction: Option<Quantity>,
-}
-
-/// Closed record (`model_fields`). Model document 0.7.0's `tags` and `notes`
-/// are declared document members the solve never reads (accepted and ignored).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewCombination {
-    pub id: String,
-    #[serde(default)]
-    pub label: Option<String>,
-    /// Closed basis set: `mechanics` (linear terms),
-    /// `result_state_subtraction` (`minuend_id` − `subtrahend_id`), and
-    /// `range_envelope` (`mode` over `operand_ids`); vocabulary mirrors
-    /// `open_pipe_stress_load_case_algebra::AlgebraExpression`. Model document
-    /// 0.9.0 adds `absolute_sum` and `srss` (terms), withheld at solve in S1.
-    pub basis: String,
-    #[serde(default)]
-    pub terms: Vec<PreviewCombinationTerm>,
-    #[serde(default)]
-    pub minuend_id: Option<String>,
-    #[serde(default)]
-    pub subtrahend_id: Option<String>,
-    #[serde(default)]
-    pub operand_ids: Option<Vec<String>>,
-    #[serde(default)]
-    pub mode: Option<String>,
-    /// Model document 0.9.0 (§2.2): any present value, `null` included, decodes for
-    /// its named rules (`document_members`).
-    #[serde(default, deserialize_with = "document_members::deserialize_difference_basis")]
-    pub difference_basis: Option<document_members::DifferenceBasisSetting>,
-    #[serde(default, deserialize_with = "document_members::deserialize_subtrahend_support_state")]
-    pub subtrahend_support_state: Option<document_members::SubtrahendSupportStateSetting>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-    #[serde(default)]
-    pub tags: serde::de::IgnoredAny,
-    #[serde(default)]
-    pub notes: serde::de::IgnoredAny,
-}
-
-/// Closed record (`model_fields`). Model document 0.9.0 (absolute-sum-srss §2): a
-/// term carries exactly one of `load_case` and `combination`; the solve's validation
-/// refuses any other shape by name (`LOAD_COMBINATION_SHAPE_INVALID`). An absent
-/// `load_case` reads as the empty id, with `authored_load_case()` false.
-#[derive(Debug, Clone)]
-pub struct PreviewCombinationTerm {
-    pub load_case: String,
-    pub factor: f64,
-    pub combination: Option<String>,
-    pub(crate) load_case_absent: bool,
-}
-
-impl PreviewCombinationTerm {
-    /// A term over one load case.
-    pub fn of_load_case(load_case: impl Into<String>, factor: f64) -> Self {
-        PreviewCombinationTerm { load_case: load_case.into(), factor, combination: None, load_case_absent: false }
-    }
-
-    /// Whether the term authors `load_case`.
-    pub fn authored_load_case(&self) -> bool {
-        !self.load_case_absent
-    }
-}
-
-/// Wire form of `PreviewCombinationTerm`: the closed record's fields.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PreviewCombinationTermWire {
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    load_case: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_present_value")]
-    combination: Option<String>,
-    factor: f64,
-}
-
-impl<'de> Deserialize<'de> for PreviewCombinationTerm {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let PreviewCombinationTermWire { load_case, combination, factor } = PreviewCombinationTermWire::deserialize(deserializer)?;
-        Ok(PreviewCombinationTerm { load_case_absent: load_case.is_none(), load_case: load_case.unwrap_or_default(), factor, combination })
-    }
-}
-
-/// Closed record (`model_fields`), including its target and magnitude.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PreviewPrimitiveLoad {
-    pub id: String,
-    pub category: String,
-    pub target: LoadTargetInput,
-    pub direction: String,
-    #[serde(deserialize_with = "model_fields::closed_quantity")]
-    pub magnitude: Quantity,
-    pub dimension: String,
-    #[serde(default)]
-    pub provenance: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum LoadTargetInput {
-    Node { node: String },
-    Element { pipe: String },
-    /// An `imposed_displacement` of one DOF of a rigid support (W-16 slice a;
-    /// `imposed_motion`). The pressure-free route maps it into the prescribed
-    /// boundary; the exact route refuses it by name.
-    Support { support: String, dof: String },
-}
-
-/// A material's solve members, read through its record (`ClosedMaterialRecord`),
-/// with closed quantities.
-#[derive(Debug, Clone, Deserialize)]
-pub struct MaterialInput {
-    #[serde(default)]
-    pub constitutive_basis: Option<String>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub poisson_ratio: Option<Quantity>,
-    pub id: String,
-    #[serde(deserialize_with = "model_fields::closed_quantity")]
-    pub elastic_modulus: Quantity,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub shear_modulus: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub thermal_expansion_coefficient: Option<Quantity>,
-    /// User-entered temperature-indexed property points (DEC-068 item 1).
-    /// A load case may name one point id as its exact modulus basis or supply
-    /// a solve temperature for DEC-077 linear interpolation between adjacent
-    /// points. All values remain user-entered; selected bases require explicit
-    /// point G values, and extrapolation or base-G fallback is blocked.
-    #[serde(default)]
-    pub temperature_points: Vec<MaterialTemperaturePointInput>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MaterialTemperaturePointInput {
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub poisson_ratio: Option<Quantity>,
-    /// Stable user-assigned basis id (e.g. a temperature-case label).
-    pub id: String,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub temperature: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub elastic_modulus: Option<Quantity>,
-    /// Optional explicit user-entered shear modulus at this temperature point
-    /// (DEC-092). It is required when this point participates in an exact or
-    /// interpolated selected basis; no base-material G is substituted.
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub shear_modulus: Option<Quantity>,
-    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
-    pub thermal_expansion_coefficient: Option<Quantity>,
-    #[serde(default)]
-    pub provenance: Option<String>,
-}
+pub use CaseInput as PreviewModel;
 
 #[derive(Debug, Clone)]
 pub struct LinearStaticPreviewRequest {
@@ -1466,8 +571,6 @@ fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected
     ]);
     basis
 }
-
-
 
 /// Precision preservation alone supplies no structural integrity assessment.
 fn integrity_dof_map(model: &PreviewModel) -> Vec<String> {
@@ -3427,17 +2530,17 @@ fn run_linear_static_preview_observed_inner(
         formulation_basis: formulation_basis_for_model(&model),
         document_kind: "openpipestress.product_preview.mechanics_result".to_string(),
         run_id: "run:preview-linear-static-001".to_string(),
-        model_ref: model.project.id,
+        model_ref: model.record.project.id,
         status: StatusEnvelope {
             mechanics: "MECHANICS_SOLVED".to_string(),
             rule_check: "RULE_INPUTS_INCOMPLETE".to_string(),
             professional_acceptance: "NOT_PROVIDED".to_string(),
         },
         summary: Summary {
-            node_count: model.nodes.len(),
-            segment_count: model.pipe_segments.len(),
-            support_count: model.supports.len(),
-            load_case_count: model.load_cases.len(),
+            node_count: model.record.nodes.len(),
+            segment_count: model.record.pipe_segments.len(),
+            support_count: model.record.supports.len(),
+            load_case_count: model.record.load_cases.len(),
             component_stress_modifier_count,
             curved_bend_macro_element_count,
             spring_hanger_user_input_count,
@@ -3457,7 +2560,7 @@ fn run_linear_static_preview_observed_inner(
     }
     if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
         envelope.formulation_basis = basis;
-        validation::state_applied_branch_factors(&model.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); } // Operating-case slice 1b: each declared subtraction's two content multisets.
+        validation::state_applied_branch_factors(&model.record.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); }
         if let (Some(records), Some(serde_json::Value::Object(evidence))) = (held_derivation, envelope.contract_evidence.as_mut()) { evidence.insert(held_status::DERIVATION_MEMBER.to_string(), serde_json::Value::Array(records)); }
     }
     preview_physics::state_operand_standing(&mut envelope, preview_operands);
@@ -3484,8 +2587,8 @@ fn run_linear_static_preview_observed_inner(
     rigid_component::annotate_component_bodies(&mut envelope, &built.pipes, &built.scaled_members);
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): each combination's
     // derived groups with their stated bounds; only on a document with a combination.
-    let case_ids: Vec<&str> = model.load_cases.iter().map(|case| case.id.as_str()).collect();
-    combination_certificate::publish(&model.combinations, &case_ids, &mut envelope, &certificate_operands);
+    let case_ids: Vec<&str> = model.record.load_cases.iter().map(|case| case.id.as_str()).collect();
+    combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
     envelope
 }
 
@@ -7423,7 +6526,6 @@ fn append_nonlinear_support_loop_results(
     }
 }
 
-
 /// The loop input of a case solve: its built model, base restraints and motion, the
 /// nonlinear ground offsets and the ledger net. Shared by the case's own loop and RT-A5's
 /// held-status solve (DEL-05-02 `operating-case.md` §7.4), whose binding compares the two.
@@ -9010,7 +8112,6 @@ fn rigid_linear_support_from_preview(
     }
 }
 
-
 fn component_solver_consumption(component: &PreviewComponent, default: &'static str) -> String {
     component
         .mechanics_interface
@@ -9390,8 +8491,8 @@ fn curved_bend_inconsistent_diag(
 /// Reject contradictory materialized geometry before any solver consumes it.
 /// Resolution is in-memory only; local supplemental section inputs are retained.
 fn resolve_shared_sections(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    for pipe in &mut model.pipe_segments {
-        resolve_shared_section(pipe, &model.sections, diagnostics);
+    for pipe in &mut model.record.pipe_segments {
+        resolve_shared_section(pipe, &model.record.sections, diagnostics);
     }
 }
 
@@ -14461,14 +13562,7 @@ pub(crate) fn is_constant_effort_support(support: &PreviewSupport) -> bool {
     )
 }
 
-pub(crate) fn support_stiffness_input(support: &PreviewSupport) -> Option<&SupportStiffnessInput> {
-    support.stiffness.as_ref().or_else(|| {
-        support
-            .hanger
-            .as_ref()
-            .and_then(|hanger| hanger.stiffness.as_ref())
-    })
-}
+pub(crate) use open_pipe_stress_canonical_json::records::support_stiffness_input;
 
 fn positive_finite(value: f64) -> bool {
     value.is_finite() && value > 0.0
@@ -15448,17 +14542,17 @@ fn blocked_envelope(model: PreviewModel, mut diagnostics: Vec<Diagnostic>) -> Me
         formulation_basis: formulation_basis_for_model(&model),
         document_kind: "openpipestress.product_preview.mechanics_result".to_string(),
         run_id: "run:preview-linear-static-blocked".to_string(),
-        model_ref: model.project.id,
+        model_ref: model.record.project.id,
         status: StatusEnvelope {
             mechanics: "MODEL_INCOMPLETE".to_string(),
             rule_check: "RULE_INPUTS_INCOMPLETE".to_string(),
             professional_acceptance: "NOT_PROVIDED".to_string(),
         },
         summary: Summary {
-            node_count: model.nodes.len(),
-            segment_count: model.pipe_segments.len(),
-            support_count: model.supports.len(),
-            load_case_count: model.load_cases.len(),
+            node_count: model.record.nodes.len(),
+            segment_count: model.record.pipe_segments.len(),
+            support_count: model.record.supports.len(),
+            load_case_count: model.record.load_cases.len(),
             component_stress_modifier_count: 0,
             curved_bend_macro_element_count: 0,
             spring_hanger_user_input_count: 0,
@@ -16856,7 +15950,6 @@ mod tests {
             assert!(!diagnostic.message.contains("on the nonlinear-support route"));
         }
     }
-
 
     // Analytic seed policy: relative 1e-9, no publication-rounding allowance.
     macro_rules! analytic_close {
@@ -18372,9 +17465,9 @@ mod tests {
 
     fn shared_section_request() -> LinearStaticPreviewRequest {
         let mut input = request();
-        let pipe = &mut input.model.pipe_segments[0];
+        let pipe = &mut input.model.record.pipe_segments[0];
         pipe.section_ref = Some("section:test".into());
-        input.model.sections.push(PreviewSection {
+        input.model.record.sections.push(PreviewSection {
             id: "section:test".into(),
             name: "Explicit shared pipe".into(),
             section_type: "pipe".into(),
@@ -18512,7 +17605,7 @@ mod tests {
             );
             match case {
                 "missing" => input.model.sections.clear(),
-                "duplicate" => input.model.sections.push(input.model.sections[0].clone()),
+                "duplicate" => input.model.record.sections.push(input.model.record.sections[0].clone()),
                 "nonpipe" => input.model.sections[0].section_type = "rigid".into(),
                 "unsupported" => {
                     input.model.sections[0].properties.insert(
@@ -25523,8 +24616,8 @@ mod tests {
     #[test]
     fn curved_bend_macro_element_anchored_thermal_produces_reactions() {
         let mut request = curved_bend_span_request();
-        request.model.supports.push({
-            let mut anchor = request.model.supports[0].clone();
+        request.model.record.supports.push({
+            let mut anchor = request.model.record.supports[0].clone();
             anchor.id = "support:S-110".to_string();
             anchor.node = "node:N-110".to_string();
             anchor
@@ -25732,8 +24825,8 @@ mod tests {
         // the one-way support staying released, the nonlinear solve must
         // reproduce the linear curved-bend path exactly.
         let mut request = curved_bend_span_request();
-        request.model.supports.push({
-            let mut support = request.model.supports[0].clone();
+        request.model.record.supports.push({
+            let mut support = request.model.record.supports[0].clone();
             support.id = "support:S-110".to_string();
             support.node = "node:N-110".to_string();
             support.restraints = vec![];
@@ -26091,7 +25184,5 @@ fn capture_nonlinear_state_evidence(
         motion,
     }))
 }
-
-
 
 use open_pipe_stress_frame_kernel::{open_pipe_stress_straight_pipe, open_pipe_stress_curved_bend, open_pipe_stress_linear_supports, open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration, open_pipe_stress_solver_diagnostics, open_pipe_stress_correct_norm};

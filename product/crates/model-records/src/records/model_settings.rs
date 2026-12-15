@@ -1,40 +1,8 @@
-//! Model-level settings carried by the model document (DEL-02-01 Design
-//! `model-document-0.7.0.md` §3.8): the optional top-level `model_settings`
-//! record. Its one member, `node_proximity_tolerance`, is the length within which
-//! the near-duplicate node check treats two nodes as near duplicates. The owner's
-//! ruling fixes a 5 mm default "and give the user the means to change it"; the
-//! setting lives in the document so the desktop and the headless runner warn
-//! identically. An absent record or member means the default, and the product
-//! never writes the default into a document the user did not author.
-//!
-//! Model document 0.8.0 (DEL-02-01 Design `model-document-0.8.0.md` §1.1; Agent 0's
-//! decision in its §0) adds a second member, `shear_model`: `euler_bernoulli` or
-//! `timoshenko_annulus_energy_v1`, the exact contract's vocabulary. Absent means
-//! Euler–Bernoulli. An explicit user set of `euler_bernoulli` writes the member, as
-//! for the tolerance; the product never writes the default into a document the
-//! user did not author, and clear restores the absent form (MD8 §0, R7-1). It is
-//! refused on a document with `pressure_contract` (that document's choice is
-//! `pressure_contract.shear_model`). `euler_bernoulli` solves exactly as absent: the
-//! same result rows and mechanics, while the model hash differs because the document
-//! differs. `timoshenko_annulus_energy_v1` selects Timoshenko straight members on the
-//! pressure-free route (DEL-05-03 Design `pf-timoshenko.md`; `crate::pf_timoshenko`),
-//! which removed 0.8.0's interim refusal at solve and at authoring.
-//!
-//! Model document 0.9.0 (DEL-04-07; DEL-02-01, no version step) adds `pressure_elongation`, a closed
-//! record `{operating_load_cases: [id, ...]}`: the load cases of a pressure document in
-//! which pressure elongation (the closed-end free pressure strain) applies. Absent means
-//! off: no case includes it. The product never writes an empty record; switching off
-//! removes the member. It is refused by name without `pressure_contract`, for an id that
-//! names no load case, and for an empty or duplicated list ([`pressure_elongation_refusals`]).
-//! The exact route reads [`PreviewModel::pressure_elongation_included`] per case.
-//!
-//! The topology check (`topology::append_topology_diagnostics`) reads it through
-//! [`PreviewModel::node_proximity_tolerance_m`]. The solve's validation
-//! (`validation::validate_model_settings`) and the document validator
-//! (`operation_applier::document_validator`) refuse a malformed value with the
-//! same codes and messages as the accessor below.
-use crate::{PreviewModel, Quantity};
-use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
+//! Setting values are preserved as authored. The earlier pressure-free
+//! shear option is read solely for replay. A pressure document carries its
+//! shear choice on the pressure contract.
+use crate::records::{PreviewModel, Quantity};
+use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension, UnitId};
 use serde::Deserialize;
 
 /// The default near-duplicate node tolerance, 5 mm, in metres.
@@ -168,52 +136,9 @@ impl ShearModelSetting {
     }
 }
 
-/// Any present value, `null` included, decoded to its setting (absence is the field default).
-/// The visitor builds no value: a string is matched in place and dropped, and any other value
-/// (an array or object drained as `IgnoredAny`) is `Unknown`, so the decode allocates nothing.
+// Why: Explicit null and a missing shear choice produce different diagnostics.
 fn deserialize_shear_model<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<ShearModelSetting>, D::Error> {
-    struct ShearModelVisitor;
-    impl<'de> serde::de::Visitor<'de> for ShearModelVisitor {
-        type Value = ShearModelSetting;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-            formatter.write_str("any JSON value")
-        }
-        fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-            Ok(match value {
-                SHEAR_MODEL_EULER_BERNOULLI => ShearModelSetting::EulerBernoulli,
-                SHEAR_MODEL_TIMOSHENKO => ShearModelSetting::TimoshenkoAnnulusEnergyV1,
-                _ => ShearModelSetting::Unknown,
-            })
-        }
-        fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
-            Ok(ShearModelSetting::Unknown)
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            while map.next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?.is_some() {}
-            Ok(ShearModelSetting::Unknown)
-        }
-    }
-    deserializer.deserialize_any(ShearModelVisitor).map(Some)
+    serde_json::Value::deserialize(deserializer).map(|v| Some(ShearModelSetting::of(&v)))
 }
 
 /// The refusal message for a value that is not one of the two names.
@@ -245,16 +170,14 @@ pub fn shear_model_refusal(setting: ShearModelSetting, has_pressure_contract: bo
 pub struct ModelSettings {
     /// The near-duplicate node tolerance, a length quantity. Absent: 5 mm. An authored `null`
     /// is not absence: it is refused, as for the `model_settings` record itself.
-    #[serde(default, deserialize_with = "crate::deserialize_present_object")]
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_object")]
     pub node_proximity_tolerance: Option<Quantity>,
     /// The pressure-free document's beam theory (model document 0.8.0). Absent:
     /// Euler–Bernoulli. Any present value, `null` included, is kept for its named refusal.
     #[serde(default, deserialize_with = "deserialize_shear_model")]
     pub shear_model: Option<ShearModelSetting>,
-    /// The operating load cases that include pressure elongation (model document 0.9.0,
-    /// DEL-04-07). Absent: off in every case. An authored
-    /// `null` is not absence: it is refused, as for the `model_settings` record itself.
-    #[serde(default, deserialize_with = "crate::deserialize_present_object")]
+    /// Load cases that include pressure elongation. Absence leaves it off.
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_object")]
     pub pressure_elongation: Option<PressureElongationSetting>,
 }
 
@@ -310,13 +233,16 @@ pub fn node_proximity_tolerance_m(quantity: &Quantity) -> Result<f64, ModelSetti
             message: tolerance_not_positive_message(quantity.value),
         });
     }
-    let not_length = || ModelSettingError {
-        code: MODEL_SETTING_TOLERANCE_UNIT_NOT_LENGTH,
-        message: tolerance_unit_not_length_message(&quantity.unit),
-    };
-    let from = unit_by_symbol(&quantity.unit, Dimension::Length).map_err(|_| not_length())?;
-    let to = canonical_unit(Dimension::Length).ok_or_else(not_length)?;
-    let metres = convert_for_dimension(quantity.value, Dimension::Length, from, to).map_err(|_| not_length())?;
+    let metres = unit_by_symbol(&quantity.unit, Dimension::Length)
+        .and_then(|unit| convert_for_dimension(quantity.value, Dimension::Length, unit, UnitId::Meter))
+        .map_err(|_| ModelSettingError {
+            code: MODEL_SETTING_TOLERANCE_UNIT_NOT_LENGTH,
+            message: tolerance_unit_not_length_message(&quantity.unit),
+        })?;
+    converted_tolerance(quantity, metres)
+}
+
+fn converted_tolerance(quantity: &Quantity, metres: f64) -> Result<f64, ModelSettingError> {
     if !metres.is_finite() {
         return Err(ModelSettingError {
             code: MODEL_SETTING_TOLERANCE_NOT_FINITE,
@@ -344,7 +270,7 @@ impl PreviewModel {
 
     /// The effective shear-model choice: the authored `model_settings.shear_model`, else
     /// Euler–Bernoulli. An unknown value reads as Euler–Bernoulli here and is refused by
-    /// [`shear_model_refusal`]; `crate::pf_timoshenko::selects` consumes the choice.
+    /// [`shear_model_refusal`]. The pressure-free reader in case solving consumes this choice.
     pub fn shear_model(&self) -> ShearModelSetting {
         match self.model_settings.as_ref().and_then(|settings| settings.shear_model) {
             Some(ShearModelSetting::TimoshenkoAnnulusEnergyV1) => ShearModelSetting::TimoshenkoAnnulusEnergyV1,
@@ -352,11 +278,7 @@ impl PreviewModel {
         }
     }
 
-    /// Whether the load case `load_case_id` includes pressure elongation (DEL-04-07:
-    /// `elongation_included(case) = setting lists case.id`).
-    /// False when `model_settings.pressure_elongation` is absent (the default, off) or does
-    /// not list the case. It judges nothing: a setting refused by
-    /// [`pressure_elongation_refusals`] never reaches a solve.
+    /// Whether a named case includes pressure elongation.
     pub fn pressure_elongation_included(&self, load_case_id: &str) -> bool {
         self.model_settings
             .as_ref()
@@ -371,7 +293,7 @@ mod tests {
 
     fn parsed(settings: Option<serde_json::Value>) -> Result<PreviewModel, serde_json::Error> {
         let mut document: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
         match settings {
             Some(value) => document["model_settings"] = value,
             None => {
@@ -379,6 +301,16 @@ mod tests {
             }
         }
         serde_json::from_value(document)
+    }
+
+    #[test]
+    fn overflow_in_a_converted_length_names_the_authored_quantity() {
+        let entered = quantity(f64::MAX, "m");
+        assert_eq!(node_proximity_tolerance_m(&entered).unwrap(), f64::MAX);
+        let failure = converted_tolerance(&entered, f64::INFINITY).unwrap_err();
+        assert_eq!(failure.code, MODEL_SETTING_TOLERANCE_NOT_FINITE);
+        assert!(failure.message.contains("not finite in metres"));
+        assert!(failure.message.contains(&format!("{:?} m", f64::MAX)));
     }
 
     fn quantity(value: f64, unit: &str) -> Quantity {

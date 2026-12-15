@@ -22,8 +22,8 @@ use crate::{
     EquivalentStaticGenerationInput, FrictionNormalReactionSourceInput,
     MaterialTemperaturePointInput, NonlinearSupportInput, PipeSectionInput, PreviewCombination,
     PreviewCombinationTerm, PreviewComponent, PreviewLoadCase, PreviewModel, PreviewNode, PreviewPipe,
-    PreviewPrimitiveLoad, PreviewSection, PreviewSupport, Quantity, SeismicGenerationInput,
-    SpringHangerInput, SupportStiffnessInput, Vec3, VectorQuantity, WindExposedSpanInput,
+    PreviewPrimitiveLoad, PreviewSection, PreviewSupport, SeismicGenerationInput,
+    SpringHangerInput, SupportStiffnessInput, WindExposedSpanInput,
     WindGenerationInput,
 };
 use crate::operating_conditions::{
@@ -32,9 +32,7 @@ use crate::operating_conditions::{
 };
 use crate::spectra::{SpectrumInput, SpectrumInterpolationInput, SpectrumUnitsInput};
 use serde::de::{self, DeserializeOwned, Visitor};
-use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 /// Request-boundary refusal code (an `Err` of the value entries).
 pub(crate) const UNKNOWN_MODEL_FIELD: &str = "UNKNOWN_MODEL_FIELD";
@@ -43,119 +41,12 @@ pub(crate) const MODEL_RECORD_NOT_OBJECT: &str = "MODEL_RECORD_NOT_OBJECT";
 /// Unknown keys named in one refusal; the rest are counted.
 const NAMED_LIMIT: usize = 8;
 
-/// A primitive-load magnitude: exactly `value` and `unit`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ClosedQuantity {
-    value: f64,
-    unit: String,
-}
-
-/// An optional closed quantity: absence and a present null stay `None`.
-pub(crate) fn closed_optional_quantity<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Quantity>, D::Error> {
-    Ok(Option::<ClosedQuantity>::deserialize(deserializer)?.map(|ClosedQuantity { value, unit }| Quantity { value, unit }))
-}
-
-pub(crate) fn closed_quantity<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Quantity, D::Error> {
-    let ClosedQuantity { value, unit } = ClosedQuantity::deserialize(deserializer)?;
-    Ok(Quantity { value, unit })
-}
-
-/// An optional closed quantity that, when present, must be an object (as
-/// `deserialize_present_object` reads a pipe section's corrosion allowance).
-pub(crate) fn closed_present_quantity<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Quantity>, D::Error> {
-    Ok(crate::deserialize_present_object::<D, ClosedQuantity>(deserializer)?
-        .map(|ClosedQuantity { value, unit }| Quantity { value, unit }))
-}
-
-/// A section's property quantities, each closed.
-pub(crate) fn closed_quantity_map<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<BTreeMap<String, Quantity>, D::Error> {
-    Ok(BTreeMap::<String, ClosedQuantity>::deserialize(deserializer)?
-        .into_iter()
-        .map(|(name, ClosedQuantity { value, unit })| (name, Quantity { value, unit }))
-        .collect())
-}
-
-/// A position or direction in the global frame: exactly `x`, `y` and `z`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ClosedVec3 {
-    x: f64,
-    y: f64,
-    z: f64,
-}
-
-pub(crate) fn closed_vec3<'de, D: de::Deserializer<'de>>(deserializer: D) -> Result<Vec3, D::Error> {
-    let ClosedVec3 { x, y, z } = ClosedVec3::deserialize(deserializer)?;
-    Ok(Vec3 { x, y, z })
-}
-
-/// An optional closed vector: absence and a present null stay `None`.
-pub(crate) fn closed_optional_vec3<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Vec3>, D::Error> {
-    Ok(Option::<ClosedVec3>::deserialize(deserializer)?.map(|ClosedVec3 { x, y, z }| Vec3 { x, y, z }))
-}
-
-/// A vector quantity: exactly `x`, `y`, `z` and `unit`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ClosedVectorQuantity {
-    x: f64,
-    y: f64,
-    z: f64,
-    unit: String,
-}
-
-pub(crate) fn closed_optional_vector_quantity<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<VectorQuantity>, D::Error> {
-    Ok(Option::<ClosedVectorQuantity>::deserialize(deserializer)?
-        .map(|ClosedVectorQuantity { x, y, z, unit }| VectorQuantity { x, y, z, unit }))
-}
-
-/// The members of objective connector 1.0.0 (`ObjectiveConnector` in
-/// `schemas/model.schema.yaml`). The connector is read by key, so its own
-/// members are checked here; its member records are the connector decoder's.
-const OBJECTIVE_CONNECTOR_FIELDS: &[&str] = &[
-    "version",
-    "motion_basis",
-    "end_i",
-    "end_j",
-    "connector_axes_global",
-    "installed_reference_temperature",
-    "temperature_applicability",
-    "reference_state",
-    "q_ref",
-    "stiffness",
-    "topology",
-    "calibration",
-    "hardware",
-    "pressure_model",
-    "provenance",
-];
-
-/// A component's objective connector, kept as authored, with no undeclared
-/// member. A value that is not an object is left to the connector decoder.
-pub(crate) fn closed_connector<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Value>, D::Error> {
-    let connector = Option::<Value>::deserialize(deserializer)?;
-    if let Some(Value::Object(members)) = &connector {
-        if let Some(key) = members.keys().find(|key| !OBJECTIVE_CONNECTOR_FIELDS.contains(&key.as_str())) {
-            return Err(de::Error::unknown_field(key, OBJECTIVE_CONNECTOR_FIELDS));
-        }
-    }
-    Ok(connector)
-}
+pub(crate) use open_pipe_stress_canonical_json::records::model_fields::{
+    closed_quantity, closed_optional_vector_quantity,
+};
+use open_pipe_stress_canonical_json::records::model_fields::{
+    ClosedQuantity, ClosedVec3, ClosedVectorQuantity, MATERIAL_FIELDS, OBJECTIVE_CONNECTOR_FIELDS,
+};
 
 /// The field names a serde-derived struct accepts, read from its derive.
 fn declared_fields<T: DeserializeOwned>() -> &'static [&'static str] {
@@ -277,26 +168,6 @@ pub(crate) fn record_fields() -> RecordFields {
         spectrum_interpolation: declared_fields::<SpectrumInterpolationInput>(),
     }
 }
-
-/// A material record's keys: `MaterialInput`'s, the material-owned
-/// `expansion_laws` and model document 0.7.0's annotations (`lib.rs`
-/// `MATERIAL_ANNOTATIONS`), bound to the schema and to `MaterialInput` by the
-/// key test. The record is read in its flattened form, so this list is stated.
-pub(crate) const MATERIAL_FIELDS: &[&str] = &[
-    "constitutive_basis",
-    "poisson_ratio",
-    "id",
-    "elastic_modulus",
-    "shear_modulus",
-    "thermal_expansion_coefficient",
-    "temperature_points",
-    "provenance",
-    "expansion_laws",
-    "label",
-    "tags",
-    "notes",
-    "provenance_record",
-];
 
 /// The quantity members of the nested closed records, each a closed quantity.
 const PIPE_SECTION_QUANTITIES: [&str; 8] = [
@@ -738,13 +609,11 @@ mod tests {
         keys.iter().map(|k| k.to_string()).collect()
     }
 
-    /// The committed model document schema (`schemas/model.schema.yaml`, JSON
-    /// syntax; model document 0.8.0) is the authoritative key list of each
-    /// closed record.
-    const MODEL_SCHEMA: &str = include_str!("../../../../schemas/model.schema.yaml");
+    // Why: The model schema in the records crate supplies the field list independently of deserialization.
+    const MODEL_SCHEMA: &str = open_pipe_stress_canonical_json::records::MODEL_SCHEMA;
 
     fn schema() -> serde_json::Value {
-        serde_json::from_str(MODEL_SCHEMA).expect("model.schema.yaml is JSON")
+        serde_json::from_str(MODEL_SCHEMA).unwrap()
     }
 
     fn keys(record: &serde_json::Value, what: &str) -> BTreeSet<String> {
@@ -862,7 +731,7 @@ mod tests {
         );
         // The material record's stated keys are `MaterialInput`'s, `expansion_laws` and the annotations.
         let mut material = set(declared_fields::<MaterialInput>());
-        material.extend(set(&["expansion_laws"]).into_iter().chain(set(&crate::MATERIAL_ANNOTATIONS)));
+        material.extend(set(&["expansion_laws"]).into_iter().chain(set(&open_pipe_stress_canonical_json::records::MATERIAL_ANNOTATIONS)));
         assert_eq!(set(MATERIAL_FIELDS), material, "material record");
         // The scan checks every quantity and vector member of the records it walks.
         for (record, scanned, name) in [

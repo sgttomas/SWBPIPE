@@ -44,6 +44,37 @@ That commit must be in the change. The local comparison below ties that
 build and the candidate separately to the stopped line. The hosted job
 cannot establish that link.
 
+When the model records leave case solving and D-1 closes, compare the
+two actual product revisions just as strictly. Run every representable
+request through both value entries, including refusals. Compare the
+check and solve bytes, the nonfinite typed controls on their original
+bits and the actual held-solve traces in both modes. Compare the
+pressure-free requests in dense mode as well. For the bound cases the
+runner's results must match the value entry before comparison with the
+recorded answers. To repeat the complete check on a later revision, use
+the commit just before extraction as the base.
+
+```sh
+python3 -B -m product.runner.verification.numerical --extraction \
+  --base 42e0bd9970aa6f8a10626aef10148bbedf56371f --head HEAD
+```
+
+The same job checks the original D-1 inventory and the recorded exact
+renames. A Rust source search reads the committed blobs, comparing
+named fields with their types, positional tuple fields in order and enum
+variants. It ignores type names, named-field order and visibility. It
+checks the model inputs against case solving, the other product crates,
+the application core and the runner. The search cannot establish semantic equivalence after arbitrary
+rewrites or macro expansion. Independent review covers those cases.
+The workspace also checks the compiler inputs for all three detached
+D-9 tests. To run just the source and history check on the extraction
+commit, use `python3 -B -m product.runner.verification.record_move`.
+
+Historical model identifiers and published schema references keep their
+original spelling. The three schema files now live in
+[`model-records/schemas`](../../crates/model-records/schemas). The Python
+reader of unit dimensions moved to [schema_vocabulary.py](schema_vocabulary.py).
+
 The input census hashes reference, request, entry, case and combination
 identities and expected quantity descriptions from the carried packages.
 It contains no computed answers. A common omission must fail even when
@@ -54,11 +85,11 @@ values, including the sign of binary64 zero. Check each contributing
 publication before SI conversion and the resulting SI quantity. A
 conversion can round two adjacent published values to the same number.
 A smaller error alone earns no exception. At the initial
-transfer the complete miss sets must agree. The ordinary comparator still
+transfer and the record move the complete miss sets must agree. The ordinary comparator still
 reports each unmet value. The change check counts only two checks, the
 recorded comparison and preservation of the independent observations.
 
-For the initial transfer compare the passing observations too. Each
+For both moves compare the passing observations too. Each
 reader keeps the source identity, original unit and signed number before
 conversion, taking a magnitude or combining contributions. A one-bit
 change still fails when the two original values convert to the same SI

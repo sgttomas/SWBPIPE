@@ -1,15 +1,6 @@
-//! Model document 0.9.0's `spectra[]` (DEL-02-01 Design `model-document-0.9.0.md`
-//! §2.4; the dynamics lane's text): user-entered response spectra, data only, so
-//! that a spectrum is entered once. They are referenced only from DEL-04-10's
-//! spectrum analysis request, never from load cases, and no solve reads them in
-//! 0.9.0: the lowering removes them, so a document's static results do not
-//! depend on them.
-//!
-//! The record is closed and an authored `null` is refused for every member (the
-//! typed decode). Any other violation is `SPECTRUM_RECORD_INVALID`, naming the
-//! record and the field (document-level, blocking, at the validator and the solve).
-use crate::document_members::{Finding, MemberFindings};
-use crate::Quantity;
+//! Response spectra are stored data. Only the record checks interpret their axes and units.
+use crate::records::document_members::{Finding, MemberFindings};
+use crate::records::Quantity;
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -47,12 +38,12 @@ pub enum SpectrumScale {
 #[serde(deny_unknown_fields)]
 pub struct SpectrumInput {
     pub id: String,
-    #[serde(default, deserialize_with = "crate::deserialize_present_value")]
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_value")]
     pub label: Option<String>,
     pub abscissa: SpectrumAbscissa,
     pub ordinate: SpectrumOrdinate,
     pub units: SpectrumUnitsInput,
-    #[serde(default, deserialize_with = "crate::model_fields::closed_present_quantity")]
+    #[serde(default, deserialize_with = "crate::records::model_fields::closed_present_quantity")]
     pub g_value: Option<Quantity>,
     pub damping_ratio: f64,
     pub interpolation: SpectrumInterpolationInput,
@@ -68,7 +59,7 @@ pub struct SpectrumInput {
 #[serde(deny_unknown_fields)]
 pub struct SpectrumUnitsInput {
     pub abscissa: String,
-    #[serde(default, deserialize_with = "crate::deserialize_present_value")]
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_value")]
     pub ordinate: Option<String>,
 }
 
@@ -80,7 +71,6 @@ pub struct SpectrumInterpolationInput {
     pub ordinate: SpectrumScale,
 }
 
-/// §2.4's rules over the spectra, in document order.
 pub(crate) fn findings(spectra: &[SpectrumInput], found: &mut MemberFindings) {
     let mut seen = HashSet::new();
     let mut reported = HashSet::new();
