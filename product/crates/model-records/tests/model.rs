@@ -735,6 +735,14 @@ fn a_clean_slot_check_cannot_admit_an_earlier_model_or_incomplete_document() {
     let good = round_trip(&draft(vec![record("node", "n")]));
     let current: serde_json::Value = serde_json::from_str(good.stored()).unwrap();
     assert_eq!(validation_report(&current)["blocking"], false);
+    let mixed = json!({"records": [], "nodes": [{"id":" padded "}]});
+    let errors = validate_model_document(&mixed);
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].code, "MODEL-SHAPE");
+    let deep = format!("{}0{}", "[".repeat(160), "]".repeat(160));
+    let rejected = Model::open(&deep).unwrap_err();
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].code, "MODEL-SHAPE");
     let mut incomplete = current.clone();
     incomplete.as_object_mut().unwrap().remove("records");
     incomplete.as_object_mut().unwrap().remove("schema_version");

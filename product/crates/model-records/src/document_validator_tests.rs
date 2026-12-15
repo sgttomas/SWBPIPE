@@ -41,7 +41,7 @@ fn blocks(document: &Value, code: &str, path: &str) {
         assert!(names.contains(&(code, SEVERITY_BLOCKING, path)), "{issues:?}");
     }
     let live = validate_model_document(document);
-    assert!(live.iter().any(|d| d.is_blocking() && d.code == code && d.path == path));
+    assert_eq!(live, Model::open(&input).unwrap_err());
     assert_eq!(validation_report(document)["blocking"], true);
     let found = findings(document);
     let blocking: Vec<_> = found.iter().filter(|item| item.1 == SEVERITY_BLOCKING).collect();
