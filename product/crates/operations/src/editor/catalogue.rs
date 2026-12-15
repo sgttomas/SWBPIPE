@@ -1,0 +1,170 @@
+//! Definitions are data supplied by the application when it opens the editor.
+use open_pipe_stress_canonical_json::model::{definition::MODEL, Datum};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+pub type Values = BTreeMap<String, Datum>;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Action {
+    Enter { record: String, fields: Vec<String> },
+    Note {},
+    RemoveNote {},
+    Confirm {},
+    Other { fields: Vec<String> },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Arguments {
+    Enter {
+        target: String,
+        values: Values,
+    },
+    Note {
+        target: String,
+        field: String,
+        note: String,
+    },
+    Select {
+        target: String,
+        field: String,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Definition {
+    pub name: String,
+    pub description: String,
+    pub effect: Action,
+    pub example: Arguments,
+}
+
+pub(super) enum FieldEdit<'a> {
+    Enter(&'a str, &'a Values),
+    Note(&'a str, Option<&'a str>),
+    Confirm(&'a str),
+}
+
+pub(super) enum Edit<'a> {
+    Model(FieldEdit<'a>),
+    Other(&'a Values),
+}
+
+impl Arguments {
+    pub(super) fn target(&self) -> &str {
+        match self {
+            Self::Enter { target, .. }
+            | Self::Note { target, .. }
+            | Self::Select { target, .. } => target,
+        }
+    }
+}
+
+impl Definition {
+    fn check(&self) -> Result<(), String> {
+        if !crate::is_valid_schema_id(&self.name) || self.description.trim().is_empty() {
+            return Err("Each operation needs a name and a description".into());
+        }
+        let fields = match &self.effect {
+            Action::Enter { record, fields } => {
+                let kind = MODEL
+                    .records
+                    .get(record)
+                    .ok_or_else(|| format!("Unknown record kind {record}"))?;
+                for field in fields {
+                    if !kind.fields.contains_key(field) {
+                        return Err(format!("Unknown field {field} on {record}"));
+                    }
+                }
+                fields
+            }
+            Action::Other { fields } => fields,
+            _ => return self.resolve(&self.example).map(drop),
+        };
+        let unique: BTreeSet<_> = fields.iter().collect();
+        if fields.len() != unique.len() || fields.iter().any(|field| field.trim().is_empty()) {
+            return Err(format!("Invalid field list for {}", self.name));
+        }
+        self.resolve(&self.example).map(drop)
+    }
+
+    pub(super) fn resolve<'a>(&'a self, args: &'a Arguments) -> Result<Edit<'a>, String> {
+        if args.target().trim().is_empty() {
+            return Err("An operation needs a target".into());
+        }
+        let allowed = |fields: &[String], values: &Values| {
+            !values.is_empty() && values.keys().all(|key| fields.contains(key))
+        };
+        match (&self.effect, args) {
+            (Action::Enter { record, fields }, Arguments::Enter { values, .. })
+                if allowed(fields, values) =>
+            {
+                Ok(Edit::Model(FieldEdit::Enter(record, values)))
+            }
+            (Action::Other { fields }, Arguments::Enter { values, .. })
+                if allowed(fields, values) =>
+            {
+                Ok(Edit::Other(values))
+            }
+            (Action::Note {}, Arguments::Note { field, note, .. }) if !note.trim().is_empty() => {
+                Ok(Edit::Model(FieldEdit::Note(field, Some(note))))
+            }
+            (Action::RemoveNote {}, Arguments::Select { field, .. }) => {
+                Ok(Edit::Model(FieldEdit::Note(field, None)))
+            }
+            (Action::Confirm {}, Arguments::Select { field, .. }) => {
+                Ok(Edit::Model(FieldEdit::Confirm(field)))
+            }
+            _ => Err(format!("Arguments do not match {}", self.name)),
+        }
+    }
+}
+
+/// A deterministic set of declarations, independent of resource enumeration order.
+#[derive(Debug)]
+pub struct Catalogue(BTreeMap<String, Definition>);
+
+impl Catalogue {
+    /// Read only application resources. Operation calls cannot select this directory.
+    pub fn discover(directory: &Path) -> Result<Self, String> {
+        let mut definitions = BTreeMap::new();
+        let resources = std::fs::read_dir(directory).map_err(|e| e.to_string())?;
+        for resource in resources {
+            let resource = resource.map_err(|e| e.to_string())?;
+            let path = resource.path();
+            if !resource.file_type().map_err(|e| e.to_string())?.is_file()
+                || path.extension().and_then(|s| s.to_str()) != Some("json")
+            {
+                return Err(format!("Unexpected operation resource {}", path.display()));
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            let definition: Definition = super::parse(&text)?;
+            definition.check()?;
+            if definitions
+                .insert(definition.name.clone(), definition)
+                .is_some()
+            {
+                return Err(format!("Duplicate operation in {}", path.display()));
+            }
+        }
+        if definitions.is_empty() {
+            return Err("No operation declarations".into());
+        }
+        Ok(Self(definitions))
+    }
+
+    /// Applications and history checks receive the same definitions and examples.
+    pub fn operations(&self) -> impl Iterator<Item = &Definition> {
+        self.0.values()
+    }
+
+    pub fn operation(&self, name: &str) -> Result<&Definition, String> {
+        self.0
+            .get(name)
+            .ok_or_else(|| format!("Unknown operation {name}"))
+    }
+}

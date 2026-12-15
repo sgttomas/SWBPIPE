@@ -10,6 +10,7 @@ use serde_json::{Number, Value};
 use sha2::{Digest, Sha256};
 
 mod atomic_batch;
+pub mod editor;
 mod bend_authoring;
 mod boundary_association;
 mod condition_set_authoring;

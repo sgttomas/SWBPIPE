@@ -1,0 +1,6 @@
+{
+  "name": "remove_source_note",
+  "description": "Remove the source note from an entered value, retaining its origin and author.",
+  "effect": {"action": "remove_note"},
+  "example": {"target": "node", "field": "x"}
+}

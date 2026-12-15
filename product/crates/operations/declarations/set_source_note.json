@@ -1,0 +1,6 @@
+{
+  "name": "set_source_note",
+  "description": "Attach or replace the source note on an entered value.",
+  "effect": {"action": "note"},
+  "example": {"target": "node", "field": "x", "note": "Measured in the test layout"}
+}

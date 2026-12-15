@@ -1,0 +1,6 @@
+{
+  "name": "rename_node",
+  "description": "Change a node's number, name or tags. References keep the node identity.",
+  "effect": {"action": "enter", "record": "node", "fields": ["number", "name", "tags"]},
+  "example": {"target": "node", "values": {"number": "120", "name": "Outlet", "tags": ["north"]}}
+}

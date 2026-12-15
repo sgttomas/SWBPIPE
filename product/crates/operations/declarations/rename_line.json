@@ -1,0 +1,6 @@
+{
+  "name": "rename_line",
+  "description": "Change a line's number, name or tags.",
+  "effect": {"action": "enter", "record": "line", "fields": ["number", "name", "tags"]},
+  "example": {"target": "line", "values": {"number": "7", "name": "Return", "tags": ["north"]}}
+}

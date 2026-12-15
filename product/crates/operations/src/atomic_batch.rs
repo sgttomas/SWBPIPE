@@ -30,6 +30,18 @@ fn diagnostic(code: &str, message: impl Into<String>, refs: Vec<String>) -> Valu
         "affected_refs":refs,"source":"operation_batch_preflight"})
 }
 
+pub(crate) fn staged<D: Clone, T, E>(
+    initial: &D,
+    operations: &[T],
+    mut step: impl FnMut(&mut D, usize, &T) -> Result<(), E>,
+) -> Result<D, E> {
+    let mut current = initial.clone();
+    for (index, intent) in operations.iter().enumerate() {
+        step(&mut current, index, intent)?;
+    }
+    Ok(current)
+}
+
 fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool) -> Value {
     let initial_hash = hash_evidence(model);
     let initial_backend_hash = initial_hash["value"].clone();
@@ -105,7 +117,7 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
         }
     }
 
-    let mut current = model.clone();
+    let mut candidate = None;
     let mut preflight_passed = diagnostics.is_empty();
     if preflight_passed {
         // Opaque token is constructed from the original base, never JSON input.
@@ -115,10 +127,11 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
                 diagnostics.push(diagnostic(error.code, error.message, vec![batch_id.into()]))
             }
             Ok(context) => {
-                for (index, intent) in operations.expect("preflight passed").iter().enumerate() {
-                    let fresh_claim = hash_evidence(&current);
+                let operations = operations.expect("preflight passed");
+                candidate = staged(model, operations, |current, index, intent| {
+                    let fresh_claim = hash_evidence(current);
                     let outcome = crate::apply_operation_in_batch(
-                        &current,
+                        current,
                         intent,
                         Some(&fresh_claim),
                         &context,
@@ -156,19 +169,21 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
                                 vec![outcome.operation_id],
                             ));
                         }
-                        break;
+                        return Err(());
                     }
-                    current = outcome.applied_model.expect("success checked");
-                }
+                    *current = outcome.applied_model.expect("success checked");
+                    Ok(())
+                }).ok();
             }
         }
     }
+    let current = candidate.as_ref().unwrap_or(model);
     let completed = operations.is_some_and(|ops| steps.len() == ops.len())
         && !diagnostics
             .iter()
             .any(|d| d.get("severity").and_then(Value::as_str) == Some("blocking"));
     let applied = apply && completed;
-    let final_hash = applied.then(|| hash_evidence(&current)["value"].clone());
+    let final_hash = applied.then(|| hash_evidence(current)["value"].clone());
     json!({
         "schema_version":crate::OPERATION_APPLIER_VERSION,
         "document_kind":"openpipestress.desktop.operation_batch_outcome",
