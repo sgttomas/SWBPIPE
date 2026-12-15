@@ -460,7 +460,11 @@ fn a_station_needs_a_pair_and_a_valid_place_and_obeys_the_inclusive_pipe_ends() 
             let step = at(value);
             apply(&mut editor, actor, &step);
             assert_entered(&editor, &step, actor);
-            reject(&mut editor, actor, &call("delete_pipe_run", "pipe"));
+            let refusal = reject(&mut editor, actor, &call("delete_pipe_run", "pipe"));
+            assert!(
+                refusal.contains("Pipe pipe still carries intensification pair"),
+                "{refusal}"
+            );
             assert!(editor.model().get("pair").is_some());
             let mut wrong = edit("intensification", "pair", json!({"place":"end"}));
             reject(&mut editor, actor, &wrong);
@@ -598,5 +602,131 @@ fn a_component_weight_needs_a_complete_centre_and_a_partial_vector_is_never_a_po
         let change = edit("bend", "part", json!({"component_weight":q(1.2,"kg")}));
         apply(&mut editor, actor, &change);
         assert_entered(&editor, &change, actor);
+    }
+}
+
+#[test]
+fn a_bend_angle_and_radius_must_fit_the_entered_endpoints() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        for (radius, angle) in [(0.1, 720.), (0.1, 180.), (1., 720.), (1., 90.), (2., 180.)] {
+            let mut values = bend();
+            values["radius"] = q(radius, "m");
+            values["angle"] = q(angle, "deg");
+            let invalid = insert("bend", "impossible", values);
+            reject(&mut editor, actor, &invalid);
+            reject(
+                &mut editor,
+                actor,
+                &json!([delete("bend", "fitting"), invalid]),
+            );
+        }
+        let mut quarter = bend();
+        quarter["angle"] = q(90., "deg");
+        quarter["radius"] = q(2.0_f64.sqrt(), "m");
+        apply(&mut editor, actor, &insert("bend", "quarter", quarter));
+        reject(
+            &mut editor,
+            actor,
+            &edit("node", "end", json!({"x":q(2001.,"mm")})),
+        );
+        reject(
+            &mut editor,
+            actor,
+            &edit("bend", "quarter", json!({"angle":q(89.,"deg")})),
+        );
+        apply(
+            &mut editor,
+            actor,
+            &edit(
+                "bend",
+                "quarter",
+                json!({"angle":q(60.,"deg"),"radius":q(2000.,"mm")}),
+            ),
+        );
+        assert_eq!(
+            editor
+                .model()
+                .get("quarter")
+                .unwrap()
+                .quantity("radius")
+                .unwrap()
+                .value,
+            2000.
+        );
+    }
+}
+
+#[test]
+fn an_along_station_on_a_known_bend_uses_its_arc_instead_of_its_chord() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let at = |distance| {
+            let mut pair = factors("on-arc", "fitting", "along");
+            pair["arguments"]["values"]["distance"] = distance;
+            pair
+        };
+        reject(&mut editor, actor, &at(q(100., "m")));
+        let next = f64::from_bits(std::f64::consts::PI.to_bits() + 1);
+        reject(&mut editor, actor, &at(q(next, "m")));
+        let end = at(q(std::f64::consts::PI, "m"));
+        apply(&mut editor, actor, &end);
+        assert_entered(&editor, &end, actor);
+        let shorter = edit(
+            "bend",
+            "fitting",
+            json!({"radius":q(2.,"m"),"angle":q(60.,"deg")}),
+        );
+        let error = reject(&mut editor, actor, &shorter);
+        assert!(error.contains("on-arc.distance"), "{error}");
+        let step = edit(
+            "intensification",
+            "on-arc",
+            json!({"distance":q(2050.,"mm")}),
+        );
+        apply(&mut editor, actor, &json!([step, shorter]));
+        let mut action = create(
+            "create_primitive_load",
+            "pull",
+            1,
+            json!({
+            "element":"fitting","distance":q(2.1,"m"),"axes":"model","force_x":q(1.,"kN")}),
+        );
+        action["arguments"]["case"] = json!("case");
+        reject(&mut editor, actor, &action);
+        action["arguments"]["values"]["distance"] = q(2.09, "m");
+        apply(&mut editor, actor, &action);
+        assert_entered(&editor, &action, actor);
+    }
+}
+
+#[test]
+fn a_stored_bend_needs_representable_lengths_before_it_can_locate_an_action() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (radius, angle, unit) in [
+            (1e308, 180., "mm"),
+            (1e308, 180., "m"),
+            (0., 90., "m"),
+            (1., -20., "mm"),
+        ] {
+            let mut original: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+            let bend = original["records"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|r| r["id"] == "fitting")
+                .unwrap();
+            bend["fields"]["radius"]["entered"]["value"] = q(radius, "m");
+            bend["fields"]["angle"]["entered"]["value"] = q(angle, "deg");
+            let model =
+                open_pipe_stress_canonical_json::model::Model::open(&original.to_string()).unwrap();
+            let mut editor = Editor::new(&list, model, ()).unwrap();
+            let mut pair = factors("along", "fitting", "along");
+            pair["arguments"]["values"]["distance"] = q(1., unit);
+            reject(&mut editor, actor, &pair);
+        }
     }
 }

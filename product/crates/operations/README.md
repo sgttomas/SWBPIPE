@@ -221,6 +221,12 @@ The editor checks stated length, area, angle, material, section, weight
 and layer inputs in their working units. When supplied, a local y
 direction or an offset needs all three components.
 
+A bend's radius and angle must fit its chord. The editor compares the
+included angle using the same tolerance as the earlier bend check.
+A station on a bend with a stated angle and radius is measured along
+the arc. If an imported draft lacks these inputs the length is still
+unknown. Completing the geometry rechecks its existing stations.
+
 Enter both bend flexibility factors with their source. A branch can
 have a separate flexibility factor. A rigid body has its own weight,
 centre of gravity, end sizes, length and stiffness reference. A scale
@@ -235,7 +241,8 @@ of these. The `header` and `branch` places identify different sides of a
 branch connection. Each pair has its own identity. Deleting a component
 removes its pairs and releases its line membership. The receipt holds
 the original records and positions. A remaining reference, for example
-an attached point action, blocks the deletion.
+an attached point action, blocks the deletion. To delete a straight
+pipe that still has factors, remove those factors first.
 
 ## Expansion joints
 

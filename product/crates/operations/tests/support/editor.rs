@@ -62,8 +62,10 @@ pub fn document() -> Model {
                 "xx":q(1.,"1"),"xy":q(0.,"1"),"xz":q(0.,"1"),
                 "yx":q(0.,"1"),"yy":q(1.,"1"),"yz":q(0.,"1"),
                 "zx":q(0.,"1"),"zy":q(0.,"1"),"zz":q(1.,"1")}},
+            {"kind":"node","id":"bend-start","source":person,"fields":{"x":q(0.,"m"),"y":q(4.,"m"),"z":q(0.,"m")}},
+            {"kind":"node","id":"bend-end","source":person,"fields":{"x":q(2.,"m"),"y":q(4.,"m"),"z":q(0.,"m")}},
             {"kind":"bend","id":"fitting","source":person,"kept":kept("original-elbow"),"fields":{
-                "from_node":field(json!("origin")),"to_node":field(json!("end")),
+                "from_node":field(json!("bend-start")),"to_node":field(json!("bend-end")),
                 "geometry_source":field(json!("Invented bend")),"radius":q(1.,"m"),"angle":q(180.,"deg"),
                 "flexibility_in_plane":q(1.2,"1"),"flexibility_out_of_plane":q(1.1,"1"),
                 "modifier_source":field(json!("Entered test factors"))}},

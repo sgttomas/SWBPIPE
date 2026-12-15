@@ -102,6 +102,16 @@ pub(super) fn edit(
                     true
                 });
             }
+            if kind == "pipe" {
+                if let Some(pair) = data.records.iter().find(|record| {
+                    record.kind == "intensification" && record.text("element") == Some(target)
+                }) {
+                    return Err(format!(
+                        "Pipe {target} still carries intensification {}",
+                        pair.id
+                    ));
+                }
+            }
             if kind == "line" {
                 release_members(data, target, &[], &mut related);
             } else if kind == "combination" {

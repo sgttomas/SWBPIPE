@@ -154,6 +154,10 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
             }
         }
     }
+    check_stations(model, &incident)
+}
+
+fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
     for action in &model.records().records {
         if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
             let limits: &[&str] = match action.kind.as_str() {
@@ -205,7 +209,13 @@ pub(super) fn check(
         "support" => check_restraints(model, row),
         "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
-        kind if super::component::is_component(kind) => super::component::check(model, row),
+        kind if super::component::is_component(kind) => {
+            super::component::check(model, row)?;
+            if kind == "bend" {
+                check_stations(model, &BTreeSet::from([row.id.as_str()]))?;
+            }
+            Ok(())
+        }
         _ => super::load::check(model, row),
     }
 }
