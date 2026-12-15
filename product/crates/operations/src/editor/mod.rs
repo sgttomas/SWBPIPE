@@ -255,6 +255,13 @@ impl<'a, D: Document> Editor<'a, D> {
             }
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
+            ModelEdit::Enter(kind, ..)
+            | ModelEdit::Clear(kind, ..)
+            | ModelEdit::ClearFields(kind, ..)
+                if ["condition", "operating_values", "test_values"].contains(&kind) =>
+            {
+                creation::check(&next, next.get(target).unwrap())?
+            }
             ModelEdit::Enter(..) => load::check(&next, next.get(target).unwrap())?,
             _ => {}
         }

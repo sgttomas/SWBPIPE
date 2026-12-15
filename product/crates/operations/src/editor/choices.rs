@@ -135,7 +135,13 @@ pub(super) fn pressure_choice(before: &Model, after: &Model) -> Result<(), Strin
             let was = before
                 .get(&case.id)
                 .and_then(|row| row.entered("hydrostatic"));
-            if cleared || was != active {
+            if cleared {
+                return Err(format!(
+                    "Clear hydrostatic test `{}` before removing its pressure treatment",
+                    case.id
+                ));
+            }
+            if was != active {
                 return Err(crate::condition_set_authoring::pressure_free_test_message(
                     &case.id,
                 ));
