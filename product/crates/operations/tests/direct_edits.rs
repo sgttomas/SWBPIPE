@@ -61,21 +61,22 @@ fn apply(editor: &mut Editor<()>, who: Author, input: Value) -> Value {
 }
 
 #[test]
-fn both_actors_reach_each_example_with_the_requested_values() {
+fn both_actors_edit_labels_notes_and_confirmations_by_identity() {
     let catalogue = catalogue();
+    let required = [
+        "confirm_value",
+        "remove_source_note",
+        "rename_line",
+        "rename_node",
+        "rename_support",
+        "set_source_note",
+    ];
     let names: Vec<_> = catalogue.operations().map(|d| d.name.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "confirm_value",
-            "remove_source_note",
-            "rename_line",
-            "rename_node",
-            "rename_support",
-            "set_source_note"
-        ]
-    );
-    for definition in catalogue.operations() {
+    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    for name in required {
+        let definition = catalogue.operation(name).unwrap();
+        assert!(names.contains(&name));
+        assert_eq!(definition.name, name);
         let example = serde_json::to_value(&definition.example).unwrap();
         for who in BOTH {
             let original = document();

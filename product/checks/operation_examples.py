@@ -13,6 +13,8 @@ from . import assurance_run, changeset, generation, verdict, workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = "editor_extensions"
+DIRECT = "direct_edits"
+LABELS = "both_actors_edit_labels_notes_and_confirmations_by_identity"
 SHIPPED = "shipped_operations_and_examples_match_the_package"
 
 
@@ -22,7 +24,7 @@ def inventory(folder):
 
 def build(product, cache, incremental):
     args = ["cargo", "test", "--no-run", "--locked", "--offline", "--message-format=json",
-            "-p", "swbpipe-operations", "--test", TARGET, "--target-dir", str(cache),
+            "-p", "swbpipe-operations", "--test", TARGET, "--test", DIRECT, "--target-dir", str(cache),
             *workspace.CHECKED, *workspace.ORDINARY]
     env = verdict.isolate_cargo(dict(os.environ), args)
     # Why: Only the disposable repeat must reuse the last compilation after a declaration is removed.
@@ -35,15 +37,16 @@ def build(product, cache, incremental):
         raise ValueError(result.stderr + "".join(errors)[:2600])
     if messages[-1] != {"reason": "build-finished", "success": True}:
         raise ValueError("Incomplete editor build")
-    path, = [message["executable"] for message in messages if message["reason"] == "compiler-artifact"
-             and message["target"]["name"] == TARGET and message["profile"]["test"]]
+    binaries = {message["target"]["name"]: Path(message["executable"]) for message in messages
+                if message["reason"] == "compiler-artifact" and message["profile"]["test"]
+                and message["target"]["name"] in {TARGET, DIRECT}}
     if incremental and not list((cache / "debug/incremental").glob(f"{TARGET}-*")):
         raise ValueError("No incremental editor test cache")
-    return Path(path)
+    return binaries[TARGET], binaries[DIRECT]
 
 
 class InstalledExamples(unittest.TestCase):
-    def execute(self, program, expected, *, failure=None):
+    def execute(self, program, expected, *, test=SHIPPED, failure=None):
         before = inventory(program.parent)
         env = verdict.isolate_cargo(dict(os.environ))
         env.pop("CARGO_MANIFEST_DIR", None)
@@ -53,11 +56,11 @@ class InstalledExamples(unittest.TestCase):
         self.assertEqual(before, inventory(program.parent))
         if failure:
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn(f"test {SHIPPED} ... FAILED", result.stdout)
+            self.assertIn(f"test {test} ... FAILED", result.stdout)
             self.assertIn(failure, result.stdout)
         else:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn(f"test {SHIPPED} ... ok", result.stdout)
+            self.assertIn(f"test {test} ... ok", result.stdout)
             report = re.fullmatch(r"test result: ok\. ([1-9][0-9]*) passed; 0 failed; 0 ignored; 0 measured; "
                                   r"0 filtered out; finished in [0-9.]+s", result.stdout.strip().splitlines()[-1])
             self.assertIsNotNone(report, result.stdout)
@@ -74,6 +77,7 @@ class InstalledExamples(unittest.TestCase):
             bundled = {file.name: file.read_bytes() for file in inputs.iterdir()}
             additions = {file.name: file.read_bytes() for file in samples.iterdir()}
             self.assertEqual(set(additions), {"placement.json", "limit.json"})
+            self.assertTrue(bundled.keys().isdisjoint(additions))
             a, b = sorted(additions)
             for number, stage in enumerate([(), (a,), (a, b), (b,), (a, b), (a,), ()]):
                 files = dict(bundled)
@@ -93,7 +97,7 @@ class InstalledExamples(unittest.TestCase):
                     with self.subTest(stage=number, incremental=incremental):
                         if not incremental and cache.exists():
                             shutil.rmtree(cache)
-                        binary = build(product, cache, incremental)
+                        binary, direct = build(product, cache, incremental)
                         bundle = scratch / "application"
                         if bundle.exists():
                             shutil.rmtree(bundle)
@@ -102,6 +106,9 @@ class InstalledExamples(unittest.TestCase):
                         program = bundle / binary.name
                         shutil.copy2(binary, program)
                         self.assertEqual(inventory(inputs), inventory(assets))
+                        source_test = bundle / direct.name
+                        shutil.copy2(direct, source_test)
+                        self.execute(source_test, expected, test=LABELS)
                         parked = scratch / "unavailable"
                         inputs.rename(parked)
                         try:
