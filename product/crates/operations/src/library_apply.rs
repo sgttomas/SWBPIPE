@@ -711,7 +711,7 @@ pub(crate) mod native {
     }
 
     impl Sources {
-        /// Bind a native session key to a library whose bytes were supplied by the host.
+        // Why: The editor gets the host's bytes without letting a call choose a file.
         pub fn add_library(&mut self, key: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
             self.add_provider(key, Library::read(file, bytes)?)
         }
