@@ -182,14 +182,19 @@ fn below_zero_kelvin(value: f64, unit: UnitId) -> Result<bool, CanonicalError> {
     match canonical_decimal(value) {
         Ok(decimal) => Ok(kelvin_numerator(decimal, unit).is_some_and(|numerator| numerator < 0)),
         Err(CanonicalError::RangeUnsupported) => {
-            let kelvin = convert(value, unit, UnitId::Kelvin).unwrap_or(f64::NAN);
-            if kelvin < 0.0 {
-                Ok(true)
-            } else {
-                Err(CanonicalError::RangeUnsupported)
-            }
+            let kelvin = convert(value, unit, UnitId::Kelvin).map_err(|_| CanonicalError::RangeUnsupported)?;
+            outside_exact_range(kelvin)
         }
         Err(error) => Err(error),
+    }
+}
+
+// Why: A rounded zero alone cannot establish the physical sign of an out-of-range input.
+fn outside_exact_range(kelvin: f64) -> Result<bool, CanonicalError> {
+    if kelvin < 0.0 {
+        Ok(true)
+    } else {
+        Err(CanonicalError::RangeUnsupported)
     }
 }
 
@@ -344,6 +349,21 @@ mod tests {
         // Why: Nonfinite input is reachable only by direct construction.
         set.conditions.as_mut().unwrap()[0].temperature = Some(temperature);
         set
+    }
+
+    #[test]
+    fn the_sign_of_a_rounded_zero_cannot_turn_a_range_refusal_into_a_physical_one() {
+        let tiny = f64::from_bits(1);
+        assert_eq!(outside_exact_range(-tiny), Ok(true));
+        for kelvin in [0.0, -0.0, tiny] {
+            assert_eq!(outside_exact_range(kelvin), Err(CanonicalError::RangeUnsupported));
+        }
+        assert_eq!(below_zero_kelvin(tiny, UnitId::Meter), Err(CanonicalError::RangeUnsupported));
+        for (start, unit) in [(0.0_f64, UnitId::Kelvin), (-273.15, UnitId::DegreeCelsius),
+                              (-459.67, UnitId::DegreeFahrenheit), (-0.0, UnitId::DegreeRankine)] {
+            assert_eq!(below_zero_kelvin(start, unit), Ok(false));
+            assert_eq!(below_zero_kelvin(start.next_down(), unit), Ok(true));
+        }
     }
 
     #[test]
