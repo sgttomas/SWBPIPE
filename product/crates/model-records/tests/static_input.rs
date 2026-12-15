@@ -487,6 +487,60 @@ fn invalid_aggregate_operands_are_editable_and_do_not_change_a_case_input() {
 }
 
 #[test]
+fn a_direct_load_and_operating_assignment_cannot_trigger_a_silent_choice() {
+    for (member, kind, field, direct, selected, unit) in [
+        (
+            "pressure_condition",
+            "pressure_load",
+            "pressure",
+            2.0,
+            1.0,
+            "MPa",
+        ),
+        (
+            "temperature_condition",
+            "temperature_load",
+            "temperature",
+            35.,
+            60.,
+            "degC",
+        ),
+    ] {
+        let mut data = loaded(1000.);
+        let mut values = row("operating_values", "assignment");
+        text(&mut values, "condition", "operating");
+        text(&mut values, "element", "pipe");
+        q(&mut values, field, selected, unit);
+        let mut load = row(kind, "direct");
+        list(&mut load, "elements", &["pipe"]);
+        q(&mut load, field, direct, unit);
+        let c = get(&mut data, "case");
+        text(c, member, "operating");
+        list(c, "loads", &["tip-action", "direct"]);
+        data.records
+            .extend([row("condition", "operating"), values, load]);
+        let model = Model::from_records(data).unwrap();
+        assert_eq!(
+            model.get("direct").unwrap().quantity(field).unwrap().value,
+            direct
+        );
+        assert_eq!(
+            model
+                .get("assignment")
+                .unwrap()
+                .quantity(field)
+                .unwrap()
+                .value,
+            selected
+        );
+        assert_eq!(
+            model.straight_static_input().unwrap_err(),
+            format!("case[case].{member} has no static mapping yet")
+        );
+    }
+}
+
+#[test]
 fn a_member_station_never_turns_into_a_nodal_load() {
     let mut data = loaded(1000.);
     get(&mut data, "tip-action").fields.remove("node");

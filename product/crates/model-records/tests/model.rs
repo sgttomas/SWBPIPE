@@ -136,6 +136,9 @@ fn full() -> Draft {
             let value = match (kind.as_str(), name.as_str()) {
                 ("point_load" | "occasional_load", "distance" | "element") => continue,
                 ("support", "family") => text("variable_spring_hanger"),
+                ("wind_span", "start_fraction") => q(0.1, "1"),
+                ("wind_span", "end_fraction") => q(0.7, "1"),
+                ("wind_load", "elements") => list(&["valve"]),
                 ("support", "constant_load" | "snubber_response" | "snubber_stiffness") => continue,
                 ("case", "resisted_loads") => list(&["seismic_load", "occasional_load"]),
                 ("test_values", "reuse_pressure" | "reuse_contents" | "reuse_temperature") => {
@@ -1826,4 +1829,106 @@ fn a_historical_origin_remains_traceable_after_its_source_is_gone() {
             origin
         );
     }
+}
+#[test]
+fn condition_selection_applies_to_the_named_quantity_only() {
+    let mut cold = record("operating_values", "cold-pipe");
+    put(&mut cold, "condition", text("cold"));
+    put(&mut cold, "element", text("P"));
+    put(&mut cold, "temperature", q(2.5, "degC"));
+    put(&mut cold, "pressure", q(1., "MPa"));
+    let mut hot = record("operating_values", "hot-pipe");
+    put(&mut hot, "condition", text("hot"));
+    put(&mut hot, "element", text("P"));
+    put(&mut hot, "pressure", q(1.8, "MPa"));
+    put(&mut hot, "temperature", q(156., "degC"));
+    let mut pressure = record("pressure_load", "test-pressure");
+    put(&mut pressure, "elements", list(&["P"]));
+    put(&mut pressure, "pressure", q(2., "MPa"));
+    let mut selected = record("case", "service");
+    put(&mut selected, "loads", list(&["test-pressure"]));
+    put(&mut selected, "temperature_condition", text("cold"));
+    let mut data = draft(vec![
+        selected,
+        record("condition", "hot"),
+        record("condition", "cold"),
+        record("pipe", "P"),
+        cold,
+        hot,
+        pressure,
+    ]);
+    let base = round_trip(&data);
+    assert!(base
+        .get("service")
+        .unwrap()
+        .text("pressure_condition")
+        .is_none());
+    assert!(base
+        .get("service")
+        .unwrap()
+        .text("contents_condition")
+        .is_none());
+    put(&mut data.records[0], "pressure_condition", text("hot"));
+    put(&mut data.records[0], "contents_condition", text("cold"));
+    let next = round_trip(&data);
+    let case = next.get("service").unwrap();
+    assert_eq!(case.text("temperature_condition"), Some("cold"));
+    assert_eq!(case.text("pressure_condition"), Some("hot"));
+    assert_eq!(case.text("contents_condition"), Some("cold"));
+    assert_eq!(
+        next.get("test-pressure").unwrap().entered("pressure"),
+        Some(&q(2., "MPa"))
+    );
+    assert_eq!(
+        next.get("hot-pipe").unwrap().entered("pressure"),
+        Some(&q(1.8, "MPa"))
+    );
+    put(&mut data.records[0], "condition", text("hot"));
+    refuses(data, "MODEL-FIELD", "case[service].condition");
+}
+
+#[test]
+fn wind_exposure_distinguishes_whole_partial_empty_and_unanswered() {
+    let mut load = record("wind_load", "wind");
+    put(&mut load, "elements", list(&["whole"]));
+    let mut portion = record("pipe", "partial");
+    put(&mut portion, "added_weight", q(16., "N/m"));
+    put(&mut portion, "added_weight_axis", text("-Y"));
+    let mut case = record("case", "case");
+    put(&mut case, "use_added_weight", Datum::Flag(true));
+    put(&mut case, "use_wind_exposure", Datum::Flag(false));
+    put(&mut case, "loads", list(&["wind"]));
+    let mut data = draft(vec![load, record("pipe", "whole"), portion, case]);
+    let absent = round_trip(&data);
+    assert!(absent.get("wind").unwrap().list("spans").is_none());
+    put(&mut data.records[0], "spans", list(&[]));
+    let none = round_trip(&data);
+    assert_ne!(none.state_id(), absent.state_id());
+    for (id, a, b) in [("a", 0.1, 0.4), ("b", 0.6, 0.875)] {
+        let mut span = record("wind_span", id);
+        put(&mut span, "element", text("partial"));
+        put(&mut span, "start_fraction", q(a, "1"));
+        put(&mut span, "end_fraction", q(b, "1"));
+        data.records.push(span);
+    }
+    put(&mut data.records[0], "spans", list(&["a", "b"]));
+    let stored = round_trip(&data);
+    assert_eq!(
+        stored.get("wind").unwrap().list("spans").unwrap(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        stored.get("wind").unwrap().list("elements").unwrap(),
+        ["whole"]
+    );
+    assert_eq!(
+        stored.get("a").unwrap().entered("start_fraction"),
+        Some(&q(0.1, "1"))
+    );
+    assert_eq!(
+        stored.get("b").unwrap().entered("end_fraction"),
+        Some(&q(0.875, "1"))
+    );
+    put(&mut data.records[0], "spans", list(&["whole"]));
+    refuses(data, "MODEL-VALUE", "wind_load[wind].spans");
 }

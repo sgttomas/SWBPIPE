@@ -125,7 +125,8 @@ fn supports_and_each_case_have_distinct_parameters_and_overrides() {
     domain("restraints", Form::Set, "UX UY UZ RX RY RZ");
     domain("snubber_response", Form::Choice, "rigid elastic");
     fields("hanger_sizing","support:support_ref load_cases:case_list travel_cases:case_list variation_limit:dimensionless travel_limit:length hardware:text");
-    fields("case","loads:load_set category:category condition:condition_ref pressure_regions:region_list pressure_elongation:switch hydrostatic:switch friction_active:switch omit_lifted_in:case_ref snubbers_active:switch resisted_loads:snubber_set");
+    fields("case","loads:load_set category:category pressure_regions:region_list pressure_elongation:switch hydrostatic:switch friction_active:switch omit_lifted_in:case_ref snubbers_active:switch resisted_loads:snubber_set");
+    fields("case","temperature_condition:condition_ref pressure_condition:condition_ref contents_condition:condition_ref use_added_weight:switch use_wind_exposure:switch");
     assert!(!MODEL.records["case"].fields.contains_key("kind"));
     fields(
         "support_choice",
@@ -175,7 +176,16 @@ fn each_run_has_its_own_condition_and_separate_test_inputs() {
         "wind_level",
         "profile:wind_profile_ref elevation:length pressure:pressure speed:velocity",
     );
-    fields("wind_load","profile:wind_profile_ref direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless");
+    fields("wind_load","profile:wind_profile_ref direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless elements:element_list spans:wind_span_list");
+    domain("wind_span_list", Form::References, "wind_span");
+    fields(
+        "wind_span",
+        "element:element_ref start_fraction:dimensionless end_fraction:dimensionless",
+    );
+    fields(
+        "pipe",
+        "added_weight:force_per_length added_weight_axis:axis exposed_to_wind:switch",
+    );
     fields("seismic_load","acceleration_x:acceleration acceleration_y:acceleration acceleration_z:acceleration g_x:dimensionless g_y:dimensionless g_z:dimensionless gravity:acceleration");
     fields(
         "spectrum",

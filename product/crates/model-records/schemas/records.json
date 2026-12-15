@@ -79,6 +79,7 @@
     "condition_ref": {"form": "reference", "of": ["condition"]},
     "case_ref": {"form": "reference", "of": ["case"]},
     "wind_profile_ref": {"form": "reference", "of": ["wind_profile"]},
+    "wind_span_list": {"form": "references", "of": ["wind_span"]},
     "spectrum_ref": {"form": "reference", "of": ["spectrum"]},
     "combination_ref": {"form": "reference", "of": ["combination"]},
     "import_frame_ref": {"form": "reference", "of": ["import_frame"]},
@@ -279,7 +280,7 @@
     },
     "pipe": {
       "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
-      "fields": {},
+      "fields": {"added_weight": "force_per_length", "added_weight_axis": "axis"},
       "kept": true
     },
     "bend": {
@@ -483,7 +484,15 @@
     },
     "wind_load": {
       "groups": ["identity_labels", "loading", "element_target", "direction"],
-      "fields": {"profile": "wind_profile_ref"}
+      "fields": {"profile": "wind_profile_ref", "spans": "wind_span_list"}
+    },
+    "wind_span": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "element": "element_ref",
+        "start_fraction": "dimensionless",
+        "end_fraction": "dimensionless"
+      }
     },
     "seismic_load": {
       "groups": ["identity_labels", "loading", "element_target"],
@@ -513,7 +522,11 @@
       "groups": ["identity_labels", "numbered", "category"],
       "fields": {
         "loads": "load_set",
-        "condition": "condition_ref",
+        "temperature_condition": "condition_ref",
+        "pressure_condition": "condition_ref",
+        "contents_condition": "condition_ref",
+        "use_added_weight": "switch",
+        "use_wind_exposure": "switch",
         "hydrostatic": "switch",
         "pressure_regions": "region_list",
         "pressure_elongation": "switch",

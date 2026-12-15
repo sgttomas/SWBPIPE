@@ -3730,6 +3730,39 @@
       ],
       "type": "object"
     },
+    "Field_wind_span_list": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "items": {
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                "type": "string",
+                "x-record-kinds": [
+                  "wind_span"
+                ]
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "KeptAttribute": {
       "additionalProperties": false,
       "description": "Opaque original bytes, including spacing and line endings, with their file association.",
@@ -3917,6 +3950,9 @@
         },
         {
           "$ref": "#/$defs/Record_wind_profile"
+        },
+        {
+          "$ref": "#/$defs/Record_wind_span"
         }
       ]
     },
@@ -4533,7 +4569,7 @@
             "category": {
               "$ref": "#/$defs/Field_category"
             },
-            "condition": {
+            "contents_condition": {
               "$ref": "#/$defs/Field_condition_ref"
             },
             "friction_active": {
@@ -4557,6 +4593,9 @@
             "omit_lifted_in": {
               "$ref": "#/$defs/Field_case_ref"
             },
+            "pressure_condition": {
+              "$ref": "#/$defs/Field_condition_ref"
+            },
             "pressure_elongation": {
               "$ref": "#/$defs/Field_switch"
             },
@@ -4571,6 +4610,15 @@
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"
+            },
+            "temperature_condition": {
+              "$ref": "#/$defs/Field_condition_ref"
+            },
+            "use_added_weight": {
+              "$ref": "#/$defs/Field_switch"
+            },
+            "use_wind_exposure": {
+              "$ref": "#/$defs/Field_switch"
             }
           },
           "required": [],
@@ -6176,6 +6224,12 @@
         "fields": {
           "additionalProperties": false,
           "properties": {
+            "added_weight": {
+              "$ref": "#/$defs/Field_force_per_length"
+            },
+            "added_weight_axis": {
+              "$ref": "#/$defs/Field_axis"
+            },
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
@@ -8189,6 +8243,9 @@
             "profile": {
               "$ref": "#/$defs/Field_wind_profile_ref"
             },
+            "spans": {
+              "$ref": "#/$defs/Field_wind_span_list"
+            },
             "tags": {
               "$ref": "#/$defs/Field_tags"
             }
@@ -8249,6 +8306,53 @@
         },
         "kind": {
           "const": "wind_profile"
+        },
+        "source": {
+          "$ref": "#/$defs/Attribution"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "Record_wind_span": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": false,
+          "properties": {
+            "element": {
+              "$ref": "#/$defs/Field_element_ref"
+            },
+            "end_fraction": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "name": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "notes": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "start_fraction": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "tags": {
+              "$ref": "#/$defs/Field_tags"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "kind": {
+          "const": "wind_span"
         },
         "source": {
           "$ref": "#/$defs/Attribution"
