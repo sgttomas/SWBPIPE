@@ -165,6 +165,25 @@ def _test_inputs(product, owner, graph, inputs):
         raise ValueError(f"{owner}: foreign compiler input in test {sorted(foreign)}")
 
 
+def _dependencies(product, report):
+    # Why: rustc emits one empty rule per input, including data, after the output rules.
+    return [(product / line[:-1].replace("\\ ", " ")).resolve() for line in report.read_text().splitlines()
+            if line.endswith(":") and not line.startswith("#")]
+
+
+def feature_inputs(product: Path, target: Path, detached):
+    """Inspect actual compiler inputs before executing a feature-enabled test or example."""
+    if not detached:
+        return
+    names = {path.name.encode() for path in detached}
+    for area in ("deps", "examples"):
+        for report in (target / "debug" / area).glob("*.d"):
+            data = report.read_bytes()
+            if any(name in data for name in names):
+                if seen := detached.intersection(_dependencies(product, report)):
+                    raise ValueError(f"detached test reached the compiler: {sorted(seen)}")
+
+
 def compiled(product: Path, target: Path, graph, output: bytes, *, detached=frozenset()):
     product = product.resolve()
     expected, tests, outputs = {}, {}, {}
@@ -186,12 +205,9 @@ def compiled(product: Path, target: Path, graph, output: bytes, *, detached=froz
         raise ValueError("Incomplete product artifact inventory")
     seen = set()
     for report in (target / "debug/deps").glob("*.d"):
-        # Why: rustc emits one empty rule per input, including data, after the output rules.
-        names = [line[:-1].replace("\\ ", " ") for line in report.read_text().splitlines()
-                 if line.endswith(":") and not line.startswith("#")]
-        if not names:
+        inputs = _dependencies(product, report)
+        if not inputs:
             continue
-        inputs = [(product / name).resolve() for name in names]
         if forbidden := detached.intersection(inputs):
             raise ValueError(f"detached test reached the compiler: {sorted(forbidden)}")
         if test_owner := tests.pop(report.resolve(), None):
