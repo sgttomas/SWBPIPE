@@ -654,12 +654,10 @@ pub(crate) mod native {
                 )
                 .is_ok()
             {
-                let mass = super::m(
-                    "geometry.weight",
-                    super::q(super::Dimension::Mass, true),
-                    super::RIGID,
-                    true,
-                );
+                let mass = Member {
+                    kind: super::q(super::Dimension::Mass, true),
+                    ..*member
+                };
                 check_value(&mass, &raw)?;
             } else {
                 check_value(member, &raw)?;
