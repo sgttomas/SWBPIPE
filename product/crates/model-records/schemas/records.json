@@ -30,6 +30,7 @@
     "factor": {"form": "quantity", "of": ["dimensionless"], "offer": "proposed_factor"},
     "linear_weight": {"form": "quantity", "of": ["mass_per_length", "force_per_length"]},
     "weight": {"form": "quantity", "of": ["mass", "force"]},
+    "constitutive_basis": {"form": "choice", "of": ["homogeneous_isotropic_E_nu_v1"]},
     "axis": {"form": "choice", "of": ["+X", "-X", "+Y", "-Y", "+Z", "-Z"]},
     "treatment": {"form": "choice", "of": ["exact_pressure_v3"]},
     "shear": {"form": "choice", "of": ["euler_bernoulli", "timoshenko_annulus_energy_v1"]},
@@ -100,6 +101,7 @@
     "identity_labels": {"name": "text", "tags": "tags", "notes": "text"},
     "numbered": {"number": "text"},
     "point": {"x": "length", "y": "length", "z": "length"},
+    "local_axis": {"local_y_x": "dimensionless", "local_y_y": "dimensionless", "local_y_z": "dimensionless"},
     "direction": {"direction_x": "dimensionless", "direction_y": "dimensionless", "direction_z": "dimensionless"},
     "force_moment": {
       "force_x": "force",
@@ -218,7 +220,7 @@
     },
     "material": {
       "groups": ["identity_labels", "numbered", "properties"],
-      "fields": {"datum_temperature": "temperature", "expansion_law": "material_law"}
+      "fields": {"constitutive_basis": "constitutive_basis", "datum_temperature": "temperature", "expansion_law": "material_law"}
     },
     "material_point": {
       "groups": ["identity_labels", "properties"],
@@ -229,12 +231,12 @@
       "fields": {"nominal_size": "text", "nominal_system": "nominal_system"}
     },
     "pipe": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {},
       "kept": true
     },
     "bend": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {
         "radius": "length",
         "centre": "node_ref",
@@ -246,17 +248,17 @@
       "kept": true
     },
     "tee": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"branch_node": "node_ref", "branch_section": "section_ref"},
       "kept": true
     },
     "branch": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"run_node": "node_ref", "branch_node": "node_ref", "branch_section": "section_ref"},
       "kept": true
     },
     "reducer": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {
         "outlet_section": "section_ref",
         "outlet_outside_diameter": "length",
@@ -265,17 +267,17 @@
       "kept": true
     },
     "valve": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"use_pipe_section": "switch"},
       "kept": true
     },
     "flange": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"use_pipe_section": "switch"},
       "kept": true
     },
     "expansion_joint": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {
         "axial": "linear_stiffness",
         "lateral_y": "linear_stiffness",
@@ -288,12 +290,12 @@
       "kept": true
     },
     "rigid": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"centre_of_gravity": "node_ref"},
       "kept": true
     },
     "olet": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {
         "run_node": "node_ref",
         "branch_node": "node_ref",
@@ -303,17 +305,17 @@
       "kept": true
     },
     "instrument": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"source_type": "text"},
       "kept": true
     },
     "cap": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"closed_end": "end_ref"},
       "kept": true
     },
     "unclassified": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
       "fields": {"source_type": "text"},
       "kept": true
     },

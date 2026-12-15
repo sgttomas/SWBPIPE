@@ -613,6 +613,7 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
             let issue = model.changed(altered).unwrap_err();
             assert_eq!(issue, model.changed_text(&wire).unwrap_err());
             assert_eq!(issue[0].code, "MODEL-KEPT");
+            assert_eq!(issue[0].path, format!("{kind}[id].kept"));
             assert!(issue[0].message.contains("read-only"));
         }
         let raw = model.stored();
@@ -680,10 +681,10 @@ fn closed_records_need_unique_ids_known_fields_and_real_references() {
         .contains("Expected model version"));
     let mut swapped = base.clone();
     swapped.project.id = "new".into();
-    assert_eq!(
-        model.changed(swapped).unwrap_err()[0].code,
-        "MODEL-IDENTITY"
-    );
+    let rejected = model.changed(swapped).unwrap_err();
+    assert_eq!(rejected[0].code, "MODEL-IDENTITY");
+    assert_eq!(rejected[0].path, "project[new].id");
+    assert!(rejected[0].message.contains("Project identity changed"));
     for label in ["", "node ", " project:A", "project:A"] {
         let path = format!("node[{label}].id");
         assert!(
@@ -1044,4 +1045,19 @@ fn bare_weights_and_bend_planes_remain_user_choices() {
             read.quantity("flexibility_out_of_plane")
         );
     }
+}
+
+#[test]
+fn only_kept_octets_take_the_byte_bounds() {
+    for payload in [
+        r#"{"other":[{"kept":[{"bytes":[1.5]}]}]}"#,
+        r#"{"records":[{"other":[{"bytes":[1.5]}]}]}"#,
+        r#"{"records":[{"kept":[{"other":[1.5]}]}]}"#,
+    ] {
+        assert_eq!(Model::open(payload).unwrap_err()[0].code, "MODEL-SHAPE");
+    }
+    assert_eq!(
+        Model::open(r#"{"records":[{"kept":[{"bytes":[1.5]}]}]}"#).unwrap_err()[0].code,
+        "MODEL-TEXT"
+    );
 }

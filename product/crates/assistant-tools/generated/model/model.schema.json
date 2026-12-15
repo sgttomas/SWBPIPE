@@ -538,6 +538,33 @@
       ],
       "type": "object"
     },
+    "Field_constitutive_basis": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "homogeneous_isotropic_E_nu_v1"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_coordinate_system": {
       "additionalProperties": false,
       "properties": {
@@ -3302,6 +3329,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -3434,6 +3470,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -3559,6 +3604,15 @@
             },
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
             },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
@@ -4037,6 +4091,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -4159,6 +4222,15 @@
             },
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
             },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
@@ -4466,6 +4538,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -4692,6 +4773,9 @@
         "fields": {
           "additionalProperties": false,
           "properties": {
+            "constitutive_basis": {
+              "$ref": "#/$defs/Field_constitutive_basis"
+            },
             "datum_temperature": {
               "$ref": "#/$defs/Field_temperature"
             },
@@ -4991,6 +5075,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -5172,6 +5265,15 @@
             },
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
             },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
@@ -5523,6 +5625,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -5654,6 +5765,15 @@
             },
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
             },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
@@ -6217,6 +6337,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -6502,6 +6631,15 @@
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
             },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "material": {
               "$ref": "#/$defs/Field_material_ref"
             },
@@ -6624,6 +6762,15 @@
             },
             "lining_thickness": {
               "$ref": "#/$defs/Field_length"
+            },
+            "local_y_x": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_y": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
+            "local_y_z": {
+              "$ref": "#/$defs/Field_dimensionless"
             },
             "material": {
               "$ref": "#/$defs/Field_material_ref"

@@ -55,7 +55,7 @@ fn nonblank(text: &str) -> bool {
 }
 
 fn unique(values: &[String]) -> bool {
-    let mut used = BTreeSet::new();
+    let mut used = BTreeSet::<&String>::new();
     values
         .iter()
         .all(|item| nonblank(item) && used.insert(item))
