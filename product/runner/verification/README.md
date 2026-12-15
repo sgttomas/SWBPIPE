@@ -59,6 +59,10 @@ python3 -B -m product.runner.verification.numerical --extraction \
   --base 42e0bd9970aa6f8a10626aef10148bbedf56371f --head HEAD
 ```
 
+See [the model guide](../../crates/model-records/MODEL.md) for the
+editable entry and projections. The original profile notes and Python
+adapter remain byte-identical to their sources.
+
 At the introduction of the engineering encoding, the same checks run
 on both fresh builds. The earlier scientific reader and its receipts
 remain comparison evidence. The engineering reader compares canonical

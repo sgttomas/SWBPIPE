@@ -37,13 +37,20 @@ def carried(root, head):
         source = "core/product_physics/" + relative
         require(SOLVER + relative in present, f"missing reader {relative}")
         history(root, BASELINE, BEFORE, source, SOLVER + relative, original[source][2])
+    canonical_inputs(root, original, present)
+    return present
+
+
+def canonical_inputs(root, original, present):
+    """P-24's original data stays with the earlier receipt profiles."""
     canonical = "core/serialization/canonical_json/"
     for source in original:
         if source.startswith(canonical) and not source.endswith("Cargo.lock"):
             target = MODEL + source.removeprefix(canonical)
             require(target in present, f"missing canonical input {target}")
             history(root, BASELINE, BEFORE, source, target, original[source][2])
-    return present
+            if not source.endswith((".rs", "Cargo.toml")):
+                require(original[source] == present[target], f"changed data at {target}")
 
 
 def spectra(path, data):

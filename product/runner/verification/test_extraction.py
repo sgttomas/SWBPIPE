@@ -19,6 +19,20 @@ def table(state):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_the_earlier_profile_notes_and_adapter_stay_with_their_inputs(self):
+        from . import record_move
+
+        for name in ("README.md", "adapter.py"):
+            before = "core/serialization/canonical_json/" + name
+            after = record_move.MODEL + name
+            original = ("100644", "blob", "original")
+            with self.subTest(name=name), patch.object(record_move, "history"):
+                record_move.canonical_inputs(None, {before: original}, {after: original})
+                with self.assertRaisesRegex(ValueError, "changed data at"):
+                    record_move.canonical_inputs(None, {before: original}, {after: ("100644", "blob", "edited")})
+                with self.assertRaisesRegex(ValueError, "missing canonical input"):
+                    record_move.canonical_inputs(None, {before: original}, {})
+
     def test_closing_is_a_comparison_of_the_two_actual_revisions(self):
         for left, right, expected in (("live", "closed", True), ("live", "live", False), ("closed", "closed", False)):
             with patch.object(extraction.structure, "source", side_effect=[table(left), table(right)]) as read:
