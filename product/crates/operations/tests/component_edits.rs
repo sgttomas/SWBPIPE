@@ -730,3 +730,33 @@ fn a_stored_bend_needs_representable_lengths_before_it_can_locate_an_action() {
         }
     }
 }
+
+#[test]
+fn a_rigid_member_keeps_its_station_and_a_changing_chord_must_fit_the_bend() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut station = factors("on-valve", "valve", "along");
+        station["arguments"]["values"]["distance"] = q(100., "mm");
+        apply(
+            &mut editor,
+            actor,
+            &json!([insert("valve", "valve", body()), station]),
+        );
+        assert_entered(&editor, &station, actor);
+        let turn = edit("node", "end", json!({"x":q(0.,"m"),"y":q(2.,"m")}));
+        apply(&mut editor, actor, &turn);
+        assert_entered(&editor, &station, actor);
+        let rotate_bend = edit("node", "bend-end", json!({"x":q(0.,"m"),"y":q(6.,"m")}));
+        apply(&mut editor, actor, &rotate_bend);
+        assert_eq!(
+            editor.model().get("fitting"),
+            fixture::document().get("fitting")
+        );
+        reject(
+            &mut editor,
+            actor,
+            &edit("node", "bend-start", json!({"y":q(2.,"m")})),
+        );
+    }
+}
