@@ -3,9 +3,9 @@ use super::{record, source, value, write_fields, ModelEdit, Values};
 use open_pipe_stress_canonical_json::model::{Author, Confirmation, Datum, Draft, Entry, Record};
 use std::collections::BTreeMap;
 
-pub(super) struct Effect<'a> {
+pub(super) struct Effect {
     pub entries: BTreeMap<String, Entry>,
-    pub case: Option<&'a str>,
+    pub related: Vec<String>,
 }
 
 fn membership(
@@ -33,14 +33,14 @@ fn membership(
     Ok(())
 }
 
-pub(super) fn edit<'a>(
+pub(super) fn edit(
     data: &mut Draft,
     target: &str,
-    edit: ModelEdit<'a>,
+    edit: ModelEdit<'_>,
     author: Author,
     id: &str,
-) -> Result<Effect<'a>, String> {
-    let mut related = None;
+) -> Result<Effect, String> {
+    let mut related = Vec::new();
     let entries = match edit {
         ModelEdit::Create(kind, position, values, case) => {
             if position > data.records.len() {
@@ -58,7 +58,7 @@ pub(super) fn edit<'a>(
             let entries = write_fields(&mut row, values, author);
             if let Some(case) = case {
                 membership(data, case, target, true, author)?;
-                related = Some(case);
+                related.push(case.to_owned());
             }
             data.records.insert(position, row);
             entries
@@ -71,9 +71,19 @@ pub(super) fn edit<'a>(
                 .ok_or_else(|| format!("Unknown {kind} {target}"))?;
             if let Some(case) = case {
                 membership(data, case, target, false, author)?;
-                related = Some(case);
+                related.push(case.to_owned());
             }
             data.records.remove(index);
+            if kind == "pipe" {
+                for line in data.records.iter_mut().filter(|row| row.kind == "line") {
+                    let mut members = line.list("elements").unwrap_or_default().to_vec();
+                    if crate::model_data_authoring::remove_member(&mut members, target) {
+                        let change = Values::from([("elements".into(), Datum::List(members))]);
+                        write_fields(line, &change, author);
+                        related.push(line.id.clone());
+                    }
+                }
+            }
             BTreeMap::new()
         }
         ModelEdit::Set(kind, values) => {
@@ -131,8 +141,5 @@ pub(super) fn edit<'a>(
             BTreeMap::from([(field.into(), entry.clone())])
         }
     };
-    Ok(Effect {
-        entries,
-        case: related,
-    })
+    Ok(Effect { entries, related })
 }

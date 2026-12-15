@@ -208,7 +208,8 @@ impl<'a, D: Document> Editor<'a, D> {
                 if let ModelEdit::Create(_, _, _, _) = edit {
                     creation::check(&next, next.get(target).unwrap())?;
                 }
-                for id in std::iter::once(target).chain(changes.case) {
+                for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str))
+                {
                     records.push(RecordChange {
                         before: snapshot(&self.model, id),
                         after: snapshot(&next, id),
