@@ -930,3 +930,47 @@ fn a_position_only_terminal_can_be_in_different_units_from_its_outer_node() {
         }
     }
 }
+
+#[test]
+fn a_station_just_inside_a_sloped_pipes_far_end_stays_inside_in_mixed_units() {
+    let ops = catalogue();
+    let end = 0.803_218_525_682_768_4_f64;
+    let station = f64::from_bits(end.to_bits() - 1);
+    assert_eq!(station, 0.803_218_525_682_768_3);
+    let make = |at| {
+        let mut data = geometry();
+        for (key, x) in [("x", 10.), ("y", 30.), ("z", 0.)] {
+            q(get(&mut data, "root"), key, 0., "in");
+            q(get(&mut data, "tip"), key, x, "in");
+        }
+        data.records.extend([
+            force("p", "point_load", at, "m"),
+            band("patch", Some((0.1, at))),
+        ]);
+        Model::from_records(data).unwrap()
+    };
+    for actor in AUTHORS {
+        for fraction in [0.7_f64, 0.8] {
+            let mut step = split();
+            step["arguments"]["split"]["fraction"] = json!(fraction);
+            for at in [station, end] {
+                let original = make(at);
+                let mut editor = Editor::new(&ops, original.clone(), ()).unwrap();
+                let actual = apply(&mut editor, actor, &step);
+                let model = editor.model();
+                let new = number(model.get("p").unwrap(), "distance", "m");
+                let remaining = (10. - 10. * fraction).hypot(30. - 30. * fraction) * 0.0254;
+                close(new, remaining - (end - at));
+                if at == station {
+                    assert!(new < remaining);
+                }
+                assert_eq!(number(model.get("tail:patch").unwrap(), "end", "m"), new);
+                close(fraction * end + new, at);
+                assert_eq!(restore(model, &actual[0]).stored(), original.stored());
+            }
+            let outside = make(f64::from_bits(end.to_bits() + 1));
+            let mut editor = Editor::new(&ops, outside, ()).unwrap();
+            assert!(reject(&mut editor, actor, &step).contains("beyond"));
+        }
+    }
+}
