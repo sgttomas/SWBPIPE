@@ -636,6 +636,19 @@ fn spectra_preserve_both_choices_of_axes_and_check_each_number() {
     );
     copy["ordinate"] = json!("g_multiple");
     copy["units"].as_object_mut().unwrap().remove("ordinate");
+    copy["g_value"]["value"] = json!(0.25);
+    copy["points"] = json!([[0.05, 0.125], [0.15, 0.375]]);
+    assert!(findings(&json!({"spectra":[copy]})).is_empty());
+    for pointer in ["/g_value/value", "/points/0/0", "/points/0/1"] {
+        let mut zero = copy.clone();
+        *zero.pointer_mut(pointer).unwrap() = json!(-0.0);
+        let problem = if pointer.starts_with("/g_value") {
+            "spectra[0].g_value"
+        } else {
+            "spectra[0].points[0]"
+        };
+        expected_finding(&json!({"spectra":[zero]}), SPECTRUM_RECORD_INVALID, problem);
+    }
     let mut typed: SpectrumInput = serde_json::from_value(copy).unwrap();
     typed.g_value.as_mut().unwrap().value = f64::INFINITY;
     typed.damping_ratio = f64::NAN;
