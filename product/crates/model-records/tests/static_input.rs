@@ -584,11 +584,11 @@ fn only_a_single_translation_and_a_consumable_force_can_reach_the_straight_input
     for direction in ["UX", "UY", "UZ"] {
         let mut valid = base.clone();
         let support = get(&mut valid, "hanger");
-        list(support, "restraints", &["RX", direction]);
+        list(support, "restraints", &[direction]);
         q(support, "constant_load", 0.0005, "kN");
         let projected = input(valid).unwrap();
         let row = &projected["model"]["supports"][1];
-        assert_eq!(row["restraints"], json!(["RX", direction]));
+        assert_eq!(row["restraints"], json!([direction]));
         assert_eq!(
             row["hanger"]["constant_load"],
             json!({"value":0.0005,"unit":"kN"})
@@ -597,6 +597,7 @@ fn only_a_single_translation_and_a_consumable_force_can_reach_the_straight_input
     for axes in [
         &[][..],
         &["RY"][..],
+        &["RX", "UZ"][..],
         &["UX", "UY"][..],
         &["UX", "UY", "UZ"][..],
     ] {
@@ -618,5 +619,54 @@ fn only_a_single_translation_and_a_consumable_force_can_reach_the_straight_input
         assert!(input(draft)
             .unwrap_err()
             .contains("support[hanger].constant_load"));
+    }
+}
+
+#[test]
+fn a_hanger_cannot_hide_a_second_restraint_in_a_successful_input() {
+    for family in [
+        "constant_effort_support",
+        "variable_spring_hanger",
+        "spring_hanger",
+    ] {
+        let mut base = suspended(family);
+        base.records
+            .push(behaviour("setting", "case", "hanger", "as_designed"));
+        for axis in ["UX", "UY", "UZ"] {
+            let mut mixed = base.clone();
+            let support = get(&mut mixed, "hanger");
+            list(support, "restraints", &["RX", axis]);
+            if family != "constant_effort_support" {
+                text(support, "stiffness_axis", axis);
+            }
+            let stored = Model::from_records(mixed).unwrap();
+            let reopened = Model::open(stored.stored()).unwrap();
+            assert_eq!(
+                reopened.get("hanger").unwrap().list("restraints").unwrap(),
+                ["RX", axis]
+            );
+            assert!(reopened
+                .straight_static_input()
+                .unwrap_err()
+                .contains("support[hanger].restraints"));
+        }
+        if family != "constant_effort_support" {
+            let mut explicit = base.clone();
+            list(get(&mut explicit, "hanger"), "restraints", &["UZ"]);
+            assert_eq!(
+                input(explicit).unwrap()["model"]["supports"][1]["hanger"]["stiffness"]["dof"],
+                "UZ"
+            );
+            let mut wrong = base.clone();
+            list(get(&mut wrong, "hanger"), "restraints", &["UX"]);
+            assert!(input(wrong)
+                .unwrap_err()
+                .contains("support[hanger].restraints"));
+            get(&mut base, "hanger").fields.remove("stiffness_axis");
+            assert_eq!(
+                input(base).unwrap_err(),
+                "support[hanger].stiffness_axis is missing"
+            );
+        }
     }
 }

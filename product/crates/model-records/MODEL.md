@@ -11,7 +11,9 @@ complete proposed state. The operations that make a change own its
 author, request and source.
 
 For the straight static solve a constant-effort hanger needs exactly one
-translational restraint and a finite positive force in newtons.
+translational restraint, no additional restraints and a finite positive
+force in newtons. A variable hanger can name its acting spring axis in
+the restraint list. Any other restraint needs its own support.
 `Record::constant_effort_load` checks those inputs without changing the
 entered unit. A saved draft with an ambiguous axis cannot produce a
 successful solve that leaves out the hanger force.

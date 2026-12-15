@@ -154,13 +154,8 @@ impl Record {
     /// The straight solver applies a constant force along one declared translation.
     /// A draft can still be saved while the acting axis or the force is unanswered.
     pub fn constant_effort_load(&self) -> Result<&Quantity, String> {
-        let axes = self
-            .list("restraints")
-            .unwrap_or_default()
-            .iter()
-            .filter(|axis| ["UX", "UY", "UZ"].contains(&axis.as_str()))
-            .count();
-        if axes != 1 {
+        let axes = self.list("restraints").unwrap_or_default();
+        if axes.len() != 1 || !["UX", "UY", "UZ"].contains(&axes[0].as_str()) {
             return Err(format!(
                 "support[{}].restraints needs exactly one translation for constant effort",
                 self.id
@@ -178,6 +173,25 @@ impl Record {
             ));
         }
         Ok(load)
+    }
+
+    /// A variable spring contributes only the stiffness on its specified axis.
+    pub fn spring_hanger_axis(&self) -> Result<&str, String> {
+        let axis = self
+            .text("stiffness_axis")
+            .ok_or_else(|| missing(self, "stiffness_axis"))?;
+        if self
+            .list("restraints")
+            .unwrap_or_default()
+            .iter()
+            .any(|dof| dof != axis)
+        {
+            return Err(format!(
+                "support[{}].restraints includes a direction outside the spring axis {axis}",
+                self.id
+            ));
+        }
+        Ok(axis)
     }
 }
 
@@ -226,7 +240,7 @@ fn support(row: &Record) -> Result<Value, String> {
                     hanger[key] = required(row, key)?;
                 }
                 hanger["stiffness"] = map([
-                    ("dof", required(row, "stiffness_axis")?),
+                    ("dof", value(row.spring_hanger_axis()?)),
                     ("value", required(row, "spring_stiffness")?),
                 ]);
             }
