@@ -1,0 +1,693 @@
+{
+  "version": "1.0.0",
+  "types": {
+    "text": {"form": "text"},
+    "display_length": {"form": "unit", "of": ["length"]},
+    "display_force": {"form": "unit", "of": ["force"]},
+    "display_moment": {"form": "unit", "of": ["moment"]},
+    "display_pressure": {"form": "unit", "of": ["pressure"]},
+    "display_stress": {"form": "unit", "of": ["stress"]},
+    "display_temperature": {"form": "unit", "of": ["temperature"]},
+    "display_angle": {"form": "unit", "of": ["angle"]},
+    "digest": {"form": "digest"},
+    "rule_status": {"form": "rule_status"},
+    "node_number": {"form": "text", "offer": "next_number"},
+    "category": {"form": "text", "offer": "proposed_category"},
+    "tags": {"form": "texts"},
+    "switch": {"form": "flag"},
+    "length": {"form": "quantity", "of": ["length"]},
+    "audit_length": {"form": "quantity", "of": ["length"], "offer": "audit_length"},
+    "mill_tolerance": {"form": "quantity", "of": ["length", "dimensionless"]},
+    "angle": {"form": "quantity", "of": ["angle"]},
+    "pressure": {"form": "quantity", "of": ["pressure"]},
+    "stress": {"form": "quantity", "of": ["stress"]},
+    "area": {"form": "quantity", "of": ["area"]},
+    "density": {"form": "quantity", "of": ["density"]},
+    "linear_stiffness": {"form": "quantity", "of": ["linear_stiffness"]},
+    "rotational_stiffness": {"form": "quantity", "of": ["rotational_stiffness"]},
+    "force": {"form": "quantity", "of": ["force"]},
+    "force_per_length": {"form": "quantity", "of": ["force_per_length"]},
+    "dimensionless": {"form": "quantity", "of": ["dimensionless"]},
+    "thermal_expansion_coefficient": {"form": "quantity", "of": ["thermal_expansion_coefficient"]},
+    "moment": {"form": "quantity", "of": ["moment"]},
+    "temperature": {"form": "quantity", "of": ["temperature"]},
+    "temperature_interval": {"form": "quantity", "of": ["temperature_interval"]},
+    "acceleration": {"form": "quantity", "of": ["acceleration"]},
+    "second_moment_area": {"form": "quantity", "of": ["second_moment_area"]},
+    "section_modulus": {"form": "quantity", "of": ["section_modulus"]},
+    "velocity": {"form": "quantity", "of": ["velocity"]},
+    "time": {"form": "quantity", "of": ["time"]},
+    "frequency": {"form": "quantity", "of": ["frequency"]},
+    "factor": {"form": "quantity", "of": ["dimensionless"], "offer": "proposed_factor"},
+    "linear_weight": {"form": "quantity", "of": ["mass_per_length", "force_per_length"]},
+    "weight": {"form": "quantity", "of": ["mass", "force"]},
+    "constitutive_basis": {"form": "choice", "of": ["homogeneous_isotropic_E_nu_v1"]},
+    "axis": {"form": "choice", "of": ["+X", "-X", "+Y", "-Y", "+Z", "-Z"]},
+    "treatment": {"form": "choice", "of": ["exact_pressure_v3"]},
+    "shear": {"form": "choice", "of": ["euler_bernoulli", "timoshenko_annulus_energy_v1"]},
+    "bare_basis": {"form": "choice", "of": ["from_section", "imported", "entered"]},
+    "weight_basis": {"form": "choice", "of": ["mass_per_length", "force_per_length"]},
+    "family": {
+      "form": "choice",
+      "of": ["anchor", "guide", "line_stop", "rest", "gap", "friction", "linear_spring", "variable_spring_hanger", "spring_hanger", "constant_effort_support", "snubber", "undefined"]
+    },
+    "hanger_type": {"form": "choice", "of": ["variable_spring_hanger", "spring_hanger", "constant_effort_support"]},
+    "response": {"form": "choice", "of": ["as_designed", "locked", "left_out"], "offer": "as_designed"},
+    "snubber_response": {"form": "choice", "of": ["rigid", "elastic"]},
+    "end_kind": {"form": "choice", "of": ["open", "closed", "equipment", "nozzle", "branch_open", "connected"]},
+    "nominal_system": {"form": "choice", "of": ["inch", "mm"]},
+    "combination_method": {"form": "choice", "of": ["algebraic", "absolute", "srss"]},
+    "coordinate_system": {"form": "choice", "of": ["model", "local"]},
+    "material_law": {
+      "form": "choice",
+      "of": ["engineering_secant", "differential_per_datum_length", "engineering_dilation", "logarithmic_per_current_length"]
+    },
+    "pressure_basis": {"form": "choice", "of": ["gauge", "absolute"]},
+    "support_sense": {"form": "choice", "of": ["positive", "negative", "both"]},
+    "curve_scale": {"form": "choice", "of": ["linear", "log"]},
+    "spectrum_x": {"form": "choice", "of": ["frequency", "period"]},
+    "spectrum_y": {"form": "choice", "of": ["acceleration", "g_multiple"]},
+    "station": {"form": "choice", "of": ["start", "end", "along", "header", "branch"]},
+    "translation": {"form": "choice", "of": ["UX", "UY", "UZ"]},
+    "restraints": {"form": "set", "of": ["UX", "UY", "UZ", "RX", "RY", "RZ"]},
+    "parts": {"form": "set", "of": ["pipe", "contents", "insulation", "lining", "coating", "components"]},
+    "joint_motion": {"form": "choice", "of": ["symmetric_midpoint_small_rotation_v1"]},
+    "joint_temperature": {"form": "choice", "of": ["fixed_installed_parameters_v1"]},
+    "joint_reference": {"form": "choice", "of": ["stress_free", "prestressed"]},
+    "joint_stiffness": {"form": "choice", "of": ["scaled_work_coefficients_v1"]},
+    "joint_calibration": {"form": "choice", "of": ["constant_structural_elasticity_v1"]},
+    "joint_hardware": {"form": "choice", "of": ["untied", "explicit_axial_rods_v1"]},
+    "joint_pressure": {"form": "choice", "of": ["constant_effective_area_reference_v1", "unpressurized"]},
+    "joint_thrust_basis": {"form": "choice", "of": ["internal_differential_zero_external_v1"]},
+    "rod_law": {"form": "choice", "of": ["bilateral_linear"]},
+    "replaced_span": {"form": "reference", "of": ["pipe"]},
+    "axes_ref": {"form": "reference", "of": ["joint_axes"]},
+    "rod_list": {"form": "references", "of": ["tie_rod"]},
+    "node_ref": {"form": "reference", "of": ["node"]},
+    "material_ref": {"form": "reference", "of": ["material"]},
+    "material_basis_ref": {"form": "reference", "of": ["material_basis"]},
+    "section_ref": {"form": "reference", "of": ["section"]},
+    "line_ref": {"form": "reference", "of": ["line"]},
+    "support_ref": {"form": "reference", "of": ["support"]},
+    "condition_ref": {"form": "reference", "of": ["condition"]},
+    "case_ref": {"form": "reference", "of": ["case"]},
+    "wind_profile_ref": {"form": "reference", "of": ["wind_profile"]},
+    "wind_span_list": {"form": "references", "of": ["wind_span"]},
+    "spectrum_ref": {"form": "reference", "of": ["spectrum"]},
+    "combination_ref": {"form": "reference", "of": ["combination"]},
+    "import_frame_ref": {"form": "reference", "of": ["import_frame"]},
+    "element_ref": {
+      "form": "reference",
+      "of": ["pipe", "bend", "tee", "branch", "reducer", "valve", "flange", "expansion_joint", "rigid", "olet", "instrument", "cap", "unclassified"]
+    },
+    "end_ref": {"form": "reference", "of": ["end"]},
+    "result_ref": {"form": "reference", "of": ["case", "combination", "envelope"]},
+    "envelope_operands": {"form": "references", "of": ["case", "combination", "envelope"]},
+    "load_set": {
+      "form": "references",
+      "of": ["weight_load", "pressure_load", "temperature_load", "point_load", "imposed_motion", "wind_load", "seismic_load", "occasional_load", "distributed_load"]
+    },
+    "snubber_set": {
+      "form": "references",
+      "of": ["weight_load", "pressure_load", "temperature_load", "point_load", "imposed_motion", "wind_load", "seismic_load", "occasional_load", "distributed_load"],
+      "offer": "occasional_loads"
+    },
+    "element_list": {
+      "form": "references",
+      "of": ["pipe", "bend", "tee", "branch", "reducer", "valve", "flange", "expansion_joint", "rigid", "olet", "instrument", "cap", "unclassified"]
+    },
+    "region_list": {"form": "references", "of": ["pressure_region"]},
+    "case_list": {"form": "references", "of": ["case"]},
+    "ends": {"form": "references", "of": ["end"]},
+    "record_list": {"form": "references", "of": ["*"]},
+    "condition_source": {"form": "reference", "of": ["operating_values"]},
+    "friction_normal": {"form": "reference", "of": ["support"]}
+  },
+  "groups": {
+    "identity_labels": {"name": "text", "tags": "tags", "notes": "text"},
+    "numbered": {"number": "text"},
+    "point": {"x": "length", "y": "length", "z": "length"},
+    "point_location": {
+      "node": "node_ref",
+      "element": "element_ref",
+      "distance": "length",
+      "eccentricity_x": "length",
+      "eccentricity_y": "length",
+      "eccentricity_z": "length"
+    },
+    "local_axis": {"local_y_x": "dimensionless", "local_y_y": "dimensionless", "local_y_z": "dimensionless"},
+    "direction": {"direction_x": "dimensionless", "direction_y": "dimensionless", "direction_z": "dimensionless"},
+    "force_moment": {
+      "force_x": "force",
+      "force_y": "force",
+      "force_z": "force",
+      "moment_x": "moment",
+      "moment_y": "moment",
+      "moment_z": "moment"
+    },
+    "properties": {
+      "elastic_modulus": "stress",
+      "shear_modulus": "stress",
+      "poisson_ratio": "dimensionless",
+      "density": "density",
+      "expansion_coefficient": "thermal_expansion_coefficient"
+    },
+    "section_properties": {
+      "outside_diameter": "length",
+      "wall_thickness": "length",
+      "corrosion_allowance": "length",
+      "mill_tolerance": "mill_tolerance",
+      "area": "area",
+      "second_moment_y": "second_moment_area",
+      "second_moment_z": "second_moment_area",
+      "torsion_constant": "second_moment_area",
+      "modulus_y": "section_modulus",
+      "modulus_z": "section_modulus"
+    },
+    "carried": {
+      "material": "material_ref",
+      "section": "section_ref",
+      "installation_temperature": "temperature",
+      "insulation_thickness": "length",
+      "insulation_density": "density",
+      "lining_thickness": "length",
+      "lining_density": "density",
+      "coating_thickness": "length",
+      "coating_density": "density",
+      "exposed_to_wind": "switch"
+    },
+    "component_sources": {"geometry_source": "text", "modifier_source": "text"},
+    "branch_geometry": {
+      "run_size": "length",
+      "header_size": "length",
+      "connection_angle": "angle",
+      "connection_type": "text",
+      "reinforcement_area": "area",
+      "flexibility_factor": "dimensionless"
+    },
+    "rigid_properties": {
+      "rigid_body_length": "length",
+      "end_a_size": "length",
+      "end_b_size": "length",
+      "stiffness_behaviour_reference": "text",
+      "stiffness_scale": "dimensionless",
+      "linear_stiffness": "linear_stiffness",
+      "rotational_stiffness": "rotational_stiffness"
+    },
+    "bare_weight": {
+      "bare_basis": "bare_basis",
+      "imported_weight": "linear_weight",
+      "section_weight": "linear_weight",
+      "entered_weight": "linear_weight",
+      "conversion_gravity": "acceleration",
+      "conversion_basis": "weight_basis"
+    },
+    "element": {
+      "from_node": "node_ref",
+      "to_node": "node_ref",
+      "line": "line_ref",
+      "ends": "ends",
+      "offset_x": "length",
+      "offset_y": "length",
+      "offset_z": "length",
+      "component_weight": "weight",
+      "centre_of_gravity_x": "length",
+      "centre_of_gravity_y": "length",
+      "centre_of_gravity_z": "length"
+    },
+    "operating": {
+      "temperature": "temperature",
+      "pressure": "pressure",
+      "contents_density": "density",
+      "contents_name": "text"
+    },
+    "pressure": {"pressure_basis": "pressure_basis", "pressure": "pressure"},
+    "loading": {"occasional": "switch", "axes": "coordinate_system"},
+    "element_target": {"elements": "element_list"},
+    "category": {"category": "category"}
+  },
+  "records": {
+    "project": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "up": "axis",
+        "pressure_treatment": "treatment",
+        "shear_model": "shear",
+        "gravity": "acceleration",
+        "near_node_distance": "audit_length",
+        "short_element_length": "audit_length",
+        "invented_values_statement": "text",
+        "display_length": "display_length",
+        "display_force": "display_force",
+        "display_moment": "display_moment",
+        "display_pressure": "display_pressure",
+        "display_stress": "display_stress",
+        "display_temperature": "display_temperature",
+        "display_angle": "display_angle",
+        "moment_reference": "node_ref"
+      }
+    },
+    "import_frame": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "file": "text",
+        "source_up": "axis",
+        "mapped_x": "axis",
+        "mapped_y": "axis",
+        "mapped_z": "axis",
+        "transformed": "switch"
+      }
+    },
+    "node": {
+      "groups": ["identity_labels", "point"],
+      "fields": {"number": "node_number", "source_frame": "import_frame_ref"}
+    },
+    "line": {
+      "groups": ["identity_labels", "numbered"],
+      "fields": {"elements": "element_list", "source_frame": "import_frame_ref"},
+      "kept": true
+    },
+    "end": {
+      "groups": ["identity_labels", "point"],
+      "fields": {
+        "node": "node_ref",
+        "element": "element_ref",
+        "kind": "end_kind",
+        "equipment_name": "text",
+        "nozzle_name": "text",
+        "nominal_size": "text",
+        "nominal_system": "nominal_system",
+        "source_frame": "import_frame_ref"
+      }
+    },
+    "material": {
+      "groups": ["identity_labels", "numbered", "properties"],
+      "fields": {"constitutive_basis": "constitutive_basis", "datum_temperature": "temperature", "expansion_law": "material_law"}
+    },
+    "material_basis": {"groups": ["identity_labels"], "fields": {}},
+    "material_point": {
+      "groups": ["identity_labels", "properties"],
+      "fields": {
+        "material": "material_ref",
+        "basis": "material_basis_ref",
+        "temperature": "temperature",
+        "engineering_strain": "dimensionless"
+      }
+    },
+    "section": {
+      "groups": ["identity_labels", "numbered", "section_properties"],
+      "fields": {"nominal_size": "text", "nominal_system": "nominal_system"}
+    },
+    "pipe": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "fields": {"added_weight": "force_per_length", "added_weight_axis": "axis"},
+      "kept": true
+    },
+    "bend": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources"],
+      "fields": {
+        "radius": "length",
+        "centre": "node_ref",
+        "tangent": "node_ref",
+        "angle": "angle",
+        "flexibility_in_plane": "dimensionless",
+        "flexibility_out_of_plane": "dimensionless"
+      },
+      "kept": true
+    },
+    "tee": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
+      "fields": {"branch_node": "node_ref", "branch_section": "section_ref"},
+      "kept": true
+    },
+    "branch": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
+      "fields": {"run_node": "node_ref", "branch_node": "node_ref", "branch_section": "section_ref"},
+      "kept": true
+    },
+    "reducer": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
+      "fields": {
+        "outlet_section": "section_ref",
+        "outlet_outside_diameter": "length",
+        "outlet_wall_thickness": "length",
+        "eccentric_offset_x": "length",
+        "eccentric_offset_y": "length",
+        "eccentric_offset_z": "length"
+      },
+      "kept": true
+    },
+    "valve": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
+      "fields": {"use_pipe_section": "switch"},
+      "kept": true
+    },
+    "flange": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
+      "fields": {"use_pipe_section": "switch"},
+      "kept": true
+    },
+    "expansion_joint": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "fields": {
+        "replaces_span": "replaced_span",
+        "motion_basis": "joint_motion",
+        "end_i_axes": "axes_ref",
+        "end_j_axes": "axes_ref",
+        "joint_axes": "axes_ref",
+        "installed_reference_temperature": "temperature",
+        "temperature_applicability": "joint_temperature",
+        "reference_state": "joint_reference",
+        "end_i_offset_x": "length",
+        "end_i_offset_y": "length",
+        "end_i_offset_z": "length",
+        "end_j_offset_x": "length",
+        "end_j_offset_y": "length",
+        "end_j_offset_z": "length",
+        "reference_translation_x": "length",
+        "reference_translation_y": "length",
+        "reference_translation_z": "length",
+        "reference_rotation_x": "angle",
+        "reference_rotation_y": "angle",
+        "reference_rotation_z": "angle",
+        "stiffness_representation": "joint_stiffness",
+        "translation_scale": "length",
+        "rotation_scale": "angle",
+        "work_tx_tx": "moment",
+        "work_tx_ty": "moment",
+        "work_tx_tz": "moment",
+        "work_tx_rx": "moment",
+        "work_tx_ry": "moment",
+        "work_tx_rz": "moment",
+        "work_ty_ty": "moment",
+        "work_ty_tz": "moment",
+        "work_ty_rx": "moment",
+        "work_ty_ry": "moment",
+        "work_ty_rz": "moment",
+        "work_tz_tz": "moment",
+        "work_tz_rx": "moment",
+        "work_tz_ry": "moment",
+        "work_tz_rz": "moment",
+        "work_rx_rx": "moment",
+        "work_rx_ry": "moment",
+        "work_rx_rz": "moment",
+        "work_ry_ry": "moment",
+        "work_ry_rz": "moment",
+        "work_rz_rz": "moment",
+        "calibration": "joint_calibration",
+        "includes_pressure_dependent_tangent": "switch",
+        "installed_geometry": "text",
+        "hardware": "joint_hardware",
+        "rods": "rod_list",
+        "pressure_model": "joint_pressure",
+        "thrust_basis": "joint_thrust_basis",
+        "validity_statement": "text",
+        "source_reference": "text",
+        "measurement_restraints": "text",
+        "basis_transform_reference": "text",
+        "stiffness_source_reference": "text",
+        "stiffness_measurement_restraints": "text",
+        "stiffness_basis_transform_reference": "text",
+        "axial": "linear_stiffness",
+        "lateral_y": "linear_stiffness",
+        "lateral_z": "linear_stiffness",
+        "torsional": "rotational_stiffness",
+        "angular_y": "rotational_stiffness",
+        "angular_z": "rotational_stiffness",
+        "effective_area": "area",
+        "movement_limit": "length",
+        "geometry_source": "text",
+        "hardware_reference": "text",
+        "manufacturer_reference": "text",
+        "pressure_thrust_reference": "text"
+      },
+      "kept": true
+    },
+    "joint_axes": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "xx": "dimensionless",
+        "xy": "dimensionless",
+        "xz": "dimensionless",
+        "yx": "dimensionless",
+        "yy": "dimensionless",
+        "yz": "dimensionless",
+        "zx": "dimensionless",
+        "zy": "dimensionless",
+        "zz": "dimensionless"
+      }
+    },
+    "tie_rod": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "law": "rod_law",
+        "offset_i_x": "length",
+        "offset_i_y": "length",
+        "offset_i_z": "length",
+        "offset_j_x": "length",
+        "offset_j_y": "length",
+        "offset_j_z": "length",
+        "stiffness": "linear_stiffness",
+        "reference_extension": "length",
+        "source_reference": "text"
+      }
+    },
+    "rigid": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
+      "fields": {},
+      "kept": true
+    },
+    "olet": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
+      "fields": {
+        "run_node": "node_ref",
+        "branch_node": "node_ref",
+        "branch_section": "section_ref",
+        "open_connection": "switch"
+      },
+      "kept": true
+    },
+    "instrument": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "fields": {"source_type": "text"},
+      "kept": true
+    },
+    "cap": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "fields": {"closed_end": "end_ref"},
+      "kept": true
+    },
+    "unclassified": {
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "fields": {"source_type": "text"},
+      "kept": true
+    },
+    "intensification": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "element": "element_ref",
+        "place": "station",
+        "distance": "length",
+        "in_plane": "dimensionless",
+        "out_of_plane": "dimensionless"
+      }
+    },
+    "support": {
+      "groups": ["identity_labels", "numbered", "direction"],
+      "fields": {
+        "node": "node_ref",
+        "family": "family",
+        "restraints": "restraints",
+        "sense": "support_sense",
+        "gap": "length",
+        "friction_coefficient": "dimensionless",
+        "normal_support": "friction_normal",
+        "reference_load": "force",
+        "spring_stiffness": "linear_stiffness",
+        "rotational_stiffness": "rotational_stiffness",
+        "hanger_type": "hanger_type",
+        "installed_load": "force",
+        "cold_load": "force",
+        "hot_load": "force",
+        "constant_load": "force",
+        "stiffness_axis": "translation",
+        "source_reference": "text",
+        "load_side_review_reference": "text",
+        "movement_limit": "length",
+        "travel": "length",
+        "snubber_response": "snubber_response",
+        "snubber_stiffness": "linear_stiffness",
+        "hardware": "text",
+        "source_name": "text",
+        "source_symbol": "text",
+        "source_frame": "import_frame_ref"
+      },
+      "kept": true
+    },
+    "hanger_sizing": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "support": "support_ref",
+        "load_cases": "case_list",
+        "travel_cases": "case_list",
+        "variation_limit": "dimensionless",
+        "travel_limit": "length",
+        "cold_load": "force",
+        "hot_load": "force",
+        "hardware": "text"
+      }
+    },
+    "condition": {"groups": ["identity_labels", "numbered"], "fields": {}},
+    "operating_values": {
+      "groups": ["identity_labels", "operating"],
+      "fields": {"condition": "condition_ref", "element": "element_ref"}
+    },
+    "test_values": {
+      "groups": ["identity_labels", "operating"],
+      "fields": {
+        "case": "case_ref",
+        "element": "element_ref",
+        "reuse_temperature": "condition_source",
+        "reuse_pressure": "condition_source",
+        "reuse_contents": "condition_source"
+      }
+    },
+    "pressure_region": {"groups": ["identity_labels", "pressure"], "fields": {"members": "element_list", "terminals": "ends"}},
+    "wind_profile": {
+      "groups": ["identity_labels"],
+      "fields": {"datum_elevation": "length", "reference_density": "density", "drag_coefficient": "dimensionless"}
+    },
+    "wind_level": {
+      "groups": ["identity_labels"],
+      "fields": {"profile": "wind_profile_ref", "elevation": "length", "pressure": "pressure", "speed": "velocity"}
+    },
+    "weight_load": {
+      "groups": ["identity_labels", "loading", "element_target", "direction"],
+      "fields": {"parts": "parts", "gravity": "acceleration"}
+    },
+    "pressure_load": {
+      "groups": ["identity_labels", "loading", "element_target"],
+      "fields": {"regions": "region_list", "pressure": "pressure"}
+    },
+    "temperature_load": {
+      "groups": ["identity_labels", "loading", "element_target"],
+      "fields": {"temperature": "temperature", "interval": "temperature_interval"}
+    },
+    "point_load": {
+      "groups": ["identity_labels", "loading", "force_moment", "point_location"],
+      "fields": {}
+    },
+    "imposed_motion": {
+      "groups": ["identity_labels", "loading"],
+      "fields": {
+        "support": "support_ref",
+        "movement_x": "length",
+        "movement_y": "length",
+        "movement_z": "length",
+        "rotation_x": "angle",
+        "rotation_y": "angle",
+        "rotation_z": "angle"
+      }
+    },
+    "wind_load": {
+      "groups": ["identity_labels", "loading", "element_target", "direction"],
+      "fields": {
+        "profile": "wind_profile_ref",
+        "uniform_pressure": "pressure",
+        "shape_factor": "dimensionless",
+        "spans": "wind_span_list"
+      }
+    },
+    "wind_span": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "element": "element_ref",
+        "start_fraction": "dimensionless",
+        "end_fraction": "dimensionless"
+      }
+    },
+    "seismic_load": {
+      "groups": ["identity_labels", "loading", "element_target"],
+      "fields": {
+        "acceleration_x": "acceleration",
+        "acceleration_y": "acceleration",
+        "acceleration_z": "acceleration",
+        "g_x": "dimensionless",
+        "g_y": "dimensionless",
+        "g_z": "dimensionless",
+        "gravity": "acceleration"
+      }
+    },
+    "occasional_load": {"groups": ["identity_labels", "loading", "force_moment", "point_location"], "fields": {}},
+    "distributed_load": {
+      "groups": ["identity_labels", "loading"],
+      "fields": {
+        "element": "element_ref",
+        "start": "length",
+        "end": "length",
+        "x": "force_per_length",
+        "y": "force_per_length",
+        "z": "force_per_length"
+      }
+    },
+    "case": {
+      "groups": ["identity_labels", "numbered", "category"],
+      "fields": {
+        "loads": "load_set",
+        "modulus_basis": "material_basis_ref",
+        "modulus_basis_temperature": "temperature",
+        "temperature_condition": "condition_ref",
+        "pressure_condition": "condition_ref",
+        "contents_condition": "condition_ref",
+        "use_added_weight": "switch",
+        "use_wind_exposure": "switch",
+        "hydrostatic": "switch",
+        "pressure_regions": "region_list",
+        "pressure_elongation": "switch",
+        "friction_active": "switch",
+        "snubbers_active": "switch",
+        "resisted_loads": "snubber_set",
+        "omit_lifted_in": "case_ref"
+      }
+    },
+    "support_choice": {
+      "groups": ["identity_labels"],
+      "fields": {"case": "case_ref", "support": "support_ref", "behaviour": "response", "friction_override": "switch"}
+    },
+    "combination": {"groups": ["identity_labels", "numbered", "category"], "fields": {"method": "combination_method"}},
+    "term": {
+      "groups": ["identity_labels"],
+      "fields": {"combination": "combination_ref", "operand": "result_ref", "factor": "factor"}
+    },
+    "envelope": {"groups": ["identity_labels", "numbered", "category"], "fields": {"operands": "envelope_operands"}},
+    "rule_pack_ref": {
+      "groups": ["identity_labels"],
+      "fields": {"version": "text", "checksum": "digest", "redistribution_status": "rule_status", "source_notice": "text"}
+    },
+    "intended_finding": {
+      "groups": ["identity_labels"],
+      "fields": {"finding": "text", "concerning": "record_list", "intended": "switch"}
+    },
+    "spectrum": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "abscissa": "spectrum_x",
+        "ordinate": "spectrum_y",
+        "damping_ratio": "dimensionless",
+        "x_interpolation": "curve_scale",
+        "y_interpolation": "curve_scale",
+        "gravity": "acceleration"
+      }
+    },
+    "spectrum_point": {
+      "groups": ["identity_labels"],
+      "fields": {
+        "spectrum": "spectrum_ref",
+        "frequency": "frequency",
+        "period": "time",
+        "acceleration": "acceleration",
+        "g_multiple": "dimensionless"
+      }
+    }
+  }
+}

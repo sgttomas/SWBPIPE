@@ -18,7 +18,7 @@
 //! disposition that the library-import policy quarantines.
 //!
 //! Physics validity and admission remain the solver's; the record shapes are
-//! the schema's (`schemas/model.schema.json`). No JSON Schema library is used.
+//! the schema's (`tests/fixtures/preview-model.schema.json`). No JSON Schema library is used.
 //! Nothing here evaluates a constraint or an interface (OD-1): the records are
 //! data slots only.
 
@@ -201,11 +201,18 @@ pub fn has_blocking(diagnostics: &[DocumentDiagnostic]) -> bool {
     diagnostics.iter().any(DocumentDiagnostic::is_blocking)
 }
 
-/// Validate a model document's model-data slots. Returns every finding in
-/// document order; an empty list means the slots are well formed. A value
-/// that is not an object has no slots to check and returns no findings (the
-/// callers' own shape checks name it).
+/// Report on a decoded snapshot using the same validator as an opening.
+/// Call Model::open on original text before any parser can round an integer.
 pub fn validate_model_document(model: &Value) -> Vec<DocumentDiagnostic> {
+    match crate::model::Model::open(&model.to_string()) {
+        Ok(_) => Vec::new(),
+        Err(issues) => issues,
+    }
+}
+
+/// Recover the earlier slot diagnostics for comparisons. The historical
+/// reader leaves the outer shape to its caller and confers no model validity.
+pub fn validate_historical_slots(model: &Value) -> Vec<DocumentDiagnostic> {
     let Some(root) = model.as_object() else {
         return Vec::new();
     };
@@ -214,10 +221,12 @@ pub fn validate_model_document(model: &Value) -> Vec<DocumentDiagnostic> {
     checker.found
 }
 
-/// The validator's report as JSON text (the wasm export's body):
-/// `{document_kind, blocking, diagnostics}`.
+/// A current document report always includes a blocking finding on shape failure.
 pub fn validation_report(model: &Value) -> Value {
-    let diagnostics = validate_model_document(model);
+    report(validate_model_document(model))
+}
+
+fn report(diagnostics: Vec<DocumentDiagnostic>) -> Value {
     serde_json::json!({
         "document_kind": VALIDATION_DOCUMENT_KIND,
         "blocking": has_blocking(&diagnostics),
@@ -314,6 +323,9 @@ fn record_ref(record: &Map<String, Value>, key: &str) -> Vec<String> {
         .map(|id| vec![id.to_string()])
         .unwrap_or_default()
 }
+
+mod engineering;
+pub(crate) use engineering::{invalid_document, malformed, preserved, validate_records};
 
 impl Validator {
     fn push(&mut self, code: &'static str, severity: &'static str, path: &str, message: String, affected_refs: Vec<String>) {

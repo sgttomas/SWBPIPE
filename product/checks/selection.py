@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
-from . import structure
+from . import model_projections, structure
 
 DECLARATION = "swbpipe-checks.json"
 NUMERICAL = "numerical-comparison"
@@ -169,6 +169,7 @@ def inventory(root: Path, base: str | None, changed: set[str] | None) -> tuple[l
             checks.extend(parse(path, (root / path).read_text(encoding="utf-8")))
     if len({check.id for check in checks}) != len(checks):
         raise ValueError("Duplicate check id")
+    model_projections.validate(checks, tracked)
     outputs = [c.output for c in checks if c.output]
     for path in outputs:
         if any(path != other and path.startswith(other + "/") for other in outputs) or outputs.count(path) > 1:
@@ -248,6 +249,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
     registers = () if regressions else register_tests(paths)
+    if not regressions and any(c.id in model_projections.OUTPUTS for c in selected):
+        registers += ("product/checks/test_model_projections.py",)
     return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 

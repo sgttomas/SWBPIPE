@@ -610,7 +610,7 @@ mod tests {
     }
 
     // Why: The model schema in the records crate supplies the field list independently of deserialization.
-    const MODEL_SCHEMA: &str = open_pipe_stress_canonical_json::records::MODEL_SCHEMA;
+    const MODEL_SCHEMA: &str = include_str!("../../model-records/tests/fixtures/preview-model.schema.json");
 
     fn schema() -> serde_json::Value {
         serde_json::from_str(MODEL_SCHEMA).unwrap()

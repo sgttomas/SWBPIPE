@@ -208,8 +208,8 @@ needs:
       every field holding an entered value able to carry a source note
       (DEL-05-01: AC-003, AC-007). Each example model file holds, in the
       model as the application opens it, the statement that its values are
-      invented (this piece's REQ-004, AC-002, VER-003); this scope does not
-      say in which field of the records the statement is held.
+      invented (this piece's REQ-004, AC-002, VER-003). Read the project's
+      `invented_values_statement` field in DEL-05-01.
   - from: DEL-06-01
     condition: >-
       The project reader restores the model with its input values, labels,

@@ -25,6 +25,7 @@
 //! arrive distinct from their rounded double through any JavaScript lane
 //! (`JSON.parse` rounds first) — see `fixtures/canonical_hash/README.md`.
 
+pub mod model;
 pub mod binary64;
 pub mod binary64_cli;
 

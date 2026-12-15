@@ -1,7 +1,7 @@
-"""The moved solver initially reads the captured request format (DEL-02-01).
+"""Translate complete comparison requests to MOD-02's solver input.
 
-Update this mapping with the model records. A translation is a complete
-solver input, including any materials supplied outside the model.
+Refusals and inputs without a pressure declaration stay reproducible.
+A captured input does not establish a valid editable project.
 """
 from copy import deepcopy
 
@@ -13,4 +13,12 @@ def translate(request):
         raise ValueError("expected a serialized solver request")
     if marker(request):
         raise ValueError("typed-only refusal has no JSON model")
-    return deepcopy(request)
+    translated = deepcopy(request)
+    # Why: An integral spelling still denotes a binary64 factor, even in the earlier receipt comparison.
+    combinations = translated["model"].get("combinations")
+    for group in combinations if isinstance(combinations, list) else ():
+        terms = group.get("terms") if isinstance(group, dict) else None
+        for term in terms if isinstance(terms, list) else ():
+            if isinstance(term, dict) and type(term.get("factor")) is int:
+                term["factor"] = float(term["factor"])
+    return translated

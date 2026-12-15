@@ -1,0 +1,56 @@
+# Model records
+
+Use `model::Model::open` on the original text of an editable model.
+`Model::from_records` checks a typed `Draft`. A draft may lack engineering
+inputs. A validated record can still need an answer before a solve.
+`changed` and `changed_text` return a new validated state and check the
+project identity and the original attributes on surviving records.
+These ordinary edits reject kept attributes on newly added records.
+Import, splitting and restoration require their own checks on the
+complete proposed state. The operations that make a change own its
+author, request and source.
+
+Read `Record::entered` for an answer. An offer can remain beside an
+entered value and never supplies one. The source of an applied library
+value identifies its file, version, content digest and entry. A reference
+the engineer gives for a component modifier is a separate entered value.
+It can have a source and note of its own.
+
+A case can select either a named material basis or an interpolation
+temperature, independently of the temperature load. Each point in a
+named basis belongs to one material. The joint axes use row-major
+entries with the three axes as columns. For an expansion joint the
+21 work coefficients follow the upper triangle in the order
+`tx ty tz rx ry rz`. For example, `work_tx_rz` couples translation
+along x and rotation about z. The original joint input uses N·m,
+with length and angle scales recorded separately.
+
+`Model::stored` gives the canonical model text. `Model::state_id` is the
+SHA-256 of those UTF-8 bytes. Both use `binary64::engineering::Canonical`.
+The model preserves signed zero and accepts finite binary64 quantities
+and factors beyond the safe integer range. It checks original attribute
+bytes as integers from 0 through 255 before rounding. A caller that parses
+the text into floating-point values first has already lost this evidence.
+For an integer field the exact decimal value decides. Thus `2.5e2` is
+250, while `255.0000000000000000001` is refused. A byte has no sign
+on zero. Strings preserve Unicode scalar values, including those that
+the earlier receipt profile excluded. The model never normalises them.
+
+Use `document_validator::validation_report` for a decoded model snapshot.
+It checks the same shape as opening. The earlier slot diagnostics are
+available through `validate_historical_slots` for comparison. A clean
+slot check gives no permission to open a historical solve request.
+
+`schemas/records.json` defines the record fields. The `project-model`
+binary generates the window types and the assistant schema from that
+catalogue and the Rust types. The validator also checks references and
+relations across records. To regenerate both outputs from the product
+directory, run
+
+```sh
+cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- model-types app/generated/model
+cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- tool-schemas crates/assistant-tools/generated/model
+```
+
+[The earlier profile guide](README.md) is kept with the original
+comparison inputs. Its receipt restrictions apply to those comparisons.

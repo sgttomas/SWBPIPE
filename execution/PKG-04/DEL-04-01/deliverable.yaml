@@ -116,8 +116,10 @@ needs:
       AC-004). The forming reads what a combination names, its factors and
       its kind from these records and supplies no factor; the operations this
       piece adds write them (REQ-001, REQ-002, REQ-010; AC-001, AC-012).
-      Whether the records can hold a term with no factor is DEL-05-01's and
-      not settled; the checks pass either reading.
+      DEL-05-01 can hold a term with no factor or a term naming an
+      envelope. Forming must refuse the former under rule (b) and the
+      latter under the operand rule for its kind of sum. Neither prevents
+      a case solve (REQ-006, AC-005 and AC-006).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations as an extension point: an operation

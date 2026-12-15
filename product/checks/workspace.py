@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tomllib
 
-from . import departures, order, rust_inputs, structure, verdict
+from . import departures, model_projections, order, rust_inputs, structure, verdict
 
 
 def npm() -> str:
@@ -146,6 +146,8 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
     active = [r for r in departures.parse(structure.source(root)).values() if r.state == "live"]
     units = order.roots(parts, active)
     permissions = order.permissions(parts, active)
+    if audit:
+        model_projections.audit(root)
     for name, part in parts.items():
         path = part.path
         needs_native = not path.startswith("window/")
@@ -168,6 +170,8 @@ def check(root: Path, native: dict[str, set[str]], window: dict[str, set[str]], 
                 if any(s in relative.parts for s in ("node_modules", "target", "dist")) or file.is_dir():
                     continue
                 if str(relative) in {"Cargo.toml", "package.json", "tsconfig.json"}:
+                    continue
+                if model_projections.planned(root, file):
                     continue
                 if relative.as_posix() not in allowed or file.read_text(encoding="utf-8").strip() != allowed[relative.as_posix()]:
                     raise ValueError(f"{name}: planned unit contains code at {file}")

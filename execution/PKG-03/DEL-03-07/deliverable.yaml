@@ -100,7 +100,9 @@ needs:
       The model's records (IF-02) holding a wind profile, a lining and a
       coating among the fields decomposition section 15 lists for MOD-02, the
       signed up axis, imported bare pipe weight, section-derived alternative,
-      explicit selection, units and conversion basis (DEL-05-01/AC-023). Wind
+      explicit selection, units and conversion basis (DEL-05-01/AC-023).
+      Wind exposure can be given for whole elements or for several partial
+      spans by element and fraction, preserving the earlier choice. Wind
       varying with elevation and lining and coating weight are made from those
       fields (REQ-001, REQ-002), and the refusals of a missing value are
       listed from that record definition, one for each value load generation

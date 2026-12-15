@@ -19,6 +19,20 @@ def table(state):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_the_earlier_profile_notes_and_adapter_stay_with_their_inputs(self):
+        from . import record_move
+
+        for name in ("README.md", "adapter.py"):
+            before = "core/serialization/canonical_json/" + name
+            after = record_move.MODEL + name
+            original = ("100644", "blob", "original")
+            with self.subTest(name=name), patch.object(record_move, "history"):
+                record_move.canonical_inputs(None, {before: original}, {after: original})
+                with self.assertRaisesRegex(ValueError, "changed data at"):
+                    record_move.canonical_inputs(None, {before: original}, {after: ("100644", "blob", "edited")})
+                with self.assertRaisesRegex(ValueError, "missing canonical input"):
+                    record_move.canonical_inputs(None, {before: original}, {})
+
     def test_closing_is_a_comparison_of_the_two_actual_revisions(self):
         for left, right, expected in (("live", "closed", True), ("live", "live", False), ("closed", "closed", False)):
             with patch.object(extraction.structure, "source", side_effect=[table(left), table(right)]) as read:
@@ -32,7 +46,8 @@ class ExtractionTests(unittest.TestCase):
     def test_closing_requires_the_strict_comparison_even_with_both_solvers_built(self):
         def run(before, after, *, repeat=False, closing=True):
             with (patch.object(extraction, "closing", return_value=closing),
-                  patch.object(numerical.record_move, "audit") as ownership,
+                  patch.object(numerical.record_move, "audit", return_value={}) as ownership,
+                  patch.object(numerical.straight, "run", return_value={"solves": 12}) as straight,
                   patch.object(numerical.prepare, "export"),
                   patch.object(numerical.prepare, "compile_runner", side_effect=[Path("one"), Path("two")]),
                   patch.object(numerical, "separate"),
@@ -57,6 +72,8 @@ class ExtractionTests(unittest.TestCase):
                 compare.assert_called_once()
                 builds, = compare.call_args.args
                 self.assertEqual([b.profile for b in builds], [Path("one"), Path("two")])
+                straight.assert_called_once_with(builds[1])
+                self.assertEqual(result["cantilever"]["solves"], 12)
                 raw.assert_called_once_with(builds)
                 recovery.assert_called_once_with(builds)
                 annular.assert_called_once_with({}, {}, True)
@@ -114,6 +131,7 @@ class ExtractionTests(unittest.TestCase):
               patch.object(replay, "models", return_value={}),
               patch.object(replay, "requests", return_value=(12, [None] * 4610)) as requests,
               patch.object(replay, "bound_records", return_value=dict.fromkeys(range(1839))),
+              patch.object(extraction.numbers, "compare", return_value={}),
               patch.object(replay, "conversions", side_effect=lambda _: Counter()),
               patch.object(extraction, "ThreadPoolExecutor") as threads,
               patch.object(extraction.held, "verify") as held):

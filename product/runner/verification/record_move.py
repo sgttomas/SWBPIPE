@@ -19,9 +19,14 @@ def carried(root, head):
     original, prior, present = (tree(root, rev) for rev in (BASELINE, BEFORE, head))
     for source, relative in DIRECT.items():
         target = MODEL + relative
-        require(source not in present and target in present, f"missing or copied {source}")
         history(root, BASELINE, head, source, target, original[source][2])
-        if source in SCHEMAS and source != "schemas/model.schema.yaml":
+        if source == "schemas/model.schema.yaml":
+            fixture = MODEL + "tests/fixtures/preview-model.schema.json"
+            history(root, BEFORE, head, target, fixture, original[source][2])
+            require(target not in present, "original preview schema still published")
+            target = fixture
+        require(source not in present and target in present, f"missing or copied {source}")
+        if source in SCHEMAS:
             require(original[source] == present[target], f"changed original {source}")
     for previous, target in SECOND.items():
         source = previous.replace(SOLVER, "core/product_physics/").replace("product/crates/units/", "core/units/")
@@ -32,13 +37,20 @@ def carried(root, head):
         source = "core/product_physics/" + relative
         require(SOLVER + relative in present, f"missing reader {relative}")
         history(root, BASELINE, BEFORE, source, SOLVER + relative, original[source][2])
+    canonical_inputs(root, original, present)
+    return present
+
+
+def canonical_inputs(root, original, present):
+    """P-24's original data stays with the earlier receipt profiles."""
     canonical = "core/serialization/canonical_json/"
     for source in original:
         if source.startswith(canonical) and not source.endswith("Cargo.lock"):
             target = MODEL + source.removeprefix(canonical)
             require(target in present, f"missing canonical input {target}")
             history(root, BASELINE, BEFORE, source, target, original[source][2])
-    return present
+            if not source.endswith((".rs", "Cargo.toml")):
+                require(original[source] == present[target], f"changed data at {target}")
 
 
 def spectra(path, data):
@@ -149,7 +161,7 @@ def vocabulary(rows, read):
                                  "PROVENANCE_RECORD_FIELDS", "from_token", "token"}),
         ("DEL-08-01", "rules", {"compute_rule_pack_checksum", "CHECKSUM_PAYLOAD_EXCLUDES",
                                "RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES", "RULE_PACK_CHECKSUM_MEMBERS",
-                               "validate_model_document"}),
+                               "validate_historical_slots", "has_blocking", "validate_model_document"}),
     ):
         file = MODEL + "tests/vocabularies/" + name + ".rs"
         row = rows["D-9", owner]
@@ -189,7 +201,7 @@ def audit(root, head):
     sources = committed_sources(root, carried(root, head))
     vocabulary(current, sources.__getitem__)
     signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
-    return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT))
+    return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT) + 1)
 
 
 if __name__ == "__main__":

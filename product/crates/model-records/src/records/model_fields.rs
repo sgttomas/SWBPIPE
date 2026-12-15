@@ -4,11 +4,11 @@ use serde::{de, Deserialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 /// A primitive-load magnitude: exactly `value` and `unit`.
-#[derive(Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClosedQuantity {
-    value: f64,
-    unit: String,
+    pub value: f64,
+    pub unit: String,
 }
 /// An optional closed quantity: absence and a present null stay `None`.
 pub fn closed_optional_quantity<'de, D: de::Deserializer<'de>>(
@@ -73,7 +73,7 @@ pub fn closed_optional_vector_quantity<'de, D: de::Deserializer<'de>>(
         .map(|ClosedVectorQuantity { x, y, z, unit }| VectorQuantity { x, y, z, unit }))
 }
 /// The members of objective connector 1.0.0 (`ObjectiveConnector` in
-/// `schemas/model.schema.json`). The connector is read by key, so its own
+/// `tests/fixtures/preview-model.schema.json`). The connector is read by key, so its own
 /// members are checked here; its member records are the connector decoder's.
 pub const OBJECTIVE_CONNECTOR_FIELDS: &[&str] = &[
     "version",
