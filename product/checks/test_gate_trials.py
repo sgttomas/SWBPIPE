@@ -639,7 +639,7 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
     parts, locations = structure.read(ROOT)
     for name in ("MOD-03", "MOD-07"):
         parts[name] = replace(parts[name], planned=True)
-    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], paths or set()))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
