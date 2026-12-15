@@ -1837,17 +1837,19 @@ fn a_rigid_edit_keeps_a_genuine_empty_exposure_answer_and_refuses_empty_interval
             );
         }
     }
-    let mut d = layout();
-    let mut band = row("distributed_load", "empty");
-    text(&mut band, "element", "run");
-    q(&mut band, "start", 3000., "mm");
-    q(&mut band, "end", 3., "m");
-    d.records.push(band);
-    refuses(
-        &Model::from_records(d).unwrap(),
-        &request(turn()),
-        "start before its end",
-    );
+    for (start, end) in [(3000., 3.), (10000., 10.)] {
+        let mut d = layout();
+        let mut band = row("distributed_load", "empty");
+        text(&mut band, "element", "run");
+        q(&mut band, "start", start, "mm");
+        q(&mut band, "end", end, "m");
+        d.records.push(band);
+        refuses(
+            &Model::from_records(d).unwrap(),
+            &request(turn()),
+            "start before its end",
+        );
+    }
 }
 
 #[test]
@@ -2208,6 +2210,8 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
         (10., 0.125 / 0.0254, "in", 0.125, "m"),
         (26., 0.125 / 0.0254, "in", 0.125, "m"),
         (7., 0.125 / 0.3048, "ft", 0.125, "m"),
+        (77., 0.375 / 0.0254, "in", 0.375, "m"),
+        (175., 0.375 / 0.0254, "in", 0.375, "m"),
         (253., 2. / 0.0254, "in", 2., "m"),
         (343., 2. / 0.0254, "in", 2., "m"),
         (309., 1. / 0.0254, "in", 1., "m"),
@@ -2246,7 +2250,7 @@ fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
             let new = after.get("edge").unwrap();
             let width = si(num(new, "end", other), other) - si(num(new, "start", unit), unit);
             assert!(
-                width > 0. && width <= 8. * f64::EPSILON * 10.,
+                width > 0. && width <= 8. * f64::EPSILON * si(end, other),
                 "width {width}"
             );
             let mut editor = Editor::new(&ops, after, ()).unwrap();

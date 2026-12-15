@@ -215,9 +215,7 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
-            if row.kind == "distributed_load" {
-                super::load::interval(before, previous, row)?;
-            }
+            let mut edits = Values::new();
             let mut shifted_end = None;
             let metres =
                 |q: &Quantity| crate::quantity_value_in_unit(q, "m", Dimension::Length).unwrap();
@@ -261,12 +259,14 @@ impl Run {
                                 }
                             }
                         }
-                        corrections.push((
-                            index,
-                            Values::from([(key.into(), Datum::Quantity(adjusted))]),
-                        ));
+                        edits.insert(key.into(), Datum::Quantity(adjusted));
                     }
                 }
+            }
+            if !edits.is_empty() {
+                // Why: Moving the bounds must not turn an originally empty interval into a valid load.
+                super::load::interval(before, previous, row)?;
+                corrections.push((index, edits));
             }
         }
         for (index, edits) in corrections {
