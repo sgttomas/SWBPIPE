@@ -103,6 +103,10 @@ fn same_measure(a: &Record, b: &Record, key: &str, x: f64, y: f64) -> bool {
     if left.unit == right.unit {
         return left.value == right.value;
     }
+    same_after_conversion(x, y)
+}
+
+pub(super) fn same_after_conversion(x: f64, y: f64) -> bool {
     // Why: Converting two different units to a common scale can round opposite ways.
     (x - y).abs() <= 4. * f64::EPSILON * x.abs().max(y.abs())
 }

@@ -397,9 +397,14 @@ connections. Both are checked against the frame kernel.
 
 An action at the cut remains at the end of the first length. A later
 station moves to the second with its distance measured from the new
-node, in the original unit. An end factor stays at its original outer
-end. A distributed load or wind span crossing the cut covers both
-lengths in two pieces. Wind fractions refer to each piece's own pipe.
+node, in the original unit. For a station near the far end, the editor
+preserves the distance remaining to that end. It allows the same
+cross-unit rounding at a cut as at a terminal. An end factor stays
+at its original outer end. A distributed load or wind span crossing
+the cut covers both lengths in two pieces. Wind fractions refer to
+each piece's own pipe. A draft can keep its unanswered force and axes.
+New interval boundaries belong to the actor making the cut even when a
+new boundary repeats a number formerly entered at a different location.
 The editor updates every affected case, resisted-load list and wind
 exposure. Whole-member loads, line lists and pressure regions take the
 second length immediately after the first. An end can identify its
