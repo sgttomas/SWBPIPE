@@ -832,8 +832,8 @@ fn conversion_keeps_a_markers_own_source_and_cannot_silently_change_its_properti
 fn reconnecting_an_outside_pipe_requires_an_explicit_terminal_at_the_region_node() {
     let list = catalogue();
     for actor in AUTHORS {
-        for joint in [false, true] {
-            let mut raw = draw(false, false, false);
+        for (joint, reversed) in [(false, false), (true, false), (true, true)] {
+            let mut raw = draw(reversed, false, false);
             attach(
                 &mut raw,
                 "pipe",
