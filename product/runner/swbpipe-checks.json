@@ -18,6 +18,7 @@
         "product/crates/combinations/**",
         "product/checks/changeset.py",
         "product/checks/departures.py",
+        "product/checks/hygiene.py",
         "product/checks/lineage.py",
         "product/checks/structure.py",
         "execution/PRODUCT_STRUCTURE.md",
@@ -48,8 +49,11 @@
         "product/reference/**",
         "product/checks/changeset.py",
         "product/checks/departures.py",
+        "product/checks/hygiene.py",
         "product/checks/lineage.py",
-        "product/checks/structure.py"
+        "product/checks/structure.py",
+        "product/crates/model-records/**",
+        "execution/PRODUCT_STRUCTURE.md"
       ]
     }
   ]
