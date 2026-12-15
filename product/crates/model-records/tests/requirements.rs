@@ -1,0 +1,233 @@
+//! The required forms come from PRD section 4 and the model part of section 15.
+//! This inventory is independent of enumeration by the generator or the round-trip fixture.
+use open_pipe_stress_canonical_json::model::definition::{Form, Offer, MODEL};
+use std::collections::BTreeSet;
+
+const ELEMENTS:&str="pipe bend tee branch reducer valve flange expansion_joint rigid olet instrument cap unclassified";
+const LOADS:&str="weight_load pressure_load temperature_load point_load imposed_motion wind_load seismic_load occasional_load distributed_load";
+
+fn fields(kind: &str, expected: &str) {
+    let spec = MODEL
+        .records
+        .get(kind)
+        .unwrap_or_else(|| panic!("missing record kind {kind}"));
+    for term in expected.split_whitespace() {
+        let (field, domain) = term.split_once(':').unwrap();
+        assert_eq!(
+            spec.fields.get(field).map(String::as_str),
+            Some(domain),
+            "{kind}.{field}"
+        );
+    }
+}
+
+fn domain(name: &str, form: Form, tokens: &str) {
+    let actual = &MODEL.types[name];
+    assert_eq!(actual.form, form, "{name}");
+    let got: BTreeSet<_> = actual.of.iter().map(String::as_str).collect();
+    assert_eq!(got.len(), actual.of.len(), "repeated {name} choice");
+    assert_eq!(got, tokens.split_whitespace().collect(), "{name}");
+}
+
+#[test]
+fn project_orientation_and_source_are_independent_of_import_and_geometry() {
+    fields("project","up:axis pressure_treatment:treatment shear_model:shear gravity:acceleration near_node_distance:length short_element_length:length invented_values_statement:text");
+    fields(
+        "import_frame",
+        "file:text source_up:axis mapped_x:axis mapped_y:axis mapped_z:axis transformed:switch",
+    );
+    domain("axis", Form::Choice, "+X +Y +Z -X -Y -Z");
+    domain("treatment", Form::Choice, "exact_pressure_v3");
+    assert!(!MODEL.records["project"]
+        .fields
+        .contains_key("model_settings"));
+    fields("node","number:node_number name:text tags:tags x:length y:length z:length source_frame:import_frame_ref");
+    fields(
+        "line",
+        "number:text name:text tags:tags elements:element_list",
+    );
+    domain("element_list", Form::References, ELEMENTS);
+    domain("node_ref", Form::Reference, "node");
+    domain("section_ref", Form::Reference, "section");
+    domain("material_ref", Form::Reference, "material");
+    domain("line_ref", Form::Reference, "line");
+}
+
+#[test]
+fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
+    for kind in ELEMENTS.split_whitespace() {
+        fields(kind,"from_node:node_ref to_node:node_ref line:line_ref material:material_ref section:section_ref ends:ends offset_x:length offset_y:length offset_z:length component_weight:weight");
+        fields(
+            kind,
+            "local_y_x:dimensionless local_y_y:dimensionless local_y_z:dimensionless",
+        );
+        fields(kind,"installation_temperature:temperature insulation_thickness:length insulation_density:density lining_thickness:length lining_density:density coating_thickness:length coating_density:density exposed_to_wind:switch");
+        fields(kind,"bare_basis:bare_basis imported_weight:linear_weight section_weight:linear_weight entered_weight:linear_weight conversion_gravity:acceleration conversion_basis:weight_basis");
+        assert!(MODEL.records[kind].kept);
+    }
+    domain("bare_basis", Form::Choice, "from_section imported entered");
+    domain(
+        "weight_basis",
+        Form::Choice,
+        "mass_per_length force_per_length",
+    );
+    domain(
+        "linear_weight",
+        Form::Quantity,
+        "force_per_length mass_per_length",
+    );
+    domain("weight", Form::Quantity, "force mass");
+    fields("section","outside_diameter:length wall_thickness:length mill_tolerance:dimensionless corrosion_allowance:length nominal_size:text");
+    fields("material","constitutive_basis:constitutive_basis datum_temperature:temperature expansion_law:material_law");
+    fields(
+        "material_point",
+        "material:material_ref temperature:temperature engineering_strain:dimensionless",
+    );
+    for kind in ["material", "material_point"] {
+        fields(kind,"elastic_modulus:stress shear_modulus:stress poisson_ratio:dimensionless density:density expansion_coefficient:thermal_expansion_coefficient");
+    }
+    fields(
+        "bend",
+        "radius:length flexibility_in_plane:dimensionless flexibility_out_of_plane:dimensionless",
+    );
+    fields("intensification","element:element_ref place:station distance:length in_plane:dimensionless out_of_plane:dimensionless");
+    for kind in ["valve", "flange"] {
+        fields(kind, "use_pipe_section:switch");
+    }
+    fields("tee", "branch_node:node_ref branch_section:section_ref");
+    fields("branch", "run_node:node_ref branch_node:node_ref");
+    fields(
+        "reducer",
+        "outlet_section:section_ref outlet_wall_thickness:length outlet_outside_diameter:length",
+    );
+    fields("expansion_joint","axial:linear_stiffness lateral_y:linear_stiffness lateral_z:linear_stiffness torsional:rotational_stiffness angular_y:rotational_stiffness angular_z:rotational_stiffness effective_area:area");
+}
+
+#[test]
+fn supports_and_each_case_have_distinct_parameters_and_overrides() {
+    fields("support","family:family node:node_ref number:text name:text tags:tags direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless restraints:restraints");
+    fields("support","gap:length friction_coefficient:dimensionless normal_support:friction_normal spring_stiffness:linear_stiffness installed_load:force hanger_type:hanger_type snubber_response:snubber_response snubber_stiffness:linear_stiffness hardware:text");
+    domain("family",Form::Choice,"anchor guide line_stop rest gap friction linear_spring variable_spring_hanger spring_hanger constant_effort_support snubber undefined");
+    domain("restraints", Form::Set, "UX UY UZ RX RY RZ");
+    domain("snubber_response", Form::Choice, "rigid elastic");
+    fields("hanger_sizing","support:support_ref load_cases:case_list travel_cases:case_list variation_limit:dimensionless travel_limit:length hardware:text");
+    fields("case","loads:load_set category:category condition:condition_ref pressure_regions:region_list pressure_elongation:switch hydrostatic:switch friction_active:switch omit_lifted_in:case_ref snubbers_active:switch resisted_loads:snubber_set");
+    assert!(!MODEL.records["case"].fields.contains_key("kind"));
+    fields(
+        "support_choice",
+        "case:case_ref support:support_ref behaviour:response friction_override:switch",
+    );
+    domain("response", Form::Choice, "as_designed locked left_out");
+    domain("case_ref", Form::Reference, "case");
+    domain("load_set", Form::References, LOADS);
+    domain("snubber_set", Form::References, LOADS);
+    fields(
+        "intended_finding",
+        "finding:text concerning:record_list intended:switch",
+    );
+}
+
+#[test]
+fn each_run_has_its_own_condition_and_separate_test_inputs() {
+    fields("condition", "name:text");
+    fields("operating_values","element:element_ref condition:condition_ref temperature:temperature pressure:pressure contents_density:density");
+    fields("test_values","element:element_ref case:case_ref temperature:temperature pressure:pressure contents_density:density reuse_temperature:condition_source reuse_pressure:condition_source reuse_contents:condition_source");
+    domain("element_ref", Form::Reference, ELEMENTS);
+    domain("condition_source", Form::Reference, "operating_values");
+    domain("condition_ref", Form::Reference, "condition");
+    domain("region_list", Form::References, "pressure_region");
+    fields(
+        "pressure_region",
+        "members:element_list terminals:ends pressure:pressure",
+    );
+    fields("weight_load", "parts:parts gravity:acceleration");
+    domain(
+        "parts",
+        Form::Set,
+        "pipe contents insulation lining coating components",
+    );
+    fields("pressure_load", "pressure:pressure regions:region_list");
+    fields(
+        "temperature_load",
+        "temperature:temperature interval:temperature_interval",
+    );
+    for kind in ["point_load", "occasional_load"] {
+        fields(kind,"node:node_ref force_x:force force_y:force force_z:force moment_x:moment moment_y:moment moment_z:moment axes:coordinate_system");
+    }
+    fields("imposed_motion","support:support_ref movement_x:length movement_y:length movement_z:length rotation_x:angle rotation_y:angle rotation_z:angle");
+    fields("wind_profile", "datum_elevation:length");
+    fields(
+        "wind_level",
+        "profile:wind_profile_ref elevation:length pressure:pressure speed:velocity",
+    );
+    fields("wind_load","profile:wind_profile_ref direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless");
+    fields("seismic_load","acceleration_x:acceleration acceleration_y:acceleration acceleration_z:acceleration g_x:dimensionless g_y:dimensionless g_z:dimensionless gravity:acceleration");
+    fields(
+        "spectrum",
+        "abscissa:spectrum_x ordinate:spectrum_y damping_ratio:dimensionless",
+    );
+    fields("spectrum_point","spectrum:spectrum_ref period:time frequency:frequency g_multiple:dimensionless acceleration:acceleration");
+}
+
+#[test]
+fn combinations_name_each_operand_and_a_factor_while_envelopes_have_no_factor() {
+    fields("combination", "method:combination_method category:category");
+    fields(
+        "term",
+        "combination:combination_ref operand:result_ref factor:factor",
+    );
+    domain(
+        "combination_method",
+        Form::Choice,
+        "algebraic absolute srss",
+    );
+    domain("factor", Form::Quantity, "dimensionless");
+    domain("result_ref", Form::Reference, "case combination");
+    fields("envelope", "operands:envelope_operands category:category");
+    domain(
+        "envelope_operands",
+        Form::References,
+        "case combination envelope",
+    );
+    assert!(!MODEL.records["envelope"].fields.contains_key("factor"));
+    for (domain, expected) in [
+        ("factor", Offer::ProposedFactor),
+        ("node_number", Offer::NextNumber),
+        ("category", Offer::ProposedCategory),
+        ("response", Offer::AsDesigned),
+        ("snubber_set", Offer::OccasionalLoads),
+    ] {
+        assert_eq!(MODEL.types[domain].offer, Some(expected));
+    }
+}
+
+#[test]
+fn import_preserves_end_details_and_unclassified_geometry_without_inventing_sections() {
+    fields("end","nominal_size:text nominal_system:nominal_system kind:end_kind equipment_name:text nozzle_name:text node:node_ref element:element_ref x:length y:length z:length");
+    domain(
+        "end_kind",
+        Form::Choice,
+        "open closed equipment nozzle branch_open connected",
+    );
+    domain("nominal_system", Form::Choice, "inch mm");
+    domain("ends", Form::References, "end");
+    fields("unclassified", "ends:ends source_type:text");
+    fields(
+        "olet",
+        "open_connection:switch run_node:node_ref branch_node:node_ref",
+    );
+    fields("instrument", "source_type:text");
+    fields("cap", "closed_end:end_ref");
+    fields(
+        "support",
+        "source_name:text source_symbol:text source_frame:import_frame_ref",
+    );
+    for kind in ["line", "support", "unclassified"] {
+        assert!(MODEL.records[kind].kept);
+    }
+    for (domain, definition) in &MODEL.types {
+        if definition.form == Form::Quantity && domain != "factor" {
+            assert!(definition.offer.is_none(), "default {domain}");
+        }
+    }
+}
