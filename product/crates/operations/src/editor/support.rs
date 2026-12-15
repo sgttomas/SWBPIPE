@@ -104,7 +104,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         check_quantity(row, key, dimension, Range::Nonnegative)?;
     }
     match family {
-        "undefined" => return Err("Define a restraint when creating a support".into()),
+        "undefined" => return Err(format!("support[{}] needs a defined restraint", row.id)),
         "variable_spring_hanger" | "spring_hanger" | "constant_effort_support" => {
             return hanger(row, family, axes)
         }

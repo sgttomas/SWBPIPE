@@ -124,10 +124,17 @@ part owns the calculation of the resulting loads.
 `set_field` names the record kind, the target and the fields to enter.
 An optional `remove` list clears specific entered fields. An omitted field
 stays as it was. A field cannot be set and removed together. `update_support`
-uses the same form to define an imported support or replace its acting
-data while retaining the file's identity, original attributes and labels.
-The destination must still pass its physical checks. On a node move the
-editor rechecks the incident straight spans and their station loads.
+uses the same form to edit notes or define a restraint while retaining
+the file's identity, original attributes and labels. When changing support
+family, list obsolete inputs under `remove`. Leaving them in place can
+prevent a solve or keep another support referenced. The editor checks
+that a normal reaction needed by a friction support remains available.
+
+On a node move the editor rechecks the incident straight spans, their
+point and occasional actions, distributed load limits and intensification
+stations. The endpoints determine the length even before the local y
+direction is chosen. An existing local y must still work on the new span.
+Fractional wind limits stay attached at their original fractions.
 
 `assign_section` makes a pipe refer to a shared section. Editing that
 section changes all its uses. `detach_section` requires the current
@@ -137,10 +144,14 @@ of the operation owns the new record and link. Both changes are visible
 in the receipt.
 
 Changing a section's dimensions, its stated area, a material's density
-or the pipe's binding can invalidate a section-derived weight. The editor
+or the pipe's binding can invalidate a section-derived weight. This also
+covers sections used at a reducer outlet or on a branch. The editor
 removes the stale alternative and, if it was selected, its conversion
 basis. The original imported weight and the explicit selection stay on
-the element. No other source silently replaces the missing quantity.
+the element. Removing a selected manual weight or changing it between
+mass and force per length also clears the conversion basis. Choose the
+weight again to record the new basis. The stated gravity and source
+choice stay in place. No other source silently replaces a missing value.
 
 ## Lines, combinations and rule-pack references
 

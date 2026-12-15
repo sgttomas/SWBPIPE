@@ -33,14 +33,14 @@ pub(super) fn modify(
 ) -> Result<BTreeMap<String, Entry>, String> {
     let row = super::choices::target(data, id, kind)?;
     let edits = |key: &str| changed(row, values, remove, key);
-    let affects_weight = match kind {
-        "section" => ["outside_diameter", "wall_thickness", "area"]
-            .into_iter()
-            .any(edits),
-        "material" => edits("density"),
-        "pipe" => edits("material"),
-        _ => false,
+    let weight_inputs: &[&str] = match kind {
+        "section" => &["outside_diameter", "wall_thickness", "area"],
+        "material" => &["density"],
+        "pipe" => &["material"],
+        _ => &[],
     };
+    let affects_weight = weight_inputs.iter().any(|key| edits(key));
+    let changes_entered = row.text("bare_basis") == Some("entered") && edits("entered_weight");
     for key in remove {
         let slot = row
             .fields
@@ -53,12 +53,29 @@ pub(super) fn modify(
         }
     }
     let entries = write_fields(row, values, author);
+    if changes_entered {
+        let new_basis = if row.entered("entered_weight").is_some() {
+            Some(creation::weight_dimension(row, "entered_weight")?.as_str())
+        } else {
+            None
+        };
+        if row.text("conversion_basis") != new_basis {
+            row.fields.remove("conversion_basis");
+        }
+    }
     if affects_weight {
         if kind == "pipe" {
             invalidate_weight(row);
         } else {
+            let links: &[&str] = if kind == "section" {
+                &["section", "outlet_section", "branch_section"]
+            } else {
+                &["material"]
+            };
             for member in &mut data.records {
-                if member.text(kind) == Some(id) && invalidate_weight(member) {
+                if links.iter().any(|link| member.text(link) == Some(id))
+                    && invalidate_weight(member)
+                {
                     related.push(member.id.clone());
                 }
             }
@@ -115,17 +132,45 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
             .iter()
             .any(|key| pipe.text(key) == Some(&node.id))
         {
-            creation::span(model, pipe, true)?;
+            let oriented = ["local_y_x", "local_y_y", "local_y_z"]
+                .iter()
+                .any(|key| pipe.entered(key).is_some());
+            creation::span(model, pipe, oriented)?;
             incident.insert(pipe.id.as_str());
         }
     }
     for action in &model.records().records {
-        if action.kind == "point_load"
-            && action
-                .text("element")
-                .is_some_and(|id| incident.contains(id))
-        {
-            creation::point(model, action)?;
+        if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
+            match action.kind.as_str() {
+                "point_load" | "occasional_load" => creation::point(model, action)?,
+                "distributed_load" | "intensification" => {
+                    let pipe = model.get(id).unwrap();
+                    for key in ["distance", "start", "end"] {
+                        if let Some(station) = action.quantity(key) {
+                            if station.value > creation::station_limit(model, pipe, &station.unit)?
+                            {
+                                return Err(format!(
+                                    "{}.{key} would lie past the end of {id}",
+                                    action.id
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_restraints(model: &Model, row: &Record) -> Result<(), String> {
+    support::check(model, row)?;
+    for dependent in &model.records().records {
+        if dependent.text("normal_support") == Some(&row.id) {
+            support::check(model, dependent).map_err(|reason| {
+                format!("Support {} depends on {}: {reason}", dependent.id, row.id)
+            })?;
         }
     }
     Ok(())
@@ -150,7 +195,7 @@ pub(super) fn check(
         "material" => creation::material(row),
         "node" => check_incident_spans(model, row),
         "pipe" => creation::pipe(model, row),
-        "support" => support::check(model, row),
+        "support" => check_restraints(model, row),
         _ => Ok(()),
     }
 }
