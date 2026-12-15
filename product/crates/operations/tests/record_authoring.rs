@@ -339,7 +339,13 @@ fn deletions_preserve_the_removed_record_and_refuse_dangling_references() {
     let catalogue = catalogue();
     let delete = |name: &str, target: &str| json!({"id":target,"operation":name,"arguments":{"target":target}});
     for who in AUTHORS {
-        let mut editor = Editor::new(&catalogue, fixture::document(), ()).unwrap();
+        let mut data = fixture::document().records().clone();
+        let mut point = cantilever::row("point_load", "on-pipe");
+        cantilever::text(&mut point, "element", "pipe");
+        cantilever::q(&mut point, "distance", 0.0, "m");
+        cantilever::q(&mut point, "force_y", 1.0, "N");
+        data.records.push(point);
+        let mut editor = Editor::new(&catalogue, Model::from_records(data).unwrap(), ()).unwrap();
         for (kind, target) in [
             ("delete_node", "node"),
             ("delete_node", "end"),
@@ -838,5 +844,64 @@ fn a_station_uses_the_straight_chord_only_on_a_pipe_with_known_endpoints() {
         let entered = editor.model().get("station").unwrap();
         assert_eq!(entered.text("element"), Some("elbow"));
         assert_eq!(entered.quantity("distance").unwrap().value, 1.);
+    }
+}
+
+#[test]
+fn deleting_a_pipe_removes_only_its_own_membership_and_preserves_both_originals() {
+    let list = catalogue();
+    let delete = json!({"id":"retire","operation":"delete_pipe_run","arguments":{"target":"pipe"}});
+    let unavailable =
+        json!({"id":"blocked","operation":"delete_node","arguments":{"target":"node"}});
+    for actor in AUTHORS {
+        for others in [false, true] {
+            let mut original = fixture::document().records().clone();
+            if others {
+                original.records.push(cantilever::row("pipe", "tail"));
+                cantilever::list(
+                    cantilever::get(&mut original, "line"),
+                    "elements",
+                    &["spare-pipe", "pipe", "tail"],
+                );
+            }
+            let before = Model::from_records(original).unwrap();
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            refused(
+                &mut editor,
+                actor,
+                &json!([delete, unavailable]).to_string(),
+            );
+            let changes = apply(&mut editor, actor, &delete);
+            assert!(editor.model().get("pipe").is_none());
+            let line = editor.model().get("line").unwrap();
+            let remaining = if others {
+                vec!["spare-pipe", "tail"]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(line.list("elements").unwrap(), remaining);
+            let entry = line.fields["elements"].entered.as_ref().unwrap();
+            assert_eq!(entry.source.author, actor);
+            assert_eq!(entry.source.pending, actor == Author::Assistant);
+            assert_eq!(line.kept, before.get("line").unwrap().kept);
+            assert_eq!(line.source, before.get("line").unwrap().source);
+            let effects = &changes[0].records;
+            assert_eq!(effects.len(), 2);
+            let deleted = effects[0].before.as_ref().unwrap();
+            assert_eq!(deleted.record.kept, before.get("pipe").unwrap().kept);
+            assert!(effects[0].after.is_none());
+            let old_line = effects[1].before.as_ref().unwrap();
+            assert_eq!(&old_line.record, before.get("line").unwrap());
+            assert_eq!(&effects[1].after.as_ref().unwrap().record, line);
+            let mut restore = editor.model().records().clone();
+            restore
+                .records
+                .insert(deleted.position.unwrap(), deleted.record.clone());
+            restore.records[old_line.position.unwrap()] = old_line.record.clone();
+            assert_eq!(
+                Model::from_records(restore).unwrap().stored(),
+                before.stored()
+            );
+        }
     }
 }

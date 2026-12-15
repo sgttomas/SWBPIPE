@@ -515,6 +515,12 @@ fn names_pipe(line: &Value, pipe_id: &str) -> bool {
         .is_some_and(|refs| refs.iter().any(|item| item.as_str() == Some(pipe_id)))
 }
 
+pub(crate) fn remove_member<T: PartialEq<str>>(members: &mut Vec<T>, id: &str) -> bool {
+    let count = members.len();
+    members.retain(|item| item != id);
+    members.len() != count
+}
+
 /// Deleting a pipe removes it from its line in the same operation;
 /// a line may be left with no pipes. Returns the diff rows of the lines it
 /// changes, computed against `model` (the document before deletion).
@@ -526,7 +532,7 @@ pub(crate) fn remove_pipe_from_lines(model: &mut Value, pipe_id: &str) -> Vec<Di
         }
         let before = line.clone();
         if let Some(refs) = line.get_mut("pipe_refs").and_then(Value::as_array_mut) {
-            refs.retain(|item| item.as_str() != Some(pipe_id));
+            remove_member(refs, pipe_id);
         }
         rows.push(line_row(&before, line));
     }

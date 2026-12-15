@@ -54,6 +54,9 @@ field leaves the question unanswered. A point action names its case as
 well as its own target. Adding or removing the action updates both
 records together. Removing an action still used by another case fails.
 Removing a case leaves the actions available as separate records.
+Deleting a pipe removes it from its line, preserving the other members in
+order, even when that leaves an empty line. A load still attached to the
+pipe prevents deletion. Both changes appear in the receipt on success.
 A station on a straight pipe must be between its endpoints, inclusive.
 The editor checks this against the kernel length in metres. A curved
 member has a different station measure. Saving a station does not enable
