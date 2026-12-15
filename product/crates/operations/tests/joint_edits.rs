@@ -317,6 +317,22 @@ fn a_joint_checks_changes_to_its_axes_rod_endpoints_and_reference_force() {
         reject(&mut editor, actor, &json!([span(), frame(), rod(), bad]));
         apply(&mut editor, actor, &json!([span(), frame(), rod(), tied]));
         let steady = editor.model().stored().to_owned();
+        let mut aligned = editor.clone();
+        let move_end = edit("node", "end", json!({"x":q(3.,"m")}));
+        apply(&mut aligned, actor, &move_end);
+        assert_eq!(
+            aligned
+                .model()
+                .get("end")
+                .unwrap()
+                .quantity("x")
+                .unwrap()
+                .value,
+            3.
+        );
+        for linked in ["joint", "local", "rod", "span"] {
+            assert_eq!(aligned.model().get(linked), editor.model().get(linked));
+        }
         for step in [
             edit("joint_axes", "spare-frame", json!({"xx":q(2.,"1")})),
             edit("joint_axes", "local", json!({"yx":q(0.1,"1")})),
