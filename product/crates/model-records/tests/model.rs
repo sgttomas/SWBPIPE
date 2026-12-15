@@ -2422,3 +2422,53 @@ fn projected_coordinate_uncertainty_decreases_with_a_shallower_slope() {
         .unwrap_err();
     assert_eq!(issue[0].code, "MODEL-SPLIT");
 }
+
+#[test]
+fn a_different_spelling_of_either_endpoint_cannot_authorize_an_attribute_transfer() {
+    for (a, b, join) in [
+        ((0., "m"), (3., "ft"), (0.9144, "m")),
+        ((0., "m"), (1., "ft"), (12., "in")),
+        ((0., "m"), (700., "mm"), (0.7, "m")),
+        ((12., "in"), (2., "ft"), (1., "ft")),
+        ((0.9144, "m"), (6., "ft"), (3., "ft")),
+    ] {
+        let (mut before, mut after) = split_states();
+        for data in [&mut before, &mut after] {
+            for (i, (v, u)) in [(1, a), (2, b)] {
+                put(&mut data.records[i], "x", q(v, u));
+                put(&mut data.records[i], "y", q(0., "m"));
+                put(&mut data.records[i], "z", q(0., "m"));
+            }
+        }
+        let original = open(&before);
+        put(&mut after.records[4], "x", q(join.0, join.1));
+        put(&mut after.records[4], "y", q(-0., "in"));
+        put(&mut after.records[4], "z", q(0., "mm"));
+        let issue = original
+            .changed_after_pipe_split(after.clone(), "old", "tail")
+            .unwrap_err();
+        assert_eq!(issue[0].code, "MODEL-SPLIT");
+        assert_eq!(original.records(), &before);
+        let step = if a.0 == 0. { -1e-7 } else { 1e-7 };
+        put(&mut after.records[4], "x", q(join.0 + step, join.1));
+        assert!(original
+            .changed_after_pipe_split(after, "old", "tail")
+            .is_ok());
+    }
+}
+
+#[test]
+fn conversion_roundoff_is_relative_and_requires_two_finite_measurements() {
+    for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(!same_after_conversion(v, 0.));
+        assert!(!same_after_conversion(1., v));
+    }
+    for magnitude in [0.03125_f64, 1., 512.] {
+        let nearby = f64::from_bits(magnitude.to_bits() + 4);
+        let different = f64::from_bits(magnitude.to_bits() + 5);
+        assert!(same_after_conversion(magnitude, nearby));
+        assert!(same_after_conversion(-nearby, -magnitude));
+        assert!(!same_after_conversion(magnitude, different));
+    }
+    assert!(same_after_conversion(0., -0.));
+}
