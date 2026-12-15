@@ -6,7 +6,7 @@ use catalogue::{Edit, FieldEdit};
 pub use catalogue::{Action, Arguments, Catalogue, Definition, Values};
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{
-    Attribution, Author, Confirmation, Draft, Entry, Field, Model, Origin, Record,
+    Attribution, Author, Confirmation, Datum, Draft, Entry, Field, Model, Origin, Record,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -233,6 +233,16 @@ fn value<'a>(row: &'a mut Record, field: &str) -> Result<&'a mut Entry, String> 
         .ok_or_else(|| format!("No entered value at {}.{field}", row.id))
 }
 
+// Stored engineering quantities distinguish the two signs of zero.
+fn same_entry_value(left: &Datum, right: &Datum) -> bool {
+    match (left, right) {
+        (Datum::Quantity(a), Datum::Quantity(b)) => {
+            a.value.to_bits() == b.value.to_bits() && a.unit == b.unit
+        }
+        _ => left == right,
+    }
+}
+
 fn write_fields(row: &mut Record, values: &Values, author: Author) -> BTreeMap<String, Entry> {
     let mut changes = entered(values, author);
     for (key, next) in &mut changes {
@@ -241,7 +251,7 @@ fn write_fields(row: &mut Record, values: &Values, author: Author) -> BTreeMap<S
             offered: None,
         });
         if let Some(prior) = &slot.entered {
-            if prior.value == next.value {
+            if same_entry_value(&prior.value, &next.value) {
                 *next = prior.clone();
             }
         }

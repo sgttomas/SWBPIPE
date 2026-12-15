@@ -89,7 +89,16 @@ impl Definition {
         if fields.len() != unique.len() || fields.iter().any(|field| field.trim().is_empty()) {
             return Err(format!("Invalid field list for {}", self.name));
         }
-        self.resolve(&self.example).map(drop)
+        if let Edit::Model(FieldEdit::Enter(record, values)) = self.resolve(&self.example)? {
+            let kind = &MODEL.records[record];
+            for (key, example) in values {
+                let domain = &MODEL.types[&kind.fields[key]];
+                if !domain.accepts_literal(example) {
+                    return Err(format!("Invalid example for {record}.{key}"));
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn resolve<'a>(&'a self, args: &'a Arguments) -> Result<Edit<'a>, String> {
@@ -110,13 +119,17 @@ impl Definition {
             {
                 Ok(Edit::Other(values))
             }
-            (Action::Note {}, Arguments::Note { field, note, .. }) if !note.trim().is_empty() => {
+            (Action::Note {}, Arguments::Note { field, note, .. })
+                if !field.trim().is_empty() && !note.trim().is_empty() =>
+            {
                 Ok(Edit::Model(FieldEdit::Note(field, Some(note))))
             }
-            (Action::RemoveNote {}, Arguments::Select { field, .. }) => {
+            (Action::RemoveNote {}, Arguments::Select { field, .. })
+                if !field.trim().is_empty() =>
+            {
                 Ok(Edit::Model(FieldEdit::Note(field, None)))
             }
-            (Action::Confirm {}, Arguments::Select { field, .. }) => {
+            (Action::Confirm {}, Arguments::Select { field, .. }) if !field.trim().is_empty() => {
                 Ok(Edit::Model(FieldEdit::Confirm(field)))
             }
             _ => Err(format!("Arguments do not match {}", self.name)),

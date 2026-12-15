@@ -92,14 +92,23 @@ impl Domain {
         })
     }
 
+    /// Check a literal in an operation example before a document is open.
+    /// Opening or changing the document also resolves every reference by kind.
+    pub fn accepts_literal(&self, data: &Datum) -> bool {
+        self.accepts_with(data, |id| nonblank(id) && id.trim() == id)
+    }
+
     fn accepts(&self, data: &Datum, known: &Named<'_>) -> bool {
-        let reference = |id: &String| {
+        self.accepts_with(data, |id| {
             known.get(id.as_str()).is_some_and(|record| {
                 self.of
                     .iter()
                     .any(|kind| kind == "*" || kind == &record.kind)
             })
-        };
+        })
+    }
+
+    fn accepts_with(&self, data: &Datum, reference: impl Fn(&String) -> bool) -> bool {
         match (self.form, data) {
             (Form::Text, Datum::Text(text)) => nonblank(text),
             (Form::Unit, Datum::Text(symbol)) => self.accepts_unit(symbol),

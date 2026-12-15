@@ -124,6 +124,13 @@ fn both_actors_edit_labels_notes_and_confirmations_by_identity() {
                 }
                 _ => {
                     assert_eq!(x.note.as_deref(), Some("First survey"));
+                    if definition.name == "rename_node" {
+                        assert_eq!(
+                            record.fields["number"].offered,
+                            Some(Datum::Text("23".into()))
+                        );
+                        assert_eq!(record.text("number"), Some("120"));
+                    }
                     assert_eq!(receipt[0]["entries"].as_object().unwrap().len(), 3);
                     for (key, value) in example["values"].as_object().unwrap() {
                         let entry = record.fields[key].entered.as_ref().unwrap();

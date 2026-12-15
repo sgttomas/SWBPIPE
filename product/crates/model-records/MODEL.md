@@ -43,9 +43,11 @@ slot check gives no permission to open a historical solve request.
 
 `schemas/records.json` defines the record fields. The `project-model`
 binary generates the window types and the assistant schema from that
-catalogue and the Rust types. The validator also checks references and
-relations across records. To regenerate both outputs from the product
-directory, run
+catalogue and the Rust types. Before a model is open,
+`Domain::accepts_literal` checks an example value, including the spelling
+of any reference. Opening or changing a model also checks that each
+target exists, has the right kind and satisfies the relations across
+records. To regenerate both outputs from the product directory, run
 
 ```sh
 cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- model-types app/generated/model

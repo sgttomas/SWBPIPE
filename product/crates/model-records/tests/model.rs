@@ -2049,3 +2049,29 @@ fn a_tee_keeps_distinct_factors_for_the_header_and_the_branch() {
     }
     round_trip(&data);
 }
+
+#[test]
+fn literals_use_the_field_domain_and_live_references_still_need_a_matching_record() {
+    let domain = |kind: &str, field: &str| &MODEL.types[&MODEL.records[kind].fields[field]];
+    let x = domain("node", "x");
+    assert!(x.accepts_literal(&q(-0.0, "mm")));
+    assert!(!x.accepts_literal(&q(1., "Pa")));
+    assert!(!x.accepts_literal(&text("1.0")));
+    let node = domain("support", "node");
+    let members = domain("line", "elements");
+    assert!(node.accepts_literal(&text("N")));
+    assert!(members.accepts_literal(&list(&["one", "two"])));
+    assert!(!members.accepts_literal(&list(&["one", "one"])));
+    for invalid in ["", " ", " N", "N "] {
+        assert!(!node.accepts_literal(&text(invalid)));
+        assert!(!members.accepts_literal(&list(&["one", invalid])));
+    }
+    let mut support = record("support", "S");
+    put(&mut support, "node", text("N"));
+    for extra in [vec![], vec![record("line", "N")]] {
+        let mut data = draft(extra);
+        data.records.push(support.clone());
+        refuses(data, "MODEL-VALUE", "support[S].node");
+    }
+    round_trip(&draft(vec![support, record("node", "N")]));
+}

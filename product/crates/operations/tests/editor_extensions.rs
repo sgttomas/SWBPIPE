@@ -2,7 +2,7 @@
 mod fixture;
 use fixture::document;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
-use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{Catalogue, Document, Editor};
 use serde_json::{json, Value};
 use std::cell::Cell;
@@ -350,6 +350,7 @@ fn shipped_operations_and_examples_match_the_package() {
             assert_eq!(change[0].operation, op.name);
             assert_eq!(change[0].author, actor);
             assert_eq!(change[0].request, "single");
+            assert!(!change[0].entries.is_empty());
             for (key, entry) in &change[0].entries {
                 if op.name == "set_limit" {
                     assert_eq!(editor.other().entry.as_ref(), Some(entry));
@@ -418,4 +419,106 @@ fn finder_metadata_does_not_hide_operations_or_invalid_definitions() {
     );
     files.write(".broken.json", &json!({}));
     assert!(files.open().is_err());
+}
+
+#[test]
+fn changing_a_zero_sign_changes_the_stored_value_and_its_author() {
+    let files = Resources::new();
+    files.write(
+        "position.json",
+        &json!({
+            "name":"position","description":"Set elevation",
+            "effect":{"action":"enter","record":"node","fields":["z"]},
+            "example":{"target":"node","values":{"z":{"value":0,"unit":"m"}}}
+        }),
+    );
+    let list = files.open().unwrap();
+    let mut editor = Editor::new(&list, document(), ()).unwrap();
+    for (actor, number, unit, owner) in [
+        (Author::Assistant, -0.0_f64, "m", Author::Assistant),
+        (Author::Person, -0.0, "m", Author::Assistant),
+        (Author::Person, 0.0, "m", Author::Person),
+        (Author::Assistant, -0.0, "m", Author::Assistant),
+        (Author::Person, -0.0, "mm", Author::Person),
+        (Author::Assistant, 0.0, "mm", Author::Assistant),
+        (Author::Person, -0.0, "mm", Author::Person),
+    ] {
+        let text = json!({"id":"z","operation":"position",
+            "arguments":{"target":"node","values":{"z":{"value":number,"unit":unit}}}})
+        .to_string();
+        let old = editor.model().clone();
+        let preview = editor.check(actor, "move", &text).unwrap();
+        assert_eq!(editor.model().stored(), old.stored());
+        let changes = editor.apply(actor, "move", &text).unwrap();
+        let reopened = Model::open(editor.model().stored()).unwrap();
+        assert_eq!(old.state_id() != reopened.state_id(), actor == owner);
+        assert_eq!(old.stored() != reopened.stored(), actor == owner);
+        let node = reopened.get("node").unwrap();
+        for entry in [
+            node.fields["z"].entered.as_ref().unwrap(),
+            &preview[0].entries["z"],
+            &changes[0].entries["z"],
+        ] {
+            let Datum::Quantity(q) = &entry.value else {
+                panic!("expected a coordinate")
+            };
+            assert_eq!(q.value.to_bits(), number.to_bits());
+            assert_eq!(q.unit, unit);
+            assert_eq!(entry.source.author, owner);
+            assert_eq!(entry.source.pending, owner == Author::Assistant);
+            assert_eq!(
+                entry.source.origin,
+                match owner {
+                    Author::Person => Origin::Entered {},
+                    Author::Assistant => Origin::EnteredByAssistant {},
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn notes_and_confirmations_require_a_named_field_at_discovery() {
+    let files = Resources::new();
+    for action in ["note", "remove_note", "confirm"] {
+        let mut spec = json!({"name":"example", "description":"Field action",
+            "effect":{"action":action}, "example":{"target":"node","field":"x"}});
+        if action == "note" {
+            spec["example"]["note"] = json!("Valid source");
+        }
+        files.write("field.json", &spec);
+        let valid = files.open().unwrap();
+        for field in ["", " \t\n"] {
+            spec["example"]["field"] = json!(field);
+            files.write("field.json", &spec);
+            assert!(files.open().is_err(), "{action} accepted {field:?}");
+            let mut editor = Editor::new(&valid, document(), ()).unwrap();
+            assert!(editor
+                .apply(Author::Person, "test", &example(&spec).to_string())
+                .unwrap_err()
+                .contains("Arguments do not match"));
+            assert_eq!(editor.model().stored(), document().stored());
+        }
+    }
+}
+
+#[test]
+fn discovery_checks_example_values_against_the_declared_fields() {
+    let files = Resources::new();
+    let mut spec = json!({"name":"label","description":"Edit node label",
+        "effect":{"action":"enter","record":"node","fields":["name","tags","x"]},
+        "example":{"target":"node","values":{"name":"end","tags":["side"]}}});
+    files.write("label.json", &spec);
+    files.open().unwrap();
+    for values in [
+        json!({"name":true}),
+        json!({"tags":"side"}),
+        json!({"x":"3"}),
+        json!({"x":{"value":1,"unit":"Pa"}}),
+        json!({"name":" "}),
+    ] {
+        spec["example"]["values"] = values;
+        files.write("label.json", &spec);
+        assert!(files.open().is_err(), "accepted {}", spec["example"]);
+    }
 }

@@ -30,7 +30,8 @@ source notes and confirmation of an entered value. Refer to
 [the declarations](declarations/) for the names and examples. An edit to
 a note leaves the entered value's origin, author and pending mark intact.
 A person can clear the mark by changing the value or confirming it.
-Re-entering the same value leaves its source intact. The receipt identifies
+Re-entering the same stored value leaves its source intact. Changing the
+sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
 
@@ -40,8 +41,9 @@ A declaration carries one unique operation name, its description,
 an effect and an example the test caller can exercise. Install its JSON
 file beside the existing declarations. Discovery ignores Finder's
 `.DS_Store` metadata. A malformed JSON declaration blocks the catalogue.
-The record kind and fields of a
-model edit must exist in the model catalogue. The caller cannot supply a
+Discovery checks the example against the declared fields and their model
+domains. The open document supplies the actual reference targets and
+checks the relationships between records. The caller cannot supply a
 replacement document, set an origin, write a kept attribute, or choose
 an asset path. A second document validates its own entries on a private
 copy. A provider must keep copies independent and do no file I/O in a
