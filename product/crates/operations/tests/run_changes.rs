@@ -200,10 +200,19 @@ fn an_elbow_sits_on_both_tangents_in_either_leg_direction_and_preserves_imported
                     assert_eq!(arc.text("modifier_source"), Some("Entered factors"));
                     assert_eq!(arc.quantity("radius").unwrap().unit, "mm");
                     assert_eq!(arc.quantity("radius").unwrap().value, 500.);
-                    assert!(
-                        (arc.quantity("angle").unwrap().value - std::f64::consts::FRAC_PI_2).abs()
-                            < 1e-12
-                    );
+                    if marker {
+                        assert_eq!(
+                            arc.fields["angle"],
+                            model.get("sweep").unwrap().fields["angle"]
+                        );
+                    } else {
+                        assert_eq!(arc.quantity("angle").unwrap().unit, "rad");
+                        assert!(
+                            (arc.quantity("angle").unwrap().value - std::f64::consts::FRAC_PI_2)
+                                .abs()
+                                < 1e-12
+                        );
+                    }
                     assert_eq!(arc.quantity("flexibility_in_plane").unwrap().value, 1.3);
                     assert_eq!(arc.quantity("flexibility_out_of_plane").unwrap().value, 1.1);
                     assert_eq!(arc.text("material"), Some("material"));
@@ -290,4 +299,413 @@ fn removing_a_corner_cannot_discard_a_support_or_the_load_on_a_trimmed_leg() {
     let mut wrong = draw(false, false, false);
     row(&mut wrong, "next")["fields"]["section"]["entered"]["value"] = json!("missing");
     assert!(Model::open(&wrong.to_string()).is_err());
+}
+
+fn attach(data: &mut Value, kind: &str, id: &str, values: Value) {
+    let source = data["project"]["source"].clone();
+    let fields: Value = values
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                json!({"entered":{"source":source,"value":value}}),
+            )
+        })
+        .collect();
+    data["records"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":id,"kind":kind,"source":source,"fields":fields}));
+}
+
+#[test]
+fn reconnect_checks_the_departing_end_existing_nodes_and_local_direction_before_writing() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut raw = draw(false, false, false);
+        attach(
+            &mut raw,
+            "node",
+            "upright",
+            json!({"x":q(0.,"m"),"y":q(0.,"m"),"z":q(3000.,"mm")}),
+        );
+        let original = Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        let bad_axis = move_end("first", "to", "C", "upright");
+        let initial = move_end("first", "to", "C", "other");
+        for request in [
+            bad_axis.clone(),
+            move_end("first", "to", "C", "A"),
+            move_end("first", "to", "B", "other"),
+            move_end("first", "to", "C", "C"),
+            move_end("first", "to", "C", "unknown"),
+            move_end("first", "to", "C", "section"),
+            move_end("first", "from", "A", ""),
+            move_end("first", "from", " A", "other"),
+            move_end("first", "to", "C", " B"),
+            move_end("first", "bad", "C", "other"),
+            move_end("A", "to", "C", "other"),
+            move_end("unknown", "to", "C", "other"),
+        ] {
+            reject(&mut editor, actor, &request);
+        }
+        for axis in [
+            json!([1, 2]),
+            json!([0, 0, 0]),
+            json!([1, 0, 0]),
+            Value::Null,
+        ] {
+            let mut bad = initial.clone();
+            bad["arguments"]["connection"]["local_y"] = axis;
+            reject(&mut editor, actor, &bad);
+        }
+        let mut valid = bad_axis;
+        valid["arguments"]["connection"]["local_y"] = json!([0., 1., 0.]);
+        let actual = apply(&mut editor, actor, &valid);
+        assert_eq!(actual[0].records.len(), 1);
+        let first = editor.model().get("first").unwrap();
+        assert_eq!(first.text("to_node"), Some("upright"));
+        assert_eq!(first.quantity("local_y_y").unwrap().value, 1.);
+        assert_eq!(first.quantity("local_y_z").unwrap().value, 0.);
+        assert_eq!(first.kept, original.get("first").unwrap().kept);
+        for key in ["A", "C", "next", "L", "upright"] {
+            assert_eq!(editor.model().get(key), original.get(key));
+        }
+        assert_eq!(
+            restore(editor.model(), &actual[0]).stored(),
+            original.stored()
+        );
+    }
+}
+
+#[test]
+fn reconnect_respects_spans_terminals_pressure_and_station_references() {
+    let list = catalogue();
+    let movement = move_end("first", "to", "C", "other");
+    for (kind, fields, blocked) in [
+        ("expansion_joint", json!({"replaces_span":"first"}), true),
+        ("pressure_region", json!({"members":["first","next"]}), true),
+        ("end", json!({"element":"first","node":"C"}), true),
+        ("end", json!({"element":"first","node":"A"}), false),
+        ("end", json!({"element":"next","node":"C"}), false),
+        ("pressure_region", json!({"members":["next"]}), false),
+        (
+            "point_load",
+            json!({"element":"first","distance":q(3.,"m"),"axes":"model","force_y":q(5.,"N")}),
+            true,
+        ),
+        (
+            "point_load",
+            json!({"element":"first","distance":q(2000.,"mm"),"axes":"model","force_y":q(5.,"N")}),
+            false,
+        ),
+        (
+            "wind_span",
+            json!({"element":"first","start_fraction":q(0.1,"1"),"end_fraction":q(0.8,"1")}),
+            false,
+        ),
+    ] {
+        let mut raw = draw(false, false, false);
+        attach(&mut raw, kind, "attached", fields);
+        let base = Model::open(&raw.to_string()).unwrap();
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+            if blocked {
+                let reason = reject(&mut editor, actor, &movement);
+                assert!(reason.contains("attached"), "{kind}: {reason}");
+                let earlier = json!({"id":"first-step","operation":"rename_node","arguments":{"target":"other","values":{"name":"New"}}});
+                reject(&mut editor, actor, &json!([earlier, movement]));
+            } else {
+                let step = apply(&mut editor, actor, &movement);
+                assert_eq!(editor.model().get("attached"), base.get("attached"));
+                assert_eq!(restore(editor.model(), &step[0]).stored(), base.stored());
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_turn_inputs_leave_the_corner_and_both_legs_untouched() {
+    let list = catalogue();
+    let base = Model::open(&draw(false, false, false).to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        for (name, value) in [
+            ("incoming", json!(" next")),
+            ("incoming", json!("unknown")),
+            ("incoming", json!("L")),
+            ("outgoing", json!("unknown")),
+            ("outgoing", json!("first")),
+            ("node", json!("absent")),
+            ("node", json!("other")),
+            ("tangent_out", json!("A")),
+            ("tangent_in", json!("T2")),
+            ("tangent_in", json!("attribute-first")),
+            ("tangent_in", json!("sweep")),
+            ("tangent_out", json!("")),
+            ("mode", json!("convert")),
+            ("mode", json!("unrecognized")),
+            ("radius", q(0., "mm")),
+            ("radius", q(-1., "in")),
+            ("radius", q(5., "m")),
+            ("radius", q(5e-324, "mm")),
+            ("radius", q(500., "kg")),
+            ("geometry_source", json!(" ")),
+            ("modifier_source", json!("")),
+            ("flexibility_in_plane", q(0., "1")),
+            ("flexibility_out_of_plane", q(1., "m")),
+            ("origin", json!("entered")),
+            ("kept", json!([])),
+            ("angle", q(1., "rad")),
+        ] {
+            let mut bad = corner();
+            bad["arguments"]["corner"][name] = value;
+            reject(&mut editor, actor, &bad);
+        }
+        let mut duplicate = corner();
+        duplicate["arguments"]["target"] = json!("A");
+        reject(&mut editor, actor, &duplicate);
+        let later = call("delete_node", "T1");
+        reject(&mut editor, actor, &json!([corner(), later]));
+    }
+}
+
+#[test]
+fn a_corner_refuses_incompatible_inputs_short_legs_and_malformed_existing_markers() {
+    let list = catalogue();
+    for (key, bad) in [
+        ("section", "different"),
+        ("material", "different"),
+        ("direction", "parallel"),
+        ("angle", "straight"),
+        ("angle", "reverse"),
+        ("angle", "tiny"),
+        ("angle", "zero"),
+        ("angle", "short-second"),
+        ("angle", "missing-far"),
+        ("angle", "missing-position"),
+        ("angle", "missing-corner"),
+        ("angle", "disconnected"),
+        ("marker", "wrong-end"),
+        ("marker", "both-ends"),
+        ("marker", "wrong-angle"),
+    ] {
+        let mut raw = draw(false, false, key == "marker");
+        if key == "material" || key == "section" {
+            let mut other = row(&mut raw, key).clone();
+            other["id"] = json!(bad);
+            raw["records"].as_array_mut().unwrap().push(other);
+            row(&mut raw, "first")["fields"][key]["entered"]["value"] = json!(bad);
+        }
+        match bad {
+            "parallel" => {
+                row(&mut raw, "first")["fields"]["local_y_x"]["entered"]["value"] = q(1., "1");
+                row(&mut raw, "first")["fields"]["local_y_z"]["entered"]["value"] = q(0., "1");
+            }
+            "straight" | "reverse" | "tiny" | "zero" => {
+                row(&mut raw, "B")["fields"]["x"]["entered"]["value"] = q(
+                    match bad {
+                        "reverse" => 3.,
+                        "zero" => 5.,
+                        _ => 8.,
+                    },
+                    "m",
+                );
+                row(&mut raw, "B")["fields"]["y"]["entered"]["value"] =
+                    q(if bad == "tiny" { 0.0001 } else { 0. }, "m");
+            }
+            "short-second" => row(&mut raw, "B")["fields"]["y"]["entered"]["value"] = q(0.5, "m"),
+            "missing-far" => {
+                row(&mut raw, "first")["fields"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("from_node");
+            }
+            "missing-position" => {
+                row(&mut raw, "B")["fields"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("y");
+            }
+            "missing-corner" => {
+                row(&mut raw, "C")["fields"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("z");
+            }
+            "disconnected" => {
+                row(&mut raw, "next")["fields"]["from_node"]["entered"]["value"] = json!("other")
+            }
+            "wrong-end" => {
+                row(&mut raw, "sweep")["fields"]["from_node"]["entered"]["value"] = json!("other")
+            }
+            "both-ends" => {
+                let value = row(&mut raw, "first")["fields"]["from_node"].clone();
+                row(&mut raw, "sweep")["fields"]["to_node"] = value;
+            }
+            "wrong-angle" => {
+                row(&mut raw, "sweep")["fields"]["angle"]["entered"]["value"] = q(88., "deg")
+            }
+            _ => {}
+        }
+        let model = Model::open(&raw.to_string()).unwrap();
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+            let mut step = corner();
+            if key == "marker" {
+                step["arguments"]["corner"]["mode"] = json!("convert");
+            }
+            reject(&mut editor, actor, &step);
+        }
+    }
+}
+
+#[test]
+fn implicit_membership_and_line_order_survive_corner_insertion() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (listed, linked, marker) in [
+            (true, false, false),
+            (true, false, true),
+            (false, true, false),
+            (false, false, false),
+        ] {
+            let mut data = draw(false, false, marker);
+            if !linked {
+                for leg in ["first", "next"] {
+                    row(&mut data, leg)["fields"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("line");
+                }
+            }
+            if !listed {
+                row(&mut data, "L")["fields"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("elements");
+            } else {
+                row(&mut data, "L")["fields"]["elements"]["entered"]["value"] = if marker {
+                    json!(["next", "sweep", "first"])
+                } else {
+                    json!(["next", "first"])
+                };
+            }
+            let model = Model::open(&data.to_string()).unwrap();
+            let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+            let mut command = corner();
+            if marker {
+                command["arguments"]["corner"]["mode"] = json!("convert");
+            }
+            let changes = apply(&mut editor, actor, &command);
+            let bend = editor.model().get("sweep").unwrap();
+            assert_eq!(bend.text("line"), (listed || linked).then_some("L"));
+            let line = editor.model().get("L").unwrap();
+            if listed {
+                assert_eq!(line.list("elements").unwrap(), ["next", "sweep", "first"]);
+            } else {
+                assert!(line.entered("elements").is_none());
+            }
+            if marker {
+                assert_eq!(model.get("L"), Some(line));
+            }
+            assert_eq!(
+                restore(editor.model(), &changes[0]).stored(),
+                model.stored()
+            );
+        }
+        let mut separate = draw(false, false, false);
+        row(&mut separate, "next")["fields"]
+            .as_object_mut()
+            .unwrap()
+            .remove("line");
+        row(&mut separate, "L")["fields"]["elements"]["entered"]["value"] = json!(["first"]);
+        let mut distant = draw(false, false, false);
+        attach(
+            &mut distant,
+            "pipe",
+            "third",
+            json!({"from_node":"other","to_node":"B"}),
+        );
+        row(&mut distant, "L")["fields"]["elements"]["entered"]["value"] =
+            json!(["first", "third", "next"]);
+        for input in [distant, separate] {
+            let mut editor =
+                Editor::new(&list, Model::open(&input.to_string()).unwrap(), ()).unwrap();
+            reject(&mut editor, actor, &corner());
+        }
+    }
+}
+
+#[test]
+fn a_corner_refuses_to_guess_a_new_pressure_or_a_length_for_an_attachment() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (kind, values) in [
+            ("expansion_joint", json!({"replaces_span":"next"})),
+            ("pressure_region", json!({"members":["first"]})),
+            ("temperature_load", json!({"elements":["next"]})),
+            ("intensification", json!({"element":"next","place":"start"})),
+        ] {
+            let mut data = draw(false, false, false);
+            attach(&mut data, kind, "depends", values);
+            let mut editor =
+                Editor::new(&list, Model::open(&data.to_string()).unwrap(), ()).unwrap();
+            let failure = reject(&mut editor, actor, &corner());
+            assert!(failure.contains("depends"), "{failure}");
+        }
+    }
+}
+
+#[test]
+fn a_sixty_degree_turn_and_a_translated_three_dimensional_turn_match_the_geometric_offsets() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for elev in [false, true] {
+            let mut data = draw(false, false, false);
+            let (s, c, t) = (3.0_f64.sqrt() / 2., 0.5, 0.5 / 3.0_f64.sqrt());
+            row(&mut data, "A")["fields"]["z"]["entered"]["value"] = q(7., "m");
+            row(&mut data, "C")["fields"]["z"]["entered"]["value"] = q(7., "m");
+            row(&mut data, "B")["fields"]["x"]["entered"]["value"] = q(5. + 6. * c, "m");
+            row(&mut data, "B")["fields"]["y"]["entered"]["value"] =
+                q(if elev { 0. } else { 6. * s }, "m");
+            row(&mut data, "B")["fields"]["z"]["entered"]["value"] =
+                q(if elev { 7. + 6. * s } else { 7. }, "m");
+            let original = Model::open(&data.to_string()).unwrap();
+            let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+            let receipt = apply(&mut editor, actor, &corner());
+            let turn = editor.model().get("sweep").unwrap();
+            assert!(
+                (turn.quantity("angle").unwrap().value - std::f64::consts::FRAC_PI_3).abs() < 1e-12
+            );
+            for (node, point) in [
+                ("T1", [5. - t, 0., 7.]),
+                (
+                    "T2",
+                    [
+                        5. + t * c,
+                        if elev { 0. } else { t * s },
+                        if elev { 7. + t * s } else { 7. },
+                    ],
+                ),
+            ] {
+                let row = editor.model().get(node).unwrap();
+                for (key, value) in ["x", "y", "z"].into_iter().zip(point) {
+                    let actual = row.quantity(key).unwrap();
+                    let scale = match actual.unit.as_str() {
+                        "mm" => 0.001,
+                        "m" => 1.,
+                        _ => panic!("unexpected tangent coordinate unit"),
+                    };
+                    assert!((actual.value * scale - value).abs() < 1e-12);
+                }
+            }
+            assert_eq!(
+                restore(editor.model(), &receipt[0]).stored(),
+                original.stored()
+            );
+        }
+    }
 }

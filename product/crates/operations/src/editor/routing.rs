@@ -179,9 +179,9 @@ struct Turn {
 fn turn(a: Point, c: Point, b: Point, radius: f64) -> Result<Turn, String> {
     let before = sub(c, a);
     let after = sub(b, c);
+    let angle = kink(before, after).map_err(|e| e.to_string())?;
     let u = unit(before).ok_or("No incoming direction")?;
     let v = unit(after).ok_or("No outgoing direction")?;
-    let angle = kink(u, v).map_err(|e| e.to_string())?;
     if !valid_turn(angle) {
         return Err("A bend needs a turn away from a straight line or reversal".into());
     }
@@ -211,7 +211,7 @@ fn owner<'a>(data: &'a Draft, pipe: &'a Record) -> Option<&'a str> {
 }
 
 impl Corner {
-    pub(super) fn check(&self, id: &str) -> Result<(), String> {
+    pub(super) fn check(&self, id: &str) -> Result<f64, String> {
         let mut ids = BTreeSet::new();
         for name in [
             id,
@@ -235,10 +235,7 @@ impl Corner {
                 return Err("Both flexibility factors must be positive and dimensionless".into());
             }
         }
-        self.radius_m().map(drop)
-    }
 
-    fn radius_m(&self) -> Result<f64, String> {
         let r = convert(self.radius.value, &self.radius.unit, "m", Dimension::Length)
             .map_err(|e| e.message)?;
         if r <= 0. {
@@ -332,6 +329,7 @@ impl Corner {
         id: &str,
         author: Author,
         related: &mut Vec<String>,
+        radius: f64,
     ) -> Result<Written, String> {
         self.check_references(data)?;
         let corner = locate(data, &self.node, "node")?;
@@ -339,7 +337,7 @@ impl Corner {
         let outgoing = locate(data, &self.outgoing, "pipe")?;
         let (in_key, a) = direction(data, incoming, &self.node)?;
         let (out_key, b) = direction(data, outgoing, &self.node)?;
-        let geometry = turn(a, creation::position(corner)?, b, self.radius_m()?)?;
+        let geometry = turn(a, creation::position(corner)?, b, radius)?;
         let mut bend = self.bend(data, id, author)?;
         if let Some(angle) = bend.quantity("angle") {
             let existing = convert(angle.value, &angle.unit, "rad", Dimension::Angle)
@@ -378,7 +376,6 @@ impl Corner {
             ("from_node".into(), Datum::Text(self.tangent_in.clone())),
             ("to_node".into(), Datum::Text(self.tangent_out.clone())),
             ("radius".into(), Datum::Quantity(self.radius.clone())),
-            ("angle".into(), quantity(geometry.angle, "rad")),
             (
                 "geometry_source".into(),
                 Datum::Text(self.geometry_source.clone()),
@@ -399,10 +396,14 @@ impl Corner {
         if let Some(name) = &line {
             values.insert("line".into(), Datum::Text(name.clone()));
         }
+        if bend.entered("angle").is_none() {
+            values.insert("angle".into(), quantity(geometry.angle, "rad"));
+        }
         reference(&mut values, geometry.travel);
         let written = write_fields(&mut bend, &values, author);
         let t1 = point(&self.tangent_in, corner, geometry.start, author)?;
         let t2 = point(&self.tangent_out, corner, geometry.finish, author)?;
+        verify_tangents(a, &t1, &t2, b, radius, geometry.travel)?;
         if let Some(name) = line {
             self.membership(data, &name, id, author, related)?;
         }
@@ -435,22 +436,32 @@ impl Corner {
     pub(super) fn verify(&self, model: &Model, id: &str) -> Result<(), String> {
         let bend = model.get(id).unwrap();
         component::check(model, bend)?;
-        let a = creation::position(model.get(&self.tangent_in).unwrap())?;
-        let b = creation::position(model.get(&self.tangent_out).unwrap())?;
-        let y =
-            ["local_y_x", "local_y_y", "local_y_z"].map(|key| bend.quantity(key).unwrap().value);
-        let arc = arc_geometry(sub(b, a), self.radius_m()?, y).map_err(|e| e.to_string())?;
-        for (leg, near, at, tangent, sign) in [
-            (&self.incoming, &self.tangent_in, a, arc.tangent_i, 1.),
-            (&self.outgoing, &self.tangent_out, b, arc.tangent_j, -1.),
-        ] {
-            check_pipe(model, leg)?;
-            let (_, far) = direction(model.records(), model.get(leg).unwrap(), near)?;
-            let axis = unit(sub(at, far)).unwrap().map(|v| v * sign);
-            if kink(axis, tangent).map_err(|e| e.to_string())? > TANGENCY_TOLERANCE_RAD {
-                return Err(format!("{leg} would not be tangent to {id}"));
-            }
-        }
+        check_pipe(model, &self.incoming)?;
+        check_pipe(model, &self.outgoing)?;
         fields::check_stations(model, &BTreeSet::from([id]))
     }
+}
+
+// Why: Converting the computed points back into their recorded units can change a very short leg.
+fn verify_tangents(
+    first: Point,
+    start: &Record,
+    finish: &Record,
+    last: Point,
+    radius: f64,
+    y: Point,
+) -> Result<(), String> {
+    let a = creation::position(start)?;
+    let b = creation::position(finish)?;
+    let arc = arc_geometry(sub(b, a), radius, y).map_err(|e| e.to_string())?;
+    for (id, leg, tangent) in [
+        (&start.id, sub(a, first), arc.tangent_i),
+        (&finish.id, sub(last, b), arc.tangent_j),
+    ] {
+        let error = kink(leg, tangent).map_err(|e| e.to_string())?;
+        if error > TANGENCY_TOLERANCE_RAD {
+            return Err(format!("The bend would not be tangent at {id}"));
+        }
+    }
+    Ok(())
 }

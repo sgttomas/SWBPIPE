@@ -199,7 +199,7 @@ pub(super) enum ModelEdit<'a> {
     ClearFields(&'a str, &'a [String]),
     Modify(&'a str, &'a Values, &'a [String]),
     Reconnect(&'a super::routing::Connection),
-    Corner(&'a super::routing::Corner),
+    Corner(&'a super::routing::Corner, f64),
     Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
@@ -436,8 +436,8 @@ impl Definition {
                 Ok(Edit::Model(ModelEdit::Reconnect(connection)))
             }
             (Action::Corner {}, Arguments::Corner { corner, target }) => {
-                corner.check(target)?;
-                Ok(Edit::Model(ModelEdit::Corner(corner)))
+                let radius = corner.check(target)?;
+                Ok(Edit::Model(ModelEdit::Corner(corner, radius)))
             }
             (
                 Action::SelectRecord {},

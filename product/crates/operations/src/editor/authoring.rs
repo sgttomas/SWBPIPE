@@ -144,7 +144,9 @@ pub(super) fn edit(
             super::fields::modify(data, target, kind, values, remove, author, &mut related)?
         }
         ModelEdit::Reconnect(connection) => connection.reconnect(data, target, author)?,
-        ModelEdit::Corner(corner) => corner.insert(data, target, author, &mut related)?,
+        ModelEdit::Corner(corner, radius) => {
+            corner.insert(data, target, author, &mut related, radius)?
+        }
         ModelEdit::Section(section, copy) => {
             super::fields::section(data, target, section, copy, author, &mut related)?
         }
