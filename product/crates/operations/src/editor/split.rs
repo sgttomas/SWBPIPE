@@ -29,7 +29,7 @@ fn set(row: &mut Record, field: &str, value: Datum, author: Author) {
     write_fields(row, &Values::from([(field.into(), value)]), author);
 }
 
-fn continuation(row: &Record, id: &str, author: Author) -> Record {
+pub(super) fn continuation(row: &Record, id: &str, author: Author) -> Record {
     // Why: A split retains the original physical inputs and their sources.
     let mut next = row.clone();
     next.id = id.into();

@@ -515,6 +515,13 @@ fn imposed_motion_and_local_actions_follow_their_frames_including_handedness() {
             reflected.get("run").unwrap().text("added_weight_axis"),
             Some("+X")
         );
+        let reflected_pipe = reflected.get("run").unwrap();
+        same(components(reflected_pipe, "offset", "mm"), [-1., 2., 3.]);
+        same(
+            components(reflected_pipe, "centre_of_gravity", "in"),
+            [-2., 3., 4.],
+        );
+        same(components(reflected_pipe, "local_y", "1"), [0., 1., 0.]);
         let held = reflected.get("local").unwrap();
         same(components(held, "force", "N"), [1., 2., -3.]);
         same(components(held, "moment", "N*m"), [-4., -5., 6.]);
@@ -1482,5 +1489,75 @@ fn an_exact_interior_station_survives_roundoff_and_a_clipped_station_keeps_its_c
         let distance = num(after.get("pull").unwrap(), "distance", "m");
         assert_eq!(new_length - distance, 0.2 - inside);
         assert_eq!(after.get("stays"), original.get("stays"));
+    }
+}
+
+#[test]
+fn dividing_a_shared_exposure_changes_only_the_direction_and_membership_attributions() {
+    let ops = catalogue();
+    for (writer, mover) in [
+        (Author::Person, Author::Assistant),
+        (Author::Assistant, Author::Person),
+    ] {
+        let original = Model::from_records(inertial_and_wind()).unwrap();
+        let mut editor = Editor::new(&ops, original, ()).unwrap();
+        let factor = json!({"id":"factor","operation":"update_load","arguments":{"record":"wind_load","target":"wind",
+            "values":{"shape_factor":{"value":0.9,"unit":"1"}}}});
+        apply(&mut editor, writer, &factor);
+        let note = json!({"id":"note","operation":"set_source_note","arguments":{"target":"wind","field":"shape_factor","note":"Existing input"}});
+        apply(&mut editor, writer, &note);
+        let before = editor.model().clone();
+        let after = changed(&before, mover, &request(turn()));
+        let prior = before.get("wind").unwrap();
+        for id in ["wind", "run:wind"] {
+            let part = after.get(id).unwrap();
+            for key in ["shape_factor", "uniform_pressure", "axes", "direction_z"] {
+                assert_eq!(part.fields[key], prior.fields[key], "{id}.{key}");
+            }
+            let author = &part.fields["spans"].entered.as_ref().unwrap().source;
+            assert_eq!(author.author, mover);
+            assert_eq!(author.pending, mover == Author::Assistant);
+        }
+        let turn = after.get("run:wind").unwrap();
+        let source = &turn.fields["direction_x"].entered.as_ref().unwrap().source;
+        assert_eq!(source.author, mover);
+        assert_eq!(source.pending, mover == Author::Assistant);
+        let earthquake = after.get("run:quake").unwrap();
+        assert_eq!(
+            earthquake.fields["axes"],
+            before.get("quake").unwrap().fields["axes"]
+        );
+        assert_eq!(earthquake.source.author, mover);
+    }
+}
+
+#[test]
+fn copying_a_run_does_not_confirm_an_assistants_pending_value() {
+    let ops = catalogue();
+    let mut data = layout();
+    vector(get(&mut data, "pull"), "eccentricity", [0., 0., 250.], "mm");
+    let original = Model::from_records(data).unwrap();
+    let mut editor = Editor::new(&ops, original, ()).unwrap();
+    let force = json!({"id":"force","operation":"update_load","arguments":{"target":"pull","values":{"force_z":{"value":12.,"unit":"N"}}}});
+    apply(&mut editor, Author::Assistant, &force);
+    let before = editor.model().clone();
+    let prior = &before.get("pull").unwrap().fields["force_z"];
+    assert!(prior.entered.as_ref().unwrap().source.pending);
+    for actor in AUTHORS {
+        let after = changed(&before, actor, &copy_run(offset(0., 1., 2., "m"), "c"));
+        assert_eq!(&after.get("c-run:pull").unwrap().fields["force_z"], prior);
+        assert_eq!(&after.get("pull").unwrap().fields["force_z"], prior);
+        let mut ed = Editor::new(&ops, after, ()).unwrap();
+        let confirm = json!({"id":"ok","operation":"confirm_value","arguments":{"target":"c-run:pull","field":"force_z"}});
+        apply(&mut ed, Author::Person, &confirm);
+        assert!(
+            !ed.model().get("c-run:pull").unwrap().fields["force_z"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .pending
+        );
+        assert_eq!(&ed.model().get("pull").unwrap().fields["force_z"], prior);
     }
 }

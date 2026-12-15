@@ -154,7 +154,11 @@ impl Run {
             if let Some(mut changes) = edits.remove(&row.id) {
                 remap(row, &mut changes, &copies);
                 if let Some(id) = copies.get(&row.id) {
-                    let mut next = duplicate(row, id, author);
+                    let mut next = if copying {
+                        duplicate(row, id, author)
+                    } else {
+                        super::split::continuation(row, id, author)
+                    };
                     write_fields(&mut next, &changes, author);
                     added.push(next);
                     if let Some(kept) = retained.remove(&row.id) {
@@ -410,14 +414,15 @@ fn remap(row: &Record, changes: &mut Values, copies: &Names) {
 }
 
 fn duplicate(row: &Record, id: &str, author: Author) -> Record {
-    let mut copy = row.clone();
-    copy.id = id.into();
-    copy.source = source(author);
-    copy.kept.clear();
+    let mut copy = super::split::continuation(row, id, author);
     copy.fields.remove("number");
     copy.fields.remove("source_frame");
     for field in copy.fields.values_mut() {
         if let Some(entry) = &mut field.entered {
+            // Why: Copying a run cannot confirm a value still awaiting a person's decision.
+            if entry.source.pending {
+                continue;
+            }
             let mut new = source(author);
             if let Origin::Library { .. } | Origin::Proposed { .. } = &entry.source.origin {
                 new.origin = entry.source.origin.clone();
