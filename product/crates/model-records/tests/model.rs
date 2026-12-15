@@ -2323,3 +2323,36 @@ fn a_new_join_cannot_transfer_imported_bytes_to_an_off_line_pipe() {
     put(&mut split.records[4], "x", q(0.9144 + 1e-12, "m"));
     refuse(&base, split);
 }
+
+#[test]
+fn the_split_must_be_strictly_interior_even_on_a_translated_axis_aligned_pipe() {
+    let (mut before, mut after) = split_states();
+    for data in [&mut before, &mut after] {
+        for i in [1, 2] {
+            put(&mut data.records[i], "y", q(512., "m"));
+            put(&mut data.records[i], "z", q(0., "m"));
+        }
+    }
+    put(&mut after.records[4], "z", q(0., "m"));
+    let at_limit = 512. + 64. * f64::EPSILON * 512.;
+    put(&mut after.records[4], "y", q(at_limit, "m"));
+    let original = open(&before);
+    assert!(original
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .is_ok());
+    for (key, value, unit) in [
+        ("x", 0., "mm"),
+        ("x", 4000., "mm"),
+        ("x", 5000., "mm"),
+        ("x", -1., "mm"),
+        ("y", f64::from_bits(at_limit.to_bits() + 1), "m"),
+        ("z", f64::from_bits(1), "mm"),
+    ] {
+        let mut candidate = after.clone();
+        put(&mut candidate.records[4], key, q(value, unit));
+        let error = original
+            .changed_after_pipe_split(candidate, "old", "tail")
+            .unwrap_err();
+        assert_eq!(error[0].code, "MODEL-SPLIT");
+    }
+}

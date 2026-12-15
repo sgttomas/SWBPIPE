@@ -21,7 +21,10 @@ fn coordinate(row: &Record, key: &str) -> Option<f64> {
     let entered = row.quantity(key)?;
     let unit = unit_by_symbol(&entered.unit, Dimension::Length).unwrap();
     let value = convert(entered.value, unit, UnitId::Meter).unwrap();
-    (value.is_finite() && (value != 0. || entered.value == 0.)).then_some(value)
+    if value == 0. && entered.value != 0. {
+        return None;
+    }
+    value.is_finite().then_some(value)
 }
 
 fn divides_span(a: &Record, join: &Record, b: &Record) -> Option<()> {
