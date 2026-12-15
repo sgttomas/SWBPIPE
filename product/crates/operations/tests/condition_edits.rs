@@ -334,7 +334,10 @@ fn a_new_hydrostatic_test_needs_a_treatment_and_never_selects_supports_or_region
         let first = call("clear_load_case_test_condition", "case");
         let last = call("clear_load_case_test_condition", "test");
         let problem = reject(&mut editor, actor, &json!([first, clear_treatment()]));
-        assert!(problem.contains("`test`"), "{problem}");
+        assert!(
+            problem.contains("Clear hydrostatic test `test` before removing"),
+            "{problem}"
+        );
         apply(&mut editor, actor, &json!([first, last, clear_treatment()]));
         assert!(editor
             .model()
@@ -519,5 +522,76 @@ fn only_declared_fields_references_and_usable_quantities_can_be_submitted() {
         assert!(after.entered("contents_density").is_none());
         assert_eq!(after.quantity("pressure").unwrap().value, 2.);
         reject(&mut editor, actor, &remove);
+    }
+}
+
+#[test]
+fn labels_and_unanswered_reuse_do_not_supply_missing_operating_inputs() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let empty = create(
+            "assign_condition_set",
+            "assigned",
+            0,
+            json!({"element":"pipe","condition":"incomplete"}),
+        );
+        let reuse = create(
+            "assign_test_values",
+            "test-a",
+            1,
+            json!({"case":"case","element":"pipe","reuse_temperature":"assigned"}),
+        );
+        apply(
+            &mut editor,
+            actor,
+            &json!([condition("incomplete"), empty, reuse]),
+        );
+        for (kind, id) in [("operating_values", "assigned"), ("test_values", "test-a")] {
+            let before = editor.model().get(id).unwrap().clone();
+            let labels = change(
+                kind,
+                id,
+                json!({"name":"Upper level","tags":["assigned"],"notes":"Review source data"}),
+            );
+            apply(&mut editor, alternate(actor), &labels);
+            let row = editor.model().get(id).unwrap();
+            assert_eq!(row.text("name"), Some("Upper level"));
+            assert_eq!(row.text("notes"), Some("Review source data"));
+            assert_eq!(row.list("tags").unwrap(), ["assigned"]);
+            assert_eq!(
+                row.fields["name"].entered.as_ref().unwrap().source.author,
+                alternate(actor)
+            );
+            assert_eq!(row.source, before.source);
+            assert!(row.entered("temperature").is_none());
+            assert!(row.entered("contents_density").is_none());
+            let mut clear = change(kind, id, json!({}));
+            clear["arguments"]["remove"] = json!(["name", "tags", "notes"]);
+            apply(&mut editor, actor, &clear);
+            assert_eq!(editor.model().get(id), Some(&before));
+        }
+        let test = editor.model().get("test-a").unwrap().clone();
+        apply(
+            &mut editor,
+            actor,
+            &change(
+                "operating_values",
+                "assigned",
+                json!({"temperature":q(20.,"degC")}),
+            ),
+        );
+        assert_eq!(editor.model().get("test-a"), Some(&test));
+        let mut clear = change("operating_values", "assigned", json!({}));
+        clear["arguments"]["remove"] = json!(["temperature"]);
+        apply(&mut editor, actor, &clear);
+        assert_eq!(editor.model().get("test-a"), Some(&test));
+        assert!(editor
+            .model()
+            .get("assigned")
+            .unwrap()
+            .entered("temperature")
+            .is_none());
+        assert_eq!(test.text("reuse_temperature"), Some("assigned"));
     }
 }

@@ -13,7 +13,6 @@
     ]
   },
   "example": {
-    "target": "run-case",
-    "field": "temperature_condition"
+    "target": "run-case"
   }
 }

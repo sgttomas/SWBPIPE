@@ -323,7 +323,7 @@ fn example_document() -> Model {
         (
             "case",
             "run-case",
-            json!({"temperature_condition":field(json!("hot"))}),
+            json!({"temperature_condition":field(json!("hot")),"use_added_weight":field(json!(false))}),
         ),
         (
             "case",
@@ -395,29 +395,35 @@ fn shipped_operations_and_examples_match_the_package() {
                 Action::ClearSetting {} | Action::ClearFields { .. }
             ) {
                 let args = serde_json::to_value(&op.example).unwrap();
-                let field = args["field"].as_str().unwrap();
                 assert!(receipt.entries.is_empty());
                 let changed = &receipt.records[0];
-                assert!(changed
-                    .before
-                    .as_ref()
-                    .unwrap()
-                    .record
-                    .entered(field)
-                    .is_some());
-                assert!(changed
-                    .after
-                    .as_ref()
-                    .unwrap()
-                    .record
-                    .entered(field)
-                    .is_none());
-                assert!(editor
-                    .model()
-                    .get(&receipt.target)
-                    .unwrap()
-                    .entered(field)
-                    .is_none());
+                let prior = &changed.before.as_ref().unwrap().record;
+                let keys = match (&op.effect, args["field"].as_str()) {
+                    (_, Some(key)) => vec![key],
+                    (Action::ClearFields { fields, .. }, None) => fields
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|key| prior.entered(key).is_some())
+                        .collect(),
+                    _ => panic!("A single setting example must name its field"),
+                };
+                assert!(!keys.is_empty());
+                for field in keys {
+                    assert!(prior.entered(field).is_some());
+                    assert!(changed
+                        .after
+                        .as_ref()
+                        .unwrap()
+                        .record
+                        .entered(field)
+                        .is_none());
+                    assert!(editor
+                        .model()
+                        .get(&receipt.target)
+                        .unwrap()
+                        .entered(field)
+                        .is_none());
+                }
             } else {
                 assert!(!receipt.entries.is_empty());
             }
@@ -998,4 +1004,61 @@ fn a_declared_default_is_used_with_a_remove_list_in_examples_and_live_calls() {
         .remove("default_record");
     folder.write("null.json", &contribution);
     assert!(folder.open().is_err());
+}
+
+#[test]
+fn contributed_edits_check_condition_assignments_and_clear_only_declared_inputs() {
+    let mut raw: Value = serde_json::from_str(example_document().stored()).unwrap();
+    let author = raw["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"value":value,"source":author}});
+    raw["records"].as_array_mut().unwrap().push(json!({
+        "kind":"operating_values","id":"row","source":author,
+        "fields":{"condition":field(json!("hot")),"element":field(json!("pipe")),"contents_name":field(json!("Water"))}
+    }));
+    let original = Model::open(&raw.to_string()).unwrap();
+    let folder = Resources::new();
+    let invalid = json!({"name":"set_trial_density","description":"Enter a density",
+        "effect":{"action":"enter","record":"operating_values","fields":["contents_density"]},
+        "example":{"target":"row","values":{"contents_density":{"value":900.,"unit":"kg/m^3"}}}});
+    let clear = json!({"name":"clear_trial_inputs","description":"Remove declared values",
+        "effect":{"action":"clear_fields","record":"operating_values","fields":["contents_name","contents_density"]},
+        "example":{"target":"row"}});
+    let unlink = json!({"name":"clear_trial_owner","description":"Attempt to sever the condition link",
+        "effect":{"action":"clear_fields","record":"operating_values","fields":["condition"]},
+        "example":{"target":"row","field":"condition"}});
+    for spec in [&invalid, &clear, &unlink] {
+        folder.write(&format!("{}.json", spec["name"].as_str().unwrap()), spec);
+    }
+    let list = folder.open().unwrap();
+    for actor in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        let mut bad = example(&invalid);
+        bad["arguments"]["values"]["contents_density"]["value"] = json!(-1.);
+        for refused in [bad, example(&unlink)] {
+            let error = editor
+                .check(actor, "input", &refused.to_string())
+                .unwrap_err();
+            assert_eq!(
+                editor
+                    .apply(actor, "input", &refused.to_string())
+                    .unwrap_err(),
+                error
+            );
+            assert_eq!(editor.model().stored(), original.stored());
+        }
+        editor
+            .apply(actor, "input", &example(&invalid).to_string())
+            .unwrap();
+        let changed = editor
+            .apply(actor, "clear", &example(&clear).to_string())
+            .unwrap();
+        let before = &changed[0].records[0].before.as_ref().unwrap().record;
+        let current = editor.model().get("row").unwrap();
+        for key in ["contents_name", "contents_density"] {
+            assert!(before.entered(key).is_some());
+            assert!(current.entered(key).is_none());
+        }
+        assert_eq!(current.text("condition"), Some("hot"));
+        assert_eq!(current.text("element"), Some("pipe"));
+    }
 }

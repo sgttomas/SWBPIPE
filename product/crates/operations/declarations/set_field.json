@@ -487,7 +487,10 @@
         "contents_density",
         "reuse_temperature",
         "reuse_pressure",
-        "reuse_contents"
+        "reuse_contents",
+        "name",
+        "tags",
+        "notes"
       ]
     }
   },

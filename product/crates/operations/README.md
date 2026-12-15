@@ -169,8 +169,12 @@ An active test requires the project pressure treatment. Each
 `assign_test_values` record names a case and element. Enter test data
 directly or use `reuse_temperature`, `reuse_pressure` or `reuse_contents`
 to reference an operating assignment on that same element. Reusing
-contents covers both its name and its density. Use `set_field` with
-`"record": "test_values"` to switch inputs in one edit.
+contents covers both its name and its density. Reuse is a reference.
+If the source is unanswered it stays unanswered. Neither the assignment
+nor the reference implies a complete case. Use `set_field` with
+`"record": "test_values"` to switch inputs in one edit. Both operating and test
+assignments can change their name, tags and notes without changing
+their element or owner.
 
 `clear_load_case_test_condition` clears the case's test choice. The
 individual test records stay available until removed explicitly with

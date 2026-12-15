@@ -15,7 +15,10 @@
         "temperature",
         "pressure",
         "contents_name",
-        "contents_density"
+        "contents_density",
+        "name",
+        "tags",
+        "notes"
       ]
     }
   },
