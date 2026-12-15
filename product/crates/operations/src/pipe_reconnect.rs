@@ -944,6 +944,16 @@ mod span_tests {
     use open_pipe_stress_frame_kernel::FrameOrientation;
 
     #[test]
+    fn the_chord_length_in_metres_is_the_same_with_or_without_a_transverse_reference() {
+        let from = [1000.0, -500.0, 20.0];
+        let to = [4000.0, 3500.0, 20.0];
+        for reference in [None, Some([0.0, 0.0, 1.0])] {
+            let span = kernel_span(from, to, "mm", reference);
+            assert!(matches!(span, Ok(length) if length == 5.0));
+        }
+    }
+
+    #[test]
     fn an_invalid_chord_and_an_invalid_local_reference_have_distinct_causes() {
         let invalid = [f64::INFINITY, 0., 0.];
         let axis = [0., 1., 0.];
