@@ -31,7 +31,6 @@ fn set(row: &mut Record, field: &str, value: Datum, author: Author) {
 
 fn continuation(row: &Record, id: &str, author: Author) -> Record {
     // Why: A split retains the original physical inputs and their sources.
-    // Only the new record, new references and changed values belong to this edit.
     let mut next = row.clone();
     next.id = id.into();
     next.source = source(author);
@@ -388,4 +387,84 @@ struct Measure {
     cut: Datum,
     after: Datum,
     distance: f64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(id: &str, x: f64, unit: &str) -> Record {
+        let mut r = Record {
+            id: id.into(),
+            kind: "node".into(),
+            source: source(Author::Person),
+            fields: BTreeMap::new(),
+            kept: Vec::new(),
+        };
+        for (axis, v) in [("x", x), ("y", 0.), ("z", 0.)] {
+            set(&mut r, axis, quantity(v, unit), Author::Person);
+        }
+        r
+    }
+
+    #[test]
+    fn coordinate_and_distance_conversions_must_be_representable_on_both_sides() {
+        let zero = at("start", 0., "mm");
+        let last = at("end", 2., "mm");
+        let midpoint = at("join", 1., "mm");
+        let huge = at("huge", f64::MAX, "m");
+        let step = Split {
+            fraction: 0.5,
+            new_node: "join".into(),
+            new_pipe: "tail".into(),
+        };
+        assert!(step.join(&zero, &huge, Author::Assistant).is_err());
+        assert!(step
+            .join(&zero, &at("small", 4e-321, "mm"), Author::Person)
+            .is_err());
+        let mut action = at("end", 0., "mm");
+        set(&mut action, "distance", quantity(2., "mm"), Author::Person);
+        let cut = Cut {
+            from: &zero,
+            to: &last,
+            node: &midpoint,
+            fraction: 0.5,
+        };
+        assert_eq!(cut.measure(&action, "distance").unwrap().distance, 1.);
+        assert!(Cut { node: &huge, ..cut }
+            .measure(&action, "distance")
+            .is_err());
+        assert!(Cut { to: &huge, ..cut }
+            .measure(&action, "distance")
+            .is_err());
+        let neg = at("minus", -1e308, "m");
+        let pos = at("plus", 1e308, "m");
+        set(
+            &mut action,
+            "distance",
+            quantity(1e308, "m"),
+            Author::Person,
+        );
+        assert!(Cut {
+            node: &neg,
+            to: &pos,
+            ..cut
+        }
+        .measure(&action, "distance")
+        .is_err());
+        let mut incomplete = last.clone();
+        incomplete.fields.remove("z");
+        assert!(Cut {
+            from: &incomplete,
+            ..cut
+        }
+        .at_end(&action)
+        .is_err());
+        assert!(Cut {
+            to: &incomplete,
+            ..cut
+        }
+        .at_end(&action)
+        .is_err());
+    }
 }

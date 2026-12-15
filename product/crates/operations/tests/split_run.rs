@@ -798,3 +798,109 @@ fn the_cut_is_applied_once_per_request_and_a_second_cut_keeps_the_same_physical_
         assert_eq!(restore(&first, &changes[0]).stored(), before.stored());
     }
 }
+
+#[test]
+fn a_cut_handles_nearby_actions_wind_boundaries_and_unrelated_unfinished_records() {
+    let mut data = geometry();
+    data.records.extend([
+        exposure("initial", 0., 0.4),
+        exposure("final", 0.4, 1.),
+        force("near", "point_load", 4.5, "m"),
+        band("near-left", Some((3.5, 4.125))),
+        band("near-right", Some((4.25, 4.5))),
+        row("pipe", "draft"),
+    ]);
+    let mut other = row("distributed_load", "unrelated");
+    text(&mut other, "element", "draft");
+    data.records.push(other);
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        assert_eq!(after.get("unrelated"), before.get("unrelated"));
+        assert_eq!(after.get("near").unwrap().text("element"), Some("tail"));
+        assert_eq!(number(after.get("near").unwrap(), "distance", "m"), 0.5);
+        assert_eq!(
+            number(after.get("tail:near-left").unwrap(), "end", "m"),
+            0.125
+        );
+        assert_eq!(
+            number(after.get("near-right").unwrap(), "start", "mm"),
+            250.
+        );
+        for (id, side) in [("initial", "pipe"), ("final", "tail")] {
+            let span = after.get(id).unwrap();
+            assert_eq!(span.text("element"), Some(side));
+            assert_eq!(number(span, "start_fraction", "1"), 0.);
+            assert_eq!(number(span, "end_fraction", "1"), 1.);
+            assert!(after.get(&format!("tail:{id}")).is_none());
+        }
+    }
+}
+
+#[test]
+fn an_unresolved_boundary_is_never_silently_replaced_by_a_full_span() {
+    for key in ["start", "end", "start_fraction", "end_fraction"] {
+        let mut data = geometry();
+        let mut load = if key.ends_with("fraction") {
+            exposure("bounded", 0.2, 0.6)
+        } else {
+            band("bounded", Some((1., 7.)))
+        };
+        load.fields.remove(key);
+        data.records.push(load);
+        rollback(
+            &Model::from_records(data).unwrap(),
+            &split(),
+            &format!("bounded.{key}"),
+        );
+    }
+    let mut data = geometry();
+    let pipe = get(&mut data, "pipe");
+    list(pipe, "ends", &["neither"]);
+    data.records.extend([
+        row("node", "different"),
+        terminal("neither", "different", false),
+    ]);
+    rollback(
+        &Model::from_records(data).unwrap(),
+        &split(),
+        "Locate end neither",
+    );
+    let mut data = geometry();
+    q(get(&mut data, "tip"), "x", 5e-321, "mm");
+    q(get(&mut data, "tip"), "z", 1., "m");
+    rollback(&Model::from_records(data).unwrap(), &split(), "join.x");
+}
+
+#[test]
+fn a_sloping_pipe_keeps_exact_dyadic_coordinates_in_its_mixed_input_units() {
+    let mut data = geometry();
+    for (axis, value, unit) in [("x", 1250., "mm"), ("y", -5., "in"), ("z", 7., "m")] {
+        q(get(&mut data, "root"), axis, value, unit);
+    }
+    for (axis, value, unit) in [("x", 5250., "mm"), ("y", 7., "in"), ("z", -9., "m")] {
+        q(get(&mut data, "tip"), axis, value, unit);
+    }
+    let ops = catalogue();
+    let mut cut = split();
+    cut["arguments"]["split"]["fraction"] = json!(0.25);
+    for actor in AUTHORS {
+        let before = Model::from_records(data.clone()).unwrap();
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let changes = apply(&mut editor, actor, &cut);
+        let join = editor.model().get("join").unwrap();
+        assert_eq!(number(join, "x", "mm"), 2250.);
+        assert_eq!(number(join, "y", "in"), -2.);
+        assert_eq!(number(join, "z", "m"), 3.);
+        assert_eq!(
+            restore(editor.model(), &changes[0]).stored(),
+            before.stored()
+        );
+        let mut mixed = data.clone();
+        q(get(&mut mixed, "tip"), "x", 5.25, "m");
+        q(get(&mut mixed, "tip"), "z", -9000., "mm");
+        let mut editor = Editor::new(&ops, Model::from_records(mixed).unwrap(), ()).unwrap();
+        apply(&mut editor, actor, &cut);
+        assert_eq!(editor.model().get("join").unwrap(), join);
+    }
+}
