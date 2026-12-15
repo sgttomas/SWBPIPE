@@ -71,6 +71,14 @@ impl Connection {
             {
                 return Err(format!("Release {} from {id} before reconnecting", row.id));
             }
+            if let Some(members) = row.list("members") {
+                if interior(data, row, members, &self.node) {
+                    return Err(format!(
+                        "Cannot join {id} at {} inside pressure region {}. End the region there first",
+                        self.node, row.id
+                    ));
+                }
+            }
             if row.kind == "end"
                 && row.text("element") == Some(id)
                 && row.text("node") == Some(&self.previous)
@@ -95,6 +103,23 @@ impl Connection {
         }
         Ok(write_fields(pipe, &values, author))
     }
+}
+
+fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> bool {
+    let find = |id: &String| data.records.iter().find(|r| r.id == *id).unwrap();
+    let touches = members.iter().any(|id| {
+        let member = find(id);
+        let span = member.text("replaces_span").map_or(member, |span| {
+            data.records.iter().find(|r| r.id == span).unwrap()
+        });
+        span.text("from_node") == Some(node) || span.text("to_node") == Some(node)
+    });
+    touches
+        && !region
+            .list("terminals")
+            .unwrap_or_default()
+            .iter()
+            .any(|id| find(id).text("node") == Some(node))
 }
 
 pub(super) fn check_pipe(model: &Model, id: &str) -> Result<(), String> {
@@ -345,20 +370,13 @@ impl Corner {
         let (out_key, b) = direction(data, outgoing, &self.node)?;
         let geometry = turn(a, creation::position(corner)?, b, radius)?;
         let mut bend = self.bend(data, id, author)?;
-        if bend.entered("angle").is_some() {
-            let existing =
-                creation::normalized(&bend, "angle", Dimension::Angle, creation::Range::Positive)?;
-            if (existing - geometry.angle).abs()
-                > ANGLE_MATCH * geometry.angle.max(existing.abs()).max(1.)
-            {
-                return Err(format!("{id} conflicts with the corner angle"));
-            }
-        }
+        check_angle(&bend, geometry.angle)?;
         let line = owner(data, incoming);
         if line != owner(data, outgoing) {
             return Err("The straight legs belong to different lines".into());
         }
         let line = line.map(str::to_owned);
+        let mut values = Values::new();
         for key in [
             "material",
             "section",
@@ -374,11 +392,17 @@ impl Corner {
             if incoming.entered(key) != outgoing.entered(key) {
                 return Err(format!("Corner legs disagree on {key}"));
             }
-            if let Some(slot) = incoming.fields.get(key) {
-                bend.fields.insert(key.into(), slot.clone());
+            if let Some(answer) = incoming.entered(key) {
+                if let Some(prior) = bend.entered(key) {
+                    if !super::same_stored_value(prior, answer) {
+                        return Err(format!("{id} disagrees with the legs on {key}"));
+                    }
+                } else {
+                    values.insert(key.into(), answer.clone());
+                }
             }
         }
-        let mut values = Values::from([
+        values.extend([
             ("from_node".into(), Datum::Text(self.tangent_in.clone())),
             ("to_node".into(), Datum::Text(self.tangent_out.clone())),
             ("radius".into(), Datum::Quantity(self.radius.clone())),
@@ -460,6 +484,24 @@ impl Corner {
     }
 }
 
+fn check_angle(marker: &Record, angle: f64) -> Result<(), String> {
+    if marker.entered("angle").is_some() {
+        let existing =
+            creation::normalized(marker, "angle", Dimension::Angle, creation::Range::Positive)?;
+        if (existing - angle).abs() > ANGLE_MATCH * angle.max(existing).max(1.) {
+            return Err(format!("{} conflicts with the corner angle", marker.id));
+        }
+    }
+    Ok(())
+}
+
+fn check_tangent(id: &str, error: f64) -> Result<(), String> {
+    if error > TANGENCY_TOLERANCE_RAD {
+        return Err(format!("The bend would not be tangent at {id}"));
+    }
+    Ok(())
+}
+
 // Why: Converting the computed points back into their recorded units can change a very short leg.
 fn verify_tangents(
     first: Point,
@@ -477,9 +519,7 @@ fn verify_tangents(
         (&finish.id, sub(last, b), arc.tangent_j),
     ] {
         let error = kink(leg, tangent).map_err(|e| e.to_string())?;
-        if error > TANGENCY_TOLERANCE_RAD {
-            return Err(format!("The bend would not be tangent at {id}"));
-        }
+        check_tangent(id, error)?;
     }
     Ok(())
 }
@@ -505,6 +545,30 @@ mod tests {
             .collect();
         write_fields(&mut row, &values, Author::Person);
         row
+    }
+
+    #[test]
+    fn marker_matching_and_tangency_include_the_exact_limit() {
+        // Both the larger angle and the difference at the limit are exact binary fractions.
+        let stated = 1_000_000. / 524_288.;
+        let boundary: f64 = 999_999. / 524_288.;
+        let mut marker = new_record("original", "bend", Author::Person);
+        write_fields(
+            &mut marker,
+            &Values::from([("angle".into(), quantity(stated, "rad"))]),
+            Author::Person,
+        );
+        check_angle(&marker, boundary).unwrap();
+        let outside = f64::from_bits(boundary.to_bits() - 1);
+        assert_eq!(
+            check_angle(&marker, outside).unwrap_err(),
+            "original conflicts with the corner angle"
+        );
+        check_tangent("first", 0.001).unwrap();
+        assert_eq!(
+            check_tangent("last", f64::from_bits(0.001_f64.to_bits() + 1)).unwrap_err(),
+            "The bend would not be tangent at last"
+        );
     }
 
     #[test]
